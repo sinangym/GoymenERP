@@ -219,7 +219,7 @@ for sh in {c[1] for c in CARDS}:
 missing = [c[0] for c in CARDS if c[0] not in info]
 assert not missing, missing
 wb = openpyxl.load_workbook(f"{T}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx")
-sy, mc = wb["Sayim"], wb["Maliyet"]
+sy, mc, de = wb["Sayim"], wb["Maliyet"], wb["Dis_Depo_Emanet"]
 LOC = ["OSM-H2", "OSM-H4", "OSM-H5", "OSM-H7", "GAZ-DEP"]
 r, lbl, used = 2, 1, set()
 for name, sh, mk, typ in CARDS:
@@ -242,19 +242,21 @@ for name, sh, mk, typ in CARDS:
             kg = round(random.uniform(500, 4000), 1)
         heat = f"SNT{random.randint(10000, 99999)}" if typ in ("coil", "sheet") else ""
         coil = f"R{random.randint(1000, 9999)}" if typ == "coil" else ""
-        vals = ["SAYIM", f"SF-{(r - 2) // 10 + 1:03d}/{(r - 2) % 10 + 1}", loc, f"SAY-{lbl:04d}", name, mk, heat, coil, kg, adet, teo, "", note]
+        vals = ["SAYIM", f"SF-{(r - 2) // 10 + 1:03d}/{(r - 2) % 10 + 1}", loc, f"SAY-{lbl:04d}", name, mk, heat, coil, kg, "", adet, teo, "", note]
         for col, v in enumerate(vals, start=1):
             if v not in ("", None): sy.cell(r, col, v)
         used.add((loc, mk)); r += 1; lbl += 1
-# dış depo (ekstre) + emanet
+# dış depo (ekstre) + emanet: v1 sistem kabul etmez; hazırlık sekmesi Dis_Depo_Emanet
+dr = 2
 for loc, name, mk in [("EXT-BASTUG", "SICAK SAC 3x1500x3000 S235JR", "153.04.SSAC"), ("EXT-TOSCELIK", "SICAK RULO 3x1500 S235JR", "153.01.SRL")]:
-    vals = ["SAYIM", f"SF-EXT/{r}", loc, f"SAY-{lbl:04d}", name, mk, "", "", round(random.uniform(15000, 40000), 1), None, "", "", "SENTETIK: dış depo ekstresi EKS-001"]
+    vals = ["DisDepo", loc, f"SAY-{lbl:04d}", name, mk, "", "", round(random.uniform(15000, 40000), 1), None, "", "", "SENTETIK EKS-001", "SENTETIK: dış depo ekstresi"]
     for col, v in enumerate(vals, start=1):
-        if v not in ("", None): sy.cell(r, col, v)
-    used.add((loc, mk)); r += 1; lbl += 1
-vals = ["SAYIM", f"SF-EMN/{r}", "OSM-H5", f"SAY-{lbl:04d}", "SICAK RULO 2x1250 S235JR", "153.01.SRL", "", "R0001", 9500.0, None, "", customers[0]["codes"]["Customer"], "SENTETIK emanet: fason dilme için müşteri malı"]
+        if v not in ("", None): de.cell(dr, col, v)
+    used.add((loc, mk)); dr += 1; lbl += 1
+vals = ["Emanet", "OSM-H5", f"SAY-{lbl:04d}", "SICAK RULO 2x1250 S235JR", "153.01.SRL", "", "R0001", 9500.0, None, "", customers[0]["codes"]["Customer"], "", "SENTETIK emanet: fason dilme için müşteri malı"]
 for col, v in enumerate(vals, start=1):
-    if v not in ("", None): sy.cell(r, col, v)
+    if v not in ("", None): de.cell(dr, col, v)
+lbl += 1
 cost = {}
 for i, (loc, mk) in enumerate(sorted(used), start=2):
     cost.setdefault(mk, round(random.uniform(24, 46), 2))

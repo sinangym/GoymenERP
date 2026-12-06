@@ -37,23 +37,32 @@ kısa doldurma notlarını, bunlarla prova yapmak için uydurulmuş SENTETIK ver
   `SENTETIK_Acilis_cari_HATALI_test.xlsx` doğrulama formüllerini denemek için bilerek
   hatalı satırlar içerir.
 - Gerçek kullanıma geçerken SENTETIK veriler silinir ve gerçek dökümler girilir
-  (Sinan, 6 Aralık 2026).
+  (Sinan, 6 Aralık 2026; karar kaydı bekliyor).
 
 ## Depoya girmeyenler
 
 Gerçek veri (doldurulmuş şablonlar, gerçek cari/stok/finans dökümleri), kişi–rol
 eşlemesi ve S-7 limit/eşik değerleri bu depoya **girmez**. Depo herkese açıktır.
 
-## Yükleme biçimi: CSV
+## Yükleme biçimi
 
-Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Cari açılış
-ekranı yalnız `.csv` dosyası kabul eder. xlsx dosyaları hazırlık ve kontrol içindir; xlsx olarak
-yüklenmez.
+Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180); ekranlar yalnız
+`.csv` kabul eder. xlsx dosyaları hazırlık ve kontrol içindir; xlsx olarak yüklenmez.
 
-- **Cari:** yüklemeden önce yalnız ilk sayfa (`counterparties`) CSV'ye dönüştürülür.
-- **Stok, finans, limit:** her sekme ayrı CSV'ye dönüştürülür. Hazırlık kolonları (kahverengi
-  başlık) ve `Kontrol` sütunu dönüştürmede kullanılmaz (`--hazirlik-haric`).
+| Dosya / sekme | Bugün yüklenir mi? | Nasıl |
+|---|---|---|
+| Cari (`counterparties`) | Evet | İlk sayfa CSV'ye dönüştürülür (20 kolon). |
+| Stok `Sayim` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (10 kolon, `InventoryOpeningBatchFormatV1`). |
+| Stok `Dis_Depo_Emanet` | Hayır | Hazırlık sekmesi; v1 sistem dış depo (`location_external`) ve emanet (`owner_party_not_supported`) kabul etmez. Alanlar eklenince yüklenir. |
+| Stok `Maliyet` | Hayır | Açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b). |
+| Finans (bütün sekmeler) | Hayır | Dosya türleri yapılıyor (P2-d, P2-e, P2-f). Bugün banka/kasa hesabı, bakiye ve kredi tek tek girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. |
+| Kredi limiti | Hayır | Dosya türü yapılıyor (YOL-D76). |
+
 - Türkçe Excel'in "Farklı kaydet → CSV" çıktısı `;` ayraçlı olur; sistem bu dosyayı reddeder.
+- Stok `Sayim` sekmesinde bugün sistemin reddettiği satırları Kontrol kırmızı gösterir: dolu
+  `baseQuantity` (`base_unit_not_supported`), dolu `ownerPartyCode` (`owner_party_not_supported`),
+  `EXT-` dış depo lokasyonu (`location_external`), boş veya sıfır `quantityKg` (`quantity_invalid`).
+  Adet yalnız hazırlık kolonudur.
 
 ```
 cd docs/operations/veri/acilis_sablonlari/uretici
@@ -62,20 +71,24 @@ python3 xlsx_to_csv.py <dolu_stok.xlsx> Sayim <sayim.csv> --hazirlik-haric
 ```
 
 Araç UTF-8 (BOM'suz), virgül ayraçlı CSV yazar; yalnız dolu satırları yazar, tarihleri
-YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur.
+YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties` ve
+`Sayim` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
+`Dis_Depo_Emanet` ve `Banka_Kasa_Hesaplari` sekmelerini çevirmez (exit 1).
 
 ## Hazırlık biçimindeki alanlar
 
 Bazı alanlar backend'de henüz yoktur; bu yüzden ilgili dosyalar veya kolonlar hazırlık
 biçimindedir ve sistem kolonu sayılmaz:
 
-- Stok açılışında **adet**, **sahip cari**, **dış depo** ve **ERP ürün kartı** kolonu.
-- **Kredi limiti** dosya türü (YOL-D76). CSV'si `Limitler` sekmesinin 7 kolonudur, `Kontrol`
-  alınmaz. `creditLimit = 0` limit tanımsız demektir: satır reddedilmez, uyarıyla atlanır ve kayıt
-  yazılmaz; gerçek 0 limit desteklenmez. Limiti tanımsız müşteride açık riskli sevk "limit tanımlı
-  değil" (`CreditLimitNotSet`) üzerinden istisna onayına gider (FNS-D30; Sinan, 6 Aralık 2026).
-  Aynı `partyCode` iki satırda olursa reddedilir; para birimi Ayarlar'da tanımlı olmalıdır;
-  `belirleyen` en çok 128, `gerekce` en çok 500 karakter; ondalık ayıracı noktadır.
+- Stok açılışında **adet** ve **ERP ürün kartı** kolonu; **dış depo** ve **emanet** stoğu
+  (`Dis_Depo_Emanet` sekmesi).
+- **Finans** dosya türleri ve **kredi limiti** dosya türü (YOL-D76). Kredi limiti dosyası
+  geldiğinde CSV'si `Limitler` sekmesinin 7 kolonu olur, `Kontrol` alınmaz. Şablon şu kuralları
+  bugünden işaretler: `creditLimit = 0` limit tanımsız demektir (turuncu bilgi; kayıt yazılmaz,
+  gerçek 0 limit desteklenmez); limiti tanımsız müşteride açık riskli sevk "limit tanımlı değil"
+  (`CreditLimitNotSet`) üzerinden istisna onayına gider (FNS-D30; Sinan, 6 Aralık 2026; karar
+  kaydı bekliyor). Aynı `partyCode` iki satırda kırmızıdır; para birimi Ayarlar'da tanımlı
+  olmalıdır; `belirleyen` en çok 128, `gerekce` en çok 500 karakter; ondalık ayıracı noktadır.
 - **Ürün grupları/aileleri**, **GTİP** ve **sefer birimi**.
 
 ## Üreticileri çalıştırma

@@ -223,7 +223,7 @@ ws = wb.active
 ws.title = "Nasil_Doldurulur"
 counts = {g: len(v) for g, v in rows.items()}
 lines = [
-    "Bu dosya ilk canlı kullanım için standart ürün kartlarının hazırlık listesidir (KAPANIS_PLANI İP-24, S-2). Standart kartlar burada hazırlanır; özel ölçüler sonra yetki sahibi rol tarafından kartta tek tek açılır (Sinan, 6 Aralık 2026).",
+    "Bu dosya ilk canlı kullanım için standart ürün kartlarının hazırlık listesidir (KAPANIS_PLANI İP-24, S-2). Standart kartlar burada hazırlanır; özel ölçüler sonra yetki sahibi rol tarafından kartta tek tek açılır (Sinan, 6 Aralık 2026; karar kaydı bekliyor).",
     "Her satır bir ürün kartıdır. 'Tut?' sütununda E = kart açılsın, H = açılmasın. Satırlar aday olarak 'E' ile gelir; tutulmayanları H yapın, eksik ölçüleri sekmenin altındaki boş satırlara ekleyin.",
     "Ürün kodu sistem tarafından verilir (SAC-1, BRP-1 …; DEC-PRD-004). Bu dosyada kod yazılmaz; 'Kod grubu' sütunu hangi ön ekle açılacağını gösterir (KIM-D89/D106/D108).",
     f"Satır sayıları: SAC {counts['SAC']} · BRP {counts['BRP']} · HAD {counts['HAD']} · INS {counts['INS']} · HRD {counts['HRD']} · HZM {counts['HZM']}.",
@@ -235,7 +235,7 @@ lines = [
     "• 'Boy mm' kolonunun iki anlamı: sac, hasır, köşebent, lama, kare, hadde profili ve inşaat demirinde ölçü satırının boyudur (LengthMm). Boru ve kutu profilde (ERW boru, yuvarlak boru, kutu profil ve boyalıları) standart boy kart alanıdır (KIM-D70); bu kesitlerde ölçü satırında boy yoktur, değer ölçü satırına yazılmaz. Rulo/bantta boş kalır.",
     "• 'Kaplama sınıfı / renk' kolonunun iki anlamı: boyalı ERW boru ve kutu profilde sistemin yüzey alanıdır (SurfaceFinish; zorunlu, en çok 200 karakter, baş/son boşluksuz). Diğer kesitlerde kaplama sınıfı (Z değeri, RAL rengi) kart özelliğidir; ölçü satırına yazılmaz. İnşaat demirinde kaplama alanı yoktur, Kaplama ve kaplama sınıfı boş kalır (KIM-D69).",
     "• Ölçüler mm, sıfırdan büyük, en çok 3 ondalık (fazlası sistemde yuvarlanmaz, reddedilir).",
-    "• Kalite: Degerler sekmesindeki onaylı listeden (KIM-D71). Standart kartlar: sıcak S235JR/S275JR/S355J2+N (2 mm altı ince sıcakta yalnız S235JR); soğuk DC01; galvaniz ve boyalı DX51D; inşaat demiri B500C; hasır B500A; profil/köşebent/lama/kare S235JR (profilde üç kalite); boru ve kutu profil S235JRH (Sinan, 6 Aralık 2026).",
+    "• Kalite: Degerler sekmesindeki onaylı listeden (KIM-D71). Standart kartlar: sıcak S235JR/S275JR/S355J2+N (2 mm altı ince sıcakta yalnız S235JR); soğuk DC01; galvaniz ve boyalı DX51D; inşaat demiri B500C; hasır B500A; profil/köşebent/lama/kare S235JR (profilde üç kalite); boru ve kutu profil S235JRH (Sinan, 6 Aralık 2026; karar kaydı bekliyor).",
     "• Kalite ve kaplama kart alanıdır: aynı ölçünün farklı kalite veya kaplaması ayrı karttır. Aynı aile+ölçü+kalite+kaplama+boy iki kez 'E' ise Kontrol 'mükerrer' der (URN-D25).",
     "• Galvaniz: Z40 · Z50 · Z60 · Z100 · Z275 standart, Z140 aday. Boyalı: Z100 altlık üzerine RAL 9002, 3009, 7016, 9006 standart (diğer renkler talep gelince). Boyalı boru/profil: antipas astar.",
     "• Varsayılan satış birimi: ön değer kg; adetle satılan üründe 'adet' seçin (KIM-D94). Sipariş satırında değiştirilebilir. Stok kg + adet tutulan ailelerde (uzun ürün, boru/profil, kesilmiş sac, hasır) iki miktar birlikte izlenir (KIM-D66).",

@@ -10,6 +10,9 @@ Kullanım:
 - --hazirlik-haric: hazırlık kolonları (kahverengi başlık) ve "Kontrol" kolonu yazılmaz.
   Stok, finans ve limit dosyalarında kullanılır; cari dosyasının ilk sayfasında bu kolonlar yoktur.
 - Formül içeren bir hücre yazılacak kolondaysa dönüştürme durur: CSV'ye formül değil değer girer.
+- Bugün yüklenen iki sayfada başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
+  counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon) ve Sayim (InventoryOpeningBatchFormatV1, 10 kolon).
+- Hazırlık sekmeleri (Dis_Depo_Emanet, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
 
 Türkçe Excel'in "CSV" kaydı ";" ayraçlı olur; sistem bu dosyayı reddeder. Bu araç her zaman virgül kullanır.
 """
@@ -21,6 +24,14 @@ from decimal import Decimal
 import openpyxl
 
 PREP_FILL = "7F6000"  # gen_acilis.py: hazırlık kolonu başlık rengi
+CONTRACTS = {
+    "counterparties": ["sourceSystem", "sourceId", "integrationCode", "partyKind", "legalName", "tradeName", "taxId", "taxOffice",
+                       "foreignCountryCode", "foreignTaxNumber", "roles", "addressPurpose", "addressLine1", "addressLine2", "district",
+                       "city", "postalCode", "countryCode", "phone", "email"],
+    "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
+              "quantityKg", "baseQuantity", "ownerPartyCode"],
+}
+NOT_CONVERTED = {"Dis_Depo_Emanet", "Banka_Kasa_Hesaplari"}
 
 
 def is_prep(cell):
@@ -52,6 +63,8 @@ def convert(path, sheet, out, drop_prep):
     wb = openpyxl.load_workbook(path)
     if sheet not in wb.sheetnames:
         raise SystemExit(f"Sayfa yok: {sheet} (sayfalar: {', '.join(wb.sheetnames)})")
+    if sheet in NOT_CONVERTED:
+        raise SystemExit(f"{sheet} hazırlık sekmesidir; CSV'ye çevrilmez ve bugün yüklenmez.")
     ws = wb[sheet]
     header = list(ws.iter_rows(min_row=1, max_row=1))[0]
     keep = []
@@ -65,6 +78,10 @@ def convert(path, sheet, out, drop_prep):
     if not keep:
         raise SystemExit("Başlık satırında yazılacak kolon yok.")
     rows = [[str(header[i].value) for i in keep]]
+    expected = CONTRACTS.get(sheet)
+    if expected is not None and rows[0] != expected:
+        raise SystemExit(f"{sheet}: başlık sözleşmeyle aynı değil ({len(rows[0])} kolon; beklenen {len(expected)}):\n"
+                         f"  bulunan:  {','.join(rows[0])}\n  beklenen: {','.join(expected)}")
     for r in ws.iter_rows(min_row=2):
         values = [r[i].value if i < len(r) else None for i in keep]
         for i, v in zip(keep, values):

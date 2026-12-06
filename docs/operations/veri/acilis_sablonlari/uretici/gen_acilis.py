@@ -10,7 +10,8 @@ CUR = ["TRY", "USD", "EUR", "GBP"]
 N = 3000
 
 
-def build(path, title, intro, sheets):
+def build(path, title, intro, sheets, upload_lines):
+    """sheets: (name, description, cols[, extra]); extra(L, r, last) -> list of extra Kontrol checks."""
     wb = Workbook()
     nsh = wb.active
     nsh.title = "Nasil_Doldurulur"
@@ -23,7 +24,9 @@ def build(path, title, intro, sheets):
         lists[name if not name.startswith("enum") else "|".join(vals)] = f"=Listeler!${get_column_letter(col)}$1:${get_column_letter(col)}${len(vals)}"
         col += 1
     lw.sheet_state = "hidden"
-    for sname, sdesc, cols in sheets:
+    for sheet in sheets:
+        sname, sdesc, cols = sheet[:3]
+        extra = sheet[3] if len(sheet) > 3 else None
         ws = wb.create_sheet(sname)
         allcols = cols + [("Kontrol", "calc", "text", False, "Formül: boş = sorun yok", 70)]
         for i, (n, kind, typ, req, hlp, w) in enumerate(allcols, start=1):
@@ -77,9 +80,8 @@ def build(path, title, intro, sheets):
                 checks.append(f'IF(AND(ISNUMBER({L["outstandingAmount"]}{r}),ISNUMBER({L["originalAmount"]}{r}),{L["outstandingAmount"]}{r}>{L["originalAmount"]}{r}),"Açık tutar fatura tutarından büyük olamaz; ","")')
                 checks.append(f'IF(AND(ISNUMBER({L["dueOn"]}{r}),ISNUMBER({L["documentDate"]}{r}),{L["dueOn"]}{r}<{L["documentDate"]}{r}),"Uyarı: vade fatura tarihinden önce; ","")')
                 checks.append(f'IF(AND({L["documentNumber"]}{r}<>"",COUNTIFS(${L["partyCode"]}$2:${L["partyCode"]}${last},{L["partyCode"]}{r},${L["documentNumber"]}$2:${L["documentNumber"]}${last},{L["documentNumber"]}{r})>1),"Aynı cari + belge no tekrar ediyor; ","")')
-            if "quantityKg" in names:
-                checks.append(f'IF(AND({L["quantityKg"]}{r}="",{L["adet"]}{r}=""),"kg veya adet girilmeli; ","")')
-                checks.append(f'IF(AND({L["teorikKg"]}{r}="E",{L["Not"]}{r}=""),"Uyarı: teorik kg — nottaki hesap yazılsın; ","")')
+            if extra:
+                checks += extra(L, r, last)
             first = names[0]
             ws[f"{L['Kontrol']}{r}"] = f'=IF(COUNTA({L[first]}{r}:{L[names[-1]]}{r})=0,"",' + "&".join(checks) + ")"
         for (n, kind, typ, req, hlp, w) in cols:
@@ -92,53 +94,96 @@ def build(path, title, intro, sheets):
                 list_dv(ws, rng_, lists[typ[5:]])
         severity_cf(ws, f"{L['Kontrol']}2:{L['Kontrol']}{last}", f"{L['Kontrol']}2")
     lines = [intro, "GİZLİLİK: Dolu dosya gerçek işletme verisi içerir (stok, cari, bakiye); GitHub'a, PR'a veya yoruma konmaz.", ""]
-    for sname, sdesc, cols in sheets:
+    for sheet in sheets:
+        sname, sdesc, cols = sheet[:3]
         lines.append(f"## {sname}")
         lines.append(sdesc)
         for (n, kind, typ, req, hlp, w) in cols:
             tag = " [HAZIRLIK — sistem kolonu değil]" if kind == "prep" else ""
             lines.append(f"• {n}{' (zorunlu)' if req else ''}: {hlp}{tag}")
         lines.append("")
-    lines += ["## Yükleme biçimi: CSV",
-              "• Sistem açılış dosyalarını CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Bu xlsx hazırlık ve kontrol içindir; xlsx olarak yüklenmez.",
-              "• Yüklemeden önce her sekme ayrı CSV'ye dönüştürülür: python3 xlsx_to_csv.py <dosya.xlsx> <sekme> <cikti.csv> --hazirlik-haric (araç: docs/operations/veri/acilis_sablonlari/uretici/xlsx_to_csv.py). Kahverengi başlıklı hazırlık kolonları ve Kontrol sütunu dönüştürmede kullanılmaz; yalnız dolu satırlar yazılır, tarihler YYYY-MM-DD, ondalık ayıracı noktadır.",
-              "• Türkçe Excel'in 'Farklı kaydet → CSV' çıktısı ';' ayraçlı olur; sistem bu dosyayı reddeder. Dönüştürmede bu aracı kullanın.",
+    lines += ["## Yükleme biçimi"] + upload_lines + [
+              "• Türkçe Excel'in 'Farklı kaydet → CSV' çıktısı ';' ayraçlı olur; sistem bu dosyayı reddeder. Dönüştürmede xlsx_to_csv.py aracını kullanın (docs/operations/veri/acilis_sablonlari/uretici/xlsx_to_csv.py): UTF-8, virgül ayraçlı, yalnız dolu satırlar, tarihler YYYY-MM-DD, ondalık ayıracı nokta.",
               "",
               "Kahverengi başlık = hazırlık kolonu (sistemin bugünkü yükleme biçiminde yok; CSV'ye yazılmaz, ERP'ye aktarımda kullanılır). Mavi başlık = sistem kolonu. Kırmızı = sistem reddeder veya kararlara aykırı, turuncu = uyarı. Kontrol sütunu her satırı denetler.",
-              "Tarihler YYYY-AA-GG; ondalık ayıracı yükleme dosyasında noktadır (Excel'de girilen sayı otomatik dönüşür). Açılış tarihi şimdilik boş; her provada o provanın kesim tarihi yazılır (Sinan, 6 Aralık 2026)."]
+              "Tarihler YYYY-AA-GG. Açılış tarihi şimdilik boş; her provada o provanın kesim tarihi yazılır (Sinan, 6 Aralık 2026; karar kaydı bekliyor)."]
     text_sheet(nsh, title, lines)
-    wb._sheets = [nsh] + [wb[s[0]] for s in sheets] + [lw]
+    wb._sheets = [nsh] + [wb[sh[0]] for sh in sheets] + [lw]
     wb.active = 1
     wb.save(path)
 
 
-SRC = ("sourceSystem", "sys", "enum:MIKRO|SAYIM", True, "Mikro'dan gelen satır MIKRO; fiziksel sayım satırı SAYIM (Sinan, 6 Aralık 2026).", 11)
 SID = ("sourceId", "sys", "text", True, "Kaynak kayıt kimliği (Mikro belge/hesap satır no; sayımda sayım fişi no/satır, ör. SF-012/34). sourceSystem ile birlikte tekil (DEC-MIG-001).", 16)
 
+STOCK_COLUMNS = ["sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
+                 "quantityKg", "baseQuantity", "ownerPartyCode"]  # InventoryOpeningBatchFormatV1.Columns
+
+
+def sayim_extra(L, r, last):
+    loc, kg = f"{L['locationCode']}{r}", f"{L['quantityKg']}{r}"
+    return [
+        f'IF({L["baseQuantity"]}{r}<>"","baseQuantity: v1 sistem kabul etmiyor, boş bırakın (base_unit_not_supported; bugün sistem reddeder); ","")',
+        f'IF({L["ownerPartyCode"]}{r}<>"","ownerPartyCode: emanet/fason malzemeyi v1 sistem kabul etmiyor (owner_party_not_supported; bugün sistem reddeder); Dis_Depo_Emanet sekmesine yazın; ","")',
+        f'IF(LEFT(UPPER({loc}),4)="EXT-","Dış depo lokasyonu (location_external; bugün sistem reddeder); Dis_Depo_Emanet sekmesine yazın; ","")',
+        f'IF(OR({kg}="",AND(ISNUMBER({kg}),{kg}<=0)),"quantityKg zorunlu ve sıfırdan büyük (quantity_invalid; bugün sistem reddeder); ","")',
+        f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Dis_Depo_Emanet!$C$2:$C${last},{L["labelCode"]}{r})>0),"labelCode Dis_Depo_Emanet sekmesinde de var; ","")',
+        f'IF(AND({L["teorikKg"]}{r}="E",{L["Not"]}{r}=""),"Uyarı: teorik kg — nottaki hesap yazılsın; ","")',
+    ]
+
+
+def dis_extra(L, r, last):
+    t, loc = f"{L['kayitTuru']}{r}", f"{L['locationCode']}{r}"
+    return [
+        f'IF(AND({t}="DisDepo",LEFT(UPPER({loc}),4)<>"EXT-"),"Dış depo satırında lokasyon EXT- ile başlar; ","")',
+        f'IF(AND({t}="DisDepo",{L["ekstreNo"]}{r}=""),"Dış depo satırında ekstre no zorunlu; ","")',
+        f'IF(AND({t}="Emanet",{L["ownerPartyCode"]}{r}=""),"Emanet satırında sahip cari kodu zorunlu; ","")',
+        f'IF(AND({t}="Emanet",LEFT(UPPER({loc}),4)="EXT-"),"Emanet satırında lokasyon kendi deponuz olmalı; ","")',
+        f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Sayim!$D$2:$D${last},{L["labelCode"]}{r})>0),"labelCode Sayim sekmesinde de var; ","")',
+        f'IF(AND({L["teorikKg"]}{r}="E",{L["Not"]}{r}=""),"Uyarı: teorik kg — nottaki hesap yazılsın; ","")',
+    ]
+
+
 build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayımı ve Maliyeti (GDC) — nasıl doldurulur",
-      "Bu dosya açılış stok sayımının ve açılış maliyetinin hazırlık dosyasıdır. Sayım etiket bazındadır: her rulo, sac paketi, profil/boru desteği ayrı satırdır (Sinan, 6 Aralık 2026). Kaydı Operasyon Müdürü yapar, Genel Müdür onaylar; maliyet dosyasını Muhasebe hazırlar, Muhasebe Müdürü veya Genel Müdür onaylar; hazırlayan onaylayamaz (ROL-D32, ROL-D41, YOL-D51). Bazı kolonlar (ERP ürün kartı, adet, sahip cari, dış depo) sistemin bugünkü yükleme biçiminde henüz yok; ana geliştirme oturumuna iletildi, yükleme bu alanlar eklenince yapılır.",
-      [("Sayim", "Etiket bazında sayım. Etiketi olmayan stoğa sayım ekibi geçici etiket kodu verir (SAY-0001 …); açılıştan sonra bu koda ERP etiketi basılır. Dış depo stoğu dış deponun açılış tarihli yazılı ekstresiyle, kendi lokasyon koduyla girilir. Emanet/fason malzeme ayrı satırda sahip cari koduyla girilir; stok değerine girmez (Sinan, 6 Aralık 2026).",
-        [SRC, SID,
-         ("locationCode", "sys max64", "loc", True, "Lokasyon kodu (S-1b listesi: OSM-H0…H7, GAZ-DEP, EXT-…).", 12),
+      "Bu dosya açılış stok sayımının ve açılış maliyetinin hazırlık dosyasıdır. Sayım etiket bazındadır: her rulo, sac paketi, profil/boru desteği ayrı satırdır (Sinan, 6 Aralık 2026; karar kaydı bekliyor). Kaydı Operasyon Müdürü yapar, Genel Müdür onaylar; maliyet dosyasını Muhasebe hazırlar, Muhasebe Müdürü veya Genel Müdür onaylar; hazırlayan onaylayamaz (ROL-D32, ROL-D41, YOL-D51). Sayim sekmesi bugün stok açılış partisine CSV olarak yüklenir. Dış depo ve emanet stoğunu v1 sistem kabul etmez; bu satırlar Dis_Depo_Emanet sekmesinde tutulur ve açılış alanları sisteme eklenince yüklenir.",
+      [("Sayim", "Kendi lokasyonlarınızdaki, kendi stoğunuzun etiket bazında sayımı. Etiketi olmayan stoğa sayım ekibi geçici etiket kodu verir (SAY-0001 …); açılıştan sonra bu koda ERP etiketi basılır. Mavi kolonlar sistemin stok açılış CSV'sinin 10 kolonudur, sıra birebir aynıdır (InventoryOpeningBatchFormatV1). Bugün sistem şunları reddeder ve Kontrol kırmızı gösterir: dolu baseQuantity (base_unit_not_supported), dolu ownerPartyCode (owner_party_not_supported), EXT- dış depo lokasyonu (location_external), boş veya sıfır quantityKg (quantity_invalid).",
+        [("sourceSystem", "sys", "enum:MIKRO|SAYIM", True, "Mikro'dan gelen satır MIKRO; fiziksel sayım satırı SAYIM (Sinan, 6 Aralık 2026; karar kaydı bekliyor).", 11), SID,
+         ("locationCode", "sys max64", "loc", True, "Lokasyon kodu (S-1b listesi: OSM-H0…H7, GAZ-DEP). EXT- dış depolar bu sekmeye yazılmaz.", 12),
          ("labelCode", "sys max64", "code", True, "Etiket kodu; benzersiz. Etiketsizde SAY-0001 gibi geçici kod.", 14),
          ("erpUrunKarti", "prep", "text", True, "ERP ürün kartı: S-2 listesindeki önerilen ad (kartlar açılınca ERP kodu yazılır). Her etiket ERP kartıyla yazılır (KIM-D90).", 34),
          ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu (sözleşmede zorunlu) — karşılaştırma ve maliyet eşlemesi; Mikro ile toplam kg mutabakatı bu kodla yapılır (KIM-D90).", 16),
          ("heatNumber", "sys max64", "code", False, "Döküm no.", 12),
          ("coilNumber", "sys max64", "code", False, "Bobin/rulo no.", 12),
-         ("quantityKg", "sys", "dec-positive", False, "Gerçek kg (tartım), en çok 3 ondalık.", 11),
-         ("adet", "prep", "int", False, "Adet (uzun ürün, boru/profil, kesilmiş sac, hasır; KIM-D66). Tam sayı.", 8),
+         ("quantityKg", "sys", "dec-positive", True, "Kg (tartım veya teorik), sıfırdan büyük, en çok 3 ondalık. Sistem kg'siz satırı reddeder.", 11),
+         ("baseQuantity", "sys", "text", False, "Sistem kolonu; v1'de BOŞ kalır (dolu satırı sistem reddeder). Adet hazırlık kolonundadır.", 10),
+         ("adet", "prep", "int", False, "Adet (uzun ürün, boru/profil, kesilmiş sac, hasır; KIM-D66). Tam sayı. Yalnız hazırlık; CSV'ye yazılmaz.", 8),
          ("teorikKg", "prep", "enum:E|H", False, "Kg tartılmadıysa E (teorik kg); Not'a hesap yazılır.", 8),
-         ("ownerPartyCode", "sys", "code", False, "Emanet/fason malzemede sahibin Mikro cari kodu; kendi stoğunuzda boş.", 14),
-         ("Not", "prep", "text", False, "Açıklama (ör. teorik kg hesabı, ekstre no).", 26)]),
-       ("Maliyet", "Açılış maliyeti Mikro kodu bazında: o Mikro kodunun açılış tarihindeki Mikro ortalama maliyeti (envanter değeri ÷ kg). Mikro depo bazında tutmuyorsa aynı değer her lokasyon satırına yazılır; o koda düşen her ERP kartına aynen uygulanır (KIM-D100, YOL-D80). Giren ≠ onaylayan (SAT-D304).",
+         ("ownerPartyCode", "sys", "code", False, "Sistem kolonu; v1'de BOŞ kalır (dolu satırı sistem reddeder). Emanet malzeme Dis_Depo_Emanet sekmesine yazılır.", 14),
+         ("Not", "prep", "text", False, "Açıklama (ör. teorik kg hesabı).", 26)], sayim_extra),
+       ("Dis_Depo_Emanet", "HAZIRLIK SEKMESİ — CSV'ye dönüştürülmez, bugün yüklenmez. Dış depo stoğu (dış deponun açılış tarihli yazılı ekstresiyle, kendi EXT- lokasyon koduyla) ve emanet/fason malzeme (sahip cari koduyla; stok değerine girmez) burada tutulur. Sistem v1 bunları reddettiği için (location_external, owner_party_not_supported) açılış alanları eklenince yüklenir (Sinan, 6 Aralık 2026; karar kaydı bekliyor).",
+        [("kayitTuru", "prep", "enum:DisDepo|Emanet", True, "DisDepo = dış depodaki kendi stoğumuz; Emanet = müşteri/tedarikçi malı (fason dahil).", 10),
+         ("locationCode", "prep", "loc", True, "Dış depoda EXT- lokasyon kodu; emanette malın durduğu kendi lokasyonumuz.", 12),
+         ("labelCode", "prep", "code", True, "Etiket kodu (Sayim sekmesiyle birlikte benzersiz).", 14),
+         ("erpUrunKarti", "prep", "text", True, "ERP ürün kartı (S-2 önerilen adı).", 34),
+         ("productLegacyCode", "prep", "code", True, "Mikro stok kodu.", 16),
+         ("heatNumber", "prep", "code", False, "Döküm no.", 12),
+         ("coilNumber", "prep", "code", False, "Bobin/rulo no.", 12),
+         ("quantityKg", "prep", "dec-positive", True, "Kg, sıfırdan büyük, en çok 3 ondalık.", 11),
+         ("adet", "prep", "int", False, "Adet (tam sayı).", 8),
+         ("teorikKg", "prep", "enum:E|H", False, "Kg tartılmadıysa E; Not'a hesap yazılır.", 8),
+         ("ownerPartyCode", "prep", "code", False, "Emanette sahibin Mikro cari kodu (zorunlu); dış depoda boş.", 14),
+         ("ekstreNo", "prep", "text", False, "Dış depo ekstresinin no/tarihi (dış depoda zorunlu).", 14),
+         ("Not", "prep", "text", False, "Açıklama.", 26)], dis_extra),
+       ("Maliyet", "Açılış maliyeti Mikro kodu bazında: o Mikro kodunun açılış tarihindeki Mikro ortalama maliyeti (envanter değeri ÷ kg). Mikro depo bazında tutmuyorsa aynı değer her lokasyon satırına yazılır; o koda düşen her ERP kartına aynen uygulanır (KIM-D100, YOL-D80). Giren ≠ onaylayan (SAT-D304). Bugün dosyayla yüklenmez: açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("locationCode", "sys max64", "loc", True, "Lokasyon kodu.", 12),
          ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu.", 16),
          ("unitCostPerKg", "sys", "dec-positive", True, "Kg başına maliyet, TL (şirket para birimi), en çok 2 ondalık.", 12),
-         ("Not", "prep", "text", False, "Açıklama.", 26)])])
+         ("Not", "prep", "text", False, "Açıklama.", 26)])],
+      ["• Bugün yüklenen: yalnız Sayim sekmesi. Sistem stok açılış partisinde yalnız CSV okur (UTF-8, virgül ayraçlı; ekran yalnız .csv kabul eder). Dönüştürme: python3 xlsx_to_csv.py <dosya.xlsx> Sayim <sayim.csv> --hazirlik-haric. Araç başlığın sözleşmedeki 10 kolonla sırası dahil birebir aynı olduğunu doğrular; değilse durur (exit 1). Kahverengi hazırlık kolonları ve Kontrol yazılmaz.",
+       "• Bugün yüklenmeyen: Dis_Depo_Emanet (v1 sistem dış depo ve emanet kabul etmez; alanlar eklenince yüklenir) ve Maliyet (açılış maliyeti sistemde tek tek, onaylı girilir; toplu yol P2-b)."])
 
 build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC) — nasıl doldurulur",
-      "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli faturalar kendi dövizinde yazılır; TL karşılığı ve kur farkı Mikro'da kalır (Sinan, 6 Aralık 2026; YOL-D3). Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",
+      "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli faturalar kendi dövizinde yazılır; TL karşılığı ve kur farkı Mikro'da kalır (Sinan, 6 Aralık 2026; karar kaydı bekliyor; YOL-D3). Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",
       [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81; kolon adı ve değerleri P2-e diliminde kesinleşir).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("partyCode", "sys", "code", True, "Müşterinin Mikro cari kodu.", 14),
@@ -170,7 +215,7 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),
          ("amount", "sys", "dec-positive", True, "Tutar.", 13),
          ("status", "sys", "enum:InPortfolio|AtBank|Endorsed", True, "InPortfolio = portföyde, AtBank = bankada (tahsil/teminat), Endorsed = ciro edildi.", 12)]),
-       ("Banka_Kasa_Hesaplari", "Açılıştan önce sistemde tek tek tanımlanacak banka ve kasa hesaplarının listesi (Critical: Finans önerir, Finans Müdürü onaylar; Sinan, 6 Aralık 2026). Bakiye sekmesi bu hesap kodlarını kullanır.",
+       ("Banka_Kasa_Hesaplari", "Açılıştan önce sistemde tek tek tanımlanacak banka ve kasa hesaplarının listesi (Critical: Finans önerir, Finans Müdürü onaylar; Sinan, 6 Aralık 2026; karar kaydı bekliyor). Bakiye sekmesi bu hesap kodlarını kullanır.",
         [("hesapKodu", "prep", "code", True, "Önerilen kısa kod (ör. BNK-ZRT-TL-01, KASA-OSM-TL).", 16),
          ("tur", "prep", "enum:Cash|Bank", True, "Cash = kasa, Bank = banka.", 8),
          ("bankaAdi", "prep", "text", False, "Banka adı (bankada).", 18),
@@ -190,5 +235,8 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("creditAccountCode", "sys", "code", True, "Kredi hesabı kodu.", 16),
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),
          ("principalOutstanding", "sys", "dec-positive", True, "Anapara bakiyesi.", 14),
-         ("asOfDate", "sys", "date", True, "Açılış tarihi.", 11)])])
+         ("asOfDate", "sys", "date", True, "Açılış tarihi.", 11)])],
+      ["• Bugün yüklenmez. Finans açılış dosya türleri (açık alacak/borç, çek/senet, banka/kasa bakiyesi, kredi) sistemde yapılıyor (P2-d, P2-e, P2-f); bugün banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. Bu xlsx hazırlık ve kontrol dosyasıdır.",
+       "• Dosya türleri gelince sistem sekmeleri ayrı CSV'ye dönüştürülür: python3 xlsx_to_csv.py <dosya.xlsx> <sekme> <cikti.csv> --hazirlik-haric. Banka_Kasa_Hesaplari sekmesi CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır (bu sekmede tek sistem kolonu currencyCode'dur)."])
+
 print("ok")

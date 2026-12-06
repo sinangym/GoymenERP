@@ -180,7 +180,7 @@ for r in range(2, last_p + 1):
         ]
         wk[f"L{r}"] = f'=IF(AND({a}="",B{r}="",C{r}=""),"",' + "&".join(checks) + ")"
 # example row
-for col, v in zip("ABCFHIJK", ["ORNEK", "SENTETIK", "Örnekoğlu", "", "sentetik@example.invalid", "Satış", "Satış uzmanı", "SENTETIK örnek satır — gerçek veri değil"]):
+for col, v in zip("ABCFHIJK", ["ORNEK", "SENTETIK", "Örnekoğlu", "", "ornek@sentetik.invalid", "Satış", "Satış uzmanı", "SENTETIK örnek satır — gerçek veri değil"]):
     wk[f"{col}2"] = v
 example_row(wk, 2, len(kcols))
 wk["L2"] = "Örnek satır kontrol edilmez"

@@ -49,11 +49,12 @@ for r in range(2, N + 2):
 last = N + 1
 list_dv(d, f"{C['sourceSystem']}2:{C['sourceSystem']}{last}", '"MIKRO"')
 list_dv(d, f"{C['partyKind']}2:{C['partyKind']}{last}", '"Company,Person"')
-list_dv(d, f"{C['roles']}2:{C['roles']}{last}", '"Customer,Supplier,Customer|Supplier,Customer|Tolling,Supplier|Tolling,Customer|Supplier|Tolling"',
-        error="Customer, Supplier veya ikisi; Fason yalnız Customer/Supplier ile.")
+list_dv(d, f"{C['roles']}2:{C['roles']}{last}", '"Customer,Supplier,Customer|Supplier"',
+        error="Customer, Supplier veya Customer|Supplier. Fason rolü dosyada yazılmaz (KIM-D116); Hizmet rolü yoktur (KIM-D114).")
 list_dv(d, f"{C['addressPurpose']}2:{C['addressPurpose']}{last}", '"billing,delivery,operational"')
+LIST_COLS = ("sourceSystem", "addressPurpose")  # liste doğrulaması var; Excel hücre başına tek doğrulama uygular
 for n, w, req, hlp, mx in COLS:
-    if mx:
+    if mx and n not in LIST_COLS:
         len_dv(d, f"{C[n]}2:{C[n]}{last}", mx, n)
 
 # ---- Kontrol sheet
@@ -65,6 +66,21 @@ k.column_dimensions["A"].width = 7; k.column_dimensions["B"].width = 40; k.colum
 k.freeze_panes = "A2"
 
 
+def az2(x):
+    """İki harf, büyük harfe çevrilince A-Z (sistem: ToUpperInvariant + A-Z)."""
+    u = f"UPPER(TRIM({x}))"
+    one = lambda i: f"AND(CODE(MID({u},{i},1))>=65,CODE(MID({u},{i},1))<=90)"
+    return f"IFERROR(AND(LEN(TRIM({x}))=2,{one(1)},{one(2)}),FALSE)"
+
+
+def email_ok(em):
+    e = f"TRIM({em})"
+    bad = [f'ISERROR(FIND("@",{e}))', f'LEN({e})-LEN(SUBSTITUTE({e},"@",""))<>1', f'LEFT({e},1)="@"', f'RIGHT({e},1)="@"',
+           f'LEFT({e},1)="."', f'RIGHT({e},1)="."', f'ISNUMBER(FIND("..",{e}))', f'ISNUMBER(FIND(".@",{e}))', f'ISNUMBER(FIND("@.",{e}))']
+    bad += [f'ISNUMBER(FIND("{ch}",{e}))' for ch in [" ", ",", ";", "<", ">", "(", ")", "[", "]", "\\"]] + [f'ISNUMBER(FIND(CHAR(34),{e}))']
+    return "NOT(OR(" + ",".join(bad) + "))"
+
+
 def ref(n, r):
     return f"counterparties!${C[n]}{r}"
 
@@ -72,7 +88,8 @@ def ref(n, r):
 rng = lambda n: f"counterparties!${C[n]}$2:${C[n]}${last}"
 arr = "{1,2,3,4,5,6,7,8,9}"
 for r in range(2, last + 1):
-    tx = ref("taxId", r)
+    raw_tx = ref("taxId", r)
+    tx = f"TRIM({raw_tx})"  # sistem hücreyi kırpar
     t = f"MOD(MID({tx},{arr},1)+10-{arr},10)"
     vkn_ok = f"MOD(10-MOD(SUMPRODUCT(MOD({t}*2^(10-{arr}),9)+9*({t}=9)),10),10)=--RIGHT({tx},1)"
     D = lambda i: f"--MID({tx},{i},1)"
@@ -94,14 +111,19 @@ for r in range(2, last + 1):
         f'IF(AND({tx}<>"",{ref("partyKind", r)}="Company",LEN({tx})=11),"Uyarı: tüzel kişide TCKN; ",IF(AND({tx}<>"",{ref("partyKind", r)}="Person",LEN({tx})=10),"Uyarı: gerçek kişide VKN (şahıs şirketi olabilir); ",""))',
         f'IF(AND({ref("taxOffice", r)}<>"",{tx}=""),"Vergi dairesi yalnız taxId ile yazılır (tax_office_requires_tax_identity); ","")',
         f'IF(AND({ref("foreignTaxNumber", r)}<>"",{ref("foreignCountryCode", r)}=""),"Yurt dışı numara ülke koduyla yazılır (foreign_identity_incomplete); ","")',
-        f'IF({ref("foreignCountryCode", r)}="","",IF(OR(LEN({ref("foreignCountryCode", r)})<>2,UPPER({ref("foreignCountryCode", r)})="TR"),"Ülke kodu 2 harf ve TR dışı olmalı (foreign_country_invalid); ",""))',
+        f'IF({ref("foreignCountryCode", r)}="","",IF(OR(NOT({az2(ref("foreignCountryCode", r))}),UPPER(TRIM({ref("foreignCountryCode", r)}))="TR"),"foreignCountryCode iki harf A–Z ve TR dışı olmalı (foreign_country_invalid); ",""))',
         f'IF(AND({ref("foreignCountryCode", r)}<>"",{tx}<>"",NOT({ph})),"VKN/TCKN ve yurt dışı kimlik birlikte yazılamaz (tax_identity_kind_conflict, KIM-D79); ","")',
         f'IF(AND({ref("foreignTaxNumber", r)}<>"",{fph}),"Uyarı: yer tutucu yabancı numara boş sayılır (KIM-D81); ","")',
         f'IF({roles}="","roles zorunlu; ",IF(ISNUMBER(SEARCH("Service",{roles})),"Hizmet rolü kaldırıldı (KIM-D114); ",IF(AND(ISNUMBER(SEARCH("Tolling",{roles})),ISERROR(SEARCH("Customer",{roles})),ISERROR(SEARCH("Supplier",{roles}))),"Fason satırında Customer veya Supplier da olmalı (direction_role_required); ","")))',
+        f'IF(ISNUMBER(SEARCH("Tolling",{roles})),"Fason rolü dosyada yazılmaz; ilk fason işinde kendiliğinden eklenir (KIM-D116); ","")',
         f'IF({addr_any},IF(OR({ref("addressPurpose", r)}="",{ref("addressLine1", r)}="",{ref("countryCode", r)}=""),"Adres varsa addressPurpose, addressLine1 ve countryCode zorunlu (address_incomplete); ",""),"Uyarı: adres yok — cari resmî belge için taslak kalır (KIM-D63); ")',
-        f'IF(AND({ref("countryCode", r)}<>"",LEN({ref("countryCode", r)})<>2),"countryCode 2 harf olmalı; ","")',
-        f'IF({em}="","",IF(OR(ISERROR(FIND("@",{em})),ISNUMBER(FIND(" ",{em}))),"E-posta biçimi hatalı (contact_invalid); ",""))',
+        f'IF(AND({ref("countryCode", r)}<>"",NOT({az2(ref("countryCode", r))})),"countryCode iki harf A–Z olmalı (value_invalid); ","")',
+        f'IF(AND({ref("addressPurpose", r)}<>"",{ref("addressPurpose", r)}<>"billing",{ref("addressPurpose", r)}<>"delivery",{ref("addressPurpose", r)}<>"operational"),"addressPurpose billing, delivery veya operational olmalı (value_invalid); ","")',
+        f'IF({em}="","",IF(NOT({email_ok(em)}),"E-posta biçimi hatalı (contact_invalid); ",""))',
+        f'IF(AND({raw_tx}<>"",{raw_tx}<>{tx}),"Bilgi: taxId baş/son boşluğu sistemde kırpılır; ","")',
+        *[f'IF(LEN(TRIM({ref(n, r)}))>{mx},"{n} en çok {mx} karakter (too_long); ","")' for n, w, req, hlp, mx in COLS if mx and n in LIST_COLS],
         f'IF(AND({tx}<>"",NOT({ph}),COUNTIF({rng("taxId")},{tx})>1),"Bilgi: aynı VKN/TCKN başka satırda — tek cariye bağlanır (KIM-D61); ","")',
+        f'IF(AND({tx}<>"",NOT({ph}),COUNTIF(counterparties!${C["taxId"]}$2:${C["taxId"]}{r},{tx})>1),"Bilgi: aynı VKN\'nin sonraki satırı — adresi teslimat (delivery) adresi olarak yazılır, telefon ve e-postası alınmaz (contact_not_applied); ","")',
         f'IF(AND({tx}="",{ref("foreignCountryCode", r)}=""),"Uyarı: VKN/TCKN yok — her zaman yeni cari açılır ve resmî belge için taslak kalır (KIM-D61, KIM-D63); ","")',
     ]
     k[f"A{r}"] = r
@@ -118,7 +140,7 @@ for i, (n, *_ ) in enumerate(COLS, start=1):
     c = o.cell(1, i, n); c.font = HEAD; c.fill = HEAD_FILL
     o.column_dimensions[get_column_letter(i)].width = COLS[i - 1][1]
 ex = ["MIKRO", "120.01.SNT001", "120.01.SNT001", "Company", "SENTETIK Örnek Ticaret Ltd. Şti.", "SENTETIK", "9000000017", "SENTETIK VD",
-      "", "", "Customer", "billing", "SENTETIK Mah. Örnek Sok. No:1", "", "Merkez", "Osmaniye", "80000", "TR", "", "sentetik@example.invalid"]
+      "", "", "Customer", "billing", "SENTETIK Mah. Örnek Sok. No:1", "", "Merkez", "Osmaniye", "80000", "TR", "", "ornek@sentetik.invalid"]
 for i, v in enumerate(ex, start=1):
     c = o.cell(2, i, v); c.font = EX; c.fill = EX_FILL
 o.cell(4, 1, "SENTETIK örnek satır — gerçek veri değildir; bu sekme yüklenmez. Sistem yalnız CSV okur: yüklemeden önce yalnız ilk sayfa (counterparties) CSV'ye dönüştürülür.").font = BOLD
@@ -137,9 +159,10 @@ text_sheet(nsh, "Cari Açılış Dosyası (GDC) — nasıl doldurulur", [
     "## Kapsam (Sinan kararları)",
     "• Yalnız Mikro 120 (alıcılar) ve 320 (satıcılar) hesaplarındaki cariler (KIM-D109); son 2 yılda hareketi olan veya açık bakiyesi olanlar (KIM-D110). Personel vb. diğer hesaplar girmez.",
     "• Önce 20–30 carilik küçük örnek gönderilir; önizleme hataları düzeltildikten sonra tam döküm gelir (YOL-D77).",
-    "• Her Mikro hesabı ayrı satırdır: 120 hesabı → roles = Customer, 320 hesabı → roles = Supplier; sourceId = o hesabın Mikro kodu. Aynı firmanın iki satırı aynı VKN ile tek cariye bağlanır ve kodlar doğru alana yazılır (KIM-D61, KIM-D92) (Sinan, 6 Aralık 2026).",
+    "• Her Mikro hesabı ayrı satırdır: 120 hesabı → roles = Customer, 320 hesabı → roles = Supplier; sourceId = o hesabın Mikro kodu. Aynı firmanın iki satırı aynı VKN ile tek cariye bağlanır ve kodlar doğru alana yazılır (KIM-D61, KIM-D92) (Sinan, 6 Aralık 2026; karar kaydı bekliyor).",
+    "• Aynı VKN'li ikinci (ve sonraki) satır: sistem ilk satırın adresini fatura adresi olarak tutar; sonraki satırın adresi teslimat (delivery) adresi olarak yazılır, telefon ve e-postası alınmaz (contact_not_applied uyarısı). Kontrol bu satırları turuncu bilgiyle gösterir.",
     "• Fason rolü dosyada yazılmaz; ilk fason işinde kendiliğinden eklenir (KIM-D116). Hizmet rolü yoktur (KIM-D114).",
-    "• Her caride Mikro'daki adres fatura adresi (addressPurpose = billing) olarak taşınır; teslimat adresleri sonra kartta eklenir. Telefon ve e-posta Mikro'da varsa taşınır (Sinan, 6 Aralık 2026).",
+    "• Her caride Mikro'daki adres fatura adresi (addressPurpose = billing) olarak taşınır; teslimat adresleri sonra kartta eklenir. Telefon ve e-posta Mikro'da varsa taşınır (Sinan, 6 Aralık 2026; karar kaydı bekliyor).",
     "• Müşteri (fiyat) grubu bu dosyayla taşınmaz; gruplar tanımlandıktan sonra kartta atanır (KIM-D111). Kredi limitleri ayrı dosyadadır (YOL-D76). Bakiyeler açık alacak/borç dosyalarındadır (YOL-D52).",
     "",
     "## Sistem kuralları (Kontrol sekmesi bunları uygular)",
@@ -147,6 +170,7 @@ text_sheet(nsh, "Cari Açılış Dosyası (GDC) — nasıl doldurulur", [
     "• taxId: VKN 10 hane (Gelir İdaresi kontrol hanesi) veya TCKN 11 hane (NVİ kontrol haneleri); metin olarak girin (baştaki sıfır kaybolmasın). Yer tutucu yazılmaz (KIM-D65). VKN'siz satır her zaman yeni cari açar (KIM-D61).",
     "• Vergi dairesi yalnız taxId ile; ERP'de doluysa dosyadaki değer yazılmaz, fark uyarıdır (KIM-D62/D75).",
     "• Yurt dışı cari: foreignCountryCode (2 harf, TR değil) zorunlu, foreignTaxNumber isteğe bağlı; VKN/TCKN ile birlikte yazılamaz (KIM-D77, KIM-D79). Yer tutucu yabancı numara boş sayılır (KIM-D81).",
+    "• Ülke kodları (countryCode, foreignCountryCode) iki harf A–Z. E-posta tek bir @ ile geçerli bir adres olmalı (contact_invalid). taxId'nin baş/son boşluğunu sistem kırpar (turuncu bilgi).",
     "• Adres: bir adres hücresi doluysa addressPurpose, addressLine1 ve countryCode zorunlu. Adresi veya kimliği eksik cari taslak kalır; fatura/irsaliye ve ödeme için tamamlanır (KIM-D63).",
     "• Kırmızı = sistem reddeder veya kararlara aykırı (ör. Hizmet rolü KIM-D114 ve MIKRO dışı sourceSystem KIM-D109: şablon kuralı, sistem uygulaması bekliyor); turuncu = uyarı/bilgi (satır yüklenir).",
     "",
