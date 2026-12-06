@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(FinanceDbContext))]
-    [Migration("20261206191623_AddCreditLimitOpeningBatches")]
+    [Migration("20261206192433_AddCreditLimitOpeningBatches")]
     partial class AddCreditLimitOpeningBatches
     {
         /// <inheritdoc />
@@ -2074,13 +2074,28 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("DeterminedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("IsZero")
+                        .HasColumnType("bit");
+
                     b.Property<string>("LegalName")
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<string>("LegalNameAsWritten")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.Property<Guid>("LimitId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("PartyCode")
                         .IsRequired()
@@ -2107,45 +2122,33 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Released")
                         .HasColumnType("bit");
 
-                    b.Property<string>("SourceId")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)")
-                        .UseCollation("Latin1_General_100_BIN2");
-
-                    b.Property<string>("SourceSystem")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(32)")
-                        .UseCollation("Latin1_General_100_BIN2");
-
                     b.Property<string>("Warnings")
                         .IsRequired()
                         .HasMaxLength(200)
                         .IsUnicode(false)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<string>("WorkingTerms")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
                     b.HasKey("CompanyId", "BatchId", "LineNumber");
 
                     b.HasIndex("CompanyId", "CompanyAccountId")
                         .IsUnique()
                         .HasDatabaseName("UX_CreditLimitOpeningBatchLines_ActiveAccount")
-                        .HasFilter("[Released] = 0");
+                        .HasFilter("[Released] = 0 AND [IsZero] = 0");
 
                     b.HasIndex("CompanyId", "LimitId")
                         .IsUnique();
-
-                    b.HasIndex("CompanyId", "SourceSystem", "SourceId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_CreditLimitOpeningBatchLines_ActiveSource")
-                        .HasFilter("[Released] = 0");
 
                     b.ToTable("CreditLimitOpeningBatchLines", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_CreditLimitOpeningBatchLines_Identity", "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [LimitId] <> '00000000-0000-0000-0000-000000000000' AND [BaseRevision] >= 0");
 
-                            t.HasCheckConstraint("CK_CreditLimitOpeningBatchLines_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND LEN([CurrencyCode]) > 0 AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND (([PreviousCurrencyCode] IS NULL AND [PreviousAmountText] IS NULL) OR ([PreviousCurrencyCode] IS NOT NULL AND [PreviousAmountText] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_CreditLimitOpeningBatchLines_Text", "LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND [WorkingTerms] IN ('Vadeli', 'Pesin') AND LEN([CurrencyCode]) > 0 AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND ([IsZero] = 0 OR ([IsZero] = 1 AND [AmountText] NOT LIKE '%[1-9]%')) AND ([IsZero] = 1 OR [AmountText] LIKE '%[1-9]%') AND (([PreviousCurrencyCode] IS NULL AND [PreviousAmountText] IS NULL) OR ([PreviousCurrencyCode] IS NOT NULL AND [PreviousAmountText] IS NOT NULL))");
                         });
                 });
 

@@ -29,7 +29,8 @@ internal sealed class FinanceCreditLimitOpeningBatchRow : IFinanceTenantRow
 }
 
 /// <summary>
-/// One customer limit of a batch with its source identity (DEC-MIG-001), the customer account it resolved to at submission,
+/// One customer limit of a batch (its identity is the batch, the line and the customer account; limits do not come from a
+/// source system), the customer account it resolved to at submission,
 /// the limit as written (currency of the line, YOL-D78; exact amount text, FNS-D24), the account's limit revision and
 /// previous limit at submission, and the limit record id it records on approval (derived from the batch and line, so a
 /// resumed application never records it twice).
@@ -39,19 +40,27 @@ internal sealed class FinanceCreditLimitOpeningBatchLineRow : IFinanceTenantRow
     public Guid CompanyId { get; set; }
     public Guid BatchId { get; set; }
     public int LineNumber { get; set; }
-    public string SourceSystem { get; set; } = string.Empty;
-    public string SourceId { get; set; } = string.Empty;
     public string PartyCodeAsWritten { get; set; } = string.Empty;
     public string PartyCode { get; set; } = string.Empty;
     public string LegalName { get; set; } = string.Empty;
     public Guid PartyId { get; set; }
     public Guid CompanyAccountId { get; set; }
+    public string? LegalNameAsWritten { get; set; }
+    public string WorkingTerms { get; set; } = string.Empty;
     public Guid CurrencyId { get; set; }
     public string CurrencyCode { get; set; } = string.Empty;
     public string AmountText { get; set; } = string.Empty;
     public long BaseRevision { get; set; }
     public string? PreviousCurrencyCode { get; set; }
     public string? PreviousAmountText { get; set; }
+
+    /// <summary>The sheet's "belirleyen" (who set the limit) and "gerekce" (why), kept for the audit trail.</summary>
+    public string? DeterminedBy { get; set; }
+
+    public string? Note { get; set; }
+
+    /// <summary>A 0 line (Sinan, 6 Aralık 2026: limit not set): kept for the record, never applied, holds no account.</summary>
+    public bool IsZero { get; set; }
 
     /// <summary>The line's warning codes joined by a comma (never blocking).</summary>
     public string Warnings { get; set; } = string.Empty;
@@ -60,8 +69,8 @@ internal sealed class FinanceCreditLimitOpeningBatchLineRow : IFinanceTenantRow
 
     /// <summary>
     /// Set when the batch is rejected, or when an approver excludes the pending line from an approved batch with a reason
-    /// (YOL-D55): the line no longer holds its source record or account, so a corrected file can carry them again, and an
-    /// approved batch never records it.
+    /// (YOL-D55): the line no longer holds its account, so a corrected file can carry it again, and an approved batch never
+    /// records it.
     /// </summary>
     public bool Released { get; set; }
 }
@@ -127,29 +136,30 @@ public sealed partial class FinanceDbContext
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [LimitId] <> '00000000-0000-0000-0000-000000000000' AND [BaseRevision] >= 0");
             table.HasCheckConstraint("CK_CreditLimitOpeningBatchLines_Text",
-                "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 "
-                + "AND LEN([LegalName]) > 0 AND LEN([CurrencyCode]) > 0 AND LEN([AmountText]) > 0 "
+                "LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 "
+                + "AND [WorkingTerms] IN ('Vadeli', 'Pesin') AND LEN([CurrencyCode]) > 0 AND LEN([AmountText]) > 0 "
                 + "AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' "
+                + "AND ([IsZero] = 0 OR ([IsZero] = 1 AND [AmountText] NOT LIKE '%[1-9]%')) "
+                + "AND ([IsZero] = 1 OR [AmountText] LIKE '%[1-9]%') "
                 + "AND (([PreviousCurrencyCode] IS NULL AND [PreviousAmountText] IS NULL) "
                 + "OR ([PreviousCurrencyCode] IS NOT NULL AND [PreviousAmountText] IS NOT NULL))");
         });
         line.HasKey(x => new { x.CompanyId, x.BatchId, x.LineNumber });
-        line.Property(x => x.SourceSystem).HasMaxLength(32).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
-        line.Property(x => x.SourceId).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         line.Property(x => x.PartyCodeAsWritten).HasMaxLength(128).IsRequired();
         line.Property(x => x.PartyCode).HasMaxLength(32).IsRequired();
         line.Property(x => x.LegalName).HasMaxLength(300).IsRequired();
+        line.Property(x => x.LegalNameAsWritten).HasMaxLength(300);
+        line.Property(x => x.WorkingTerms).HasMaxLength(16).IsUnicode(false).IsRequired();
+        line.Property(x => x.DeterminedBy).HasMaxLength(128);
+        line.Property(x => x.Note).HasMaxLength(500);
         line.Property(x => x.CurrencyCode).HasMaxLength(16).IsRequired();
         line.Property(x => x.AmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
         line.Property(x => x.PreviousCurrencyCode).HasMaxLength(16);
         line.Property(x => x.PreviousAmountText).HasMaxLength(64).IsUnicode(false);
         line.Property(x => x.Warnings).HasMaxLength(200).IsUnicode(false).IsRequired();
-        // DEC-MIG-001: a source record enters a company once, whichever waiting or approved batch carries it; one customer
-        // account is likewise carried by one live line. A rejected batch's (or an excluded line's) released lines hold
-        // neither, so a corrected file can carry them again.
-        line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique().HasFilter("[Released] = 0")
-            .HasDatabaseName("UX_CreditLimitOpeningBatchLines_ActiveSource");
-        line.HasIndex(x => new { x.CompanyId, x.CompanyAccountId }).IsUnique().HasFilter("[Released] = 0")
+        // A customer account enters the opening once, whichever waiting or approved batch carries a limit for it. A rejected
+        // batch's (or an excluded line's) released lines and 0 lines hold none, so a corrected file can carry it again.
+        line.HasIndex(x => new { x.CompanyId, x.CompanyAccountId }).IsUnique().HasFilter("[Released] = 0 AND [IsZero] = 0")
             .HasDatabaseName("UX_CreditLimitOpeningBatchLines_ActiveAccount");
         line.HasIndex(x => new { x.CompanyId, x.LimitId }).IsUnique();
         line.HasOne<FinanceCreditLimitOpeningBatchRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.BatchId })

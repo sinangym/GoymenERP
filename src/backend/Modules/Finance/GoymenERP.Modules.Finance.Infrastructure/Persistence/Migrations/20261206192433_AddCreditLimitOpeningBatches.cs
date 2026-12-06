@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 {
-    /// <inheritdoc />
+    /// <summary>YOL-D76: customer credit limit opening batches. Down refuses while a batch exists (THROW 52546, forward fix).</summary>
     public partial class AddCreditLimitOpeningBatches : Migration
     {
         /// <inheritdoc />
@@ -83,19 +83,22 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     CompanyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     BatchId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     LineNumber = table.Column<int>(type: "int", nullable: false),
-                    SourceSystem = table.Column<string>(type: "varchar(32)", unicode: false, maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    SourceId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
                     PartyCodeAsWritten = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
                     PartyCode = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
                     LegalName = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: false),
                     PartyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     CompanyAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    LegalNameAsWritten = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
+                    WorkingTerms = table.Column<string>(type: "varchar(16)", unicode: false, maxLength: 16, nullable: false),
                     CurrencyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     CurrencyCode = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
                     AmountText = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
                     BaseRevision = table.Column<long>(type: "bigint", nullable: false),
                     PreviousCurrencyCode = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: true),
                     PreviousAmountText = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: true),
+                    DeterminedBy = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
+                    Note = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    IsZero = table.Column<bool>(type: "bit", nullable: false),
                     Warnings = table.Column<string>(type: "varchar(200)", unicode: false, maxLength: 200, nullable: false),
                     LimitId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Released = table.Column<bool>(type: "bit", nullable: false)
@@ -104,7 +107,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_CreditLimitOpeningBatchLines", x => new { x.CompanyId, x.BatchId, x.LineNumber });
                     table.CheckConstraint("CK_CreditLimitOpeningBatchLines_Identity", "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [LimitId] <> '00000000-0000-0000-0000-000000000000' AND [BaseRevision] >= 0");
-                    table.CheckConstraint("CK_CreditLimitOpeningBatchLines_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND LEN([CurrencyCode]) > 0 AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND (([PreviousCurrencyCode] IS NULL AND [PreviousAmountText] IS NULL) OR ([PreviousCurrencyCode] IS NOT NULL AND [PreviousAmountText] IS NOT NULL))");
+                    table.CheckConstraint("CK_CreditLimitOpeningBatchLines_Text", "LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND [WorkingTerms] IN ('Vadeli', 'Pesin') AND LEN([CurrencyCode]) > 0 AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND ([IsZero] = 0 OR ([IsZero] = 1 AND [AmountText] NOT LIKE '%[1-9]%')) AND ([IsZero] = 1 OR [AmountText] LIKE '%[1-9]%') AND (([PreviousCurrencyCode] IS NULL AND [PreviousAmountText] IS NULL) OR ([PreviousCurrencyCode] IS NOT NULL AND [PreviousAmountText] IS NOT NULL))");
                     table.ForeignKey(
                         name: "FK_CreditLimitOpeningBatchLines_CreditLimitOpeningBatches_CompanyId_BatchId",
                         columns: x => new { x.CompanyId, x.BatchId },
@@ -139,20 +142,21 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 table: "CreditLimitOpeningBatchLines",
                 columns: new[] { "CompanyId", "CompanyAccountId" },
                 unique: true,
-                filter: "[Released] = 0");
-
-            migrationBuilder.CreateIndex(
-                name: "UX_CreditLimitOpeningBatchLines_ActiveSource",
-                schema: "finance",
-                table: "CreditLimitOpeningBatchLines",
-                columns: new[] { "CompanyId", "SourceSystem", "SourceId" },
-                unique: true,
-                filter: "[Released] = 0");
+                filter: "[Released] = 0 AND [IsZero] = 0");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Forward fix (YOL-D76): a stored batch is the provenance of the opening limits it recorded (who prepared, who
+            // approved, which file); dropping it would lose that trail. An empty store rolls back freely.
+            migrationBuilder.Sql("""
+                IF EXISTS (SELECT 1 FROM [finance].[CreditLimitOpeningBatches])
+                BEGIN
+                    THROW 52546, 'Credit limit opening batches exist; AddCreditLimitOpeningBatches is not rolled back (forward fix).', 1;
+                END;
+                """);
+
             migrationBuilder.DropTable(
                 name: "CreditLimitOpeningBatchCommands",
                 schema: "finance");

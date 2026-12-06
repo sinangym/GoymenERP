@@ -15,7 +15,21 @@ public static class FinanceCreditLimitOpeningBatchFormatV1
     public const string TemplateKind = "customer-credit-limits";
 
     /// <summary>The exact header of version 1 (the template's column order).</summary>
-    public static IReadOnlyList<string> Columns { get; } = ["sourceSystem", "sourceId", "partyCode", "currencyCode", "limitAmount"];
+    /// <remarks>
+    /// Sinan, 6 Aralık 2026 (açılış şablon oturumu): the seven columns of the "Limitler" sheet, as CSV; the sheet's own
+    /// "Kontrol" column is not exported. There is no sourceSystem/sourceId: limits do not come from Mikro (the authorized
+    /// people set them in the ERP), so the line's identity is the batch and the customer account.
+    /// </remarks>
+    public static IReadOnlyList<string> Columns { get; } =
+        ["partyCode", "cariUnvan", "calismaSekli", "currencyCode", "creditLimit", "belirleyen", "gerekce"];
+
+    /// <summary>The working terms the preparation sheet names (open account or cash in advance).</summary>
+    public static IReadOnlyList<string> WorkingTerms { get; } = ["Vadeli", "Pesin"];
+
+    public const string WorkingTermsCash = "Pesin";
+
+    /// <summary>The limit's decimal places at most (the sheet's rule).</summary>
+    public const int AmountScale = 2;
 
     public const int MaximumFileBytes = 4 * 1024 * 1024;
 
@@ -50,7 +64,7 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
     public const string PageInvalid = "credit_limit_opening_batch_page_invalid";
     public const string ValidationFailed = "credit_limit_opening_batch_validation_failed";
 
-    /// <summary>A source record or an account another waiting or approved batch holds (a race of two submissions).</summary>
+    /// <summary>An account another waiting or approved batch holds (a race of two submissions).</summary>
     public const string SourceAlreadyLoaded = "credit_limit_opening_batch_source_already_loaded";
 
     /// <summary>The approval's re-validation no longer matches the stored lines (issues name them); nothing changes.</summary>
@@ -76,10 +90,9 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
     // Line issues (no batch is stored while any remains).
     public const string Required = "required";
     public const string TooLong = "too_long";
-    public const string Duplicate = "duplicate_in_file";
-    public const string SourceLoaded = "source_already_loaded";
+    public const string ValueInvalid = "value_invalid";
 
-    /// <summary>No Cari card carries this ERP code, and no account of this company carries it as its Mikro sales code.</summary>
+    /// <summary>No account of this company carries this Mikro sales code (nor a Cari card this ERP code).</summary>
     public const string PartyUnknown = "party_unknown";
 
     /// <summary>The code names more than one account (an ERP code and another account's Mikro sales code).</summary>
@@ -103,7 +116,7 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
     /// <summary>Settings lists the code for more than one currency; the line is refused rather than guessed.</summary>
     public const string CurrencyAmbiguous = "currency_ambiguous";
 
-    /// <summary>The amount is not an exact positive decimal text (no sign, exponent or thousands separator).</summary>
+    /// <summary>The amount is not an exact decimal text ≥ 0 with at most two decimals (no sign, exponent or separator).</summary>
     public const string AmountInvalid = "amount_invalid";
 
     /// <summary>The account's limit revision moved after the file was stored (another limit change); the line is not recorded.</summary>
@@ -120,8 +133,17 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
     /// <summary>The account has a pending limit proposal; the line's approval supersedes it (FNS-D27a).</summary>
     public const string ProposalSuperseded = "proposal_superseded";
 
-    /// <summary>The code matched the Mikro sales code on the account, not the ERP Cari code.</summary>
-    public const string MatchedBySalesCode = "matched_by_sales_code";
+    /// <summary>
+    /// Sinan, 6 Aralık 2026: a 0 limit means "limit not set". The line is kept in the batch for the approver to see, but it
+    /// records nothing; a shipment with open risk goes to the exception approval (FNS-D30, CreditLimitNotSet).
+    /// </summary>
+    public const string LimitZeroNotRecorded = "limit_zero_not_recorded";
+
+    /// <summary>A cash-in-advance (Pesin) customer is given a limit above 0.</summary>
+    public const string CashCustomerHasLimit = "cash_customer_has_limit";
+
+    /// <summary>The name written in cariUnvan differs from the Cari card's legal name (the card is not changed).</summary>
+    public const string LegalNameDiffers = "legal_name_differs";
 }
 
 /// <summary>Batch statuses as the API names them.</summary>
@@ -139,6 +161,9 @@ public static class FinanceCreditLimitOpeningBatchLineStatesV1
     public const string Applied = "Applied";
     public const string Excluded = "Excluded";
     public const string Released = "Released";
+
+    /// <summary>A 0 line: kept for the record, never applied (limit not set).</summary>
+    public const string NotRecorded = "NotRecorded";
 }
 
 /// <summary>One refused cell of the file: its line (1 = header), column and reason code.</summary>
@@ -152,17 +177,17 @@ public sealed record FinanceCreditLimitOpeningBatchCurrencyTotalV1(string Curren
 
 /// <summary>What the file would record; nothing is written while any issue remains.</summary>
 public sealed record FinanceCreditLimitOpeningBatchPreviewV1(string FileName, string ContentSha256, int LineCount,
-    IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals, IReadOnlyList<FinanceCreditLimitOpeningBatchIssueV1> Issues,
+    int ZeroLines, IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals, IReadOnlyList<FinanceCreditLimitOpeningBatchIssueV1> Issues,
     IReadOnlyList<FinanceCreditLimitOpeningBatchWarningV1> Warnings);
 
 /// <summary>
 /// A stored batch as read back. <paramref name="AppliedLines"/> counts the lines whose limit is recorded (derived, never
-/// stored); <paramref name="ExcludedLines"/> the lines an approver excluded with a reason; the application is complete when
-/// both together reach <paramref name="LineCount"/>. <paramref name="ApplyFailureCode"/> is the line refusal that stopped
+/// stored); <paramref name="ExcludedLines"/> the lines an approver excluded with a reason; <paramref name="ZeroLines"/> the
+/// 0 lines that record nothing; the application is complete when the three together reach <paramref name="LineCount"/>. <paramref name="ApplyFailureCode"/> is the line refusal that stopped
 /// the last application.
 /// </summary>
 public sealed record FinanceCreditLimitOpeningBatchViewV1(Guid BatchId, string Status, string FileName, string ContentSha256,
-    int LineCount, int WarningCount, IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals, string SubmittedBy,
+    int LineCount, int ZeroLines, int WarningCount, IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals, string SubmittedBy,
     DateTimeOffset SubmittedAtUtc, string? DecidedBy, DateTimeOffset? DecidedAtUtc, string? DecisionReason, long Version,
     int AppliedLines, int ExcludedLines, string? ApplyFailureCode);
 
@@ -170,9 +195,10 @@ public sealed record FinanceCreditLimitOpeningBatchViewV1(Guid BatchId, string S
 /// A stored line: the code as written, the customer it resolved to, the limit, the account's limit before the file (when
 /// one was in force at submission) and the line's state and warnings.
 /// </summary>
-public sealed record FinanceCreditLimitOpeningBatchLineV1(int LineNumber, string SourceSystem, string SourceId,
-    string PartyCodeAsWritten, string PartyCode, string LegalName, Guid PartyId, Guid CompanyAccountId, string CurrencyCode,
-    string LimitAmount, string? PreviousCurrencyCode, string? PreviousLimitAmount, string State, IReadOnlyList<string> Warnings);
+public sealed record FinanceCreditLimitOpeningBatchLineV1(int LineNumber, string PartyCodeAsWritten, string PartyCode,
+    string LegalName, Guid PartyId, Guid CompanyAccountId, string WorkingTerms, string CurrencyCode, string LimitAmount,
+    string? PreviousCurrencyCode, string? PreviousLimitAmount, string? DeterminedBy, string? Note, string State,
+    IReadOnlyList<string> Warnings);
 
 /// <summary>A page of stored lines in line order.</summary>
 public sealed record FinanceCreditLimitOpeningBatchLinesV1(Guid BatchId, long Version, int Total, int Offset,
@@ -188,8 +214,7 @@ public sealed record FinanceCreditLimitOpeningBatchQueueV1(IReadOnlyList<Finance
 public sealed record FinanceCreditLimitOpeningBatchLineBlockV1(string Field, string Code);
 
 /// <summary>A pending line of an approved, incomplete batch with what blocks it now.</summary>
-public sealed record FinanceCreditLimitOpeningBatchPendingLineV1(int LineNumber, string SourceSystem, string SourceId,
-    string PartyCode, string LegalName, string CurrencyCode, string LimitAmount,
+public sealed record FinanceCreditLimitOpeningBatchPendingLineV1(int LineNumber, string PartyCode, string LegalName, string CurrencyCode, string LimitAmount,
     IReadOnlyList<FinanceCreditLimitOpeningBatchLineBlockV1> Blocks);
 
 /// <summary>The pending lines of an approved, incomplete batch, re-checked now, at the batch version read.</summary>

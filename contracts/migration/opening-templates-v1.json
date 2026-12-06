@@ -696,6 +696,73 @@
       ]
     },
     {
+      "id": "customer-credit-limits",
+      "owner": "Finance",
+      "currentPath": "Toplu açılış partisi (YOL-D76: hazırlayan önizler ve gönderir, başka bir onaycı dosyanın tamamını onaylar); tek tek değişiklik cari kartındaki Finans panelinden",
+      "sourceIdentityExempt": "Sinan, 6 Aralık 2026 (açılış şablon oturumu): limitler Mikro'dan gelmez, ERP'de yetkililer belirler; dosyada sourceSystem/sourceId yoktur. Satırın kimliği parti kimliği ve müşteri hesabıdır (müşteri başına tek satır).",
+      "columns": [
+        {
+          "name": "partyCode",
+          "type": "code",
+          "required": true,
+          "description": "Müşterinin Mikro cari kodu: cari açılış dosyasındaki integrationCode, yani bu şirketteki hesabın Mikro satış kodu (KIM-D92). CAR-… biçiminde ERP cari kodu da kabul edilir. Aktif, Müşteri rolü olan cari; müşteri başına tek satır."
+        },
+        {
+          "name": "cariUnvan",
+          "type": "text",
+          "required": false,
+          "description": "Bilgi: müşteri unvanı. Sisteme yazılmaz; ERP unvanından farklıysa uyarı verilir."
+        },
+        {
+          "name": "calismaSekli",
+          "type": "enum:Vadeli|Pesin",
+          "required": true,
+          "description": "Vadeli (açık hesap) veya Pesin (avansla). Pesin müşteride 0'dan büyük limit uyarıdır."
+        },
+        {
+          "name": "currencyCode",
+          "type": "iso4217",
+          "required": true,
+          "description": "Limitin para birimi; her satırda zorunlu, sistem varsayılan seçmez (YOL-D78). Settings'te tanımlı para birimlerinden biri olmalıdır."
+        },
+        {
+          "name": "creditLimit",
+          "type": "decimal(≥0, en çok 2 ondalık)",
+          "required": true,
+          "description": "Limit tutarı, kendi para biriminde; dönüştürülmez. 0 = limit tanımsız: satır partide görünür, kayıt yazılmaz; açık riskli sevk istisna onayına gider (Sinan 6 Aralık 2026, FNS-D30)."
+        },
+        {
+          "name": "belirleyen",
+          "type": "text",
+          "required": false,
+          "description": "Limiti öneren müdür (rol adı); audit'e yazılır."
+        },
+        {
+          "name": "gerekce",
+          "type": "text",
+          "required": false,
+          "description": "Limit gerekçesi / not; audit'e yazılır."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "currencyCode"
+        ],
+        "measures": [
+          "count",
+          "creditLimit"
+        ]
+      },
+      "decisions": [
+        "YOL-D76",
+        "YOL-D78",
+        "YOL-D51",
+        "FNS-D27",
+        "FNS-D56",
+        "FNS-D30"
+      ]
+    },
+    {
       "id": "documents",
       "owner": "Documents",
       "currentPath": "Tek tek yükleme; sonraki aşama",

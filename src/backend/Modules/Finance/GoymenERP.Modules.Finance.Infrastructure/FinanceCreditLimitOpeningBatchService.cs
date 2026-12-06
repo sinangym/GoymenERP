@@ -45,9 +45,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
     ICorrelationContext correlation,
     TimeProvider timeProvider) : IFinanceCreditLimitOpeningBatchServiceV1
 {
-    private const int SourceSystemMaximumLength = 32;
-    private const int SourceIdMaximumLength = 128;
     private const int CodeMaximumLength = 128;
+    private const int CurrencyCodeMaximumLength = 16;
+    private const int LegalNameMaximumLength = 300;
+    private const int DeterminedByMaximumLength = 128;
+    private const int NoteMaximumLength = 500;
     private const int AmountMaximumLength = 64;
     private const int ReasonMaximumLength = 1000;
 
@@ -100,7 +102,9 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 && string.Equals(waiting.ContentSha256, request.ContentSha256, StringComparison.Ordinal)
                 && !string.Equals(waiting.SubmittedBy, scope.ActorId, StringComparison.Ordinal))
             {
-                var stale = await InspectAsync(scope, await LinesAsync(batchId, cancellationToken), cancellationToken);
+                // A 0 line records nothing, so it is not re-checked.
+                var stale = await InspectAsync(scope, [.. (await LinesAsync(batchId, cancellationToken)).Where(line => !line.IsZero)],
+                    cancellationToken);
                 if (stale.Count > 0 && (await ReadBatchAsync(batchId, cancellationToken))?.Status == BatchSubmitted)
                     throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.Stale,
                         [.. stale.Select(block => new FinanceCreditLimitOpeningBatchIssueV1(block.LineNumber, block.Field, block.Code))]);
@@ -114,7 +118,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             return new(new(stored.View, 0, 0), stored.Replayed, stored.CorrelationId);
         await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
         var current = await ViewAsync(batchId, cancellationToken);
-        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines), stored.Replayed,
+        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines - current.ZeroLines), stored.Replayed,
             stored.CorrelationId);
     }
 
@@ -155,13 +159,14 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
     {
         var scope = await RequireAsync(ErpPermissions.FinanceCreditLimitsApprove, cancellationToken);
         var view = await ViewAsync(batchId, cancellationToken);
-        if (view.Status != FinanceCreditLimitOpeningBatchStatusesV1.Approved || view.AppliedLines + view.ExcludedLines >= view.LineCount)
+        if (view.Status != FinanceCreditLimitOpeningBatchStatusesV1.Approved
+            || view.AppliedLines + view.ExcludedLines + view.ZeroLines >= view.LineCount)
             throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.NotIncomplete);
         var pending = await PendingLinesAsync(batchId, int.MaxValue, cancellationToken);
         var blocks = await InspectAsync(scope, pending, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         return new(view.BatchId, view.Version, [.. pending.Select(line => new FinanceCreditLimitOpeningBatchPendingLineV1(
-            line.LineNumber, line.SourceSystem, line.SourceId, line.PartyCode, line.LegalName, line.CurrencyCode, line.AmountText,
+            line.LineNumber, line.PartyCode, line.LegalName, line.CurrencyCode, line.AmountText,
             [.. blocks.Where(block => block.LineNumber == line.LineNumber)
                 .Select(block => new FinanceCreditLimitOpeningBatchLineBlockV1(block.Field, block.Code))]))]);
     }
@@ -199,7 +204,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
 
         await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
         var current = await ViewAsync(batchId, cancellationToken);
-        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines), stored.Replayed,
+        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines - current.ZeroLines), stored.Replayed,
             stored.CorrelationId);
     }
 
@@ -280,7 +285,8 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var id = batchId ?? Derive(scope.CompanyId, "batch", sha);
         var rows = FinanceOpeningCsv.Parse(content)
             ?? throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.FileInvalid);
-        if (rows.Count == 0 || !rows[0].SequenceEqual(FinanceCreditLimitOpeningBatchFormatV1.Columns, StringComparer.Ordinal))
+        if (rows.Count == 0 || !rows[0].Select(cell => cell.Trim()).SequenceEqual(FinanceCreditLimitOpeningBatchFormatV1.Columns,
+                StringComparer.Ordinal))
             throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.HeaderInvalid);
         if (rows.Count == 1) throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.Empty);
         if (rows.Count - 1 > FinanceCreditLimitOpeningBatchFormatV1.MaximumLines)
@@ -300,35 +306,34 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             }
 
             string Cell(int column) => cells[column].Trim();
-            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4));
-            Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
-            Require(line.SourceId, "sourceId", SourceIdMaximumLength);
+            var line = new ParsedLine(lineNumber, Cell(0), Null(Cell(1)), Cell(2), Cell(3), Cell(4), Null(Cell(5)), Null(Cell(6)),
+                IsZero: false);
             Require(line.PartyCode, "partyCode", CodeMaximumLength);
-            Require(line.CurrencyCode, "currencyCode", CodeMaximumLength);
-            if (line.Amount.Length == 0) issues.Add(new(lineNumber, "limitAmount", FinanceCreditLimitOpeningBatchCodesV1.Required));
-            else if (line.Amount.Length > AmountMaximumLength || !FinancePartyCreditLimitService.IsExactAmount(line.Amount))
-                issues.Add(new(lineNumber, "limitAmount", FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid));
+            Optional(line.LegalNameAsWritten, "cariUnvan", LegalNameMaximumLength);
+            if (line.WorkingTerms.Length == 0) issues.Add(new(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.Required));
+            else if (!FinanceCreditLimitOpeningBatchFormatV1.WorkingTerms.Contains(line.WorkingTerms, StringComparer.Ordinal))
+                issues.Add(new(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.ValueInvalid));
+            Require(line.CurrencyCode, "currencyCode", CurrencyCodeMaximumLength);
+            if (line.Amount.Length == 0) issues.Add(new(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.Required));
+            else if (IsZeroAmount(line.Amount)) line = line with { IsZero = true };
+            else if (!IsLimitAmount(line.Amount))
+                issues.Add(new(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid));
+            Optional(line.DeterminedBy, "belirleyen", DeterminedByMaximumLength);
+            Optional(line.Note, "gerekce", NoteMaximumLength);
             parsed.Add(line);
 
             void Require(string value, string field, int maximum)
             {
                 if (value.Length == 0) issues.Add(new(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.Required));
-                else if (value.Length > maximum || value.Any(char.IsControl))
+                else Optional(value, field, maximum);
+            }
+
+            void Optional(string? value, string field, int maximum)
+            {
+                if (value is not null && (value.Length > maximum || value.Any(char.IsControl)))
                     issues.Add(new(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.TooLong));
             }
         }
-
-        foreach (var duplicate in parsed.Where(line => line.SourceId.Length > 0)
-                     .GroupBy(line => (line.SourceSystem, line.SourceId)).Where(group => group.Count() > 1)
-                     .SelectMany(group => group.Skip(1)))
-            issues.Add(new(duplicate.LineNumber, "sourceId", FinanceCreditLimitOpeningBatchCodesV1.Duplicate));
-
-        var usable = parsed.Where(line => line.SourceSystem.Length is > 0 and <= SourceSystemMaximumLength
-            && line.SourceId.Length is > 0 and <= SourceIdMaximumLength).ToArray();
-        var loaded = await LoadedSourcesAsync([.. usable.Select(line => line.SourceId).Distinct(StringComparer.Ordinal)],
-            cancellationToken);
-        foreach (var line in usable.Where(line => loaded.Contains((line.SourceSystem, line.SourceId))))
-            issues.Add(new(line.LineNumber, "sourceId", FinanceCreditLimitOpeningBatchCodesV1.SourceLoaded));
 
         var codes = parsed.Select(line => line.PartyCode).Where(code => code.Length is > 0 and <= CodeMaximumLength
             && !code.Any(char.IsControl)).Distinct(StringComparer.Ordinal).ToArray();
@@ -336,11 +341,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var candidates = await CurrencyCandidatesAsync(scope, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
 
-        var accepted = new List<(ParsedLine Line, FinanceOpeningPartyCodeV1 Account, Guid CurrencyId, string CurrencyCode)>();
+        var accepted = new List<(ParsedLine Line, FinanceOpeningPartyCodeV1 Account, Guid CurrencyId)>();
         foreach (var line in parsed)
         {
             FinanceOpeningPartyCodeV1? account = null;
-            if (line.PartyCode.Length > 0)
+            if (line.PartyCode.Length is > 0 and <= CodeMaximumLength)
             {
                 var matches = resolved.Where(answer => answer.Code == line.PartyCode)
                     .DistinctBy(answer => answer.CompanyAccountId).ToArray();
@@ -353,7 +358,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             }
 
             Guid? currencyId = null;
-            if (line.CurrencyCode.Length > 0)
+            if (line.CurrencyCode.Length is > 0 and <= CurrencyCodeMaximumLength)
             {
                 var currency = candidates.Where(candidate => string.Equals(candidate.Code, line.CurrencyCode, StringComparison.Ordinal))
                     .DistinctBy(candidate => candidate.CurrencyId).ToArray();
@@ -362,53 +367,86 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 else currencyId = currency[0].CurrencyId;
             }
 
-            if (account is not null && currencyId is { } found) accepted.Add((line, account, found, line.CurrencyCode));
+            if (account is not null && currencyId is { } found) accepted.Add((line, account, found));
         }
 
+        // One line per customer (the sheet's own rule), whether its limit is 0 or not.
         foreach (var duplicate in accepted.GroupBy(item => item.Account.CompanyAccountId).Where(group => group.Count() > 1)
                      .SelectMany(group => group.Skip(1)))
             issues.Add(new(duplicate.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyDuplicate));
-        var held = await HeldAccountsAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
-        foreach (var item in accepted.Where(item => held.Contains(item.Account.CompanyAccountId)))
+        var held = await HeldAccountsAsync([.. accepted.Where(item => !item.Line.IsZero).Select(item => item.Account.CompanyAccountId)
+            .Distinct()], cancellationToken);
+        foreach (var item in accepted.Where(item => !item.Line.IsZero && held.Contains(item.Account.CompanyAccountId)))
             issues.Add(new(item.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInOpenBatch));
 
         var states = await AccountStatesAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         var lines = new List<FinanceCreditLimitOpeningBatchLineRow>();
-        foreach (var (line, account, currencyId, currencyCode) in accepted)
+        foreach (var (line, account, currencyId) in accepted)
         {
             var state = states.GetValueOrDefault(account.CompanyAccountId);
-            var lineWarnings = new List<string>();
+            var lineWarnings = new List<(string Field, string Code)>();
             string? previousCode = null, previousAmount = null;
-            if (account.MatchedBySalesCode) lineWarnings.Add(FinanceCreditLimitOpeningBatchCodesV1.MatchedBySalesCode);
+            if (line.IsZero) lineWarnings.Add(("creditLimit", FinanceCreditLimitOpeningBatchCodesV1.LimitZeroNotRecorded));
+            if (!line.IsZero && line.WorkingTerms == FinanceCreditLimitOpeningBatchFormatV1.WorkingTermsCash)
+                lineWarnings.Add(("calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerHasLimit));
+            if (line.LegalNameAsWritten is { } written && !SameName(written, account.LegalName))
+                lineWarnings.Add(("cariUnvan", FinanceCreditLimitOpeningBatchCodesV1.LegalNameDiffers));
             if (state?.Effective is { Kind: FinancePartyCreditLimitService.SetKind } effective)
             {
-                lineWarnings.Add(FinanceCreditLimitOpeningBatchCodesV1.LimitReplaced);
+                if (!line.IsZero) lineWarnings.Add(("partyCode", FinanceCreditLimitOpeningBatchCodesV1.LimitReplaced));
                 previousCode = candidates.FirstOrDefault(candidate => candidate.CurrencyId == effective.CurrencyId)?.Code ?? "?";
                 previousAmount = effective.AmountText;
             }
 
-            if (state?.HasPending == true) lineWarnings.Add(FinanceCreditLimitOpeningBatchCodesV1.ProposalSuperseded);
-            warnings.AddRange(lineWarnings.Select(code => new FinanceCreditLimitOpeningBatchWarningV1(line.LineNumber, "partyCode", code)));
+            if (!line.IsZero && state?.HasPending == true)
+                lineWarnings.Add(("partyCode", FinanceCreditLimitOpeningBatchCodesV1.ProposalSuperseded));
+            warnings.AddRange(lineWarnings.Select(warning =>
+                new FinanceCreditLimitOpeningBatchWarningV1(line.LineNumber, warning.Field, warning.Code)));
             lines.Add(new FinanceCreditLimitOpeningBatchLineRow
             {
-                CompanyId = scope.CompanyId, BatchId = id, LineNumber = line.LineNumber, SourceSystem = line.SourceSystem,
-                SourceId = line.SourceId, PartyCodeAsWritten = line.PartyCode, PartyCode = account.PartyCode,
-                LegalName = Truncate(account.LegalName, 300), PartyId = account.PartyId, CompanyAccountId = account.CompanyAccountId,
-                CurrencyId = currencyId, CurrencyCode = currencyCode, AmountText = line.Amount, BaseRevision = state?.Revision ?? 0,
+                CompanyId = scope.CompanyId, BatchId = id, LineNumber = line.LineNumber, PartyCodeAsWritten = line.PartyCode,
+                PartyCode = account.PartyCode, LegalName = Truncate(account.LegalName, LegalNameMaximumLength),
+                LegalNameAsWritten = line.LegalNameAsWritten, PartyId = account.PartyId, CompanyAccountId = account.CompanyAccountId,
+                WorkingTerms = line.WorkingTerms, CurrencyId = currencyId, CurrencyCode = line.CurrencyCode,
+                AmountText = line.Amount, BaseRevision = state?.Revision ?? 0,
                 PreviousCurrencyCode = previousAmount is null ? null : previousCode, PreviousAmountText = previousAmount,
-                Warnings = string.Join(',', lineWarnings), LimitId = Derive(id, "limit", line.LineNumber),
+                DeterminedBy = line.DeterminedBy, Note = line.Note, IsZero = line.IsZero,
+                Warnings = string.Join(',', lineWarnings.Select(warning => warning.Code).Distinct(StringComparer.Ordinal)),
+                LimitId = Derive(id, "limit", line.LineNumber),
             });
         }
 
-        var totals = Totals(parsed.Where(line => issues.All(issue => issue.LineNumber != line.LineNumber || issue.Field != "limitAmount"))
-            .Where(line => line.CurrencyCode.Length > 0 && line.Amount.Length > 0)
+        var totals = Totals(parsed.Where(line => !line.IsZero && line.CurrencyCode.Length > 0 && IsLimitAmount(line.Amount))
             .Select(line => (line.CurrencyCode, line.Amount)));
-        var preview = new FinanceCreditLimitOpeningBatchPreviewV1(name, sha, parsed.Count, totals,
+        var preview = new FinanceCreditLimitOpeningBatchPreviewV1(name, sha, parsed.Count, parsed.Count(line => line.IsZero), totals,
             [.. issues.OrderBy(issue => issue.LineNumber).ThenBy(issue => issue.Field, StringComparer.Ordinal)],
             [.. warnings.OrderBy(warning => warning.LineNumber).ThenBy(warning => warning.Code, StringComparer.Ordinal)]);
         return new Analysis(preview, lines);
     }
+
+    /// <summary>An exact decimal text &gt; 0 with at most <see cref="FinanceCreditLimitOpeningBatchFormatV1.AmountScale"/> decimals.</summary>
+    internal static bool IsLimitAmount(string amount) =>
+        amount.Length <= AmountMaximumLength && FinancePartyCreditLimitService.IsExactAmount(amount)
+        && (amount.IndexOf('.') is var dot && (dot < 0 || amount.Length - dot - 1 <= FinanceCreditLimitOpeningBatchFormatV1.AmountScale));
+
+    /// <summary>"0", "0.0", "00.00" …: digits that are all zero, with at most the allowed decimals.</summary>
+    internal static bool IsZeroAmount(string amount)
+    {
+        var parts = amount.Split('.');
+        return parts.Length is 1 or 2 && parts[0].Length > 0 && parts[0].Length <= 20 && parts[0].All(digit => digit == '0')
+            && (parts.Length == 1 || parts[1].Length is > 0 and <= FinanceCreditLimitOpeningBatchFormatV1.AmountScale
+                && parts[1].All(digit => digit == '0'));
+    }
+
+    private static bool SameName(string written, string legalName) =>
+        string.Equals(Normalize(written), Normalize(legalName), StringComparison.Ordinal);
+
+    private static string Normalize(string value) =>
+        string.Join(' ', value.Normalize(NormalizationForm.FormC).ToUpper(CultureInfo.GetCultureInfo("tr-TR"))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static string? Null(string value) => value.Length == 0 ? null : value;
 
     /// <summary>Lines and the exact total per currency code (decimal sums of exact texts; codes in ordinal order).</summary>
     internal static IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals(IEnumerable<(string CurrencyCode, string Amount)> lines) =>
@@ -515,8 +553,8 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
 
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes, string Permission);
 
-    private sealed record ParsedLine(int LineNumber, string SourceSystem, string SourceId, string PartyCode, string CurrencyCode,
-        string Amount);
+    private sealed record ParsedLine(int LineNumber, string PartyCode, string? LegalNameAsWritten, string WorkingTerms,
+        string CurrencyCode, string Amount, string? DeterminedBy, string? Note, bool IsZero);
 
     private sealed record Analysis(FinanceCreditLimitOpeningBatchPreviewV1 Preview, IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> Lines);
 

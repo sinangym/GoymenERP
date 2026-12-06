@@ -170,10 +170,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             row.Version = checked(row.Version + 1);
             await dbContext.SaveChangesAsync(cancellationToken);
             var (applied, excluded) = await ProgressAsync(row, cancellationToken);
-            if (applied + excluded >= row.LineCount)
+            var lines = await LinesAsync(batchId, cancellationToken);
+            if (applied + excluded + ZeroLines(lines) >= row.LineCount)
                 throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.NotIncomplete);
             var pending = await dbContext.CreditLimitOpeningBatchLines
-                .Where(line => line.BatchId == batchId && !line.Released
+                .Where(line => line.BatchId == batchId && !line.Released && !line.IsZero
                     && !dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId))
                 .ToDictionaryAsync(line => line.LineNumber, cancellationToken);
             var invalid = ordered.Select(number => (number, code: !pending.ContainsKey(number)
@@ -183,7 +184,6 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             if (invalid.Length > 0)
                 throw new FinanceCreditLimitOpeningBatchException(422, FinanceCreditLimitOpeningBatchCodesV1.LinesInvalid,
                     [.. invalid.Select(item => new FinanceCreditLimitOpeningBatchIssueV1(item.number, "lineNumbers", item.code!))]);
-            var lines = await LinesAsync(batchId, cancellationToken);
             var before = Serialize(View(row, lines, applied, excluded) with { Version = request.ExpectedVersion });
             foreach (var number in ordered) pending[number].Released = true;
             var view = View(row, lines, applied, excluded + ordered.Length);
@@ -232,7 +232,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
                 var batch = await dbContext.CreditLimitOpeningBatches.SingleOrDefaultAsync(row => row.Id == batchId, cancellationToken);
                 var line = await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
                     .SingleOrDefaultAsync(row => row.BatchId == batchId && row.LineNumber == lineNumber, cancellationToken);
-                if (batch is not { Status: BatchApproved } || line is null || line.Released
+                if (batch is not { Status: BatchApproved } || line is null || line.Released || line.IsZero
                     || await dbContext.PartyCreditLimits.AsNoTracking().AnyAsync(limit => limit.Id == line.LimitId, cancellationToken))
                 {
                     await transaction.RollbackAsync(CancellationToken.None);
@@ -280,7 +280,8 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
                 var approval = JsonSerializer.Serialize(new
                 {
                     rule = "YOL-D76", approvedBy = scope.ActorId, preparedBy = batch.SubmittedBy, batchId,
-                    lineNumber, sourceSystem = line.SourceSystem, sourceId = line.SourceId, contentSha256 = batch.ContentSha256,
+                    lineNumber, partyCodeAsWritten = line.PartyCodeAsWritten, determinedBy = line.DeterminedBy, note = line.Note,
+                    contentSha256 = batch.ContentSha256,
                 }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 Audit(scope, context, metadata, LimitEntityType, record.Id, "finance.credit-limit.opening-batch-applied.v1", "Set",
                     null, record.Version, before,
@@ -374,7 +375,8 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
     private async Task<IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow>> PendingLinesAsync(Guid batchId, int take,
         CancellationToken cancellationToken) =>
         await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
-            .Where(line => line.BatchId == batchId && !line.Released && !dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId))
+            .Where(line => line.BatchId == batchId && !line.Released && !line.IsZero
+                && !dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId))
             .OrderBy(line => line.LineNumber).Take(take).ToListAsync(cancellationToken);
 
     private async Task<FinanceCreditLimitOpeningBatchViewV1> ViewAsync(Guid batchId, CancellationToken cancellationToken)
@@ -396,10 +398,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             .Select(line => new { Line = line, Applied = dbContext.PartyCreditLimits.Any(record => record.Id == line.LimitId) })
             .ToListAsync(cancellationToken);
         return new(batchId, row.Version, total, offset, [.. page.Select(item => new FinanceCreditLimitOpeningBatchLineV1(
-            item.Line.LineNumber, item.Line.SourceSystem, item.Line.SourceId, item.Line.PartyCodeAsWritten, item.Line.PartyCode,
-            item.Line.LegalName, item.Line.PartyId, item.Line.CompanyAccountId, item.Line.CurrencyCode, item.Line.AmountText,
-            item.Line.PreviousCurrencyCode, item.Line.PreviousAmountText,
-            item.Applied ? FinanceCreditLimitOpeningBatchLineStatesV1.Applied
+            item.Line.LineNumber, item.Line.PartyCodeAsWritten, item.Line.PartyCode, item.Line.LegalName, item.Line.PartyId,
+            item.Line.CompanyAccountId, item.Line.WorkingTerms, item.Line.CurrencyCode, item.Line.AmountText,
+            item.Line.PreviousCurrencyCode, item.Line.PreviousAmountText, item.Line.DeterminedBy, item.Line.Note,
+            item.Line.IsZero ? FinanceCreditLimitOpeningBatchLineStatesV1.NotRecorded
+                : item.Applied ? FinanceCreditLimitOpeningBatchLineStatesV1.Applied
                 : item.Line.Released && row.Status == BatchApproved ? FinanceCreditLimitOpeningBatchLineStatesV1.Excluded
                 : item.Line.Released ? FinanceCreditLimitOpeningBatchLineStatesV1.Released
                 : FinanceCreditLimitOpeningBatchLineStatesV1.Pending,
@@ -415,26 +418,13 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
         foreach (var row in rows)
         {
             var (applied, excluded) = await ProgressAsync(row, cancellationToken);
-            if (row.Status == BatchApproved && applied + excluded >= row.LineCount) continue;
-            open.Add(View(row, await LinesAsync(row.Id, cancellationToken), applied, excluded));
+            var lines = await LinesAsync(row.Id, cancellationToken);
+            if (row.Status == BatchApproved && applied + excluded + ZeroLines(lines) >= row.LineCount) continue;
+            open.Add(View(row, lines, applied, excluded));
             if (open.Count == take) break;
         }
 
         return open;
-    }
-
-    /// <summary>DEC-MIG-001: the (system, id) pairs of these source ids a live line of the company holds.</summary>
-    private async Task<IReadOnlySet<(string SourceSystem, string SourceId)>> LoadedSourcesAsync(IReadOnlyCollection<string> sourceIds,
-        CancellationToken cancellationToken)
-    {
-        if (sourceIds.Count == 0) return new HashSet<(string, string)>();
-        var rows = new List<(string, string)>();
-        foreach (var chunk in sourceIds.Chunk(1000))
-            rows.AddRange((await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
-                    .Where(line => !line.Released && chunk.Contains(line.SourceId))
-                    .Select(line => new { line.SourceSystem, line.SourceId }).ToListAsync(cancellationToken))
-                .Select(line => (line.SourceSystem, line.SourceId)));
-        return rows.ToHashSet();
     }
 
     /// <summary>The customer accounts a live line of another batch already holds.</summary>
@@ -443,7 +433,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
         var held = new HashSet<Guid>();
         foreach (var chunk in accounts.Chunk(1000))
             held.UnionWith(await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
-                .Where(line => !line.Released && chunk.Contains(line.CompanyAccountId)).Select(line => line.CompanyAccountId)
+                .Where(line => !line.Released && !line.IsZero && chunk.Contains(line.CompanyAccountId)).Select(line => line.CompanyAccountId)
                 .ToListAsync(cancellationToken));
         return held;
     }
@@ -487,7 +477,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             .Where(line => line.BatchId == row.Id && !line.Released && dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId))
             .CountAsync(cancellationToken);
         var excluded = row.Status != BatchApproved ? 0 : await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
-            .Where(line => line.BatchId == row.Id && line.Released).CountAsync(cancellationToken);
+            .Where(line => line.BatchId == row.Id && line.Released && !line.IsZero).CountAsync(cancellationToken);
         return (applied, excluded);
     }
 
@@ -500,9 +490,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             BatchRejected => FinanceCreditLimitOpeningBatchStatusesV1.Rejected,
             _ => throw new FinanceCreditLimitOpeningBatchException(503, FinanceCreditLimitOpeningBatchCodesV1.OwnerUnavailable),
         },
-        row.FileName, row.ContentSha256, row.LineCount, row.WarningCount,
-        Totals(lines.Select(line => (line.CurrencyCode, line.AmountText))), row.SubmittedBy, row.SubmittedAtUtc, row.DecidedBy,
+        row.FileName, row.ContentSha256, row.LineCount, ZeroLines(lines), row.WarningCount,
+        Totals(lines.Where(line => !line.IsZero).Select(line => (line.CurrencyCode, line.AmountText))), row.SubmittedBy, row.SubmittedAtUtc, row.DecidedBy,
         row.DecidedAtUtc, row.DecisionReason, row.Version, applied, excluded, row.ApplyFailureCode);
+
+    private static int ZeroLines(IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> lines) => lines.Count(line => line.IsZero);
 
     private void AddCommand(Scope scope, FinanceContext context, string command, string keyHash, string payloadHash, Guid batchId,
         FinanceCreditLimitOpeningBatchViewV1 view) =>

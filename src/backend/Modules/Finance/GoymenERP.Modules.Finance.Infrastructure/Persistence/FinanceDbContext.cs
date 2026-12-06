@@ -2625,6 +2625,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(PartyCreditLimitRow.AccountRevision), nameof(PartyCreditLimitRow.SupersededAtUtc),
                         nameof(PartyCreditLimitRow.UpdatedAtUtc),
                     ],
+                    // YOL-D76: a credit limit opening batch changes only by its one decision and its application outcome (the
+                    // version moves under its concurrency token); a line only by its release (rejection or YOL-D55 exclusion).
+                    // The file's values never change; a command record is append-only (no entry here).
+                    FinanceCreditLimitOpeningBatchRow =>
+                    [
+                        nameof(FinanceCreditLimitOpeningBatchRow.Status), nameof(FinanceCreditLimitOpeningBatchRow.DecidedBy),
+                        nameof(FinanceCreditLimitOpeningBatchRow.DecidedAtUtc), nameof(FinanceCreditLimitOpeningBatchRow.DecisionReason),
+                        nameof(FinanceCreditLimitOpeningBatchRow.ApplyFailureCode),
+                    ],
+                    FinanceCreditLimitOpeningBatchLineRow => [nameof(FinanceCreditLimitOpeningBatchLineRow.Released)],
                     // FIN-S9 (FNS-D23): only the one decision (and FNS-D85's reversed mark); the opening's values never
                     // change. A movement is append-only (no entry here).
                     OpeningBalanceRow =>
