@@ -198,25 +198,25 @@ describe('decodeCounterpartyDetail — fails closed', () => {
     expect(rolesFromFlags(decoded!.account.roles)).toEqual([])
   })
 
-  it('resolves roles=15 — the whole legacy range is valid, both bounds included', () => {
-    // Same reasoning as the list decoder: 15 is the valid value adjacent to the first
+  it('resolves roles=7 — the whole legacy range is valid, both bounds included', () => {
+    // Same reasoning as the list decoder: 7 is the valid value adjacent to the first
     // rejected one, so it is the bound worth stating.
     const decoded = decodeCounterpartyDetail(
-      detail({ companyAccounts: [account({ roles: 15 })] }),
+      detail({ companyAccounts: [account({ roles: 7 })] }),
       COMPANY_A,
     )
     expect(decoded).not.toBeNull()
-    expect(decoded!.account.roles).toBe(15)
+    expect(decoded!.account.roles).toBe(7)
     expect(rolesFromFlags(decoded!.account.roles)).toEqual([
       'Customer',
       'Supplier',
       'Tolling',
-      'Service',
     ])
   })
 
   it('still rejects unknown bits, negatives and non-integers', () => {
-    for (const roles of [16, 32, -1, 1.5]) {
+    // KIM-D114: 8 (the former Hizmet bit) is an unknown bit, alone or beside known ones.
+    for (const roles of [8, 10, 15, 16, 32, -1, 1.5]) {
       expect(
         decodeCounterpartyDetail(detail({ companyAccounts: [account({ roles })] }), COMPANY_A),
       ).toBeNull()
@@ -225,7 +225,7 @@ describe('decodeCounterpartyDetail — fails closed', () => {
 
   it('rejects a NULL or absent roles — the response contract requires the number', () => {
     // Same rule as the list decoder: PR #230 keeps `roles` required in every account
-    // view as integer 0..15. Zero is the wire form of "no commercial classification";
+    // view as integer 0..7. Zero is the wire form of "no commercial classification";
     // null and a missing property are neither, and are not normalised into one.
     expect(
       decodeCounterpartyDetail(detail({ companyAccounts: [account({ roles: null })] }), COMPANY_A),

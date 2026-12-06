@@ -118,7 +118,6 @@ describe('C-02 route and capability (G-002 check 5)', () => {
       'cari-create-role-customer',
       'cari-create-role-supplier',
       'cari-create-role-tolling',
-      'cari-create-role-service',
     ])
     await waitFor(() => expect(document.body.textContent).toContain('Göymen Demir Çelik (GDC)'), CHAIN)
     const text = document.body.textContent ?? ''
@@ -195,7 +194,7 @@ describe('C-02 client validation (G-002 check 4; UX-AC-001)', () => {
 })
 
 describe('C-02 command wire (G-002 checks 4, 5)', () => {
-  it('KIM-D104: Fason or Hizmet without Müşteri or Tedarikçi stops in the form with the role to add, and sends nothing', async () => {
+  it('KIM-D104: Fason without Müşteri or Tedarikçi stops in the form with the role to add, and sends nothing', async () => {
     const user = userEvent.setup()
     const fetchLog = installFetch({ capabilities: WITHOUT_DETAIL })
     renderAt('/cari/yeni')
@@ -232,16 +231,16 @@ describe('C-02 command wire (G-002 checks 4, 5)', () => {
     await user.selectOptions(kindSelect(), '2')
     await user.type(legalNameInput(), `  ${LEGAL_NAME}  `)
     await user.type(tradeNameInput(), '   ')
-    // KIM-D104: Fason and Hizmet go with a direction role (here Tedarikçi).
+    // KIM-D104: Fason goes with a direction role (here Tedarikçi). KIM-D114: there is no Hizmet role.
     await user.click(screen.getByRole('checkbox', { name: 'Tedarikçi' }))
     await user.click(screen.getByRole('checkbox', { name: 'Fason' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Hizmet' }))
+    expect(screen.queryByRole('checkbox', { name: 'Hizmet' })).toBeNull()
     await user.click(submitButton())
 
     await waitFor(() => expect(fetchLog.creates()).toHaveLength(1))
     const call = fetchLog.creates()[0]
     expect(call.url).toBe('/api/v1/counterparties')
-    expect(call.body).toEqual({ kind: 2, legalName: LEGAL_NAME, tradeName: null, roles: 14 })
+    expect(call.body).toEqual({ kind: 2, legalName: LEGAL_NAME, tradeName: null, roles: 6 })
     expect(Object.keys(call.body as object)).toEqual(['kind', 'legalName', 'tradeName', 'roles'])
     expect(call.companyId).toBe(A_ID)
     expect(Object.keys(call.headers).filter((h) => h.toLowerCase() === 'x-company-id')).toHaveLength(1)

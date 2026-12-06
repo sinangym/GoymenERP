@@ -27,7 +27,6 @@ export const ROLE_LABEL: Record<PartyRoleName, string> = {
   Customer: 'Müşteri',
   Supplier: 'Tedarikçi',
   Tolling: 'Fason',
-  Service: 'Hizmet',
 }
 
 /**
@@ -55,7 +54,7 @@ export const NO_COMMERCIAL_ROLE_DETAIL = 'Ticari rol yok — bu alan zorunlu de�
  * The localized role names carried by a flag integer, or `whenNone` when it carries
  * no commercial classification at all.
  *
- * `flags` is the wire value: `0` means "no commercial classification", `1..15` are
+ * `flags` is the wire value: `0` means "no commercial classification", `1..7` are
  * the legacy bits. Unknown bits never reach here — the decoder rejects them before
  * a view sees the response.
  */

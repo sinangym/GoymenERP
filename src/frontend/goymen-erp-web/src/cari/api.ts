@@ -27,7 +27,7 @@ export type SortField = 'code' | 'legalName' | 'updatedAt'
 export type SortDirection = 'asc' | 'desc'
 export type RoleMatch = 'any' | 'all'
 export type KindFilter = 'LegalEntity' | 'NaturalPerson'
-export type RoleFilter = 'Customer' | 'Supplier' | 'Tolling' | 'Service'
+export type RoleFilter = 'Customer' | 'Supplier' | 'Tolling'
 /** The address kinds the list can be narrowed by (#691): the exact query tokens, nothing else is accepted. */
 export type AddressTypeFilter = 'billing' | 'delivery' | 'operational'
 export const ADDRESS_TYPE_FILTERS: readonly AddressTypeFilter[] = ['billing', 'delivery', 'operational']
