@@ -1,0 +1,21 @@
+# Cari açılış dosyası — nasıl doldurulur (BT ve Muhasebe için kısa not)
+
+Dosya: `Acilis_cari_GDC_sablon_v1.xlsx`. Sistem yalnız ilk sayfayı (`counterparties`) okur. Kolon adlarını ve sırasını değiştirmeyin. Veri 2. satırdan başlar.
+
+1. **Kapsam:** Mikro 120 ve 320 hesaplarındaki, son 2 yılda hareketi veya açık bakiyesi olan cariler (KIM-D109/D110). Önce 20–30 cari gönderin, sonra tam döküm (YOL-D77).
+2. **Her Mikro hesabı ayrı satırdır.**
+   - 120 hesabı: `roles = Customer`.
+   - 320 hesabı: `roles = Supplier`.
+   - `sourceSystem = MIKRO`; `sourceId` ve `integrationCode` = o hesabın Mikro kodu.
+   - Aynı firmanın iki hesabı aynı VKN ile tek cariye bağlanır.
+3. **Vergi kimliği:** `taxId` alanına VKN (10) veya TCKN (11) metin olarak yazılır. Yer tutucu yazılmaz. Yurt dışı caride `taxId` boş kalır; `foreignCountryCode` zorunlu, `foreignTaxNumber` isteğe bağlı. İkisi birlikte yazılmaz.
+4. **Adres:** Mikro'daki adres `billing` olarak yazılır. Adres varsa `addressPurpose`, `addressLine1` ve `countryCode` zorunlu. Telefon ve e-posta Mikro'da varsa yazılır.
+5. **Yazılmayanlar:** Fason ve hizmet rolü yazılmaz. Müşteri grubu, kredi limiti ve bakiye bu dosyada yoktur.
+6. **Kontrol sekmesi:** Her satırı sistem kurallarıyla denetler. Kırmızı satır sistemde reddedilir; turuncu uyarı veya bilgidir, satır yine yüklenir. Göndermeden önce kırmızı satır kalmasın.
+7. **Yükleme ve onay:**
+   - Dosyayı Muhasebe Müdürü önizleyip gönderir; Genel Müdür onaylar.
+   - Hazırlayan onaylayamaz.
+   - Onay dosyanın tamamına bağlıdır (YOL-D51).
+8. **Gizlilik:** Dolu dosya gerçek cari bilgisi içerir. GitHub'a konmaz, yalnız güvenli kanaldan iletilir.
+
+Dolu dosyayı gönderirseniz satır satır hata/uyarı raporu ve düzeltme önerisi çıkarırım.
