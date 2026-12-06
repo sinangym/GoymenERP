@@ -251,7 +251,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var blocks = new List<LineBlock>();
         foreach (var line in lines)
         {
-            var matches = resolved.Where(answer => answer.Code == line.PartyCode && !answer.MatchedBySalesCode).ToArray();
+            var matches = resolved.Where(answer => answer.Code == line.PartyCode && answer.MatchedBy == FinanceOpeningPartyCodeMatchV1.PartyCode).ToArray();
             var account = matches.SingleOrDefault(answer => answer.CompanyAccountId == line.CompanyAccountId);
             var partyCode = account is null ? FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown
                 : account.PartyId != line.PartyId ? FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown
@@ -345,7 +345,9 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             FinanceOpeningPartyCodeV1? account = null;
             if (line.PartyCode.Length is > 0 and <= CodeMaximumLength)
             {
-                var matches = resolved.Where(answer => answer.Code == line.PartyCode)
+                // A customer's limit: the ERP code or the Mikro sales code (Mikro 120); a purchase code names the supplier side.
+                var matches = resolved.Where(answer => answer.Code == line.PartyCode
+                        && answer.MatchedBy != FinanceOpeningPartyCodeMatchV1.PurchaseCode)
                     .DistinctBy(answer => answer.CompanyAccountId).ToArray();
                 if (matches.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown));
                 else if (matches.Length > 1) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyAmbiguous));

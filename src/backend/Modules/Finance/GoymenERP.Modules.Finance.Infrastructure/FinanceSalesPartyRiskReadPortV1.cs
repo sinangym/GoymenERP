@@ -202,8 +202,14 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
+            // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
+            // customer's credit exposure: it is neither added nor netted off (like a payable).
+            if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
+                continue;
+            // An opening receivable invoice (P2-e, Mikro 120 at 31.12, gross like the official invoice) is open exposure.
             if (row.CurrencyId == Guid.Empty
-                || !string.Equals(row.SourceKind, FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, StringComparison.Ordinal)
+                || row.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
+                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
                 || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
                     itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)

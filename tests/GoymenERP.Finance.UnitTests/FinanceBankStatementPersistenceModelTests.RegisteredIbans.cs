@@ -46,7 +46,7 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
         Assert.Equal(new[] { nameof(AddBankStatementRegisteredCounterpartyIbans), nameof(ScopeBankStatementTransferMatchesToAccountLegs),
                 nameof(RequireParsedBankStatementEvidence), nameof(RetainInvoiceEconomicDates),
                 nameof(RetainAllocationEconomicDates), nameof(RetainCancellationEconomicDates),
-                nameof(AddCreditLimitOpeningBatches) },
-            db.Database.GetMigrations().TakeLast(7).Select(x => x.Split('_', 2)[1]));
+                nameof(AddCreditLimitOpeningBatches), nameof(AddOpenItemOpeningBatches) },
+            db.Database.GetMigrations().TakeLast(8).Select(x => x.Split('_', 2)[1]));
     }
 }

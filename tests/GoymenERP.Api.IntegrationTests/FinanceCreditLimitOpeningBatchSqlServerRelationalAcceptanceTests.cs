@@ -352,8 +352,9 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
         {
             var customer = new Customer(salesCode, legalName, partyCode, Guid.NewGuid(), Guid.NewGuid());
             foreach (var (code, bySales) in new[] { (salesCode, true), (partyCode, false) })
-                accounts.Add(new FinanceOpeningPartyCodeV1(code, bySales, customer.PartyId, partyCode, legalName, true,
-                    customer.CompanyAccountId, accountActive, isCustomer));
+                accounts.Add(new FinanceOpeningPartyCodeV1(code,
+                    bySales ? FinanceOpeningPartyCodeMatchV1.SalesCode : FinanceOpeningPartyCodeMatchV1.PartyCode, customer.PartyId,
+                    partyCode, legalName, true, customer.CompanyAccountId, accountActive, isCustomer, IsSupplier: !isCustomer));
             return customer;
         }
 
