@@ -334,6 +334,33 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             sums[payment.CurrencyId] = sums.TryGetValue(payment.CurrencyId, out var sum) ? sum.Add(share) : share;
         }
 
+        // P2-e S1 (Sinan, 6 Aralık 2026; SAT-D52): an opening customer advance or overpayment (Mikro 340 at 31.12, an open
+        // payable item until it is offset) is money the customer has already paid, so it counts like an unallocated payment:
+        // its open amount is deducted from the same currency's open receivables, down to zero. Any row Finance cannot read →
+        // null (Unavailable).
+        const string advance = FinanceOpenItemSourceKinds.OpeningCustomerAdvance;
+        const string overpayment = FinanceOpenItemSourceKinds.OpeningCustomerOverpayment;
+        var open = FinanceOpenItemStatuses.Open;
+        var payable = FinanceOpenItemDirectionCodes.Payable;
+        var advances = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, companyAccountId).AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == payable
+                && (row.SourceKind == advance || row.SourceKind == overpayment))
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText })
+            .ToListAsync(cancellationToken);
+        var advanceAssignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
+            advances.Select(row => row.Id).ToList(), cancellationToken);
+        foreach (var prepaid in advances)
+        {
+            if (prepaid.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParseNonNegative(prepaid.OutstandingAmountText, out _)
+                || Share(prepaid.PartyId, prepaid.CompanyAccountId, prepaid.CurrencyId, prepaid.OutstandingAmountText,
+                    advanceAssignments[prepaid.Id].ToArray(), partyId, companyAccountId) is not { } credit)
+            {
+                return null;
+            }
+
+            sums[prepaid.CurrencyId] = sums.TryGetValue(prepaid.CurrencyId, out var sum) ? sum.Add(credit) : credit;
+        }
+
         // Review A P2-1: a recorded R47 outgoing payment to the same customer account (e.g. an advance refunded) gives that money
         // back, so it is netted off the unallocated credit per currency, down to zero. An outgoing payment to the account that is
         // in fact a supplier payment (a party that is both) can only make the deduction smaller — the receivable larger — never
