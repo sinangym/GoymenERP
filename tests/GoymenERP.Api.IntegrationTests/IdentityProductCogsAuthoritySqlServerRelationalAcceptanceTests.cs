@@ -101,18 +101,69 @@ public sealed class IdentityProductCogsAuthoritySqlServerRelationalAcceptanceTes
             }
         });
 
+    // Sinan 2026-12-06: the product master-data holders are the System Administrator and its backup role. On real SQL the
+    // backup system role's explicit assignment is accepted; an unlisted system role and a non-system role carrying the
+    // backup code are refused with the same explicit assignment.
+    [SqlServerFact]
+    public Task Cogs_sql_authority_accepts_the_backup_system_role_and_refuses_an_unlisted_or_non_system_role() =>
+        WithDatabaseAsync(async connection =>
+        {
+            var company = new CompanyContext();
+            company.Set(TestCompanyIds.CompanyA);
+            var cases = new (string Code, bool IsSystem, bool Granted)[]
+            {
+                (ProductMasterAssignment.BackupRoleCode, true, true),
+                ("SENTETIK_UNLISTED_SYSTEM_ROLE", true, false),
+            };
+            foreach (var (code, isSystem, granted) in cases)
+            {
+                await using var seed = Database(connection, company);
+                var role = new RoleDefinition(Guid.NewGuid(), code, "SENTETIK product master role", isSystem);
+                seed.Roles.Add(role);
+                await seed.SaveChangesAsync();
+                var fixture = await SeedAsync(seed, company.CompanyId, role.Id);
+                seed.Set<ProductMasterAssignment>().Add(Assignment(fixture, ProductMasterOperation.SetCogsClassification));
+                await seed.SaveChangesAsync();
+                await using var read = Database(connection, company);
+                var authority = new SqlProductMasterAuthorizationService(read, new Actor(fixture.UserId, company.CompanyId), company,
+                    new ProductPilotIssuerBinding(fixture.IssuerUserId, fixture.ExternalIdentityId));
+                Assert.True(granted == (await authority.GetSnapshotAsync(GroupSharedMasterKind.Product,
+                    GroupSharedMasterOperation.SetCogsClassification)).IsGranted, code);
+                Assert.True(granted == (await authority.GetSnapshotAsync(GroupSharedMasterKind.Product,
+                    GroupSharedMasterOperation.Read)).IsGranted, code);
+            }
+
+            // The same backup code on a non-system role: the stored role is flipped in place, so the grant row stays and
+            // only IsSystem decides.
+            await using (var flip = Database(connection, company))
+            {
+                var stored = await flip.Roles.SingleAsync(x => x.Code == ProductMasterAssignment.BackupRoleCode);
+                var holder = await flip.Set<ProductMasterAssignment>().AsNoTracking().FirstAsync(x => x.RoleId == stored.Id);
+                await ExecuteAsync(connection, "UPDATE [identity].[Roles] SET [IsSystem] = 0 WHERE [Id] = @id;",
+                    new SqlParameter("@id", stored.Id));
+                await using var read = Database(connection, company);
+                var issuer = await read.ExternalIdentities.AsNoTracking().SingleAsync(x => x.Id == holder.IssuerExternalIdentityId);
+                var authority = new SqlProductMasterAuthorizationService(read, new Actor(holder.UserId, company.CompanyId), company,
+                    new ProductPilotIssuerBinding(holder.IssuerUserId, issuer.Id));
+                Assert.False((await authority.GetSnapshotAsync(GroupSharedMasterKind.Product,
+                    GroupSharedMasterOperation.SetCogsClassification)).IsGranted);
+            }
+        });
+
     private static IdentityDbContext Database(string connection, ICompanyContext company, DbCommandInterceptor? observer = null)
     {
         var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(connection);
         if (observer is not null) options.AddInterceptors(observer);
         return new(options.Options, company);
     }
-    private static async Task<Fixture> SeedAsync(IdentityDbContext database, Guid companyId)
+    private static async Task<Fixture> SeedAsync(IdentityDbContext database, Guid companyId, Guid? roleId = null)
     {
         var actor = new UserAccount(Guid.NewGuid(), "SENTETIK COGS actor", null);
         var issuer = new UserAccount(Guid.NewGuid(), "SENTETIK isolated decision issuer", null);
         var external = new ExternalIdentityLink(Guid.NewGuid(), issuer.Id, "sentetik-cogs-issuer", Guid.NewGuid().ToString("N"));
-        var role = await database.Roles.SingleAsync(x => x.Code == ProductMasterAssignment.RequiredRoleCode);
+        var role = roleId is { } id
+            ? await database.Roles.SingleAsync(x => x.Id == id)
+            : await database.Roles.SingleAsync(x => x.Code == ProductMasterAssignment.RequiredRoleCode);
         var member = new RoleAssignment(Guid.NewGuid(), actor.Id, role.Id, companyId, DateTimeOffset.UtcNow.AddMinutes(-1), null, null);
         member.AddScope(AccessScopeType.Company, companyId);
         var fixture = new Fixture(actor.Id, role.Id, issuer.Id, external.Id);

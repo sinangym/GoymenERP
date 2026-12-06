@@ -10,5 +10,19 @@
     "code": "SENTETIK-SYS",
     "name": "SENTETIK Sistem Yöneticisi",
     "permissions": ["organization.companies.open", "identity.roles.manage", "organization.sites.read"]
-  }
+  },
+  "roles": [
+    {
+      "id": "5e000000-0000-4000-8000-0000000000b1",
+      "code": "SENTETIK-SAT",
+      "name": "SENTETIK Satış Temsilcisi",
+      "permissions": ["organization.context.read", "organization.sites.read"]
+    },
+    {
+      "id": "5e000000-0000-4000-8000-0000000000b2",
+      "code": "SYSTEM_ADMINISTRATOR_BACKUP",
+      "name": "SENTETIK Sistem Yöneticisi Yedeği",
+      "permissions": ["identity.access.approve", "organization.sites.read"]
+    }
+  ]
 }
