@@ -54,7 +54,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             await dbContext.SaveChangesAsync(cancellationToken);
             await RequireStillAsync(scope, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new(view, false, null);
+            return new StoredAnswer(view, false, null);
         }
         catch (DbUpdateException exception) when (IsConflict(exception))
         {
@@ -130,7 +130,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             await RequireStillAsync(scope, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             dbContext.ChangeTracker.Clear();
-            return new(before, false, null);
+            return new StoredAnswer(before, false, null);
         }
         catch (DbUpdateException exception) when (IsConflict(exception))
         {
@@ -195,7 +195,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             await RequireStillAsync(scope, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             dbContext.ChangeTracker.Clear();
-            return new(view, false, null);
+            return new StoredAnswer(view, false, null);
         }
         catch (DbUpdateException exception) when (IsConflict(exception))
         {
@@ -361,7 +361,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.IdempotencyConflict);
         var view = JsonSerializer.Deserialize<FinanceCreditLimitOpeningBatchViewV1>(stored.ResultJson, Json)
             ?? throw new FinanceCreditLimitOpeningBatchException(503, FinanceCreditLimitOpeningBatchCodesV1.OwnerUnavailable);
-        return new(view, true, stored.CorrelationId);
+        return new StoredAnswer(view, true, stored.CorrelationId);
     }
 
     private Task<FinanceCreditLimitOpeningBatchRow?> ReadBatchAsync(Guid batchId, CancellationToken cancellationToken) =>
@@ -397,7 +397,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
         var page = await query.OrderBy(line => line.LineNumber).Skip(offset).Take(limit)
             .Select(line => new { Line = line, Applied = dbContext.PartyCreditLimits.Any(record => record.Id == line.LimitId) })
             .ToListAsync(cancellationToken);
-        return new(batchId, row.Version, total, offset, [.. page.Select(item => new FinanceCreditLimitOpeningBatchLineV1(
+        return new FinanceCreditLimitOpeningBatchLinesV1(batchId, row.Version, total, offset, [.. page.Select(item => new FinanceCreditLimitOpeningBatchLineV1(
             item.Line.LineNumber, item.Line.PartyCodeAsWritten, item.Line.PartyCode, item.Line.LegalName, item.Line.PartyId,
             item.Line.CompanyAccountId, item.Line.WorkingTerms, item.Line.CurrencyCode, item.Line.AmountText,
             item.Line.PreviousCurrencyCode, item.Line.PreviousAmountText, item.Line.DeterminedBy, item.Line.Note,
@@ -482,7 +482,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
     }
 
     private static FinanceCreditLimitOpeningBatchViewV1 View(FinanceCreditLimitOpeningBatchRow row,
-        IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> lines, int applied, int excluded) => new(row.Id,
+        IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> lines, int applied, int excluded) => new FinanceCreditLimitOpeningBatchViewV1(row.Id,
         row.Status switch
         {
             BatchSubmitted => FinanceCreditLimitOpeningBatchStatusesV1.Submitted,

@@ -72,7 +72,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var batchId = Derive(scope.CompanyId, "batch", $"{sha}\n{key}");
         var payloadHash = PayloadHash(new { batchId, sha, fileName = (fileName ?? "").Trim() });
         if (await FindReplayAsync(SubmitCommand, KeyHash(key), payloadHash, scope, cancellationToken) is { } replay)
-            return new(replay.View, true, replay.CorrelationId);
+            return new FinanceCreditLimitOpeningBatchSubmitResultV1(replay.View, true, replay.CorrelationId);
         var analysis = await AnalyzeAsync(scope, fileName ?? "", content, cancellationToken, batchId);
         if (!string.Equals(analysis.Preview.ContentSha256, expectedContentSha256, StringComparison.Ordinal))
             throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.HashMismatch);
@@ -80,7 +80,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             throw new FinanceCreditLimitOpeningBatchException(422, FinanceCreditLimitOpeningBatchCodesV1.HasIssues,
                 analysis.Preview.Issues);
         var answer = await StoreSubmissionAsync(scope, context, metadata, payloadHash, batchId, analysis, cancellationToken);
-        return new(answer.View, answer.Replayed, answer.CorrelationId);
+        return new FinanceCreditLimitOpeningBatchSubmitResultV1(answer.View, answer.Replayed, answer.CorrelationId);
     }
 
     public async Task<FinanceCreditLimitOpeningBatchDecisionOutcomeV1> DecideAsync(Guid batchId,
@@ -115,11 +115,10 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         }
 
         if (stored.View.Status != FinanceCreditLimitOpeningBatchStatusesV1.Approved)
-            return new(new(stored.View, 0, 0), stored.Replayed, stored.CorrelationId);
+            return Outcome(new FinanceCreditLimitOpeningBatchDecisionResultV1(stored.View, 0, 0), stored);
         await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
         var current = await ViewAsync(batchId, cancellationToken);
-        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines - current.ZeroLines), stored.Replayed,
-            stored.CorrelationId);
+        return Outcome(Result(current), stored);
     }
 
     public async Task<FinanceCreditLimitOpeningBatchViewV1> ReadAsync(Guid batchId, bool forDecision,
@@ -147,7 +146,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var scope = await RequireAsync(ErpPermissions.FinanceCreditLimitsApprove, cancellationToken);
         var items = await ListOpenAsync(FinanceCreditLimitOpeningBatchQueueV1.MaximumItems, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
-        return new(items);
+        return new FinanceCreditLimitOpeningBatchQueueV1(items);
     }
 
     /// <summary>
@@ -165,7 +164,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var pending = await PendingLinesAsync(batchId, int.MaxValue, cancellationToken);
         var blocks = await InspectAsync(scope, pending, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
-        return new(view.BatchId, view.Version, [.. pending.Select(line => new FinanceCreditLimitOpeningBatchPendingLineV1(
+        return new FinanceCreditLimitOpeningBatchPendingLinesV1(view.BatchId, view.Version, [.. pending.Select(line => new FinanceCreditLimitOpeningBatchPendingLineV1(
             line.LineNumber, line.PartyCode, line.LegalName, line.CurrencyCode, line.AmountText,
             [.. blocks.Where(block => block.LineNumber == line.LineNumber)
                 .Select(block => new FinanceCreditLimitOpeningBatchLineBlockV1(block.Field, block.Code))]))]);
@@ -204,8 +203,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
 
         await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
         var current = await ViewAsync(batchId, cancellationToken);
-        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines - current.ZeroLines), stored.Replayed,
-            stored.CorrelationId);
+        return Outcome(Result(current), stored);
     }
 
     /// <summary>
@@ -224,7 +222,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         {
             await RequireStillAsync(scope, cancellationToken);
             if (await RecordLineAsync(scope, context, metadata, batchId, line.LineNumber, cancellationToken) is { } refused)
-                blocks.Add(new(line.LineNumber, "*", refused));
+                blocks.Add(new LineBlock(line.LineNumber, "*", refused));
         }
 
         await RequireStillAsync(scope, cancellationToken);
@@ -261,11 +259,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 : !account.AccountIsActive ? FinanceCreditLimitOpeningBatchCodesV1.AccountInactive
                 : !account.IsCustomer ? FinanceCreditLimitOpeningBatchCodesV1.PartyNotCustomer
                 : null;
-            if (partyCode is not null) blocks.Add(new(line.LineNumber, "partyCode", partyCode));
+            if (partyCode is not null) blocks.Add(new LineBlock(line.LineNumber, "partyCode", partyCode));
             if (!candidates.Any(candidate => candidate.CurrencyId == line.CurrencyId))
-                blocks.Add(new(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyUnknown));
+                blocks.Add(new LineBlock(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyUnknown));
             if (revisions.GetValueOrDefault(line.CompanyAccountId) != line.BaseRevision)
-                blocks.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.LimitChanged));
+                blocks.Add(new LineBlock(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.LimitChanged));
         }
 
         return [.. blocks.OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal)];
@@ -301,7 +299,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             var cells = rows[index];
             if (cells.Count != FinanceCreditLimitOpeningBatchFormatV1.Columns.Count)
             {
-                issues.Add(new(lineNumber, "*", FinanceCreditLimitOpeningBatchCodesV1.FileInvalid));
+                issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "*", FinanceCreditLimitOpeningBatchCodesV1.FileInvalid));
                 continue;
             }
 
@@ -310,28 +308,28 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 IsZero: false);
             Require(line.PartyCode, "partyCode", CodeMaximumLength);
             Optional(line.LegalNameAsWritten, "cariUnvan", LegalNameMaximumLength);
-            if (line.WorkingTerms.Length == 0) issues.Add(new(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.Required));
+            if (line.WorkingTerms.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.Required));
             else if (!FinanceCreditLimitOpeningBatchFormatV1.WorkingTerms.Contains(line.WorkingTerms, StringComparer.Ordinal))
-                issues.Add(new(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.ValueInvalid));
+                issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.ValueInvalid));
             Require(line.CurrencyCode, "currencyCode", CurrencyCodeMaximumLength);
-            if (line.Amount.Length == 0) issues.Add(new(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.Required));
+            if (line.Amount.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.Required));
             else if (IsZeroAmount(line.Amount)) line = line with { IsZero = true };
             else if (!IsLimitAmount(line.Amount))
-                issues.Add(new(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid));
+                issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid));
             Optional(line.DeterminedBy, "belirleyen", DeterminedByMaximumLength);
             Optional(line.Note, "gerekce", NoteMaximumLength);
             parsed.Add(line);
 
             void Require(string value, string field, int maximum)
             {
-                if (value.Length == 0) issues.Add(new(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.Required));
+                if (value.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.Required));
                 else Optional(value, field, maximum);
             }
 
             void Optional(string? value, string field, int maximum)
             {
                 if (value is not null && (value.Length > maximum || value.Any(char.IsControl)))
-                    issues.Add(new(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.TooLong));
+                    issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.TooLong));
             }
         }
 
@@ -349,11 +347,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             {
                 var matches = resolved.Where(answer => answer.Code == line.PartyCode)
                     .DistinctBy(answer => answer.CompanyAccountId).ToArray();
-                if (matches.Length == 0) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown));
-                else if (matches.Length > 1) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyAmbiguous));
-                else if (!matches[0].PartyIsActive) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInactive));
-                else if (!matches[0].AccountIsActive) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.AccountInactive));
-                else if (!matches[0].IsCustomer) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyNotCustomer));
+                if (matches.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown));
+                else if (matches.Length > 1) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyAmbiguous));
+                else if (!matches[0].PartyIsActive) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInactive));
+                else if (!matches[0].AccountIsActive) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.AccountInactive));
+                else if (!matches[0].IsCustomer) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyNotCustomer));
                 else account = matches[0];
             }
 
@@ -362,8 +360,8 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             {
                 var currency = candidates.Where(candidate => string.Equals(candidate.Code, line.CurrencyCode, StringComparison.Ordinal))
                     .DistinctBy(candidate => candidate.CurrencyId).ToArray();
-                if (currency.Length == 0) issues.Add(new(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyUnknown));
-                else if (currency.Length > 1) issues.Add(new(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyAmbiguous));
+                if (currency.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyUnknown));
+                else if (currency.Length > 1) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyAmbiguous));
                 else currencyId = currency[0].CurrencyId;
             }
 
@@ -373,11 +371,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         // One line per customer (the sheet's own rule), whether its limit is 0 or not.
         foreach (var duplicate in accepted.GroupBy(item => item.Account.CompanyAccountId).Where(group => group.Count() > 1)
                      .SelectMany(group => group.Skip(1)))
-            issues.Add(new(duplicate.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyDuplicate));
+            issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(duplicate.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyDuplicate));
         var held = await HeldAccountsAsync([.. accepted.Where(item => !item.Line.IsZero).Select(item => item.Account.CompanyAccountId)
             .Distinct()], cancellationToken);
         foreach (var item in accepted.Where(item => !item.Line.IsZero && held.Contains(item.Account.CompanyAccountId)))
-            issues.Add(new(item.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInOpenBatch));
+            issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(item.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInOpenBatch));
 
         var states = await AccountStatesAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
@@ -495,6 +493,13 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         await RequireStillAsync(scope, cancellationToken);
         return answer;
     }
+
+    private static FinanceCreditLimitOpeningBatchDecisionResultV1 Result(FinanceCreditLimitOpeningBatchViewV1 current) =>
+        new FinanceCreditLimitOpeningBatchDecisionResultV1(current, current.AppliedLines,
+            current.LineCount - current.ExcludedLines - current.ZeroLines);
+
+    private static FinanceCreditLimitOpeningBatchDecisionOutcomeV1 Outcome(FinanceCreditLimitOpeningBatchDecisionResultV1 result,
+        StoredAnswer stored) => new FinanceCreditLimitOpeningBatchDecisionOutcomeV1(result, stored.Replayed, stored.CorrelationId);
 
     /// <summary>A name-based identity (RFC 4122 version 5 layout over SHA-256) for a batch part.</summary>
     internal static Guid Derive(Guid owner, string purpose, object part)
