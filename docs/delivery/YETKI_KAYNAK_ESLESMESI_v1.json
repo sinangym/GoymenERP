@@ -6613,7 +6613,7 @@
       "role_proposals": {
         "MUH": "+"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -6655,7 +6655,7 @@
         "GM": "+",
         "MUHM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -6699,7 +6699,8 @@
       "critical": false,
       "company_wide_only": true,
       "role_proposals": {
-        "GM": "K"
+        "GM": "K",
+        "FINM": "K"
       },
       "proposal_status": "KARARLI",
       "evidence": {
@@ -9396,7 +9397,8 @@
       "critical": false,
       "company_wide_only": true,
       "role_proposals": {
-        "FIN": "+"
+        "FIN": "+",
+        "FINM": "+"
       },
       "proposal_status": "KARARLI",
       "evidence": {
@@ -10201,7 +10203,7 @@
       "role_proposals": {
         "FIN": "+"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 2,
@@ -10255,7 +10257,7 @@
         "GM": "K",
         "FINM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -15602,7 +15604,8 @@
       "critical": false,
       "company_wide_only": true,
       "role_proposals": {
-        "GM": "K"
+        "GM": "K",
+        "FINM": "K"
       },
       "proposal_status": "KARARLI",
       "evidence": {

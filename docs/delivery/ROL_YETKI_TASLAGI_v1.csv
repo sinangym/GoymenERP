@@ -18,7 +18,7 @@ counterparty.parties.update.basic,counterparty,hayır,evet,+,,,,,,,,,,,,,,+,,KAR
 counterparty.accounts.create,counterparty,hayır,evet,+,,,,,,,,,,,,,,+,,KARARLI,SAT-D192; ROL-D6.
 counterparty.accounts.status.update,counterparty,hayır,evet,+,,,,,,,,,,,,,,+,,KARARLI,SAT-D192; ROL-D6.
 counterparty.parties.tax-identity.update,counterparty,hayır,evet,,,,,,,,,,,,,,+,+,,ÖNERİ,Vergi kimliği değişikliğini muhasebe hazırlar; onayı Critical ayrı izindir.
-counterparty.parties.tax-identity.approve,counterparty,evet,evet,IK,,,,,,,,,,,,,,IK,,IK,Critical. Aday: Muhasebe Müdürü veya GM; hazırlayandan farklı kişi.
+counterparty.parties.tax-identity.approve,counterparty,evet,evet,IK,,,,,,,,,,,,,,IK,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). GM ve MUHM; hazırlayandan farklı kişi."
 counterparty.customer-groups.manage,counterparty,hayır,evet,+,,+,,,,,,,,,,,,,,ÖNERİ,Müşteri grubu satış politikasıdır.
 counterparty.accounts.customer-group.assign,counterparty,hayır,evet,+,,+,,,,,,,,,,,,,,ÖNERİ,Müşteri grubu ataması satış politikasıdır.
 counterparty.accounts.e-document.update,counterparty,hayır,evet,,,,,,,,,,,,,,+,,,KARARLI,SAT-D155: Muhasebe; GM ve müdürler almaz.
@@ -55,30 +55,30 @@ inventory.stock-transfer.cancel,inventory,hayır,evet,+,,,,,+,+,,,,,,,,,,ÖNERİ
 inventory.stock-transfer.overage-approve,inventory,hayır,evet,K,,,,,K,,,,,,,,,,,KARARLI,ROL-D5 transfer onayları.
 inventory.stock-transfer.loss-record,inventory,hayır,evet,,,,,,,+,,,,,,,,,,ÖNERİ,Kaybı depo kaydeder.
 inventory.stock-transfer.loss-approve,inventory,hayır,evet,K,,,,,K,,,,,,,,,,,KARARLI,ROL-D5 transfer onayları.
-inventory.opening-cost.submit,inventory,hayır,evet,,,,,,,,,,,,,,+,,,ÖNERİ,Açılış maliyeti muhasebe verisidir.
-inventory.opening-cost.approve,inventory,hayır,evet,+,,,,,,,,,,,,,,K,,ÖNERİ,Gönderen ≠ onaylayan.
-inventory.opening-stock.approve,inventory,hayır,evet,K,,,,,,,,,,,,,,,,KARARLI,ROL-D32: açılış stok sayımı dosyasını GM onaylar; hazırlayan onaylayamaz (YOL-D51).
-finance.bank-account.read,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,SAT-D196 (Finans Uzmanı); GM almaz (SAT-D197).
-finance.bank-account.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,"Critical. Aday: Finans. Öneren, ödeme onaylayan kişi olmamalı (SoD-08)."
-finance.bank-account.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü; öneren ≠ onaylayan.
+inventory.opening-cost.submit,inventory,hayır,evet,,,,,,,,,,,,,,+,,,KARARLI,ROL-D41 (c): açılış maliyeti dosyasını Muhasebe (MUH) hazırlar.
+inventory.opening-cost.approve,inventory,hayır,evet,+,,,,,,,,,,,,,,K,,KARARLI,ROL-D41 (c): GM (+) veya hazırlayan değilse Muhasebe Müdürü (K) onaylar; gönderen ≠ onaylayan.
+inventory.opening-stock.approve,inventory,hayır,evet,K,,,,,,,,,,,,K,,,,KARARLI,"ROL-D32 + ROL-D45: açılış stok sayımı dosyasını GM onaylar, Finans Müdürü yedek onaycı; hazırlayan (OPM, ROL-D41) onaylayamaz (YOL-D51)."
+finance.bank-account.read,finance,hayır,evet,,,,,,,,,,,,+,+,,,,KARARLI,SAT-D196 (Finans Uzmanı) + ROL-D47: Finans Müdürü de okur (banka hesabı onayı listeden açılır); GM almaz (SAT-D197).
+finance.bank-account.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN; öneren, ödeme onaylayan kişi olmamalı (SoD-08)."
+finance.bank-account.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan."
 finance.cash-account.read,finance,hayır,evet,,,,,,,,,,,,+,+,,,,ÖNERİ,Kasa hesabı oluşturma ve onayın gerektirdiği okuma.
-finance.cash-account.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,Critical. Aday: Finans.
-finance.cash-account.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü (öneren ≠ onaylayan).
-finance.cash-account.passivation.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,Critical. Aday: Finans.
-finance.cash-account.passivation.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü (öneren ≠ onaylayan).
-finance.cash-account.reactivation.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,Critical. Aday: Finans.
-finance.cash-account.reactivation.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü (öneren ≠ onaylayan).
+finance.cash-account.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN."
+finance.cash-account.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan."
+finance.cash-account.passivation.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN."
+finance.cash-account.passivation.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan."
+finance.cash-account.reactivation.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN."
+finance.cash-account.reactivation.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan."
 finance.credit-limits.read,finance,hayır,evet,+,,+,,,,,,,,,+,+,,,,KARARLI,ROL-D7: Satış Müdürü kredi limitini okur; finans çekirdeği SAT-D196 deseni.
 finance.credit-limits.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,SAT-D196: Finans oluşturur.
-finance.credit-limits.approve,finance,evet,evet,IK,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü veya GM (SAT-D197).
+finance.credit-limits.approve,finance,evet,evet,IK,,,,,,,,,,,,IK,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM, yedeği GM (SAT-D197)."
 finance.collaterals.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,Teminat finans okumasıdır.
 finance.collaterals.record,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,ROL-D11: tek adımda kalır.
 finance.opening-balances.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,+,,ÖNERİ,Açılış bakiyesi finans + muhasebe müdürü okuması.
-finance.opening-balances.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,SAT-D196.
-finance.opening-balances.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,SAT-D196/D197: Finans Müdürü ve GM onaylar; öneren onaylayamaz.
+finance.opening-balances.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,"ROL-D41 (b), SAT-D196: açılış bakiyelerini Finans (FIN) önerir."
+finance.opening-balances.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,KARARLI,"ROL-D41 (b), SAT-D196/D197: Finans Müdürü, yoksa GM onaylar; öneren onaylayamaz."
 finance.credits.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,Kredi hesabı finans okumasıdır.
 finance.credits.propose,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,SAT-D196.
-finance.credits.approve,finance,evet,evet,IK,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü veya GM.
+finance.credits.approve,finance,evet,evet,IK,,,,,,,,,,,,IK,,,,IK,"Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM, yedeği GM."
 finance.official-invoice-import.upload,finance,hayır,evet,,,,,,,,,,,,+,,+,,,ÖNERİ,Resmî fatura listesi finans veya muhasebe yükler (soru).
 finance.official-invoice-import.approve,finance,hayır,evet,K,,,,,,,,,,,,K,,,,ÖNERİ,Yükleyen onaylayamaz.
 finance.official-sales-invoices.record,finance,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,Resmî satış faturası kaydı finans tarafıdır.
@@ -281,8 +281,8 @@ documents.templates.logistics.prepare,documents,hayır,evet,,,,,,,+,,,,,,,,,,ÖN
 documents.templates.logistics.publish,documents,hayır,evet,K,,,,,K,,,,,,,,,,,ÖNERİ,OPEN-019; hazırlayan ≠ yayımlayan.
 identity.profile.read,identity,hayır,hayır,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,KARARLI,SAT-D191 temel.
 identity.access.request,identity,hayır,hayır,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,KARARLI,SAT-D191 temel (kendi erişim talebi).
-identity.access.approve,identity,evet,hayır,,,,,,,,,,,,,,,,IK,IK,"Critical. ROL-D17: şimdilik Sistem Yöneticisi hem kurgular hem onaylar (geçici istisna, kabul edildi); grant insan kapısı."
-identity.roles.manage,identity,evet,hayır,,,,,,,,,,,,,,,,IK,IK,Critical. ROL-D17 geçici istisna (kabul edildi).
+identity.access.approve,identity,evet,hayır,,,,,,,,,,,,,,,,IK,IK,"Critical. ROL-D34 + ROL-D43: ilk kurulumda Sistem Yöneticisi rolü taşımaz, Sistem Yöneticisi Yedeği rolü taşır (SYS sütunu iki rolün tabanıdır; CSV'de ayrı sütun yok). ROL-D17 geçici istisnası bu paket için daraldı; grant insan kapısı."
+identity.roles.manage,identity,evet,hayır,,,,,,,,,,,,,,,,IK,IK,"Critical. ROL-D34 + ROL-D43: Sistem Yöneticisi rolü taşır, Sistem Yöneticisi Yedeği rolü taşımaz; grant insan kapısı."
 identity.audit.read,identity,evet,evet,,,,,,,,,,,,,,,,IK,IK,Critical. Aday: Sistem Yöneticisi. Denetçiye erişim yok (ROL-D13).
 identity.assignments.read,identity,evet,evet,,,,,,,,,,,,,,,,IK,IK,Critical. Aday: Sistem Yöneticisi.
 identity.users.manage,identity,hayır,evet,,,,,,,,,,,,,,,,+,ÖNERİ,Kullanıcı yönetimi sistem yönetimidir (SAT-D190: GM almaz). Kayıtta Critical değil.
@@ -312,7 +312,7 @@ finance.treasury-balance.read,finance,hayır,evet,+,,,,,,,,,,,+,+,,,,ÖNERİ,ROL
 counterparty.party-ibans.read,counterparty,hayır,evet,,,,,,,,,,,,+,+,+,+,,ÖNERİ,ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz.
 counterparty.party-ibans.manage,counterparty,hayır,evet,,,,,,,,,,,,+,,,,,ÖNERİ,ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz.
 counterparty.parties.group-company-link.update,counterparty,hayır,evet,,,,,,,,,,,,,,,+,,ÖNERİ,ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz.
-counterparty.opening-batches.approve,counterparty,hayır,evet,K,,,,,,,,,,,,,,,,KARARLI,ROL-D32: cari açılış dosyasını GM onaylar; hazırlayan onaylayamaz (YOL-D51).
+counterparty.opening-batches.approve,counterparty,hayır,evet,K,,,,,,,,,,,,K,,,,KARARLI,"ROL-D32 + ROL-D45: cari açılış dosyasını GM onaylar, Finans Müdürü yedek onaycı; hazırlayan (MUHM, ROL-D41) onaylayamaz (YOL-D51)."
 counterparty.accounts.integration-code.update,counterparty,hayır,evet,,,,,,,,,,,,,,+,+,,KARARLI,ROL-D31: Mikro cari kodunu Muhasebe ve Muhasebe Müdürü düzenler (KIM-D72).
 work.delegations.manage,work,hayır,evet,+,,,,,,,,,,,,,,,+,ÖNERİ,"ROL-D27: şirket vekâlet yönetimi için GM ve Sistem Yöneticisi önerisi; onay yetkisi vermez, hiçbir role/seed veya kişiye atanmaz. Kendi vekâleti için ayrıca bu izin aranmaz."
 purchasing.unordered-commercial-review.decide,purchasing,hayır,evet,,,,,+,,,,,,,,,,,,ÖNERİ,ALS-D130: gerçek siparişsiz hammadde/ticari mal faturası ticari kontrolü; fiziksel kabul ödeme veya muhasebe onayı değildir.
