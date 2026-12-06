@@ -138,6 +138,10 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
         catch (InventoryGoodsReceiptException error) { throw Failure(error.Status); }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 }) { throw Failure(409); }
         catch (SqlException error) when (error.Number == 1205) { throw Failure(409); }
+        // EF's non-retrying execution strategy wraps the same deadlock victim (statement start or save); it stays the lost race, not 503.
+        catch (InvalidOperationException error) when (error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+            || error is InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+        { throw Failure(409); }
         catch (Exception error) when (error is not (OperationCanceledException or PurchasingServiceException)) { throw Failure(503); }
         finally
         {

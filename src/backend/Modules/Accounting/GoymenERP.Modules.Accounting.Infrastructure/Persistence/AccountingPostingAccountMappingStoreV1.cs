@@ -429,11 +429,13 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             throw new AccountingStoreException(AccountingStoreCodes.ConcurrentChange,
                 "Another mapping write changed the same version first; nothing was stored.", exception);
         }
-        catch (DbUpdateException exception) when (IsOwnedActivation && AccountingStore.IsPeriodTransactionDeadlock(exception))
+        catch (Exception exception) when (IsOwnedActivation && AccountingStore.IsPeriodTransactionDeadlock(exception))
         {
             throw; // Preserve actual 1205 identity for the existing owned cleanup/read-only pass.
         }
-        catch (DbUpdateException exception) when (exception.GetBaseException() is SqlException { Number: 2601 or 2627 or 1205 })
+        // A deadlock victim in any of its four shapes (EF's execution strategy may wrap it) is the same lost race as a unique loss.
+        catch (Exception exception) when (AccountingStore.IsPeriodTransactionDeadlock(exception)
+            || exception is DbUpdateException && exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
         {
             throw new AccountingStoreException(AccountingStoreCodes.ConcurrentChange,
                 "A mapping version or the single active version was won by another write; nothing was stored.",

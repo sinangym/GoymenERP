@@ -94,7 +94,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_original_key_race_aborts_before_one_readonly_winner_pass_and_never_retries_mutation()
     {
-        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit" })
+        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit", "strategy", "strategywrapped" })
         foreach (var winner in new[] { false, true })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run);
@@ -331,7 +331,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data, InterceptionResult<int> result, CancellationToken token = default)
         {
             if (data.Context is AccountingDbContext db && db.ChangeTracker.Entries<InvoiceLineCogsRevisionRow>().Any(e => e.State == EntityState.Added))
-            { Attempts++; if (Fault is not null && !Injected) { Injected = true; if (Fault == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK COGS race"); if (Fault == "completed-provider") db.Database.CurrentTransaction!.GetDbTransaction().Rollback(); var error = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205); if (Fault == "wrapped") throw new DbUpdateException("SENTETIK COGS wrapped 1205", error); throw error; } }
+            { Attempts++; if (Fault is not null && !Injected) { Injected = true; if (Fault == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK COGS race"); if (Fault == "completed-provider") db.Database.CurrentTransaction!.GetDbTransaction().Rollback(); var error = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205); if (Fault == "wrapped") throw new DbUpdateException("SENTETIK COGS wrapped 1205", error); if (Fault == "strategy") throw new InvalidOperationException("SENTETIK strategy wrapper", error); if (Fault == "strategywrapped") throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK COGS wrapped 1205", error)); throw error; } }
             return ValueTask.FromResult(result);
         }
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result, CancellationToken token = default)

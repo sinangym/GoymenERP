@@ -63,11 +63,9 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             await transaction.CommitAsync(cancellationToken);
             return result;
         }
-        catch (Exception exception) when (exception is SqlException { Number: 1205 }
-            || exception is DbUpdateException { InnerException: SqlException { Number: 1205 } }
-            || exception is AccountingStoreException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } }
-            || exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+        // Any of the four deadlock shapes, also when a nested store already wrapped it (module classifier).
+        catch (Exception exception) when (AccountingStore.IsPeriodTransactionDeadlock(exception)
+            || exception is AccountingStoreException { InnerException: { } inner } && AccountingStore.IsPeriodTransactionDeadlock(inner))
         {
             // SQL Server has already rolled back a deadlock victim; do not replace the retryable failure with a second rollback error.
             dbContext.ChangeTracker.Clear();

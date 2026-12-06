@@ -25,10 +25,8 @@ public sealed partial class SalesStore
             await transaction.CommitAsync(cancellationToken);
             return result;
         }
-        catch (Exception exception) when (exception is SqlException { Number: 1205 }
-            || exception is DbUpdateException { InnerException: SqlException { Number: 1205 } }
-            || exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+        // SqlNumber reads all four deadlock shapes, including EF's execution-strategy wrappers.
+        catch (Exception exception) when (SqlNumber(exception) == 1205)
         {
             // SQL Server has already rolled back a deadlock victim. A second rollback can mask the refusal.
             // EF can wrap that exact update failure in InvalidOperationException; it remains a refused race, not a retry.
@@ -69,10 +67,8 @@ public sealed partial class SalesStore
             await transaction.CommitAsync(cancellationToken);
             return result;
         }
-        catch (Exception exception) when (exception is SqlException { Number: 1205 }
-            || exception is DbUpdateException { InnerException: SqlException { Number: 1205 } }
-            || exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+        // SqlNumber reads all four deadlock shapes, including EF's execution-strategy wrappers.
+        catch (Exception exception) when (SqlNumber(exception) == 1205)
         {
             // SQL Server has already rolled back a deadlock victim; a second rollback could mask the refusal.
             dbContext.ChangeTracker.Clear();
