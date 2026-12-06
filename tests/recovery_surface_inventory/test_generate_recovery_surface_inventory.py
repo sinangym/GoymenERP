@@ -88,6 +88,9 @@ EXPECTED_STORES = {
     ("finance", "CustomerReturnCredits"): ("FinanceCustomerReturnCreditRow", "idempotency", "FinanceDbContext"),
     ("finance", "ExpensePaymentCommands"): ("ExpensePaymentCommandRow", "idempotency", "FinanceDbContext"),
     ("finance", "PartyCreditLimitCommands"): ("PartyCreditLimitCommandRow", "idempotency", "FinanceDbContext"),
+    ("finance", "CreditLimitOpeningBatchCommands"): (
+        "FinanceCreditLimitOpeningBatchCommandRow", "idempotency", "FinanceDbContext"
+    ),
     ("idempotency", "CommandExecutions"): (
         "CommandExecution", "idempotency", "CommandExecutionDbContext"
     ),
@@ -601,7 +604,7 @@ class SupplierConfirmationReplayDiscoveryTests(unittest.TestCase):
         self.assertEqual(expected, generator._discover_replay_enforcement_tables(self.snapshot, (mapping,)))
         self.assertNotIn(expected[0], generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
         self.assertNotIn("KeyHash", generator.IDEMPOTENCY_KEY_HASH_PROPERTIES)
-        self.assertEqual(73, len(generator.DURABLE_STORE_SPECS))
+        self.assertEqual(74, len(generator.DURABLE_STORE_SPECS))
         for evidence in spec.evidence:
             content = generator._read_csharp(self.snapshot, evidence.path)
             if evidence.live_code:
@@ -717,13 +720,13 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             for store in self.inventory["durableStores"]
         }
         self.assertEqual(EXPECTED_STORES, actual)
-        self.assertEqual(73, len(actual))
+        self.assertEqual(74, len(actual))
         self.assertEqual(self.inventory, generator.build_inventory(REPOSITORY_ROOT, SOURCE_COMMIT))
         generator.validate_inventory(REPOSITORY_ROOT, self.inventory)
 
     def test_store_evidence_binds_the_actual_company_setup_producers(self) -> None:
         specs_by_id = {spec.identifier: spec for spec in generator.DURABLE_STORE_SPECS}
-        self.assertEqual(73, len(specs_by_id))
+        self.assertEqual(74, len(specs_by_id))
         # W8 OpenAsync now actually enqueues the existing company-opened outbox in its owner transaction.
         # Every inventoried durable store must retain real operative writer evidence; none is inferred.
         self.assertEqual(
