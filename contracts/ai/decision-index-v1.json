@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "5f6023a31107c95e13722e7c3dab4f5f9c060c0d4095779bc261416d06ceced8",
+ "source_set_sha256": "d2bd4a0155c488a46060c61c2251af65d184c9eeb858eda1242d091ccd3bce2d",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -988,7 +988,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
    "kind": "sinan_kararlari",
-   "sha256": "04c102f8558b9f63e3c5eb71a10fbb054fc46a611af46e39dcc6a4dfa7c242cf"
+   "sha256": "67ac40f5af9ebd0605dce17ea8b5eedd0f09d2d6cae2060fe8cb5825dece1a51"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
@@ -1016,11 +1016,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1683,
+  "record_count": 1684,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1654,
+   "kilitli": 1655,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1029,7 +1029,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1538,
+   "sinan_karari": 1539,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1037,7 +1037,7 @@
   "personal_data_candidate_count": 244,
   "masked_record_count": 244,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1421,
+   "bulut_uygun_aday": 1422,
    "yerel_kalir": 262
   }
  },
@@ -52453,7 +52453,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 176
+    "line": 177
    },
    "also_seen_in": [],
    "scope": {
@@ -52486,7 +52486,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 177
+    "line": 178
    },
    "also_seen_in": [],
    "scope": {
@@ -52517,7 +52517,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 178
+    "line": 179
    },
    "also_seen_in": [],
    "scope": {
@@ -52548,7 +52548,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 179
+    "line": 180
    },
    "also_seen_in": [],
    "scope": {
@@ -52579,7 +52579,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 180
+    "line": 181
    },
    "also_seen_in": [],
    "scope": {
@@ -52608,7 +52608,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 181
+    "line": 182
    },
    "also_seen_in": [],
    "scope": {
@@ -52642,7 +52642,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 182
+    "line": 183
    },
    "also_seen_in": [],
    "scope": {
@@ -52671,7 +52671,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 183
+    "line": 184
    },
    "also_seen_in": [],
    "scope": {
@@ -52700,7 +52700,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 184
+    "line": 185
    },
    "also_seen_in": [],
    "scope": {
@@ -52729,7 +52729,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 185
+    "line": 186
    },
    "also_seen_in": [],
    "scope": {
@@ -52762,7 +52762,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 186
+    "line": 187
    },
    "also_seen_in": [],
    "scope": {
@@ -52793,7 +52793,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 187
+    "line": 188
    },
    "also_seen_in": [],
    "scope": {
@@ -52827,7 +52827,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 188
+    "line": 189
    },
    "also_seen_in": [],
    "scope": {
@@ -52858,7 +52858,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 189
+    "line": 190
    },
    "also_seen_in": [],
    "scope": {
@@ -52889,7 +52889,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 190
+    "line": 191
    },
    "also_seen_in": [],
    "scope": {
@@ -52921,7 +52921,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 191
+    "line": 192
    },
    "also_seen_in": [],
    "scope": {
@@ -52954,7 +52954,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 192
+    "line": 193
    },
    "also_seen_in": [],
    "scope": {
@@ -52987,7 +52987,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 193
+    "line": 194
    },
    "also_seen_in": [],
    "scope": {
@@ -53020,7 +53020,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 194
+    "line": 195
    },
    "also_seen_in": [],
    "scope": {
@@ -53053,7 +53053,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 195
+    "line": 196
    },
    "also_seen_in": [],
    "scope": {
@@ -53088,7 +53088,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 196
+    "line": 197
    },
    "also_seen_in": [],
    "scope": {
@@ -53119,7 +53119,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 197
+    "line": 198
    },
    "also_seen_in": [],
    "scope": {
@@ -53151,7 +53151,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 198
+    "line": 199
    },
    "also_seen_in": [],
    "scope": {
@@ -53180,7 +53180,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 199
+    "line": 200
    },
    "also_seen_in": [],
    "scope": {
@@ -53209,7 +53209,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 200
+    "line": 201
    },
    "also_seen_in": [],
    "scope": {
@@ -53243,7 +53243,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 201
+    "line": 202
    },
    "also_seen_in": [],
    "scope": {
@@ -53275,7 +53275,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 202
+    "line": 203
    },
    "also_seen_in": [],
    "scope": {
@@ -53304,7 +53304,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 203
+    "line": 204
    },
    "also_seen_in": [],
    "scope": {
@@ -53333,7 +53333,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 204
+    "line": 205
    },
    "also_seen_in": [],
    "scope": {
@@ -53364,7 +53364,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 205
+    "line": 206
    },
    "also_seen_in": [],
    "scope": {
@@ -53395,7 +53395,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 206
+    "line": 207
    },
    "also_seen_in": [],
    "scope": {
@@ -53427,7 +53427,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 207
+    "line": 208
    },
    "also_seen_in": [],
    "scope": {
@@ -53458,7 +53458,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 208
+    "line": 209
    },
    "also_seen_in": [],
    "scope": {
@@ -53489,7 +53489,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 209
+    "line": 210
    },
    "also_seen_in": [],
    "scope": {
@@ -53525,7 +53525,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 210
+    "line": 211
    },
    "also_seen_in": [],
    "scope": {
@@ -53558,7 +53558,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 211
+    "line": 212
    },
    "also_seen_in": [],
    "scope": {
@@ -53590,7 +53590,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 212
+    "line": 213
    },
    "also_seen_in": [],
    "scope": {
@@ -53621,7 +53621,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 213
+    "line": 214
    },
    "also_seen_in": [],
    "scope": {
@@ -53629,6 +53629,40 @@
     "affected": "Yedek runbook'u (geri yükleme denemesi), runbook §9 (operasyon sahipleri)"
    },
    "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D43",
+   "kind": "sinan_karari",
+   "title": "İlk kurulum dosyasındaki Sistem Yöneticisi izin paketi (S113; YOL-D50, ROL-D6'yı uygular)",
+   "text": "YOL-D50'deki ilk kurulum dosyasında Sistem Yöneticisi (SYS) rol tanımı, rol–yetki taslağı v1.4.4'ün (`docs/delivery/ROL_YETKI_TASLAGI_v1.csv`) SYS sütununda dolu olan 40 izinle aynen kurulur: 5 Critical izin (`identity.roles.manage`, `identity.access.approve`, `identity.audit.read`, `identity.assignments.read`, `platform.security-events.read`; taslakta `IK`), 14 `KARARLI` izin ve 21 `ÖNERİ` durumundaki kurulum izni. Bu cevap yalnız ilk kurulum dosyasının SYS izin listesini onaylar; rol–yetki taslağındaki `ÖNERİ` hücrelerini `KARARLI` yapmaz ve taslak CSV'de durum değiştirmez. Yükleme kimseye rol atamaz ve yetki vermez; ilk kişi ayrıca mevcut kurucu komutuyla (`identity bootstrap-founder`) oluşturulur; kişiye rol atama ve grant ayrı insan kapısıdır (ROL-D30). `identity.company-setup.first-admin.assign` pakete girmez (KIM-D56; taslakta hiçbir role önerilmez). Dosyadaki şirketler GDC, GSP ve yer tutucu GIN'dir; `OPEN-001-GIN` kapanmaz. Uygulama ayrıntısı (geri alınabilir): dosyadaki şirket kimlikleri ve rol kimliği. Onaylı dosya onaylayanın adını taşıdığı için depoya konmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 215
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İlk kurulum dosyasındaki Sistem Yöneticisi izin paketi (S113; YOL-D50, ROL-D6'yı uygular)",
+    "affected": "İlk kurulum dosyası ve operatör komutu (YOL-D50), kurulum rehberi S5"
+   },
+   "references": [
+    "YOL-D50",
+    "ROL-D30",
+    "KIM-D56",
+    "OPEN-001-GIN"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
