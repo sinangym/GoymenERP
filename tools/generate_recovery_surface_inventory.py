@@ -1796,7 +1796,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
         "AddCommand",
-    ): "0000000000000000000000000000000000000000000000000000000000000000",
+    ): "5f6117de341b60bfb980cb659654daa26bd42eac8761e12d060ec5df71595a80",
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
