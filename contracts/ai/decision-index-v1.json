@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "0f7914c36ee469552346ff2c5ed8e9cbe069bb510a38d44355aac6be67960d90",
+ "source_set_sha256": "eb63e6b560bd99fd6f5632abbe43a199903e5c6c1b2b5005c8dd456ea3da55b2",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -988,7 +988,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
    "kind": "sinan_kararlari",
-   "sha256": "3f06af34a66e289fbd6e63dfeab0e8c17060f2f956c005ce3e6890628897b01f"
+   "sha256": "27e3c790fa1a3b396fc3663c607195a1fc3dd78e5b082c05239dee839688dd4d"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
@@ -1034,11 +1034,11 @@
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 239,
-  "masked_record_count": 239,
+  "personal_data_candidate_count": 240,
+  "masked_record_count": 240,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1413,
-   "yerel_kalir": 257
+   "bulut_uygun_aday": 1412,
+   "yerel_kalir": 258
   }
  },
  "records": [
@@ -52453,7 +52453,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 133
+    "line": 135
    },
    "also_seen_in": [],
    "scope": {
@@ -52486,7 +52486,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 134
+    "line": 136
    },
    "also_seen_in": [],
    "scope": {
@@ -52517,7 +52517,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 135
+    "line": 137
    },
    "also_seen_in": [],
    "scope": {
@@ -52548,7 +52548,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 136
+    "line": 138
    },
    "also_seen_in": [],
    "scope": {
@@ -52579,7 +52579,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 137
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -52608,7 +52608,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 138
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -52642,7 +52642,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 139
+    "line": 141
    },
    "also_seen_in": [],
    "scope": {
@@ -52671,7 +52671,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 140
+    "line": 142
    },
    "also_seen_in": [],
    "scope": {
@@ -52700,7 +52700,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 141
+    "line": 143
    },
    "also_seen_in": [],
    "scope": {
@@ -52729,7 +52729,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 142
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
@@ -52762,7 +52762,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 143
+    "line": 145
    },
    "also_seen_in": [],
    "scope": {
@@ -52793,7 +52793,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 144
+    "line": 146
    },
    "also_seen_in": [],
    "scope": {
@@ -52827,7 +52827,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 145
+    "line": 147
    },
    "also_seen_in": [],
    "scope": {
@@ -52858,7 +52858,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 146
+    "line": 148
    },
    "also_seen_in": [],
    "scope": {
@@ -52889,7 +52889,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 147
+    "line": 149
    },
    "also_seen_in": [],
    "scope": {
@@ -52921,7 +52921,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 148
+    "line": 150
    },
    "also_seen_in": [],
    "scope": {
@@ -52954,7 +52954,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 149
+    "line": 151
    },
    "also_seen_in": [],
    "scope": {
@@ -52987,7 +52987,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 150
+    "line": 152
    },
    "also_seen_in": [],
    "scope": {
@@ -53020,7 +53020,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 151
+    "line": 153
    },
    "also_seen_in": [],
    "scope": {
@@ -53045,20 +53045,20 @@
   {
    "id": "YOL-D92",
    "kind": "sinan_karari",
-   "title": "Açılış stok maliyetinin girişi ve mutabakatı (S81; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
-   "text": "Açılışta kg başı maliyet her lokasyon × Mikro kodu için stok açılışına (stok satırına) yazılır; satış maliyeti ilk günden hesaplanabilir. 150/153 bakiyesi ayrıca muhasebe açılış fişiyle gelir ve açılış stok değeriyle karşılaştırılır (mutabakat). Kg maliyetinin kaynağı YOL-D80, kartlara dağılımı KIM-D100, giren ≠ onaylayan SAT-D304'teki gibidir. Karar bekliyor (`NEEDS-SINAN`): stok değeri ile 150/153 bakiyesi arasındaki mutabakat toleransı ve fark çıktığında yapılacak iş (düzeltme yolu, onaycı, geçişi durdurup durdurmadığı) karara bağlanmadı; tahminle etkinleştirilmez. Uygulama ayrıntısı (geri alınabilir): maliyet açılış yolu henüz kodda ve dilim planında yoktur; prova-1'e yetişmezse prova-1 maliyetsiz yapılır, maliyet prova-2'de denenir.",
+   "title": "Açılış stok maliyetinin girişi ve mutabakatı (S81, S84; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
+   "text": "Açılışta kg başı maliyet her lokasyon × Mikro kodu için stok açılışına (stok satırına) yazılır; satış maliyeti ilk günden hesaplanabilir. 150/153 bakiyesi ayrıca muhasebe açılış fişiyle gelir ve açılış stok değeriyle karşılaştırılır (mutabakat). Kg maliyetinin kaynağı YOL-D80, kartlara dağılımı KIM-D100, giren ≠ onaylayan SAT-D304'teki gibidir. Mutabakat (S84): fark sistemdeki tolerans ayarından küçükse açılış onaylanır ve fark raporlanır; büyükse açılış onayı durur, Muhasebe Müdürü farkı inceler ve maliyet ya da sayım düzeltilir. Tolerans değeri sistemde ayar olarak tutulur; değeri [KİŞİ] sonra verir, depoya ve koda değer yazılmaz. Uygulama ayrıntısı (geri alınabilir): maliyet açılış yolu henüz kodda ve dilim planında yoktur; prova-1'e yetişmezse prova-1 maliyetsiz yapılır, maliyet prova-2'de denenir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
    "effective_date": "2026-12-06",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 152
+    "line": 154
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Açılış stok maliyetinin girişi ve mutabakatı (S81; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
-    "affected": "Stok açılış maliyeti yolu (yeni dilim), muhasebe açılış fişi, açılış mutabakat raporu"
+    "area": "Açılış stok maliyetinin girişi ve mutabakatı (S81, S84; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
+    "affected": "Stok açılış maliyeti yolu (yeni dilim), muhasebe açılış fişi, açılış mutabakat raporu, Ayarlar (tolerans)"
    },
    "references": [
     "YOL-D80",
@@ -53067,12 +53067,14 @@
    ],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
@@ -53086,7 +53088,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 153
+    "line": 155
    },
    "also_seen_in": [],
    "scope": {
@@ -53109,19 +53111,19 @@
   {
    "id": "YOL-D94",
    "kind": "sinan_karari",
-   "title": "Provaların sayılması ve prova-2 başarısızlığı (S83; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
-   "text": "SENTETIK veriyle yapılan prova-1 yükleme ve akış (teknik) provası sayılır; Mikro mutabakatlı başarılı prova olarak gerçek dökümle yapılan prova-2 şarttır. Prova-2 başarısız olursa YOL-D64 durdurma kuralları uygulanır: ya 1 Ocak 2027 açılışı ertelenir ya da düzeltilmiş bir prova-3 (28–29 Aralık 2026) yapılır. YOL-D87'deki \"kesin 1 Ocak 2027\" tarihi bu koşula bağlıdır; para ve adette fark toleransı 0 (YOL-D64) değişmez. Uygulama ayrıntısı (geri alınabilir): erteleme ile prova-3 arasındaki seçim, YOL-D87'deki \"devam/dur\" yetkisine benzetilerek GM'ye bırakılmıştır.",
+   "title": "Provaların sayılması ve prova-2 başarısızlığı (S83, S85; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
+   "text": "SENTETIK veriyle yapılan prova-1 yükleme ve akış (teknik) provası sayılır; Mikro mutabakatlı başarılı prova olarak gerçek dökümle yapılan prova-2 şarttır. Prova-2 başarısız olursa YOL-D64 durdurma kuralları uygulanır: ya 1 Ocak 2027 açılışı ertelenir ya da düzeltilmiş bir prova-3 (28–29 Aralık 2026) yapılır. YOL-D87'deki \"kesin 1 Ocak 2027\" tarihi bu koşula bağlıdır; para ve adette fark toleransı 0 (YOL-D64) değişmez. Erteleme ile prova-3 arasındaki seçimi, prova raporuna bakarak Genel Müdür yapar (S85; YOL-D87'deki \"devam/dur\" yetkisiyle uyumlu).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
    "effective_date": "2026-12-06",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 154
+    "line": 156
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Provaların sayılması ve prova-2 başarısızlığı (S83; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
+    "area": "Provaların sayılması ve prova-2 başarısızlığı (S83, S85; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
     "affected": "Prova planı, runbook, S-9 takvimi"
    },
    "references": [
@@ -53149,7 +53151,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 155
+    "line": 157
    },
    "also_seen_in": [],
    "scope": {
@@ -53178,7 +53180,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 156
+    "line": 158
    },
    "also_seen_in": [],
    "scope": {
@@ -53207,7 +53209,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 157
+    "line": 159
    },
    "also_seen_in": [],
    "scope": {
