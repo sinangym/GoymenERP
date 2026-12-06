@@ -6698,8 +6698,10 @@
       "constant": "InventoryOpeningStockApprove",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "K"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 1,
@@ -15599,8 +15601,10 @@
       "constant": "CounterpartyOpeningBatchesApprove",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "K"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 11,
@@ -15656,8 +15660,11 @@
       "constant": "CounterpartyAccountsIntegrationCodeUpdate",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "MUH": "+",
+        "MUHM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 8,

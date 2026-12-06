@@ -1,6 +1,6 @@
 # Rol–Yetki Taslağı v1.4.4 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.4 (ROL-D33–ROL-D38 yansıtıldı) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.4 (ROL-D31–ROL-D38 yansıtıldı) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -24,8 +24,14 @@ seed veya grant değişmez, atama insan kapısıdır (ROL-D30).
 - **§3.2:** SoD-01'e ROL-D33/ROL-D34 notu (GM + SYS birleşimi kabul edildi; erişim onayı SYS yedeğinde); SoD-15'e
   ROL-D38 notu (Satınalma + Depo ve Satış/Satınalma Müdürü + Finans Müdürü birleşimi bilerek kabul edildi).
 - **§1:** GM ve SYS satırlarına ROL-D33/ROL-D35 (GM) ve ROL-D33/ROL-D34 (SYS) kısa referansı.
-- **Sayılar:** §0 özet sayıları ve §2.1 rol özeti CSV'den yeniden sayıldı (319 izin; OPM 72 öneri, 18 koşullu).
-  §2.2 listesi bu sürümde yeniden üretilmedi.
+- **Sayılar:** §0 özet sayıları ve §2.1 rol özeti CSV'den yeniden sayıldı (319 izin; GM 202/47, OPM 72/18, MUH 66,
+  MUHM 98).
+  §2.2 başlığı ve listesi CSV'ye göre düzeltildi (20 izin; `ai.email.send` ve
+  `purchasing.unordered-service-control.decide` listeye eklendi).
+- **ROL-D32** (`docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md`): `counterparty.opening-batches.approve`
+  ve `inventory.opening-stock.approve` satırlarında GM = `K` (hazırlayan onaylayamaz, YOL-D51); durum `YOK` → `KARARLI`.
+- **ROL-D31** (aynı dosya): `counterparty.accounts.integration-code.update` satırında MUH ve MUHM = `+`; durum
+  `YOK` → `KARARLI`.
 - ROL-D40–ROL-D42 rol içeriğini değiştirmez: ROL-D41'deki açılış dosyası hazırlayıcı/onaycıları mevcut önerilerle
   karşılanır; ROL-D40 acil erişim akışı, ROL-D42 giriş politikasıdır.
 
@@ -141,7 +147,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (v1.4.4, CSV'den sayıldı):** 319 izinden **296**'sı en az bir role önerildi (`+` veya `K`); **23**'ü hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 95 · KISMEN 12 · YOK 6 · ÖNERİ 190. Atama yapılmadı.
+**Özet sayılar (v1.4.4, CSV'den sayıldı):** 319 izinden **299**'u en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 98 · KISMEN 12 · YOK 3 · ÖNERİ 190. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -176,7 +182,7 @@ bazında** atanır (§4).
 
 | Rol | Önerilen izin | Bunların koşullu (`K`) olanı |
 |---|---|---|
-| GM | 200 (+3 `IK` adayı) | 45 |
+| GM | 202 (+3 `IK` adayı) | 47 |
 | SAT | 55 | 3 |
 | SATM | 77 | 10 |
 | ALM | 28 | 0 |
@@ -189,13 +195,13 @@ bazında** atanır (§4).
 | KAL | 17 | 0 |
 | FIN | 61 (+4 `IK` adayı) | 0 |
 | FINM | 48 (+6 `IK` adayı) | 7 |
-| MUH | 65 | 1 |
-| MUHM | 97 (+1 `IK` adayı) | 9 |
+| MUH | 66 | 1 |
+| MUHM | 98 (+1 `IK` adayı) | 9 |
 | SYS | 35 (+5 `IK` adayı) | 0 |
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (18)
+### 2.2 Hiçbir role önerilmeyen izinler (20)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -207,6 +213,8 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `finance.cash-account.*` (6 ad: öner/onayla, pasifleştir, yeniden etkinleştir) | Critical. Aday: Finans önerir, Finans Müdürü onaylar. |
 | `finance.credit-limits.approve`, `finance.credits.approve` | Critical. Aday: Finans Müdürü veya GM (SAT-D197). |
 | `counterparty.parties.tax-identity.approve` | Critical. Aday: Muhasebe Müdürü veya GM; hazırlayandan farklı kişi. |
+| `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
+| `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
@@ -266,8 +274,8 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `counterparty.party-ibans.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | + | + | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
 | `counterparty.party-ibans.manage` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
 | `counterparty.parties.group-company-link.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
-| `counterparty.opening-batches.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | YOL-D51: cari açılış dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
-| `counterparty.accounts.integration-code.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | KIM-D72: Mikro (muhasebe programı) cari kodunu karttan doğrudan değiştirme; temel cari düzenleme izni bunu açmaz. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
+| `counterparty.opening-batches.approve` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D32: cari açılış dosyasını GM onaylar; hazırlayan onaylayamaz (YOL-D51). |
+| `counterparty.accounts.integration-code.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | KARARLI | ROL-D31: Mikro cari kodunu Muhasebe ve Muhasebe Müdürü düzenler (KIM-D72). |
 
 ### counterparties (2 izin)
 
@@ -315,7 +323,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `inventory.stock-transfer.loss-approve` | K | · | · | · | · | K | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D5 transfer onayları. |
 | `inventory.opening-cost.submit` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | · | ÖNERİ | Açılış maliyeti muhasebe verisidir. |
 | `inventory.opening-cost.approve` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Gönderen ≠ onaylayan. |
-| `inventory.opening-stock.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | YOL-D51: açılış stok sayımı dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
+| `inventory.opening-stock.approve` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D32: açılış stok sayımı dosyasını GM onaylar; hazırlayan onaylayamaz (YOL-D51). |
 | `inventory.average-cost.read` | + | · | + | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; satış marjı izni ayrı kalır (`sales.orders.margin.read`, ROL-D21). |
 
 ### Finans (60 izin)
