@@ -120,13 +120,13 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # KIM-D72 review fix (integration-code catch names its index; same file set): helper measured 2040 risky inputs; K3 pending.
 # P2-c3 KIM-D80 foreign identity change requests (+1 migration, its designer, the command service): helper measured 2043 risky inputs, 430 migrations; K3 pending.
 # P2-c3 review round 1 (Differs check, stored placeholder, request guard; same file set): helper measured 2043 risky inputs; K3 pending.
-# KIM-D114 Service role removal (+1 migration and its designer, role masks, checks): helper measured 2047 risky inputs, 432 migrations; K3 pending.
+# KIM-D114 Service role removal (+1 migration and its designer, role masks, checks) re-measured after the #1219 main merge: 2047 risky inputs, 432 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2047
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '5dad15682cf51e9ffe00b398b80e1076803c3271d20e882b3fbe2caf0b32e768'
+    '3e6828ac161aa42fa5b9e44fdb97366af272bea43095294f2a9ddc9e91ccadda'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
