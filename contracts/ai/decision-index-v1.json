@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "5a24b57ae25c93842305eaaca2e93403544be2477a519664e74232a348cf63dc",
+ "source_set_sha256": "02baaab3f3918a5138d2f7ced0c996cb0d5f8191259023a2b1a995ddd61adfa1",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -988,7 +988,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
    "kind": "sinan_kararlari",
-   "sha256": "1a4a35f252452827836adb7ddbec58b6c034edbe03aa2518c1d18dffa7a22e64"
+   "sha256": "17e76b237162ea6cf0ab2b70bb7daf9832c77d37d61d71a1cfe2e0dc015ea6a0"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
@@ -1016,11 +1016,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1674,
+  "record_count": 1679,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1645,
+   "kilitli": 1650,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1029,16 +1029,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1529,
+   "sinan_karari": 1534,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 240,
-  "masked_record_count": 240,
+  "personal_data_candidate_count": 243,
+  "masked_record_count": 243,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1416,
-   "yerel_kalir": 258
+   "bulut_uygun_aday": 1418,
+   "yerel_kalir": 261
   }
  },
  "records": [
@@ -52453,7 +52453,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 139
+    "line": 158
    },
    "also_seen_in": [],
    "scope": {
@@ -52486,7 +52486,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 140
+    "line": 159
    },
    "also_seen_in": [],
    "scope": {
@@ -52517,7 +52517,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 141
+    "line": 160
    },
    "also_seen_in": [],
    "scope": {
@@ -52548,7 +52548,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 142
+    "line": 161
    },
    "also_seen_in": [],
    "scope": {
@@ -52579,7 +52579,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 143
+    "line": 162
    },
    "also_seen_in": [],
    "scope": {
@@ -52608,7 +52608,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 144
+    "line": 163
    },
    "also_seen_in": [],
    "scope": {
@@ -52642,7 +52642,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 145
+    "line": 164
    },
    "also_seen_in": [],
    "scope": {
@@ -52671,7 +52671,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 146
+    "line": 165
    },
    "also_seen_in": [],
    "scope": {
@@ -52700,7 +52700,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 147
+    "line": 166
    },
    "also_seen_in": [],
    "scope": {
@@ -52729,7 +52729,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 148
+    "line": 167
    },
    "also_seen_in": [],
    "scope": {
@@ -52762,7 +52762,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 149
+    "line": 168
    },
    "also_seen_in": [],
    "scope": {
@@ -52793,7 +52793,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 150
+    "line": 169
    },
    "also_seen_in": [],
    "scope": {
@@ -52827,7 +52827,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 151
+    "line": 170
    },
    "also_seen_in": [],
    "scope": {
@@ -52858,7 +52858,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 152
+    "line": 171
    },
    "also_seen_in": [],
    "scope": {
@@ -52889,7 +52889,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 153
+    "line": 172
    },
    "also_seen_in": [],
    "scope": {
@@ -52921,7 +52921,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 154
+    "line": 173
    },
    "also_seen_in": [],
    "scope": {
@@ -52954,7 +52954,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 155
+    "line": 174
    },
    "also_seen_in": [],
    "scope": {
@@ -52987,7 +52987,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 156
+    "line": 175
    },
    "also_seen_in": [],
    "scope": {
@@ -53020,7 +53020,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 157
+    "line": 176
    },
    "also_seen_in": [],
    "scope": {
@@ -53053,7 +53053,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 158
+    "line": 177
    },
    "also_seen_in": [],
    "scope": {
@@ -53088,7 +53088,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 159
+    "line": 178
    },
    "also_seen_in": [],
    "scope": {
@@ -53119,7 +53119,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 160
+    "line": 179
    },
    "also_seen_in": [],
    "scope": {
@@ -53151,7 +53151,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 161
+    "line": 180
    },
    "also_seen_in": [],
    "scope": {
@@ -53180,7 +53180,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 162
+    "line": 181
    },
    "also_seen_in": [],
    "scope": {
@@ -53209,7 +53209,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 163
+    "line": 182
    },
    "also_seen_in": [],
    "scope": {
@@ -53243,7 +53243,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 164
+    "line": 183
    },
    "also_seen_in": [],
    "scope": {
@@ -53275,7 +53275,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 165
+    "line": 184
    },
    "also_seen_in": [],
    "scope": {
@@ -53304,7 +53304,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 166
+    "line": 185
    },
    "also_seen_in": [],
    "scope": {
@@ -53333,7 +53333,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 167
+    "line": 186
    },
    "also_seen_in": [],
    "scope": {
@@ -53351,6 +53351,167 @@
    "masked": false,
    "cloud_eligibility": "bulut_uygun_aday",
    "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D95",
+   "kind": "sinan_karari",
+   "title": "e-Belge entegratörü karşılaştırması (S90, S94, S95, S99; YOL-D14'ü uygular; OPEN-016 kapanmaz)",
+   "text": "Karşılaştırma mevcut entegratör ve iki alternatifi kapsar: önce mevcut entegratöre API soru listesi gider; iki alternatif fiyat pazarlığı ve yedek içindir. Soru listesi karar haftasında (Aralık 2026) gönderilir, cevaplar Ocak 2027'de puanlanır, seçim Ocak 2027 sonuna kadar yapılır; Aralık prova ve geçiş takvimine eklenmez. Puanlamada en ağır ölçüt API ve test ortamıdır (belgelenmiş API, ayrı test ortamı, durum sorgusu, hata kodları); ardından Mikro ile birlikte çalışabilme, fiyat ve destek gelir. Teknik soruları BT sorumlusu gönderir ve toplar; fiyat ve sözleşme cevaplarını Muhasebe Müdürü değerlendirir; puanlamayı oturum (Claude) hazırlar; seçimi Genel Müdür yapar. Uygulama ayrıntısı (geri alınabilir): puan ağırlıkları API/test ortamı 40, Mikro uyumu 25, fiyat 20, destek 15 ([KİŞİ]'ın cevabı değildir; yalnız sıra karardır). Entegratör adı, sözleşme ve kimlik bilgileri insan kapısıdır ve depoya yazılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 187
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "e-Belge entegratörü karşılaştırması (S90, S94, S95, S99; YOL-D14'ü uygular; OPEN-016 kapanmaz)",
+    "affected": "e-Belge adaptörü (Dalga 2), entegratör soru listesi ve puan tablosu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D96",
+   "kind": "sinan_karari",
+   "title": "ERP'den ilk kesilecek e-belge (S91; YOL-D14, YOL-D75'i uygular)",
+   "text": "ERP seçilen entegratöre bağlandığında ERP'den ilk kesilecek belge e-İrsaliyedir. O güne kadar e-Fatura, e-Arşiv ve e-İrsaliye Mikro'nun entegratöründen kesilmeye devam eder (YOL-D14); faturaların ERP'ye geçişi sonraki adımdır. YOL-D75 (resmî fatura görüntüsü entegratörün PDF'i, bağlanana kadar Mikro çıktısı) sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 188
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "ERP'den ilk kesilecek e-belge (S91; YOL-D14, YOL-D75'i uygular)",
+    "affected": "e-Belge adaptörü, Lojistik (irsaliye), Satış"
+   },
+   "references": [
+    "YOL-D14",
+    "YOL-D75"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D62",
+   "kind": "sinan_karari",
+   "title": "AI sağlayıcı adayları ve karşılaştırma zamanı (S92, S96; AI-D7, AI-D11, YOL-D21, AI-D24'ü uygular; OPEN-020 kapanmaz)",
+   "text": "Karşılaştırmaya Anthropic ve OpenAI girer (iki bağlantı sistemde hazır). Kişisel veri içermeyen 150–200 maddelik soru seti Ocak 2027'de hazırlanır; karşılaştırma canlıdan sonra, Şubat 2027'de test ortamında [KİŞİ]'ın gireceği anahtarlarla yapılır. Sağlayıcılara saklama, eğitimde kullanma ve sözleşme soru listesi şimdiden gönderilebilir. Sağlayıcı ve bütçe seçimi [KİŞİ]'dadır. AI canlıda kapalı başlar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 189
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "AI sağlayıcı adayları ve karşılaştırma zamanı (S92, S96; AI-D7, AI-D11, YOL-D21, AI-D24'ü uygular; OPEN-020 kapanmaz)",
+    "affected": "AI ağ geçidi, değerlendirme seti, test ortamı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D63",
+   "kind": "sinan_karari",
+   "title": "Şirket içi model (S93; AI-D24 sürer; OPEN-014 ve OPEN-020 kapanmaz)",
+   "text": "Şirket içi model şimdilik kurulmaz. Belge ve e-posta serbest metnini okuma özelliği açılmaz; AI-D24'ün \"belge ve e-posta serbest metni yalnız şirket içi modelde\" kuralı sürer. AI yalnız kişisel veri içermeyen bilgi ve kural sorularında bulut modelle çalışır. GPU/donanım kararı canlıdan sonraya kalır ve 1 Ocak takvimine yük getirmez; donanım alımı insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 190
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Şirket içi model (S93; AI-D24 sürer; OPEN-014 ve OPEN-020 kapanmaz)",
+    "affected": "AI ağ geçidi (görev türü × veri sınıfı tablosu), donanım planı"
+   },
+   "references": [
+    "AI-D24"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D64",
+   "kind": "sinan_karari",
+   "title": "Kişisel verisiz bulut AI kullanımında hukuk teyidi (S97, S98; AI-D24'ün hukukçu yazılı teyidi şartını bu kullanım için değiştirir)",
+   "text": "Bulut AI'ya yalnız kişisel veri içermeyen sorular gider; sistem ad ve iletişim bilgisini maskeleyerek gönderir. Bu kullanım için avukat görüşü (hukukçunun yazılı teyidi) aranmaz; AI-D24'teki \"KVKK aktarım zemini (hukukçu yazılı teyidi)\" şartı bu kullanım için bununla değişir. Maske bir adı kaçırırsa sorumluluk şirkette kalır ([KİŞİ] bu sonucu seçenek açıklamasında görerek seçti). AI-D3/AI-D4 (kişisel ve çok gizli veri dışarı çıkmaz) ve AI-D5 (sağlayıcının saklamaması ve eğitimde kullanmaması kanıtı) aynen sürer. Uygulama ayrıntısı (geri alınabilir): buluta kişisel veri gönderilmesi ileride istenirse KVKK madde 9 gereği hukuk teyidi yeniden gerekir (çıkarım); maskeleme bulut AI açılmadan önce değerlendirme setindeki örneklerle ölçülür.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 191
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kişisel verisiz bulut AI kullanımında hukuk teyidi (S97, S98; AI-D24'ün hukukçu yazılı teyidi şartını bu kullanım için değiştirir)",
+    "affected": "AI ağ geçidi (maskeleme), Ayarlar AI politikası"
+   },
+   "references": [
+    "AI-D24",
+    "AI-D3",
+    "AI-D4",
+    "AI-D5"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
