@@ -119,13 +119,14 @@ EXPECTED_DURABLE_STORE_COUNT = 74
 # KIM-D72 review fix (integration-code catch names its index; same file set): helper measured 2040 risky inputs; K3 pending.
 # P2-c3 KIM-D80 foreign identity change requests (+1 migration, its designer, the command service): helper measured 2043 risky inputs, 430 migrations; K3 pending.
 # P2-c3 review round 1 (Differs check, stored placeholder, request guard; same file set): helper measured 2043 risky inputs; K3 pending.
+# Wrapped 1205 shapes in the remaining 16 sites (same file set): helper measured 2045 risky inputs, 431 migrations; K3 pending.
 # YOL-D76 credit limit opening batches (+1 migration, its designer, the batch service and store, the Cari code resolver, the Finance DbContext partial): helper measured 2051 risky inputs, 432 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2051
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'b84ba4ce5bcb135bd68e105a5da7a69f241d1433e06d3cdcb32548182865c6eb'
+    '24604ae9959c439e8ec83d5f3eb6ee2aa53c8a313f50d920278fb52c277a8cdb'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1522,7 +1523,7 @@ WRITER_METHOD_SCOPES = {
 # These declaration-and-body fingerprints bind recovery evidence to the reviewed live
 # methods.  Any semantic or execution-shape change must be deliberately re-inventoried.
 REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
-    ("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs", "RecordCore"): "ac83753582bd7b19723a64d692c14b27b9b3b83ec607985f3ddccbc59723b680",
+    ("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs", "RecordCore"): "b2af41d33f4591fcf5ae62fa8659baa6d13a13863da14f12f585351db9cbae42",
     ('src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs', 'AddAttempt'): '94b666eb3e28dcf59529e77d7aa9754447039e6d6213974a8ea6701c4969136e',
     ('src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs', 'AppendAsync'): '98beb859a72a8558d04d8a9173412acb1775671991c5fe8fe20f92a2ee216be4',
     ('src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs', 'AddAttempt'): 'deee82270cca9b97fcaa86dd192a4bc7b3306c0f600c1dd2fe21f8c7a8b68a5e',
@@ -1593,7 +1594,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "FinalizeInvoiceAsync",
     ): 'b8eefb147d87380e3c275d31029781f9e3d084cc2b5ccfd91cce40c221077030',
     (ACCOUNTING_STORE, "AddCommand"): 'c4ec4a183b292ca2c02868a9070876d758e12961ae45c9f999c18331b1b44946',
-    (ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE, "WriteAsync"): "ea967eede118d2aa92c19ab27dc04e838446f9197c91195812c452d86a02e42d",
+    (ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE, "WriteAsync"): "f7213a7f41bedc273ed465544e12b73758f810902f3830d8bb93099579e3342c",
     (ACCOUNTING_STORE, "AddDelivery"): "b24889ce6551605bb62723f3bce1a2baa59c3680894167c71b3fd51ce0be1cb0",
     (DOCUMENT_MODULE_PATH, "AddDocumentsModule"): '9f079a1638fb536880d06da31bd8ef2f80190357319e0b9f3c6d2969e6c10b95',
     (DOCUMENT_MODULE_PATH, "RegisterProductionStorageAndScanner"): "bfea0db0f27c66dcdab7d411b5e5e6d2b986a25d157d0693fc70cbd3d5d0b19b",
@@ -1808,7 +1809,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # The full blobs retain reachability evidence around the pinned methods (for example,
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs": "87e3a6e096a566aeb8b8a990cbdcdf570cb46f7578249fd6044ebea5e62ce60e",
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs": "40bdfe7ecdd7a4ed4494c1052e591ad451a72fd2e5a8ea97b96933947a2ea002",
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': '3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b',
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs': '4b62d88a20f11546370dbac314c1fb68a65b91b7778023a71582a1097e4b7968',
     'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': 'eaedca9f66a3d811e27b9471e99b5a9e242ce48b2a0b9f0451caad66547dfad1',
@@ -1839,7 +1840,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseGoodsReceiptBatchStore.cs": 'd9800b9abdbe60230fb704c154f6d1afa267d61dc71dfd41eb07524170db0958',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs": 'ca95fc5d93cbb93ab11cdee9c52d89d559b8496eee20c01075ab271e1a42df4e',
     "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Outbox/WorkOutboxDispatcher.cs": "298f6a269c2eab1827bc5bf6afdea08e2dda08d7f02a06234c4ad1e44b18aec5",
-    ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE: '59b5a83eded2f6777bf8ddfda25ec07f28104d63463e8251577793703bd2a9b1',
+    ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE: '1957c6ca1baefebf36d1784b83318c1dabaa29807fe730c299a89634fe7c2294',
     ACCOUNTING_STORE: '8ef76359ba99fb1ee170207c57afc7a72c14a2c9b2b5e2afe23c72ca9a7234fd',
     DOCUMENT_MODULE_PATH: '55a0badb6371615dd5f23f013ebca8e33b4c6c4626bab8c88494131a7b152043',
     DOCUMENTS_STORE: "5650ad7c0588f9b054964b578ab26fdc7d6d10a8a6ba646e9ecf4c5ff4714217",

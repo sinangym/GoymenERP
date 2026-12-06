@@ -3,6 +3,8 @@ using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
+using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
@@ -59,6 +61,9 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.Equal(number == 1205, FinanceCashAccountService.IsCashDecisionDeadlock(error));
         Assert.Equal(number == 1205, FinanceBankAccountService.IsBankApprovalDeadlock(error));
         Assert.Equal(number == 1205, FinanceTreasuryTransaction.IsDeadlockVictim(error));
+        Assert.Equal(number == 1205, PurchasingStore.MixedDeadlock(error));
+        // The manual queue owner refuses a raw bounded lock wait (1222) like a deadlock victim; its wrappers follow.
+        Assert.Equal(number is 1205 or 1222, ManufacturingStore.IsQueueSqlConcurrencyFailure(error));
     }
 
     [Fact]
@@ -87,6 +92,8 @@ public sealed class SqlConcurrencyWrapperPolicyTests
             Assert.False(FinanceCashAccountService.IsCashDecisionDeadlock(error));
             Assert.False(FinanceBankAccountService.IsBankApprovalDeadlock(error));
             Assert.False(FinanceTreasuryTransaction.IsDeadlockVictim(error));
+            Assert.False(PurchasingStore.MixedDeadlock(error));
+            Assert.False(ManufacturingStore.IsQueueSqlConcurrencyFailure(error));
         });
         var ordinarySave = new DbUpdateException("SENTETIK non-SQL save");
         Assert.True(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(ordinarySave));
@@ -100,6 +107,8 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.False(FinanceCashAccountService.IsCashDecisionDeadlock(ordinarySave));
         Assert.False(FinanceBankAccountService.IsBankApprovalDeadlock(ordinarySave));
         Assert.False(FinanceTreasuryTransaction.IsDeadlockVictim(ordinarySave));
+        Assert.False(PurchasingStore.MixedDeadlock(ordinarySave));
+        Assert.False(ManufacturingStore.IsQueueSqlConcurrencyFailure(ordinarySave));
     }
 
     // Same installed-SqlClient construction pattern as the existing deterministic Logistics deadlock fixture.

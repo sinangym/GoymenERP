@@ -1615,7 +1615,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 // 1 Dec 2026: the audit draft carries the required non-empty reason; no bypass surface changes (022e03a6 -> 87e3a6e0).
-                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("87e3a6e096a566aeb8b8a990cbdcdf570cb46f7578249fd6044ebea5e62ce60e",
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("40bdfe7ecdd7a4ed4494c1052e591ad451a72fd2e5a8ea97b96933947a2ea002",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Same-company already-loaded tracked order by actual ID; no general or cross-company read.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = new("0f5e4a7891b50888ff3eb8cab6645c6bd51c84353a8e839d523ae2ef2fa3ce0a",
@@ -1631,9 +1631,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native producer repin: immutable fiscal origin and preserved SQL causes; API occurrence counts unchanged; full K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalCorrectionStoreV1.cs"] = new("ec0177ea4025b3b0ef5c7ccb7587682bdfd1fc71c82c9a4866066e081bf9e612",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 2 }),
-                // Train-2 source pin only; K3 acceptance pending. Fully-qualified SqlException provider failure classification only, no raw command or new connection.
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationSharesStoreV1.cs"] = new("9899d06d37def2080e8f9553e020bb93bd27f83d2bae168c0b832f5384e35d9f",
-                    new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 2 }),
+                // Train-2 source pin only; K3 acceptance pending. Deadlock classification moved to AccountingStore.IsPeriodTransactionDeadlock
+                // (all four 1205 shapes); no SqlClient name, raw command or new connection remains in this file.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationSharesStoreV1.cs"] = new("2ad45e85a093cebddec4b84e2fc51dddf4b3895b840c9f5d672c6150b717f8b1",
+                    new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Train-2 source pin only; K3 acceptance pending. Fixed SELECT MIN_ACTIVE_ROWVERSION() only, no caller SQL/data; native company-filtered bounded outbox rows below commit horizon.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingCostProposalStaleOutboxSourceV1.cs"] = new("df0b4fdec0b9b802344088c349b2663e682cdd6ddca1f17ae06b1274471d9f61",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
@@ -1777,7 +1778,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs"] =
                     // Measured closure source: 8dd1dc75 -> 0b00cc31; existing API counts retained; full K3 pending.
-                    new("0b00cc31ad06b2b52ca88949cae21173976e3393d21813618588c0d6da513c35",
+                    new("23ce3f53f4203d5e349c84e4c066294e93ec3cf477ad3a649d187c28f9f9e1fc",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingPostingAccountMappingStoreV1.DecisionRead.cs"] =
@@ -1805,7 +1806,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/InvoiceLineCogsCorrectionStoreV1.ApprovalSafety.cs"] =
-                    new("3ea7fb81fe3174943163c00430c06ca8112a774e5f7e4846822f0b95773efa3e",
+                    new("36d6c0a246c7805b28ab7252252743cbd3a0680704e54347cb01fb1a07befd82",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiCommandPersistenceV1.cs"] =
@@ -1909,12 +1910,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedCommercialReviewServiceV1.cs"] =
-                    new("d6896a8f41a4679185ccac7a6fd056611f369033ecbd3323c613926fd10be148",
+                    new("13f65afffecdc0868ea53f0cdf26723e481c775dfea76471f571a4b6e29fefc9",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedServiceControlServiceV1.cs"] =
                     // Measured closure source: 7df9fc9b -> af79df47; existing API counts retained; full K3 pending.
-                    new("af79df472e2dee7334062d546881a0fa187d30011af2cbbf154c24ed5889b346",
+                    new("17719f8838bfa5d5fc0e2558c9ff73bc99a8e256a3aa4bec92e74c3dc503f393",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedOrderApproval.cs"] =
@@ -1966,7 +1967,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // no connection creation, raw command, filter bypass or tenant-scope change.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingPostingAccountMappingStoreV1.cs"] =
                 // Source candidate cf039b3eb: measured 5e92f161 -> 33a1add9; semantic K3 acceptance remains pending.
-                    new("33a1add9831ae6adeaff67dc723af4a12116df1c876002cdfa09d8a8c17867e5",
+                    new("520316f052ac54eb60bda96f4804d0779975739b39262c4105f64c53c2db94d6",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // W8 provider-error repair; K3 review pending. SqlClient classifies provider errors only;
                 // no connection creation, raw command, filter bypass or tenant-scope change.
@@ -2521,7 +2522,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedApprovedAccountingSourceCatalogStorePath] =
                     new(
                 // Source candidate cf039b3eb: measured be1ec952 -> a6ece5e3; semantic K3 acceptance remains pending.
-                        "a6ece5e3ee3b707939f6422442b642cc830147966dd321a57d61d60e5c71d75a",
+                        "e4118a34a4381bf91607e4dbf1a8b3e24ed689805a9bbd0e1fa4d3b75dfb3d96",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // FIN-T04a (#305): the Finance initializer's one provider branch, as Organization.
                 // Re-fingerprinted for DEC-FIN-016: the customer-instrument service registration; the provider
@@ -4141,7 +4142,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 measured SQL repair: classify only the known EF-wrapped deadlock; same API counts.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingInventoryCostStoreV1.cs"] =
                 // Source candidate cf039b3eb: measured 40a27371 -> 821263ad; semantic K3 acceptance remains pending.
-                    new("821263ad4c5be1d652e0dabd39d9abfd8501a77ab12547cc2306e4e627b23036",
+                    new("49bb420d9bbd28ad753622ac5bbc0f5719d79a0e7a99d6ebca54d19ef6946dd5",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4162,7 +4163,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 measured SQL repair: preserve concurrent-change refusal for exact EF-wrapped 1205; same API counts.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs"] =
                 // Source candidate cf039b3eb: measured 8ca65bf5 -> 59b5a83e; semantic K3 acceptance remains pending.
-                    new("59b5a83eded2f6777bf8ddfda25ec07f28104d63463e8251577793703bd2a9b1",
+                    new("1957c6ca1baefebf36d1784b83318c1dabaa29807fe730c299a89634fe7c2294",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4171,7 +4172,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // receipt recorded under Serializable, replay hash proof preserved.
                 // Measured SQL repair: exact EF-wrapped1205 joins the existing ConcurrentChange refusal; no retry.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceInvoiceCancellationStoreV1.cs"] =
-                    new("07b90f2bd03185e5c76a448a43b47187a30db62f47d19a55bbc75108958c954d",
+                    new("c131cb8bbe331c8983cdada31c1d8fe395ff323dc65c2ed6de0ea19d13fede75",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4181,7 +4182,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 measured SQL repair: preserve concurrent-change refusal for exact EF-wrapped 1205; same API counts.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceVoucherStoreV1.Reversal.cs"] =
                 // Source candidate cf039b3eb: measured d937e05e -> 29948ab1; semantic K3 acceptance remains pending.
-                    new("29948ab15ef7895871f1fbac563c64822a13f34adf6e763154ef6d0108d761bb",
+                    new("37d43cab854692f332e65f49ac664af6d6156f0ab04b2c3437ffa0753ae0915e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4217,7 +4218,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // ManufacturingCostDifferenceStore uses Accounting Serializable transaction.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/ManufacturingCostDifferenceStoreV1.cs"] =
                 // Source candidate cf039b3eb: measured 9eebd35c -> d65337b2; semantic K3 acceptance remains pending.
-                    new("d65337b215221848a23b99f020197fde173361d8f463d3f4e9ecb047a5b95857",
+                    new("12c14f3cee767d4a28b1ac4a13d1b9cd90ecc4338e8c5cd772515869a83d87a1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4498,7 +4499,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // CompanyId bound; no raw SQL.
                 ["src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/Persistence/ManufacturingStore.ManualQueues.cs"] =
                     // W8 K3 review pending: exact EF-wrapped 1205 mapped only after existing owner rollback/clear.
-                    new("33ec1e93312be596ac090bd7cdeadbed9b4f21a71d6103e25d4865c74e2a379b",
+                    new("abc0b14b4fdf2974894c29211f04fe06c50372d8ea788503ce5628004df21b67",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4686,7 +4687,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 SQL repair: translate the exact EF-wrapped deadlock refusal; same raw API counts, K3 review pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractTransaction.cs"] =
                 // Source candidate cf039b3eb: measured ee0cbf16 -> 8bf9b77d; semantic K3 acceptance remains pending.
-                    new("8bf9b77d676b5a2db5b9efbfed660d24cb178c53d5ecea480fa08055e5932fc4",
+                    new("823ee19475a8e824c57b9a21935a4f15ec65e0c3aaaa66099ec123040f946fa5",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
