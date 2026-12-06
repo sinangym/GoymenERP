@@ -448,12 +448,22 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
 
     private static string? Null(string value) => value.Length == 0 ? null : value;
 
-    /// <summary>Lines and the exact total per currency code (decimal sums of exact texts; codes in ordinal order).</summary>
+    /// <summary>
+    /// Lines and the exact total per currency code (exact text sums without a digit limit, so no decimal overflow; codes in
+    /// ordinal order).
+    /// </summary>
     internal static IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals(IEnumerable<(string CurrencyCode, string Amount)> lines) =>
         [.. lines.GroupBy(line => line.CurrencyCode, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => new FinanceCreditLimitOpeningBatchCurrencyTotalV1(group.Key, group.Count(),
-                group.Aggregate(0m, (sum, line) => decimal.TryParse(line.Amount, NumberStyles.AllowDecimalPoint,
-                    CultureInfo.InvariantCulture, out var value) ? sum + value : sum).ToString(CultureInfo.InvariantCulture)))];
+                ExactSum(group.Select(line => line.Amount))))];
+
+    private static string ExactSum(IEnumerable<string> amounts)
+    {
+        FinanceExactDecimalText.TryParseNonNegative("0", out var sum);
+        foreach (var amount in amounts)
+            if (FinanceExactDecimalText.TryParsePositive(amount, out var value)) sum = sum.Add(value);
+        return sum.Text;
+    }
 
     private async Task<IReadOnlyList<FinanceOpeningPartyCodeV1>> ResolvePartiesAsync(Scope scope, IReadOnlyCollection<string> codes,
         CancellationToken cancellationToken)
