@@ -1,5 +1,6 @@
 import csv, sys
 from openpyxl import Workbook
+from openpyxl.comments import Comment
 from openpyxl.utils import get_column_letter
 from openpyxl.formatting.rule import FormulaRule
 from common import *
@@ -11,7 +12,7 @@ COLS = [  # key, title, width
     ("tut", "Tut? *\n(E/H)", 7), ("grp", "Kod grubu", 8), ("fam", "Aile *", 30), ("kind", "Kesit türü (sistem) *", 18),
     ("t", "Kalınlık mm", 9), ("w", "En / kenar mm", 9), ("h", "Yükseklik mm", 9), ("d", "Dış çap / tel çapı mm", 10),
     ("wall", "Et mm", 7), ("mesh", "Göz aralığı mm", 9), ("ser", "Profil serisi", 8), ("size", "Profil ölçüsü", 8),
-    ("len", "Boy mm (standart boy)", 10), ("grade", "Kalite", 11), ("coat", "Kaplama", 12), ("coatcls", "Kaplama sınıfı / renk / yüzey", 16),
+    ("len", "Boy mm\n(ölçü boyu; boru/kutuda standart boy)", 12), ("grade", "Kalite", 11), ("coat", "Kaplama", 12), ("coatcls", "Kaplama sınıfı / renk\n(boyalı ERW'de yüzey)", 16),
     ("name", "Önerilen ürün adı", 44), ("stock", "Stok birimi", 10), ("sales", "Varsayılan satış birimi *", 10),
     ("kgm", "kg/m (bilgi, karta girilmez)", 10), ("kgsrc", "kg/m kaynağı", 26), ("gtip", "GTİP\n(müşavir teyit eder)", 14),
     ("mikro", "Mikro stok kodu\n(birden çok satırda olabilir)", 16), ("note", "Not", 30), ("chk", "Kontrol (formül)", 50), ("key", "anahtar", 6),
@@ -19,13 +20,40 @@ COLS = [  # key, title, width
 CI = {k: i + 1 for i, (k, _, _) in enumerate(COLS)}
 L = {k: get_column_letter(i) for k, i in CI.items()}
 
-REQ = {  # backend ProductDimensionShape required fields
-    "Sheet": ["t", "w", "len"], "Coil": ["t", "w"], "ErwTube": ["d", "wall"], "RoundTube": ["d", "wall"],
-    "PaintedErwTube": ["d", "wall", "coatcls"], "ErwProfile": ["w", "h", "wall"], "PaintedErwProfile": ["w", "h", "wall", "coatcls"],
-    "EqualAngle": ["t", "w"], "UnequalAngle": ["t", "w", "h"], "FlatBar": ["t", "w"], "SquareBar": ["w"],
-    "StructuralProfile": ["ser", "size"], "Rebar": ["d"], "WeldedMesh": ["d", "mesh", "w", "len"], "-": [],
+# Backend ProductDimensionShape.Rules (R = zorunlu, O = isteğe bağlı, F = yasak), yalnız bu dosyada kullanılan kesit türleri.
+# Sıra: kalınlık, en, boy (LengthMm), yükseklik, çap, et, göz aralığı, profil (seri + ölçü), yüzey (SurfaceFinish).
+SHAPE_FIELDS = ["t", "w", "len", "h", "d", "wall", "mesh", "prof", "surf"]
+SHAPE = {
+    "Sheet": "RRRFFFFFF", "Coil": "RRFFFFFFF", "RoundTube": "FFFFRRFFF", "EqualAngle": "RROFFFFFF", "UnequalAngle": "RRORFFFFF",
+    "FlatBar": "RROFFFFFF", "SquareBar": "FROFFFFFF", "StructuralProfile": "FFOFFFFRF", "Rebar": "FFOFRFFFF",
+    "WeldedMesh": "FRRFRFRFF", "ErwTube": "FFFFRRFFF", "PaintedErwTube": "FFFFRRFFR", "ErwProfile": "FRFRFRFFF",
+    "PaintedErwProfile": "FRFRFRFFR",
 }
+# Boru ve kutu profilde "Boy" kolonu standart boy kart alanıdır (KIM-D70), ölçü satırındaki LengthMm değildir.
+STD_LEN_KINDS = ["ErwTube", "RoundTube", "PaintedErwTube", "ErwProfile", "PaintedErwProfile"]
+# Yüzey (SurfaceFinish) yalnız boyalı ERW'de "Kaplama sınıfı / renk" kolonudur; diğer kesitlerde kaplama sınıfı kart özelliğidir.
+SURFACE_KINDS = [k for k, v in SHAPE.items() if v[8] != "F"]
+COL_OF = {"t": ["t"], "w": ["w"], "len": ["len"], "h": ["h"], "d": ["d"], "wall": ["wall"], "mesh": ["mesh"], "prof": ["ser", "size"], "surf": ["coatcls"]}
+
+
+def presence(kind, col):
+    """R/O/F of a template column for a section kind ('-' = hurda/hizmet: no measure)."""
+    if kind == "-":
+        return "F" if col in ("t", "w", "len", "h", "d", "wall", "mesh", "ser", "size") else "O"
+    if col == "len" and kind in STD_LEN_KINDS:
+        return "O"  # standart boy kart alanı
+    if col == "coatcls" and kind not in SURFACE_KINDS:
+        return "O"  # kaplama sınıfı kart özelliği
+    field = next(f for f, cols in COL_OF.items() if col in cols)
+    return SHAPE[kind][SHAPE_FIELDS.index(field)]
+
+
+REQ = {k: [c for c in ["t", "w", "h", "d", "wall", "mesh", "ser", "size", "len", "coatcls"] if presence(k, c) == "R"] for k in SHAPE}
+REQ["-"] = []
 NUM = ["t", "w", "h", "d", "wall", "mesh", "len"]
+PROFILE_SERIES = ["UPN", "NPI", "IPE", "HEA", "HEB", "HEM"]  # ProductProfileSeriesV1.All
+PROFILE_SIZE_MAX = 16  # ProductDimensionInputLimitsV1.ProfileSizeMaximumLength
+SURFACE_MAX = 200  # ProductDimensionInputLimitsV1.SurfaceFinishMaximumLength
 
 GRADES_HR = ["S235JR", "S275JR", "S355J2+N"]
 APPROVED_GRADES = ["S235JR", "S275JR", "S355JR", "S355J2+N", "DD11", "DD12", "DC01", "DC03", "DC04", "DX51D", "B500C", "B500A", "S235JRH"]
@@ -120,8 +148,9 @@ for r in csv.DictReader(open(KGM, encoding="utf-8")):
         add("BRP", fam="ERW Yuvarlak Boru", kind="ErwTube", d=d, wall=wall, coat="Kaplamasız", name=f"BORU Ø{fmt(d)}x{fmt(wall)} 6 M", **common)
     else:
         ser = g[-1]
+        d69 = "KIM-D69'a ek, Sinan 6 Aralık 2026 cevabı; karar kaydı bekliyor"
         add("BRP", fam="Su/Doğalgaz Borusu (EN 10255)", kind="RoundTube", d=d, wall=wall, coat="Kaplamasız", name=f"SU BORUSU EN10255-{ser} Ø{fmt(d)}x{fmt(wall)} 6 M",
-            note=r["Note"] if "doğrulanacak" in r["Note"] else "", **common)
+            note=d69 + ("; " + r["Note"] if "doğrulanacak" in r["Note"] else ""), **common)
 
 # ---------------- HAD (EN 10365 nominal kg/m; aday, doğrulanacak)
 PROF = {
@@ -166,7 +195,7 @@ for a in [10, 12, 14, 16, 18, 20, 22, 25, 30, 35, 40]:
 
 # ---------------- INS
 for dmm in [8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32]:
-    add("INS", fam="Nervürlü İnşaat Demiri (Düz Boy)", kind="Rebar", d=dmm, len=12000, grade="B500C", coat="Kaplamasız", stock="kg + adet",
+    add("INS", fam="Nervürlü İnşaat Demiri (Düz Boy)", kind="Rebar", d=dmm, len=12000, grade="B500C", stock="kg + adet",
         kgm=round(dmm * dmm * 0.0061654, 3), kgsrc="TS 708 nominal (d²×π/4×7,85)", name=f"İNŞAAT DEMİRİ Ø{dmm} 12 M B500C")
 MESH = [("Q131", 5.0, 150), ("Q158", 5.5, 150), ("Q188", 6.0, 150), ("Q221", 6.5, 150), ("Q257", 7.0, 150),
         ("R131", 5.0, 150), ("R158", 5.5, 150), ("R188", 6.0, 150), ("R221", 6.5, 150), ("R257", 7.0, 150)]
@@ -200,12 +229,17 @@ lines = [
     f"Satır sayıları: SAC {counts['SAC']} · BRP {counts['BRP']} · HAD {counts['HAD']} · INS {counts['INS']} · HRD {counts['HRD']} · HZM {counts['HZM']}.",
     "",
     "## Sütunlar ve sistemdeki kuralları",
-    "• Kesit türü: sistemin ölçü kuralını seçer (ürün ebat satırı). Zorunlu ölçüler kesit türüne göre denetlenir: sac = kalınlık+en+boy; rulo/bant = kalınlık+en (boy yok); boru = dış çap+et (2×et ≤ çap); kutu profil = en+yükseklik+et (2×et ≤ kenar); boyalı boru/profil ayrıca yüzey; eşit köşebent = kalınlık+en (kalınlık < en); farklı kollu ayrıca yükseklik; lama = kalınlık+en (kalınlık ≤ en); kare = kenar; hadde profili = seri+ölçü; inşaat demiri = çap; hasır = tel çapı+göz aralığı+en+boy (tel < göz).",
+    "• Kesit türü: sistemin ölçü kuralını seçer (ürün ebat satırı). Zorunlu ölçüler kesit türüne göre denetlenir: sac = kalınlık+en+boy; rulo/bant = kalınlık+en (boy yok); boru = dış çap+et (2×et ≤ çap); kutu profil = en+yükseklik+et (2×et ≤ kenar); boyalı boru/profil ayrıca yüzey; eşit köşebent = kalınlık+en (kalınlık < en); farklı kollu ayrıca yükseklik (kalınlık < yükseklik); lama = kalınlık+en (kalınlık ≤ en); kare = kenar; hadde profili = seri+ölçü; inşaat demiri = çap; hasır = tel çapı+göz aralığı+en+boy (tel < göz).",
+    "• Kesit türünde olmayan ölçü boş kalır; doluysa sistem ölçü satırını reddeder (ör. sacta çap, boruda kalınlık). Kontrol bunu kesit türüne göre denetler.",
+    "• Profil serisi yalnız UPN, NPI, IPE, HEA, HEB veya HEM (NPU, UPN olarak yazılır). Profil ölçüsü en çok 16 karakter; yalnız büyük harf, rakam ve nokta (ör. 200, 100A, 22.5).",
+    "• 'Boy mm' kolonunun iki anlamı: sac, hasır, köşebent, lama, kare, hadde profili ve inşaat demirinde ölçü satırının boyudur (LengthMm). Boru ve kutu profilde (ERW boru, yuvarlak boru, kutu profil ve boyalıları) standart boy kart alanıdır (KIM-D70); bu kesitlerde ölçü satırında boy yoktur, değer ölçü satırına yazılmaz. Rulo/bantta boş kalır.",
+    "• 'Kaplama sınıfı / renk' kolonunun iki anlamı: boyalı ERW boru ve kutu profilde sistemin yüzey alanıdır (SurfaceFinish; zorunlu, en çok 200 karakter, baş/son boşluksuz). Diğer kesitlerde kaplama sınıfı (Z değeri, RAL rengi) kart özelliğidir; ölçü satırına yazılmaz. İnşaat demirinde kaplama alanı yoktur, Kaplama ve kaplama sınıfı boş kalır (KIM-D69).",
     "• Ölçüler mm, sıfırdan büyük, en çok 3 ondalık (fazlası sistemde yuvarlanmaz, reddedilir).",
     "• Kalite: Degerler sekmesindeki onaylı listeden (KIM-D71). Standart kartlar: sıcak S235JR/S275JR/S355J2+N (2 mm altı ince sıcakta yalnız S235JR); soğuk DC01; galvaniz ve boyalı DX51D; inşaat demiri B500C; hasır B500A; profil/köşebent/lama/kare S235JR (profilde üç kalite); boru ve kutu profil S235JRH (Sinan, 6 Aralık 2026).",
     "• Kalite ve kaplama kart alanıdır: aynı ölçünün farklı kalite veya kaplaması ayrı karttır. Aynı aile+ölçü+kalite+kaplama+boy iki kez 'E' ise Kontrol 'mükerrer' der (URN-D25).",
     "• Galvaniz: Z40 · Z50 · Z60 · Z100 · Z275 standart, Z140 aday. Boyalı: Z100 altlık üzerine RAL 9002, 3009, 7016, 9006 standart (diğer renkler talep gelince). Boyalı boru/profil: antipas astar.",
     "• Varsayılan satış birimi: ön değer kg; adetle satılan üründe 'adet' seçin (KIM-D94). Sipariş satırında değiştirilebilir. Stok kg + adet tutulan ailelerde (uzun ürün, boru/profil, kesilmiş sac, hasır) iki miktar birlikte izlenir (KIM-D66).",
+    "• Su/doğalgaz borusu (EN 10255) ailesi KIM-D69'un 19 ailesinde yoktur; 31 ölçünün standart kartlara girmesi KIM-D69'a ek, Sinan 6 Aralık 2026 cevabıdır; karar kaydı bekliyor. Bu satırların Not sütununda aynı işaret vardır.",
     "• kg/m bilgi amaçlıdır; karta elle girilmez (URN-D16). Tablo içe aktarılır ve ana veri yetkilisi onaylar. Boru/kutu değerleri kg/m başlangıç tablosundan; profil EN 10365 nominal; köşebent, lama, kare ve inşaat demiri formülle; hepsi 'aday, doğrulanacak'. Hasırda Q tiplerinin kg/levha değeri TS 4559 yöntemiyle (15+33 çubuk) hesaplanıp aday yazıldı; R tipleri doğrulanana kadar boş. Onaylanana kadar kg↔adet dönüşümü bloklu kalır (KIM-D96/D107).",
     "• GTİP: kartta tutulur, mali/gümrük müşaviri teyit eder; ERP kod listesi seçmez (KIM-D87). Bilmiyorsanız boş bırakın.",
     "• Mikro stok kodu: bir Mikro kodu birden çok ERP kartına düşebilir (KIM-D90); aynı kod birden çok satırda olabilir. Açılış sayımı ve maliyet (KIM-D100) bu eşlemeyle yapılır.",
@@ -217,12 +251,12 @@ lines = [
     "## Uygulama ayrıntıları (geri alınabilir; karar değildir)",
     "• Ürün adı biçimi (ör. 'SICAK SAC 3x1500x3000 S235JR'). • 2000 mm sıcak rulo eni 3 mm ve üstü için aday (üretici tablosu bulunamadı). • Kalın levha plaka ölçüleri (1500/2000/2500×6000) aday. • Köşebent kg/m köşe yarıçapı hariç formülle; EN 10056 değeriyle değiştirilecek. • Hasır tel çapları standart seriden okundu; TS 4559 ile doğrulanacak.",
     "",
-    "Renkler: Mavi = zorunlu · Gri = formül/bilgi · Kırmızı = hata · Sarı satır = SENTETIK örnek (her sekmenin 2. satırı; kontrol edilmez).",
+    "Renkler: Mavi = zorunlu · Gri = formül/bilgi · Kırmızı = sistem reddeder veya kararlara aykırı · Sarı satır = SENTETIK örnek (her sekmenin 2. satırı; kontrol edilmez).",
 ]
 text_sheet(ws, "S-2 Ürün Kartı Hazırlık Listesi (GDC) — nasıl doldurulur", lines)
 
 wl = wb.create_sheet("Degerler")
-heads = [("Kalite", 14), ("Onaylı?", 9), ("Kaplama", 14), ("Kaplama sınıfı / renk / yüzey", 22), ("Durum", 10), ("Birim", 8), ("Kesit türü", 18), ("Tut", 5)]
+heads = [("Kalite", 14), ("Onaylı?", 9), ("Kaplama", 14), ("Kaplama sınıfı / renk (boyalı ERW'de yüzey)", 26), ("Durum", 10), ("Birim", 8), ("Kesit türü", 18), ("Tut", 5)]
 for i, (h, wdt) in enumerate(heads, start=1):
     c = wl.cell(1, i, h); c.font = HEAD; c.fill = HEAD_FILL
     wl.column_dimensions[get_column_letter(i)].width = wdt
@@ -259,10 +293,35 @@ SHEETS = {
 ALWAYS = ["tut", "grp", "fam", "kind", "name", "stock", "sales", "gtip", "mikro", "note", "chk"]
 EXAMPLE = {"SAC": dict(fam="SENTETIK Örnek Aile", kind="Sheet", t=1.5, w=1000, len=2000, grade="S235JR", coat="Kaplamasız", name="SENTETIK ÖRNEK SAC", stock="kg + adet")}
 
+SERIES_ARR = "{" + ",".join(f'"{x}"' for x in PROFILE_SERIES) + "}"
+POS_ARR = "{" + ",".join(str(n) for n in range(1, PROFILE_SIZE_MAX + 1)) + "}"
+SIZE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789."
+TRN_ALL = {"t": "Kalınlık", "w": "En", "h": "Yükseklik", "d": "Çap", "wall": "Et", "mesh": "Göz aralığı", "ser": "Profil serisi",
+           "size": "Profil ölçüsü", "len": "Boy", "coatcls": "Yüzey"}
+
+
+def forbidden_checks(kind, i):
+    out = []
+    for c in ["t", "w", "h", "d", "wall", "mesh", "ser", "size", "len", "coatcls"]:
+        kinds = [k for k in list(SHAPE) + ["-"] if presence(k, c) == "F"]
+        if not kinds:
+            continue
+        cond = "OR(" + ",".join(f'{kind}="{k}"' for k in kinds) + ")"
+        out.append(f'IF(AND({cond},{L[c]}{i}<>""),"{TRN_ALL[c]}: bu kesit türünde boş kalır; ","")')
+    return out
+
+
 for g, (title, used) in SHEETS.items():
     s = wb.create_sheet(g)
     visible = set(ALWAYS + used)
     header(s, 1, [(t, wdt, "calc" if k in ("chk", "key", "kgm", "kgsrc", "grp") else ("req" if k in ("tut", "fam", "kind", "sales") else "opt")) for k, t, wdt in COLS])
+    s[f"{L['len']}1"].comment = Comment(
+        "İki anlam. Sac, hasır, köşebent, lama, kare, hadde profili ve inşaat demirinde ölçü satırının boyu (LengthMm). "
+        "Boru ve kutu profilde (ErwTube, RoundTube, PaintedErwTube, ErwProfile, PaintedErwProfile) standart boy kart alanı (KIM-D70); "
+        "bu kesitlerde ölçü satırında boy yoktur. Rulo/bantta (Coil) boş.", "Göymen ERP")
+    s[f"{L['coatcls']}1"].comment = Comment(
+        "İki anlam. Boyalı ERW boru/profilde (PaintedErwTube, PaintedErwProfile) sistemin yüzey alanı (SurfaceFinish; zorunlu, en çok 200 karakter). "
+        "Diğer kesitlerde kaplama sınıfı / renk kart özelliğidir, ölçü satırına yazılmaz. İnşaat demirinde boş (KIM-D69).", "Göymen ERP")
     for k, _, _ in COLS:
         if k not in visible or k == "key":
             s.column_dimensions[L[k]].hidden = True
@@ -303,9 +362,14 @@ for g, (title, used) in SHEETS.items():
             f'IF(AND(OR({kind}="ErwTube",{kind}="RoundTube",{kind}="PaintedErwTube"),2*{WA}>{D}),"2×et çaptan büyük olamaz; ","")',
             f'IF(AND(OR({kind}="ErwProfile",{kind}="PaintedErwProfile"),OR(2*{WA}>{W},2*{WA}>{H})),"2×et kenardan büyük olamaz; ","")',
             f'IF(AND(OR({kind}="EqualAngle",{kind}="UnequalAngle"),{T}>={W}),"Köşebentte kalınlık enden küçük olmalı; ","")',
+            f'IF(AND({kind}="UnequalAngle",{T}>={H}),"Farklı kollu köşebentte kalınlık yükseklikten küçük olmalı; ","")',
             f'IF(AND({kind}="FlatBar",{T}>{W}),"Lamada kalınlık en ≤ olmalı; ","")',
             f'IF(AND({kind}="WeldedMesh",{D}>={M}),"Hasırda tel çapı göz aralığından küçük olmalı; ","")',
-            f'IF(AND({kind}="Coil",{L["len"]}{i}<>""),"Rulo/bant kartında boy olmaz; ","")',
+            *forbidden_checks(kind, i),
+            f'IF(AND({L["ser"]}{i}<>"",SUMPRODUCT(--EXACT({L["ser"]}{i},{SERIES_ARR}))=0),"Profil serisi UPN/NPI/IPE/HEA/HEB/HEM olmalı; ","")',
+            f'IF({L["size"]}{i}="","",IF(OR(LEN({L["size"]}{i})>{PROFILE_SIZE_MAX},SUMPRODUCT(ISERROR(FIND(MID({L["size"]}{i},{POS_ARR},1),"{SIZE_CHARS}"))*({POS_ARR}<=LEN({L["size"]}{i})))>0),"Profil ölçüsü en çok {PROFILE_SIZE_MAX} karakter; yalnız büyük harf, rakam ve nokta; ",""))',
+            f'IF(AND(OR({",".join(f"{kind}=" + chr(34) + k + chr(34) for k in SURFACE_KINDS)}),{L["coatcls"]}{i}<>"",OR(LEN({L["coatcls"]}{i})>{SURFACE_MAX},LEFT({L["coatcls"]}{i},1)=" ",RIGHT({L["coatcls"]}{i},1)=" ")),"Yüzey en çok {SURFACE_MAX} karakter, baş/son boşluksuz; ","")',
+            f'IF(AND({kind}="Rebar",OR({L["coat"]}{i}<>"",{L["coatcls"]}{i}<>"")),"İnşaat demirinde kaplama alanı yok, boş kalır (KIM-D69); ","")',
             f'IF(AND({L["grade"]}{i}<>"",COUNTIF(Degerler!$A$2:$A${len(APPROVED_GRADES) + 1},{L["grade"]}{i})=0),"Kalite listede yok; ","")',
             f'IF(COUNTIF(Degerler!$F$2:$F${len(SALES_UNITS) + 1},{L["sales"]}{i})=0,"Satış birimi listede yok; ","")',
             f'IF(AND({L["tut"]}{i}="E",COUNTIFS(${L["tut"]}${first}:${L["tut"]}${last},"E",${L["key"]}${first}:${L["key"]}${last},{L["key"]}{i})>1),"Mükerrer kart (aynı aile/ölçü/kalite/kaplama/boy); ","")',
@@ -313,6 +377,12 @@ for g, (title, used) in SHEETS.items():
         s[f"{L['chk']}{i}"] = f'=IF(AND({L["fam"]}{i}="",{L["name"]}{i}=""),"",IF({L["tut"]}{i}="H","",' + "&".join(checks) + "))"
     for k in ["tut", "grade", "coat", "coatcls", "sales", "kind"]:
         list_dv(s, f"{L[k]}{first}:{L[k]}{last}", LIST[k])
+    list_dv(s, f"{L['ser']}{first}:{L['ser']}{last}", '"' + ",".join(PROFILE_SERIES) + '"',
+            error="Profil serisi UPN, NPI, IPE, HEA, HEB veya HEM olmalı (NPU = UPN).")
+    sz = f"{L['size']}{first}"
+    custom_dv(s, f"{L['size']}{first}:{L['size']}{last}",
+              f'=AND(LEN({sz})<={PROFILE_SIZE_MAX},EXACT({sz},UPPER({sz})),ISERROR(FIND(" ",{sz})),ISERROR(FIND("-",{sz})),ISERROR(FIND(",",{sz})))',
+              f"Profil ölçüsü en çok {PROFILE_SIZE_MAX} karakter; yalnız büyük harf, rakam ve nokta (ör. 200, 100A, 22.5).")
     flag_cf(s, f"{L['chk']}{first}:{L['chk']}{last}", f"{L['chk']}{first}")
     s.conditional_formatting.add(f"A{first}:{L['note']}{last}", FormulaRule(formula=[f'${L["tut"]}{first}="H"'], fill=GREY_FILL))
     s.auto_filter.ref = f"A1:{L['chk']}{last}"

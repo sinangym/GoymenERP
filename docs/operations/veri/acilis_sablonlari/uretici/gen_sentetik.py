@@ -41,7 +41,7 @@ def add_party(role, kind="Company", foreign=False, both_idx=None):
     n += 1
     city, dist, pc = CITIES[n % len(CITIES)]
     name = f"SENTETIK {SECT[n % len(SECT)]} {'A.Ş.' if n % 3 == 0 else 'Ltd. Şti.'} {n:02d}"
-    p = dict(kind=kind, legalName=name, city=city, district=dist, postal=pc, phone=f"0 (322) 900 {n:02d} {n:02d}",
+    p = dict(kind=kind, legalName=name, city=city, district=dist, postal=pc, phone=f"+90 000 000 00 {n:02d}",
              email=f"muhasebe{n:02d}@sentetik.invalid")
     if foreign:
         p.update(legalName=f"SENTETIK Steel Trading GmbH {n:02d}", country="DE", foreignNo=f"DE9{n:08d}", city="Hamburg", district="", postal="20095", tax="")
@@ -117,7 +117,7 @@ for k, p in enumerate(customers):
     cur = "EUR" if p is foreign else ("USD" if k % 7 == 3 else "TRY")
     for j in range(1 + k % 3):
         dd = DAY0 - dt.timedelta(days=random.randint(5, 80))
-        orig = round(random.uniform(40000, 650000) if cur == "TRY" else random.uniform(3000, 40000), 2)
+        orig = round(random.uniform(40000, 640000) if cur == "TRY" else random.uniform(3000, 40000), 2)
         outst = orig if j else round(orig * random.choice([1, 1, 0.6, 0.35]), 2)
         ar.append_row = None
         for col, v in enumerate(["MIKRO", f"AR-{code}-{j + 1}", code, "Fatura", f"SNT{2026}{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 45, 60, 90])), cur, orig, outst], start=1):
@@ -125,7 +125,7 @@ for k, p in enumerate(customers):
         r += 1
 for p in customers[:2]:
     code = p["codes"]["Customer"]
-    for col, v in enumerate(["MIKRO", f"AR-{code}-AV", code, "Avans", f"SNT-AV-{r:04d}", DAY0 - dt.timedelta(days=10), None, "TRY", 150000.0, 150000.0], start=1):
+    for col, v in enumerate(["MIKRO", f"AR-{code}-AV", code, "Avans", f"SNT-AV-{r:04d}", DAY0 - dt.timedelta(days=10), None, "TRY", 148750.0, 148750.0], start=1):
         if v is not None: ar.cell(r, col, v)
     r += 1
 r = 2
@@ -134,18 +134,18 @@ for k, p in enumerate(suppliers):
     cur = "USD" if k % 4 == 1 else "TRY"
     for j in range(1 + k % 2):
         dd = DAY0 - dt.timedelta(days=random.randint(3, 60))
-        orig = round(random.uniform(250000, 2500000) if cur == "TRY" else random.uniform(20000, 180000), 2)
+        orig = round(random.uniform(240000, 2400000) if cur == "TRY" else random.uniform(20000, 180000), 2)
         for col, v in enumerate(["MIKRO", f"AP-{code}-{j + 1}", code, "Fatura", f"TED{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 60, 90])), cur, orig, round(orig * random.choice([1, 0.5]), 2)], start=1):
             ap.cell(r, col, v)
         r += 1
 code = suppliers[0]["codes"]["Supplier"]
-for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04d}", DAY0 - dt.timedelta(days=7), None, "TRY", 500000.0, 500000.0], start=1):
+for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04d}", DAY0 - dt.timedelta(days=7), None, "TRY", 487300.0, 487300.0], start=1):
     if v is not None: ap.cell(r, col, v)
 r = 2
 for k in range(5):
     p = customers[k]
     for col, v in enumerate(["MIKRO", f"CK-R-{k + 1}", "Received", "Cheque" if k < 4 else "Note", f"{9000000 + k * 137}", "SENTETIK Banka A" if k < 4 else "",
-                             p["codes"]["Customer"], DAY0 + dt.timedelta(days=15 * (k + 1)), "TRY", round(random.uniform(50000, 300000), 2), "InPortfolio" if k != 2 else "AtBank"], start=1):
+                             p["codes"]["Customer"], DAY0 + dt.timedelta(days=15 * (k + 1)), "TRY", round(random.uniform(48000, 300000), 2), "InPortfolio" if k != 2 else "AtBank"], start=1):
         if v != "": cs.cell(r, col, v)
     r += 1
 for k in range(3):
@@ -155,20 +155,20 @@ for k in range(3):
         cs.cell(r, col, v)
     r += 1
 hk, bb, kr = wb["Banka_Kasa_Hesaplari"], wb["Kasa_Banka_Bakiye"], wb["Krediler"]
-accts = [("BNK-SNTA-TL-01", "Bank", "SENTETIK Banka A", "SENTETIK Osmaniye Şb.", iban("99001", "0000000000000001"), "TRY"),
-         ("BNK-SNTA-USD-01", "Bank", "SENTETIK Banka A", "SENTETIK Osmaniye Şb.", iban("99001", "0000000000000002"), "USD"),
-         ("BNK-SNTB-TL-01", "Bank", "SENTETIK Banka B", "SENTETIK Adana Şb.", iban("99002", "0000000000000003"), "TRY"),
-         ("BNK-SNTB-EUR-01", "Bank", "SENTETIK Banka B", "SENTETIK Adana Şb.", iban("99002", "0000000000000004"), "EUR"),
+accts = [("BNK-SNTA-TL-01", "Bank", "SENTETIK Banka A", "SENTETIK Osmaniye Şb.", iban("99001", "7000000000000001"), "TRY"),
+         ("BNK-SNTA-USD-01", "Bank", "SENTETIK Banka A", "SENTETIK Osmaniye Şb.", iban("99001", "7000000000000002"), "USD"),
+         ("BNK-SNTB-TL-01", "Bank", "SENTETIK Banka B", "SENTETIK Adana Şb.", iban("99002", "7000000000000003"), "TRY"),
+         ("BNK-SNTB-EUR-01", "Bank", "SENTETIK Banka B", "SENTETIK Adana Şb.", iban("99002", "7000000000000004"), "EUR"),
          ("KASA-OSM-TL", "Cash", "", "", "", "TRY")]
 for i, a in enumerate(accts, start=2):
     for col, v in enumerate(list(a) + ["SENTETIK"], start=1):
         if v != "": hk.cell(i, col, v)
-amts = {"TRY": (250000, 3500000), "USD": (5000, 90000), "EUR": (2000, 40000)}
+amts = {"TRY": (240000, 3400000), "USD": (5000, 90000), "EUR": (2000, 40000)}
 for i, a in enumerate(accts, start=2):
     lo, hi = amts[a[5]] if a[1] == "Bank" else (20000, 80000)
     for col, v in enumerate(["MIKRO", f"BK-{i - 1}", a[1], a[0], a[5], round(random.uniform(lo, hi), 2), DAY0], start=1):
         bb.cell(i, col, v)
-for i, (c, cur, amt) in enumerate([("KRD-SNTA-01", "TRY", 12500000.0), ("KRD-SNTB-01", "USD", 350000.0)], start=2):
+for i, (c, cur, amt) in enumerate([("KRD-SNTA-01", "TRY", 12300000.0), ("KRD-SNTB-01", "USD", 340000.0)], start=2):
     for col, v in enumerate(["MIKRO", f"KR-{i - 1}", c, cur, amt, DAY0], start=1):
         kr.cell(i, col, v)
 wb.save(f"{T}/SENTETIK_Acilis_finans_GDC.xlsx")
@@ -180,11 +180,11 @@ for i, p in enumerate(customers, start=2):
     pes = i % 9 == 0
     lim = 0
     if i <= 7 and not pes:
-        lim = float(random.choice([500000, 750000, 1000000, 1500000, 2500000]))
+        lim = float(random.choice([600000, 760000, 1200000, 1800000, 2400000]))
     cur = "EUR" if p is foreign else "TRY"
     if p is foreign:
-        lim = 50000.0
-    vals = [p["codes"]["Customer"], p["legalName"], "Pesin" if pes else "Vadeli", cur, lim, "Finans Müdürü" if lim else "", "SENTETIK: sık sevk" if lim else "Başlangıç 0"]
+        lim = 45000.0
+    vals = [p["codes"]["Customer"], p["legalName"], "Pesin" if pes else "Vadeli", cur, lim, "Finans Müdürü" if lim else "", "SENTETIK: sık sevk" if lim else "Limit tanımsız (0)"]
     for col, v in enumerate(vals, start=1):
         if v != "": l.cell(i, col, v)
 wb.save(f"{T}/SENTETIK_Acilis_kredi_limiti_GDC.xlsx")

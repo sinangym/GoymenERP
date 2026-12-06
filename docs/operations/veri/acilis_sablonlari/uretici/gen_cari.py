@@ -109,8 +109,7 @@ for r in range(2, last + 1):
     k[f"C{r}"] = f'=IF(AND({ref("sourceId", r)}="",{ref("legalName", r)}=""),"",' + "&".join(checks) + ")"
     for c in ("A", "B", "C"):
         k[f"{c}{r}"].font = BASE
-k.conditional_formatting.add(f"C2:C{last}", FormulaRule(formula=['AND(LEN(C2)>0,ISERROR(SEARCH("Uyarı",C2)),ISERROR(SEARCH("Bilgi",C2)))'], fill=RED_FILL))
-k.conditional_formatting.add(f"C2:C{last}", FormulaRule(formula=['AND(LEN(C2)>0,OR(ISNUMBER(SEARCH("Uyarı",C2)),ISNUMBER(SEARCH("Bilgi",C2))))'], fill=ORANGE_FILL))
+severity_cf(k, f"C2:C{last}", "C2")
 k.sheet_properties.tabColor = "C00000"
 
 # ---- Ornek (SENTETIK)
@@ -122,13 +121,18 @@ ex = ["MIKRO", "120.01.SNT001", "120.01.SNT001", "Company", "SENTETIK Örnek Tic
       "", "", "Customer", "billing", "SENTETIK Mah. Örnek Sok. No:1", "", "Merkez", "Osmaniye", "80000", "TR", "", "sentetik@example.invalid"]
 for i, v in enumerate(ex, start=1):
     c = o.cell(2, i, v); c.font = EX; c.fill = EX_FILL
-o.cell(4, 1, "SENTETIK örnek satır — gerçek veri değildir; bu sekme yüklenmez. Yükleme yalnız ilk sayfayı (counterparties) okur.").font = BOLD
+o.cell(4, 1, "SENTETIK örnek satır — gerçek veri değildir; bu sekme yüklenmez. Sistem yalnız CSV okur: yüklemeden önce yalnız ilk sayfa (counterparties) CSV'ye dönüştürülür.").font = BOLD
 
 # ---- Nasil
 nsh = wb.create_sheet("Nasil_Doldurulur")
 text_sheet(nsh, "Cari Açılış Dosyası (GDC) — nasıl doldurulur", [
-    "Bu dosya ERP'nin cari açılış partisine (P2-c) doğrudan yüklenir. Sistem yalnız İLK SAYFAYI (counterparties) okur; kolon adları ve sırası değiştirilmez, satır 1 başlıktır, veri 2. satırdan başlar. 'Kontrol' sekmesi her satırı sistemin kurallarıyla önceden denetler; 'Ornek_SENTETIK' yalnız örnektir.",
+    "Bu dosya ERP'nin cari açılış partisinin (P2-c) hazırlık ve kontrol dosyasıdır; xlsx olarak yüklenmez. Kolon adları ve sırası değiştirilmez, satır 1 başlıktır, veri 2. satırdan başlar. 'Kontrol' sekmesi her satırı önceden denetler; 'Ornek_SENTETIK' yalnız örnektir.",
     "GİZLİLİK: Dolu dosya gerçek müşteri/tedarikçi bilgisi içerir; GitHub'a, PR'a veya yoruma konmaz.",
+    "",
+    "## Yükleme biçimi: CSV",
+    "• Sistem cari açılışında yalnız CSV okur: UTF-8, virgül ayraçlı (RFC 4180). Ekran yalnız .csv dosyası kabul eder.",
+    "• Yüklemeden önce yalnız İLK SAYFA (counterparties) CSV'ye dönüştürülür: python3 xlsx_to_csv.py <dosya.xlsx> counterparties <cari.csv> (araç: docs/operations/veri/acilis_sablonlari/uretici/xlsx_to_csv.py). Araç yalnız dolu satırları yazar; tarihler YYYY-MM-DD, ondalık ayıracı noktadır.",
+    "• Türkçe Excel'in 'Farklı kaydet → CSV' çıktısı ';' ayraçlı olur; sistem bu dosyayı reddeder (file_invalid / header_invalid). Dönüştürmede bu aracı kullanın.",
     "",
     "## Kapsam (Sinan kararları)",
     "• Yalnız Mikro 120 (alıcılar) ve 320 (satıcılar) hesaplarındaki cariler (KIM-D109); son 2 yılda hareketi olan veya açık bakiyesi olanlar (KIM-D110). Personel vb. diğer hesaplar girmez.",
@@ -144,7 +148,7 @@ text_sheet(nsh, "Cari Açılış Dosyası (GDC) — nasıl doldurulur", [
     "• Vergi dairesi yalnız taxId ile; ERP'de doluysa dosyadaki değer yazılmaz, fark uyarıdır (KIM-D62/D75).",
     "• Yurt dışı cari: foreignCountryCode (2 harf, TR değil) zorunlu, foreignTaxNumber isteğe bağlı; VKN/TCKN ile birlikte yazılamaz (KIM-D77, KIM-D79). Yer tutucu yabancı numara boş sayılır (KIM-D81).",
     "• Adres: bir adres hücresi doluysa addressPurpose, addressLine1 ve countryCode zorunlu. Adresi veya kimliği eksik cari taslak kalır; fatura/irsaliye ve ödeme için tamamlanır (KIM-D63).",
-    "• Kırmızı = sistem satırı reddeder; turuncu = uyarı/bilgi (satır yüklenir).",
+    "• Kırmızı = sistem reddeder veya kararlara aykırı (ör. Hizmet rolü KIM-D114 ve MIKRO dışı sourceSystem KIM-D109: şablon kuralı, sistem uygulaması bekliyor); turuncu = uyarı/bilgi (satır yüklenir).",
     "",
     "## Yükleme ve onay",
     "• Hazırlayan: Muhasebe Müdürü (yedeği Finans Müdürü) önizler ve gönderir; onaylayan: Genel Müdür. Hazırlayan onaylayamaz; onay dosyanın tamamına ve hash'ine bağlıdır (YOL-D51, ROL-D32, ROL-D41).",

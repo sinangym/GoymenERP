@@ -93,6 +93,15 @@ def flag_cf(ws, rng, first_cell, fill=RED_FILL):
     ws.conditional_formatting.add(rng, FormulaRule(formula=[f'LEN({first_cell})>0'], fill=fill))
 
 
+def severity_cf(ws, rng, first_cell):
+    """Kontrol hücresi: her mesaj '; ' ile biter. Uyarı/Bilgi olmayan en az bir mesaj varsa kırmızı, yalnız Uyarı/Bilgi varsa turuncu."""
+    c = first_cell
+    msgs = f'(LEN({c})-LEN(SUBSTITUTE({c},"; ","")))/2'
+    warns = f'(LEN({c})-LEN(SUBSTITUTE({c},"Uyarı:","")))/6+(LEN({c})-LEN(SUBSTITUTE({c},"Bilgi:","")))/6'
+    ws.conditional_formatting.add(rng, FormulaRule(formula=[f'AND(LEN({c})>0,{msgs}>{warns})'], fill=RED_FILL))
+    ws.conditional_formatting.add(rng, FormulaRule(formula=[f'AND(LEN({c})>0,{msgs}<={warns})'], fill=ORANGE_FILL))
+
+
 def text_sheet(ws, title, lines, width=130):
     ws.column_dimensions["A"].width = width
     ws["A1"] = title

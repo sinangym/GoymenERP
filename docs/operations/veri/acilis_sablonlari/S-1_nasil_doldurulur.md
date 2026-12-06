@@ -3,7 +3,7 @@
 **Gizlilik:** Doldurulmuş dosyalar gerçek kişi verisi içerir. GitHub'a, PR'a veya yoruma konmaz; yalnız bu oturuma ya da güvenli kanala gönderilir.
 
 ## S-1a Kişi–Şirket–Rol–Yedek şablonu (GDC)
-Dosya: `S-1a_kisi_rol_sablonu_GDC_v1.xlsx`. Kapsam yalnız GDC (YOL-D56).
+Dosya: `S-1a_kisi_rol_sablonu_GDC_v1.1.xlsx`. Kapsam yalnız GDC (YOL-D56).
 
 1. **Kisiler:** Her çalışana bir kişi kodu verin (K001…) ve ad, soyad yazın. Kullanıcı adı `ad.soyad` olarak kendiliğinden önerilir. Aynı ad iki kişide varsa "Kullanıcı adı (değiştir)" sütununa sonuna rakam ekleyerek yazın (ör. `ayse.isik2`). E-posta isteğe bağlıdır.
 2. **Atamalar:** Kişi × rol için bir satır açın. Şirket her satırda GDC'dir.
@@ -13,6 +13,7 @@ Dosya: `S-1a_kisi_rol_sablonu_GDC_v1.xlsx`. Kapsam yalnız GDC (YOL-D56).
      - **Kullanıcı:** aynı rolü kullanan diğer kişiler.
      - **Vekil:** yalnız GM satırında. GM rolü verilmez; vekil bir modül müdürü (SATM/ALMM/OPM/FINM/MUHM) olur, Sistem Yöneticisi olamaz (ROL-D4).
    - **SoD uyarısı** turuncu çıkarsa **Gerekçe** yazın (ROL-D28). "Hazırlayan kendi kaydını onaylayamaz" kuralı sistemde her durumda geçerlidir.
+   - **GM + SYS** aynı kişide: GDC ilk paketinde Sinan kararıyla kabul edildi (ROL-D33); gerekçe yazılır. Erişim onayı (`identity.access.approve`) bu kişiye verilmez, SYS yedeğine verilir (ROL-D34); Critical sekmesi buna aykırı seçimi kırmızı gösterir.
 3. **Critical:** 17 Critical izin için izni alacak kişi kodunu seçin. Boş bırakılan izin kimseye verilmez. Şirket açma izni hiç atanmaz.
 4. **Rol_Kontrol:** Her satır "Tamam" (KNT için "Kullanılmıyor" da olur) ve Özet'teki hata sayıları 0 olmalı. Sonra dosyayı gönderin.
 5. **Dosya kimseye yetki vermez.** Dosyadan tek bir atama paketi üretilir. Önizlemede SoD uyarıları ve onaycısı olmayan işler görünür, paketi siz bir kez onaylarsınız (ROL-D30). ROL-D31 (Mikro kodu: MUH/MUHM) ve ROL-D32 (açılış dosyası onayı: GM) pakete kendiliğinden girer.

@@ -90,8 +90,7 @@ def build(path, title, intro, sheets):
                 list_dv(ws, rng_, lists["cur"])
             elif typ.startswith("enum:"):
                 list_dv(ws, rng_, lists[typ[5:]])
-        ws.conditional_formatting.add(f"{L['Kontrol']}2:{L['Kontrol']}{last}", FormulaRule(formula=[f'AND(LEN({L["Kontrol"]}2)>0,ISERROR(SEARCH("Uyarı",{L["Kontrol"]}2)))'], fill=RED_FILL))
-        ws.conditional_formatting.add(f"{L['Kontrol']}2:{L['Kontrol']}{last}", FormulaRule(formula=[f'ISNUMBER(SEARCH("Uyarı",{L["Kontrol"]}2))'], fill=ORANGE_FILL))
+        severity_cf(ws, f"{L['Kontrol']}2:{L['Kontrol']}{last}", f"{L['Kontrol']}2")
     lines = [intro, "GİZLİLİK: Dolu dosya gerçek işletme verisi içerir (stok, cari, bakiye); GitHub'a, PR'a veya yoruma konmaz.", ""]
     for sname, sdesc, cols in sheets:
         lines.append(f"## {sname}")
@@ -100,7 +99,12 @@ def build(path, title, intro, sheets):
             tag = " [HAZIRLIK — sistem kolonu değil]" if kind == "prep" else ""
             lines.append(f"• {n}{' (zorunlu)' if req else ''}: {hlp}{tag}")
         lines.append("")
-    lines += ["Kahverengi başlık = hazırlık kolonu (sistemin bugünkü yükleme biçiminde yok; dönüştürmede kullanılır). Mavi başlık = sistem kolonu. Kırmızı = hata, turuncu = uyarı. Kontrol sütunu her satırı sistemin kurallarıyla denetler.",
+    lines += ["## Yükleme biçimi: CSV",
+              "• Sistem açılış dosyalarını CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Bu xlsx hazırlık ve kontrol içindir; xlsx olarak yüklenmez.",
+              "• Yüklemeden önce her sekme ayrı CSV'ye dönüştürülür: python3 xlsx_to_csv.py <dosya.xlsx> <sekme> <cikti.csv> --hazirlik-haric (araç: docs/operations/veri/acilis_sablonlari/uretici/xlsx_to_csv.py). Kahverengi başlıklı hazırlık kolonları ve Kontrol sütunu dönüştürmede kullanılmaz; yalnız dolu satırlar yazılır, tarihler YYYY-MM-DD, ondalık ayıracı noktadır.",
+              "• Türkçe Excel'in 'Farklı kaydet → CSV' çıktısı ';' ayraçlı olur; sistem bu dosyayı reddeder. Dönüştürmede bu aracı kullanın.",
+              "",
+              "Kahverengi başlık = hazırlık kolonu (sistemin bugünkü yükleme biçiminde yok; CSV'ye yazılmaz, ERP'ye aktarımda kullanılır). Mavi başlık = sistem kolonu. Kırmızı = sistem reddeder veya kararlara aykırı, turuncu = uyarı. Kontrol sütunu her satırı denetler.",
               "Tarihler YYYY-AA-GG; ondalık ayıracı yükleme dosyasında noktadır (Excel'de girilen sayı otomatik dönüşür). Açılış tarihi şimdilik boş; her provada o provanın kesim tarihi yazılır (Sinan, 6 Aralık 2026)."]
     text_sheet(nsh, title, lines)
     wb._sheets = [nsh] + [wb[s[0]] for s in sheets] + [lw]
@@ -118,7 +122,7 @@ build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayım
          ("locationCode", "sys max64", "loc", True, "Lokasyon kodu (S-1b listesi: OSM-H0…H7, GAZ-DEP, EXT-…).", 12),
          ("labelCode", "sys max64", "code", True, "Etiket kodu; benzersiz. Etiketsizde SAY-0001 gibi geçici kod.", 14),
          ("erpUrunKarti", "prep", "text", True, "ERP ürün kartı: S-2 listesindeki önerilen ad (kartlar açılınca ERP kodu yazılır). Her etiket ERP kartıyla yazılır (KIM-D90).", 34),
-         ("productLegacyCode", "sys max64", "code", False, "Mikro stok kodu — yalnız karşılaştırma; Mikro ile toplam kg mutabakatı bu kodla yapılır (KIM-D90).", 16),
+         ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu (sözleşmede zorunlu) — karşılaştırma ve maliyet eşlemesi; Mikro ile toplam kg mutabakatı bu kodla yapılır (KIM-D90).", 16),
          ("heatNumber", "sys max64", "code", False, "Döküm no.", 12),
          ("coilNumber", "sys max64", "code", False, "Bobin/rulo no.", 12),
          ("quantityKg", "sys", "dec-positive", False, "Gerçek kg (tartım), en çok 3 ondalık.", 11),
@@ -171,7 +175,7 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("tur", "prep", "enum:Cash|Bank", True, "Cash = kasa, Bank = banka.", 8),
          ("bankaAdi", "prep", "text", False, "Banka adı (bankada).", 18),
          ("sube", "prep", "text", False, "Şube adı/kodu.", 14),
-         ("iban", "prep", "text", False, "IBAN (bankada; TR + 24 hane). Sistem biçim ve kontrol hanesini doğrular.", 30),
+         ("iban", "prep", "text", False, "IBAN (bankada; TR + 24 hane). Sistem biçim ve kontrol hanesini doğrular; bu dosya denetlemez.", 30),
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),
          ("Not", "prep", "text", False, "Açıklama (ör. kredi kartı/POS bağlantısı).", 24)]),
        ("Kasa_Banka_Bakiye", "Açılış tarihindeki kasa ve banka bakiyeleri (pozitif).",

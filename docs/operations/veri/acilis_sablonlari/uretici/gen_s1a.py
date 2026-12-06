@@ -34,7 +34,7 @@ BOLUM = ["Yönetim", "Satış", "Satınalma", "Üretim", "Depo", "Finans/Muhaseb
 
 # (roleA, roleB, code, explanation, source)
 SOD = [
-    ("GM", "SYS", "GM-SYS", "Genel Müdür ile Sistem Yöneticisi aynı kişide: GM kendi erişimini ve rollerini yönetebilir. SAT-D190 ve ROL-D6 ile çelişir; ayrı Sinan kararı ve risk kabulü gerekir.", "SAT-D190, ROL-D6, ROL-D4"),
+    ("GM", "SYS", "GM-SYS", "Genel Müdür ile Sistem Yöneticisi aynı kişide: GDC ilk paketinde Sinan kararıyla kabul edildi (ROL-D33; SAT-D190 bu kişiye uygulanmaz, risk bilerek kabul edildi). Gerekçe yazılır. Erişim onayı (identity.access.approve) bu kişiye verilmez, SYS yedeğindedir (ROL-D34). ROL-D6 ve ROL-D4 (SYS GM vekili olamaz) değişmez.", "ROL-D33, ROL-D34, ROL-D6, ROL-D4"),
     ("FIN", "FINM", "SoD-08", "Banka hesabı/IBAN öneren ile ödeme onaylayan aynı kişi. Mecbursa ödeme onayı GM'ye düşer.", "ROL_YETKI_TASLAGI §3.2 (açık risk)"),
     ("DEPO", "OPM", "SoD-11", "Sayım/hurda/transfer kaydı ile onayı aynı kişide. Mecbursa onay GM'ye düşer.", "ROL_YETKI_TASLAGI §3.2 (açık risk)"),
     ("SAT", "MUH", "SoD-15", "Küçük kadro birleşimi: Satış + Muhasebe.", "ROL_YETKI_TASLAGI §3.2 (açık risk)"),
@@ -51,8 +51,8 @@ SOD = [
 
 CRIT = [
     ("organization.companies.open", "Yeni şirket açma", "Grup", "— (hiçbir role önerilmez; KIM-D21/D56)", None),
-    ("identity.access.approve", "Erişim (rol/izin) talebini onaylama", "Grup", "SYS (ROL-D17 geçici istisna)", None),
-    ("identity.roles.manage", "Rol tanımlarını yönetme", "Grup", "SYS (ROL-D17 geçici istisna)", None),
+    ("identity.access.approve", "Erişim (rol/izin) talebini onaylama", "Grup", "SYS yedeği (ROL-D34: GM+SYS kişisine verilmez)", None),
+    ("identity.roles.manage", "Rol tanımlarını yönetme", "Grup", "SYS (GM+SYS kişisinde kalır; SYS yedeği almaz, ROL-D34)", None),
     ("identity.audit.read", "Kimlik denetim kaydını okuma", "Şirket", "SYS", None),
     ("identity.assignments.read", "Kim hangi role atanmış okuma", "Şirket", "SYS", None),
     ("platform.security-events.read", "Güvenlik olaylarını okuma", "Şirket", "SYS", None),
@@ -294,6 +294,13 @@ for i, (perm, desc, scope, cand, pair) in enumerate(CRIT, start=2):
         f'IF(AND(E{i}<>"",({in_role(f"E{i}")})=0),"Uyarı: kişi 1 aday rolde değil; ","")',
         f'IF(AND(F{i}<>"",({in_role(f"F{i}")})=0),"Uyarı: kişi 2 aday rolde değil; ","")',
     ]
+    if perm == "identity.access.approve":
+        def gm_sys(cell):
+            def has(role):
+                return (f'COUNTIFS({A.replace("$A", "Atamalar!$A")},{cell},{D.replace("$D", "Atamalar!$D")},"{role}",'
+                        f'{Fg.replace("$F", "Atamalar!$F")},"<>Vekil")>0')
+            return f'AND({cell}<>"",{has("GM")},{has("SYS")})'
+        checks.append(f'IF(OR({gm_sys(f"E{i}")},{gm_sys(f"F{i}")}),"Kararlara aykırı: erişim onayı GM+SYS kişisine verilmez, SYS yedeğine verilir (ROL-D34); ","")')
     if pair:
         p = row_of[pair]
         checks.append(
