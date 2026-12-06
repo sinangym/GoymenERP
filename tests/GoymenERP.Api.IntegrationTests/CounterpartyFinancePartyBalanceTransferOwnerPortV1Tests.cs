@@ -107,9 +107,9 @@ public sealed class CounterpartyFinancePartyBalanceTransferOwnerPortV1Tests
     private sealed class Owner : ICounterpartyReadService, ICounterpartyIdentityHistoryService, ICounterpartyPartyMergeService
     {
         public CounterpartyDetailView Previous { get; set; } = new(CounterpartyFinancePartyBalanceTransferOwnerPortV1Tests.Previous,
-            "SENTETIK-P", PartyKind.LegalEntity, "SENTETIK önceki", null, true, "7", [new(PreviousAccount, Company, PartyRole.None, false, "4", null)]);
+            "SENTETIK-P", PartyKind.LegalEntity, "SENTETIK önceki", null, true, "7", [new(PreviousAccount, Company, PartyRole.None, false, "4", null, null)]);
         public CounterpartyDetailView Next { get; set; } = new(CounterpartyFinancePartyBalanceTransferOwnerPortV1Tests.Next,
-            "SENTETIK-N", PartyKind.LegalEntity, "SENTETIK sonraki", null, true, "5", [new(NextAccount, Company, PartyRole.None, true, "2", null)]);
+            "SENTETIK-N", PartyKind.LegalEntity, "SENTETIK sonraki", null, true, "5", [new(NextAccount, Company, PartyRole.None, true, "2", null, null)]);
         public CounterpartyIdentityHistoryView History { get; set; } = new(CounterpartyFinancePartyBalanceTransferOwnerPortV1Tests.Previous,
             Company, "SENTETIK-P", PartyKind.LegalEntity, "4", false, null, "SENTETIK önceki", [], [],
             new(CounterpartyFinancePartyBalanceTransferOwnerPortV1Tests.Previous, CounterpartyFinancePartyBalanceTransferOwnerPortV1Tests.Next,

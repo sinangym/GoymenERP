@@ -37,7 +37,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     public async Task The_partys_own_account_is_found_with_the_owners_roles_and_supplier_iban_view(PartyRole ownerRoles,
         FinancePartyAccountRoles roles, FinanceSupplierIbanState iban)
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, ownerRoles, false, "7", null)));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, ownerRoles, false, "7", null, null)));
 
         var answer = await Port(owner).GetAuthorizedAsync(Request(Company), Party, Account, CancellationToken.None);
 
@@ -58,7 +58,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     public async Task A_customer_and_supplier_account_is_one_answer_with_both_roles()
     {
         var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company,
-            PartyRole.Customer | PartyRole.Supplier, true, "1", null)));
+            PartyRole.Customer | PartyRole.Supplier, true, "1", null, null)));
 
         var found = (await Port(owner).GetAuthorizedAsync(Request(Company), Party, Account, CancellationToken.None))
             .Resource!;
@@ -73,7 +73,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     {
         var unknown = (PartyRole)16;
         var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company,
-            PartyRole.Supplier | unknown, true, "1", null)));
+            PartyRole.Supplier | unknown, true, "1", null, null)));
 
         Assert.Equal(new ReadResult<PartyAccountEligibilityV2>(ReadOutcome.Unavailable, null),
             await Port(owner).GetAuthorizedAsync(Request(Company), Party, Account, CancellationToken.None));
@@ -97,8 +97,8 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     [Fact]
     public async Task An_account_of_the_party_in_another_company_or_another_account_is_not_found()
     {
-        var elsewhere = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1", null)));
-        var another = new Owner(Detail(new CounterpartyDetailAccountView(Guid.NewGuid(), Company, PartyRole.Customer, true, "1", null)));
+        var elsewhere = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1", null, null)));
+        var another = new Owner(Detail(new CounterpartyDetailAccountView(Guid.NewGuid(), Company, PartyRole.Customer, true, "1", null, null)));
 
         Assert.Equal(new ReadResult<PartyAccountEligibilityV2>(ReadOutcome.NotFound, null),
             await Port(elsewhere).GetAuthorizedAsync(Request(Company), Party, Account, CancellationToken.None));
@@ -127,7 +127,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     [Fact]
     public async Task Without_a_usable_context_or_ids_nothing_is_read()
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null, null)));
         var unresolved = new CounterpartyFinancePartyAccountPortV2(new CompanyContext(), new User(Company), owner);
         var foreignUser = new CounterpartyFinancePartyAccountPortV2(Context(Company), new User(OtherCompany), owner);
 
@@ -154,7 +154,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     public async Task A_company_the_caller_lost_while_the_owner_answered_releases_nothing()
     {
         var user = new User(Company);
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Supplier, true, "1", null)))
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Supplier, true, "1", null, null)))
         {
             DuringRead = () => user.Revoke(),
         };
@@ -197,7 +197,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     public async Task An_actor_swapped_while_the_owner_answered_releases_nothing()
     {
         var user = new User(Company);
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)))
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null, null)))
         {
             DuringRead = () => user.SwapTo("synthetic-finance-other-cashier"),
         };

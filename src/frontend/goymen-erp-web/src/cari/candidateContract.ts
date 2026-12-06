@@ -105,7 +105,7 @@ function decodeCandidate(raw: unknown, targetCompanyId: string): LinkCandidate |
   if (accounts.length === 0) return null
 
   // Field by field. The candidate Party has no `version` in this contract and none is
-  // carried; `externalIntegrationCode` and anything else stays behind.
+  // carried; both Mikro codes (`externalIntegrationCode`, `externalPurchaseIntegrationCode`) and anything else stay behind.
   return {
     id: i.id,
     code: i.code,

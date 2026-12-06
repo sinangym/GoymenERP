@@ -97,9 +97,12 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
     public async Task Tax_failed_final_save_cleans_before_one_original_key_pass_and_never_retries_a_mutation()
     {
         await using var run = new Run();
-        foreach (var error in new[] { "concurrency", "2601", "2627", "1205", "wrapped1205", "completed1205" })
-        foreach (var publishWinner in new[] { false, true })
+        foreach (var error in new[] { "concurrency", "2601", "2627", "1205", "wrapped1205", "strategy1205", "strategywrapped1205", "completed1205" })
+        foreach (var winnerKey in new[] { "none", "same", "other" })
         {
+            // A winner under another key leaves no receipt for this key: only the reconcile that receives the failed save can answer.
+            if (winnerKey == "other" && error is not ("wrapped1205" or "strategywrapped1205")) continue;
+            var publishWinner = winnerKey != "none";
             var prepared = await run.Prepare(); var save = new SaveProbe { Failure = error }; await using var scope = new Scope(run, save);
             var transactions = new HashSet<Guid>(); CommandExecutionResult? winner = null;
             save.BeforeFailure = () => scope.Collector.Enqueue(Draft());
@@ -109,13 +112,18 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
                 transactions.Add(tx.TransactionId);
                 if (transactions.Count != 2 || !publishWinner || winner is not null) return;
                 Assert.Empty(scope.Db.ChangeTracker.Entries()); Assert.False(scope.Writer.HasPendingDrafts); Assert.Equal(1, save.Attempts);
-                await using var other = new Scope(run); winner = await other.Decide(prepared, true, scope.Key);
+                await using var other = new Scope(run); winner = winnerKey == "same" ? await other.Decide(prepared, true, scope.Key) : await other.Decide(prepared, true);
                 Assert.Equal(CommandResult.Succeeded, winner.Result);
             };
             var result = await scope.Decide(prepared, true);
             Assert.Equal(2, transactions.Count); Assert.Equal(1, save.Attempts); scope.AssertClean();
             if (error == "completed1205") Assert.True(save.CompletedConnectionWasNull);
-            if (publishWinner)
+            if (winnerKey == "other")
+            {
+                Assert.NotNull(winner); Assert.False(result.IsReplay); Assert.Equal(CommandResult.TaxIdChangeNotPending, result.Result);
+                await run.AssertDurable(prepared, true, winner.OriginalCorrelationId, true);
+            }
+            else if (publishWinner)
             { Assert.NotNull(winner); Assert.True(result.IsReplay); Assert.Equal(winner.Response, result.Response); Assert.Equal(winner.OriginalCorrelationId, result.OriginalCorrelationId); await run.AssertDurable(prepared, true, winner.OriginalCorrelationId, true); }
             else
             {
@@ -311,8 +319,12 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
             Attempts++; if (Failure is null) return result; BeforeFailure?.Invoke();
             if (Failure == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK tax final save");
             if (Failure == "completed1205") { var actual = (SqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction(); await actual.RollbackAsync(token); CompletedConnectionWasNull = actual.Connection is null; }
-            var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(Failure is "1205" or "wrapped1205" or "completed1205" ? 1205 : int.Parse(Failure, System.Globalization.CultureInfo.InvariantCulture));
+            var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(Failure is "1205" or "wrapped1205" or "strategy1205" or "strategywrapped1205" or "completed1205" ? 1205 : int.Parse(Failure, System.Globalization.CultureInfo.InvariantCulture));
             if (Failure == "1205" || Failure == "completed1205") throw sql;
+            // EF's non-retrying execution strategy adds this wrapper when the statement or the save fails while it starts.
+            if (Failure == "strategy1205") throw new InvalidOperationException("SENTETIK strategy wrapper", sql);
+            if (Failure == "strategywrapped1205")
+                throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK injected provider failure", sql));
             throw new DbUpdateException("SENTETIK injected provider failure", sql);
         }
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result, CancellationToken token = default) { if (Attempts > 0) { Saved = true; AfterSave?.Invoke(); } return ValueTask.FromResult(result); }

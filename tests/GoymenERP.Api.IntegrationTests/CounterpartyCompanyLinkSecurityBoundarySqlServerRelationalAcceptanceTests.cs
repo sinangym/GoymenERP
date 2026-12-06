@@ -169,6 +169,56 @@ public sealed class CounterpartyCompanyLinkSecurityBoundarySqlServerRelationalAc
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         await AssertNoTargetEffectsAsync(connection, partyId, correlation);
         Assert.Equal(0, await CountLinkExecutionsAsync(connection));
+
+        // KIM-D104: Tolling or Service without Customer or Supplier is refused by code, on link and on create, and
+        // nothing is stored (no account, no party, no audit, no idempotency result).
+        var partiesBefore = await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM [counterparty].[Parties];");
+        foreach (var roles in new[] { PartyRole.Tolling, PartyRole.Service, PartyRole.Tolling | PartyRole.Service })
+        {
+            var linkCorrelation = $"cari-link-direction-{Guid.NewGuid():N}";
+            SetRequestIdentity(client, $"cari-link-direction-key-{Guid.NewGuid():N}", linkCorrelation);
+            using var linkResponse = await client.PostAsJsonAsync(
+                $"/api/v1/counterparties/{partyId}/company-account",
+                new CreateCompanyPartyAccount(roles));
+            await AssertDirectionRoleRequiredAsync(linkResponse);
+            await AssertNoTargetEffectsAsync(connection, partyId, linkCorrelation);
+
+            var createCorrelation = $"cari-create-direction-{Guid.NewGuid():N}";
+            SetRequestIdentity(client, $"cari-create-direction-key-{Guid.NewGuid():N}", createCorrelation);
+            using var createResponse = await client.PostAsJsonAsync(
+                "/api/v1/counterparties",
+                new CreateCounterparty(PartyKind.LegalEntity, "SQL Direction Role Cari A.Ş.", null, roles));
+            await AssertDirectionRoleRequiredAsync(createResponse);
+            Assert.Equal(
+                0,
+                await ScalarAsync<int>(
+                    connection,
+                    "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [CorrelationId] = @CorrelationId;",
+                    new SqlParameter("@CorrelationId", createCorrelation)));
+        }
+
+        Assert.Equal(
+            partiesBefore,
+            await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM [counterparty].[Parties];"));
+        Assert.Equal(0, await CountLinkExecutionsAsync(connection));
+        Assert.Equal(
+            0,
+            await ScalarAsync<int>(
+                connection,
+                "SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CompanyId] = @CompanyId;",
+                new SqlParameter("@CompanyId", TestCompanyIds.CompanyB)));
+    }
+
+    private static async Task AssertDirectionRoleRequiredAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(
+            CounterpartyProblemCodesV1.DirectionRoleRequired,
+            problem.RootElement.GetProperty("code").GetString());
+        var detail = problem.RootElement.GetProperty("detail").GetString()!;
+        Assert.Contains("Müşteri", detail, StringComparison.Ordinal);
+        Assert.Contains("Tedarikçi", detail, StringComparison.Ordinal);
     }
 
     private static async Task AssertNoTargetEffectsAsync(

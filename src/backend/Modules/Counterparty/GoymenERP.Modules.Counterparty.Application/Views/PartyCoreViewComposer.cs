@@ -26,6 +26,7 @@ public static class PartyCoreViewComposer
                 account.CompanyId,
                 account.Roles,
                 account.ExternalIntegrationCode,
+                account.ExternalPurchaseIntegrationCode,
                 account.IsActive,
                 account.Version))
             .ToArray();

@@ -117,7 +117,8 @@ internal sealed class CounterpartyReadService(
                 account.Roles,
                 account.IsActive,
                 account.Version,
-                account.ExternalIntegrationCode));
+                account.ExternalIntegrationCode,
+                account.ExternalPurchaseIntegrationCode));
         if (dbContext.Database.IsRelational())
         {
             sqlObserver.Observe(
@@ -165,7 +166,8 @@ internal sealed class CounterpartyReadService(
                     account.Roles,
                     account.IsActive,
                     FormatVersion(account.Version),
-                    account.ExternalIntegrationCode))
+                    account.ExternalIntegrationCode,
+                    account.ExternalPurchaseIntegrationCode))
                 .ToArray());
     }
 
@@ -1019,7 +1021,8 @@ internal sealed class CounterpartyReadService(
         PartyRole Roles,
         bool IsActive,
         long Version,
-        string? ExternalIntegrationCode);
+        string? ExternalIntegrationCode,
+        string? ExternalPurchaseIntegrationCode);
 
     private sealed class InMemoryPartyComparer(
         CounterpartySort sort,

@@ -40,6 +40,8 @@ export type AttemptFailure =
    */
   | 'contract-not-ready'
   | 'validation'
+  /** KIM-D104 (400 `direction_role_required`): Fason/Hizmet without Müşteri/Tedarikçi; nothing was stored. */
+  | 'direction-role-required'
   | 'metadata'
   | 'unauthenticated'
   | 'forbidden'
@@ -206,6 +208,7 @@ function classifyHttp<R>(status: number, code: string | null): CommandResolution
   switch (status) {
     case 400:
       if (code === PROBLEM_CODE.validationFailed) return { kind: 'failed', failure: 'validation' }
+      if (code === PROBLEM_CODE.directionRoleRequired) return { kind: 'failed', failure: 'direction-role-required' }
       if (
         code === PROBLEM_CODE.commandMetadataInvalid ||
         code === PROBLEM_CODE.correlationMetadataInvalid ||

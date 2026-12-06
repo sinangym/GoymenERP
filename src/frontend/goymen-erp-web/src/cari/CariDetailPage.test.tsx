@@ -50,7 +50,7 @@ function detail(over: Record<string, unknown> = {}) {
         roles: PARTY_ROLE_FLAG.Customer | PARTY_ROLE_FLAG.Supplier,
         isActive: true,
         version: '2',
-        externalIntegrationCode: null,
+        externalIntegrationCode: null, externalPurchaseIntegrationCode: null,
       },
     ],
     ...over,
@@ -181,7 +181,8 @@ describe('C-03 core summary (spec §5.1)', () => {
     // one of them. A fact filed under the wrong one is misinformation, not layout.
     expect(labels(identity)).toEqual(['Cari kodu', 'Hukuki unvan', 'Ticari unvan', 'Tür', 'Taraf durumu'])
     expect(labels(account)).toEqual([
-      'Aktif şirket', 'Şirket hesabı durumu', 'Geçmiş ticari sınıflandırma', 'Muhasebe programı (Mikro) cari kodu',
+      'Aktif şirket', 'Şirket hesabı durumu', 'Geçmiş ticari sınıflandırma', 'Mikro satış (müşteri) kodu',
+      'Mikro alış (tedarikçi) kodu',
     ])
 
     // The global state stays out of the company section and vice versa: a passive
@@ -199,7 +200,7 @@ describe('C-03 core summary (spec §5.1)', () => {
           detail({
             isActive: true,
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2', externalIntegrationCode: null },
+              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
             ],
           }),
         ),
@@ -214,14 +215,18 @@ describe('C-03 core summary (spec §5.1)', () => {
     installFetch({
       detail: () => json(detail({
         companyAccounts: [{ id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2',
-          externalIntegrationCode: 'SENTETIK-120.01.001' }],
+          externalIntegrationCode: 'SENTETIK-120.01.001', externalPurchaseIntegrationCode: 'SENTETIK-320.01.001' }],
       })),
     })
     renderAt(`/cari/${PARTY}`)
     await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
-    expect(factValue('Muhasebe programı (Mikro) cari kodu')).toBe('SENTETIK-120.01.001')
+    expect(factValue('Mikro satış (müşteri) kodu')).toBe('SENTETIK-120.01.001')
+    // KIM-D92: the purchase (supplier) code of the same account beside it.
+    expect(factValue('Mikro alış (tedarikçi) kodu')).toBe('SENTETIK-320.01.001')
     const account = document.querySelector('[data-section="account"]')
     expect(account?.querySelector('[data-integration-code="present"]')).toBeTruthy()
+    expect(account?.querySelector('[data-purchase-integration-code="present"]')).toBeTruthy()
+    expect(document.querySelector('[data-section="identity"]')?.textContent).not.toContain('SENTETIK-320.01.001')
     expect(document.querySelector('[data-section="identity"]')?.textContent).not.toContain('SENTETIK-120.01.001')
   })
 
@@ -229,8 +234,10 @@ describe('C-03 core summary (spec §5.1)', () => {
     installFetch({ detail: () => json(detail()) })
     renderAt(`/cari/${PARTY}`)
     await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
-    expect(factValue('Muhasebe programı (Mikro) cari kodu')).toBe('Girilmemiş')
+    expect(factValue('Mikro satış (müşteri) kodu')).toBe('Girilmemiş')
+    expect(factValue('Mikro alış (tedarikçi) kodu')).toBe('Girilmemiş')
     expect(document.querySelector('[data-integration-code="absent"]')).toBeTruthy()
+    expect(document.querySelector('[data-purchase-integration-code="absent"]')).toBeTruthy()
   })
 
   it('offers the KIM-D72 Mikro code editor only under its own control, seeded from the account read', async () => {
@@ -238,15 +245,19 @@ describe('C-03 core summary (spec §5.1)', () => {
       capabilities: [CAPABILITY.cariPartiesList, CAPABILITY.cariPartiesDetail, 'cari.accounts.integration-code.update'],
       detail: () => json(detail({
         companyAccounts: [{ id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '7',
-          externalIntegrationCode: 'SENTETIK-120.01.001' }],
+          externalIntegrationCode: 'SENTETIK-120.01.001', externalPurchaseIntegrationCode: 'SENTETIK-320.01.001' }],
       })),
     })
     renderAt(`/cari/${PARTY}`)
     await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
-    const field = screen.getByLabelText('Mikro cari kodunu değiştir') as HTMLInputElement
+    const field = screen.getByLabelText('Mikro satış kodunu değiştir') as HTMLInputElement
     expect(field.value).toBe('SENTETIK-120.01.001')
+    // KIM-D92: the purchase code has its own editor under the same control, seeded from its own field.
+    const purchase = screen.getByLabelText('Mikro alış kodunu değiştir') as HTMLInputElement
+    expect(purchase.value).toBe('SENTETIK-320.01.001')
     // It belongs to the selected company's account, not to the shared identity.
     expect(document.querySelector('[data-section="account"]')?.contains(field)).toBe(true)
+    expect(document.querySelector('[data-section="account"]')?.contains(purchase)).toBe(true)
 
     cleanup()
     // The basic edit capability does not open it (KIM-D72: a separate permission).
@@ -255,8 +266,10 @@ describe('C-03 core summary (spec §5.1)', () => {
     })
     renderAt(`/cari/${PARTY}`)
     await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
-    expect(screen.queryByLabelText('Mikro cari kodunu değiştir')).toBeNull()
+    expect(screen.queryByLabelText('Mikro satış kodunu değiştir')).toBeNull()
+    expect(screen.queryByLabelText('Mikro alış kodunu değiştir')).toBeNull()
     expect(document.querySelector('[data-testid="cari-integration-code-editor"]')).toBeNull()
+    expect(document.querySelector('[data-testid="cari-purchase-integration-code-editor"]')).toBeNull()
   })
 
   it('draws the FNS-D121 IBAN panel only with its read control and never asks for the list without it', async () => {
@@ -363,7 +376,7 @@ describe('C-03 core summary (spec §5.1)', () => {
           roles: PARTY_ROLE_FLAG.Customer,
           isActive: true,
           version: '2',
-          externalIntegrationCode: null,
+          externalIntegrationCode: null, externalPurchaseIntegrationCode: null,
         }],
       })),
     })
@@ -421,7 +434,7 @@ describe('C-03 non-disclosure (spec §6)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: B_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2', externalIntegrationCode: null },
+              { id: ACC, companyId: B_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
             ],
           }),
         ),
@@ -504,7 +517,7 @@ describe('C-03 accessibility', () => {
           detail({
             isActive: false,
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2', externalIntegrationCode: null },
+              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
             ],
           }),
         ),
@@ -587,7 +600,7 @@ describe('C-03 a counterparty with no commercial role (ILK_DILIM §7)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2', externalIntegrationCode: null },
+              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
             ],
           }),
         ),
@@ -606,7 +619,7 @@ describe('C-03 a counterparty with no commercial role (ILK_DILIM §7)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2', externalIntegrationCode: null },
+              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
             ],
           }),
         ),
@@ -627,7 +640,7 @@ describe('C-03 a counterparty with no commercial role (ILK_DILIM §7)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: 16, isActive: true, version: '2', externalIntegrationCode: null },
+              { id: ACC, companyId: A_ID, roles: 16, isActive: true, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
             ],
           }),
         ),

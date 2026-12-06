@@ -353,6 +353,10 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
             "externalIntegrationCode",
             body,
             StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            "externalPurchaseIntegrationCode",
+            body,
+            StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(CompanyAIntegrationSecret, body, StringComparison.Ordinal);
         Assert.DoesNotContain(CompanyBIntegrationSecret, body, StringComparison.Ordinal);
     }

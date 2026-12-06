@@ -135,8 +135,11 @@ public static partial class DatabaseEvidence
             using var newState = JsonDocument.Parse(audit.AfterJson);
             ValidateStatusAuditState(oldState.RootElement, audit, partyId, initial!.AccountId, !attempt.Command.IsActive, version);
             ValidateStatusAuditState(newState.RootElement, audit, partyId, initial!.AccountId, attempt.Command.IsActive, version + 1);
+            // KIM-D92: the account carries a Mikro sales code and a Mikro purchase code; a status change keeps both.
             RequireStatus(oldState.RootElement.GetProperty("ExternalIntegrationCode").GetRawText()
-                == newState.RootElement.GetProperty("ExternalIntegrationCode").GetRawText(), "audit changed integration identity");
+                == newState.RootElement.GetProperty("ExternalIntegrationCode").GetRawText()
+                && oldState.RootElement.GetProperty("ExternalPurchaseIntegrationCode").GetRawText()
+                == newState.RootElement.GetProperty("ExternalPurchaseIntegrationCode").GetRawText(), "audit changed integration identity");
         }
         RequireStatus(current.Audits.Select(x => x.EntityId).Distinct().Count() == 1,
             "both transitions must belong to the same account");
@@ -145,7 +148,7 @@ public static partial class DatabaseEvidence
     private static void ValidateStatusAuditState(JsonElement state, StatusAuditRow audit,
         Guid party, Guid account, bool active, long version)
     {
-        RequireStatus(state.ValueKind == JsonValueKind.Object && state.EnumerateObject().Count() == 7
+        RequireStatus(state.ValueKind == JsonValueKind.Object && state.EnumerateObject().Count() == 8
             && Guid.TryParse(audit.EntityId, out var id) && id != Guid.Empty
             && id == account
             && state.GetProperty("Id").GetGuid() == id

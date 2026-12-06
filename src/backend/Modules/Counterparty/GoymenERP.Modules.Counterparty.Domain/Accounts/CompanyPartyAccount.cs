@@ -17,7 +17,8 @@ public sealed class CompanyPartyAccount
         Guid companyId,
         Guid partyId,
         PartyRole roles,
-        string? externalIntegrationCode = null)
+        string? externalIntegrationCode = null,
+        string? externalPurchaseIntegrationCode = null)
     {
         Id = RequireId(id, nameof(id));
         CompanyId = RequireId(companyId, nameof(companyId));
@@ -26,6 +27,10 @@ public sealed class CompanyPartyAccount
         ExternalIntegrationCode = NormalizeOptionalText(
             externalIntegrationCode,
             nameof(externalIntegrationCode),
+            ExternalIntegrationCodeMaximumLength);
+        ExternalPurchaseIntegrationCode = NormalizeOptionalText(
+            externalPurchaseIntegrationCode,
+            nameof(externalPurchaseIntegrationCode),
             ExternalIntegrationCodeMaximumLength);
         var now = DateTimeOffset.UtcNow;
         CreatedAtUtc = now;
@@ -40,7 +45,18 @@ public sealed class CompanyPartyAccount
 
     public PartyRole Roles { get; private set; }
 
+    /// <summary>
+    /// KIM-D60/KIM-D72/KIM-D92: the accounting program (Mikro) code sales documents go out with (the customer code, e.g.
+    /// 120.xx). Before KIM-D92 this was the account's only Mikro code; it keeps its column and becomes the sales code.
+    /// </summary>
     public string? ExternalIntegrationCode { get; private set; }
+
+    /// <summary>
+    /// KIM-D92 (Sinan, 2026-12-04): the accounting program (Mikro) code purchase documents go out with (the supplier code,
+    /// e.g. 320.xx). Empty for an account that only sells; the same value as the sales code when Mikro keeps one code for
+    /// the firm (KIM-D101).
+    /// </summary>
+    public string? ExternalPurchaseIntegrationCode { get; private set; }
 
     public string? ContactInformationJson { get; private set; }
 
@@ -71,9 +87,13 @@ public sealed class CompanyPartyAccount
         return (Roles & role) == role;
     }
 
+    /// <summary>
+    /// Replaces the role set. KIM-D104: an edited set that carries Tolling or Service also carries Customer and/or
+    /// Supplier; an account stored before the rule keeps its roles until they are edited.
+    /// </summary>
     public void SetRoles(PartyRole roles)
     {
-        var validated = RequireRoles(roles);
+        var validated = RequireDirection(RequireRoles(roles));
         if (Roles == validated)
         {
             return;
@@ -85,7 +105,8 @@ public sealed class CompanyPartyAccount
 
     /// <summary>
     /// KIM-D61 (P2-c): adds the roles this account lacks; existing roles are never removed here. Returns false and leaves
-    /// the version untouched when nothing is added.
+    /// the version untouched when nothing is added. KIM-D104: the resulting set carries a direction role beside Tolling or
+    /// Service.
     /// </summary>
     public bool AddRoles(PartyRole roles)
     {
@@ -95,6 +116,7 @@ public sealed class CompanyPartyAccount
             return false;
         }
 
+        RequireDirection(Roles | validated);
         Roles |= validated;
         Touch(DateTimeOffset.UtcNow);
         return true;
@@ -117,6 +139,26 @@ public sealed class CompanyPartyAccount
         }
 
         ExternalIntegrationCode = normalized;
+        Touch(DateTimeOffset.UtcNow);
+        return true;
+    }
+
+    /// <summary>
+    /// KIM-D92: sets, replaces or (with null or blank) clears the purchase (supplier) Mikro code. False when the stored value
+    /// is unchanged (no version move). Uniqueness in the company is the caller's check plus the filtered unique index.
+    /// </summary>
+    public bool SetExternalPurchaseIntegrationCode(string? externalPurchaseIntegrationCode)
+    {
+        var normalized = NormalizeOptionalText(
+            externalPurchaseIntegrationCode,
+            nameof(externalPurchaseIntegrationCode),
+            ExternalIntegrationCodeMaximumLength);
+        if (string.Equals(ExternalPurchaseIntegrationCode, normalized, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ExternalPurchaseIntegrationCode = normalized;
         Touch(DateTimeOffset.UtcNow);
         return true;
     }
@@ -188,6 +230,15 @@ public sealed class CompanyPartyAccount
         }
 
         return roles;
+    }
+
+    private static PartyRole RequireDirection(PartyRole roles)
+    {
+        return PartyRoleRules.LacksDirection(roles)
+            ? throw new ArgumentException(
+                "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
+                nameof(roles))
+            : roles;
     }
 
     private static Guid RequireId(Guid value, string parameterName)

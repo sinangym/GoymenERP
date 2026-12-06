@@ -30,7 +30,7 @@ public sealed class CounterpartyLogisticsPartyAccountPortTests
     [InlineData(PartyRole.None)]
     public async Task The_partys_own_account_in_the_server_company_is_found_with_the_owners_facts(PartyRole roles)
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, roles, false, "7", null)));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, roles, false, "7", null, null)));
 
         var answer = await Port(owner).GetAuthorizedAsync(Party, Account);
 
@@ -44,8 +44,8 @@ public sealed class CounterpartyLogisticsPartyAccountPortTests
     [Fact]
     public async Task An_account_of_the_party_in_another_company_or_another_account_is_not_found()
     {
-        var elsewhere = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1", null)));
-        var another = new Owner(Detail(new CounterpartyDetailAccountView(Guid.NewGuid(), Company, PartyRole.Customer, true, "1", null)));
+        var elsewhere = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1", null, null)));
+        var another = new Owner(Detail(new CounterpartyDetailAccountView(Guid.NewGuid(), Company, PartyRole.Customer, true, "1", null, null)));
 
         Assert.Equal(new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.NotFound, null),
             await Port(elsewhere).GetAuthorizedAsync(Party, Account));
@@ -74,7 +74,7 @@ public sealed class CounterpartyLogisticsPartyAccountPortTests
     [Fact]
     public async Task Without_a_usable_context_or_ids_nothing_is_read()
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null, null)));
         var unresolved = new CounterpartyLogisticsPartyAccountPortV1(new CompanyContext(), new User(Company), owner);
         var foreign = new CounterpartyLogisticsPartyAccountPortV1(Context(Company), new User(OtherCompany), owner);
 
@@ -96,7 +96,7 @@ public sealed class CounterpartyLogisticsPartyAccountPortTests
     public async Task A_company_the_caller_lost_while_the_owner_answered_releases_nothing()
     {
         var user = new User(Company);
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)))
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null, null)))
         {
             DuringRead = () => user.Revoke(),
         };
@@ -114,7 +114,7 @@ public sealed class CounterpartyLogisticsPartyAccountPortTests
     public async Task An_actor_swapped_while_the_owner_answered_releases_nothing()
     {
         var user = new User(Company);
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)))
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null, null)))
         {
             DuringRead = () => user.SwapTo("synthetic-logistics-other-planner"),
         };

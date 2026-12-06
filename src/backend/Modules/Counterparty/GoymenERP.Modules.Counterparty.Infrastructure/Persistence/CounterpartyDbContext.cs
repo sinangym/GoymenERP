@@ -509,6 +509,7 @@ public sealed partial class CounterpartyDbContext(
             .IsRequired();
         entity.Property(x => x.ContactInformationJson).HasColumnType("nvarchar(max)");
         entity.Property(x => x.ExternalIntegrationCode).HasMaxLength(128);
+        entity.Property(x => x.ExternalPurchaseIntegrationCode).HasMaxLength(128);
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.RowVersion).IsRowVersion();
         entity.HasIndex(x => new { x.CompanyId, x.PartyId }).IsUnique();
@@ -519,6 +520,11 @@ public sealed partial class CounterpartyDbContext(
             .IsUnique()
             .HasFilter("[ExternalIntegrationCode] IS NOT NULL")
             .HasDatabaseName("UX_CompanyPartyAccounts_ExternalIntegrationCode");
+        // KIM-D92: the purchase (supplier) Mikro code is unique within the company as well.
+        entity.HasIndex(x => new { x.CompanyId, x.ExternalPurchaseIntegrationCode })
+            .IsUnique()
+            .HasFilter("[ExternalPurchaseIntegrationCode] IS NOT NULL")
+            .HasDatabaseName("UX_CompanyPartyAccounts_ExternalPurchaseIntegrationCode");
 
         entity.HasOne<Party>()
             .WithMany()

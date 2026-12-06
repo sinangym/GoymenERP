@@ -51,7 +51,7 @@ describe('decodeCompanyRelationships', () => {
 
   it('carries no version and nothing the server adds later', () => {
     const decoded = decodeCompanyRelationships(
-      body([account(A, { externalIntegrationCode: 'SECRET', balance: 10 })], { balance: 5 }),
+      body([account(A, { externalIntegrationCode: 'SECRET', externalPurchaseIntegrationCode: 'SECRET-320', balance: 10 })], { balance: 5 }),
       PARTY,
       A,
       KNOWN,

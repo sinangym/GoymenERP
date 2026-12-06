@@ -134,6 +134,17 @@ internal static class FinanceTreasuryTransaction
             { /* A deadlock victim can already have been rolled back by SQL Server. */ }
         }
     }
+    /// <summary>
+    /// A SQL1205 deadlock victim in each shape EF Core surfaces it: SqlClient's own exception (raised while rows are
+    /// read), the save's DbUpdateException, and either one inside the InvalidOperationException EF's non-retrying
+    /// execution strategy adds when the statement or the save fails while it starts. The victim's transaction is the
+    /// same in all four; an owner that answers a lost decision race must not answer one of them as unavailable.
+    /// </summary>
+    internal static bool IsDeadlockVictim(Exception error) => error is SqlException { Number: 1205 }
+        or DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
+
     internal static bool IsTreasuryDatabaseFailure(Exception error) => error is DbException or DbUpdateException
         || error is InvalidOperationException { InnerException: SqlException { Number: 1205 or 1222 } }
         || error is InvalidOperationException
