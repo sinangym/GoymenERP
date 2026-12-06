@@ -12,7 +12,6 @@ import {
   oioProblem,
   openItemLine,
   openItemLines,
-  openItemPendingLine,
   openItemPendingLines,
   openItemPreview,
   openItemView,
