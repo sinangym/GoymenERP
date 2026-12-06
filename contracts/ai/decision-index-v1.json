@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "eb63e6b560bd99fd6f5632abbe43a199903e5c6c1b2b5005c8dd456ea3da55b2",
+ "source_set_sha256": "5a24b57ae25c93842305eaaca2e93403544be2477a519664e74232a348cf63dc",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -988,7 +988,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
    "kind": "sinan_kararlari",
-   "sha256": "27e3c790fa1a3b396fc3663c607195a1fc3dd78e5b082c05239dee839688dd4d"
+   "sha256": "1a4a35f252452827836adb7ddbec58b6c034edbe03aa2518c1d18dffa7a22e64"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
@@ -1016,11 +1016,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1670,
+  "record_count": 1674,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1641,
+   "kilitli": 1645,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1029,7 +1029,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1525,
+   "sinan_karari": 1529,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1037,7 +1037,7 @@
   "personal_data_candidate_count": 240,
   "masked_record_count": 240,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1412,
+   "bulut_uygun_aday": 1416,
    "yerel_kalir": 258
   }
  },
@@ -52453,7 +52453,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 135
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -52486,7 +52486,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 136
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -52517,7 +52517,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 137
+    "line": 141
    },
    "also_seen_in": [],
    "scope": {
@@ -52548,7 +52548,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 138
+    "line": 142
    },
    "also_seen_in": [],
    "scope": {
@@ -52579,7 +52579,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 139
+    "line": 143
    },
    "also_seen_in": [],
    "scope": {
@@ -52608,7 +52608,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 140
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
@@ -52642,7 +52642,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 141
+    "line": 145
    },
    "also_seen_in": [],
    "scope": {
@@ -52671,7 +52671,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 142
+    "line": 146
    },
    "also_seen_in": [],
    "scope": {
@@ -52700,7 +52700,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 143
+    "line": 147
    },
    "also_seen_in": [],
    "scope": {
@@ -52729,7 +52729,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 144
+    "line": 148
    },
    "also_seen_in": [],
    "scope": {
@@ -52762,7 +52762,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 145
+    "line": 149
    },
    "also_seen_in": [],
    "scope": {
@@ -52793,7 +52793,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 146
+    "line": 150
    },
    "also_seen_in": [],
    "scope": {
@@ -52827,7 +52827,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 147
+    "line": 151
    },
    "also_seen_in": [],
    "scope": {
@@ -52858,7 +52858,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 148
+    "line": 152
    },
    "also_seen_in": [],
    "scope": {
@@ -52889,7 +52889,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 149
+    "line": 153
    },
    "also_seen_in": [],
    "scope": {
@@ -52921,7 +52921,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 150
+    "line": 154
    },
    "also_seen_in": [],
    "scope": {
@@ -52954,7 +52954,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 151
+    "line": 155
    },
    "also_seen_in": [],
    "scope": {
@@ -52987,7 +52987,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 152
+    "line": 156
    },
    "also_seen_in": [],
    "scope": {
@@ -53020,7 +53020,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 153
+    "line": 157
    },
    "also_seen_in": [],
    "scope": {
@@ -53053,7 +53053,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 154
+    "line": 158
    },
    "also_seen_in": [],
    "scope": {
@@ -53088,7 +53088,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 155
+    "line": 159
    },
    "also_seen_in": [],
    "scope": {
@@ -53119,7 +53119,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 156
+    "line": 160
    },
    "also_seen_in": [],
    "scope": {
@@ -53151,7 +53151,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 157
+    "line": 161
    },
    "also_seen_in": [],
    "scope": {
@@ -53180,7 +53180,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 158
+    "line": 162
    },
    "also_seen_in": [],
    "scope": {
@@ -53209,7 +53209,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 159
+    "line": 163
    },
    "also_seen_in": [],
    "scope": {
@@ -53230,6 +53230,127 @@
    "masked": true,
    "cloud_eligibility": "yerel_kalir",
    "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D152",
+   "kind": "sinan_karari",
+   "title": "Demirbaş sınıf listesi (S87; YOL-D72, FNS-D146'yı tamamlar)",
+   "text": "Demirbaş kartındaki sınıf/grup alanı kısa listedir: Makine-teçhizat, Taşıt, Bilgisayar/BT, Ofis mobilyası, Kalıp-aparat, Bina tesisat. Her sınıf Mikro'daki sabit kıymet grubuna eşlenir; liste Ayarlar'dan genişletilir. Amortisman Mikro'da kalır (YOL-D3, YOL-D72).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 164
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Demirbaş sınıf listesi (S87; YOL-D72, FNS-D146'yı tamamlar)",
+    "affected": "Demirbaş kartı, Ayarlar (demirbaş sınıfları)"
+   },
+   "references": [
+    "YOL-D3",
+    "YOL-D72"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D153",
+   "kind": "sinan_karari",
+   "title": "Demirbaş numarası (S88; YOL-D72, FNS-D146'yı tamamlar)",
+   "text": "Demirbaş numarasını sistem verir: şirket bazlı sıralı numara. Numara değiştirilemez ve etikete basılabilir. Mikro sabit kıymet kodu eşleme için ayrı bir alanda tutulur. Uygulama ayrıntısı (geri alınabilir): numara öneki (ör. \"DMB-\") ve biçimi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 165
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Demirbaş numarası (S88; YOL-D72, FNS-D146'yı tamamlar)",
+    "affected": "Demirbaş kartı, numara serisi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D154",
+   "kind": "sinan_karari",
+   "title": "Mevcut demirbaşların girişi (S89; YOL-D72, FNS-D146'yı tamamlar)",
+   "text": "Canlıya geçişte yalnız yeni alımlar demirbaş kartı açar. Mevcut demirbaşlar Ocak 2027 içinde Mikro sabit kıymet listesinden toplu girilir; açılış dosyası ve prova takvimine (18 Aralık) yük getirmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 166
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mevcut demirbaşların girişi (S89; YOL-D72, FNS-D146'yı tamamlar)",
+    "affected": "Demirbaş kartı, toplu giriş (Ocak 2027)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ALS-D141",
+   "kind": "sinan_karari",
+   "title": "Karma siparişte satır türünün belirlenmesi (S86; YOL-D72, ALS-D140'ı tamamlar)",
+   "text": "Karma satınalma siparişinde satırın türü, dolayısıyla ALS-D140'taki onaycısı, ürün kartının türünden otomatik gelir (hammadde/ticari mal, sarf, yedek parça/bakım, demirbaş). Kartı olmayan hizmet/gider satırında türü siparişi giren kişi seçer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 167
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Karma siparişte satır türünün belirlenmesi (S86; YOL-D72, ALS-D140'ı tamamlar)",
+    "affected": "Satınalma sipariş satırı, satır onay rotası (ALS-D140)"
+   },
+   "references": [
+    "ALS-D140"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
