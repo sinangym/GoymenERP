@@ -73,7 +73,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # alis_cari: supplier-return attempts; satis: subcontract-service-invoice attempts); every new
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 73
+EXPECTED_DURABLE_STORE_COUNT = 74
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -234,6 +234,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'CashTransferCommands'),
     ('finance', 'Commands'),
     ('finance', 'CreditAccountCommands'),
+    ('finance', 'CreditLimitOpeningBatchCommands'),
     ('finance', 'CustomerReturnCredits'),
     ('finance', 'ExpensePaymentCommands'),
     ('finance', 'InvoiceCancellations'),
@@ -845,6 +846,21 @@ DURABLE_STORE_SPECS = (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20260924113000_AddFinanceAllocations.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs",
         ("dbContext.OpenItemSourceBatches.Add(batchRow)",), mapping_tokens=("IdempotencyKeyHash",),
+    ),
+    # YOL-D76: the credit limit opening batch's own command records (ADR-011 replay of submit, decision, exclusion).
+    DurableStoreSpec(
+        "finance.credit-limit-opening-batch-commands", "Finance", "idempotency", "FinanceDbContext",
+        "FinanceCreditLimitOpeningBatchCommandRow", "finance", "CreditLimitOpeningBatchCommands", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.CreditLimitOpeningBatches.cs",
+                      "model.Entity<FinanceCreditLimitOpeningBatchCommandRow>()", 'command.ToTable("CreditLimitOpeningBatchCommands", Schema',
+                      "IdempotencyKeyHash", "command.HasKey(x => new { x.CompanyId, x.CommandName, x.IdempotencyKeyHash })"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206192433_AddCreditLimitOpeningBatches.cs",
+                      'name: "CreditLimitOpeningBatchCommands"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs",
+                      "dbContext.CreditLimitOpeningBatchCommands.Add(new FinanceCreditLimitOpeningBatchCommandRow", live_code=True),
+        ),
     ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
