@@ -730,8 +730,7 @@ internal sealed partial class CounterpartyCommandService(
 
     private static PartyRole ValidateRoles(PartyRole roles)
     {
-        const PartyRole knownRoles =
-            PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service;
+        const PartyRole knownRoles = PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling;
         if ((roles & ~knownRoles) != 0)
         {
             throw new ArgumentOutOfRangeException(
@@ -744,7 +743,7 @@ internal sealed partial class CounterpartyCommandService(
         if (PartyRoleRules.LacksDirection(roles))
         {
             throw new ArgumentException(
-                "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
+                "Fason rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
                 nameof(roles));
         }
 

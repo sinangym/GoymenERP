@@ -474,8 +474,8 @@ public static partial class CounterpartyEndpoints
 
     private static bool IsValidRoles(PartyRole roles)
     {
-        const PartyRole knownRoles =
-            PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service;
+        // KIM-D114: the former Service flag (8) is not a role any more; a body that carries it is a 400.
+        const PartyRole knownRoles = PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling;
         return (roles & ~knownRoles) == 0;
     }
 
@@ -700,7 +700,7 @@ public static partial class CounterpartyEndpoints
     }
 
     /// <summary>
-    /// KIM-D104: Tolling or Service without Customer or Supplier is not stored; the answer names the role to add. Checked
+    /// KIM-D104: Tolling without Customer or Supplier is not stored; the answer names the role to add. Checked
     /// before the command runs, so nothing is written and no idempotency result is kept.
     /// </summary>
     private static IResult DirectionRoleRequired()
@@ -709,8 +709,8 @@ public static partial class CounterpartyEndpoints
             StatusCodes.Status400BadRequest,
             CounterpartyProblemCodesV1.DirectionRoleRequired,
             "Yön rolü eksik.",
-            "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez. Fason müşterisi ya da hizmet "
-            + "sattığınız firma için Müşteri, fasoncu ya da hizmet aldığınız firma için Tedarikçi rolünü ekleyin.");
+            "Fason rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez. Fason müşterisi için Müşteri, fasoncu için "
+            + "Tedarikçi rolünü ekleyin.");
     }
 
     private static IResult InvalidCommandMetadata()

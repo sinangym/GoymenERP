@@ -260,7 +260,7 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_CompanyPartyAccounts_ContactInformationJson", "[ContactInformationJson] IS NULL OR ISJSON([ContactInformationJson]) = 1");
 
-                            t.HasCheckConstraint("CK_CompanyPartyAccounts_Roles", "[Roles] BETWEEN 0 AND 15");
+                            t.HasCheckConstraint("CK_CompanyPartyAccounts_Roles", "[Roles] BETWEEN 0 AND 7");
 
                             t.HasCheckConstraint("CK_CompanyPartyAccounts_Version", "[Version] >= 1");
                         });
@@ -1146,7 +1146,7 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
 
                     b.ToTable("OpeningBatchLines", "counterparty", t =>
                         {
-                            t.HasCheckConstraint("CK_OpeningBatchLines_Identity", "[LineNumber] > 1 AND [GroupNumber] > 1 AND [GroupNumber] <= [LineNumber] AND [Action] IN (1, 2, 3) AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 15 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
+                            t.HasCheckConstraint("CK_OpeningBatchLines_Identity", "[LineNumber] > 1 AND [GroupNumber] > 1 AND [GroupNumber] <= [LineNumber] AND [Action] IN (1, 2, 3) AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 7 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_OpeningBatchLines_TaxIdentityNumber", "[TaxIdentityNumber] IS NULL OR (LEN([TaxIdentityNumber]) IN (10, 11) AND DATALENGTH([TaxIdentityNumber]) = LEN([TaxIdentityNumber]) AND [TaxIdentityNumber] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
 

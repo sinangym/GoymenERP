@@ -3,7 +3,8 @@ namespace GoymenERP.Modules.Finance.Contracts;
 /// <summary>
 /// B-17 (KALAN_MODULLER_HAZIRLIK_PLANI_v1 §3): the roles a company party account carries, as Finance reads them
 /// through <see cref="IFinancePartyAccountPortV2"/>. DEC-CAR-001: one legal counterparty is one party record and the
-/// same party may be customer, supplier, tolling and service at once, so these are flags, never one role per copy.
+/// same party may be customer, supplier and tolling at once, so these are flags, never one role per copy (KIM-D114
+/// removed the service role).
 /// <para>
 /// The values are Finance's own: the host adapter maps the Counterparty owner's roles flag by flag and refuses a
 /// flag it does not know (fail closed) instead of casting, so a new owner role never reaches Finance unnoticed.
@@ -21,7 +22,6 @@ public enum FinancePartyAccountRoles
     Customer = 1,
     Supplier = 2,
     Tolling = 4,
-    Service = 8,
 }
 
 /// <summary>

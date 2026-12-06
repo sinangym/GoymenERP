@@ -735,8 +735,7 @@
      "None": 12,
      "Customer": 9,
      "Supplier": 5,
-     "Tolling": 0,
-     "Service": 1
+     "Tolling": 1
     }
    },
    "expected_tool_result": {
@@ -765,13 +764,12 @@
      "None": 12,
      "Customer": 9,
      "Supplier": 5,
-     "Tolling": 0,
-     "Service": null
+     "Tolling": null
     }
    },
    "expected_tool_result": {
     "outcome": "succeeded",
-    "serviceCount": null,
+    "tollingCount": null,
     "complete": false
    }
   },

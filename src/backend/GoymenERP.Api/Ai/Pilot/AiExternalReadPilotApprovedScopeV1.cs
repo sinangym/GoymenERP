@@ -8,7 +8,7 @@ public static class AiExternalReadPilotApprovedScopeV1
 {
     public static bool Allows(string toolId, string field) => toolId switch
     {
-        "counterparty.role-counts.v1" => field is "complete" or "activePartyCount" or "customerCount" or "supplierCount" or "tollingCount" or "serviceCount",
+        "counterparty.role-counts.v1" => field is "complete" or "activePartyCount" or "customerCount" or "supplierCount" or "tollingCount",
         "work.my-tasks.v1" => field is "businessDate" or "complete" or "openCount" or "overdueCount" or "dueTodayCount" or "upcomingCount" or "listedCount",
         "work.inbox-awaiting-me.v1" => field is "complete" or "count" or "overdueCount" or "durationUndefinedCount" or "listedCount",
         _ => false

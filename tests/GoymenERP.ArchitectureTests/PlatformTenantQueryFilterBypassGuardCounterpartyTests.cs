@@ -40,7 +40,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // request born pending and decided once; tenant filters unchanged (ee149a27… -> 977a09c7…).
         // KIM-D92: the account's Mikro purchase code column and its filtered unique index; tenant filters unchanged;
         // value from guard_fingerprint.py (977a09c7… -> 73240901…).
-        "732409018bf259bdb0c09542b5a7bd9912f99ad43a22abed73b2185653f7deb6";
+        // KIM-D114: the account roles check and the opening line identity check as named constants narrowed to 0..7 and
+        // 1..7 (the Service flag 8 removed; the former checks kept for Down); tenant filters unchanged; value from
+        // guard_fingerprint.py (73240901… -> 8f6e4e5d…).
+        "8f6e4e5d3e100b5de7cb39495ee1187a1b8ecbed01a815066062c60060088acd";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"
