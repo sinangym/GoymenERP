@@ -121,12 +121,13 @@ EXPECTED_DURABLE_STORE_COUNT = 74
 # P2-c3 review round 1 (Differs check, stored placeholder, request guard; same file set): helper measured 2043 risky inputs; K3 pending.
 # Wrapped 1205 shapes in the remaining 16 sites (same file set): helper measured 2045 risky inputs, 431 migrations; K3 pending.
 # YOL-D76 credit limit opening batches (+1 migration, its designer, the batch service and store, the Cari code resolver, the Finance DbContext partial): helper measured 2051 risky inputs, 432 migrations; K3 pending.
+# YOL-D76 exact batch totals (service edit, same file set): helper measured 2051 risky inputs; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2051
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '24604ae9959c439e8ec83d5f3eb6ee2aa53c8a313f50d920278fb52c277a8cdb'
+    'd4ec36cdb458e003cddfe16bd9f4636a77b4184e8760f9f505d628a1266c4fd3'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
