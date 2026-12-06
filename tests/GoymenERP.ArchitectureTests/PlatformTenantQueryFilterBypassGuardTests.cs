@@ -386,7 +386,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
-                "59c5b91825fc5bb2ae63067290b11965c5013909950a06c38d04d81e3a835673",
+                // P2-e: +3 open item opening batch SQL facts, ordinal-sorted (59c5b918 -> 4c3b93ed).
+                "4c3b93ed30bb102b44a396c7d7ae59e53ad43813fa46ae8f8d94cd9436ecbc4c",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1121,7 +1122,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (17ccb0c9… -> 22cd5638…).
                 // Source candidate cf039b3eb: measured 04cc2656 -> ef229b11; semantic K3 acceptance remains pending.
             // YOL-D76: credit limit opening batch tables (company filter on all three) and their write guards (33416720 -> ff421342).
-            "ff4213429d5d0e1290bc1fe3e48ce222356331b35be0f274559552ef213b4370",
+            // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
+            // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
+            "0e1652304754234f940d2737e5ba8cf7c927cf84a9878c4269019bf071550466",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2550,7 +2553,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured de11a83c -> 25e20ed9; semantic K3 acceptance remains pending.
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
-                        "a74056a2f2305d3e1bdb93a85aaa086fb3bf83b3640489c5520a3cf08e03c122",
+                        // P2-e: registers the open item opening batch service; token counts unchanged (a74056a2 -> e3691d21).
+                        "e3691d21af5b9f7539a818c90c3cd80f23956744795f8927d2b2cd6aff6f9e44",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2699,6 +2703,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs"] =
                     new(
                         "f3c6c1e545f6691db88bb58787f6290bd1911630ab4d6fe935d989a67f9fa7b8",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
+                // P2-e: the open item opening batch store classifies 2601/2627 unique races (a source record or document
+                // another live batch holds, an open item already recorded, a same-key winner) only; no raw SQL, no
+                // query-filter bypass. K3 review pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs"] =
+                    new(
+                        "af03b229fe62b0fc6bdf3026d365b172dd44851943aa87763a179ab70bdf41ab",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -6970,6 +6984,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // P2-e: open item opening batch tables and the opening kinds' directions; Down refuses (52548, used by no other
+                // migration) while a batch or an opening open item exists.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206221031_AddOpenItemOpeningBatches.cs"] =
+                    new("4b72b40ceddfc770911beecb6d642c02ae691e75c87fd1e94787520ac1b969e8", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // YOL-D76: credit limit opening batch tables; Down refuses (52546, used by no other migration) while a batch exists.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206192433_AddCreditLimitOpeningBatches.cs"] =
                     new("0a6b6e02239e7ce4548e9b95c8631fb158d1bd9b8873bbc4e5e3026f1976ab2b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
