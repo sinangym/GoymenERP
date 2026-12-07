@@ -220,8 +220,10 @@ function ProductImportForm({ binding, origin }: {
           <label>Ürün adı sütunu<input value={mapping.name} disabled={frozen}
             onChange={(event) => updateMapping('name', event.target.value)} /></label>
           <label>Grup kimliği sütunu<input value={mapping.groupId} disabled={frozen}
+            aria-describedby="product-import-group-hint"
             onChange={(event) => updateMapping('groupId', event.target.value)} /></label>
         </div>
+        <p id="product-import-group-hint">Grup sütununa grup kodu (ör. BRP) veya grup kimliği yazılabilir. Kod büyük harfle ve tam yazılmalıdır.</p>
         <button type="button" onClick={() => void runPreview()}
           disabled={frozen || file === null || !mappingReady || previewState === 'loading' || origin === null}>
           {previewState === 'loading' ? 'Önizleniyor…' : 'Önizle'}
