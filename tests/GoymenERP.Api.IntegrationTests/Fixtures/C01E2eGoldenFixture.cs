@@ -11,7 +11,7 @@ internal static class C01E2eGoldenFixture
     internal const string FixtureId = "C01-E2E-GOLDEN-V1";
     internal const int ExpectedByteLength = 29_817;
     internal const string ExpectedSha256 =
-        "f23551944a65fe29681d768422b181dd73d68b1bdf8216e42bc643713e4d79d7";
+        "f81fce208716e2d8350ddb209d1cce09f168c6c2e215a4939120d729652047a3";
 
     private const string ResourceName =
         "GoymenERP.Api.IntegrationTests.Fixtures.C01-E2E-GOLDEN-V1.json";

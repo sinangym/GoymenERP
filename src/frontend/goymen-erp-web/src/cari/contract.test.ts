@@ -6,6 +6,7 @@ import {
   rolesFromFlags,
   COUNT_SCOPE_FILTERED_AUTHORIZED,
   PARTY_KIND,
+  PARTY_ROLE_FLAG,
   type CounterpartyBinding,
 } from './contract'
 
@@ -52,14 +53,16 @@ describe('rolesFromFlags — PartyRole is a bit flag, not a row per role', () =>
     expect(rolesFromFlags(2)).toEqual(['Supplier'])
     // One account carrying BOTH customer and supplier (Codex #145 review, JIT §3.x)
     expect(rolesFromFlags(1 | 2)).toEqual(['Customer', 'Supplier'])
-    expect(rolesFromFlags(15)).toEqual(['Customer', 'Supplier', 'Tolling', 'Service'])
+    expect(rolesFromFlags(7)).toEqual(['Customer', 'Supplier', 'Tolling'])
+    // KIM-D114: there is no Service role name any more.
+    expect(Object.keys(PARTY_ROLE_FLAG)).toEqual(['Customer', 'Supplier', 'Tolling'])
   })
 })
 
 describe('lacksDirectionRole — KIM-D103/KIM-D104', () => {
-  it('is true exactly for Fason and/or Hizmet without Müşteri or Tedarikçi', () => {
-    const lacking = Array.from({ length: 16 }, (_, flags) => flags).filter(lacksDirectionRole)
-    expect(lacking).toEqual([4, 8, 12])
+  it('is true exactly for Fason without Müşteri or Tedarikçi', () => {
+    const lacking = Array.from({ length: 8 }, (_, flags) => flags).filter(lacksDirectionRole)
+    expect(lacking).toEqual([4])
   })
 
   it('reads the server refusal as a known code', () => {
@@ -215,26 +218,26 @@ describe('decodeCounterpartyPage — fails closed', () => {
     expect(rolesFromFlags(decoded!.items[0].companyAccounts[0].roles)).toEqual([])
   })
 
-  it('resolves roles=15 — the whole legacy range is valid, both bounds included', () => {
-    // 0 and 15 are the two ends of the accepted range, and only one of them was
-    // pinned. 15 is every declared bit set at once, which is also the value nearest
-    // the first REJECTED one (16), so it is the end where an off-by-one hides.
+  it('resolves roles=7 — the whole legacy range is valid, both bounds included', () => {
+    // 0 and 7 are the two ends of the accepted range, and only one of them was
+    // pinned. 7 is every declared bit set at once, which is also the value nearest
+    // the first REJECTED one (8), so it is the end where an off-by-one hides.
     const decoded = decodeCounterpartyPage(
-      page({ items: [item({ companyAccounts: [account({ roles: 15 })] })] }),
+      page({ items: [item({ companyAccounts: [account({ roles: 7 })] })] }),
       SINGLE_A,
     )
     expect(decoded).not.toBeNull()
-    expect(decoded!.items[0].companyAccounts[0].roles).toBe(15)
+    expect(decoded!.items[0].companyAccounts[0].roles).toBe(7)
     expect(rolesFromFlags(decoded!.items[0].companyAccounts[0].roles)).toEqual([
       'Customer',
       'Supplier',
       'Tolling',
-      'Service',
     ])
   })
 
   it('still rejects unknown bits, negatives and non-integers', () => {
-    for (const roles of [16, 32, -1, 1.5]) {
+    // KIM-D114: 8 (the former Hizmet bit) is an unknown bit, alone or beside known ones.
+    for (const roles of [8, 9, 15, 16, 32, -1, 1.5]) {
       expect(
         decodeCounterpartyPage(
           page({ items: [item({ companyAccounts: [account({ roles })] })] }),
@@ -246,7 +249,7 @@ describe('decodeCounterpartyPage — fails closed', () => {
 
   it('rejects a NULL or absent roles — the response contract requires the number', () => {
     // PR #230 settled this: `roles` is optional in the REQUEST and stays REQUIRED in
-    // every account view, as `PartyRole` = integer 0..15. So "no commercial
+    // every account view, as `PartyRole` = integer 0..7. So "no commercial
     // classification" travels back as the number 0 and never as null or an absent
     // property. Accepting either would mean guessing which of the two a server meant,
     // and a guessed 0 is a claim about the record we are not entitled to make.

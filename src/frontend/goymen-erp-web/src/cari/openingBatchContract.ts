@@ -8,7 +8,7 @@ export type CariOpeningBatchStatus = 'Submitted' | 'Approved' | 'Rejected'
 export type CariOpeningBatchAction = 'Create' | 'Link' | 'Map'
 export type CariOpeningBatchLineState = 'Pending' | 'Applied' | 'Excluded'
 export type CariOpeningPartyKind = 'Company' | 'Person'
-export type CariOpeningRole = 'Customer' | 'Supplier' | 'Tolling' | 'Service'
+export type CariOpeningRole = 'Customer' | 'Supplier' | 'Tolling'
 
 export interface CariOpeningBatchIssue {
   readonly lineNumber: number
@@ -138,7 +138,8 @@ const STATES: readonly CariOpeningBatchLineState[] = ['Pending', 'Applied', 'Exc
 /** The block codes that meet another card (the card is named when visible). */
 const CONFLICT_CODES: readonly string[] = ['source_already_loaded', 'integration_code_taken', 'tax_identity_registered', 'account_exists']
 const KINDS: readonly CariOpeningPartyKind[] = ['Company', 'Person']
-const ROLES: readonly CariOpeningRole[] = ['Customer', 'Supplier', 'Tolling', 'Service']
+// KIM-D114: the server never names Service any more; a line that did is a malformed answer.
+const ROLES: readonly CariOpeningRole[] = ['Customer', 'Supplier', 'Tolling']
 
 function record(value: unknown): JsonObject | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as JsonObject : null
