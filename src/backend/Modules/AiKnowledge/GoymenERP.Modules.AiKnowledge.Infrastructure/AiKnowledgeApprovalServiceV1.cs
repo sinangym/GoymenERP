@@ -86,8 +86,11 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
             row.SourceKind == (int)kind && row.PackageSha256 == package.PackageSha256
             && row.Status == (int)AiKnowledgeApprovalStatusV1.Approved, cancellationToken);
         if (active)
-            throw await TerminalAsync(scope, metadata, command, requestHash, approvalId, AiKnowledgeProblemCodesV1.AlreadyApproved,
+        {
+            var won = await TerminalAsync(scope, metadata, command, requestHash, approvalId, AiKnowledgeProblemCodesV1.AlreadyApproved,
                 cancellationToken);
+            return new(await CommandViewAsync(scope, won.TargetId, true, cancellationToken), true, won.CorrelationId);
+        }
 
         var approval = AiKnowledgeApprovalV1.Approve(scope.ActorUserId);
         await RequireStillPermissionAsync(scope, cancellationToken);
@@ -133,7 +136,8 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
         }
         catch (AiKnowledgeRuleException rule)
         {
-            throw await TerminalAsync(scope, metadata, command, requestHash, approvalId, rule.Code, cancellationToken);
+            var won = await TerminalAsync(scope, metadata, command, requestHash, approvalId, rule.Code, cancellationToken);
+            return new(await CommandViewAsync(scope, won.TargetId, false, cancellationToken), true, won.CorrelationId);
         }
 
         if (approval.Version != row.Version + 1) throw new InvalidOperationException("A withdrawal must move exactly one version.");
@@ -228,16 +232,20 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
             CorrelationId = metadata.CorrelationId, RecordedAtUtc = now,
         });
 
-    /// <summary>A refusal of state is durable: recorded with its key, then thrown; a lost race answers with the winner.</summary>
-    private async Task<AiKnowledgeException> TerminalAsync(Scope scope, AiKnowledgeCommandMetadataV1 metadata, string command,
+    /// <summary>
+    /// A refusal of state is durable: recorded with its key, then thrown. When the same key won the race first (its attempt
+    /// committed between this caller's replay lookup and this refusal), the refusal is not recorded and the winner's stored
+    /// answer is returned for the caller to replay; a winner that was itself a refusal is replayed as that refusal by
+    /// <see cref="FindReplayAsync"/>, and a race lost to another key stays 409 <c>concurrent_change</c>.
+    /// </summary>
+    private async Task<Replay> TerminalAsync(Scope scope, AiKnowledgeCommandMetadataV1 metadata, string command,
         string requestHash, Guid targetId, string code, CancellationToken cancellationToken)
     {
         RequireStill(scope);
         database.ChangeTracker.Clear();
         AddAttempt(scope, metadata, command, requestHash, targetId, 409, code, time.GetUtcNow());
         var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken);
-        return saved is null ? new AiKnowledgeException(409, code)
-            : new AiKnowledgeException(409, AiKnowledgeProblemCodesV1.ConcurrentChange);
+        return saved ?? throw new AiKnowledgeException(409, code);
     }
 
     /// <summary>
