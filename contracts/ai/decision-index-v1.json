@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "43be5370426eb041220d32b5383460cc93615d2e166bf682e141aad9bbf3e267",
+ "source_set_sha256": "8f3e509225d5158628ce8c6dbb1fb769cce10bd8b8c3d95fa5981ad26964a04e",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -993,7 +993,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
    "kind": "sinan_kararlari",
-   "sha256": "d105d98f9d9ca18d8c2367273c010a9df912fde6fc23c266bdc3d0cb6de74d3b"
+   "sha256": "2024bf7c3b797015653627c9a8fd7643817b559d0ff2538370e75a2065e626b5"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
@@ -1039,11 +1039,11 @@
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 245,
-  "masked_record_count": 245,
+  "personal_data_candidate_count": 246,
+  "masked_record_count": 246,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1431,
-   "yerel_kalir": 263
+   "bulut_uygun_aday": 1430,
+   "yerel_kalir": 264
   }
  },
  "records": [
@@ -54067,14 +54067,14 @@
    "id": "ROL-D48",
    "kind": "sinan_karari",
    "title": "SYS dışı rollerde Critical izinlerin rol bazında dağılımı (S1; ROL-D44'ü uygular; ROL-D39'daki kişi bazlı Critical seçimini bu 14 hücre için değiştirir)",
-   "text": "ROL-D44'teki 14 rol–izin hücresi (11 ayrı Critical izin: GM 3, FIN 4, FINM 6, MUHM 1) rol paketinin parçasıdır; rolü taşıyan herkes, yani rolün sahibi ve rolü baştan alan yedeği (ROL-D39), bu izinleri alır. Ayrı \"kritik ek rol\" açılmaz. Bu karar ROL-D39'daki \"Critical izinler ayrı bölümde kişi bazında seçilir\" hükmünü bu 14 hücre için günceller. Bu karar YOL-D83'teki \"kişi seçimi S-1 Critical sekmesindedir\" cümlesini günceller. Hazırlayan kendi kaydını onaylayamaz kuralı (YOL-D51, SAT-D304) aynen uygulanır. Rol tanımı taslaktır (rol–yetki taslağı v1.4.5, `docs/delivery/ROL_YETKI_TASLAGI_v1.csv`; Critical hücreler `IK` işaretini korur); rolün kişiye atanması ve Critical grant ayrı insan kapısıdır (ROL-D30). SYS ve SYS Yedeği rollerindeki 5 Critical izin ROL-D43'teki gibidir (S121 ile zaten rol bazında). Uygulama ayrıntısı (geri alınabilir): ilk atama paketinin önizlemesinde her Critical izin için onu rol yoluyla alacak kişiler (sahip ve yedek) ayrıca gösterilir.",
+   "text": "ROL-D44'teki 14 rol–izin hücresi (11 ayrı Critical izin: GM 3, FIN 4, FINM 6, MUHM 1) rol paketinin parçasıdır; rolü taşıyan herkes, yani rolün sahibi ve rolü baştan alan yedeği (ROL-D39), bu izinleri alır. Ayrı \"kritik ek rol\" açılmaz. Bu karar ROL-D39'daki \"Critical izinler ayrı bölümde kişi bazında seçilir\" hükmünü bu 14 hücre için günceller. Bu karar YOL-D83'teki \"kişi seçimi S-1 Critical sekmesindedir\" cümlesini günceller. Hazırlayan kendi kaydını onaylayamaz kuralı (YOL-D51, SAT-D304) aynen uygulanır. Uygulama ayrıntısı (geri alınabilir): GM'de yedek rolü yoktur, vekil vardır ve vekil GM rolünü almaz (ROL-D35, ROL-D39); bu yüzden GM'deki 3 Critical izni yalnız GM rolündeki kişi alır, vekile geçmez. Rol tanımı taslaktır (rol–yetki taslağı v1.4.5, `docs/delivery/ROL_YETKI_TASLAGI_v1.csv`; Critical hücreler `IK` işaretini korur); rolün kişiye atanması ve Critical grant ayrı insan kapısıdır (ROL-D30). SYS ve SYS Yedeği rollerindeki 5 Critical izin ROL-D43'teki gibidir (S121 ile zaten rol bazında). Uygulama ayrıntısı (geri alınabilir): ilk atama paketinin önizlemesinde her Critical izin için onu rol yoluyla alacak kişiler (sahip ve yedek) ayrıca gösterilir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
    "effective_date": "2026-12-06",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
-    "line": 41
+    "line": 44
    },
    "also_seen_in": [],
    "scope": {
@@ -54087,6 +54087,7 @@
     "YOL-D83",
     "YOL-D51",
     "SAT-D304",
+    "ROL-D35",
     "ROL-D30",
     "ROL-D43"
    ],
@@ -54096,7 +54097,7 @@
      "target": "ROL-D39",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 41,
+     "line": 44,
      "target_known": true
     },
     {
@@ -54104,7 +54105,7 @@
      "target": "YOL-D83",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 41,
+     "line": 44,
      "target_known": true
     }
    ],
@@ -54128,7 +54129,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
-    "line": 42
+    "line": 45
    },
    "also_seen_in": [],
    "scope": {
@@ -54153,14 +54154,14 @@
    "id": "SAT-D486",
    "kind": "sinan_karari",
    "title": "Açılış müşteri avansı ve fazla ödemesinin kredi riskine etkisi (S3; SAT-D52, YOL-D81, YOL-D84'ü uygular)",
-   "text": "Açılışta yüklenen müşteri avansı ve fazla ödeme açık kalemi, satış kredi riskinde canlıdaki faturaya eşleştirilmemiş ödeme gibi sayılır ve aynı para birimindeki açık alacaktan düşülür (SAT-D52 ile aynı kural). Farklı para birimindeki açık alacaktan düşülmez. Uygulama ayrıntısı (geri alınabilir): açılış kodunu yazan oturumun P2-e uygulamasında düşüm aynı para birimindeki açık alacağı en çok sıfıra indirir (gerçek SQL testiyle); açık alacağı aşan avansın riske etkisi SAT-D52'nin sorulmamış açık kenarıdır (`SINAN_KARARLARI_2026-10-28_SATIS_EK12.md`) ve bu kararla seçilmez. Bu karar limiti tanımsız müşterinin sevk kuralını değiştirmez: limit tanımlanana kadar her kesin sevk tek sevklik istisna ister (YOL-D84 (b), FNS-D30 (1)).",
+   "text": "Açılışta yüklenen müşteri avansı ve fazla ödeme açık kalemi, satış kredi riskinde canlıdaki faturaya eşleştirilmemiş ödeme gibi sayılır ve aynı para birimindeki açık alacaktan düşülür (SAT-D52 ile aynı kural). Farklı para birimindeki açık alacaktan düşülmez. Uygulama ayrıntısı (geri alınabilir): açılış kodunu yazan oturumun P2-e uygulamasında düşüm aynı para birimindeki açık alacağı en çok sıfıra indirir (gerçek SQL testiyle); avansın aynı para birimindeki açık alacağı aşan kısmının riske etkisi [KİŞİ]'a sorulmadı ve bu kararla seçilmez. Bu, EK12'deki \"Açık kalemi aşan giden ödemenin riske etkisi (#839 review P3-2, SAT-D52 açık kenarı) sorulmadı.\" notuyla (`SINAN_KARARLARI_2026-10-28_SATIS_EK12.md`) yakın ama aynı konu değildir. Bu karar limiti tanımsız müşterinin sevk kuralını değiştirmez: limit tanımlanana kadar her kesin sevk tek sevklik istisna ister (YOL-D84 (b), FNS-D30 (1)).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
    "effective_date": "2026-12-06",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
-    "line": 43
+    "line": 46
    },
    "also_seen_in": [],
    "scope": {
@@ -54174,12 +54175,14 @@
    ],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
@@ -54193,7 +54196,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
-    "line": 44
+    "line": 47
    },
    "also_seen_in": [],
    "scope": {
@@ -54224,7 +54227,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
-    "line": 45
+    "line": 48
    },
    "also_seen_in": [],
    "scope": {
@@ -54249,14 +54252,14 @@
    "id": "YOL-D101",
    "kind": "sinan_karari",
    "title": "Kredi limiti dosyasında 0, müşterinin onaylı limiti varken (S6; YOL-D84, YOL-D85, YOL-D76'yı tamamlar)",
-   "text": "Sistemde onaylı limiti olan müşteriye sonradan yüklenen limit dosyasında 0 yazılmışsa satır uyarıyla atlanır; mevcut onaylı limit değişmez. Dosya bir limiti kaldıramaz veya düşüremez; limit kaldırma ya da düşürme ekrandan, onayla yapılır (FNS-D30). YOL-D84 (c)'deki \"gerçek 0 limit yoktur, 0 satırı uyarıyla atlanır\" kuralı onaylı limiti olan müşteri için de aynen geçerlidir. Bugünkü kod (PR #1224, açık) bu davranıştadır.",
+   "text": "Açılış kredi limiti dosyasında, sistemde zaten onaylı limiti olan müşteriye 0 yazılmışsa o 0 satırı mevcut onaylı limiti kaldırmaz ve değiştirmez; satır uyarıyla atlanır ve eski limit yürürlükte kalır. Limitin kaldırılması ekrandan, onayla yapılır. YOL-D84 (c)'deki \"gerçek 0 limit yoktur, 0 satırı uyarıyla atlanır\" kuralı onaylı limiti olan müşteri için de aynen geçerlidir. 0 satırı için bugünkü kod (PR #1224, açık) bu davranıştadır. Bu karar yalnız 0 satırını kapsar; dosyadaki pozitif bir değerin mevcut onaylı limitin yerine geçip geçemeyeceği bu kararla belirlenmez (Sınırlar).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
    "effective_date": "2026-12-06",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
-    "line": 46
+    "line": 49
    },
    "also_seen_in": [],
    "scope": {
@@ -54264,7 +54267,6 @@
     "affected": "Limit yükleme aracı (YOL-D76, PR #1224), limit şablonu"
    },
    "references": [
-    "FNS-D30",
     "YOL-D84"
    ],
    "relations": [],
