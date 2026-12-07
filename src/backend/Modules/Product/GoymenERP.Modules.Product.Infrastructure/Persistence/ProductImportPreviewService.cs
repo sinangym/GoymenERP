@@ -6,7 +6,7 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence;
 
 public sealed record ProductImportCatalogSnapshot(
     IReadOnlySet<string> RegisteredCodes,
-    IReadOnlySet<Guid> CodeGroupIds);
+    IReadOnlyDictionary<Guid, string> CodeGroups);
 
 /// <summary>Product-owned catalogue read used only by the import preview boundary.</summary>
 public interface IProductImportCatalogReader
@@ -27,8 +27,9 @@ public sealed class ProductImportCatalogReader(ProductDbContext context) : IProd
 
         var codes = await context.CodeRegistrations.AsNoTracking().Select(row => row.Code)
             .ToHashSetAsync(cancellationToken);
-        var groups = await context.CodeGroups.AsNoTracking().Select(row => row.Id)
-            .ToHashSetAsync(cancellationToken);
+        // Group id -> prefix: the reader accepts either the id or the exact prefix in the group cell.
+        var groups = await context.CodeGroups.AsNoTracking()
+            .ToDictionaryAsync(row => row.Id, row => row.Prefix, cancellationToken);
         return new(codes, groups);
     }
 }
@@ -51,7 +52,7 @@ public sealed class ProductImportPreviewService(
         try
         {
             var snapshot = await catalog.ReadAsync(initial, cancellationToken);
-            preview = workbookReader.Read(workbook, mapping, snapshot.RegisteredCodes, snapshot.CodeGroupIds);
+            preview = workbookReader.Read(workbook, mapping, snapshot.RegisteredCodes, snapshot.CodeGroups);
         }
         catch (OperationCanceledException)
         {

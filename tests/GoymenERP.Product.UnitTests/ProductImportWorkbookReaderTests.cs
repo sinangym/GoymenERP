@@ -269,7 +269,7 @@ public sealed class ProductImportWorkbookReaderTests
     [Fact]
     public void Preview_accepts_rows_on_every_released_opening_code_group_and_still_refuses_an_unreleased_group()
     {
-        var released = ProductInitialCodeGroupV1.Released().Select(group => group.Id).ToHashSet();
+        var released = ReleasedCatalogue();
         var opening = ProductInitialCodeGroupV1.OpeningGroups();
         var rows = opening.Select(group => (IReadOnlyList<string>)
                 [$"OLD-{group.Prefix}-1", $"Sentetik {group.Name} kartı", group.Id.ToString("D")])
@@ -285,9 +285,112 @@ public sealed class ProductImportWorkbookReaderTests
         Assert.Equal(((int?)7, "groupId", ProductImportCodesV1.InvalidGroup), (error.RowNumber, error.Field, error.Code));
     }
 
+    [Fact]
+    public void Preview_accepts_the_exact_released_prefix_of_every_group_and_stores_the_group_id()
+    {
+        var released = ProductInitialCodeGroupV1.Released();
+        var rows = released.Select(group => (IReadOnlyList<string>)
+                [$"OLD-CODE-{group.Prefix}", $"Sentetik {group.Name} kartı", group.Prefix])
+            .ToArray();
+
+        var result = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"], rows), Mapping, EmptyCodes(),
+            ReleasedCatalogue());
+
+        Assert.True(result.Ready);
+        Assert.Empty(result.Errors);
+        Assert.Equal(["SAC", "BRP", "INS", "HAD", "HRD", "HZM"], released.Select(group => group.Prefix));
+        Assert.Equal(released.Select(group => group.Id), result.Rows.Select(row => row.GroupId));
+    }
+
+    [Fact]
+    public void Preview_binds_the_same_rows_and_token_for_a_prefix_cell_and_its_group_id_cell()
+    {
+        var brp = ProductInitialCodeGroupV1.OpeningGroups().Single(group => group.Prefix == "BRP");
+        var byPrefix = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"],
+            ["OLD-BRP-1", "Sentetik boru", "  BRP\t"]), Mapping, EmptyCodes(), ReleasedCatalogue());
+        var byId = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"],
+            ["OLD-BRP-1", "Sentetik boru", brp.Id.ToString("D")]), Mapping, EmptyCodes(), ReleasedCatalogue());
+
+        Assert.True(byPrefix.Ready);
+        Assert.True(byId.Ready);
+        Assert.Equal(brp.Id, Assert.Single(byPrefix.Rows).GroupId);
+        Assert.Equal(byId.Rows, byPrefix.Rows);
+        // The file bytes differ, so the token differs; the bound row content (and the stored group id) is the same.
+        Assert.NotEqual(byId.FileSha256, byPrefix.FileSha256);
+    }
+
+    [Theory]
+    [InlineData("brp")]
+    [InlineData("Brp")]
+    [InlineData("sac")]
+    [InlineData("BRP-1")]
+    [InlineData("BR P")]
+    [InlineData("XYZ")]
+    [InlineData("Boru ve profil")]
+    public void Preview_refuses_a_lowercase_partial_or_unknown_group_code(string groupText)
+    {
+        var result = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"],
+            ["OLD-REFUSED-1", "Sentetik kart", groupText]), Mapping, EmptyCodes(), ReleasedCatalogue());
+
+        Assert.False(result.Ready);
+        Assert.Empty(result.Rows);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(((int?)2, "groupId", ProductImportCodesV1.InvalidGroup), (error.RowNumber, error.Field, error.Code));
+    }
+
+    [Fact]
+    public void Preview_keeps_accepting_a_group_id_and_refuses_an_unknown_group_id()
+    {
+        var hzm = ProductInitialCodeGroupV1.OpeningGroups().Single(group => group.Prefix == "HZM");
+        var result = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"],
+                ["OLD-ID-1", "Sentetik hizmet", $" {hzm.Id.ToString("D").ToUpperInvariant()} "],
+                ["OLD-ID-2", "Sentetik bilinmeyen", Guid.Parse("82000000-0000-0000-0000-0000000000ff").ToString("D")]),
+            Mapping, EmptyCodes(), ReleasedCatalogue());
+
+        Assert.Equal(hzm.Id, Assert.Single(result.Rows).GroupId);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(((int?)3, "groupId", ProductImportCodesV1.InvalidGroup), (error.RowNumber, error.Field, error.Code));
+    }
+
+    [Fact]
+    public void Preview_refuses_a_prefix_held_by_two_groups_but_still_accepts_each_group_id()
+    {
+        var second = Guid.Parse("82000000-0000-0000-0000-000000000002");
+        var shared = new Dictionary<Guid, string> { [Group] = "PSQL", [second] = "PSQL" };
+        var result = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"],
+                ["OLD-SHARED-1", "Sentetik belirsiz", "PSQL"],
+                ["OLD-SHARED-2", "Sentetik kimlikli", second.ToString("D")]),
+            Mapping, EmptyCodes(), shared);
+
+        Assert.Equal(second, Assert.Single(result.Rows).GroupId);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(((int?)2, "groupId", ProductImportCodesV1.InvalidGroup), (error.RowNumber, error.Field, error.Code));
+    }
+
+    [Fact]
+    public void Preview_refuses_a_numeric_group_cell_even_when_its_text_is_a_released_prefix_shape()
+    {
+        var sheet = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+              <row r="1"><c r="A1" t="inlineStr"><is><t>Eski Kod</t></is></c><c r="B1" t="inlineStr"><is><t>Ürün Adı</t></is></c><c r="C1" t="inlineStr"><is><t>Grup Kimliği</t></is></c></row>
+              <row r="2"><c r="A2" t="inlineStr"><is><t>OLD-NUM-1</t></is></c><c r="B2" t="inlineStr"><is><t>Sayısal grup</t></is></c><c r="C2"><v>123</v></c></row>
+            </sheetData></worksheet>
+            """;
+        var numeric = new Dictionary<Guid, string> { [Group] = "123" };
+
+        var result = Reader().Read(WorkbookPackage(sheet), Mapping, EmptyCodes(), numeric);
+
+        Assert.False(result.Ready);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(((int?)2, "groupId", ProductImportCodesV1.InvalidGroup), (error.RowNumber, error.Field, error.Code));
+    }
+
     private static ProductImportWorkbookReader Reader() => new();
     private static HashSet<string> EmptyCodes() => new(StringComparer.Ordinal);
-    private static HashSet<Guid> Groups() => [Group];
+    private static Dictionary<Guid, string> Groups() => new() { [Group] = "PSQL" };
+    private static Dictionary<Guid, string> ReleasedCatalogue() =>
+        ProductInitialCodeGroupV1.Released().ToDictionary(group => group.Id, group => group.Prefix);
 
     private static byte[] Workbook(IReadOnlyList<string> header, params IReadOnlyList<string>[] rows)
         => WorkbookPackage(Sheet(header, rows));

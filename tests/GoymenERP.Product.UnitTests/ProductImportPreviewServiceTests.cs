@@ -28,7 +28,7 @@ public sealed class ProductImportPreviewServiceTests
         Assert.Equal(1, catalog.Calls);
         Assert.Equal(1, workbook.Calls);
         Assert.Same(catalog.Result.RegisteredCodes, workbook.ExistingCodes);
-        Assert.Same(catalog.Result.CodeGroupIds, workbook.ExistingGroups);
+        Assert.Same(catalog.Result.CodeGroups, workbook.ExistingGroups);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class ProductImportPreviewServiceTests
         public int Calls { get; private set; }
         public ProductImportCatalogSnapshot Result { get; } = new(
             new HashSet<string>(["OLD-EXISTING"], StringComparer.Ordinal),
-            new HashSet<Guid>([Group]));
+            new Dictionary<Guid, string> { [Group] = "PSQL" });
 
         public Task<ProductImportCatalogSnapshot> ReadAsync(GroupSharedMasterCommandContext authority,
             CancellationToken cancellationToken)
@@ -148,14 +148,14 @@ public sealed class ProductImportPreviewServiceTests
 
         public int Calls { get; private set; }
         public IReadOnlySet<string>? ExistingCodes { get; private set; }
-        public IReadOnlySet<Guid>? ExistingGroups { get; private set; }
+        public IReadOnlyDictionary<Guid, string>? ExistingGroups { get; private set; }
 
         public ProductImportPreviewV1 Read(ReadOnlyMemory<byte> workbook, ProductImportColumnMappingV1 mapping,
-            IReadOnlySet<string> existingCodes, IReadOnlySet<Guid> existingGroupIds)
+            IReadOnlySet<string> existingCodes, IReadOnlyDictionary<Guid, string> existingGroups)
         {
             Calls++;
             ExistingCodes = existingCodes;
-            ExistingGroups = existingGroupIds;
+            ExistingGroups = existingGroups;
             return Raw;
         }
     }

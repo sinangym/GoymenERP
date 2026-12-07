@@ -42,8 +42,9 @@ public sealed partial class ProductInitialCodeGroupSqlServerRelationalAcceptance
                     Guid.Parse("10000000-0000-0000-0000-000000000001"), "rev-opening-groups"),
                 GroupSharedMasterOperation.DraftCreate),
             default);
-        Assert.Equal(ProductInitialCodeGroupV1.Released().Select(group => group.Id).Order(),
-            catalogue.CodeGroupIds.Order());
+        // The import catalogue carries each group's prefix so a group cell may name the code (e.g. BRP) or the id.
+        Assert.Equal(ProductInitialCodeGroupV1.Released().Select(group => (group.Id, group.Prefix)).OrderBy(group => group.Id),
+            catalogue.CodeGroups.Select(group => (group.Key, group.Value)).OrderBy(group => group.Key));
     }
 
     [SqlServerFact]

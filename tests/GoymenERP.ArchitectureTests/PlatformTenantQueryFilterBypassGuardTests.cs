@@ -586,7 +586,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 close (URN-D25): +1 technical duplicate warning fact, ordinal-sorted; value from guard_fingerprint.py (da06f16d… -> bac9d6bc…).
                 // Source candidate cf039b3eb: measured bac9d6bc -> fbcde1eb; semantic K3 acceptance remains pending.
                 // KIM-D106/KIM-D108 opening code groups: +3 ProductInitialCodeGroup SQL facts, ordinal-sorted; value from guard_fingerprint.py (e02a9271… -> 9597cd77…).
-                "9597cd77b6423d07d3f093983234d082482b4773f59eb11a8e634a3820b7bdf3",
+                // Sinan 2026-12-07 "Kısa kod da kabul": +1 import group-code SQL fact, ordinal-sorted; value from guard_fingerprint.py (9597cd77… -> 6a27085e…).
+                "6a27085e91b34fef6fdf81e951048c13bbbad3189691cbe870c297f8134a2868",
 
             // purchasing
             // Purchasing supplier filter: +1 company-scoped cursor-paging SQL fact, kept ordinal-sorted.
@@ -2119,8 +2120,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         { ["Microsoft.Data.SqlClient"] = 1, ["SqlConnection"] = 1 }),
                 // Product owner participant borrows the host connection/transaction; it creates no provider and
                 // commits nothing. The central runner remains the only commit owner.
+                // Re-fingerprinted for "Kısa kod da kabul" (2026-12-07): the in-transaction catalogue now passes the
+                // group id -> prefix map to the reader; same connection/transaction surface (270d184a… -> 9002d701…).
                 [ReviewedProductImportParticipantPath] =
-                    new("270d184afcea8a3070ce270eebdaf26da18d73852550731e40cb3985fd48af1c",
+                    new("9002d701d826c24141cddf3a76b8082e5b98133528e8d4db5d978b03ba93a3fc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
                 // AT-018: the price-list initializer owns one provider branch; normal runtime never creates
