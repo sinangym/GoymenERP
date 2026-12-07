@@ -6539,7 +6539,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["Sql"] = 2 }),
                 // KIM-D106/KIM-D108 opening code groups BRP, INS, HAD, HRD, HZM (data only, global like SAC). Up refuses
-                // (52548, used by no other migration) an identity/name/prefix collision; Down refuses (52548) while a row
+                // (52550, used by no other migration) an identity/name/prefix collision; Down refuses (52550) while a row
                 // drifted or any Product card/code history/replay terminal references one, then deletes the five rows.
                 ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/"
                  + "20261207090000_ReleaseOpeningProductCodeGroups.cs"] =

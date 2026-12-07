@@ -61,7 +61,7 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # KIM-D77 AllowForeignTaxCountryWithoutNumber (Down THROW 52542); helper measured 428 migrations; K3 pending.
 # KIM-D79 RequireSingleTaxIdentityKind (Up THROW 52543); helper measured 429 migrations; K3 pending.
 # KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
-# KIM-D106/KIM-D108 ReleaseOpeningProductCodeGroups (Up/Down THROW 52548); helper measured 432 migrations on base 8f87baa1e1; K3 pending.
+# KIM-D106/KIM-D108 ReleaseOpeningProductCodeGroups (Up/Down THROW 52550); helper measured 432 migrations on base 8f87baa1e1; K3 pending.
 EXPECTED_MIGRATION_COUNT = 432
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
     'ff359207d979cc536abbc591bcc35b020cd76f1fba40fc2c150d5a0227ed832e'

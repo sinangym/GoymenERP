@@ -9,7 +9,7 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence.Migrations;
 /// Publishes the approved opening Product code groups BRP, INS, HAD (KIM-D89, KIM-D106) and HRD, HZM
 /// (KIM-D108) exactly like <see cref="ReleaseInitialProductCodeGroup"/>: data only, global rows with the
 /// UUIDv5 ids of <see cref="ProductInitialCodeGroupV1"/>. Up refuses an existing identity, name or prefix
-/// collision instead of adopting an unverified row. Down is a forward-fix guard (THROW 52548, used by no
+/// collision instead of adopting an unverified row. Down is a forward-fix guard (THROW 52550, used by no
 /// other migration): it refuses while any of the five rows is missing or changed, or while a Product card,
 /// code counter, code registration or replay history references one of them; only then are the exact
 /// unused rows removed.
@@ -29,7 +29,7 @@ public sealed class ReleaseOpeningProductCodeGroups : Migration
                                '06c8b876-2a0c-5abd-a210-bcb78c66c1fa')
                    OR [Name] IN (N'Boru ve profil', N'İnşaat demiri ve çelik hasır', N'Hadde profili', N'Hurda', N'Hizmet')
                    OR [Prefix] IN ('BRP', 'INS', 'HAD', 'HRD', 'HZM'))
-                THROW 52548, 'Product opening code-group release conflicts with an existing group; use a reviewed forward reconciliation.', 1;
+                THROW 52550, 'Product opening code-group release conflicts with an existing group; use a reviewed forward reconciliation.', 1;
 
             INSERT INTO [product].[CodeGroups] ([Id], [Name], [Prefix])
             VALUES ('7cc2cccb-1ae9-50da-bd96-9a36e630a785', N'Boru ve profil', 'BRP'),
@@ -62,7 +62,7 @@ public sealed class ReleaseOpeningProductCodeGroups : Migration
                                    '06c8b876-2a0c-5abd-a210-bcb78c66c1fa')
                        OR [Name] IN (N'Boru ve profil', N'İnşaat demiri ve çelik hasır', N'Hadde profili', N'Hurda', N'Hizmet')
                        OR [Prefix] IN ('BRP', 'INS', 'HAD', 'HRD', 'HZM')) <> 5
-                THROW 52548, 'Product opening code-group release is missing or changed; ReleaseOpeningProductCodeGroups is not rolled back (forward fix).', 1;
+                THROW 52550, 'Product opening code-group release is missing or changed; ReleaseOpeningProductCodeGroups is not rolled back (forward fix).', 1;
 
             IF EXISTS (SELECT 1 FROM [product].[Products]
                     WHERE [GroupId] IN ('7cc2cccb-1ae9-50da-bd96-9a36e630a785', '7ced2162-4fec-51f4-ad79-1b86b0591adb',
@@ -72,7 +72,7 @@ public sealed class ReleaseOpeningProductCodeGroups : Migration
                 OR EXISTS (SELECT 1 FROM [product].[CodeRegistrations]
                     WHERE [Code] LIKE 'BRP-%' OR [Code] LIKE 'INS-%' OR [Code] LIKE 'HAD-%'
                        OR [Code] LIKE 'HRD-%' OR [Code] LIKE 'HZM-%')
-                THROW 52548, 'Product cards or code history reference an opening code group; ReleaseOpeningProductCodeGroups is not rolled back (forward fix).', 1;
+                THROW 52550, 'Product cards or code history reference an opening code group; ReleaseOpeningProductCodeGroups is not rolled back (forward fix).', 1;
 
             IF OBJECT_ID(N'[idempotency].[GroupSharedCommandTerminals]', N'U') IS NOT NULL
                AND EXISTS (SELECT 1 FROM [idempotency].[GroupSharedCommandTerminals]
@@ -91,7 +91,7 @@ public sealed class ReleaseOpeningProductCodeGroups : Migration
                                    ('7cc2cccb-1ae9-50da-bd96-9a36e630a785', '7ced2162-4fec-51f4-ad79-1b86b0591adb',
                                     'c24b6c61-c6e6-55b6-a9e9-fe856080916f', 'f8d0e107-caca-552b-ac23-8117f4d80f4a',
                                     '06c8b876-2a0c-5abd-a210-bcb78c66c1fa'))))
-                THROW 52548, 'Product replay history references an opening code group; ReleaseOpeningProductCodeGroups is not rolled back (forward fix).', 1;
+                THROW 52550, 'Product replay history references an opening code group; ReleaseOpeningProductCodeGroups is not rolled back (forward fix).', 1;
 
             DELETE FROM [product].[CodeGroups]
             WHERE [Id] IN ('7cc2cccb-1ae9-50da-bd96-9a36e630a785', '7ced2162-4fec-51f4-ad79-1b86b0591adb',

@@ -63,7 +63,7 @@ public sealed class ProductInitialCodeGroupTests
     }
 
     [Fact]
-    public void The_opening_groups_migration_is_the_last_one_keeps_the_snapshot_and_its_Down_refuses_first_with_52548()
+    public void The_opening_groups_migration_is_the_last_one_keeps_the_snapshot_and_its_Down_refuses_first_with_52550()
     {
         using var context = new ProductDbContext(new DbContextOptionsBuilder<ProductDbContext>()
             .UseSqlServer("Server=unused.invalid;Database=unused;Connect Timeout=1;",
@@ -76,7 +76,7 @@ public sealed class ProductInitialCodeGroupTests
 
         var migration = new ReleaseOpeningProductCodeGroups();
         var up = Assert.IsType<SqlOperation>(Assert.Single(migration.UpOperations)).Sql;
-        Assert.Contains("THROW 52548", up, StringComparison.Ordinal);
+        Assert.Contains("THROW 52550", up, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO [product].[CodeGroups] ([Id], [Name], [Prefix])", up, StringComparison.Ordinal);
         foreach (var group in ProductInitialCodeGroupV1.OpeningGroups())
             Assert.Contains($"('{group.Id:D}', N'{group.Name}', '{group.Prefix}')", up, StringComparison.Ordinal);
@@ -85,10 +85,10 @@ public sealed class ProductInitialCodeGroupTests
         var down = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Single(migration.DownOperations);
         Assert.StartsWith("IF (SELECT COUNT(*) FROM [product].[CodeGroups]", down.TrimStart(), StringComparison.Ordinal);
-        Assert.Equal(3, down.Split("THROW 52548", StringSplitOptions.None).Length - 1);
+        Assert.Equal(3, down.Split("THROW 52550", StringSplitOptions.None).Length - 1);
         Assert.Contains("[product].[Products]", down, StringComparison.Ordinal);
         Assert.Contains("[idempotency].[GroupSharedCommandTerminals]", down, StringComparison.Ordinal);
-        Assert.True(down.IndexOf("THROW 52548", StringComparison.Ordinal)
+        Assert.True(down.IndexOf("THROW 52550", StringComparison.Ordinal)
             < down.IndexOf("DELETE FROM [product].[CodeGroups]", StringComparison.Ordinal));
         Assert.DoesNotContain(ProductInitialCodeGroupV1.SacGroupId.ToString("D"), down, StringComparison.Ordinal);
     }

@@ -9,12 +9,12 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>
 /// The opening Product code groups BRP, INS, HAD (KIM-D106) and HRD, HZM (KIM-D108) against real SQL Server:
 /// the data-only release is readable through the group list and the import catalogue, refuses collisions
-/// and its forward-fix Down (THROW 52548) refuses while a card or replay history references a new group.
+/// and its forward-fix Down (THROW 52550) refuses while a card or replay history references a new group.
 /// </summary>
 public sealed partial class ProductInitialCodeGroupSqlServerRelationalAcceptanceTests
 {
     private const string BeforeOpeningGroupsMigration = "20261117082903_AddProductCogsClassifications";
-    private const int OpeningGroupsThrow = 52548;
+    private const int OpeningGroupsThrow = 52550;
     private static readonly Guid OpeningProductId = Guid.Parse("7cc2cccb-1ae9-50da-bd96-9a36e630a786");
 
     [SqlServerFact]
