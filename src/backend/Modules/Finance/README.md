@@ -1003,5 +1003,5 @@ olur: başlangıç ve açık tutar açılıştaki açık tutardır, belge tutar�
 tarih belge tarihidir, vade korunur. Fatura belgenin yönünü taşır; avans ve fazla ödeme ters yöndedir (alınan avans 340 →
 borç, verilen avans 159 → alacak). Aynı cari ve para biriminde tek tutarlı cari açılışı varken satır reddedilir (çift
 kayıt yok). Satış riski açılış alacak faturalarını açık risk sayar; açılıştaki müşteri avansı/fazla ödemesi eşleşmemiş ödeme gibi
-aynı para birimindeki açık alacaktan sıfıra kadar düşülür (S1, Sinan 6 Aralık 2026, SAT-D52); verilen avans/fazla ödeme
-müşteri riski değildir. Avans mahsubu bu dilimde yoktur (S2: canlının ilk haftası, ayrı dilim).
+aynı para birimindeki açık alacaktan sıfıra kadar düşülür (SAT-D486, SAT-D52); verilen avans/fazla ödeme
+müşteri riski değildir. Avans mahsubu bu dilimde yoktur (FNS-D155: canlının ilk haftası, ayrı dilim; müşteri avansı mahsubu tedarikçiyle aynı, FNS-D156).

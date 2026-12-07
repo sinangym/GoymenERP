@@ -141,7 +141,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
             Assert.Equal(["200", "400.25", "500"], await run.AsOfAsync(scope, new DateOnly(2026, 12, 31), FinanceOpenItemDirectionV1.Receivable));
             Assert.Equal(["300", "800"], await run.AsOfAsync(scope, new DateOnly(2026, 12, 31), FinanceOpenItemDirectionV1.Payable));
             // The customer's sales risk counts the opening invoices in their own currency, less the opening customer advance
-            // in the same currency (S1, SAT-D52: 400.25 - 300); a supplier advance is not exposure.
+            // in the same currency (SAT-D486: 400.25 - 300); a supplier advance is not exposure.
             var risk = await new FinanceSalesPartyRiskReadPortV1(scope.Db, scope.Company)
                 .OpenReceivablesAsync(CompanyA, customer.PartyId, customer.CompanyAccountId, default);
             Assert.Equal(SalesPartyRiskFigureStateV1.Available, risk.State);

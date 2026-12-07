@@ -334,7 +334,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             sums[payment.CurrencyId] = sums.TryGetValue(payment.CurrencyId, out var sum) ? sum.Add(share) : share;
         }
 
-        // P2-e S1 (Sinan, 6 Aralık 2026; SAT-D52): an opening customer advance or overpayment (Mikro 340 at 31.12, an open
+        // P2-e SAT-D486 (SAT-D52; down to zero is the implementation detail): an opening customer advance or overpayment (Mikro 340 at 31.12, an open
         // payable item until it is offset) is money the customer has already paid, so it counts like an unallocated payment:
         // its open amount is deducted from the same currency's open receivables, down to zero. Any row Finance cannot read →
         // null (Unavailable).
