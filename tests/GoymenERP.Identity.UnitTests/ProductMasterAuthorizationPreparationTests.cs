@@ -44,6 +44,26 @@ public sealed class ProductMasterAuthorizationPreparationTests
         Assert.False(after.IsGranted);
     }
 
+    // Sinan 2026-12-06: the product master-data holders are the System Administrator and its backup role. Only those two
+    // exact codes on an active system role are accepted; any other code, a case variant or a non-system role is denied.
+    [Theory]
+    [InlineData(ProductMasterAssignment.RequiredRoleCode, true, true)]
+    [InlineData(ProductMasterAssignment.BackupRoleCode, true, true)]
+    [InlineData(ProductMasterAssignment.BackupRoleCode, false, false)]
+    [InlineData("system_administrator_backup", true, false)]
+    [InlineData("GM", true, false)]
+    [InlineData("SENTETIK_OTHER_SYSTEM_ROLE", true, false)]
+    public async Task Only_the_administrator_and_its_backup_system_roles_hold_the_product_master_grant(string roleCode,
+        bool isSystem, bool granted)
+    {
+        await using var setup = await Fixture.CreateAsync(ProductMasterOperation.SetCogsClassification, roleCode, isSystem);
+        Assert.Equal(granted, (await setup.Authority.GetSnapshotAsync(GroupSharedMasterKind.Product,
+            GroupSharedMasterOperation.SetCogsClassification)).IsGranted);
+        Assert.Equal([ProductMasterAssignment.RequiredRoleCode, ProductMasterAssignment.BackupRoleCode],
+            ProductMasterAssignment.AcceptedRoleCodes);
+        Assert.Equal(granted, ProductMasterAssignment.IsAcceptedRoleCode(roleCode) && isSystem);
+    }
+
     [Fact]
     public async Task CompanySystemAdministratorWithoutAnExplicitGlobalAssignmentStillDenies()
     {
@@ -223,7 +243,8 @@ public sealed class ProductMasterAuthorizationPreparationTests
         public RoleDefinition SystemRole => systemRole;
         public SqlProductMasterAuthorizationService Authority => authority;
 
-        public static async Task<Fixture> CreateAsync(ProductMasterOperation granted = ProductMasterOperation.DraftCreate)
+        public static async Task<Fixture> CreateAsync(ProductMasterOperation granted = ProductMasterOperation.DraftCreate,
+            string granteeRoleCode = ProductMasterAssignment.RequiredRoleCode, bool granteeIsSystem = true)
         {
             var name = Guid.NewGuid().ToString();
             var root = new InMemoryDatabaseRoot();
@@ -233,7 +254,7 @@ public sealed class ProductMasterAuthorizationPreparationTests
             var user = new UserAccount(Guid.NewGuid(), "Synthetic global actor", null);
             var issuer = new UserAccount(Guid.NewGuid(), "Synthetic decision identity, not Sinan", null);
             var external = new ExternalIdentityLink(Guid.NewGuid(), issuer.Id, "controlled-test-issuer", "controlled-decision-subject");
-            var systemRole = new RoleDefinition(Guid.NewGuid(), ProductMasterAssignment.RequiredRoleCode, "Existing grantee role", true);
+            var systemRole = new RoleDefinition(Guid.NewGuid(), granteeRoleCode, "Existing grantee role", granteeIsSystem);
             var memberRole = new RoleDefinition(Guid.NewGuid(), "COMPANY_OPERATOR", "Origin membership only", false);
             var membership = new RoleAssignment(Guid.NewGuid(), user.Id, memberRole.Id, company.CompanyId,
                 DateTimeOffset.UtcNow.AddHours(-1), null, null);

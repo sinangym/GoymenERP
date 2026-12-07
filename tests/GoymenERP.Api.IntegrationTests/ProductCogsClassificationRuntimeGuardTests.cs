@@ -24,12 +24,13 @@ public sealed class ProductCogsClassificationRuntimeGuardTests
     public void A_refused_attempt_is_audited_with_the_role_the_global_authority_requires_never_a_role_name_typed_in_the_host()
     {
         // K3-A P3 (AGENTS.md: no role names): the refusal audit reads Identity's required system role — the one the SQL authority
-        // provider grants op 7 on — so the audited value stays exactly what it was while its source is the owner's single constant.
-        Assert.Equal(new[]{ProductMasterAssignment.RequiredRoleCode},ProductCogsClassificationRuntime.RefusalAuditRoleCodes);
+        // provider grants op 7 on (the System Administrator and, since Sinan 2026-12-06, its backup) — so its source is the owner's single list.
+        Assert.Equal(new[]{ProductMasterAssignment.RequiredRoleCode,ProductMasterAssignment.BackupRoleCode},ProductCogsClassificationRuntime.RefusalAuditRoleCodes);
         Assert.Throws<NotSupportedException>(()=>((IList<string>)ProductCogsClassificationRuntime.RefusalAuditRoleCodes).Add("SENTETIK"));
         var source=File.ReadAllText(Path.Combine(RepositoryRoot(),"src","backend","GoymenERP.Api","ProductRuntime",
             "ProductCogsClassificationRuntime.cs"));
         Assert.DoesNotContain("\""+ProductMasterAssignment.RequiredRoleCode+"\"",source,StringComparison.Ordinal);
+        Assert.DoesNotContain("\""+ProductMasterAssignment.BackupRoleCode+"\"",source,StringComparison.Ordinal);
     }
     private static string RepositoryRoot()
     {
