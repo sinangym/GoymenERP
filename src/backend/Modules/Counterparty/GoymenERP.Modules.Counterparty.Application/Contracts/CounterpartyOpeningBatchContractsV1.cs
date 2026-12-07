@@ -111,7 +111,7 @@ public static class CounterpartyOpeningBatchCodesV1
     public const string RolesInvalid = "roles_invalid";
 
     /// <summary>
-    /// KIM-D103: a Tolling or Service line also names the direction of the trade — Customer (we invoice them; Mikro 120)
+    /// KIM-D103 (Service removed by KIM-D114): a Tolling line also names the direction of the trade — Customer (we invoice them; Mikro 120)
     /// and/or Supplier (they invoice us; Mikro 320) — so its Mikro code has a field (KIM-D92).
     /// </summary>
     public const string DirectionRoleRequired = "direction_role_required";
