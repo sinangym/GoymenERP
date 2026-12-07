@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "323100725137276612e088155516cc090ba3c174521c65bd131d34630abc4dc0",
+ "source_set_sha256": "cd0d812b6bfbb5fb2cde8eb7f2f3902e13d1cbec765ac0f5193a863c66e4abf8",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -986,6 +986,21 @@
    "sha256": "3cecfd7d71dfce9a14ca1d21e0f394ff005240f7ce1849199de6a740fe32247c"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+   "kind": "sinan_kararlari",
+   "sha256": "461b0bcd571f906ea56b7531af6cc0e598551023538fcd310250ed3ee349e495"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+   "kind": "sinan_kararlari",
+   "sha256": "b6e728e963afbddd8d23fa0284f8ab8b94a6a51beb50edd105ff50d2bbb686ca"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md",
+   "kind": "sinan_kararlari",
+   "sha256": "d28f1a909e564e46bfc2a6412992348cf2d4a2fc0837bec348eefb3b93972d2d"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1001,11 +1016,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1635,
+  "record_count": 1688,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1606,
+   "kilitli": 1659,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1014,16 +1029,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1490,
+   "sinan_karari": 1543,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 229,
-  "masked_record_count": 229,
+  "personal_data_candidate_count": 245,
+  "masked_record_count": 245,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1388,
-   "yerel_kalir": 247
+   "bulut_uygun_aday": 1425,
+   "yerel_kalir": 263
   }
  },
  "records": [
@@ -19188,7 +19203,20 @@
     "KLN-D7"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "FNS-D149",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "FNS-D150",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -29386,7 +29414,14 @@
     "OPEN-014"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "YOL-D97",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_adayi",
    "personal_data_signals": [
     "kisi_adi"
@@ -46227,7 +46262,14 @@
     "OPEN-020"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D64",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -46935,7 +46977,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D64",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -48525,7 +48574,20 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "YOL-D87",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "YOL-D97",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_adayi",
    "personal_data_signals": [
     "kisi_adi"
@@ -48556,7 +48618,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "YOL-D97",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -48614,7 +48683,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "YOL-D88",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_adayi",
    "personal_data_signals": [
     "kisi_adi"
@@ -49166,7 +49242,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D122",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -49195,7 +49278,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D119",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -49503,7 +49593,14 @@
     "FNS-D136"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "FNS-D149",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -49942,7 +50039,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "ROL-D40",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -51830,7 +51934,14 @@
     "KIM-D96"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D124",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_adayi",
    "personal_data_signals": [
     "kisi_adi"
@@ -52080,7 +52191,14 @@
     "YOL-D51"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "ROL-D45",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_adayi",
    "personal_data_signals": [
     "kisi_adi"
@@ -52415,6 +52533,1852 @@
     "affected": "KIM-D114 migration'ı (forward-fix guard)"
    },
    "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D119",
+   "kind": "sinan_karari",
+   "title": "Özel ölçülü ürün kartı; serbest boy kartı yok (S4, S22, serbest mesaj; KIM-D70'i değiştirir)",
+   "text": "\"Serbest boy\" kartı açılmaz. Standart dışı her özel boy veya ölçü, kullanım sırasında (sipariş, kesim, dilme) yetkili rol tarafından kendi ölçüsüyle ayrı kart olarak açılır. KIM-D70'teki \"nadir olanlar 'serbest boy' kartında gerçek boy ve kg ile tutulur\" cümlesi bununla değişir. Bu karar KIM-D70'teki serbest boy hükmünü günceller. Standart boy listesi, \"her standart boy ayrı karttır\", standart boydan kesimin yeni etikete dönüşmesi ve köşebent tanım listesi hükümleri sürer. Standart kartları hazırlık dosyasında [KİŞİ] ve oturum birlikte hazırlar (S4). Kart açma ve aktifleştirme ROL-D46'daki ürün kartı yetkilisindedir. Uygulama ayrıntısı (geri alınabilir): S4'teki serbest cevap nedeniyle YOL-D77'nin \"önce 20–30 ürünlük küçük örnek\" adımı ürün kartı dosyasında uygulanmamış okunur (standart kartların tamamı birlikte hazırlanır); diğer doldurma dosyalarında YOL-D77 sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 200
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Özel ölçülü ürün kartı; serbest boy kartı yok (S4, S22, serbest mesaj; KIM-D70'i değiştirir)",
+    "affected": "Ürün kartı açma akışı, S-2 hazırlık dosyası"
+   },
+   "references": [
+    "KIM-D70",
+    "ROL-D46",
+    "YOL-D77"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "KIM-D70",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 200,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D120",
+   "kind": "sinan_karari",
+   "title": "Standart kalite seti ve boru/profil kalite adı (S8, S12, S24; KIM-D71'i uygular)",
+   "text": "İki ayrı liste vardır. (1) Onaylı liste (S8, KIM-D71): sıcak S235JR, S275JR, S355JR, DD11, DD12; soğuk DC01, DC03, DC04; galvaniz DX51D + Z100 / Z140 / Z275; boyalı DX51D Z altlık, RAL 9002, 9006, 9010, 3009, 5010, 7016, 8017. Boru ve kutu profil kalite adı S235JRH (EN 10219; malzeme S235JR ailesi) onaylı listeye eklenir (S24). (2) Standart kart kaliteleri (S12): sıcak ve uzun ürünlerde S235JR, S275JR, S355J2+N; ince sıcak sacda S235JR; galvaniz ve boyalıda DX51D. S355J2+N S8 listesinde yoktur; S12 cevabıyla standart kart kalitesi olduğu için onaylı listeye de girer (Uygulama ayrıntısı, geri alınabilir: S235JRH için S24'te açıkça söylenen ekleme S355J2+N için çıkarımdır). S8'deki S355JR onaylı kalır, standart kartı yoktur. Onaylı olup standart kartı olmayan ve listede olmayan kaliteler talep gelince yetkili rolce aynı ölçüde kart olarak açılır (KIM-D119); listede olmayanlar aday kalır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 201
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Standart kalite seti ve boru/profil kalite adı (S8, S12, S24; KIM-D71'i uygular)",
+    "affected": "Ürün sözlükleri (kalite), S-2 hazırlık dosyası"
+   },
+   "references": [
+    "KIM-D71",
+    "KIM-D119"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D121",
+   "kind": "sinan_karari",
+   "title": "Sac, rulo ve bant ölçü setleri (S5–S7, S9–S11; KIM-D91'i uygular)",
+   "text": "Aday ölçü yapısı: (a) sıcak hadde sac/levha 1,5–20 mm × 1000×2000, 1250×2500, 1500×3000 (kalında 1500×6000) ve kalın levha 25–50 mm (1500×6000, 2000×6000); liste genişletilebilir. (b) Soğuk hadde, galvaniz ve boyalı sac 0,40–2,00 mm × 1000×2000 ve 1250×2500; genişletilebilir; boyalı kalınlık 0,40–1,00 mm. (c) Rulo: sıcak 1,5–16 mm × en 1000/1250/1500, ek olarak sıcakta 1,00–1,90 mm ara kalınlıklar (1,00 · 1,20 · 1,25 · 1,30 · 1,40 · 1,70 · 1,80 · 1,90) ve ≤ 2,00 mm için 700/800/900 en; soğuk sac kalınlıkları × en 1000/1250. (d) Dilinmiş bant 1,00–5,00 mm × boru/profil hattı genişlikleri (40–300 mm); diğer genişlikleri dilme sırasında yetkili rol açar. (e) Galvanizde standart kart açılan kaplamalar Z100 ve Z275 ile S11'deki [KİŞİ] eki Z40, Z50, Z60'tır; Z140 S8'de onaylı listededir ama standart kartı yoktur, talep gelince açılır; Z40/Z50/Z60 standart kart olduğu için onaylı listeye de girer (Uygulama ayrıntısı, geri alınabilir: çıkarım); boyalı Z100 altlık üzerine dört standart RAL, diğer renkler talep gelince. Uygulama ayrıntısı (geri alınabilir): \"2000 ürün grubunda üretimi olanları araştır\" talebi hazırlık dosyasında ek aday satır olarak işlenir; bütün satırlar aday kalır, 'H' işaretlemesi ve ana veri onayı KIM-D91'deki gibidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 202
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sac, rulo ve bant ölçü setleri (S5–S7, S9–S11; KIM-D91'i uygular)",
+    "affected": "S-2 hazırlık dosyası (SAC sekmesi)"
+   },
+   "references": [
+    "KIM-D91"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D122",
+   "kind": "sinan_karari",
+   "title": "Boru/profil ölçüleri ve EN 10255 (S13–S16; KIM-D69'u genişletir)",
+   "text": "Siyah ERW boru ve kutu profilde EN 10219 kg/m tablosundaki bütün ölçüler × 6 m aday satırdır; boyalı ölçüler tek standart renkle (antipas/astar) açılır, diğer renkler talep gelince. EN 10255 su/doğalgaz borusu (hafif, orta, ağır seri; tablodaki 31 ölçü) × 6 m standart kartlara eklenir. Bu karar KIM-D69'daki ilk sürüm boru ailesi kapsamını genişletir. Uygulama ayrıntısı (geri alınabilir): EN 10255'in sistemde ayrı aile mi, boru ailesi içinde seri mi olacağı ana geliştirme oturumunca belirlenir; kg/m tablodan gelir, karta elle girilmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 203
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Boru/profil ölçüleri ve EN 10255 (S13–S16; KIM-D69'u genişletir)",
+    "affected": "Ürün aile tanımları, S-2 hazırlık dosyası (BRP sekmesi)"
+   },
+   "references": [
+    "KIM-D69"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "KIM-D69",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 203,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D123",
+   "kind": "sinan_karari",
+   "title": "Uzun ürün listeleri ve kg/m kaynağı (S17–S19, S23; KIM-D70, KIM-D71'i uygular)",
+   "text": "Hadde profilleri HEA/HEB 100–400, IPE 80–400, NPU/NPI 80–300 × 12 m ve 6 m × S235JR, S275JR, S355J2+N; köşebent, lama/silme ve kare yaygın ölçüler × 6 m (S235JR; S275/S355 talep gelince); inşaat demiri Ø8–Ø32 × 12 m, B500C. kg/m değerleri lama, kare ve inşaat demirinde geometri/TS 708 nominal formülüyle, hadde profili ve köşebentte EN 10365 / EN 10056 tablo değerleriyle \"aday, doğrulanacak\" işaretli gelir; ana veri yetkilisi onaylamadan kullanılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 204
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Uzun ürün listeleri ve kg/m kaynağı (S17–S19, S23; KIM-D70, KIM-D71'i uygular)",
+    "affected": "S-2 hazırlık dosyası (HAD, INS sekmeleri), ürün kartı ağırlık tablosu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D124",
+   "kind": "sinan_karari",
+   "title": "TS 4559 hasır tablosunun kaynağı (S26; KIM-D107'yi değiştirir)",
+   "text": "Bu karar KIM-D107'deki tablo kaynağı hükmünü günceller. TS 4559 tablo değerleri [KİŞİ]'ın göndereceği belgeden değil, kamuya açık standart kaynaklardan derlenir; üreticiler arası küçük farklar olabileceği kabul edilir. Değerler ana veri yetkilisinin onayına sunulur; onaylanana kadar çelik hasırda kg ↔ adet dönüşümü bloklu kalır (KIM-D96, KIM-D107'nin bu hükmü sürer). Uygulama ayrıntısı (geri alınabilir): hazırlık dosyasında Q tiplerinde kg/levha TS 4559 çubuk sayılarından hesaplanmış aday değerdir; R tiplerinde değer boş bırakılmıştır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 205
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "TS 4559 hasır tablosunun kaynağı (S26; KIM-D107'yi değiştirir)",
+    "affected": "S-2 hazırlık dosyası (INS sekmesi), ürün kartı ağırlık tablosu"
+   },
+   "references": [
+    "KIM-D107",
+    "KIM-D96"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "KIM-D107",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 205,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D125",
+   "kind": "sinan_karari",
+   "title": "Hurda ve hizmet kartları (S20, S21; KIM-D108, KIM-D67'yi uygular)",
+   "text": "Hurda kartları: sac kırpıntı hurdası, boru/profil hurdası, dilme kenar (çapak) hurdası, karışık çelik hurda (kg). Hizmet kartları: fason dilme, fason boy kesme, fason boyama (ton), nakliye (sefer), vinç/forklift hizmeti (saat), kantar tartımı (adet); satış ve alış aynı kartı kullanır. Sistemde 'sefer' birimi yoktur; ana geliştirme oturumuna iletilir, birim eklenene kadar nakliye kartı açılamaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 206
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hurda ve hizmet kartları (S20, S21; KIM-D108, KIM-D67'yi uygular)",
+    "affected": "S-2 hazırlık dosyası (HRD, HZM sekmeleri), birim sözlüğü"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D126",
+   "kind": "sinan_karari",
+   "title": "Ürün kartı hazırlık dosyasının yapısı (S1–S3; KIM-D90, KIM-D91, KIM-D100'ü uygular)",
+   "text": "Dosya kod grubu başına sekmedir; bütün ailelerde aday satırlar ön dolu gelir, tutulmayan 'H' ile işaretlenir; her satırda \"Mikro stok kodu\" kolonu vardır ve aynı Mikro kodu birden çok satırda olabilir. Bugünkü içe aktarmanın \"eski kod\"u tekil istemesi ile bu kolon arasındaki fark ana geliştirme oturumuna iletilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 207
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ürün kartı hazırlık dosyasının yapısı (S1–S3; KIM-D90, KIM-D91, KIM-D100'ü uygular)",
+    "affected": "S-2 hazırlık dosyası, ürün kartı içe aktarımı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D127",
+   "kind": "sinan_karari",
+   "title": "Cari açılış dosyasının satır kuralları (S27–S30; KIM-D61, KIM-D63, KIM-D92, KIM-D103, KIM-D116'yı uygular)",
+   "text": "Mikro'daki her hesap ayrı satırdır (120 → Müşteri, 320 → Tedarikçi); aynı VKN'li satırlar tek cariye bağlanır. Her caride Mikro'daki adres fatura (billing) adresi olarak taşınır; adresi olmayan cari taslak kalır. Firmanın genel telefonu ve e-postası Mikro'da varsa taşınır. Dosyada Fason rolü yazılmaz; ilk fason işinde kendiliğinden eklenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 208
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Cari açılış dosyasının satır kuralları (S27–S30; KIM-D61, KIM-D63, KIM-D92, KIM-D103, KIM-D116'yı uygular)",
+    "affected": "Cari açılış dosyası şablonu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D82",
+   "kind": "sinan_karari",
+   "title": "Açılış stok sayımı ve kaynak kodu (S31–S35; DEC-MIG-001, YOL-D80'i uygular)",
+   "text": "Açılış stok sayımı etiket bazındadır (her rulo/paket/deste bir satır). Etiketi olmayan stoka sayımda geçici etiket kodu verilir, açılıştan sonra ERP etiketi basılır; tartılmamışsa teorik kg yazılır ve not düşülür. Dış depo stoku açılış tarihli dış depo ekstresiyle kendi lokasyon koduyla girilir; fark varsa ekstre esas alınır ve not edilir. Şirkete ait olmayan (fason/emanet) stok sahip cari koduyla ayrı satırdır ve stok değerine girmez. Fiziksel sayım satırlarının kaynak sistemi `SAYIM`'dır (DEC-MIG-001 kapsamında [KİŞİ] onaylı kod). Uygulama ayrıntısı (geri alınabilir): kaynak kimliği sayım fişi no + satır no; geçici etiket kodu biçimi şablonda belirlenir. Bugünkü aracın sınırı: stok açılış aracı (sürüm 1, `InventoryOpeningBatchContractsV1`, `InventoryOpeningBatchService`) dış lokasyon satırını (`LocationExternal`), sahip cari kodlu satırı (`OwnerNotSupported`) ve temel birim miktarını (`BaseUnitNotSupported`) satır bazında reddeder; dış depo ve emanet stok satırları için araç genişletmesi ana geliştirme oturumuna iletilir. `SAYIM` kodu için engel yoktur (kaynak sistem yalnız uzunlukla denetlenir).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 209
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış stok sayımı ve kaynak kodu (S31–S35; DEC-MIG-001, YOL-D80'i uygular)",
+    "affected": "Stok açılış şablonu ve yükleme aracı, `contracts/migration/opening-templates-v1.json` (kaynak kodu listesi)"
+   },
+   "references": [
+    "DEC-MIG-001"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D83",
+   "kind": "sinan_karari",
+   "title": "Açılış bakiyeleri, hesap tanımı ve tarih (S36–S38; YOL-D52, YOL-D81, YOL-D3'ü uygular)",
+   "text": "Dövizli açık faturalar açılış alacak/borç dosyasında faturanın kendi para birimi ve kalan döviz tutarıyla yazılır; TL karşılığı ve kur farkı Mikro'da kalır. Kasa ve banka hesapları açılış bakiyesinden önce, prova-1'den önce tek tek sistemde önerilip onaylanır; bakiye dosyası bu hesap kodlarıyla doldurulur. Açılış dosyalarında tarih hücresi boş bırakılır ve her provada o provanın kesim tarihiyle doldurulur; canlı açılışta 31.12.2026 kesimi kullanılır (YOL-D87). Banka/kasa hesabı öner/onayla izinlerinin Critical sınıfı kaynakta zaten kayıtlıdır (`finance.bank-account.*`, `finance.cash-account.*`); S37'deki \"FIN önerir, FINM onaylar\" sorunun bağlamıdır, bu dosyada karar değildir: rol–yetki taslağında bu satırlar `IK` adayıdır ve kişi seçimi S-1 Critical sekmesindedir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 210
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış bakiyeleri, hesap tanımı ve tarih (S36–S38; YOL-D52, YOL-D81, YOL-D3'ü uygular)",
+    "affected": "Açılış şablonları, finans açılış araçları"
+   },
+   "references": [
+    "YOL-D87"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D84",
+   "kind": "sinan_karari",
+   "title": "Müşteri kredi limitlerinin açılışta başlangıcı (S39–S44, S116; YOL-D76, YOL-D78, FNS-D27, FNS-D30'u uygular)",
+   "text": "Düzeltme notu: S44 yanlış öncülle soruldu (\"yalnız açık riskli sevk onaya düşer\"); kodda limiti tanımsız müşterinin her kesin sevki, peşin ödenmiş olsa da, tek sevklik istisna ister (`SalesCustomerRisk.cs`: limit yoksa `CreditLimitNotDefined` → `Unavailable`; Logistics README STK-S27: `CreditLimitNotSet` yalnız geçerli tek sevk istisnasıyla geçer; FNS-D30 (1)). Bu bilgiyle S116'da yeniden soruldu. Karar: (a) Açılıştan önce en sık sevk yapılan müşterilere (vadeli ve peşin) pozitif limit limit dosyasıyla yüklenir; bu müşterilerin sevkleri limit içinde onaysız geçer. Listeyi Satış ve Finans müdürleri doldurur; tutarlar Mikro'da olmadığı için ERP'de yetkili kişilerce belirlenir (S40); dosyanın tamamını hazırlayan dışında bir yetkili onaylar (YOL-D51, YOL-D76). (b) Listede olmayan müşterinin limiti tanımsızdır: ilk sevki \"limit tanımlı değil\" (`CreditLimitNotSet`) üzerinden FNS-D30'daki tek seferlik istisna onayına gider ve onaylayan o anda limit tanımlar (FNS-D30 (2) kısayolu). Limit tanımlanana kadar o müşterinin her kesin sevki, peşin ödenmiş olsa da, istisna ister. (c) Gerçek 0 limit yoktur: dosyadaki `creditLimit = 0` satırı reddedilmez, uyarıyla atlanır ve kayıt yazılmaz (limit tanımsız kalır); kredi çekirdeğinde ve satış risk kontrolünde kod değişikliği yapılmaz. S41'deki \"peşin müşteriye 0 yazılsın\" ve S42'deki \"şimdilik bütün açılacaklar sıfır limitle\" cevapları bu kararla okunur: sık sevk yapılan peşin müşteri pozitif limitle gelir, diğerleri tanımsız kalır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 211
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri kredi limitlerinin açılışta başlangıcı (S39–S44, S116; YOL-D76, YOL-D78, FNS-D27, FNS-D30'u uygular)",
+    "affected": "YOL-D76 limit açılış dosyası, satış risk kontrolü (değişiklik yok)"
+   },
+   "references": [
+    "FNS-D30",
+    "YOL-D51",
+    "YOL-D76"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D85",
+   "kind": "sinan_karari",
+   "title": "Kredi limiti açılış dosyasının biçimi (S45; YOL-D76, YOL-D78'i uygular)",
+   "text": "Dosya CSV olarak yüklenir ve tam olarak 7 kolon taşır: `partyCode` (Mikro satış kodu veya ERP cari kodu), `cariUnvan` (yalnız bilgi), `calismaSekli` (Vadeli/Pesin, zorunlu), `currencyCode` (zorunlu, YOL-D78), `creditLimit` (en çok 2 ondalık), `belirleyen` ve `gerekce` (isteğe bağlı, audit'e yazılır). Kontrol kolonu alınmaz. Uygulama ayrıntısı (geri alınabilir): `belirleyen` en çok 128, `gerekce` en çok 500 karakter. Dosyada `sourceSystem`/`sourceId` kolonu yoktur, çünkü limitin eski sistemde kaynağı yoktur (Mikro'da limit tutulmuyor, S40); YOL-D51'in (DEC-MIG-001) bu dosyadaki uygulaması: kaynak kimliği `partyCode` + parti (batch) kimliğidir ve tekrar yükleme koruması yükleyicide bu çiftle sağlanır (uygulama ayrıntısı, geri alınabilir; yükleyici yazılırken doğrulanır).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 212
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kredi limiti açılış dosyasının biçimi (S45; YOL-D76, YOL-D78'i uygular)",
+    "affected": "Açılış sözleşmesi (`contracts/migration/`), limit yükleme aracı, limit şablonu"
+   },
+   "references": [
+    "YOL-D78",
+    "YOL-D51",
+    "DEC-MIG-001"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D86",
+   "kind": "sinan_karari",
+   "title": "Çek/senet açılışının yedek planı (S67; YOL-D53'ü uygular)",
+   "text": "Çek/senet portföyü açılış yolu prova-1'e yetişmezse prova-1 çeksiz yapılır ve çek/senet dosyası prova-2'de denenir. Prova-2'ye de yetişmezse açılışta çek ve senetler ilk hafta Finans tarafından tek tek girilir; vadesi ilk haftaya düşenler önce girilir. Tek hareket kuralı ve hazırlayan ≠ onaylayan sürer. YOL-D53 hedefi (ilk günden ERP'de izleme) değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 213
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Çek/senet açılışının yedek planı (S67; YOL-D53'ü uygular)",
+    "affected": "Finans çek portföyü, açılış runbook'u"
+   },
+   "references": [
+    "YOL-D53"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D87",
+   "kind": "sinan_karari",
+   "title": "Canlı açılış tarihi ve geçiş takvimi (S57–S59, S61–S66; YOL-D64'ü değiştirir)",
+   "text": "Canlı açılış kesin 1 Ocak 2027'dir; YOL-D64'teki \"iki başarılı provadan sonraki ilk ay başı\" kuralı bununla değişir. Bu karar YOL-D64'teki açılış tarihi ve geçiş günleri hükmünü günceller. Geçiş 31 Aralık 2026 akşamı–3 Ocak 2027'dir (YOL-D64'teki \"Cuma akşamı–Pazar\" yerine); 2026 yılı Mikro'da kapanır, açılış bakiyeleri 31.12.2026 itibarıyla yüklenir, ERP 4 Ocak 2027 Pazartesi kullanıma girer. Prova-1 19–20 Aralık, prova-2 26–27 Aralık 2026'dır. YOL-D64'teki durdurma kuralları sürer: 3 Ocak akşamı \"devam/dur\" kararını GM verir; durdurma koşulu oluşursa Şubat başına kadar Mikro'da devam edilir; eksik kalan işler YOL-D66 geçici istisna kaydıyla yönetilir. Geçiş hafta sonunda açılış dosyalarının sahibi roller, GM ve BT çalışır. İlk iki haftalık destek nöbeti 4–15 Ocak 2027 iş günleridir: SYS yedeği koordinatör, süreç sahipleri (satış/alış, operasyon, finans, muhasebe) günlük dönüşümlü nöbetçi, durdurma kararı GM'de, gün sonu kısa durum toplantısı. RTO ve fark toleransı YOL-D64'teki gibidir; RPO'nun tesis kaybındaki daralması YOL-D97'dedir. Kişi–nöbet eşlemesi depoya girmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 214
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Canlı açılış tarihi ve geçiş takvimi (S57–S59, S61–S66; YOL-D64'ü değiştirir)",
+    "affected": "Runbook, durdurma mekanizması, S-9 takvimi"
+   },
+   "references": [
+    "YOL-D64",
+    "YOL-D66",
+    "YOL-D97"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "YOL-D64",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 214,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D88",
+   "kind": "sinan_karari",
+   "title": "UAT'nin verisi ve zamanı (S60; YOL-D67'yi değiştirir)",
+   "text": "Bu karar YOL-D67'deki UAT verisi ve zamanı hükmünü günceller. UAT prova-1 verisiyle başlar (yaklaşık 21–30 Aralık 2026); prova-2'den sonra kritik senaryolar (para, stok, yetki) prova-2 verisiyle yeniden koşulur. YOL-D67'deki \"veri: prova-2 verisinin kopyası\" ve \"zaman: prova-2 sonrası yaklaşık 2 hafta\" hükümleri bununla değişir; ekip (süreç sahibi + yedeği, kendi kullanıcısıyla) ve kabul ölçütleri (U01–U32, açık P0/P1 yok, mutabakat farkı sıfır, imza, son karar [KİŞİ]) sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 215
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "UAT'nin verisi ve zamanı (S60; YOL-D67'yi değiştirir)",
+    "affected": "UAT planı"
+   },
+   "references": [
+    "YOL-D67"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "YOL-D67",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 215,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D89",
+   "kind": "sinan_karari",
+   "title": "SENTETIK veri ve provalar (S46, S68, S69, S73, S78–S80; serbest mesajlar; YOL-D64, YOL-D67'yi uygular)",
+   "text": "Gerçek Mikro dökümleri gelene kadar denemeler SENTETIK (uydurma) veriyle yapılır; cari, bakiye ve stok gibi devirle gelecek veriler için örnek değerler türetilir ve gerçek kullanıma geçerken bu veriler temizlenip yerine gerçek firmalar ve dökümler yüklenir ([KİŞİ]'ın serbest mesajı). Prova-1 SENTETIK veriyle teknik provadır (yükleme, onay, kontrol, geri yükleme); prova-2 gerçek Mikro dökümüyle ve Mikro mutabakatıyla yapılır, bunun için gerçek dökümler en geç 23 Aralık 2026'da gelmelidir. Test ortamı prova-1 ve UAT'nin ilk haftası (21–25 Aralık) için SENTETIK veriyle kurulur; prova-2'de gerçek döküm yüklenir. Ürün kartları (S-2'de 'E' kalan standart kartlar) ve roller gerçektir; test ortamına S-1a rol paketi [KİŞİ]'ın paket onayıyla uygulanır (ROL-D30), canlı paketi ayrıca onaylanır. SENTETIK hacim gerçeğe yakındır. Boş şablonlar ve SENTETIK set ayrı docs PR'ıyla depoya örnek olarak konur; kişi adı içeren dolu dosyalar girmez. Canlıya SENTETIK veri asla girmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 216
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "SENTETIK veri ve provalar (S46, S68, S69, S73, S78–S80; serbest mesajlar; YOL-D64, YOL-D67'yi uygular)",
+    "affected": "Test ortamı, prova planı, `docs/operations/veri/` (ayrı PR)"
+   },
+   "references": [
+    "ROL-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D90",
+   "kind": "sinan_karari",
+   "title": "BT altyapısı ve yedeğin geçici istisnası (S74–S77; YOL-D65, YOL-D66'yı uygular)",
+   "text": "ERP yeni sanal sunucuda, canlı ve test ortamı ayrı çalışır. ERP internete açılmaz; fabrika dışı erişim yalnız VPN iledir, test ortamı da VPN arkasındadır. `OPEN-013`'ün dış erişim politikası kısmı bu kararla kapanmaz (ROL-D42'deki gibi). Geçiş döneminde yedek geçici olarak aynı makinede (tercihen ayrı diskte) tutulur; bu YOL-D65'e (NAS + dış kopya) aykırı olduğu için YOL-D66 geçici istisna olarak kaydedilir: sahibi BT sorumlusu, son tarih 30 Aralık 2026. Canlıdan önce harici disk/NAS kopyası ve test ortamına en az bir başarılı geri yükleme denemesi yapılır; yapılmazsa YOL-D64 durdurma kuralı çalışır. Uygulama ayrıntısı (geri alınabilir): S74'teki donanım boyutları başlangıç önerisidir; BT mevcut donanıma göre bildirir. Sunucu, ağ ve yedek kurulumu insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 217
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "BT altyapısı ve yedeğin geçici istisnası (S74–S77; YOL-D65, YOL-D66'yı uygular)",
+    "affected": "S-4 BT istek listesi, runbook, geçici istisna kaydı"
+   },
+   "references": [
+    "OPEN-013",
+    "ROL-D42",
+    "YOL-D65",
+    "YOL-D66",
+    "YOL-D64"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D91",
+   "kind": "sinan_karari",
+   "title": "S-7 limit ve eşik değerleri (S56, S70; ALS-D136, ALS-D137, FNS-D135, FNS-D136, FNS-D143, SAT-D67, YOL-D70'i uygular)",
+   "text": "S-7 formundaki onay limitleri, uyarı eşikleri, nakit tamponu, süre ve aralık değerleri [KİŞİ] tarafından cevaplanmıştır. Değerler bu depoya yazılmaz; S-7 formunda depo dışında saklanır ve canlıya geçmeden şirket bazında Ayarlar'a girilir (kaynak: S-7 formu). Yatırım ve bütçe dışı alımda eşik üstü ikinci onaycı Finans Müdürü rolüdür (ALS-D136'daki \"tutar ne olursa olsun GM onaylar\" hükmü sürer). Bu karar hiçbir değeri koda, seed'e veya şablona sabitlemez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 218
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "S-7 limit ve eşik değerleri (S56, S70; ALS-D136, ALS-D137, FNS-D135, FNS-D136, FNS-D143, SAT-D67, YOL-D70'i uygular)",
+    "affected": "Ayarlar (şirket bazında), satınalma onay rotası, uyarı kuralları"
+   },
+   "references": [
+    "ALS-D136"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D92",
+   "kind": "sinan_karari",
+   "title": "Açılış stok maliyetinin girişi ve mutabakatı (S81, S84; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
+   "text": "Açılışta kg başı maliyet her lokasyon × Mikro kodu için stok açılışına (stok satırına) yazılır; satış maliyeti ilk günden hesaplanabilir. 150/153 bakiyesi ayrıca muhasebe açılış fişiyle gelir ve açılış stok değeriyle karşılaştırılır (mutabakat). Kg maliyetinin kaynağı YOL-D80, kartlara dağılımı KIM-D100, giren ≠ onaylayan SAT-D304'teki gibidir. Mutabakat (S84): fark sistemdeki tolerans ayarından küçükse açılış onaylanır ve fark raporlanır; büyükse açılış onayı durur, Muhasebe Müdürü farkı inceler ve maliyet ya da sayım düzeltilir. Tolerans değeri sistemde ayar olarak tutulur; değeri [KİŞİ] sonra verir, depoya ve koda değer yazılmaz. Tolerans (soranın düzeltmesi; [KİŞİ]'ın yeni cevabı değildir, karar değişmedi): S84 sorulurken YOL-D64 (\"para ve adette fark toleransı 0\"), YOL-D67 (\"stok mutabakat farkı sıfır\") ve KIM-D100 (\"toplam stok değeri Mikro ile birebir tutar\") hatırlatılmadı. Bu kararlar sürdüğü için [KİŞİ] açıkça başka bir değer vermedikçe tolerans ayarının değeri 0'dır ve her fark açılış onayını durdurur; 0'dan büyük bir değer bu üç kararın bu karşılaştırmadaki hükmünü değiştirir ve ayrı bir kararda açıkça yazılması gerekir. Mevcut yol: tek tek, onaylı açılış maliyeti backend yolu kodda vardır (`InventoryOpeningCostContractsV1`, gönder + karar, giren ≠ onaylayan; onay ekranı yeteneği `inventory.opening-cost.work-decision`, `InventoryShellCapabilityProvider`); toplu dosya yolu P2-b'de planlıdır (`contracts/migration/opening-templates-v1.json`, `stock-opening-cost`: \"Tek tek, onaylı; batch P2-b\"); gönderme ekranı kabuk yetenek listesinde yoktur. Uygulama ayrıntısı (geri alınabilir): toplu yol prova-1'e yetişmezse prova-1 maliyetsiz yapılır, maliyet prova-2'de denenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 219
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış stok maliyetinin girişi ve mutabakatı (S81, S84; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
+    "affected": "Stok açılış maliyeti yolu (yeni dilim), muhasebe açılış fişi, açılış mutabakat raporu, Ayarlar (tolerans)"
+   },
+   "references": [
+    "YOL-D80",
+    "KIM-D100",
+    "SAT-D304",
+    "YOL-D64",
+    "YOL-D67"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D93",
+   "kind": "sinan_karari",
+   "title": "Banka kredilerinin açılışı (S82; YOL-D61, FNS-D85, FNS-D108'i uygular)",
+   "text": "Banka kredilerinin açılışı toplu dosya veya ayrı açılış ekranı beklemeden canlının ilk haftasında tek tek elle girilir; kredi açılış dosyası/ekranı için kod işi öncelikten çıkar. Açılış tarihli kayıt, hazırlayan ≠ onaylayan ve tek hareket kuralları sürer. Uygulama ayrıntısı (geri alınabilir): girişin mevcut kredi kayıt ekranıyla mı, YOL-D58 geç devir işaretiyle mi yapılacağı açılış kod oturumunca belirlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 220
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Banka kredilerinin açılışı (S82; YOL-D61, FNS-D85, FNS-D108'i uygular)",
+    "affected": "Finans kredi alanı, açılış runbook'u"
+   },
+   "references": [
+    "YOL-D58"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D94",
+   "kind": "sinan_karari",
+   "title": "Provaların sayılması ve prova-2 başarısızlığı (S83, S85; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
+   "text": "SENTETIK veriyle yapılan prova-1 yükleme ve akış (teknik) provası sayılır; Mikro mutabakatlı başarılı prova olarak gerçek dökümle yapılan prova-2 şarttır. Prova-2 başarısız olursa YOL-D64 durdurma kuralları uygulanır: ya 1 Ocak 2027 açılışı ertelenir ya da düzeltilmiş bir prova-3 (28–29 Aralık 2026) yapılır. YOL-D87'deki \"kesin 1 Ocak 2027\" tarihi bu koşula bağlıdır; para ve adette fark toleransı 0 (YOL-D64) değişmez. Erteleme ile prova-3 arasındaki seçimi, prova raporuna bakarak Genel Müdür yapar (S85; YOL-D87'deki \"devam/dur\" yetkisiyle uyumlu).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 221
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Provaların sayılması ve prova-2 başarısızlığı (S83, S85; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
+    "affected": "Prova planı, runbook, S-9 takvimi"
+   },
+   "references": [
+    "YOL-D64",
+    "YOL-D87"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D149",
+   "kind": "sinan_karari",
+   "title": "Hesap planı, stok ve gider hesapları (S47–S49, S120; FNS-D145, YOL-D3, KLN-D7'yi uygular; FNS-D140'ın gider kalemi cümlesini ve KLN-D11'in hizmet alışı başlangıç değerini değiştirir)",
+   "text": "ERP, Mikro'daki mevcut hesap planını kod ve adıyla aynen kullanır. Alınan stok: siparişte \"üretim girdisi\" seçilen alım 150, \"aynen satış\" seçilen alım 153; SMM ticari malda 621, mamulde 620; 151/152 Mikro'da kalır (ERP'de alan yok; ana geliştirme oturumuna iletilir). Giderde 7/A: ana hesap masraf merkezi bölümünden gelir (Üretim/Bakım/Depo → 730, Satış → 760, Satınalma/Finans-Muhasebe/Yönetim → 770), gider kalemi alt hesabı belirler; hizmet alışı da bu kurala girer (S49, S120). Bu karar FNS-D140'taki gider kalemi eşleme cümlesini günceller. Bu karar KLN-D11'deki hizmet alışı başlangıç hesabını günceller. KLN-D7 gereği eşleme Ayarlar'dan değiştirilebilir; tabloyu mali müşavir onaylar. Bugünkü eşleme satırında masraf merkezi ve gider kalemi seçicisi yoktur (`AccountingPostingAccountMappingV1`: `ItemType`, `LinePurpose`, `IsExport`, `VatRateCode`); backend'de masraf merkezi alanı ayrı dilimdir ve ana geliştirme oturumuna iletilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 222
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hesap planı, stok ve gider hesapları (S47–S49, S120; FNS-D145, YOL-D3, KLN-D7'yi uygular; FNS-D140'ın gider kalemi cümlesini ve KLN-D11'in hizmet alışı başlangıç değerini değiştirir)",
+    "affected": "S-3 hesap eşleme tablosu, muhasebe eşleme (accounting posting mappings)"
+   },
+   "references": [
+    "FNS-D140",
+    "KLN-D11",
+    "KLN-D7"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "FNS-D140",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 222,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "KLN-D11",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 222,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D150",
+   "kind": "sinan_karari",
+   "title": "KDV, gelir, avans, gider kalemi ve tevkifat eşlemesi (S51–S55, S120; FNS-D140, FNS-D144, YOL-D81, KLN-D7'yi uygular; KLN-D11'in hurda satışı başlangıç değerini değiştirir)",
+   "text": "391 Hesaplanan KDV ve 191 İndirilecek KDV'de her oran ayrı alt hesaptır (Mikro'daki alt hesaplar). Satış geliri: yurt içi çelik ve fason/hizmet 600, hurda 602 (S53, S120), ihracat 601. Bu karar KLN-D11'deki hurda satışı başlangıç hesabını günceller. İhracat hesabı (601), ihracat bilgisi sisteme eklenince devreye girer (ana geliştirme oturumuna iletilir). Avanslar: alınan sipariş avansı 340, verilen sipariş avansı 159 (sistemde yer henüz yok; ana geliştirme oturumuna iletilir). Başlangıç gider kalemi listesi standart 20 kalemdir; mali müşavir ekler/çıkarır. Satışta tevkif edilen KDV kısmının karşı hesabını mali müşavir belirler ve S-3 tablosuna yazar; o zamana kadar tevkifatlı satış fişi muhasebe kuyruğuna düşer. Alt hesap kodlarını mali müşavir seçer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 223
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "KDV, gelir, avans, gider kalemi ve tevkifat eşlemesi (S51–S55, S120; FNS-D140, FNS-D144, YOL-D81, KLN-D7'yi uygular; KLN-D11'in hurda satışı başlangıç değerini değiştirir)",
+    "affected": "S-3 hesap eşleme tablosu, Ayarlar (gider türleri), muhasebe kuyruğu"
+   },
+   "references": [
+    "KLN-D11"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "KLN-D11",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 223,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D151",
+   "kind": "sinan_karari",
+   "title": "Hesap eşleme tablosunun hazırlayıcı ve etkinleştiricisi (S50; FNS-D140, YOL-D51'i uygular)",
+   "text": "Hesap eşleme tablosunu Muhasebe uzmanı (MUH) hazırlar ve sisteme hazırlık olarak girer (`accounting.posting-mappings.prepare`); mali müşavir dosyayı sistem dışında inceleyip onaylar; Muhasebe Müdürü (MUHM) etkinleştirir (`accounting.posting-mappings.activate`). Hazırlayan etkinleştiremez. MUHM yoksa GM yedek onaycıdır (ROL-D3). Rol–yetki taslağında `accounting.posting-mappings.activate` satırı bu persona kümesiyle `KARARLI`, `accounting.posting-mappings.prepare` satırı (MUH kararlı çekirdek + MUHM öneri uzantısı) `KISMEN` olur. Bu karar izin vermez; grant ilk atama paketinde [KİŞİ]'ın açık paket onayıyla uygulanır (ROL-D30).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 224
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hesap eşleme tablosunun hazırlayıcı ve etkinleştiricisi (S50; FNS-D140, YOL-D51'i uygular)",
+    "affected": "`docs/delivery/ROL_YETKI_TASLAGI_v1.md/.csv`, ilk atama paketi (ROL-D30)"
+   },
+   "references": [
+    "ROL-D3",
+    "ROL-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D152",
+   "kind": "sinan_karari",
+   "title": "Demirbaş sınıf listesi (S87; YOL-D72, FNS-D146'yı tamamlar)",
+   "text": "Demirbaş kartındaki sınıf/grup alanı kısa listedir: Makine-teçhizat, Taşıt, Bilgisayar/BT, Ofis mobilyası, Kalıp-aparat, Bina tesisat. Her sınıf Mikro'daki sabit kıymet grubuna eşlenir; liste Ayarlar'dan genişletilir. Amortisman Mikro'da kalır (YOL-D3, YOL-D72).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 225
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Demirbaş sınıf listesi (S87; YOL-D72, FNS-D146'yı tamamlar)",
+    "affected": "Demirbaş kartı, Ayarlar (demirbaş sınıfları)"
+   },
+   "references": [
+    "YOL-D3",
+    "YOL-D72"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D153",
+   "kind": "sinan_karari",
+   "title": "Demirbaş numarası (S88; YOL-D72, FNS-D146'yı tamamlar)",
+   "text": "Demirbaş numarasını sistem verir: şirket bazlı sıralı numara. Numara değiştirilemez ve etikete basılabilir. Mikro sabit kıymet kodu eşleme için ayrı bir alanda tutulur. Uygulama ayrıntısı (geri alınabilir): numara öneki (ör. \"DMB-\") ve biçimi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 226
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Demirbaş numarası (S88; YOL-D72, FNS-D146'yı tamamlar)",
+    "affected": "Demirbaş kartı, numara serisi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D154",
+   "kind": "sinan_karari",
+   "title": "Mevcut demirbaşların girişi (S89; YOL-D72, FNS-D146'yı tamamlar)",
+   "text": "Canlıya geçişte yalnız yeni alımlar demirbaş kartı açar. Mevcut demirbaşlar Ocak 2027 içinde Mikro sabit kıymet listesinden toplu girilir; açılış dosyası ve prova takvimine (18 Aralık) yük getirmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 227
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mevcut demirbaşların girişi (S89; YOL-D72, FNS-D146'yı tamamlar)",
+    "affected": "Demirbaş kartı, toplu giriş (Ocak 2027)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ALS-D141",
+   "kind": "sinan_karari",
+   "title": "Karma siparişte satır türünün belirlenmesi (S86; YOL-D72, ALS-D140'ı tamamlar)",
+   "text": "Karma satınalma siparişinde satırın türü, dolayısıyla ALS-D140'taki onaycısı, ürün kartının türünden otomatik gelir (hammadde/ticari mal, sarf, yedek parça/bakım, demirbaş). Kartı olmayan hizmet/gider satırında türü siparişi giren kişi seçer. Bugün ürün kartında yalnız Çelik/Hurda/Hizmet kalem tipi vardır (`ProductItemTypeContractsV1`); sarf, yedek parça/bakım ve demirbaş kart türü ayrı dilimdir ve ana geliştirme oturumuna iletilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 228
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Karma siparişte satır türünün belirlenmesi (S86; YOL-D72, ALS-D140'ı tamamlar)",
+    "affected": "Satınalma sipariş satırı, satır onay rotası (ALS-D140)"
+   },
+   "references": [
+    "ALS-D140"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D95",
+   "kind": "sinan_karari",
+   "title": "e-Belge entegratörü karşılaştırması (S90, S94, S95, S99; YOL-D14'ü uygular; OPEN-016 kapanmaz)",
+   "text": "Karşılaştırma mevcut entegratör ve iki alternatifi kapsar: önce mevcut entegratöre API soru listesi gider; iki alternatif fiyat pazarlığı ve yedek içindir. Soru listesi karar haftasında (Aralık 2026) gönderilir, cevaplar Ocak 2027'de puanlanır, seçim Ocak 2027 sonuna kadar yapılır; Aralık prova ve geçiş takvimine eklenmez. Puanlamada en ağır ölçüt API ve test ortamıdır (belgelenmiş API, ayrı test ortamı, durum sorgusu, hata kodları); ardından Mikro ile birlikte çalışabilme, fiyat ve destek gelir. Teknik soruları BT sorumlusu gönderir ve toplar; fiyat ve sözleşme cevaplarını Muhasebe Müdürü değerlendirir; puanlamayı oturum (Claude) hazırlar; seçimi Genel Müdür yapar. Uygulama ayrıntısı (geri alınabilir): puan ağırlıkları API/test ortamı 40, Mikro uyumu 25, fiyat 20, destek 15 ([KİŞİ]'ın cevabı değildir; yalnız sıra karardır). Entegratör adı, sözleşme ve kimlik bilgileri insan kapısıdır ve depoya yazılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 229
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "e-Belge entegratörü karşılaştırması (S90, S94, S95, S99; YOL-D14'ü uygular; OPEN-016 kapanmaz)",
+    "affected": "e-Belge adaptörü (Dalga 2), entegratör soru listesi ve puan tablosu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D96",
+   "kind": "sinan_karari",
+   "title": "ERP'den ilk kesilecek e-belge (S91; YOL-D14, YOL-D75'i uygular)",
+   "text": "ERP seçilen entegratöre bağlandığında ERP'den ilk kesilecek belge e-İrsaliyedir. O güne kadar e-Fatura, e-Arşiv ve e-İrsaliye Mikro'nun entegratöründen kesilmeye devam eder (YOL-D14); faturaların ERP'ye geçişi sonraki adımdır. YOL-D75 (resmî fatura görüntüsü entegratörün PDF'i, bağlanana kadar Mikro çıktısı) sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 230
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "ERP'den ilk kesilecek e-belge (S91; YOL-D14, YOL-D75'i uygular)",
+    "affected": "e-Belge adaptörü, Lojistik (irsaliye), Satış"
+   },
+   "references": [
+    "YOL-D14",
+    "YOL-D75"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D62",
+   "kind": "sinan_karari",
+   "title": "AI sağlayıcı adayları ve karşılaştırma zamanı (S92, S96; AI-D7, AI-D11, YOL-D21, AI-D24'ü uygular; OPEN-020 kapanmaz)",
+   "text": "Karşılaştırmaya Anthropic ve OpenAI girer (iki bağlantı sistemde hazır). Kişisel veri içermeyen 150–200 maddelik soru seti Ocak 2027'de hazırlanır; karşılaştırma canlıdan sonra, Şubat 2027'de test ortamında [KİŞİ]'ın gireceği anahtarlarla yapılır. Sağlayıcılara saklama, eğitimde kullanma ve sözleşme soru listesi şimdiden gönderilebilir. Sağlayıcı ve bütçe seçimi [KİŞİ]'dadır. AI canlıda kapalı başlar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 231
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "AI sağlayıcı adayları ve karşılaştırma zamanı (S92, S96; AI-D7, AI-D11, YOL-D21, AI-D24'ü uygular; OPEN-020 kapanmaz)",
+    "affected": "AI ağ geçidi, değerlendirme seti, test ortamı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D63",
+   "kind": "sinan_karari",
+   "title": "Şirket içi model (S93; AI-D24 sürer; OPEN-014 ve OPEN-020 kapanmaz)",
+   "text": "Şirket içi model şimdilik kurulmaz. Belge ve e-posta serbest metnini okuma özelliği açılmaz; AI-D24'ün \"belge ve e-posta serbest metni yalnız şirket içi modelde\" kuralı sürer. AI yalnız kişisel veri içermeyen bilgi ve kural sorularında bulut modelle çalışır. GPU/donanım kararı canlıdan sonraya kalır ve 1 Ocak takvimine yük getirmez; donanım alımı insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 232
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Şirket içi model (S93; AI-D24 sürer; OPEN-014 ve OPEN-020 kapanmaz)",
+    "affected": "AI ağ geçidi (görev türü × veri sınıfı tablosu), donanım planı"
+   },
+   "references": [
+    "AI-D24"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D64",
+   "kind": "sinan_karari",
+   "title": "Kişisel verisiz bulut AI kullanımı ve hukuk teyidi (S97, S98, S122; AI-D24 ve AI-D32'nin hukukçu teyidi şartını bu kullanım için değiştirir; AI-D49 ve AI-D34 (d)'yi uygular)",
+   "text": "Bulut AI'ya yalnız kişisel veri içermeyen sorular gider. Kişi adı ya da para tutarı geçen içerik buluta hiç gitmez; sistem böyle bir soruyu bulut modele göndermeyi reddeder (S122: AI-D49 ve AI-D34 (d) aynen sürer). Ad ve iletişim bilgisi maskesi yalnız gözden kaçanı yakalayan ek emniyettir; S98 seçenek cümlesindeki \"maskeleyerek gönderir\" ifadesi S122 cevabıyla bu anlama daralır. Şirket içi model olmadığı için (AI-D63) kişi adı ya da tutar içeren sorular şimdilik cevaplanmaz. Bu kullanım için avukat görüşü (hukukçunun yazılı teyidi) aranmaz. Bu karar AI-D24'teki hukukçu yazılı teyidi şartını kişisel verisiz bulut kullanımı için günceller. Bu karar AI-D32'deki hukukçu teyidi ön koşulunu kişisel verisiz bulut kullanımı için günceller. Maske bir adı kaçırırsa sorumluluk şirkette kalır ([KİŞİ] bu sonucu S98 seçenek açıklamasında görerek seçti). AI-D3/AI-D4 (kişisel ve çok gizli veri dışarı çıkmaz) ve AI-D5 (sağlayıcının saklamaması ve eğitimde kullanmaması kanıtı) aynen sürer. Uygulama ayrıntısı (geri alınabilir): buluta kişisel veri gönderilmesi ileride istenirse KVKK madde 9 gereği hukuk teyidi yeniden gerekir (çıkarım); maske ve ret kuralı bulut AI açılmadan önce değerlendirme setindeki örneklerle ölçülür.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 233
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kişisel verisiz bulut AI kullanımı ve hukuk teyidi (S97, S98, S122; AI-D24 ve AI-D32'nin hukukçu teyidi şartını bu kullanım için değiştirir; AI-D49 ve AI-D34 (d)'yi uygular)",
+    "affected": "AI ağ geçidi (ret kuralı, maskeleme), Ayarlar AI politikası"
+   },
+   "references": [
+    "AI-D49",
+    "AI-D34",
+    "AI-D63",
+    "AI-D24",
+    "AI-D32",
+    "AI-D3",
+    "AI-D4",
+    "AI-D5"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D24",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 233,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D32",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 233,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D97",
+   "kind": "sinan_karari",
+   "title": "Yedeğin tesis içi ve tesis dışı kopyası (S100, S104, S105, S111; YOL-D65'teki \"yedek NAS + dış kopya\" ifadesini değiştirir; KLN-D36, YOL-D90'ı uygular)",
+   "text": "NAS kullanılmaz. İki şifreli harici disk dönüşümlü kullanılır: o hafta sunucuya takılı olan disk tesis içi ikinci kopyadır ve her yedek ona da yazılır; diğer disk tesis dışında, Genel Müdür'ün belirlediği kilitli yerde durur (yalnız GM ve bir yedeği erişir; adres hiçbir dosyaya yazılmaz). Diskler haftada bir değiştirilir; değişimi sistem yöneticisi yedeği yapar, BT yedek olur. Sonuçları [KİŞİ] seçenek açıklamalarında görerek kabul etti: tesis dışı kopya bir haftaya kadar eski olabilir; disk değiştirilirken ve yeni disk dolana kadar tesis içi ikinci kopya eksik kalır. YOL-D90'daki \"yedek aynı makinede\" geçici istisnası (son tarih 30 Aralık 2026) harici diskler devreye girip YOL-D90'daki başarılı geri yükleme denemesi (test ortamına) yapılınca kapanır. Bu karar YOL-D65'teki yedek kopyası ifadesini günceller. Bu karar KLN-D36'daki 15 dakikalık RPO hedefini tesis kaybı için daraltır. Bu karar YOL-D64'teki RPO hedefini tesis kaybı için daraltır. Uygulama ayrıntısı (geri alınabilir): \"haftalık disk değişimi yapılmadı (7 gün)\" alarmı; yeni takılan diskin 30 günlük yedek setiyle eşitlenmesi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 234
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Yedeğin tesis içi ve tesis dışı kopyası (S100, S104, S105, S111; YOL-D65'teki \"yedek NAS + dış kopya\" ifadesini değiştirir; KLN-D36, YOL-D90'ı uygular)",
+    "affected": "Yedek runbook'u (`docs/operations/YEDEK_GERI_YUKLEME_RUNBOOK_v1.md` §9 tesis dışı hedef), geçici istisna kaydı (YOL-D66)"
+   },
+   "references": [
+    "YOL-D90",
+    "YOL-D65",
+    "KLN-D36",
+    "YOL-D64"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "YOL-D65",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 234,
+     "target_known": true
+    },
+    {
+     "type": "daraltir",
+     "target": "KLN-D36",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 234,
+     "target_known": true
+    },
+    {
+     "type": "daraltir",
+     "target": "YOL-D64",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 234,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D98",
+   "kind": "sinan_karari",
+   "title": "Yedek saklama süresi, şifreleme ve anahtar (S101, S102, S108; KLN-D36'yı uygular; OPEN-017 kapanmaz)",
+   "text": "Yedek kopyaları için saklama: son 30 günün günlük tam yedekleri ve 15 dakikalık işlem günlüğü yedekleri tutulur; ayrıca her ayın son yedeği 12 ay tutulur. Bu yalnız yedek kopyalarının süresidir; kayıtların yasal saklaması ve imhası ayrı politikadır ve bu kararla değişmez. Yedek dosyası SQL Server'ın yedek şifrelemesiyle oluşurken şifrelenir; sürüm desteğini BT teyit eder. Şifre anahtarı ve parolası iki kopyadır: biri GM'de, biri sistem yöneticisi yedeğinde; iki ayrı mühürlü zarf/şifreli bellekte ve yedek disklerden ayrı yerde durur. Runbook §9'daki \"yedek kopyalarının saklama süresi\", \"tesis dışı hedef\" ve \"yerel şifreleme zorunlu mu\" maddeleri bu kararla ve YOL-D97 ile cevaplanır; deneme kanıtlarının saklama süresi, şifreleme algoritması ve RPO/RTO'nun ölçümle kilitlenmesi (OPEN-017) açık kalır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 235
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Yedek saklama süresi, şifreleme ve anahtar (S101, S102, S108; KLN-D36'yı uygular; OPEN-017 kapanmaz)",
+    "affected": "Yedek runbook'u §9, yedek işi yapılandırması (insan kapısı)"
+   },
+   "references": [
+    "YOL-D97",
+    "OPEN-017"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D99",
+   "kind": "sinan_karari",
+   "title": "İzleme yeri ve alarmlar (S103, S106, S107; YOL-D65, EK-44'ü uygular; OPEN-014 kapanmaz)",
+   "text": "İzleme araçları (Grafana, Prometheus, Loki) test sunucusunda çalışır. İlk gün dört alarm açıktır: yedek alınamadı ya da gecikti; disk doluyor; ERP ya da veritabanı yanıt vermiyor; giden iş kuyruğu birikti. Alarmlar e-postayla BT'ye ve sistem yöneticisi yedeğine gider; kritik alarmda GM'ye de gider (kritik = sistem erişilemez ya da yedek iki kez üst üste alınamadı). Eşikler ilk ayın ölçümüyle ayarlanır; başlangıç değerlerini BT ile oturum (Claude) önerir, Genel Müdür onaylar; eşik değerleri bu depoya yazılmaz. Log/metrik/iz saklama süreleri EK-44 ve KLN-D52'deki gibidir (S112).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 236
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İzleme yeri ve alarmlar (S103, S106, S107; YOL-D65, EK-44'ü uygular; OPEN-014 kapanmaz)",
+    "affected": "İzleme kurulumu, alarm kuralları, runbook §9 (alarm alıcıları)"
+   },
+   "references": [
+    "KLN-D52"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D100",
+   "kind": "sinan_karari",
+   "title": "Aylık geri yükleme denemesi (S109; KLN-D36'yı uygular)",
+   "text": "Aylık geri yükleme denemesini BT yapar: yedeği test sunucusuna geri yükler. Sistem yöneticisi yedeği sonucu ve süreyi doğrular ve kanıtı kaydeder; sonuç GM'ye rapor olarak gider. Yapan ve doğrulayan ayrı kişidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 237
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Aylık geri yükleme denemesi (S109; KLN-D36'yı uygular)",
+    "affected": "Yedek runbook'u (geri yükleme denemesi), runbook §9 (operasyon sahipleri)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D43",
+   "kind": "sinan_karari",
+   "title": "İlk kurulum dosyasındaki Sistem Yöneticisi ve Sistem Yöneticisi Yedeği rolleri (S113, S121; YOL-D50, ROL-D6, ROL-D34'ü uygular)",
+   "text": "YOL-D50'deki ilk kurulum dosyası iki sistem rolü tanımlar. Taban, rol–yetki taslağı v1.4.5'in (`docs/delivery/ROL_YETKI_TASLAGI_v1.csv`) SYS sütununda dolu olan 40 izindir (S113: \"SYS sütunu aynen\"). (1) Sistem Yöneticisi rolü bu 40 izinden `identity.access.approve` çıkarılarak 39 izinle kurulur (S121). (2) Sistem Yöneticisi Yedeği rolü: SYS sütunu − `identity.roles.manage` + `identity.access.approve` (sütunda zaten var; yedekte kalır) = 39 izin (S121). Böylece ROL-D34'teki ayrım (rol kurgulama GM+SYS kişisinde, erişim onayı SYS yedeğinde) rol tanımında sağlanır; kimlik modeli aynı role sahip iki kişiye farklı izin veremez. SYS sütunundaki 40 izin: Critical (5, taslakta `IK`): `identity.roles.manage` (yalnız SYS), `identity.access.approve` (yalnız SYS Yedeği), `identity.audit.read`, `identity.assignments.read`, `platform.security-events.read`. `KARARLI` (14): `organization.context.read`, `organization.sites.read`, `organization.locations.read`, `counterparty.parties.read`, `product.operational-selection.read`, `settings.sales-discount-limits.manage`, `settings.sales-approval-thresholds.manage`, `settings.sales-contract-discount-limit.manage`, `settings.policies.publish-critical`, `identity.profile.read`, `identity.access.request`, `ai.panel.use`, `ai.decisions.read`, `reporting.intercompany.read`. `ÖNERİ` (21): kurulum ana verisi, ayar ve belge izinleri (13): `organization.locations.status.update`, `organization.sites.write`, `organization.locations.write`, `organization.work-centers.write`, `settings.unit-conversion-policies.manage`, `settings.unit-profiles.manage`, `settings.money-profiles.manage`, `settings.document-number-series.manage`, `settings.reference-lists.manage`, `settings.production-reference-lists.manage`, `settings.work-approval-duration.manage`, `documents.files.read`, `documents.company-branding.manage`; kullanıcı yönetimi, güvenlik/saklama ayarı, AI ve iş yönetimi izinleri (8): `identity.users.manage`, `settings.segregation-of-duties.manage`, `settings.login-rate-limit.manage`, `settings.notification-retention.manage`, `settings.ai-gateway.manage`, `ai.knowledge.approve`, `work.assistant-memory.oversee`, `work.delegations.manage`. Bu cevap yalnız ilk kurulum dosyasının iki rol listesini onaylar; rol–yetki taslağındaki `ÖNERİ` hücrelerini `KARARLI` yapmaz; taslak CSV'ye yeni rol sütunu açılmaz (yedek rolü yukarıdaki formülle tanımlıdır). Kapsam: S113 test ortamının ilk kurulumu için soruldu; canlı ortamın ilk kurulum dosyası YOL-D50 gereği ayrıca [KİŞİ] onayına gelir. Yükleme kimseye rol atamaz ve yetki vermez; ilk kişi ayrıca mevcut kurucu komutuyla (`identity bootstrap-founder`) oluşturulur; kişiye rol atama ve grant ayrı insan kapısıdır (ROL-D30). `identity.company-setup.first-admin.assign` pakete girmez (KIM-D56; taslakta hiçbir role önerilmez). Dosyadaki şirketler GDC, GSP ve yer tutucu GIN'dir; `OPEN-001-GIN` kapanmaz. Dosyadaki şirket ve rol kimlikleri öneridir; son dosya içeriğini [KİŞİ] onaylar (YOL-D50). Onaylı dosya onaylayanın adını taşıdığı için depoya konmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 238
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İlk kurulum dosyasındaki Sistem Yöneticisi ve Sistem Yöneticisi Yedeği rolleri (S113, S121; YOL-D50, ROL-D6, ROL-D34'ü uygular)",
+    "affected": "İlk kurulum dosyası ve operatör komutu (YOL-D50), kurulum rehberi S5, `docs/delivery/ROL_YETKI_TASLAGI_v1.md` §1 notu"
+   },
+   "references": [
+    "YOL-D50",
+    "ROL-D34",
+    "ROL-D30",
+    "KIM-D56",
+    "OPEN-001-GIN"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D44",
+   "kind": "sinan_karari",
+   "title": "SYS dışı rollerde Critical izinler (S115; Issue #1189 SINAN-CEVAP 7464636117; ROL-D3, SAT-D197'yi uygular)",
+   "text": "Rol–yetki taslağında `IK` aday olarak duran Critical izinler bu dağılımla rol paketlerine girer: GM: `counterparty.parties.tax-identity.approve`, `finance.credit-limits.approve`, `finance.credits.approve`. FIN: `finance.bank-account.propose`, `finance.cash-account.propose`, `finance.cash-account.passivation.propose`, `finance.cash-account.reactivation.propose`. FINM: `finance.bank-account.approve`, `finance.cash-account.approve`, `finance.cash-account.passivation.approve`, `finance.cash-account.reactivation.approve`, `finance.credit-limits.approve`, `finance.credits.approve`. MUHM: `counterparty.parties.tax-identity.approve`. Hazırlayan kendi kaydını onaylayamaz kuralı aynen sürer. Rolün kişiye atanması ve Critical grant ayrı insan kapısıdır (ROL-D30). Taslakta bu hücreler `IK` işaretini ve durumunu korur; gerekçeye ROL-D44 yazılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 239
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "SYS dışı rollerde Critical izinler (S115; Issue #1189 SINAN-CEVAP 7464636117; ROL-D3, SAT-D197'yi uygular)",
+    "affected": "Rol paketleri (ilk kurulum/rol yükleme dosyası), `docs/delivery/ROL_YETKI_TASLAGI_v1.md/.csv`"
+   },
+   "references": [
+    "ROL-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D45",
+   "kind": "sinan_karari",
+   "title": "Cari ve stok açılış dosyalarının yedek onaycısı (S117; ROL-D32'yi genişletir; ROL-D41, YOL-D51'i uygular)",
+   "text": "`counterparty.opening-batches.approve` (cari açılış dosyası) ve `inventory.opening-stock.approve` (stok açılış sayımı dosyası) onayında GM'nin yanında Finans Müdürü (FINM) yedek onaycıdır. Bu karar ROL-D32'deki açılış dosyası onaycı kümesini genişletir. Cari dosyasını Muhasebe Müdürü, stok dosyasını Operasyon Müdürü hazırlar (ROL-D41); hazırlayan onaylayamaz (YOL-D51). Taslakta bu iki satırda FINM = `K` olur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 240
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Cari ve stok açılış dosyalarının yedek onaycısı (S117; ROL-D32'yi genişletir; ROL-D41, YOL-D51'i uygular)",
+    "affected": "`docs/delivery/ROL_YETKI_TASLAGI_v1.md/.csv`, açılış onay akışı"
+   },
+   "references": [
+    "ROL-D32",
+    "ROL-D41",
+    "YOL-D51"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "ROL-D32",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 240,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D46",
+   "kind": "sinan_karari",
+   "title": "Ürün kartı yetkilisi (\"ana veri yetkilisi\") (S118; KIM-D46, KIM-D71, KIM-D91, KIM-D119–KIM-D124'ü uygular)",
+   "text": "Kararlardaki \"ana veri yetkilisi\" ürün kartı için Sistem Yöneticisi ve yedeğidir: ürün kartı açma, düzenleme, aktifleştirme, pasifleştirme ve SMM sınıfı (ProductMasterAssignment işlemleri) bu iki kişiye verilir; açılıştaki toplu yükleme ve aktifleştirmeyi bu iki kişi yapar. Başka rollere genişletme ayrı karardır. Açık uygulama noktası: kod bu işlemleri bugün yalnız `SYSTEM_ADMINISTRATOR` kodlu sistem rolüne bağlar (`ProductMasterAssignment.RequiredRoleCode`, `SqlProductMasterAuthorizationService`); SYS yedeği ROL-D43 ile ayrı role geçtiği için yedeğin bu işlemleri yapabilmesini ana geliştirme oturumunun ele alması gerekir; ele alınana kadar yalnız Sistem Yöneticisi rolündeki kişi yapabilir. Bu işlemler rol–yetki CSV'sinde izin satırı değildir; taslakta MD notu olarak yazılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 241
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ürün kartı yetkilisi (\"ana veri yetkilisi\") (S118; KIM-D46, KIM-D71, KIM-D91, KIM-D119–KIM-D124'ü uygular)",
+    "affected": "Ürün ana veri yetkisi (Identity/Product), `docs/delivery/ROL_YETKI_TASLAGI_v1.md` notu"
+   },
+   "references": [
+    "ROL-D43"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D47",
+   "kind": "sinan_karari",
+   "title": "Finans Müdürüne banka hesabı listesi okuması (S119; ROL-D44, SAT-D196, SAT-D197'yi uygular)",
+   "text": "`finance.bank-account.read` Finans Müdürüne (FINM) de verilir; FINM banka hesabı onayını listeden açabilir (kasa hesaplarında zaten böyle). GM yine almaz (SAT-D197). Taslakta FINM = `+`.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 242
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Finans Müdürüne banka hesabı listesi okuması (S119; ROL-D44, SAT-D196, SAT-D197'yi uygular)",
+    "affected": "`docs/delivery/ROL_YETKI_TASLAGI_v1.md/.csv`"
+   },
+   "references": [
+    "SAT-D197"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D33",
+   "kind": "sinan_karari",
+   "title": "Genel Müdür ve Sistem Yöneticisi aynı kişide (soru 15–16)",
+   "text": "GDC ilk atama paketinde Genel Müdür (GM) rolünün sahibi, Sistem Yöneticisi (SYS) rolünün de kalıcı sahibidir. SAT-D190'ın \"GM kullanıcı/rol/sistem ayarı yönetmez\" hükmü bu kişiye uygulanmaz; risk bilerek kabul edildi. ROL-D6 (SYS rolünün izin içeriği; SYS rolü iş onayı/kaydı taşımaz) ve ROL-D4 (SYS GM vekili olamaz) değişmez; bu kişinin iş onayları SYS rolünden değil GM rolünden gelir. Soru 16'daki seçenek metni \"ROL-D6'nın bu kişi için değişmesi\" diyordu; ROL-D6 bir rol içeriği hükmü olduğundan rol içeriği değişmez, kişi düzeyindeki GM + SYS birleşimi ise ROL-D28 ile (uyarı + gerekçe) kabul edilir. SYS yedeği GM olmayan ayrı bir kişidir. Atama önizlemesi GM + SYS birleşimini SoD uyarısı olarak gösterir ve gerekçe ister (ROL-D28).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 49
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Genel Müdür ve Sistem Yöneticisi aynı kişide (soru 15–16)",
+    "affected": "İlk atama paketi (ROL-D30), S-1 şablonu SoD kuralı `GM-SYS`"
+   },
+   "references": [
+    "SAT-D190",
+    "ROL-D6",
+    "ROL-D4",
+    "ROL-D28"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D34",
+   "kind": "sinan_karari",
+   "title": "Erişim onayı GM+SYS kişisinde değil (soru 18, 25; ROL-D33'ün güvencesi)",
+   "text": "ROL-D33 uygulandığında Critical `identity.access.approve` izni GM+SYS kişisine verilmez; SYS yedeğine verilir. `identity.roles.manage` yalnız GM+SYS kişisinde kalır; SYS yedeği bu izni almaz. SYS yedeğinin kendi erişim talebi için GM+SYS kişisine erişim onayı yalnız o talep için süreli acil erişimle (ROL-D29) açılır. Böylece rol kurgulama ile erişim onayı ayrı kişilerde olur (ROL-D17'nin \"SYS hem kurgular hem onaylar\" geçici istisnası bu paket için daralır). Erişim talebinde talep eden onaylayamaz kuralı sürer. İlk paket önizlemesi bu seçimi [KİŞİ]'a ayrıca gösterir. Grant insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 50
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Erişim onayı GM+SYS kişisinde değil (soru 18, 25; ROL-D33'ün güvencesi)",
+    "affected": "İlk atama paketi Critical seçimleri"
+   },
+   "references": [
+    "ROL-D33",
+    "ROL-D29",
+    "ROL-D17"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D35",
+   "kind": "sinan_karari",
+   "title": "GM'nin müdür yedekliği ve GM vekilleri (soru 9–14, 26)",
+   "text": "GM bütün müdür rollerinin (Satış, Satınalma, Operasyon, Finans, Muhasebe Müdürü) yedeğidir; yedeklik yalnız onaylardadır ve GM'ye müdür rolleri ayrıca verilmez (ROL-D3 onayları GM rolünde zaten toplar). Müdürün onay dışı işleri gerektiğinde süreli acil erişimle yapılır (ROL-D29). Müdürler GM yokken kendi alanlarında GM vekilidir (ROL-D4); GM satırına yedek değil vekil yazılır, vekil GM rolü almaz. Her müdür rolünde GM'nin yanında rolü baştan taşıyan en az bir yedek de zorunludur ve UAT'ye o katılır (YOL-D67); GM yalnız onaylarda üst yedektir. Satış Müdürü ile Satınalma Müdürü rolleri aynı kişilerde birlikte taşınabilir; Finans Müdürü ve Muhasebe Müdürü ayrı kişilerdir. Uygulama ayrıntısı (geri alınabilir): şablonda yetki vermeyen \"GM yedeği\" görev değeri GM'nin üst yedekliğini gösterir; rolü taşıyan yedeğin yerine geçmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 51
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "GM'nin müdür yedekliği ve GM vekilleri (soru 9–14, 26)",
+    "affected": "İlk atama paketi, S-1 şablonu"
+   },
+   "references": [
+    "ROL-D3",
+    "ROL-D29",
+    "ROL-D4",
+    "YOL-D67"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D36",
+   "kind": "sinan_karari",
+   "title": "Mal kabul farkı ve fazla teslim onayı (soru 20–21)",
+   "text": "`purchasing.goods-receipts.approve-variance` ve `purchasing.goods-receipts.approve-overdelivery` izinleri Operasyon Müdürü (OPM) rolüne de önerilir; Satınalma Müdürü ve GM'deki öneri sürer. Mal kabulünü kaydeden aynı kaydın farkını veya fazla teslimini onaylayamaz. Rol–yetki taslağındaki iki satırın güncellenmesi ayrı bir doküman işidir; grant insan kapısıdır (ROL-D30).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 52
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mal kabul farkı ve fazla teslim onayı (soru 20–21)",
+    "affected": "`docs/delivery/ROL_YETKI_TASLAGI_v1.md`/`.csv` (ayrı iş), ilk atama paketi"
+   },
+   "references": [
+    "ROL-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D37",
+   "kind": "sinan_karari",
+   "title": "Onaycı seçimi (soru 20, 22, 27)",
+   "text": "Her kayıtta ayrı seçim yapılır: alış siparişini giren sipariş onaycısını, mal kabulünü giren mal kabul farkı/fazla teslim onaycısını seçebilir; seçim listesinde yalnız o onayın iznine sahip kişiler çıkar. Onay işi seçilen kişinin iş kutusuna düşer. Seçilen kişi yoksa aynı onay iznine sahip diğer yetkililer ve GM de onaylayabilir (YOL-D62). Hazırlayan kendini seçemez ve kendi kaydını onaylayamaz. Yeni özelliktir; ana geliştirme oturumunda dilimlenir. Uygulama ayrıntısı (geri alınabilir): seçim zorunlu değildir; seçilmezse iş onay izni olan herkese görünür. Diğer onay akışlarına genişletilmesi `NEEDS-SINAN`.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 53
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Onaycı seçimi (soru 20, 22, 27)",
+    "affected": "Satınalma siparişi ve mal kabul onay akışları, Work iş kutusu"
+   },
+   "references": [
+    "YOL-D62"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D38",
+   "kind": "sinan_karari",
+   "title": "Bilerek kabul edilen görev ayrılığı riskleri (soru 19; ROL-D28'i uygular)",
+   "text": "Küçük kadro nedeniyle şu birleşimler kabul edildi: (a) Satış/Satınalma Müdürü rolünü taşıyan kişiler Finans Müdürü veya yedeği de olabilir (kendi müşterisinin kredi limiti/ödeme onayı dahil); (b) bir kişi Satış Temsilcisi, Satınalma, Depo/Sevk, Üretim Planlama ve Üretim Operatörü kayıt rollerini birlikte taşıyabilir (SoD-15 Satınalma + Depo dahil); onaylar başka kişilerdedir; (c) Muhasebe kişisi gerektiğinde Depo/Sevk rolüyle mal kabul yapabilir. Her birleşim atama önizlemesinde uyarı verir ve gerekçesi kaydedilir; kayıt düzeyinde \"hazırlayan kendi kaydını onaylayamaz\" kuralı her durumda zorunludur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 54
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Bilerek kabul edilen görev ayrılığı riskleri (soru 19; ROL-D28'i uygular)",
+    "affected": "İlk atama paketi, SoD raporu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D39",
+   "kind": "sinan_karari",
+   "title": "S-1 şablonunun yapısı (soru 1–8, 24, 26)",
+   "text": "İlk atama paketi yalnız GDC'yi kapsar (YOL-D56). Kişiler ve atamalar ayrı tutulur; her atama kişi × şirket × rol × görevdir. Her zorunlu rolde 1 süreç sahibi ve en az 1 yedek bulunur; yedek rolü baştan alır ve UAT'ye katılır (YOL-D67). İstisna GM satırıdır: GM'ye yedek değil vekil yazılır ve vekil GM rolü almaz (ROL-D35). Riskli birleşim uyarı + zorunlu gerekçeyle atanabilir (ROL-D28). Critical izinler ayrı bölümde kişi bazında seçilir; boş kalan izin kimseye verilmez; `organization.companies.open` kimseye önerilmez. Kalite (KAL) listede yoktur (ROL-D20); Kantar (KNT) isteğe bağlıdır. Şirket kurulum formu mevcut tanımlarla ön doludur ve satır bazında onaylanır. İlk paketteki bütün atamalar şirket geneli kapsamdadır; tesis bazında daraltma gerekirse paket önizlemesinde sonra seçilir (soru 24). Uygulama ayrıntısı (geri alınabilir): kullanıcı adı `ad.soyad` önerisi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 55
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "S-1 şablonunun yapısı (soru 1–8, 24, 26)",
+    "affected": "S-1 şablonu ve kurulum formu (İP-24), ilk atama paketi (ROL-D30)"
+   },
+   "references": [
+    "YOL-D56",
+    "YOL-D67",
+    "ROL-D35",
+    "ROL-D28",
+    "ROL-D20"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D40",
+   "kind": "sinan_karari",
+   "title": "GM+SYS kişisinin kendi acil erişim talebi (S1, S8; ROL-D23, ROL-D29, ROL-D4, ROL-D33, ROL-D34'ü uygular)",
+   "text": "GM+SYS kişisinin (ROL-D33) kendi acil erişim talebini — örneğin SYS yedeğinin erişim talebini onaylamak için ROL-D34'te öngörülen süreli `identity.access.approve` erişimi — GM vekillerinden (ROL-D4, ROL-D35: Satış/Satınalma Müdürü, Finans Müdürü, Operasyon Müdürü, Muhasebe Müdürü rollerindeki GM vekilleri) herhangi biri onaylar. Talep eden kendi talebini onaylayamaz. Süreler ROL-D29'daki gibidir (varsayılan 4 saat, en çok 24 saat, süre bitince kendiliğinden kalkar). Bu karar ROL-D29'daki rapor alıcısı hükmünü bu durum için günceller. Bu acil erişimle yapılan işlemlerin ertesi günkü raporu GM'nin değil, talebi onaylayan GM vekilinin iş kutusuna düşer (ROL-D29'un rapor hükmü bu durumda böyle uygulanır). SYS yedeği bu talebi onaylamaz; SYS vekil olamaz kuralı (ROL-D4) sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "GM+SYS kişisinin kendi acil erişim talebi (S1, S8; ROL-D23, ROL-D29, ROL-D4, ROL-D33, ROL-D34'ü uygular)",
+    "affected": "Acil erişim akışı (ROL-D29), ilk atama paketi (ROL-D30)"
+   },
+   "references": [
+    "ROL-D33",
+    "ROL-D34",
+    "ROL-D4",
+    "ROL-D35",
+    "ROL-D29"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "ROL-D29",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 35,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D41",
+   "kind": "sinan_karari",
+   "title": "Açılış dosyalarının hazırlayıcı ve onaycı rolleri (S3, S4; ROL-D32, YOL-D51, SAT-D304'ü uygular)",
+   "text": "(a) Cari açılış dosyasını Muhasebe Müdürü (MUHM; yedeği) hazırlar ve yükler (`counterparty.parties.create`), stok açılış sayımını Operasyon Müdürü (OPM; yedekleri) kaydeder (`inventory.opening-stock.record`); ikisini GM onaylar (ROL-D32 sürer). (b) Finans açılış bakiyelerini Finans (FIN) önerir (`finance.opening-balances.propose`), Finans Müdürü (FINM; yoksa GM) onaylar (`finance.opening-balances.approve`). (c) Açılış stok maliyeti dosyasını Muhasebe (MUH) hazırlar (`inventory.opening-cost.submit`); GM (`+`) veya hazırlayan değilse Muhasebe Müdürü (MUHM, `K`) onaylar (`inventory.opening-cost.approve`; taslaktaki öneriyle aynı). Her dosyada hazırlayan onaylayamaz (YOL-D51, SAT-D304). Rol–yetki taslağındaki mevcut önerilerle karşılanır; yeni izin veya taslak değişikliği gerekmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md",
+    "line": 36
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış dosyalarının hazırlayıcı ve onaycı rolleri (S3, S4; ROL-D32, YOL-D51, SAT-D304'ü uygular)",
+    "affected": "Açılış yükleme araçları (P2), ilk atama paketi (ROL-D30)"
+   },
+   "references": [
+    "ROL-D32",
+    "YOL-D51",
+    "SAT-D304"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D42",
+   "kind": "sinan_karari",
+   "title": "İki adımlı giriş (S7)",
+   "text": "İlk canlı kullanımda iki adımlı giriş hiçbir kullanıcıya (Critical ve SYS sahipleri dahil) zorunlu tutulmaz. [KİŞİ] kararıdır; önerilen seçenek (\"Critical ve SYS sahiplerinde zorunlu\") seçilmedi. KIM-D3 (`SINAN_KARARLARI_2026-11-12_KIMLIK_VE_DENETIM.md`: 2FA şimdilik kimseye zorunlu değil, herkese isteğe bağlı) ile aynı yöndedir ve onu Critical/SYS sahipleri için de teyit eder. Uygulama ayrıntısı (geri alınabilir): zorunluluk sonra Ayarlar'dan değiştirilebilir. Bu karar `OPEN-013`'ü (production OIDC/SSO sağlayıcısı, MFA ve dış erişim politikası) kapatmaz; yalnız ilk canlı kullanımdaki MFA zorunluluğu tercihini kaydeder.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md",
+    "line": 37
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İki adımlı giriş (S7)",
+    "affected": "Kimlik/giriş politikası, Ayarlar; `OPEN-013` (referans)"
+   },
+   "references": [
+    "KIM-D3",
+    "OPEN-013"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_adayi",

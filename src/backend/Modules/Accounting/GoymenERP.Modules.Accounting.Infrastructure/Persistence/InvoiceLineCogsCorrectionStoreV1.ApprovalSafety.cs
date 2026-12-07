@@ -63,7 +63,7 @@ public sealed partial class InvoiceLineCogsCorrectionStoreV1
         catch (DbUpdateConcurrencyException error) { throw new NormalJournalApprovalRaceException(AccountingStoreCodes.ConcurrentChange, error); }
         catch (DbUpdateException error) when (error.GetBaseException() is SqlException { Number: 2601 or 2627 })
         { throw new NormalJournalApprovalRaceException(AccountingStoreCodes.ConcurrentChange, error); }
-        catch (DbUpdateException error) when (error.InnerException is not SqlException { Number: 1205 })
+        catch (DbUpdateException error) when (!AccountingStore.IsPeriodTransactionDeadlock(error))
         { throw Refuse(InvoiceLineCogsCorrectionCodesV1.SourceUnavailable); }
     }
 }

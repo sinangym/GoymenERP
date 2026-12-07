@@ -71,9 +71,9 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
             committing = true; await tx.CommitAsync(token);
             return new PurchaseSupplierConfirmationWriteV1(record, false, metadata.CorrelationId);
         }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 })
-        { deadlock = error.InnerException is SqlException { Number: 1205 }; throw Fail(409); }
-        catch (SqlException error) when (error.Number == 1205) { deadlock = true; throw Fail(409); }
+        // A deadlock victim in any of its four shapes (EF's execution strategy may wrap it) is the lost race (module classifier).
+        catch (Exception error) when (PurchasingStore.MixedDeadlock(error)) { deadlock = true; throw Fail(409); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 }) { throw Fail(409); }
         finally
         {
             try { if (!committing && !(deadlock && tx.GetDbTransaction() is SqlTransaction { Connection: null })) await tx.RollbackAsync(CancellationToken.None); }

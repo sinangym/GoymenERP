@@ -14,25 +14,19 @@ namespace GoymenERP.ArchitectureTests;
 /// </summary>
 public sealed partial class SqlDeadlockClassifierShapeGuardTests
 {
-    /// <summary>Not yet reviewed for the two wrapped shapes; each entry is removed when its owner names all four.</summary>
-    private static readonly string[] KnownPartialClassifiers =
+    /// <summary>
+    /// Not yet reviewed for the two wrapped shapes; each entry is removed when its owner names all four. Empty since the
+    /// sixteen sites listed when this guard was written were completed; a new partial classifier fails the guard.
+    /// </summary>
+    private static readonly string[] KnownPartialClassifiers = [];
+
+    /// <summary>
+    /// Owners whose 1205 check walks the whole InnerException chain, so every wrapper depth is recognised; the shape
+    /// pattern matches inside the loop although nothing is missing. An entry must still contain that loop.
+    /// </summary>
+    private static readonly string[] ChainWalkingClassifiers =
     [
-        "src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationSharesStoreV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingInventoryCostStoreV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingPostingAccountMappingStoreV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceInvoiceCancellationStoreV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceVoucherStoreV1.Reversal.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/ApprovedAccountingSourceCatalogStoreV1.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/InvoiceLineCogsCorrectionStoreV1.ApprovalSafety.cs",
-        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/ManufacturingCostDifferenceStoreV1.cs",
         "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs",
-        "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/Persistence/ManufacturingStore.ManualQueues.cs",
-        "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs",
-        "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedCommercialReviewServiceV1.cs",
-        "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedServiceControlServiceV1.cs",
-        "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractTransaction.cs",
     ];
 
     private const string Sql = @"(?:Microsoft\.Data\.SqlClient\.)?SqlException\s*\{\s*Number:\s*[^}]*\b1205\b[^}]*\}";
@@ -46,6 +40,9 @@ public sealed partial class SqlDeadlockClassifierShapeGuardTests
     [GeneratedRegex(@"InvalidOperationException\s*\{\s*InnerException:\s*DbUpdateException\s*\{\s*InnerException:\s*" + Sql,
         RegexOptions.CultureInvariant)]
     private static partial Regex WrappedSaveShape();
+    [GeneratedRegex(@"for\s*\(\s*Exception\?\s*(\w+)\s*=\s*\w+\s*;\s*\1\s+is\s+not\s+null\s*;\s*\1\s*=\s*\1\.InnerException\s*\)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex InnerExceptionChainWalk();
 
     [Fact]
     public void A_backend_file_that_classifies_SQL_1205_by_shape_names_all_four_shapes_or_is_a_known_partial_site()
@@ -62,6 +59,10 @@ public sealed partial class SqlDeadlockClassifierShapeGuardTests
                     && !(SaveShape().IsMatch(source) && WrappedQueryShape().IsMatch(source) && WrappedSaveShape().IsMatch(source));
             })
             .Select(file => file.Path).Order(StringComparer.Ordinal).ToArray();
+        foreach (var path in ChainWalkingClassifiers)
+            Assert.True(InnerExceptionChainWalk().IsMatch(File.ReadAllText(Path.Combine(root, path))),
+                path + " is listed as walking the InnerException chain but no longer contains that loop.");
+        partial = partial.Except(ChainWalkingClassifiers, StringComparer.Ordinal).ToArray();
 
         var added = partial.Except(KnownPartialClassifiers, StringComparer.Ordinal).ToArray();
         var completed = KnownPartialClassifiers.Except(partial, StringComparer.Ordinal).ToArray();
@@ -71,6 +72,7 @@ public sealed partial class SqlDeadlockClassifierShapeGuardTests
         Assert.True(completed.Length == 0,
             "These files no longer classify SQL 1205 partially; remove them from KnownPartialClassifiers: " + string.Join(", ", completed));
         Assert.Equal(KnownPartialClassifiers.Order(StringComparer.Ordinal), KnownPartialClassifiers);
+        Assert.Equal(ChainWalkingClassifiers.Order(StringComparer.Ordinal), ChainWalkingClassifiers);
     }
 
     private static string FindRepositoryRoot()

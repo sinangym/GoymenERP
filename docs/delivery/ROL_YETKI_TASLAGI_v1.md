@@ -1,6 +1,6 @@
-# Rol–Yetki Taslağı v1.4.3 (bütün modüller)
+# Rol–Yetki Taslağı v1.4.5 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.3 (WP3: ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.5 (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -10,6 +10,63 @@
   kişi listesiyle Sinan'a yeniden sunulur (ROL kararları "Sınırlar").
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
+
+## v1.4.5 değişiklik özeti (6 Aralık 2026)
+
+Dayanak: `docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md` (ROL-D43–ROL-D47) ve
+`docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md` (ROL-D41). Hücreler yine **öneri**dir; hiçbir rol, seed veya
+grant değişmez, atama insan kapısıdır (ROL-D30).
+
+- **ROL-D44** (Critical adaylar, Issue #1189 SINAN-CEVAP 7464636117): GM, FIN, FINM ve MUHM sütunlarındaki 14 `IK`
+  hücresi rol paketine girer. Critical satırlarda `+`/`K` kullanılmaz (Critical = insan kapısı); bu yüzden hücreler
+  `IK` ve durumları `IK` kalır, 11 satırın gerekçesine "ROL-D44 … rol paketine girer" yazıldı. Kişiye atama ve
+  Critical grant ayrı insan kapısıdır.
+- **ROL-D45:** `counterparty.opening-batches.approve` ve `inventory.opening-stock.approve` satırlarında FINM = `K`
+  (GM'nin yanında yedek onaycı; hazırlayan onaylayamaz). Durum `KARARLI` kalır.
+- **ROL-D47:** `finance.bank-account.read` satırında FINM = `+` (GM almaz, SAT-D197). Durum `KARARLI` kalır.
+- **ROL-D41** (tutarlılık): `inventory.opening-cost.submit/approve` ve `finance.opening-balances.propose/approve`
+  satırlarında hücreler değişmedi; persona kümeleri ROL-D41'de yazılı olduğu için durum `ÖNERİ` → `KARARLI`. §3.1 akış 23
+  ve 44 notu `KARARLI (ROL-D41)` oldu.
+- **ROL-D43:** ilk kurulum dosyasında SYS sütunu iki rolün tabanıdır: **Sistem Yöneticisi** = SYS sütunu −
+  `identity.access.approve` (39 izin); **Sistem Yöneticisi Yedeği** = SYS sütunu − `identity.roles.manage` (39 izin;
+  `identity.access.approve` yedekte). CSV'ye yeni sütun açılmadı. `identity.access.approve` ve `identity.roles.manage`
+  satırlarının gerekçesi buna göre yazıldı; §1 SYS satırına not eklendi.
+- **ROL-D46:** ürün kartı açma, düzenleme, aktifleştirme, pasifleştirme ve SMM sınıfı (ProductMasterAssignment işlemleri)
+  Sistem Yöneticisi ve yedeğindedir. Bunlar `ErpPermissions` izni değildir, CSV satırı yoktur. Açık uygulama noktası:
+  kod bu işlemleri `SYSTEM_ADMINISTRATOR` rol koduna bağlar; ayrı yedek rolü için ana geliştirme oturumunun ele alması
+  gerekir.
+- **Düzeltmeler:** §2.3 başlığı v1.4.5; modül başlık sayıları CSV'ye göre (Satınalma 22, Muhasebe 18, Work 6; toplam
+  319); `accounting.fiscal-classifications.manage` gerekçesi CSV ile aynı yapıldı.
+- **Sayılar** (CSV'den sayıldı): IK 16 · KARARLI 103 · KISMEN 13 · YOK 3 · ÖNERİ 184; FINM 51 (+6 `IK` adayı) / 9 `K`.
+
+## v1.4.4 değişiklik özeti (6 Aralık 2026)
+
+Dayanak: `docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md` (ROL-D33–ROL-D39) ve
+`docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md` (ROL-D40–ROL-D42). Hücreler yine **öneri**dir; hiçbir rol,
+seed veya grant değişmez, atama insan kapısıdır (ROL-D30).
+
+- **ROL-D36:** `purchasing.goods-receipts.approve-variance` ve `purchasing.goods-receipts.approve-overdelivery`
+  satırlarında Operasyon Müdürü (OPM) sütununa `K` eklendi (GM ve Satınalma Müdürü önerisi sürer); kabulü kaydeden
+  onaylayamaz. İki satırın durumu `ÖNERİ` → `KARARLI` (persona kümesi ROL-D36'da yazılı). §3.1 akış 15'te OPM
+  önerilen onaylayanlara eklendi.
+- **§3.2:** SoD-01'e ROL-D33/ROL-D34 notu (GM + SYS birleşimi kabul edildi; erişim onayı SYS yedeğinde); SoD-15'e
+  ROL-D38 notu (Satınalma + Depo ve Satış/Satınalma Müdürü + Finans Müdürü birleşimi bilerek kabul edildi).
+- **§1:** GM ve SYS satırlarına ROL-D33/ROL-D35 (GM) ve ROL-D33/ROL-D34 (SYS) kısa referansı.
+- **Sayılar:** §0 özet sayıları ve §2.1 rol özeti CSV'den yeniden sayıldı (319 izin; GM 202/47, OPM 72/18, MUH 66,
+  MUHM 98).
+  §2.2 başlığı ve listesi CSV'ye göre düzeltildi (20 izin; `ai.email.send` ve
+  `purchasing.unordered-service-control.decide` listeye eklendi).
+- **ROL-D32** (`docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md`): `counterparty.opening-batches.approve`
+  ve `inventory.opening-stock.approve` satırlarında GM = `K` (hazırlayan onaylayamaz, YOL-D51); durum `YOK` → `KARARLI`.
+- **ROL-D31** (aynı dosya): `counterparty.accounts.integration-code.update` satırında MUH ve MUHM = `+`; durum
+  `YOK` → `KARARLI`.
+- ROL-D40–ROL-D42 rol içeriğini değiştirmez: ROL-D41'deki açılış dosyası hazırlayıcı/onaycıları mevcut önerilerle
+  karşılanır; ROL-D40 acil erişim akışı, ROL-D42 giriş politikasıdır.
+- **FNS-D151** (`docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md`): hesap eşleme tablosunu Muhasebe
+  (MUH) hazırlar, Muhasebe Müdürü (MUHM) etkinleştirir. Hücreler değişmedi; `accounting.posting-mappings.activate`
+  durumu `ÖNERİ` → `KARARLI` (MUHM, GM yedek ROL-D3), `accounting.posting-mappings.prepare` durumu `ÖNERİ` → `KISMEN`
+  (MUH kararlı, MUHM öneri uzantısı). §3.1 akış 52 notu `KARARLI (FNS-D151)` oldu. Durum dağılımı yeniden sayıldı.
+  Grant yoktur (ROL-D30).
 
 ## 29 Kasım 2026 hizmet kabul kontrolü eki
 
@@ -107,7 +164,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | Kaynak | Ne alındı |
 |---|---|
-| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **311** (tren-2 `All` kümesi 311; **17 Critical**; 296 yalnız şirket geneli — CSV sütunu) |
+| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **319** (`All` kümesi 319; **17 Critical**; 304 yalnız şirket geneli — CSV sütunu; v1.4.5'te CSV'den yeniden sayıldı) |
 | `src/backend/GoymenERP.Api/Seed/identity-seed.json` | Mevcut 5 sistem rolü (§6) |
 | `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` | Kararlı persona eşlemeleri (SAT-D141…D205, SAT-D187…D197, ALS-D53…D73, K4) |
 | `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` | Satış önerisi (SAT-D230 ile onaylı satırlar) |
@@ -123,7 +180,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (v1.4.2):** 311 izinden **293**'ü en az bir role önerildi; **18**'i hiçbir role önerilmedi. Durum dağılımı: IK 16 · KARARLI 93 · KISMEN 12 · YOK 2 · ÖNERİ 188. Atama yapılmadı.
+**Özet sayılar (v1.4.5, CSV'den sayıldı):** 319 izinden **299**'u en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 103 · KISMEN 13 · YOK 3 · ÖNERİ 184. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -133,7 +190,7 @@ bazında** atanır (§4).
 
 | Kod | Rol | Kararlardaki karşılığı | İş tanımı | Durum |
 |---|---|---|---|---|
-| GM | Genel Müdür | SAT-D187/D188/D190, ROL-D3/D4 | Bütün modüllerde müdür onaylarının **yedek ve yükseltme** onaycısıdır (ROL-D3); kendi alanı olmayan organizasyon ve sistem dışı politika onaylarını verir. Finansta yalnız onaylar (SAT-D197). Kullanıcı/rol/sistem ayarı yönetmez (SAT-D190). Vekili ilgili izne sahip modül müdürüdür (ROL-D4). | KARARLI |
+| GM | Genel Müdür | SAT-D187/D188/D190, ROL-D3/D4, ROL-D33/D35 | Bütün modüllerde müdür onaylarının **yedek ve yükseltme** onaycısıdır (ROL-D3); kendi alanı olmayan organizasyon ve sistem dışı politika onaylarını verir. Finansta yalnız onaylar (SAT-D197). Kullanıcı/rol/sistem ayarı yönetmez (SAT-D190). Vekili ilgili izne sahip modül müdürüdür (ROL-D4). GDC ilk paketinde GM kişisi SYS rolünü de taşır; SAT-D190 bu kişiye uygulanmaz (ROL-D33). GM bütün müdür rollerinin yalnız onaylarda üst yedeğidir; müdür rolü ayrıca verilmez (ROL-D35). | KARARLI |
 | SAT | Satış Temsilcisi | Satış Uzmanı (SAT-D141) + Satış Destek (ROL-D2) | Teklif, talep ve sipariş taslağı hazırlar, fiyat ve başlık yazar, kaynak planı girer, alış talebi/siparişi açabilir. Sipariş onaylamaz; kendi talebi dışındaki risk istisnasını ve kendi sevki dışındaki fazla teslimi onaylayabilir (SAT-D153/D216). Fatura kesmez (SAT-D202). | KARARLI |
 | SATM | Satış Müdürü | SAT-D187/D188, ROL-D7/D14/D18/D21 | Satış siparişini, fiyat/iskonto istisnalarını, iptal ve zorla kapatmayı onaylar; fiyat listesini hazırlar ve yayımlar (ROL-D18); irsaliyeyi onaylayabilir (ROL-D14); kredi limiti ve cari ekstreyi okur (ROL-D7); satış marjını görür (ROL-D21); teklif politikası ve teslim toleransını yönetir. Onay eşiklerini belirlemez (ROL-D19). | KARARLI |
 | ALM | Satınalma | Satın Alma Uzmanı (ALS-D53) | Alış talebi ve siparişini hazırlar, revize eder, kendi talebini geri çeker, tedarikçi iadesini hazırlar. Onaylamaz. | KARARLI |
@@ -148,7 +205,7 @@ bazında** atanır (§4).
 | FINM | Finans Müdürü | SAT-D196 | Finans işlemlerini onaylar; banka CSV eşlemesi, teminat türleri, finans açılış dönemi, finans politika taslağı. Oluşturmaz. | KARARLI |
 | MUH | Muhasebe | SAT-D142, ROL-D8 | Satışta her şeyi görür; faturayı hazırlar, keser, eşleştirir, kesinleştirir; vergi ayarı önerir; cari e-belge; fiş taslağı ve ters kayıt önerir; dönem ve yevmiyeyi salt okur (ROL-D8). | KARARLI |
 | MUHM | Muhasebe Müdürü | SAT-D187/D188/D192, ROL-D1/D10 | Dönem, fiş, hesap eşleme/katalog etkinleştirme; gelen fatura farkı onayı (ROL-D10); vergi ana verisi, kalem tipi, kur düzeltmesi; cari kart yönetimi (SAT-D192). | KARARLI |
-| SYS | Sistem Yöneticisi | ROL-D6, ROL-D17, ROL-D22, ROL-D23 | Yalnız sistem yönetimi ve acil durum: kullanıcı yönetimi, kurulum ana verisi (organizasyon), sistem ayarları (giriş sınırı, görev ayrılığı, saklama, birim/para profili, numara serileri, referans listeleri), satış eşik/limit ayarı (ROL-D19), kritik politika yayımı (ROL-D22). Acil durum yetkisi kalıcı izin değil, süreli/gerekçeli/başka yetkilinin onayladığı ve süresi bitince kalkan atamadır (ROL-D23). Şimdilik rol kurgulama + erişim onayı adayıdır (ROL-D17, Critical, insan kapısı). İş onayı/kaydı yok. | KARARLI |
+| SYS | Sistem Yöneticisi | ROL-D6, ROL-D17, ROL-D22, ROL-D23, ROL-D33/D34 | Yalnız sistem yönetimi ve acil durum: kullanıcı yönetimi, kurulum ana verisi (organizasyon), sistem ayarları (giriş sınırı, görev ayrılığı, saklama, birim/para profili, numara serileri, referans listeleri), satış eşik/limit ayarı (ROL-D19), kritik politika yayımı (ROL-D22). Acil durum yetkisi kalıcı izin değil, süreli/gerekçeli/başka yetkilinin onayladığı ve süresi bitince kalkan atamadır (ROL-D23). Şimdilik rol kurgulama + erişim onayı adayıdır (ROL-D17, Critical, insan kapısı). GDC ilk paketinde SYS sahibi GM kişisidir; erişim onayı (`identity.access.approve`) bu kişiye değil SYS yedeğine önerilir (ROL-D33/D34). İlk kurulumda SYS sütunu iki rolün tabanıdır (ROL-D43): **Sistem Yöneticisi** = sütun − `identity.access.approve` (39 izin), **Sistem Yöneticisi Yedeği** = sütun − `identity.roles.manage` (39 izin); ayrı CSV sütunu yok. Ürün kartı işlemleri (açma, düzenleme, aktifleştirme, pasifleştirme, SMM sınıfı) bu iki kişidedir (ROL-D46; izin değil, rol kodu bağlı). İş onayı/kaydı yok. | KARARLI |
 
 **Kaldırılan:** Salt Okunur Denetçi (v1'de DEN) — ROL-D13 gereği sisteme erişim verilmez; denetçi paketi dışa aktarılır.
 
@@ -158,43 +215,45 @@ bazında** atanır (§4).
 
 | Rol | Önerilen izin | Bunların koşullu (`K`) olanı |
 |---|---|---|
-| GM | 199 (+3 `IK` adayı) | 45 |
+| GM | 202 (+3 `IK` adayı) | 47 |
 | SAT | 55 | 3 |
 | SATM | 77 | 10 |
 | ALM | 28 | 0 |
-| ALMM | 39 | 4 |
-| OPM | 70 | 16 |
+| ALMM | 40 | 4 |
+| OPM | 72 | 18 |
 | DEPO | 52 | 0 |
 | KNT | 23 | 0 |
 | UPL | 42 | 0 |
 | UOP | 27 | 0 |
 | KAL | 17 | 0 |
 | FIN | 61 (+4 `IK` adayı) | 0 |
-| FINM | 48 (+6 `IK` adayı) | 7 |
-| MUH | 64 | 1 |
-| MUHM | 96 (+1 `IK` adayı) | 9 |
-| SYS | 34 (+5 `IK` adayı) | 0 |
+| FINM | 51 (+6 `IK` adayı) | 9 |
+| MUH | 66 | 1 |
+| MUHM | 98 (+1 `IK` adayı) | 9 |
+| SYS | 35 (+5 `IK` adayı) | 0 |
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (18)
+### 2.2 Hiçbir role önerilmeyen izinler (20)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
 | `organization.companies.open` | Critical; şirket açma grup düzeyinde insan kararıdır (KIM-D21/KIM-D56). Aday yok. |
 | `identity.company-setup.first-admin.assign` | KIM-D56: ilk Admin seçimi açık ve insan sahipli; rol paketine konmaz. |
-| `identity.access.approve`, `identity.roles.manage` | Critical. Aday: Sistem Yöneticisi (ROL-D17 geçici istisna: aynı kişi ikisini de yapabilir; kabul edildi). |
+| `identity.access.approve`, `identity.roles.manage` | Critical. Aday: Sistem Yöneticisi ailesi. ROL-D34 + ROL-D43: `identity.roles.manage` Sistem Yöneticisi rolünde, `identity.access.approve` Sistem Yöneticisi Yedeği rolünde (iki ayrı rol; ROL-D17 geçici istisnası bu paket için daraldı). |
 | `identity.audit.read`, `identity.assignments.read`, `platform.security-events.read` | Critical. Aday: Sistem Yöneticisi. Denetçiye erişim yok (ROL-D13). |
-| `finance.bank-account.propose` / `.approve` | Critical. Aday: Finans önerir, Finans Müdürü onaylar; öneren ödeme onaylamamalı (SoD-08). |
-| `finance.cash-account.*` (6 ad: öner/onayla, pasifleştir, yeniden etkinleştir) | Critical. Aday: Finans önerir, Finans Müdürü onaylar. |
-| `finance.credit-limits.approve`, `finance.credits.approve` | Critical. Aday: Finans Müdürü veya GM (SAT-D197). |
-| `counterparty.parties.tax-identity.approve` | Critical. Aday: Muhasebe Müdürü veya GM; hazırlayandan farklı kişi. |
+| `finance.bank-account.propose` / `.approve` | Critical. Finans önerir, Finans Müdürü onaylar; öneren ödeme onaylamamalı (SoD-08). ROL-D44: rol paketine girer. |
+| `finance.cash-account.*` (6 ad: öner/onayla, pasifleştir, yeniden etkinleştir) | Critical. Finans önerir, Finans Müdürü onaylar. ROL-D44: rol paketine girer. |
+| `finance.credit-limits.approve`, `finance.credits.approve` | Critical. Finans Müdürü, yedeği GM (SAT-D197). ROL-D44: rol paketine girer. |
+| `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
+| `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
+| `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
 `identity.users.manage`.
 
-### 2.3 Matrisin tamamı (v1.4.2, CSV eşliği)
+### 2.3 Matrisin tamamı (v1.4.5, CSV eşliği)
 
 Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kapısında adaydır.
 
@@ -222,8 +281,8 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `identity.company-setup.first-admin.assign` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | KIM-D56: ilk Admin seçimi açık ve insan sahipli; yalnız kayıtlı, rol paketi olamaz. |
 | `identity.profile.read` | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | KARARLI | SAT-D191 temel. |
 | `identity.access.request` | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | KARARLI | SAT-D191 temel (kendi erişim talebi). |
-| `identity.access.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. ROL-D17: şimdilik Sistem Yöneticisi hem kurgular hem onaylar (geçici istisna, kabul edildi); grant insan kapısı. |
-| `identity.roles.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. ROL-D17 geçici istisna (kabul edildi). |
+| `identity.access.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. ROL-D34 + ROL-D43: ilk kurulumda Sistem Yöneticisi rolü taşımaz, Sistem Yöneticisi Yedeği rolü taşır (SYS sütunu iki rolün tabanıdır; CSV'de ayrı sütun yok). ROL-D17 geçici istisnası bu paket için daraldı; grant insan kapısı. |
+| `identity.roles.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. ROL-D34 + ROL-D43: Sistem Yöneticisi rolü taşır, Sistem Yöneticisi Yedeği rolü taşımaz; grant insan kapısı. |
 | `identity.audit.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. Aday: Sistem Yöneticisi. Denetçiye erişim yok (ROL-D13). |
 | `identity.assignments.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. Aday: Sistem Yöneticisi. |
 | `identity.users.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | Kullanıcı yönetimi sistem yönetimidir (SAT-D190: GM almaz). Kayıtta Critical değil. |
@@ -238,7 +297,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `counterparty.accounts.create` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | KARARLI | SAT-D192; ROL-D6. |
 | `counterparty.accounts.status.update` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | KARARLI | SAT-D192; ROL-D6. |
 | `counterparty.parties.tax-identity.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Vergi kimliği değişikliğini muhasebe hazırlar; onayı Critical ayrı izindir. |
-| `counterparty.parties.tax-identity.approve` | IK | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | IK | Critical. Aday: Muhasebe Müdürü veya GM; hazırlayandan farklı kişi. |
+| `counterparty.parties.tax-identity.approve` | IK | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). GM ve MUHM; hazırlayandan farklı kişi. |
 | `counterparty.customer-groups.manage` | + | · | + | · | · | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Müşteri grubu satış politikasıdır. |
 | `counterparty.accounts.customer-group.assign` | + | · | + | · | · | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Müşteri grubu ataması satış politikasıdır. |
 | `counterparty.accounts.e-document.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | · | KARARLI | SAT-D155: Muhasebe; GM ve müdürler almaz. |
@@ -248,8 +307,8 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `counterparty.party-ibans.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | + | + | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
 | `counterparty.party-ibans.manage` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
 | `counterparty.parties.group-company-link.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
-| `counterparty.opening-batches.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | YOL-D51: cari açılış dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
-| `counterparty.accounts.integration-code.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | KIM-D72: Mikro (muhasebe programı) cari kodunu karttan doğrudan değiştirme; temel cari düzenleme izni bunu açmaz. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
+| `counterparty.opening-batches.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D32 + ROL-D45: cari açılış dosyasını GM onaylar, Finans Müdürü yedek onaycı; hazırlayan (MUHM, ROL-D41) onaylayamaz (YOL-D51). |
+| `counterparty.accounts.integration-code.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | KARARLI | ROL-D31: Mikro cari kodunu Muhasebe ve Muhasebe Müdürü düzenler (KIM-D72). |
 
 ### counterparties (2 izin)
 
@@ -295,36 +354,36 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `inventory.stock-transfer.overage-approve` | K | · | · | · | · | K | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D5 transfer onayları. |
 | `inventory.stock-transfer.loss-record` | · | · | · | · | · | · | + | · | · | · | · | · | · | · | · | · | ÖNERİ | Kaybı depo kaydeder. |
 | `inventory.stock-transfer.loss-approve` | K | · | · | · | · | K | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D5 transfer onayları. |
-| `inventory.opening-cost.submit` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | · | ÖNERİ | Açılış maliyeti muhasebe verisidir. |
-| `inventory.opening-cost.approve` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Gönderen ≠ onaylayan. |
-| `inventory.opening-stock.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | YOL-D51: açılış stok sayımı dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
+| `inventory.opening-cost.submit` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | · | KARARLI | ROL-D41 (c): açılış maliyeti dosyasını Muhasebe (MUH) hazırlar. |
+| `inventory.opening-cost.approve` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | KARARLI | ROL-D41 (c): GM (+) veya hazırlayan değilse Muhasebe Müdürü (K) onaylar; gönderen ≠ onaylayan. |
+| `inventory.opening-stock.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D32 + ROL-D45: açılış stok sayımı dosyasını GM onaylar, Finans Müdürü yedek onaycı; hazırlayan (OPM, ROL-D41) onaylayamaz (YOL-D51). |
 | `inventory.average-cost.read` | + | · | + | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; satış marjı izni ayrı kalır (`sales.orders.margin.read`, ROL-D21). |
 
 ### Finans (60 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `finance.bank-account.read` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | SAT-D196 (Finans Uzmanı); GM almaz (SAT-D197). |
-| `finance.bank-account.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. Aday: Finans. Öneren, ödeme onaylayan kişi olmamalı (SoD-08). |
-| `finance.bank-account.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. Aday: Finans Müdürü; öneren ≠ onaylayan. |
+| `finance.bank-account.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | SAT-D196 (Finans Uzmanı) + ROL-D47: Finans Müdürü de okur (banka hesabı onayı listeden açılır); GM almaz (SAT-D197). |
+| `finance.bank-account.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN; öneren, ödeme onaylayan kişi olmamalı (SoD-08). |
+| `finance.bank-account.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan. |
 | `finance.cash-account.read` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Kasa hesabı oluşturma ve onayın gerektirdiği okuma. |
-| `finance.cash-account.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. Aday: Finans. |
-| `finance.cash-account.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. Aday: Finans Müdürü (öneren ≠ onaylayan). |
-| `finance.cash-account.passivation.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. Aday: Finans. |
-| `finance.cash-account.passivation.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. Aday: Finans Müdürü (öneren ≠ onaylayan). |
-| `finance.cash-account.reactivation.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. Aday: Finans. |
-| `finance.cash-account.reactivation.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. Aday: Finans Müdürü (öneren ≠ onaylayan). |
+| `finance.cash-account.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN. |
+| `finance.cash-account.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan. |
+| `finance.cash-account.passivation.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN. |
+| `finance.cash-account.passivation.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan. |
+| `finance.cash-account.reactivation.propose` | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FIN. |
+| `finance.cash-account.reactivation.approve` | · | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM; öneren ≠ onaylayan. |
 | `finance.credit-limits.read` | + | · | + | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | ROL-D7: Satış Müdürü kredi limitini okur; finans çekirdeği SAT-D196 deseni. |
 | `finance.credit-limits.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | SAT-D196: Finans oluşturur. |
-| `finance.credit-limits.approve` | IK | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. Aday: Finans Müdürü veya GM (SAT-D197). |
+| `finance.credit-limits.approve` | IK | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM, yedeği GM (SAT-D197). |
 | `finance.collaterals.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Teminat finans okumasıdır. |
 | `finance.collaterals.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D11: tek adımda kalır. |
 | `finance.opening-balances.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | + | · | ÖNERİ | Açılış bakiyesi finans + muhasebe müdürü okuması. |
-| `finance.opening-balances.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | SAT-D196. |
-| `finance.opening-balances.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | SAT-D196/D197: Finans Müdürü ve GM onaylar; öneren onaylayamaz. |
+| `finance.opening-balances.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | ROL-D41 (b), SAT-D196: açılış bakiyelerini Finans (FIN) önerir. |
+| `finance.opening-balances.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | ROL-D41 (b), SAT-D196/D197: Finans Müdürü, yoksa GM onaylar; öneren onaylayamaz. |
 | `finance.credits.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | ÖNERİ | Kredi hesabı finans okumasıdır. |
 | `finance.credits.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | SAT-D196. |
-| `finance.credits.approve` | IK | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. Aday: Finans Müdürü veya GM. |
+| `finance.credits.approve` | IK | · | · | · | · | · | · | · | · | · | · | · | IK | · | · | · | IK | Critical. ROL-D44 (Sinan 6 Aralık 2026, S115; Issue #1189 SINAN-CEVAP 7464636117): `IK` hücreleri rol paketine girer; kişiye atama ve Critical grant ayrı insan kapısı (ROL-D30). FINM, yedeği GM. |
 | `finance.official-invoice-import.upload` | · | · | · | · | · | · | · | · | · | · | · | + | · | + | · | · | ÖNERİ | Resmî fatura listesi finans veya muhasebe yükler (soru). |
 | `finance.official-invoice-import.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | ÖNERİ | Yükleyen onaylayamaz. |
 | `finance.official-sales-invoices.record` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | Resmî satış faturası kaydı finans tarafıdır. |
@@ -459,7 +518,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `logistics.operations-work.sales.read` | + | + | + | · | · | + | + | + | · | · | · | · | · | · | · | · | ÖNERİ | Operasyon iş listesi (satış). |
 | `logistics.operations-work.purchase.read` | + | · | · | + | + | + | + | + | · | · | · | · | · | · | · | · | ÖNERİ | Operasyon iş listesi (alış). |
 
-### Satınalma (20 izin)
+### Satınalma (22 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -473,8 +532,8 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `purchasing.orders.price.read` | + | + | · | + | + | · | · | · | · | · | · | · | · | + | + | · | KARARLI | ALS-D70; Depo/Sevk görmez; Satış Müdürü verilmez (EK11 yorumu). |
 | `purchasing.orders.revise` | · | · | · | + | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Revizyonu hazırlayan; yeniden onay ister. |
 | `purchasing.orders.close` | + | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Kapatma onaycılarda (ALS-D66 benzetmesi). |
-| `purchasing.goods-receipts.approve-variance` | K | · | · | · | K | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Mal kabul farkı; kabulü kaydeden onaylayamaz. |
-| `purchasing.goods-receipts.approve-overdelivery` | K | · | · | · | K | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Fazla teslim; kabulü kaydeden onaylayamaz. |
+| `purchasing.goods-receipts.approve-variance` | K | · | · | · | K | K | · | · | · | · | · | · | · | · | · | · | KARARLI | Mal kabul farkı. ROL-D36: OPM de onaylar; kabulü kaydeden onaylayamaz. |
+| `purchasing.goods-receipts.approve-overdelivery` | K | · | · | · | K | K | · | · | · | · | · | · | · | · | · | · | KARARLI | Fazla teslim. ROL-D36: OPM de onaylar; kabulü kaydeden onaylayamaz. |
 | `purchasing.future-allocation.release` | + | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | F017 ayırma bırakma. |
 | `purchasing.supplier-returns.record` | · | · | · | + | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Tedarikçi iadesini satınalma hazırlar. |
 | `purchasing.invoices.read` | + | · | · | + | + | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Alış faturası okuması. |
@@ -486,7 +545,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `purchasing.unordered-service-control.decide` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | ALS-D133: ilgili bölümün bağımsız hizmet kabul kontrolü; gerçek kişi/şirket ataması insan kapısıdır. Otomatik rol önerisi veya grant yok. |
 | `ai.email.send` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | AI-D55: yalnız kayda bağlı somut e-posta gönderiminin insan onayı; alıcı/konu/içerik/ekler bağlıdır. Critical değil; hiçbir role atanmaz. Gerçek hesap ve otomatik gönderim kapalı. |
 
-### Muhasebe (17 izin)
+### Muhasebe (18 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -503,9 +562,9 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `accounting.approved-source-catalog.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Kaynak kataloğu hazırlığı. |
 | `accounting.approved-source-catalog.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Hazırlayan ≠ etkinleştiren. |
 | `accounting.posting-mappings.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Hesap eşleme okuması. |
-| `accounting.posting-mappings.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Eşleme hazırlığı. |
-| `accounting.fiscal-classifications.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı, eşleme yayımı veya stok değerleme vermez. |
-| `accounting.posting-mappings.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Hazırlayan ≠ etkinleştiren. |
+| `accounting.posting-mappings.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | KISMEN | FNS-D151: eşleme tablosunu Muhasebe (MUH) hazırlar; MUHM hücresi öneri uzantısı. Hazırlayan etkinleştiremez. |
+| `accounting.fiscal-classifications.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı ve eşleme yayımı vermez. |
+| `accounting.posting-mappings.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | KARARLI | FNS-D151: Muhasebe Müdürü (MUHM) etkinleştirir, GM yedek (ROL-D3); hazırlayan etkinleştiremez. |
 | `accounting.account-plan.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | + | + | · | ÖNERİ | Hesap planı okuması. |
 | `accounting.periods.reopen` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D12: dönem yeniden açma ayrı izin, yalnız GM (§3.1 akış 48'in kayıtlı adı). ROL-D24 kapsamında değil; tren-2'de kayıtlı bulunduğu için v1.4'te eklendi. |
 
@@ -578,7 +637,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `platform.security-events.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. Aday: Sistem Yöneticisi. |
 
-### Work (5 izin)
+### Work (6 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -657,7 +716,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 12 | Fason hizmet faturası | doğrulanmadı (servis `sales.invoices.write/read` kullanıyor) | MUH | ÖNERİ: MUHM, GM | 2 iş günü | 🔴 ayrı onay izni görülmedi. |
 | 13 | Alış talebi | `purchasing.requests.approve` | ALM, SAT | ALMM, GM | 2 iş günü | KARARLI (ALS-D2). |
 | 14 | Alış siparişi | `purchasing.orders.approve` | ALM, SAT | ALMM, GM | 2 iş günü | KARARLI (ALS-D3). |
-| 15 | Mal kabul partisi | `purchasing.goods-receipts.approve-variance` / `-overdelivery` (eşleme doğrulanmadı) | DEPO | ALMM, GM | 2 iş günü | ÖNERİ. Kabulü kaydeden onaylayamaz. |
+| 15 | Mal kabul partisi | `purchasing.goods-receipts.approve-variance` / `-overdelivery` (eşleme doğrulanmadı) | DEPO | ALMM, OPM, GM | 2 iş günü | KARARLI (ROL-D36: OPM de onaylar). Kabulü kaydeden onaylayamaz. |
 | 16 | Gelen fatura farkı | `purchasing.invoices.approve-variance` | MUH | MUHM, GM | 2 iş günü | KARARLI (ROL-D10); Satınalma Müdürü onaylamaz. |
 | 17 | Tedarikçi iadesi maliyet istisnası | doğrulanmadı | ALM | ÖNERİ: MUHM, GM | 2 iş günü | SAT-D454 "farklı kişi onayı". |
 | 18 | Hizmet siparişi | doğrulanmadı (servis `purchasing.orders.approve` kullanıyor) | ALM | ALMM, GM | 2 iş günü | ÖNERİ. |
@@ -665,7 +724,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 20 | Hurda | `inventory.stock-scrap.approve` | DEPO, UOP | OPM, GM | 2 iş günü | KARARLI (ROL-D5); Kalite pasif (ROL-D20). |
 | 21 | Transfer fazlası | `inventory.stock-transfer.overage-approve` | DEPO | OPM, GM | 2 iş günü | KARARLI (ROL-D5). |
 | 22 | Transfer kaybı | `inventory.stock-transfer.loss-approve` | DEPO | OPM, GM | 2 iş günü | KARARLI (ROL-D5). |
-| 23 | Açılış maliyeti | `inventory.opening-cost.approve` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
+| 23 | Açılış maliyeti | `inventory.opening-cost.approve` | MUH | MUHM, GM | 2 iş günü | KARARLI (ROL-D41). |
 | 24 | İrsaliye onayı | `logistics.dispatch-notes.approve` | DEPO | OPM veya SATM; GM yedek | **4 saat** | KARARLI (ROL-D14). 🔴 Hazırlayan ≠ onaylayan kodda doğrulanmadı; Satış Müdürü kendi siparişinin irsaliyesini onaylayabilir (SoD-18). |
 | 25 | Plan üstü sevk | `logistics.shipments.plan-excess.approve` | DEPO | OPM, GM | **4 saat** | KARARLI (ROL-D5). |
 | 26 | Tartım farkı | `logistics.weighing-differences.approve` | DEPO, UOP, KNT (hazırlayan) | OPM, GM | **4 saat** | KARARLI (ROL-D14). 🟡 kabul edildi (ROL-D14): tartımı hazırlayan girer; onay OPM. |
@@ -677,7 +736,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 32 | Banka ödemesi ters kaydı | `finance.manual-bank-payment.reverse.approve` | FIN | FINM, GM | 2 iş günü | ÖNERİ. |
 | 33 | Tahsilat ters kaydı | `finance.manual-receipt.reverse.approve` | FIN | FINM, GM | 2 iş günü | ÖNERİ. |
 | 34 | Masraf ödemesi | `finance.expense-payment.approve` | FIN | FINM, GM | 2 iş günü | ÖNERİ. |
-| 35 | Banka hesabı | `finance.bank-account.approve` **(Critical)** | FIN (Critical aday) | FINM (Critical aday) | 2 iş günü | IK. |
+| 35 | Banka hesabı | `finance.bank-account.approve` **(Critical)** | FIN (Critical aday) | FINM (Critical aday) | 2 iş günü | IK; ROL-D44: rol paketine girer. |
 | 36 | IBAN değişikliği | doğrulanmadı (servis `finance.bank-account.propose/approve` kullanıyor; Critical) | FIN | FINM (IK) | 2 iş günü | 🔴 SoD-08. |
 | 37 | Kasa hesabı | `finance.cash-account.approve` **(Critical)** | FIN | FINM (IK) | 2 iş günü | IK. |
 | 38 | Kasa pasifleştirme | `finance.cash-account.passivation.approve` **(Critical)** | FIN | FINM (IK) | 2 iş günü | IK. |
@@ -686,7 +745,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 41 | Kredi hesabı | `finance.credits.approve` **(Critical)** | FIN | FINM veya GM (IK) | 2 iş günü | IK. |
 | 42 | Banka kredi limiti | doğrulanmadı | FIN | ÖNERİ: FINM, GM | 2 iş günü | İzin adı teknik doğrulama ister. |
 | 43 | Kredi hareketi | doğrulanmadı (servis `finance.credits.propose/approve` kullanıyor; Critical) | FIN | FINM veya GM (IK) | 2 iş günü | — |
-| 44 | Açılış bakiyesi | `finance.opening-balances.approve` | FIN | FINM, GM | 2 iş günü | ÖNERİ. |
+| 44 | Açılış bakiyesi | `finance.opening-balances.approve` | FIN | FINM, GM | 2 iş günü | KARARLI (ROL-D41). |
 | 45 | Açılış bakiyesi ters kaydı | doğrulanmadı (servisteki dizge kayıtlı izin listesinde yok) | FIN | ÖNERİ: FINM, GM | 2 iş günü | 🔴 teknik doğrulama. |
 | 46 | Döviz bozdurma defter değeri | doğrulanmadı (servis `accounting.normal-journal.draft.approve` kullanıyor) | FIN | ÖNERİ: MUHM, GM | 2 iş günü | — |
 | 47 | Muhasebe dönem onayı | `accounting.periods.approve` | MUHM | MUHM (başka kişi), GM | 2 iş günü | KARARLI (SAT-D191; P6). Tek Muhasebe Müdürü varsa onaycı GM (ROL-D3). |
@@ -694,7 +753,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 49 | Normal fiş taslağı | `accounting.normal-journal.draft.approve` | MUH | MUHM, GM | 2 iş günü | ÖNERİ; KLN-D17. |
 | 50 | Fiş ters kaydı | `accounting.journal.reverse.approve` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
 | 51 | Onaylı kaynak kataloğu | `accounting.approved-source-catalog.activate` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
-| 52 | Hesap eşleme etkinleştirme | `accounting.posting-mappings.activate` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
+| 52 | Hesap eşleme etkinleştirme | `accounting.posting-mappings.activate` | MUH | MUHM, GM | 2 iş günü | KARARLI (FNS-D151). Mali müşavir onayı sistem dışındadır. |
 | 53 | Üretim maliyet farkı | doğrulanmadı | sistem | ÖNERİ: MUHM, GM | 2 iş günü | — |
 | 54 | Fatura satırı SMM düzeltmesi | doğrulanmadı | MUH | ÖNERİ: MUHM, GM | 2 iş günü | — |
 | 55 | Stok maliyet teklifleri | doğrulanmadı | sistem, MUH | ÖNERİ: MUHM, GM | 2 iş günü | — |
@@ -719,7 +778,7 @@ ettiği risk; denetim kaydı ve raporla izlenir · ✅ **giderildi**.
 
 | Kimlik | Çakışma | Durum | İzleme / öneri |
 |---|---|---|---|
-| SoD-01 | Sistem Yöneticisi rol kurgular + erişim onaylar + denetim kaydını okur (seed `SYSTEM_ADMINISTRATOR`) | 🟡 kabul edildi (ROL-D17) — geçici istisna | Kişi sayısı artınca Yetki Yöneticisi / Yetki Onaylayıcısı ayrılır; her grant denetim kaydında |
+| SoD-01 | Sistem Yöneticisi rol kurgular + erişim onaylar + denetim kaydını okur (seed `SYSTEM_ADMINISTRATOR`); GDC ilk paketinde GM ve SYS aynı kişide | 🟡 kabul edildi (ROL-D17; ROL-D33/ROL-D34) — GM + SYS birleşimi kabul edildi | Erişim onayı (`identity.access.approve`) GM+SYS kişisinde değil SYS yedeğinde; rol yönetimi GM+SYS kişisinde (ROL-D34). Kişi sayısı artınca Yetki Yöneticisi / Yetki Onaylayıcısı ayrılır; her grant denetim kaydında |
 | SoD-02 | Admin müdürlerin yaptığı her şeyi yapıyordu (SAT-D187) | ✅ giderildi (ROL-D6) | Sistem Yöneticisi iş onayı/kaydı taşımaz |
 | SoD-03 | GM'nin ara dönem kayıt + onay hücreleri (üretim fiilîsi + tolerans dışı kapanış, açılış stoğu) | ✅ giderildi (ROL-D5) | Kayıt hücreleri OPM'ye geçti; GM yalnız yedek onaycı |
 | SoD-04 | Satış Temsilcisi risk istisnasını talep eder ve onaylar; fazla teslimi onaylar | 🟡 kabul edildi (SAT-D153/D168) | Kendi talebi/sevki komutta reddedilir (SAT-D216); karşılıklı onay raporla izlenir |
@@ -733,7 +792,7 @@ ettiği risk; denetim kaydı ve raporla izlenir · ✅ **giderildi**.
 | SoD-12 | Tek adımlı finans kayıtları (tahsilat kaydı, virman, cari bakiye virmanı, teminat, çek/senet) | 🟡 kabul edildi (ROL-D11) | Günlük finans hareket raporu ile izlenir |
 | SoD-13 | Siparişi onaylayan Satınalma Müdürü gelen fatura farkını da onaylıyordu | ✅ giderildi (ROL-D10) | Fatura farkı onayı Muhasebe Müdürü |
 | SoD-14 | Üretim fiilîsini giren düzeltmeyi de yapabilir (`manufacturing.facts.record` + `.correct` UPL/OPM'de) | 🔴 açık | Düzeltme, kaydı girenden farklı kişi; kayıt kuralı teknik doğrulama |
-| SoD-15 | Küçük kadro birleşimleri: Satış + Muhasebe, Satınalma + Depo, Satınalma + Muhasebe, Finans + Finans Müdürü, Depo + Operasyon Müdürü | 🔴 açık (atama) — istisna yok (ROL-D3) | Atama ekranında uyarı; kaçınılmazsa onay modül müdürü + GM'ye düşer |
+| SoD-15 | Küçük kadro birleşimleri: Satış + Muhasebe, Satınalma + Depo, Satınalma + Muhasebe, Finans + Finans Müdürü, Depo + Operasyon Müdürü | 🔴 açık (atama) — istisna yok (ROL-D3); ROL-D38: Satınalma + Depo ve Satış/Satınalma Müdürü + Finans Müdürü birleşimi bilerek kabul edildi | Atama ekranında uyarı + gerekçe (ROL-D28); kaçınılmazsa onay modül müdürü + GM'ye düşer; kayıt düzeyinde hazırlayan kendi kaydını onaylayamaz |
 | SoD-16 | Cari birleştirme ve unvan değişikliğinde ayrı hazırlama izni yok / kayıt kuralı doğrulanmadı | 🔴 açık (teknik) | Teknik doğrulama; ayrı öneri izni |
 | SoD-17 | Ayar politikaları ve belge şablonlarında hazırla + onayla + yayımla | 🔴 açık (teknik) — Admin kısmı giderildi (ROL-D6) | Hazırlayan ≠ onaylayan kayıt kuralı zorunlu |
 | SoD-18 | İrsaliye onayı OPM **veya** Satış Müdürü: Satış Müdürü kendi siparişinin irsaliyesini onaylayabilir | 🟡 kabul edildi (ROL-D14) | Hazırlayan ≠ onaylayan sürer; kodda doğrulanmadı (🔴 teknik) |
@@ -748,7 +807,9 @@ ettiği risk; denetim kaydı ve raporla izlenir · ✅ **giderildi**.
   `finance.cash-account.reactivation.propose`, `finance.cash-account.reactivation.approve`,
   `finance.credit-limits.approve`, `finance.credits.approve`, `counterparty.parties.tax-identity.approve`.
   Grant'ları kritik rol erişim talebi akışından geçer (akış #58; ROL-D17 gereği şimdilik Sistem Yöneticisi). Taslak aday
-  rol yazar (`IK`), hiçbirini vermez.
+  rol yazar (`IK`), hiçbirini vermez. ROL-D43 (SYS ve SYS Yedeği) ve ROL-D44 (GM, FIN, FINM, MUHM) ile `IK` hücreleri
+  rol paketlerine girer; `organization.companies.open` hiçbir role girmez. Kişiye atama ve Critical grant insan
+  kapısıdır.
 - **Kayıtta Critical olmayan ama dikkat isteyenler:** `settings.policies.publish-critical` (Sistem Yöneticisi, ROL-D22),
   `settings.segregation-of-duties.manage`, `identity.users.manage`, `accounting.periods.close` ve yeniden açma (ROL-D12),
   `sales.invoices.finalize` (SAT-D249: normal yetki).
