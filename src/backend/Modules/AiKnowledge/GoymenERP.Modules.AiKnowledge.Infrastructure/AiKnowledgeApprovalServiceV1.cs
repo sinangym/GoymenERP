@@ -236,7 +236,8 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
     /// A refusal of state is durable: recorded with its key, then thrown. When the same key won the race first (its attempt
     /// committed between this caller's replay lookup and this refusal), the refusal is not recorded and the winner's stored
     /// answer is returned for the caller to replay; a winner that was itself a refusal is replayed as that refusal by
-    /// <see cref="FindReplayAsync"/>, and a race lost to another key stays 409 <c>concurrent_change</c>.
+    /// <see cref="FindReplayAsync"/>. Another key cannot collide on this attempt key, so any other save failure (no stored
+    /// answer under this key) stays 409 <c>concurrent_change</c>.
     /// </summary>
     private async Task<Replay> TerminalAsync(Scope scope, AiKnowledgeCommandMetadataV1 metadata, string command,
         string requestHash, Guid targetId, string code, CancellationToken cancellationToken)
