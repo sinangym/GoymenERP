@@ -56,13 +56,12 @@ internal static class CounterpartyAiRelease
         (PartyRole.Customer, nameof(PartyRole.Customer)),
         (PartyRole.Supplier, nameof(PartyRole.Supplier)),
         (PartyRole.Tolling, nameof(PartyRole.Tolling)),
-        (PartyRole.Service, nameof(PartyRole.Service)),
     ];
 
     public static bool IsKnownKind(PartyKind kind) => kind is PartyKind.LegalEntity or PartyKind.NaturalPerson;
 
     public static bool IsKnownRoles(PartyRole roles) =>
-        (roles & ~(PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service)) == PartyRole.None;
+        (roles & ~(PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling)) == PartyRole.None;
 
     public static string? Name(PartyKind kind, string? name) =>
         name is null ? null : kind == PartyKind.NaturalPerson ? PersonMask : name;

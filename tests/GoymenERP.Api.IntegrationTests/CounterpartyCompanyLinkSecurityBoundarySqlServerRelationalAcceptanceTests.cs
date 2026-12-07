@@ -170,10 +170,41 @@ public sealed class CounterpartyCompanyLinkSecurityBoundarySqlServerRelationalAc
         await AssertNoTargetEffectsAsync(connection, partyId, correlation);
         Assert.Equal(0, await CountLinkExecutionsAsync(connection));
 
-        // KIM-D104: Tolling or Service without Customer or Supplier is refused by code, on link and on create, and
-        // nothing is stored (no account, no party, no audit, no idempotency result).
+        // KIM-D114: the former Service flag (8), alone or beside a direction role, is an invalid value (400
+        // validation_failed, not direction_role_required) on link and on create, and nothing is stored.
+        var partiesBeforeService = await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM [counterparty].[Parties];");
+        foreach (var roles in new[] { (PartyRole)8, PartyRole.Supplier | (PartyRole)8, PartyRole.Tolling | (PartyRole)8 })
+        {
+            var linkCorrelation = $"cari-link-service-{Guid.NewGuid():N}";
+            SetRequestIdentity(client, $"cari-link-service-key-{Guid.NewGuid():N}", linkCorrelation);
+            using var linkResponse = await client.PostAsJsonAsync(
+                $"/api/v1/counterparties/{partyId}/company-account",
+                new CreateCompanyPartyAccount(roles));
+            await AssertValidationFailedAsync(linkResponse);
+            await AssertNoTargetEffectsAsync(connection, partyId, linkCorrelation);
+
+            var createCorrelation = $"cari-create-service-{Guid.NewGuid():N}";
+            SetRequestIdentity(client, $"cari-create-service-key-{Guid.NewGuid():N}", createCorrelation);
+            using var createResponse = await client.PostAsJsonAsync(
+                "/api/v1/counterparties",
+                new CreateCounterparty(PartyKind.LegalEntity, "SQL Service Role Cari A.Ş.", null, roles));
+            await AssertValidationFailedAsync(createResponse);
+            Assert.Equal(
+                0,
+                await ScalarAsync<int>(
+                    connection,
+                    "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [CorrelationId] = @CorrelationId;",
+                    new SqlParameter("@CorrelationId", createCorrelation)));
+        }
+
+        Assert.Equal(
+            partiesBeforeService,
+            await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM [counterparty].[Parties];"));
+
+        // KIM-D104: Tolling without Customer or Supplier is refused by code, on link and on create, and nothing is
+        // stored (no account, no party, no audit, no idempotency result).
         var partiesBefore = await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM [counterparty].[Parties];");
-        foreach (var roles in new[] { PartyRole.Tolling, PartyRole.Service, PartyRole.Tolling | PartyRole.Service })
+        foreach (var roles in new[] { PartyRole.Tolling })
         {
             var linkCorrelation = $"cari-link-direction-{Guid.NewGuid():N}";
             SetRequestIdentity(client, $"cari-link-direction-key-{Guid.NewGuid():N}", linkCorrelation);
@@ -207,6 +238,15 @@ public sealed class CounterpartyCompanyLinkSecurityBoundarySqlServerRelationalAc
                 connection,
                 "SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CompanyId] = @CompanyId;",
                 new SqlParameter("@CompanyId", TestCompanyIds.CompanyB)));
+    }
+
+    private static async Task AssertValidationFailedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(
+            CounterpartyProblemCodesV1.ValidationFailed,
+            problem.RootElement.GetProperty("code").GetString());
     }
 
     private static async Task AssertDirectionRoleRequiredAsync(HttpResponseMessage response)

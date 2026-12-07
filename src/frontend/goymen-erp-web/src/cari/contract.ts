@@ -17,30 +17,32 @@ export const PARTY_KIND = { LegalEntity: 1, NaturalPerson: 2 } as const
 export type PartyKind = (typeof PARTY_KIND)[keyof typeof PARTY_KIND]
 
 /**
- * `PartyRole` is a BIT FLAG integer (1|2|4|8, max 15) — one account can carry several
+ * `PartyRole` is a BIT FLAG integer (1|2|4, max 7) — one account can carry several
  * roles at once. Codex #145 review: there is NOT a separate account row per role for
  * the same (CompanyId, PartyId); it is one account with combined flags.
  *
  * `0` carries no bit and means "no commercial classification". As of the 10 September
  * decision that is an ordinary account, not an unfinished one.
+ *
+ * KIM-D114 (Sinan, 5 Aralık 2026): the Hizmet (Service, 8) role is removed. A service bought makes the party a
+ * Tedarikçi, a service sold a Müşteri; the bit 8 is an unknown bit and is rejected like any other.
  */
 export const PARTY_ROLE_FLAG = {
   Customer: 1,
   Supplier: 2,
   Tolling: 4,
-  Service: 8,
 } as const
 export type PartyRoleName = keyof typeof PARTY_ROLE_FLAG
-const ALL_ROLE_FLAGS = 1 | 2 | 4 | 8
+const ALL_ROLE_FLAGS = 1 | 2 | 4
 
 /**
- * KIM-D103/KIM-D104 (Sinan, 4 Aralık 2026): Fason and Hizmet name the kind of trade, not who invoices whom. The invoice
- * direction (Mikro 120 sales code or 320 purchase code) comes from Müşteri and Tedarikçi, so a role set with Fason or
- * Hizmet also carries Müşteri and/or Tedarikçi. No role at all stays valid. The server enforces the same rule
- * (`direction_role_required`); this is early feedback.
+ * KIM-D103/KIM-D104 (Sinan, 4 Aralık 2026): Fason names the kind of trade, not who invoices whom. The invoice direction
+ * (Mikro 120 sales code or 320 purchase code) comes from Müşteri and Tedarikçi, so a role set with Fason also carries
+ * Müşteri and/or Tedarikçi. No role at all stays valid. The server enforces the same rule (`direction_role_required`);
+ * this is early feedback.
  */
 export function lacksDirectionRole(flags: number): boolean {
-  const tradeKind = PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Service
+  const tradeKind = PARTY_ROLE_FLAG.Tolling
   const direction = PARTY_ROLE_FLAG.Customer | PARTY_ROLE_FLAG.Supplier
   return (flags & tradeKind) !== 0 && (flags & direction) === 0
 }
@@ -144,7 +146,7 @@ function decodeAccount(raw: unknown): CounterpartyListAccount | null {
    * saw `malformed-response` instead of a list.
    *
    * This is the forward-compatible consumer read ILK_DILIM §6 asks for FIRST: every
-   * live consumer must be able to read `0` alongside the legacy 1..15 before any
+   * live consumer must be able to read `0` alongside the legacy 1..7 before any
    * role-less record can be written. The accepted wire contract still pins
    * `PartyRole minimum: 1`, so today this decoder accepts a value the server cannot
    * yet emit — that is the point of the ordering, not a gap in it.
@@ -317,7 +319,7 @@ export const PROBLEM_CODE = {
   idempotencyConflict: 'idempotency_conflict',
   alreadyLinked: 'already_linked',
   /**
-   * KIM-D104: create and link refuse Fason/Hizmet without Müşteri/Tedarikçi (400). Branched on by code so the screen
+   * KIM-D104: create and link refuse Fason without Müşteri/Tedarikçi (400). Branched on by code so the screen
    * names the role to add instead of the generic validation text.
    */
   directionRoleRequired: 'direction_role_required',

@@ -324,8 +324,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-c3 review round 1: +1 legacy placeholder SQL fact, ordinal-sorted; value from guard_fingerprint.py (df0e60b4 -> 9ce28009).
                 // KIM-D92: +4 Mikro purchase code SQL facts (card, Down guard, opening batch, KIM-D102 role move), ordinal-sorted; value from guard_fingerprint.py (9ce28009 -> ad38b68d).
                 // KIM-D92 review B: +1 KIM-D103 stored-line SQL fact, ordinal-sorted; value from guard_fingerprint.py (ad38b68d -> f87e8169).
-                // YOL-D76: +1 opening Cari code resolver SQL fact, ordinal-sorted (f87e8169 -> 3f6e6623).
-                "3f6e6623c50d79f6bdf34091c1e111c9767c69b2e49b3f2109830c8a2943785e",
+                // KIM-D114/KIM-D118: +2 Service role migration SQL facts and 1 fact renamed (tolling alone), ordinal-sorted; value from guard_fingerprint.py (f87e8169 -> 6dd1a3f9).
+                // YOL-D76 on top: +1 opening Cari code resolver SQL fact, ordinal-sorted (6dd1a3f9 -> c7982a4b).
+                "c7982a4b9cfdcdbffb8a6f5ce90410443a81079e29dca4a8e719300ebfcfa2ed",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -6970,9 +6971,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
-                // YOL-D76: credit limit opening batch tables; Down refuses (52546, used by no other migration) while a batch exists.
+                // YOL-D76: credit limit opening batch tables; Down refuses (52549, used by no other migration; moved off 52546, which KIM-D114 took on main) while a batch exists.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206192433_AddCreditLimitOpeningBatches.cs"] =
-                    new("0a6b6e02239e7ce4548e9b95c8631fb158d1bd9b8873bbc4e5e3026f1976ab2b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("cc0eb85f0304a8861926da9bee1e4a0a39d5cb5ef6ccc5d64e34bc49c891f7c4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // YOL-D45: nullable cancellation date and company/open-item release links; Down52454 protects history. No backfill; SQL/K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129224042_RetainCancellationEconomicDates.cs"] =
                     new("66ad817919993103ef5a1168f7c949f07525da7db7411c576a4908fe6a8dd861", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
@@ -7003,6 +7004,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // migration). 2 lexical Sql calls. K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs"] =
                     new("56275528950497ab7834ac0d722742e50a58d0fd8b2193cdb7633d1c0a27828d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // KIM-D114/KIM-D118: Up first refuses while an account (52546) or an opening batch line (52547) carries Service (8)
+                // without Customer or Supplier and lists them (both used by no other migration); then one statement per table
+                // clears flag 8 (a new version per cleared account) before the role checks narrow. Down only widens the checks.
+                // 2 lexical Sql calls. K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261206191503_RemoveServicePartyRole.cs"] =
+                    new("4988a138993cfc150c34da68e7e938ef2ba165be53abc4a4dae4d9bb7e6bfa4a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7426,7 +7433,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261206191503_RemoveServicePartyRole.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

@@ -183,7 +183,6 @@ internal static class CounterpartyPageQueryParser
                 "Customer" => PartyRole.Customer,
                 "Supplier" => PartyRole.Supplier,
                 "Tolling" => PartyRole.Tolling,
-                "Service" => PartyRole.Service,
                 _ => PartyRole.None,
             };
             if (role == PartyRole.None || value!.Contains(',', StringComparison.Ordinal))

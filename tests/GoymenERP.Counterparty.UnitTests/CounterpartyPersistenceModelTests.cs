@@ -364,19 +364,21 @@ public sealed partial class CounterpartyPersistenceModelTests
             dbContext.Database.GetMigrations());
         // FNS-D121 and WP14 (YOL-D31) retain their order; the forward evidence fix follows both.
         var migrations = dbContext.Database.GetMigrations().ToArray();
-        Assert.Equal("20261123075528_AddPartyIbans", migrations[^8]);
-        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^7]);
-        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^6]);
+        Assert.Equal("20261123075528_AddPartyIbans", migrations[^9]);
+        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^8]);
+        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^7]);
         // P2-c (YOL-D51): the Cari opening batch follows.
-        Assert.Equal("20261203073540_AddCounterpartyOpeningBatches", migrations[^5]);
+        Assert.Equal("20261203073540_AddCounterpartyOpeningBatches", migrations[^6]);
         // KIM-D77: the foreign country may stand without its number.
-        Assert.Equal("20261203203019_AllowForeignTaxCountryWithoutNumber", migrations[^4]);
+        Assert.Equal("20261203203019_AllowForeignTaxCountryWithoutNumber", migrations[^5]);
         // KIM-D79: one kind of tax identity per Cari.
-        Assert.Equal("20261204050432_RequireSingleTaxIdentityKind", migrations[^3]);
+        Assert.Equal("20261204050432_RequireSingleTaxIdentityKind", migrations[^4]);
         // KIM-D80: approved change and removal of a stored foreign tax identity.
-        Assert.Equal("20261204123404_AddForeignTaxIdentityChangeRequests", migrations[^2]);
+        Assert.Equal("20261204123404_AddForeignTaxIdentityChangeRequests", migrations[^3]);
         // KIM-D92: the account's Mikro purchase (supplier) code beside the sales code.
-        Assert.Equal("20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode", migrations[^1]);
+        Assert.Equal("20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode", migrations[^2]);
+        // KIM-D114/KIM-D118: the Service role (8) is cleared and the role checks narrow to Customer, Supplier and Tolling.
+        Assert.Equal("20261206191503_RemoveServicePartyRole", migrations[^1]);
         Assert.False(dbContext.Database.HasPendingModelChanges());
     }
 

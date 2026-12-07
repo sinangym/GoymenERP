@@ -100356,7 +100356,7 @@
             "schema": {
               "type": "array",
               "items": {
-                "pattern": "^(Customer|Supplier|Tolling|Service)$",
+                "pattern": "^(Customer|Supplier|Tolling)$",
                 "type": "string"
               }
             }
@@ -356242,15 +356242,14 @@
         }
       },
       "PartyRole": {
-        "maximum": 15,
+        "maximum": 7,
         "minimum": 0,
         "type": "integer",
-        "description": "Optional legacy trade classification. Zero means no specified classification; values 1 through 15 retain their stored flags. This value does not grant user permissions or restrict buying and selling.",
+        "description": "Optional legacy trade classification. Zero means no specified classification; values 1 through 7 combine the Customer, Supplier and Tolling flags. This value does not grant user permissions or restrict buying and selling.",
         "x-erp-allowed-flags": [
           1,
           2,
-          4,
-          8
+          4
         ]
       },
       "PassivateWorkNoteRequestV1": {

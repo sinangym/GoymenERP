@@ -108,7 +108,7 @@ public sealed class FinanceCreditLimitOpeningBatchFormatTests
         var migration = new AddCreditLimitOpeningBatches();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
-        Assert.Contains("THROW 52546", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52549", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[finance].[CreditLimitOpeningBatches]", guard.Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
     }

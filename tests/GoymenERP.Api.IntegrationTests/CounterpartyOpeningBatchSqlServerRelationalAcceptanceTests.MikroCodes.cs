@@ -11,8 +11,8 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
     /// <summary>
     /// KIM-D92/KIM-D101/KIM-D103 (Sinan, 2026-12-04): a line's role picks the account field of its code. A Customer line and
     /// a Supplier line of one tax number give the sales and the purchase code; one line with both roles gives both fields its
-    /// one code; a Service or Tolling line names its direction (Customer and/or Supplier) and its code follows it; a line
-    /// with Tolling or Service alone is refused; a mapped account gains the purchase code while its blank sales code stays
+    /// one code; a Tolling line names its direction (Customer and/or Supplier) and its code follows it; a line with Tolling
+    /// alone is refused, and a line naming the removed Service role is refused as an invalid role (KIM-D114); a mapped account gains the purchase code while its blank sales code stays
     /// blank; a second, different code for a field is recorded on the source alone with a warning. A code another account
     /// holds in its purchase field is refused for a Customer line, and one code in two groups of the file is refused.
     /// </summary>
@@ -41,12 +41,12 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                     "MIKRO,X-2,ORTAK,Person,SENTETIK ORTAK BIR,,,,,,Customer,,,,,,,,,",
                     "MIKRO,X-3,ORTAK,Person,SENTETIK ORTAK IKI,,,,,,Supplier,,,,,,,,,",
                     "MIKRO,X-4,,Person,SENTETIK YALNIZ FASON,,,,,,Tolling,,,,,,,,,",
-                    "MIKRO,X-5,FSN.H,Person,SENTETIK FASON HIZMET,,,,,,Tolling|Service,,,,,,,,,"), default);
+                    "MIKRO,X-5,FSN.H,Person,SENTETIK HIZMET ALINAN,,,,,,Service|Supplier,,,,,,,,,"), default);
                 Assert.Equal([
                         (2, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeTaken),
                         (4, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeConflict),
                         (5, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired),
-                        (6, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired)],
+                        (6, "roles", CounterpartyOpeningBatchCodesV1.RolesInvalid)],
                     refused.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             }
 
@@ -54,7 +54,7 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                 "MIKRO,K-1,120.A,Company,SENTETIK IKI KODLU A.S.,,4567890128,,,,Customer,,,,,,,,,",
                 "MIKRO,K-2,320.A,Company,SENTETIK IKI KODLU A.S.,,4567890128,,,,Supplier,,,,,,,,,",
                 "MIKRO,K-3,100.B,Person,SENTETIK TEK KODLU,,,,,,Customer|Supplier,,,,,,,,,",
-                "MIKRO,K-4,SRV.C,Person,SENTETIK HIZMET,,,,,,Service|Supplier,,,,,,,,,",
+                "MIKRO,K-4,FSN.S,Person,SENTETIK FASONCU,,,,,,Tolling|Supplier,,,,,,,,,",
                 "MIKRO,K-5,320.M,Company,SENTETIK ESKI MUSTERI A.S.,,1234567890,,,,Supplier,,,,,,,,,",
                 "MIKRO,K-6,120.F,Person,SENTETIK FASON MUSTERISI,,,,,,Tolling|Customer,,,,,,,,,",
                 "MIKRO,K-7,120.Z,Company,SENTETIK IKI KODLU A.S.,,4567890128,,,,Customer,,,,,,,,,");
@@ -86,7 +86,7 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                 """, ("@name", legalName), ("@company", TestCompanyIds.CompanyA));
             Assert.Equal("120.A/320.A", await CodesAsync("SENTETIK IKI KODLU A.S."));
             Assert.Equal("100.B/100.B", await CodesAsync("SENTETIK TEK KODLU"));
-            Assert.Equal("-/SRV.C", await CodesAsync("SENTETIK HIZMET"));
+            Assert.Equal("-/FSN.S", await CodesAsync("SENTETIK FASONCU"));
             Assert.Equal("-/320.M", await CodesAsync("SENTETIK ESKI MUSTERI A.S."));
             Assert.Equal("120.F/-", await CodesAsync("SENTETIK FASON MUSTERISI"));
             // Every source record keeps the file's code, also the one no field took.
@@ -96,12 +96,12 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
     }
 
     /// <summary>
-    /// KIM-D103 (Sinan, 2026-12-04): a stored line carrying Tolling or Service without Customer or Supplier (as a line stored
+    /// KIM-D103 (Sinan, 2026-12-04): a stored line carrying Tolling without Customer or Supplier (as a line stored
     /// before the rule could) is not applied: the approval is stale with that line and opens nothing. With its direction
     /// back, the same batch is approved.
     /// </summary>
     [SqlServerFact]
-    public async Task Opening_batch_never_applies_a_stored_line_with_tolling_or_service_alone()
+    public async Task Opening_batch_never_applies_a_stored_line_with_tolling_alone()
     {
         await WithDatabaseAsync(async (factory, connection) =>
         {
@@ -163,7 +163,7 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
             (string Label, string? Code, int Roles)[] accounts =
             [
                 ("120.MC", "120.MC", 1), ("320.MS", "320.MS", 2), ("100.MCS", "100.MCS", 3), ("FSN.MT", "FSN.MT", 4),
-                ("320.MHS", "320.MHS", 10), ("120.MFC", "120.MFC", 5), ("RL.M0", "RL.M0", 0), ("KODSUZ", null, 2),
+                ("320.MTS", "320.MTS", 6), ("120.MFC", "120.MFC", 5), ("RL.M0", "RL.M0", 0), ("KODSUZ", null, 2),
             ];
             for (var index = 0; index < accounts.Length; index++)
             {
@@ -198,7 +198,7 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                 Assert.Equal("-/320.MS v8", await StateAsync("320.MS"));
                 Assert.Equal("100.MCS/100.MCS v8", await StateAsync("100.MCS"));
                 Assert.Equal("FSN.MT/- v7", await StateAsync("FSN.MT"));
-                Assert.Equal("-/320.MHS v8", await StateAsync("320.MHS"));
+                Assert.Equal("-/320.MTS v8", await StateAsync("320.MTS"));
                 Assert.Equal("120.MFC/- v7", await StateAsync("120.MFC"));
                 Assert.Equal("RL.M0/- v7", await StateAsync("RL.M0"));
                 Assert.Equal("-/- v7", await StateAsync("KODSUZ"));

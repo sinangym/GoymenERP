@@ -984,7 +984,7 @@ Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğ
 ### YOL-D76 müşteri kredi limiti açılış partisi
 
 `20261206192433_AddCreditLimitOpeningBatches`, `CreditLimitOpeningBatches`, `CreditLimitOpeningBatchLines` ve
-`CreditLimitOpeningBatchCommands` tablolarını ekler. Down, saklanmış parti varken ilk adımda `THROW 52546` ile durur
+`CreditLimitOpeningBatchCommands` tablolarını ekler. Down, saklanmış parti varken ilk adımda `THROW 52549` ile durur
 (forward fix: parti, açılış limitlerinin hazırlayan/onaylayan/dosya izidir); boş depo serbestçe geri alınır. Dosya türü
 `customer-credit-limits` (7 kolon, Sinan 6 Aralık 2026); hazırlayan `finance.credit-limits.propose`, onaylayan
 `finance.credit-limits.approve` (hazırlayan onaylayamaz, YOL-D51). Onay her satır için tek adım onaylı limit kaydı yazar

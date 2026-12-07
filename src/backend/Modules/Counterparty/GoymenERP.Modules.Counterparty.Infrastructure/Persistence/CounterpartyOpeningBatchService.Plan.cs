@@ -28,11 +28,11 @@ internal sealed partial class CounterpartyOpeningBatchService
     private const string DeliveryPurpose = "delivery";
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
+    // KIM-D114: "Service" is no longer a role name; a file that still carries it gets roles_invalid.
     private static readonly IReadOnlyDictionary<string, PartyRole> RoleNamesByText = new Dictionary<string, PartyRole>(
         StringComparer.Ordinal)
     {
         ["Customer"] = PartyRole.Customer, ["Supplier"] = PartyRole.Supplier, ["Tolling"] = PartyRole.Tolling,
-        ["Service"] = PartyRole.Service,
     };
 
     private async Task<Analysis> AnalyzeAsync(Scope scope, string fileName, byte[] content, string? submissionKey,

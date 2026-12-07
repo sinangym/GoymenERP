@@ -11,12 +11,13 @@ public sealed class CompanyPartyAccountTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
-            PartyRole.Customer | PartyRole.Supplier | PartyRole.Service);
+            PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling);
 
         Assert.True(account.HasRole(PartyRole.Customer));
         Assert.True(account.HasRole(PartyRole.Supplier));
-        Assert.True(account.HasRole(PartyRole.Service));
-        Assert.False(account.HasRole(PartyRole.Tolling));
+        Assert.True(account.HasRole(PartyRole.Tolling));
+        // KIM-D114: the former Service flag (8) is not a role; asking for it answers false.
+        Assert.False(account.HasRole((PartyRole)8));
     }
 
     [Fact]
@@ -53,15 +54,35 @@ public sealed class CompanyPartyAccountTests
 
     [Theory]
     [InlineData(-1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(15)]
     [InlineData(16)]
     [InlineData(17)]
     public void Account_rejects_unknown_trade_classification_bits(int value)
     {
+        // KIM-D114: 8 was the Service role; it is an unknown bit now, alone or beside the other roles.
         Assert.Throws<ArgumentOutOfRangeException>(() => new CompanyPartyAccount(
             Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
             (PartyRole)value));
+    }
+
+    [Fact]
+    public void The_former_service_flag_is_refused_by_every_role_edit_and_changes_nothing()
+    {
+        // KIM-D114: Customer, Supplier and Tolling are the only roles; 8 is refused by SetRoles and AddRoles alike.
+        var account = new CompanyPartyAccount(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), PartyRole.Customer);
+        Assert.Throws<ArgumentOutOfRangeException>(() => account.SetRoles((PartyRole)8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => account.SetRoles(PartyRole.Customer | (PartyRole)8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => account.AddRoles((PartyRole)8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => account.AddRoles(PartyRole.Supplier | (PartyRole)8));
+        Assert.Equal(PartyRole.Customer, account.Roles);
+        Assert.Equal(1L, account.Version);
+        Assert.Equal(
+            [PartyRole.None, PartyRole.Customer, PartyRole.Supplier, PartyRole.Tolling],
+            Enum.GetValues<PartyRole>());
     }
 
     [Fact]

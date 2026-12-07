@@ -165,7 +165,14 @@ public sealed class CounterpartyMutationViewProjectorTests
             CounterpartyMutationViewProjector.ProjectPartyCreate(
                 source,
                 CompanyId,
-                validCreate with { Roles = PartyRole.Service }));
+                validCreate with { Roles = PartyRole.Customer | PartyRole.Tolling }));
+        // KIM-D114: a stored account that still carried the former Service flag (8) is never projected, even when the
+        // submitted roles say the same.
+        Assert.Throws<InvalidOperationException>(() =>
+            CounterpartyMutationViewProjector.ProjectPartyCreate(
+                source with { CompanyAccounts = [ValidAccount(PartyRole.Customer | (PartyRole)8)] },
+                CompanyId,
+                validCreate with { Roles = PartyRole.Customer | (PartyRole)8 }));
         Assert.Throws<InvalidOperationException>(() =>
             CounterpartyMutationViewProjector.ProjectCompanyAccountCreate(
                 source,
@@ -177,7 +184,7 @@ public sealed class CounterpartyMutationViewProjectorTests
                 source,
                 CompanyId,
                 source.Id,
-                new CreateCompanyPartyAccount(PartyRole.Service)));
+                new CreateCompanyPartyAccount(PartyRole.Tolling)));
         Assert.Throws<InvalidOperationException>(() =>
             CounterpartyMutationViewProjector.ProjectCompanyAccountCreate(
                 source with

@@ -253,7 +253,7 @@ describe('C-01 list rendering', () => {
                   {
                     id: ACC_2,
                     companyId: B_ID,
-                    roles: PARTY_ROLE_FLAG.Service,
+                    roles: PARTY_ROLE_FLAG.Supplier,
                     isActive: true,
                     version: 1,
                   },
@@ -2603,12 +2603,12 @@ describe('CARI-FILTER-UI-01 — address filters behind "Tüm filtreler"', () => 
   it('builds the query as the endpoint reads it: its own names, trimmed, NFC, nothing for an empty value', () => {
     const decomposed = 'İstanbul' // "İ" written as I + combining dot
     const built = new URLSearchParams(buildCounterpartyQuery({
-      addressCity: `  ${decomposed} `, addressDistrict: '   ', addressType: 'operational', role: ['Customer', 'Service'], roleMatch: 'any',
+      addressCity: `  ${decomposed} `, addressDistrict: '   ', addressType: 'operational', role: ['Customer', 'Tolling'], roleMatch: 'any',
     }).slice(1))
     expect(built.get('addressCity')).toBe('İstanbul')
     expect(built.has('addressDistrict')).toBe(false)
     expect(built.get('addressType')).toBe('operational')
-    expect(built.getAll('role')).toEqual(['Customer', 'Service'])
+    expect(built.getAll('role')).toEqual(['Customer', 'Tolling'])
     expect(buildCounterpartyQuery({})).toBe('')
     expect(addressFilterText(undefined)).toBeNull()
     expect(addressFilterText('  Gebze  ')).toBe('Gebze')

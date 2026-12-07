@@ -141,7 +141,7 @@ internal static class C01E2eGoldenFixtureDatabaseVerifier
             WHERE [p].[Code] = N'CAR-000003'
             GROUP BY [p].[LegalName];
             """,
-            "Ayşe Örnek|8|2",
+            "Ayşe Örnek|1|2",
             cancellationToken,
             new SqlParameter("@Gdc", GdcCompanyId),
             new SqlParameter("@Gsp", GspCompanyId));

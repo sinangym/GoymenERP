@@ -82,7 +82,7 @@ public sealed class CounterpartyJourneySqlServerRelationalAcceptanceTests(ITestO
             Assert.Equal(afterCreate, await ReadEffectsAsync(connection));
 
             var linkRoute = $"{detailRoute}/company-account";
-            var linkCommand = new CreateCompanyPartyAccount(PartyRole.Supplier | PartyRole.Service);
+            var linkCommand = new CreateCompanyPartyAccount(PartyRole.Supplier | PartyRole.Tolling);
             var originalCorrelation = Assert.Single(companyB.DefaultRequestHeaders.GetValues("X-Correlation-Id"));
             using var linkResponse = await companyB.PostAsJsonAsync(linkRoute, linkCommand);
             var linked = await ReadJsonAsync(linkResponse, HttpStatusCode.Created);

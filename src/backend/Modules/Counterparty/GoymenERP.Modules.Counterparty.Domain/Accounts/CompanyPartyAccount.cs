@@ -2,8 +2,8 @@ namespace GoymenERP.Modules.Counterparty.Domain.Accounts;
 
 public sealed class CompanyPartyAccount
 {
-    private const PartyRole KnownRoles =
-        PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service;
+    // KIM-D114: Customer, Supplier and Tolling are the only roles; the former Service flag (8) is refused.
+    private const PartyRole KnownRoles = PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling;
 
     /// <summary>KIM-D60: the integration code column's width.</summary>
     public const int ExternalIntegrationCodeMaximumLength = 128;
@@ -88,7 +88,7 @@ public sealed class CompanyPartyAccount
     }
 
     /// <summary>
-    /// Replaces the role set. KIM-D104: an edited set that carries Tolling or Service also carries Customer and/or
+    /// Replaces the role set. KIM-D104: an edited set that carries Tolling also carries Customer and/or
     /// Supplier; an account stored before the rule keeps its roles until they are edited.
     /// </summary>
     public void SetRoles(PartyRole roles)
@@ -105,8 +105,7 @@ public sealed class CompanyPartyAccount
 
     /// <summary>
     /// KIM-D61 (P2-c): adds the roles this account lacks; existing roles are never removed here. Returns false and leaves
-    /// the version untouched when nothing is added. KIM-D104: the resulting set carries a direction role beside Tolling or
-    /// Service.
+    /// the version untouched when nothing is added. KIM-D104: the resulting set carries a direction role beside Tolling.
     /// </summary>
     public bool AddRoles(PartyRole roles)
     {
@@ -236,7 +235,7 @@ public sealed class CompanyPartyAccount
     {
         return PartyRoleRules.LacksDirection(roles)
             ? throw new ArgumentException(
-                "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
+                "Fason rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
                 nameof(roles))
             : roles;
     }
