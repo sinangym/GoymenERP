@@ -179,11 +179,12 @@ public sealed class ProductCogsClassificationRuntime(ProductRuntimeOptions optio
         throw Unavailable();
     }
     /// <summary>
-    /// The role codes a refused classification attempt is audited with: the system role the reviewed global Product authority
-    /// grants <see cref="GroupSharedMasterOperation.SetCogsClassification"/> to (Identity's <see cref="ProductMasterAssignment.RequiredRoleCode"/>,
-    /// the one the SQL authority provider checks) — read from that owner, never a role name typed here (AGENTS.md).
+    /// The role codes a refused classification attempt is audited with: the system roles the reviewed global Product authority
+    /// grants <see cref="GroupSharedMasterOperation.SetCogsClassification"/> to (Identity's <see cref="ProductMasterAssignment.AcceptedRoleCodes"/>:
+    /// the System Administrator and its backup, the ones the SQL authority provider checks) — read from that owner, never a
+    /// role name typed here (AGENTS.md).
     /// </summary>
-    public static IReadOnlyList<string> RefusalAuditRoleCodes { get; } = Array.AsReadOnly(new[] { ProductMasterAssignment.RequiredRoleCode });
+    public static IReadOnlyList<string> RefusalAuditRoleCodes { get; } = ProductMasterAssignment.AcceptedRoleCodes;
     private bool ValidMetadata(ProductCogsClassificationCommandMetadataV1 metadata,Identity identity) =>
         metadata.CompanyId == identity.CompanyId && metadata.ActorId == identity.ActorId.ToString("D")
         && !string.IsNullOrEmpty(metadata.IdempotencyKey) && metadata.IdempotencyKey.Length <= 128

@@ -1,0 +1,8 @@
+﻿izin,modul,critical,yalniz_sirket_geneli,GM,SAT,SATM,ALM,ALMM,OPM,DEPO,KNT,UPL,UOP,KAL,FIN,FINM,MUH,MUHM,SYS,durum,gerekce
+sentetik.alpha.read,sentetik,hayır,hayır,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,+,ONERI,SENTETIK
+sentetik.beta.approve,sentetik,hayır,hayır,K,IK,K,,,,,,,,,,IK,,IK,,ONERI,SENTETIK
+sentetik.gamma.propose,sentetik,hayır,hayır,,,,,,,,,,,K,IK,,IK,,,ONERI,SENTETIK
+identity.access.approve,sentetik,hayır,hayır,,,,,,,,,,,,,,,,IK,ONERI,SENTETIK
+identity.roles.manage,sentetik,hayır,hayır,,,,,,,,,,,,,,,,IK,ONERI,SENTETIK
+organization.companies.open,sentetik,hayır,hayır,,,,,,,,,,,,,,,,,ONERI,SENTETIK
+sentetik.delta.read,sentetik,hayır,hayır,+,,,,,,,,,,,,,,,K,ONERI,SENTETIK

@@ -1,9 +1,10 @@
 /**
  * Role flag picker shared by C-02 create and the CARI-LINK workspace.
  *
- * Four checkboxes, one combined flag value (Customer=1, Supplier=2, Tolling=4,
- * Service=8). The wire value is the OR of the checked flags — one account with
- * several roles, never one account per role (DEC-CAR-001).
+ * Three checkboxes, one combined flag value (Customer=1, Supplier=2, Tolling=4;
+ * the Service=8 role was removed by KIM-D114). The wire value is the OR of the
+ * checked flags — one account with several roles, never one account per role
+ * (DEC-CAR-001).
  */
 
 import { PARTY_ROLE_FLAG, type PartyRoleName } from './contract'

@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "cd0d812b6bfbb5fb2cde8eb7f2f3902e13d1cbec765ac0f5193a863c66e4abf8",
+ "source_set_sha256": "8f3e509225d5158628ce8c6dbb1fb769cce10bd8b8c3d95fa5981ad26964a04e",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -991,6 +991,11 @@
    "sha256": "461b0bcd571f906ea56b7531af6cc0e598551023538fcd310250ed3ee349e495"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+   "kind": "sinan_kararlari",
+   "sha256": "2024bf7c3b797015653627c9a8fd7643817b559d0ff2538370e75a2065e626b5"
+  },
+  {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
    "kind": "sinan_kararlari",
    "sha256": "b6e728e963afbddd8d23fa0284f8ab8b94a6a51beb50edd105ff50d2bbb686ca"
@@ -1016,11 +1021,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1688,
+  "record_count": 1694,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1659,
+   "kilitli": 1665,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1029,16 +1034,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1543,
+   "sinan_karari": 1549,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 245,
-  "masked_record_count": 245,
+  "personal_data_candidate_count": 246,
+  "masked_record_count": 246,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1425,
-   "yerel_kalir": 263
+   "bulut_uygun_aday": 1430,
+   "yerel_kalir": 264
   }
  },
  "records": [
@@ -52908,7 +52913,14 @@
     "YOL-D87"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "ROL-D48",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -54052,6 +54064,222 @@
    "has_conflict": false
   },
   {
+   "id": "ROL-D48",
+   "kind": "sinan_karari",
+   "title": "SYS dışı rollerde Critical izinlerin rol bazında dağılımı (S1; ROL-D44'ü uygular; ROL-D39'daki kişi bazlı Critical seçimini bu 14 hücre için değiştirir)",
+   "text": "ROL-D44'teki 14 rol–izin hücresi (11 ayrı Critical izin: GM 3, FIN 4, FINM 6, MUHM 1) rol paketinin parçasıdır; rolü taşıyan herkes, yani rolün sahibi ve rolü baştan alan yedeği (ROL-D39), bu izinleri alır. Ayrı \"kritik ek rol\" açılmaz. Bu karar ROL-D39'daki \"Critical izinler ayrı bölümde kişi bazında seçilir\" hükmünü bu 14 hücre için günceller. Bu karar YOL-D83'teki \"kişi seçimi S-1 Critical sekmesindedir\" cümlesini günceller. Hazırlayan kendi kaydını onaylayamaz kuralı (YOL-D51, SAT-D304) aynen uygulanır. Uygulama ayrıntısı (geri alınabilir): GM'de yedek rolü yoktur, vekil vardır ve vekil GM rolünü almaz (ROL-D35, ROL-D39); bu yüzden GM'deki 3 Critical izni yalnız GM rolündeki kişi alır, vekile geçmez. Rol tanımı taslaktır (rol–yetki taslağı v1.4.5, `docs/delivery/ROL_YETKI_TASLAGI_v1.csv`; Critical hücreler `IK` işaretini korur); rolün kişiye atanması ve Critical grant ayrı insan kapısıdır (ROL-D30). SYS ve SYS Yedeği rollerindeki 5 Critical izin ROL-D43'teki gibidir (S121 ile zaten rol bazında). Uygulama ayrıntısı (geri alınabilir): ilk atama paketinin önizlemesinde her Critical izin için onu rol yoluyla alacak kişiler (sahip ve yedek) ayrıca gösterilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+    "line": 44
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "SYS dışı rollerde Critical izinlerin rol bazında dağılımı (S1; ROL-D44'ü uygular; ROL-D39'daki kişi bazlı Critical seçimini bu 14 hücre için değiştirir)",
+    "affected": "Rol paketleri (ilk kurulum/rol kataloğu dosyası), ilk atama paketi (ROL-D30), S-1 şablonunun Critical bölümü"
+   },
+   "references": [
+    "ROL-D44",
+    "ROL-D39",
+    "YOL-D83",
+    "YOL-D51",
+    "SAT-D304",
+    "ROL-D35",
+    "ROL-D30",
+    "ROL-D43"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "ROL-D39",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 44,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "YOL-D83",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 44,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D49",
+   "kind": "sinan_karari",
+   "title": "Şirket kurulum ekranındaki \"Kurulum durumu\" paneli (S2; KIM-D56, ROL-D43'ü uygular)",
+   "text": "\"Kurulum durumu\" paneli Sistem Yöneticisi ve Sistem Yöneticisi Yedeği rolündekilere yalnız görüntüleme olarak görünür. İlk yöneticiyi seçme yetkisi (`identity.company-setup.first-admin.assign`) yine hiçbir role girmez (KIM-D56, ROL-D43); panel üzerinden hiçbir ayar, yetki veya kurulum adımı değiştirilemez. Kod değişikliğini ana geliştirme oturumu yapar. Uygulama ayrıntısı (geri alınabilir): panelin görünürlüğünü hangi okuma izninin taşıyacağı (mevcut bir SYS izni ya da yeni bir okuma izni) uygulama PR'ında belirlenir; yeni izin gerekirse kayıt `permission-capability-registration` yoluyla yapılır ve grant yine insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+    "line": 45
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Şirket kurulum ekranındaki \"Kurulum durumu\" paneli (S2; KIM-D56, ROL-D43'ü uygular)",
+    "affected": "Şirket kurulum ekranı (Organization), shell yeteneği, Identity"
+   },
+   "references": [
+    "KIM-D56",
+    "ROL-D43"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D486",
+   "kind": "sinan_karari",
+   "title": "Açılış müşteri avansı ve fazla ödemesinin kredi riskine etkisi (S3; SAT-D52, YOL-D81, YOL-D84'ü uygular)",
+   "text": "Açılışta yüklenen müşteri avansı ve fazla ödeme açık kalemi, satış kredi riskinde canlıdaki faturaya eşleştirilmemiş ödeme gibi sayılır ve aynı para birimindeki açık alacaktan düşülür (SAT-D52 ile aynı kural). Farklı para birimindeki açık alacaktan düşülmez. Uygulama ayrıntısı (geri alınabilir): açılış kodunu yazan oturumun P2-e uygulamasında düşüm aynı para birimindeki açık alacağı en çok sıfıra indirir (gerçek SQL testiyle); avansın aynı para birimindeki açık alacağı aşan kısmının riske etkisi [KİŞİ]'a sorulmadı ve bu kararla seçilmez. Bu, EK12'deki \"Açık kalemi aşan giden ödemenin riske etkisi (#839 review P3-2, SAT-D52 açık kenarı) sorulmadı.\" notuyla (`SINAN_KARARLARI_2026-10-28_SATIS_EK12.md`) yakın ama aynı konu değildir. Bu karar limiti tanımsız müşterinin sevk kuralını değiştirmez: limit tanımlanana kadar her kesin sevk tek sevklik istisna ister (YOL-D84 (b), FNS-D30 (1)).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+    "line": 46
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış müşteri avansı ve fazla ödemesinin kredi riskine etkisi (S3; SAT-D52, YOL-D81, YOL-D84'ü uygular)",
+    "affected": "Satış kredi riski (`SalesCustomerRisk`), Finans açık kalem açılışı (P2-e)"
+   },
+   "references": [
+    "SAT-D52",
+    "YOL-D84",
+    "FNS-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D155",
+   "kind": "sinan_karari",
+   "title": "Açılış avanslarının mahsup zamanı (S4; YOL-D81, FNS-D144'ü uygular)",
+   "text": "Açılış avansları (müşteriden alınan, tedarikçiye verilen) ve fazla ödemeler açılışta açık kalem olarak yüklenir, yaşlandırmada görünür ve riske etkisi çalışır (SAT-D486). Faturayla mahsup işlemi açılış diliminde yoktur; canlının ilk haftasında ayrı bir dilim olarak gelir. O dilim gelene kadar avans açık kalem olarak durur; mahsup için ikinci para hareketi üretilmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+    "line": 47
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış avanslarının mahsup zamanı (S4; YOL-D81, FNS-D144'ü uygular)",
+    "affected": "Finans açık kalem açılışı (P2-e), avans mahsup dilimi (canlı ilk hafta), açılış takvimi (YOL-D87)"
+   },
+   "references": [
+    "SAT-D486"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D156",
+   "kind": "sinan_karari",
+   "title": "Müşteri avansının mahsubu (S5; FNS-D144'ü müşteri tarafına uygular)",
+   "text": "Müşteriden alınan avans tedarikçi avansıyla (FNS-D144) aynı kuralla mahsup edilir: satış faturası kesilince sistem müşterinin açık avansıyla mahsubu önerir, muhasebe onaylar; kısmi mahsup mümkündür. Mahsup edilmeyen avans yaşlandırmada görünür; mahsup yeni para hareketi üretmez (FNS-D144). Uygulama ayrıntısı (geri alınabilir): önerinin hangi avansla eşleştiği (aynı sipariş/proforma bağı, para birimi) ve onaylayan rol, FNS-D155'teki mahsup diliminde FNS-D144 uygulamasıyla aynı biçimde kurulur; hazırlayan onaylayamaz kuralı sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+    "line": 48
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri avansının mahsubu (S5; FNS-D144'ü müşteri tarafına uygular)",
+    "affected": "Finans avans ve cari kapama (İP-15, İP-17), avans mahsup dilimi (FNS-D155)"
+   },
+   "references": [
+    "FNS-D144",
+    "FNS-D155"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D101",
+   "kind": "sinan_karari",
+   "title": "Kredi limiti dosyasında 0, müşterinin onaylı limiti varken (S6; YOL-D84, YOL-D85, YOL-D76'yı tamamlar)",
+   "text": "Açılış kredi limiti dosyasında, sistemde zaten onaylı limiti olan müşteriye 0 yazılmışsa o 0 satırı mevcut onaylı limiti kaldırmaz ve değiştirmez; satır uyarıyla atlanır ve eski limit yürürlükte kalır. Limitin kaldırılması ekrandan, onayla yapılır. YOL-D84 (c)'deki \"gerçek 0 limit yoktur, 0 satırı uyarıyla atlanır\" kuralı onaylı limiti olan müşteri için de aynen geçerlidir. 0 satırı için bugünkü kod (PR #1224, açık) bu davranıştadır. Bu karar yalnız 0 satırını kapsar; dosyadaki pozitif bir değerin mevcut onaylı limitin yerine geçip geçemeyeceği bu kararla belirlenmez (Sınırlar).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md",
+    "line": 49
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kredi limiti dosyasında 0, müşterinin onaylı limiti varken (S6; YOL-D84, YOL-D85, YOL-D76'yı tamamlar)",
+    "affected": "Limit yükleme aracı (YOL-D76, PR #1224), limit şablonu"
+   },
+   "references": [
+    "YOL-D84"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
    "id": "ROL-D33",
    "kind": "sinan_karari",
    "title": "Genel Müdür ve Sistem Yöneticisi aynı kişide (soru 15–16)",
@@ -54271,7 +54499,14 @@
     "ROL-D20"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "ROL-D48",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],

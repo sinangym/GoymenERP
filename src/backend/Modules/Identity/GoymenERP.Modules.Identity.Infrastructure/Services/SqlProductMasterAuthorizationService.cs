@@ -64,7 +64,8 @@ public sealed class SqlProductMasterAuthorizationService(IdentityDbContext datab
                 equals new { scope.CompanyId, scope.RoleAssignmentId }
             where user.Id == actorId && user.IsActive && grant.IsActive && grant.Operation == productOperation
                 && grant.ValidFromUtc <= now && (!grant.ValidUntilUtc.HasValue || grant.ValidUntilUtc > now)
-                && role.IsActive && role.IsSystem && role.Code == ProductMasterAssignment.RequiredRoleCode
+                && role.IsActive && role.IsSystem
+                && (role.Code == ProductMasterAssignment.RequiredRoleCode || role.Code == ProductMasterAssignment.BackupRoleCode)
                 && grant.IssuerUserId == issuer.LocalUserId && external.Id == issuer.ExternalIdentityId
                 && decidingUser.Id == issuer.LocalUserId && decidingUser.IsActive
                 && membership.CompanyId == origin && membership.Status == RoleAssignmentStatus.Active
@@ -91,9 +92,9 @@ public sealed class SqlProductMasterAuthorizationService(IdentityDbContext datab
             return GroupSharedMasterAuthorizationSnapshot.Denied(subject, operation);
         if (rows.Count == 0 || rows.Any(row => row.RowVersion.Length != 8)
             || rows.Select(row => row.GrantId).Distinct().Count() != 1
-            // SQL role-code collation can be insensitive. Enforce the canonical code as
-            // data after the statement too; no role-name comparison is the grant itself.
-            || rows.Any(row => row.RoleCode != ProductMasterAssignment.RequiredRoleCode))
+            // SQL role-code collation can be insensitive. Enforce the canonical codes (System Administrator or its
+            // backup, Sinan 2026-12-06) as data after the statement too; no role-name comparison is the grant itself.
+            || rows.Any(row => !ProductMasterAssignment.IsAcceptedRoleCode(row.RoleCode)))
             return GroupSharedMasterAuthorizationSnapshot.Denied(subject, operation);
         var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
