@@ -80,7 +80,10 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                 "MIKRO,R-5,,Company,SENTETIK ADRES,,,,,,Customer,billing,,,,,,,,",
                 "MIKRO,R-7,,Person,SENTETIK KISI A,,,,,,Customer,,,,,,,,,",
                 "MIKRO,R-7,,Person,SENTETIK KISI B,,,,,,Customer,,,,,,,,,",
-                "MIKRO,R-8,,Company,SENTETIK IKI KIMLIK,,4567890128,,DE,DE1,Customer,,,,,,,,,");
+                "MIKRO,R-8,,Company,SENTETIK IKI KIMLIK,,4567890128,,DE,DE1,Customer,,,,,,,,,",
+                // KIM-D114: Service is not a role any more, alone or beside a direction role.
+                "MIKRO,R-9,,Company,SENTETIK HIZMET,,,,,,Service,,,,,,,,,",
+                "MIKRO,R-10,,Company,SENTETIK HIZMET TEDARIKCI,,,,,,Supplier|Service,,,,,,,,,");
             await using (var scope = Service(factory, Preparer))
             {
                 var bad = await scope.Service.PreviewAsync("SENTETIK-hatali.csv", refused, default);
@@ -93,7 +96,9 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                         (6, "countryCode", CounterpartyOpeningBatchCodesV1.AddressIncomplete),
                         (8, "sourceId", CounterpartyOpeningBatchCodesV1.Duplicate),
                         // KIM-D79: a VKN/TCKN and a foreign identity on one line are refused.
-                        (9, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict)],
+                        (9, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict),
+                        (10, "roles", CounterpartyOpeningBatchCodesV1.RolesInvalid),
+                        (11, "roles", CounterpartyOpeningBatchCodesV1.RolesInvalid)],
                     bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
                 Assert.Equal(422, (await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(() => scope.Service.SubmitAsync(
                     "SENTETIK-hatali.csv", refused, bad.ContentSha256, Metadata(Preparer, "bad"), default))).Status);

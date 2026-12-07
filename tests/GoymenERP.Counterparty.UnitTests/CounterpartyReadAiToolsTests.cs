@@ -164,6 +164,8 @@ public sealed class CounterpartyReadAiToolsTests
     [InlineData("{}")]
     [InlineData("{\"query\":\"S\"}")]
     [InlineData("{\"query\":\"SENTETIK\",\"role\":\"customer\"}")]
+    // KIM-D114: Service is no longer a role name.
+    [InlineData("{\"query\":\"SENTETIK\",\"role\":\"Service\"}")]
     [InlineData("{\"query\":\"SENTETIK\",\"limit\":21}")]
     [InlineData("{\"query\":\"SENTETIK\",\"companyId\":\"aaaaaaaa-0000-4000-8000-0000000000a1\"}")]
     [InlineData("{\"query\":\"SENTETIK\",\"includeContacts\":true}")]
@@ -232,7 +234,7 @@ public sealed class CounterpartyReadAiToolsTests
         {
             CountsByRole = new Dictionary<PartyRole, long?>
             {
-                [PartyRole.None] = 12, [PartyRole.Customer] = 9, [PartyRole.Supplier] = 5, [PartyRole.Tolling] = 0, [PartyRole.Service] = null,
+                [PartyRole.None] = 12, [PartyRole.Customer] = 9, [PartyRole.Supplier] = 5, [PartyRole.Tolling] = null,
             },
         };
 
@@ -243,10 +245,13 @@ public sealed class CounterpartyReadAiToolsTests
         Assert.Equal(12, root.GetProperty("activePartyCount").GetInt32());
         Assert.Equal(9, root.GetProperty("customerCount").GetInt32());
         Assert.Equal(5, root.GetProperty("supplierCount").GetInt32());
-        Assert.Equal(0, root.GetProperty("tollingCount").GetInt32());
-        Assert.Equal(JsonValueKind.Null, root.GetProperty("serviceCount").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("tollingCount").ValueKind);
+        // KIM-D114: the Service role is gone, so there is no service count and only four owner counts are read.
+        Assert.False(root.TryGetProperty("serviceCount", out _));
         Assert.False(root.GetProperty("complete").GetBoolean());
-        Assert.Equal(5, owner.Requests.Count);
+        Assert.Equal(4, owner.Requests.Count);
+        Assert.Equal([PartyRole.None, PartyRole.Customer, PartyRole.Supplier, PartyRole.Tolling],
+            owner.Requests.Select(request => request.Query.Roles));
         Assert.All(owner.Requests, request => Assert.Equal((1, true, CounterpartyRecordState.Active, CounterpartyRecordState.Active),
             (request.Query.PageSize, request.Query.IncludeCount, request.Query.PartyState, request.Query.AccountState)));
         Assert.DoesNotContain("SENTETIK", result.ContentJson!, StringComparison.Ordinal);

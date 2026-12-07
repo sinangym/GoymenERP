@@ -249,7 +249,7 @@ public static class CounterpartyProblemCodesV1
     public const string TaxIdentityInvalid = "tax_identity_invalid";
 
     /// <summary>
-    /// KIM-D104: the roles carry Tolling or Service without Customer or Supplier (400, never stored). The same code as the
+    /// KIM-D104: the roles carry Tolling without Customer or Supplier (400, never stored). The same code as the
     /// opening batch line issue (KIM-D103).
     /// </summary>
     public const string DirectionRoleRequired = "direction_role_required";

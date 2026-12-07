@@ -81,9 +81,9 @@
         },
         {
           "name": "roles",
-          "type": "enum-set:Customer|Supplier|Tolling|Service",
+          "type": "enum-set:Customer|Supplier|Tolling",
           "required": true,
-          "description": "Cari rolleri, | ile ayrılır. Tolling (fason) veya Service (hizmet) yazılan satırda Customer ve/veya Supplier da yazılır: fason müşterisi ya da hizmet sattığımız firma Customer, fasoncu ya da hizmet aldığımız firma Supplier (KIM-D103)."
+          "description": "Cari rolleri, | ile ayrılır. Tolling (fason) yazılan satırda Customer ve/veya Supplier da yazılır: fason müşterisi Customer, fasoncu Supplier (KIM-D103). Hizmet rolü yoktur: hizmet sattığımız firma Customer, hizmet aldığımız firma Supplier (KIM-D114)."
         },
         {
           "name": "addressPurpose",

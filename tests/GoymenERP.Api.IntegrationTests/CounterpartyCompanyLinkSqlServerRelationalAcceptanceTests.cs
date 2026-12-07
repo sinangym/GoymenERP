@@ -35,7 +35,7 @@ public sealed class CounterpartyCompanyLinkSqlServerRelationalAcceptanceTests
                 TestCompanyIds.CompanyB);
             SetRequestIdentity(targetClient, linkKey, firstCorrelation);
             var linkCommand = new CreateCompanyPartyAccount(
-                PartyRole.Supplier | PartyRole.Service);
+                PartyRole.Supplier | PartyRole.Tolling);
 
             using var firstLink = await targetClient.PostAsJsonAsync(
                 $"/api/v1/counterparties/{created.PartyId}/company-account",
@@ -261,7 +261,7 @@ public sealed class CounterpartyCompanyLinkSqlServerRelationalAcceptanceTests
             using var targetClient = factory.CreateClientFor(
                 TestUsers.GroupAdmin,
                 TestCompanyIds.CompanyB);
-            var roles = PartyRole.Supplier | PartyRole.Service;
+            var roles = PartyRole.Supplier | PartyRole.Tolling;
             var linkCommand = new CreateCompanyPartyAccount(roles);
             var firstLinkKey = $"cari-link-integrity-one-{Guid.NewGuid():N}";
             var secondLinkKey = $"cari-link-integrity-two-{Guid.NewGuid():N}";

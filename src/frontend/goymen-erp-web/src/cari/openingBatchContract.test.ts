@@ -82,12 +82,15 @@ describe('Cari opening batch decoders (P2-c)', () => {
 
   it('decodes a page of lines in order inside the total and refuses unknown actions, roles or a foreign TR identity form', () => {
     const page = { batchId: BATCH, version: 1, total: 4, offset: 0, items: [line(), line({ lineNumber: 3, action: 'Map', partyCode: 'CAR-990101',
-      taxIdentityNumber: null, foreignCountryCode: 'DE', roles: ['Service'], warnings: ['roles_added'] })] }
+      taxIdentityNumber: null, foreignCountryCode: 'DE', roles: ['Tolling'], warnings: ['roles_added'] })] }
     expect(decodeCariOpeningBatchLines(page)?.items[1].foreignCountryCode).toBe('DE')
     expect(decodeCariOpeningBatchLines({ ...page, items: [page.items[1], page.items[0]] })).toBeNull()
     expect(decodeCariOpeningBatchLines({ ...page, offset: 3 })).toBeNull()
     expect(decodeCariOpeningBatchLines({ ...page, items: [line({ action: 'Merge' })] })).toBeNull()
     expect(decodeCariOpeningBatchLines({ ...page, items: [line({ roles: ['Customer', 'Customer'] })] })).toBeNull()
+    // KIM-D114: Service is not a role; a line naming it is a malformed answer.
+    expect(decodeCariOpeningBatchLines({ ...page, items: [line({ roles: ['Service'] })] })).toBeNull()
+    expect(decodeCariOpeningBatchLines({ ...page, items: [line({ roles: ['Supplier', 'Service'] })] })).toBeNull()
     expect(decodeCariOpeningBatchLines({ ...page, items: [line({ foreignCountryCode: 'de' })] })).toBeNull()
     expect(decodeCariOpeningBatchLines({ ...page, items: [line({ taxIdentityNumber: '12345' })] })).toBeNull()
   })

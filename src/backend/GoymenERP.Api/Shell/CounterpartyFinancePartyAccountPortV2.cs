@@ -36,7 +36,6 @@ public sealed class CounterpartyFinancePartyAccountPortV2(
         (PartyRole.Customer, FinancePartyAccountRoles.Customer),
         (PartyRole.Supplier, FinancePartyAccountRoles.Supplier),
         (PartyRole.Tolling, FinancePartyAccountRoles.Tolling),
-        (PartyRole.Service, FinancePartyAccountRoles.Service),
     ];
 
     public async Task<ReadResult<PartyAccountEligibilityV2>> GetAuthorizedAsync(FinanceContext context,

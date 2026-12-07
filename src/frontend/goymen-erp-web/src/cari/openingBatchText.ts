@@ -123,7 +123,6 @@ export const CARI_OPENING_ROLE_TEXT: Readonly<Record<CariOpeningRole, string>> =
   Customer: 'Müşteri',
   Supplier: 'Tedarikçi',
   Tolling: 'Fason',
-  Service: 'Hizmet',
 }
 
 /** The column names of the template as the user sees them. */
@@ -168,9 +167,10 @@ export const CARI_OPENING_ISSUE_TEXT: Readonly<Record<string, string>> = {
   foreign_country_invalid: 'Yurt dışı vergi ülkesi geçerli bir iki harfli ülke kodu değil (TR yazılamaz).',
   tax_identity_kind_conflict:
     'Satırda hem VKN/TCKN hem yurt dışı vergi kimliği var; bir cari yalnız birini taşır. Birini silin.',
-  roles_invalid: 'Roller Customer, Supplier, Tolling, Service değerlerinden oluşmalı.',
+  roles_invalid:
+    'Roller Customer, Supplier, Tolling değerlerinden oluşmalı. Hizmet (Service) rolü yoktur: hizmet sattığımız firma Customer, hizmet aldığımız firma Supplier yazılır.',
   direction_role_required:
-    'Fason veya hizmet satırına Customer ya da Supplier rolünü de yazın: fason müşterisi veya hizmet sattığımız firma Customer, fasoncu veya hizmet aldığımız firma Supplier olur.',
+    'Fason satırına Customer ya da Supplier rolünü de yazın: fason müşterisi Customer, fasoncu Supplier olur.',
   address_incomplete: 'Adres amacı, adres satırı 1 ve ülke birlikte yazılmalı.',
   contact_invalid: 'Telefon veya e-posta geçersiz.',
   integration_code_taken: 'Mikro kodu bu şirkette başka bir caride (satış veya alış kodu olarak) kullanılıyor.',

@@ -30,7 +30,7 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
         FinanceSupplierIbanState.SourceUnavailable)]
     [InlineData(PartyRole.Supplier, FinancePartyAccountRoles.Supplier, FinanceSupplierIbanState.SourceUnavailable)]
     [InlineData(PartyRole.Customer, FinancePartyAccountRoles.Customer, FinanceSupplierIbanState.NotApplicable)]
-    [InlineData(PartyRole.Tolling | PartyRole.Service, FinancePartyAccountRoles.Tolling | FinancePartyAccountRoles.Service,
+    [InlineData(PartyRole.Customer | PartyRole.Tolling, FinancePartyAccountRoles.Customer | FinancePartyAccountRoles.Tolling,
         FinanceSupplierIbanState.NotApplicable)]
     // roles = 0 is a valid company account: found, with no role. The port never filters by role.
     [InlineData(PartyRole.None, FinancePartyAccountRoles.None, FinanceSupplierIbanState.NotApplicable)]
@@ -83,15 +83,21 @@ public sealed class CounterpartyFinancePartyAccountPortV2Tests
     public void Each_known_owner_role_maps_to_its_own_finance_flag()
     {
         Assert.True(CounterpartyFinancePartyAccountPortV2.TryMapRoles(
-            PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service, out var all));
+            PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling, out var all));
         Assert.Equal(FinancePartyAccountRoles.Customer | FinancePartyAccountRoles.Supplier
-            | FinancePartyAccountRoles.Tolling | FinancePartyAccountRoles.Service, all);
+            | FinancePartyAccountRoles.Tolling, all);
 
         Assert.True(CounterpartyFinancePartyAccountPortV2.TryMapRoles(PartyRole.None, out var none));
         Assert.Equal(FinancePartyAccountRoles.None, none);
 
         Assert.False(CounterpartyFinancePartyAccountPortV2.TryMapRoles(PartyRole.Customer | (PartyRole)32, out var refused));
         Assert.Equal(FinancePartyAccountRoles.None, refused);
+
+        // KIM-D114: the former Service flag (8) has no Finance flag; it is refused, never cast through.
+        Assert.False(CounterpartyFinancePartyAccountPortV2.TryMapRoles(PartyRole.Supplier | (PartyRole)8, out var service));
+        Assert.Equal(FinancePartyAccountRoles.None, service);
+        Assert.Equal([FinancePartyAccountRoles.None, FinancePartyAccountRoles.Customer, FinancePartyAccountRoles.Supplier,
+            FinancePartyAccountRoles.Tolling], Enum.GetValues<FinancePartyAccountRoles>());
     }
 
     [Fact]

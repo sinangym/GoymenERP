@@ -61,9 +61,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # KIM-D77 AllowForeignTaxCountryWithoutNumber (Down THROW 52542); helper measured 428 migrations; K3 pending.
 # KIM-D79 RequireSingleTaxIdentityKind (Up THROW 52543); helper measured 429 migrations; K3 pending.
 # KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
-EXPECTED_MIGRATION_COUNT = 431
+# KIM-D114/KIM-D118 RemoveServicePartyRole (Up THROW 52546/52547); helper measured 432 migrations; K3 pending.
+EXPECTED_MIGRATION_COUNT = 432
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'f3b7534d401f0c4d32440e56fb78feccfd2e3ca44ac313f5f39ae5d69a5f76c2'
+    'a90ebdabd83ea9918da47c9669b12cad40c048935c7dfed137944281ad5ee88d'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -119,13 +120,13 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # KIM-D72 review fix (integration-code catch names its index; same file set): helper measured 2040 risky inputs; K3 pending.
 # P2-c3 KIM-D80 foreign identity change requests (+1 migration, its designer, the command service): helper measured 2043 risky inputs, 430 migrations; K3 pending.
 # P2-c3 review round 1 (Differs check, stored placeholder, request guard; same file set): helper measured 2043 risky inputs; K3 pending.
-# Wrapped 1205 shapes in the remaining 16 sites (same file set): helper measured 2045 risky inputs, 431 migrations; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2045
+# KIM-D114 Service role removal (+1 migration and its designer, role masks, checks) re-measured after the #1219 main merge: 2047 risky inputs, 432 migrations; K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2047
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '95ade7697b9c359b066f5b2455ca9d551301043cc6faa9727f7012c6bcd813e7'
+    '3e6828ac161aa42fa5b9e44fdb97366af272bea43095294f2a9ddc9e91ccadda'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",

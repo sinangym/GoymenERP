@@ -3,19 +3,21 @@ using GoymenERP.Modules.Counterparty.Domain.Accounts;
 namespace GoymenERP.Counterparty.UnitTests;
 
 /// <summary>
-/// KIM-D103/KIM-D104 (Sinan, 2026-12-04): Tolling and Service need Customer and/or Supplier beside them; no role at all
-/// stays valid.
+/// KIM-D103/KIM-D104 (Sinan, 2026-12-04): Tolling needs Customer and/or Supplier beside it; no role at all stays valid.
+/// KIM-D114 (Sinan, 2026-12-05): the Service role is gone; Tolling is the only trade-kind role.
 /// </summary>
 public sealed class PartyRoleRulesTests
 {
     [Fact]
-    public void Only_tolling_and_or_service_without_customer_or_supplier_lacks_a_direction()
+    public void Only_tolling_without_customer_or_supplier_lacks_a_direction()
     {
-        var lacking = Enumerable.Range(0, 16)
+        var lacking = Enumerable.Range(0, 8)
             .Where(value => PartyRoleRules.LacksDirection((PartyRole)value))
             .ToArray();
 
-        Assert.Equal([4, 8, 12], lacking);
+        Assert.Equal([4], lacking);
+        Assert.Equal(PartyRole.Tolling, PartyRoleRules.TradeKindRoles);
+        Assert.Equal(PartyRole.Customer | PartyRole.Supplier, PartyRoleRules.DirectionRoles);
     }
 
     [Fact]
@@ -27,8 +29,8 @@ public sealed class PartyRoleRulesTests
         Assert.False(legacy.AddRoles(PartyRole.Tolling));
         Assert.Equal(1L, legacy.Version);
 
-        // Editing it applies the rule: another trade kind alone is refused, a direction role is accepted.
-        Assert.Throws<ArgumentException>(() => legacy.AddRoles(PartyRole.Service));
+        // Editing it applies the rule: the former Service flag is refused as unknown, a direction role is accepted.
+        Assert.Throws<ArgumentOutOfRangeException>(() => legacy.AddRoles((PartyRole)8));
         Assert.Equal(PartyRole.Tolling, legacy.Roles);
         Assert.Equal(1L, legacy.Version);
         Assert.True(legacy.AddRoles(PartyRole.Supplier));
@@ -36,15 +38,12 @@ public sealed class PartyRoleRulesTests
         Assert.Equal(2L, legacy.Version);
 
         var account = new CompanyPartyAccount(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), PartyRole.Customer);
-        foreach (var roles in new[] { PartyRole.Tolling, PartyRole.Service, PartyRole.Tolling | PartyRole.Service })
-        {
-            Assert.Throws<ArgumentException>(() => account.SetRoles(roles));
-            Assert.Equal(PartyRole.Customer, account.Roles);
-            Assert.Equal(1L, account.Version);
-        }
+        Assert.Throws<ArgumentException>(() => account.SetRoles(PartyRole.Tolling));
+        Assert.Equal(PartyRole.Customer, account.Roles);
+        Assert.Equal(1L, account.Version);
 
-        account.SetRoles(PartyRole.Customer | PartyRole.Service);
-        Assert.Equal(PartyRole.Customer | PartyRole.Service, account.Roles);
+        account.SetRoles(PartyRole.Customer | PartyRole.Tolling);
+        Assert.Equal(PartyRole.Customer | PartyRole.Tolling, account.Roles);
         account.SetRoles(PartyRole.None);
         Assert.Equal(PartyRole.None, account.Roles);
     }

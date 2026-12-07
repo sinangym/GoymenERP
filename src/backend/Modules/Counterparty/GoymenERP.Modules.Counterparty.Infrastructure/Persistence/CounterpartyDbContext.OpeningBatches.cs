@@ -120,6 +120,20 @@ public sealed partial class CounterpartyDbContext
         + "AND (([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) "
         + "OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL))";
 
+    /// <summary>A line's identity facts. KIM-D114: the line's roles combine Customer, Supplier and Tolling only (1..7).</summary>
+    internal const string OpeningBatchLineIdentityCheck =
+        "[LineNumber] > 1 AND [GroupNumber] > 1 AND [GroupNumber] <= [LineNumber] AND [Action] IN (1, 2, 3) "
+        + "AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 7 "
+        + "AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [AccountId] <> '00000000-0000-0000-0000-000000000000'";
+
+    /// <summary>The line's identity facts as they stood before KIM-D114 (the Service flag 8 allowed).</summary>
+    internal const string OpeningBatchLineIdentityWithServiceCheck =
+        "[LineNumber] > 1 AND [GroupNumber] > 1 AND [GroupNumber] <= [LineNumber] AND [Action] IN (1, 2, 3) "
+        + "AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 15 "
+        + "AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [AccountId] <> '00000000-0000-0000-0000-000000000000'";
+
     internal const string OpeningBatchStateCheck =
         "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [GroupCount] > 0 "
         + "AND [CreateCount] >= 0 AND [LinkCount] >= 0 AND [MapCount] >= 0 AND [WarningCount] >= 0 "
@@ -163,11 +177,7 @@ public sealed partial class CounterpartyDbContext
         var line = model.Entity<CounterpartyOpeningBatchLineRow>();
         line.ToTable("OpeningBatchLines", "counterparty", table =>
         {
-            table.HasCheckConstraint("CK_OpeningBatchLines_Identity",
-                "[LineNumber] > 1 AND [GroupNumber] > 1 AND [GroupNumber] <= [LineNumber] AND [Action] IN (1, 2, 3) "
-                + "AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 15 "
-                + "AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
-                + "AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
+            table.HasCheckConstraint("CK_OpeningBatchLines_Identity", OpeningBatchLineIdentityCheck);
             table.HasCheckConstraint("CK_OpeningBatchLines_Text", OpeningBatchLineTextCheck);
             table.HasCheckConstraint("CK_OpeningBatchLines_TaxIdentityNumber",
                 TaxIdentityNumberFormatSql("TaxIdentityNumber", nullable: true));

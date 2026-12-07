@@ -33,8 +33,8 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
     private const string TaxIdentityMigration = "20260930150000_AddPartyTaxIdentity";
     private const string CustomerGroupMigration = "20261027202534_AddCounterpartyCustomerGroups";
     private const string EDocumentProfileMigration = "20261031143822_AddCustomerEDocumentProfiles";
-    private const PartyRole AllRoles =
-        PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service;
+    // KIM-D114: Customer, Supplier and Tolling are every role there is (7); the former Service flag 8 is refused.
+    private const PartyRole AllRoles = PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling;
 
     // SQL facts deliberately integrate their input matrices in one disposable database.
     // There are nine discovered executions, with no InlineData expansion.
@@ -48,7 +48,7 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
             var key = NewIdentity();
             var before = await ReadSnapshotAsync(connection);
             source.DefaultRequestHeaders.Remove(CounterpartyClientContract.HeaderName);
-            foreach (var roles in new string?[] { null, "0", "15" })
+            foreach (var roles in new string?[] { null, "0", "7" })
             {
                 using var rejected = await PostJsonAsync(source, PartiesUrl,
                     CreateJson("Contract gate create", roles), key);
@@ -134,7 +134,7 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
         {
             using var compatible = factory.CreateClientFor(TestUsers.GroupAdmin, TestCompanyIds.CompanyA);
             var legacy = await CreateReceiptAsync(compatible, TestCompanyIds.CompanyA, PartiesUrl,
-                CreateJson("Contract legacy fifteen", "15"), NewIdentity(), AllRoles);
+                CreateJson("Contract legacy seven", "7"), NewIdentity(), AllRoles);
             var roleless = await CreateReceiptAsync(compatible, TestCompanyIds.CompanyA, PartiesUrl,
                 CreateJson("Contract roleless"), NewIdentity(), PartyRole.None);
             using var oldReader = factory.CreateClientFor(TestUsers.GroupAdmin, TestCompanyIds.CompanyA);
@@ -210,8 +210,9 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
 
             // Both numeric and named JSON strings must be rejected, as well as null,
             // negative masks and the first unknown bit. Each rejected key stays reusable.
+            // KIM-D114: 8 (the former Service flag) and every mask carrying it are unknown bits now.
             string[] invalidRoles =
-                ["-1", "null", "\"0\"", "\"Customer\"", "16", "17", "0.0", "0.5", "15.5", "false"];
+                ["-1", "null", "\"0\"", "\"Customer\"", "\"Service\"", "8", "9", "15", "16", "17", "0.0", "0.5", "15.5", "false"];
             var beforeCreate = await ReadSnapshotAsync(connection);
             foreach (var rolesJson in invalidRoles)
             {
@@ -340,6 +341,9 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
             await MigrateAsync(factory.DatabaseConnectionString, null);
             await AssertLegacyReplaysAsync(factory, connection, legacy, currentModelSnapshot);
             await AssertLegacyReplaysAsync(factory, connection, legacy, currentModelSnapshot);
+            // KIM-D114: the current schema refuses the former Service flag in a direct write as well.
+            await AssertSqlMaskRejectedAsync(connection, legacy[0].AccountId, (PartyRole)8);
+            Assert.Equal(currentModelSnapshot, await ReadSnapshotAsync(connection));
             await CreateReceiptAsync(
                 source, TestCompanyIds.CompanyA, PartiesUrl,
                 CreateJson("SQL Reapplied Optional Roles Fixture"), NewIdentity(), PartyRole.None);

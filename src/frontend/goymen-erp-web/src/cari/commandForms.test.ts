@@ -77,28 +77,30 @@ describe('validateCreateForm — C-02A', () => {
   })
 
   it('roles: optional (0) through the full flag range, nothing outside it', () => {
-    // 0 is now a valid submission — "no commercial classification" — and 15 is the
-    // valid value adjacent to the first rejected one. KIM-D104 takes 4, 8 and 12 out
-    // (next test).
-    for (const roles of [0, 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15]) {
+    // 0 is now a valid submission — "no commercial classification" — and 7 is the
+    // valid value adjacent to the first rejected one. KIM-D104 takes 4 out (next test).
+    // KIM-D114: 8 (the former Hizmet bit) and every value carrying it are outside the range.
+    for (const roles of [0, 1, 2, 3, 5, 6, 7]) {
       expect(validateCreateForm({ ...VALID, roles }).ok, `roles=${roles}`).toBe(true)
     }
-    for (const roles of [16, 17, 32, -1]) {
+    for (const roles of [8, 9, 10, 12, 14, 15, 16, 17, 32, -1]) {
       const result = validateCreateForm({ ...VALID, roles })
       expect(!result.ok && result.errors.roles, `roles=${roles}`).toBe(CARI_CREATE_TEXT.validation.roles)
     }
   })
 
-  it('KIM-D104: Fason or Hizmet without Müşteri or Tedarikçi is refused, and the message names the role to add', () => {
-    for (const roles of [PARTY_ROLE_FLAG.Tolling, PARTY_ROLE_FLAG.Service, PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Service]) {
+  it('KIM-D104: Fason without Müşteri or Tedarikçi is refused, and the message names the role to add', () => {
+    for (const roles of [PARTY_ROLE_FLAG.Tolling]) {
       const result = validateCreateForm({ ...VALID, roles })
       expect(!result.ok && result.errors, `roles=${roles}`).toEqual({ roles: CARI_CREATE_TEXT.validation.rolesDirection })
     }
     expect(CARI_CREATE_TEXT.validation.rolesDirection).toContain('Müşteri')
     expect(CARI_CREATE_TEXT.validation.rolesDirection).toContain('Tedarikçi')
+    // KIM-D114: the message no longer offers a Hizmet role.
+    expect(CARI_CREATE_TEXT.validation.rolesDirection).not.toMatch(/hizmet/i)
     // Either direction role beside it is enough.
     expect(validateCreateForm({ ...VALID, roles: PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Customer }).ok).toBe(true)
-    expect(validateCreateForm({ ...VALID, roles: PARTY_ROLE_FLAG.Service | PARTY_ROLE_FLAG.Supplier }).ok).toBe(true)
+    expect(validateCreateForm({ ...VALID, roles: PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Supplier }).ok).toBe(true)
   })
 
   it('kind must be one of the two numeric enum values', () => {
@@ -112,11 +114,11 @@ describe('validateCreateForm — C-02A', () => {
 
 describe('validateLinkForm — CARI-LINK', () => {
   it('sends roles and nothing else', () => {
-    const result = validateLinkForm({ hasFreshSelection: true, roles: PARTY_ROLE_FLAG.Supplier | PARTY_ROLE_FLAG.Service })
+    const result = validateLinkForm({ hasFreshSelection: true, roles: PARTY_ROLE_FLAG.Supplier | PARTY_ROLE_FLAG.Tolling })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(Object.keys(result.payload)).toEqual(['roles'])
-    expect(result.payload.roles).toBe(10)
+    expect(result.payload.roles).toBe(6)
   })
 
   it('a hint or a stale row is not a selection; a missing classification is fine', () => {
@@ -131,9 +133,14 @@ describe('validateLinkForm — CARI-LINK', () => {
 
     const outOfRange = validateLinkForm({ hasFreshSelection: true, roles: 16 })
     expect(!outOfRange.ok && outOfRange.errors.roles).toBe(CARI_LINK_TEXT.validation.roles)
+    // KIM-D114: the former Hizmet bit (8) is outside the range, alone or beside a direction role.
+    for (const roles of [8, 10, 12]) {
+      const service = validateLinkForm({ hasFreshSelection: true, roles })
+      expect(!service.ok && service.errors, `roles=${roles}`).toEqual({ roles: CARI_LINK_TEXT.validation.roles })
+    }
 
     // KIM-D104: the same direction rule as create; the selection error is reported beside it.
-    for (const roles of [4, 8, 12]) {
+    for (const roles of [4]) {
       const undirected = validateLinkForm({ hasFreshSelection: true, roles })
       expect(!undirected.ok && undirected.errors, `roles=${roles}`).toEqual({ roles: CARI_LINK_TEXT.validation.rolesDirection })
     }

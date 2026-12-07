@@ -7,5 +7,4 @@ public enum PartyRole
     Customer = 1,
     Supplier = 2,
     Tolling = 4,
-    Service = 8,
 }
