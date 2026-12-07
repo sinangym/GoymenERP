@@ -399,7 +399,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W6: +3 source facts, ordinal-sorted; SQL execution NOT_RUN.
                 // Re-fingerprinted for tren-1 W7: source facts kept ordinal-sorted; SQL execution NOT_RUN.
                 // Source candidate cf039b3eb: measured 0f22ab17 -> 1bb0a811; semantic K3 acceptance remains pending.
-                "1f112a4e899174ecb598764572b0a04b13727ce836641c65a957a646ad20f765",
+                // Setup file role catalogue: +1 backup-role Product master authority SQL fact, ordinal-sorted (1f112a4e -> b5f56bf4).
+                "b5f56bf45c5b6065e2b2739e77e2676bed57f62c29f7042595ea8c12b125dc8e",
 
             // inventory
             // AT-037: +3 stock-count SQL facts (d709faf1… -> 4e783c62…).
@@ -571,7 +572,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
                 // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
                 // W1-ORG/BOOTSTRAP database migrate (+2) and S5 setup initial-reference (+1) SQL facts (f89d0deb -> a4078787).
-                "a4078787a7827eac7afe81d2832441258e83db6377db1382fbd1f9357f942c4b",
+                // Setup file role catalogue: +1 initial-reference roles SQL fact, ordinal-sorted (a4078787 -> 1ba0df3e).
+                "1ba0df3ee2a2331f668f24e8bc0b8dfdab2f79f352016afb4fee1c2824bb6938",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -812,7 +814,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // No acceptance waiver; full exact-head K3/CI remain pending.
         // 3b3b restored full prior-failure regression after the seven representative probes; workflow unchanged here. K3 pending.
         // 1 December 2026: only the broad relational matrix changes, [A, B, C] -> nine parts; regression stays A/B/C.
-        "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6";
+        // 7 December 2026: the governance job also runs tests/initial_reference_roles (fixture CSV only).
+        "131c2469dc3bc297cca97ad52f258b93a4fcece93a93803e106c4b8667be787c";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
@@ -4023,8 +4026,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W8; K3 review pending. The configured Product connection is used for its Serializable global-catalog
                 // transaction. Fresh group/actor/origin-company authority and typed Product/Audit/idempotency participants fence
                 // owner writes; no direct foreign-schema DML.
+                // Re-fingerprinted for the setup file role catalogue: refusal audit role codes read Identity's accepted
+                // Product master role list (System Administrator and its backup); same API occurrences.
                 ["src/backend/GoymenERP.Api/ProductRuntime/ProductCogsClassificationRuntime.cs"] =
-                    new("684383549064b146c928d16022abe0867c9e20f9f39a94669d37de0744838496",
+                    new("0f5ca61acc788debb43889287cb7007aa7850b35b7b98515b9abccbc2f383f77",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,

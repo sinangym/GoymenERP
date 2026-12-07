@@ -310,6 +310,43 @@ Kanıt: `PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests`, `Se
 Bu yükleme ERP denetim satırı yazmaz (komut çıktısı dosya SHA-256'sını ve onay alanını verir; operatör saklar); kalıcı
 denetim kaydı hemen ardından çalışan kurucu kurulumundan gelir.
 
+**6 Aralık 2026 güncellemesi (Sinan cevabı Issue #1189 7464560189: "kurulum dosyası yolu").** Onaylı rol kataloğu aynı
+tek seferlik kurulumda yüklenir; rol oluşturan bir API yoktur ve açılmaz.
+
+- **`roles` bloğu.** Dosyaya isteğe bağlı bir `roles` listesi eklenir; her öğe `systemAdministratorRole` ile aynı
+  biçimdedir (`id`, `code`, `name`, `permissions`). Biçim adı `goymenerp.initial-reference.v1` olarak kalır: `roles`
+  alanı olmayan (veya `null` olan) dosya önceki gibi davranır, yeni sürüm gerekmez. Alan verildiyse boş olamaz.
+- **Denetim (hiçbir şey yazılmadan reddeder).** Kimlikler ve kodlar Sistem Yöneticisi dahil bütün rollerde tekildir (kod
+  karşılaştırması büyük/küçük harf duyarsızdır); kod en çok 64, ad en çok 200 karakterdir; izin listesi dolu, tekrarsız ve
+  katalogdadır. İlk yönetici seçme izni (KIM-D56) hiçbir role, şirket açma izni (`organization.companies.open`, ROL-D39)
+  hiçbir katalog rolüne konamaz. `SYSTEM_ADMINISTRATOR` kodu yalnız `systemAdministratorRole` alanında kullanılır.
+  Katalog rollerinde Critical izin bulunabilir: onaylı dosya insan kararıdır (Sinan 6 Aralık 2026, Issue #1189
+  7464636117).
+- **Yükleme.** `--apply` önce rolleri veritabanıyla karşılaştırır, sonra şirketleri ve rolleri yükler; rol
+  karşılaştırması reddederse şirket de yazılmaz. Rol yüklemesi tek Serializable işlemdir. Boş veritabanında bütün roller
+  oluşur; aynı dosya ikinci kez hiçbir şeyi değiştirmez (her rol için "zaten aynı"); kayıtlı bir rol dosyadan farklıysa
+  veya dosyada olmayan bir rol kayıtlıysa yükleme bütünüyle reddedilir. Uygulama ayrıntısı (geri alınabilir): daha önce
+  yalnız Sistem Yöneticisiyle kurulmuş veritabanına aynı Sistem Yöneticisini tekrarlayan dosya eksik katalog rollerini
+  ekler; kayıtlı hiçbir rol değişmez.
+- **Sistem rolü işareti.** Sistem Yöneticisi ve Sistem Yöneticisi Yedeği (`SYSTEM_ADMINISTRATOR_BACKUP`) sistem rolü
+  olarak, diğer katalog rolleri sistem rolü olmadan kaydedilir. Ürün ana verisini yalnız bu iki rol tutabilir (Sinan 6
+  Aralık 2026); atama ve erişim talebi akışları işarete bakmaz, katalog rolleri bu akışlarla atanabilir. Uygulama
+  ayrıntısı (geri alınabilir).
+- **Rol içeriğinin kaynağı.** `python3 -I -S -B tools/build_initial_reference_roles.py` onaylı
+  `docs/delivery/ROL_YETKI_TASLAGI_v1.csv` dosyasından `roles` listesini (bayraksız) veya `--system-administrator-role`
+  ile `systemAdministratorRole` nesnesini üretir; çıktı aynı CSV için bayt bayt aynıdır (rol kimlikleri sabit ad alanından
+  UUIDv5). Kural: `+` ve `K` hücreleri izni verir; `IK` hücreleri yalnız SYS, GM, FIN, FINM ve MUHM sütunlarında verir
+  (ROL-D43, ROL-D44), diğer sütunlarda CSV kararla `+`/`K` yapana kadar dışarıda kalır. SYS sütunu ikiye ayrılır (ROL-D34,
+  ROL-D43): Sistem Yöneticisi = SYS − `identity.access.approve`; Sistem Yöneticisi Yedeği = SYS − `identity.roles.manage`.
+  Tanınmayan hücre değeri, tekrar eden izin veya eksik sütun aracı durdurur. Üretilen listeyi dosyaya koymak ve dosyayı
+  onaylatmak insan adımıdır.
+- **Değişmeyen insan kapıları.** Bu yükleme rol **tanımlarını** yazar; kişilere rol atamaz ve yetki vermez. Kurucu
+  akışı (`identity bootstrap-founder`), ilk atama paketi (ROL-D30) ve kişi–rol atamaları önceki gibi ayrı insan
+  kararlarıdır.
+
+Kanıt: `PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests` (rollerle yükleme, tekrar, farklı rol reddi),
+`SetupInitialReferenceCommandLineTests`, `IdentityInitialReferenceRolesTests`, `tests/initial_reference_roles/`.
+
 Mevcut native komut yayın paketinde `dotnet GoymenERP.Api.dll identity bootstrap-founder`
 olarak çalıştırılabilir; **bu rehber komutu çalıştırmaz**. `IdentityCommandLine.RunAsync`
 yalnız LocalAccount modu, gerçek etkileşimli konsol ve gerekli önkoşullarla yürütür; web
