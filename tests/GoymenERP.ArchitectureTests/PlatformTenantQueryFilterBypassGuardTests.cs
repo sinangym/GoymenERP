@@ -814,7 +814,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // No acceptance waiver; full exact-head K3/CI remain pending.
         // 3b3b restored full prior-failure regression after the seven representative probes; workflow unchanged here. K3 pending.
         // 1 December 2026: only the broad relational matrix changes, [A, B, C] -> nine parts; regression stays A/B/C.
-        "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6";
+        // 7 December 2026: the governance job also runs tests/initial_reference_roles (fixture CSV only).
+        "131c2469dc3bc297cca97ad52f258b93a4fcece93a93803e106c4b8667be787c";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
