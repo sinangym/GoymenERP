@@ -783,3 +783,28 @@ unit of the card weighs in theory, as a view over the existing B-07 source (`Pro
 version, dimension/weight-table versions, Settings policy id/version/density, unit profile id/version, unit semantics
 version) so a consumer can pin it at order approval (SAT-D437); a unit not on the card or without a kg source is `NoSource`,
 a weight-table conflict `Refused`, and not-found/denied/unavailable carry no figure (fail-closed).
+
+## Released code groups (KIM-D89, KIM-D106, KIM-D108)
+
+Code groups are global (group-shared master data, no `CompanyId`) and are opened only by a reviewed data-only
+migration; there is no create command, permission or management screen (KIM-D106). Ids are UUIDv5 of the lower-case
+prefix in namespace `4a97dc56-91c7-57f3-bf78-0652ab82b266` (= UUIDv5(URL,
+`https://github.com/sinangym/GoymenERP/product/code-groups`)); constants live in `ProductInitialCodeGroupV1`.
+
+| Prefix | Name | Id | Source | Migration |
+|---|---|---|---|---|
+| SAC | Sac | `829e576d-c635-502a-97b8-9d5074c9d6a0` | issue66-5979389135 | `20261004213000_ReleaseInitialProductCodeGroup` (51045) |
+| BRP | Boru ve profil | `7cc2cccb-1ae9-50da-bd96-9a36e630a785` | KIM-D89, KIM-D106 | `20261207090000_ReleaseOpeningProductCodeGroups` (52548) |
+| INS | İnşaat demiri ve çelik hasır | `7ced2162-4fec-51f4-ad79-1b86b0591adb` | KIM-D89, KIM-D93, KIM-D106 | same |
+| HAD | Hadde profili | `c24b6c61-c6e6-55b6-a9e9-fe856080916f` | KIM-D89, KIM-D106 | same |
+| HRD | Hurda | `f8d0e107-caca-552b-ac23-8117f4d80f4a` | KIM-D108 | same |
+| HZM | Hizmet | `06c8b876-2a0c-5abd-a210-bcb78c66c1fa` | KIM-D108 | same |
+
+A group carries only id, name and prefix. The unit rule of KIM-D108/KIM-D67 (scrap in kg, services in their own unit)
+is a card/unit-profile concern and is not stored on the group. Code numbering is the existing per-prefix sequence
+(`BRP-1`, `BRP-2`, ...), as for SAC.
+
+Rollback: `ReleaseOpeningProductCodeGroups` Up refuses (`THROW 52548`) an existing id, name or prefix collision instead
+of adopting it. Down refuses with `THROW 52548` while any of the five rows is missing or changed, or while a Product card,
+code counter, code registration or Product replay terminal references one of them (forward fix); with no reference it
+removes exactly the five rows. Product import (`groupId` column) takes the group id from the table above.

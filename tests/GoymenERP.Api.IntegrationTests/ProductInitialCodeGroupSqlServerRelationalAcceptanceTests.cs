@@ -16,7 +16,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// identity/name/prefix collisions and cannot be removed after Product or immutable replay history
 /// starts referring to it.
 /// </summary>
-public sealed class ProductInitialCodeGroupSqlServerRelationalAcceptanceTests
+public sealed partial class ProductInitialCodeGroupSqlServerRelationalAcceptanceTests
 {
     private const string PreviousMigration = ReleaseInitialProductTechnicalDefinition.MigrationId;
     private static readonly Guid ProductId = Guid.Parse("829e576d-c635-502a-97b8-9d5074c9d6a1");

@@ -585,7 +585,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W6: +1 source facts, ordinal-sorted; SQL execution NOT_RUN.
                 // Tren-1 close (URN-D25): +1 technical duplicate warning fact, ordinal-sorted; value from guard_fingerprint.py (da06f16d… -> bac9d6bc…).
                 // Source candidate cf039b3eb: measured bac9d6bc -> fbcde1eb; semantic K3 acceptance remains pending.
-                "e02a92710391b36e671cfdb69bbd3fb18cd9fc7c204b7c3d28719e1a3f4f8409",
+                // KIM-D106/KIM-D108 opening code groups: +3 ProductInitialCodeGroup SQL facts, ordinal-sorted; value from guard_fingerprint.py (e02a9271… -> 9597cd77…).
+                "9597cd77b6423d07d3f093983234d082482b4773f59eb11a8e634a3820b7bdf3",
 
             // purchasing
             // Purchasing supplier filter: +1 company-scoped cursor-paging SQL fact, kept ordinal-sorted.
@@ -6532,6 +6533,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // byte-exact name or prefix has drifted or any Product/card/import replay reference uses it.
                 ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/20261004213000_ReleaseInitialProductCodeGroup.cs"] =
                     new("f5f455d90e4758107648997743788dab5f511bb3a01a87676a1d832a0563290b",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        { ["Sql"] = 2 }),
+                // KIM-D106/KIM-D108 opening code groups BRP, INS, HAD, HRD, HZM (data only, global like SAC). Up refuses
+                // (52548, used by no other migration) an identity/name/prefix collision; Down refuses (52548) while a row
+                // drifted or any Product card/code history/replay terminal references one, then deletes the five rows.
+                ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/"
+                 + "20261207090000_ReleaseOpeningProductCodeGroups.cs"] =
+                    new("fafccee888cdf3a64bc097b578e12c0537cb6d4e2ad6cd77fffa726ea8739eef",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["Sql"] = 2 }),
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Persistence/Migrations/20260912175120_AddExplicitProductAssignments.cs"] =

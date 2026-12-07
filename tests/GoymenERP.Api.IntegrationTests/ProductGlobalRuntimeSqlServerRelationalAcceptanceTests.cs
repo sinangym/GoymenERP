@@ -588,7 +588,7 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
 
             var stored = (await product.Products.AsNoTracking().SingleAsync()).ToRecord();
             Assert.Equal(ProductStockDisplayQualifiedFixture.Record(), stored);
-            Assert.Equal(2, await product.CodeGroups.CountAsync());
+            Assert.Equal(ProductInitialCodeGroupV1.Released().Count + 1, await product.CodeGroups.CountAsync());
             Assert.Single(await product.CodeRegistrations.ToListAsync());
             Assert.Single(await product.CodeCounters.ToListAsync());
         });

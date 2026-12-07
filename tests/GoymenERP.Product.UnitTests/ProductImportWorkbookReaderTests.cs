@@ -266,6 +266,25 @@ public sealed class ProductImportWorkbookReaderTests
         Assert.Contains("\"Virgül, ve \"\"tırnak\"\"\"", csv, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Preview_accepts_rows_on_every_released_opening_code_group_and_still_refuses_an_unreleased_group()
+    {
+        var released = ProductInitialCodeGroupV1.Released().Select(group => group.Id).ToHashSet();
+        var opening = ProductInitialCodeGroupV1.OpeningGroups();
+        var rows = opening.Select(group => (IReadOnlyList<string>)
+                [$"OLD-{group.Prefix}-1", $"Sentetik {group.Name} kartı", group.Id.ToString("D")])
+            .Append(["OLD-UNRELEASED-1", "Sentetik yayımlanmamış grup", Group.ToString("D")])
+            .ToArray();
+
+        var result = Reader().Read(Workbook(["Eski Kod", "Ürün Adı", "Grup Kimliği"], rows), Mapping, EmptyCodes(), released);
+
+        Assert.Equal(6, result.SourceRowCount);
+        Assert.Equal(opening.Select(group => group.Id), result.Rows.Select(row => row.GroupId));
+        Assert.Equal(opening.Select(group => $"OLD-{group.Prefix}-1"), result.Rows.Select(row => row.LegacyCode));
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(((int?)7, "groupId", ProductImportCodesV1.InvalidGroup), (error.RowNumber, error.Field, error.Code));
+    }
+
     private static ProductImportWorkbookReader Reader() => new();
     private static HashSet<string> EmptyCodes() => new(StringComparer.Ordinal);
     private static HashSet<Guid> Groups() => [Group];
