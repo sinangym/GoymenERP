@@ -318,8 +318,8 @@ public sealed class CounterpartyCompanyLinkReviewGapSqlServerRelationalAcceptanc
                 new
                 {
                     companyId = TestCompanyIds.CompanyA,
-                    // KIM-D104: Service goes with a direction role.
-                    roles = PartyRole.Supplier | PartyRole.Service,
+                    // KIM-D104: Tolling goes with a direction role (KIM-D114: Service is no longer a role).
+                    roles = PartyRole.Supplier | PartyRole.Tolling,
                 });
 
             Assert.Equal(HttpStatusCode.Created, overrideResponse.StatusCode);

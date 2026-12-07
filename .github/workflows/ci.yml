@@ -159,6 +159,11 @@ jobs:
           python3 -I -S -B -m unittest discover -s tests/ai_eval_set -p "test_*.py" -v
           python3 -I -S -B tools/evaluate_ai_eval_set.py
 
+      # KIM roles: the setup-file role catalogue builder reads only its committed fixture CSV.
+      - name: Initial reference role catalogue builder
+        run: |
+          python3 -I -S -B -m unittest discover -s tests/initial_reference_roles -p "test_*.py" -v
+
       # WP16 / DALGA_PLANI_v2 1.18: offline, deterministic secret scan and GitHub Action pin audit.
       - name: Deterministic security scan
         run: |

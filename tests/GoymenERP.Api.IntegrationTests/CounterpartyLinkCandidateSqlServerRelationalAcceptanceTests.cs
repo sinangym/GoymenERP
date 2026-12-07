@@ -702,10 +702,10 @@ public sealed class CounterpartyLinkCandidateSqlServerRelationalAcceptanceTests
             new(Guid.Parse("72000000-0000-0000-0000-000000000003"), TestCompanyIds.CompanyA, InactivePartyId, (int)PartyRole.Customer, $"{SourceSecret}-03", true),
             new(Guid.Parse("72000000-0000-0000-0000-000000000004"), TestCompanyIds.CompanyA, AlreadyLinkedPartyId, (int)PartyRole.Customer, $"{SourceSecret}-04", true),
             new(Guid.Parse("72000000-0000-0000-0000-000000000005"), TestCompanyIds.CompanyB, AlreadyLinkedPartyId, (int)PartyRole.Supplier, "TARGET-SECRET", true),
-            new(Guid.Parse("72000000-0000-0000-0000-000000000006"), ForeignCompanyId, ForeignOnlyPartyId, (int)PartyRole.Service, $"{ForeignSourceSecret}-06", true),
+            new(Guid.Parse("72000000-0000-0000-0000-000000000006"), ForeignCompanyId, ForeignOnlyPartyId, (int)(PartyRole.Supplier | PartyRole.Tolling), $"{ForeignSourceSecret}-06", true),
             new(Guid.Parse("72000000-0000-0000-0000-000000000007"), TestCompanyIds.CompanyA, MultiSourcePartyId, (int)PartyRole.Customer, $"{SourceSecret}-07", true),
             new(Guid.Parse("72000000-0000-0000-0000-000000000008"), TestCompanyIds.CompanyC, MultiSourcePartyId, (int)PartyRole.Supplier, HiddenSourceSecret, true),
-            new(Guid.Parse("72000000-0000-0000-0000-000000000009"), ForeignCompanyId, MultiSourcePartyId, (int)PartyRole.Service, $"{ForeignSourceSecret}-09", true),
+            new(Guid.Parse("72000000-0000-0000-0000-000000000009"), ForeignCompanyId, MultiSourcePartyId, (int)(PartyRole.Supplier | PartyRole.Tolling), $"{ForeignSourceSecret}-09", true),
             new(Guid.Parse("72000000-0000-0000-0000-000000000010"), TestCompanyIds.CompanyB, TargetBOnlyPartyId, (int)PartyRole.Supplier, "TARGET-ONLY-SECRET", true),
             new(Guid.Parse("72000000-0000-0000-0000-000000000011"), TestCompanyIds.CompanyA, TurkishAccentPartyId, (int)PartyRole.Customer, $"{SourceSecret}-11", true),
         };

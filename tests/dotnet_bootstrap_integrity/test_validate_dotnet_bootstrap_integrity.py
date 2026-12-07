@@ -1124,7 +1124,8 @@ class WorkflowOrderingTests(unittest.TestCase):
             # Native 7/7 verified on 20bb4f045; normal regression retains representatives before the full prior-failure set.
             "sql-regression": "7d1dd6ebf264b94dfa564938c4c558eb3d5b75d22005e73e93c138fd202bb2dd",
             # WP16: two offline preflight steps (AI knowledge base, credential scan + action pin audit).
-            "backend-build": "68d798479976db9ef967ed504b663106f85fcd29ba2f6b5a2d4a43d8f30afe77",
+            # 7 December 2026: plus the setup-file role catalogue builder tests (fixture CSV only).
+            "backend-build": "580e1b12afb89941f844cbc53190a6102b6e4ace8915b2c761ed7cb38e94787f",
             "backend-test-group": "653c7bd329fd1925ba9b5df8de962b9c903a752123809639424ccd1405f284cd",
             "backend": (
                 "ad89220a34565da85b7ba1bac64739b1cc0842001ddeb418a5e07ee22ce4b1e1"

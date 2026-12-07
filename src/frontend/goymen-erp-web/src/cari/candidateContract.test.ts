@@ -122,9 +122,11 @@ describe('decodeLinkCandidatePage — the candidate DTO is not the list DTO (han
 
   it('rejects unknown role bits, duplicate Party ids and inconsistent paging', () => {
     expect(decodeLinkCandidatePage(page([item({ visibleSourceAccounts: [source({ roles: 16 })] })]), TARGET_B)).toBeNull()
-    // …but 0 and 15 are inside the accepted range. A source account with no legacy
+    // KIM-D114: 8 (the former Hizmet bit) is an unknown bit too.
+    expect(decodeLinkCandidatePage(page([item({ visibleSourceAccounts: [source({ roles: 8 })] })]), TARGET_B)).toBeNull()
+    // …but 0 and 7 are inside the accepted range. A source account with no legacy
     // classification is an ordinary candidate, not a malformed page.
-    for (const roles of [0, 15]) {
+    for (const roles of [0, 7]) {
       expect(
         decodeLinkCandidatePage(page([item({ visibleSourceAccounts: [source({ roles })] })]), TARGET_B),
         `roles=${roles}`,

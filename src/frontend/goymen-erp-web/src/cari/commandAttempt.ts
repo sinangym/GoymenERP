@@ -40,7 +40,7 @@ export type AttemptFailure =
    */
   | 'contract-not-ready'
   | 'validation'
-  /** KIM-D104 (400 `direction_role_required`): Fason/Hizmet without Müşteri/Tedarikçi; nothing was stored. */
+  /** KIM-D104 (400 `direction_role_required`): Fason without Müşteri/Tedarikçi; nothing was stored. */
   | 'direction-role-required'
   | 'metadata'
   | 'unauthenticated'

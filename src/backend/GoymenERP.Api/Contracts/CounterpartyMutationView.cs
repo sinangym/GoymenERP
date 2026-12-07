@@ -30,8 +30,7 @@ public sealed record CounterpartyMutationView(
 
 internal static class CounterpartyMutationViewProjector
 {
-    private const PartyRole KnownRoles =
-        PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service;
+    private const PartyRole KnownRoles = PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling;
 
     public static CounterpartyMutationView ProjectPartyCreate(
         PartyCoreView source,

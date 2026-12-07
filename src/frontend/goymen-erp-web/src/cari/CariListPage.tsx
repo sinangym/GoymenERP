@@ -118,7 +118,7 @@ const KIND_LABEL: Record<number, string> = {
   [PARTY_KIND.NaturalPerson]: 'Gerçek kişi',
 }
 
-const ROLE_OPTIONS: readonly RoleFilter[] = ['Customer', 'Supplier', 'Tolling', 'Service']
+const ROLE_OPTIONS: readonly RoleFilter[] = ['Customer', 'Supplier', 'Tolling']
 
 const PARTY_STATE_LABEL: Record<PartyStateFilter, string> = {
   active: 'Aktif',
@@ -1110,7 +1110,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
         DEMOTED, not removed. The 10 September decision removes the mandatory
         commercial role, so a role filter presented as a peer of the search box
         would keep teaching the operator that classification is how you find a
-        counterparty. The recorded 1..15 markers still exist and still deserve a
+        counterparty. The recorded 1..7 markers still exist and still deserve a
         way to be queried, so the surface stays — one fold away, and labelled as
         history.
 

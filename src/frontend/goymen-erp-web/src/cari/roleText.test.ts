@@ -18,7 +18,7 @@ describe('role text (ILK_DILIM §7)', () => {
     expect(
       rolesText(PARTY_ROLE_FLAG.Supplier | PARTY_ROLE_FLAG.Customer, NO_COMMERCIAL_ROLE_LIST),
     ).toBe('Müşteri, Tedarikçi')
-    expect(rolesText(15, NO_COMMERCIAL_ROLE_LIST)).toBe('Müşteri, Tedarikçi, Fason, Hizmet')
+    expect(rolesText(7, NO_COMMERCIAL_ROLE_LIST)).toBe('Müşteri, Tedarikçi, Fason')
   })
 
   it('states the absence instead of leaving it blank', () => {

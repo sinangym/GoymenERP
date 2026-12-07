@@ -104,7 +104,8 @@ test('C03 reads both authorized company relationships, switches company, disclos
     expect(groupBody.companyAccounts.map((account) => ({
       companyId: account.companyId, roles: account.roles, isActive: account.isActive, version: account.version,
     }))).toEqual([
-      { companyId: COMPANY_A, roles: 8, isActive: true, version: '1' },
+      // KIM-D114: the golden fixture's former Service-only account is a Customer (1).
+      { companyId: COMPANY_A, roles: 1, isActive: true, version: '1' },
       { companyId: COMPANY_B, roles: 2, isActive: true, version: '1' },
     ])
 
@@ -112,7 +113,8 @@ test('C03 reads both authorized company relationships, switches company, disclos
     await expect(rows).toHaveCount(2)
     const gdc = rows.filter({ has: page.getByRole('rowheader', { name: GDC_LABEL, exact: true }) })
     const gsp = rows.filter({ has: page.getByRole('rowheader', { name: GSP_LABEL, exact: true }) })
-    await expect(gdc).toContainText('Hizmet')
+    await expect(gdc).toContainText('Müşteri')
+    await expect(panel).not.toContainText('Hizmet')
     await expect(gsp).toContainText('Tedarikçi')
     await expect(panel).not.toContainText(PARTY_ID)
     await expect(panel).not.toContainText(groupBody.companyAccounts[0].id)

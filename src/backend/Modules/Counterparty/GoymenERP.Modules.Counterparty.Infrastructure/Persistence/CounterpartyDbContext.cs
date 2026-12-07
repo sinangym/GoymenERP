@@ -15,6 +15,12 @@ public sealed partial class CounterpartyDbContext(
     ICompanyContext companyContext)
     : DbContext(options)
 {
+    /// <summary>KIM-D114: an account's roles combine Customer (1), Supplier (2) and Tolling (4) only.</summary>
+    internal const string CompanyPartyAccountRolesCheck = "[Roles] BETWEEN 0 AND 7";
+
+    /// <summary>The account roles check as it stood before KIM-D114 (the Service flag 8 allowed).</summary>
+    internal const string CompanyPartyAccountRolesWithServiceCheck = "[Roles] BETWEEN 0 AND 15";
+
     /// <summary>EK-18 #76: a merged party points at another party and is passive for good.</summary>
     internal const string PartyMergedIntoCheck =
         "[MergedIntoPartyId] IS NULL OR ([MergedIntoPartyId] <> [Id] AND [IsActive] = 0)";
@@ -497,7 +503,7 @@ public sealed partial class CounterpartyDbContext(
                 "[ContactInformationJson] IS NULL OR ISJSON([ContactInformationJson]) = 1");
             table.HasCheckConstraint(
                 "CK_CompanyPartyAccounts_Roles",
-                "[Roles] BETWEEN 0 AND 15");
+                CompanyPartyAccountRolesCheck);
             table.HasCheckConstraint(
                 "CK_CompanyPartyAccounts_Version",
                 "[Version] >= 1");

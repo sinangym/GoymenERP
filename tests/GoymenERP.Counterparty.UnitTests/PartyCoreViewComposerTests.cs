@@ -22,7 +22,7 @@ public sealed class PartyCoreViewComposerTests
         {
             new CompanyPartyAccount(Guid.NewGuid(), companyA, partyId, PartyRole.Customer),
             new CompanyPartyAccount(Guid.NewGuid(), companyB, partyId, PartyRole.Supplier),
-            new CompanyPartyAccount(Guid.NewGuid(), companyC, partyId, PartyRole.Service),
+            new CompanyPartyAccount(Guid.NewGuid(), companyC, partyId, PartyRole.Customer | PartyRole.Tolling),
         };
 
         var result = PartyCoreViewComposer.ComposeAuthorized(

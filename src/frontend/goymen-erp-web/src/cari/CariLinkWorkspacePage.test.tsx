@@ -858,17 +858,19 @@ describe('CARI-LINK command and success (G-002 checks 3, 5)', () => {
     expect(fetchLog.links()).toHaveLength(1)
   })
 
-  it('KIM-D104: Hizmet without Müşteri or Tedarikçi stops in the form with the role to add; with a direction role it links', async () => {
+  it('KIM-D104: Fason without Müşteri or Tedarikçi stops in the form with the role to add; with a direction role it links', async () => {
     const user = userEvent.setup()
     const fetchLog = installFetch({ capabilities: WITHOUT_DETAIL })
     renderAt(ROUTE)
     await openWorkspace()
-    await selectAndChoose(user, 'Hizmet')
+    await selectAndChoose(user, 'Fason')
+    // KIM-D114: there is no Hizmet role to choose.
+    expect(screen.queryByRole('checkbox', { name: 'Hizmet' })).toBeNull()
     await user.click(submitButton())
 
     const message = CARI_LINK_TEXT.validation.rolesDirection
-    await waitFor(() => expect(roleCheckbox('Hizmet').getAttribute('aria-invalid')).toBe('true'))
-    expect(query(`#${roleCheckbox('Hizmet').getAttribute('aria-describedby')}`).textContent).toBe(message)
+    await waitFor(() => expect(roleCheckbox('Fason').getAttribute('aria-invalid')).toBe('true'))
+    expect(query(`#${roleCheckbox('Fason').getAttribute('aria-describedby')}`).textContent).toBe(message)
     expect(message).toContain('Müşteri veya Tedarikçi')
     await settle(100)
     expect(fetchLog.links()).toHaveLength(0)
@@ -876,7 +878,7 @@ describe('CARI-LINK command and success (G-002 checks 3, 5)', () => {
     await user.click(roleCheckbox('Tedarikçi'))
     await user.click(submitButton())
     await waitFor(() => expect(fetchLog.links()).toHaveLength(1))
-    expect(fetchLog.links()[0].body).toEqual({ roles: PARTY_ROLE_FLAG.Supplier | PARTY_ROLE_FLAG.Service })
+    expect(fetchLog.links()[0].body).toEqual({ roles: PARTY_ROLE_FLAG.Supplier | PARTY_ROLE_FLAG.Tolling })
   })
 
   it('without the detail grant: the target account is summarised, candidates are re-read fresh, and the workspace resets', async () => {

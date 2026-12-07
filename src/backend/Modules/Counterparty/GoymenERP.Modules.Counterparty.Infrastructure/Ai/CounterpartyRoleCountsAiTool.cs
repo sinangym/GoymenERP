@@ -8,9 +8,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Ai;
 
 /// <summary>
 /// WP-A3a READ tool <c>counterparty.role-counts.v1</c> (DALGA_PLANI_v2 A.3): how many ACTIVE Cari parties hold an ACTIVE account
-/// of this company, in total and per role (<c>Customer</c>, <c>Supplier</c>, <c>Tolling</c>, <c>Service</c>; a party with two
-/// roles is counted under each). Every figure is the owner's own exact filtered count from its authorized list read
-/// (<see cref="ICounterpartyReadService.GetAuthorizedPageAsync"/> with the count requested), which measures
+/// of this company, in total and per role (<c>Customer</c>, <c>Supplier</c>, <c>Tolling</c>; a party with two roles is counted under
+/// each). KIM-D114 removed the Service role, so its count is gone (output@2, four owner counts). Every figure is the
+/// owner's own exact filtered count from its authorized list read (<see cref="ICounterpartyReadService.GetAuthorizedPageAsync"/> with the count requested), which measures
 /// <c>counterparty.parties.read</c> (company-wide). No SQL here, no name or other party field is released.
 /// <para>
 /// A count the owner does not give is null and <c>complete</c> is false; nothing is estimated or summed here (the per-role
@@ -36,9 +36,9 @@ public sealed class CounterpartyRoleCountsAiTool(ICounterpartyReadService partie
         ownerCommandName: null,
         new AiContractRevisionV1(
             InputSchema: "counterparty.role-counts.v1/input@1",
-            OutputSchema: "counterparty.role-counts.v1/output@1",
+            OutputSchema: "counterparty.role-counts.v1/output@2",
             FieldPolicy: "counterparty.role-counts.v1/fields@1",
-            LimitPolicy: "counterparty.role-counts.v1/five-owner-counts@1",
+            LimitPolicy: "counterparty.role-counts.v1/four-owner-counts@1",
             Catalogue: "contracts/ai/tool-catalog-v1.json",
             AuthorizationPolicy: "ai.panel.use+counterparty.parties.read@1",
             SourceContract: "ICounterpartyReadService.GetAuthorizedPageAsync@v1",
@@ -99,8 +99,7 @@ public sealed class CounterpartyRoleCountsAiTool(ICounterpartyReadService partie
             counts[PartyRole.None],
             counts[PartyRole.Customer],
             counts[PartyRole.Supplier],
-            counts[PartyRole.Tolling],
-            counts[PartyRole.Service]);
+            counts[PartyRole.Tolling]);
         var source = new AiSourceV1(ToolId, ToolVersion, TargetKind, context.CompanyId, "Cari rol sayıları",
             AiReadToolArgumentsV1.SourceVersion(counts.OrderBy(entry => (int)entry.Key)
                 .Select(entry => $"{(int)entry.Key}:{entry.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}")),
@@ -117,5 +116,4 @@ public sealed record CounterpartyRoleCountsContentV1(
     int? ActivePartyCount,
     int? CustomerCount,
     int? SupplierCount,
-    int? TollingCount,
-    int? ServiceCount);
+    int? TollingCount);

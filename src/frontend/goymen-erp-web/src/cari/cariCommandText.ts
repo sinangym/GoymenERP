@@ -8,18 +8,18 @@
 import type { AttemptFailure, AttemptUnknownReason } from './commandAttempt'
 
 /**
- * KIM-D104: what the user is told when Fason or Hizmet is chosen without Müşteri or Tedarikçi. It names the role to add;
- * the create form, the link form and the server's `direction_role_required` answer share it.
+ * KIM-D104: what the user is told when Fason is chosen without Müşteri or Tedarikçi. It names the role to add; the
+ * create form, the link form and the server's `direction_role_required` answer share it. KIM-D114: there is no Hizmet
+ * role any more.
  */
 const ROLE_DIRECTION_REQUIRED =
-  'Fason veya Hizmet rolü tek başına kaydedilmez; Müşteri veya Tedarikçi rolünü de seçin. ' +
-  'Fason müşterisi ya da hizmet sattığınız firma için Müşteri, fasoncu ya da hizmet aldığınız firma için Tedarikçi.'
+  'Fason rolü tek başına kaydedilmez; Müşteri veya Tedarikçi rolünü de seçin. ' +
+  'Fason müşterisi için Müşteri, fasoncu için Tedarikçi.'
 
 export const CARI_ROLE_LABEL: Record<string, string> = {
   Customer: 'Müşteri',
   Supplier: 'Tedarikçi',
   Tolling: 'Fason',
-  Service: 'Hizmet',
 }
 
 export const CARI_KIND_LABEL: Record<number, string> = {

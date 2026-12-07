@@ -21,10 +21,10 @@ test('T-06a the create body carries exactly the four fields with NUMERIC kind an
   await page.getByLabel('Taraf türü').selectOption('2')
   await page.getByLabel('Hukuki ad').fill(`  ${LEGAL_NAME}  `)
   await page.getByLabel(/^Ticari ad/).fill('   ')
-  // KIM-D104: Fason and Hizmet go with a direction role (here Tedarikçi).
+  // KIM-D104: Fason goes with a direction role (here Tedarikçi). KIM-D114: there is no Hizmet role.
   await page.getByRole('checkbox', { name: 'Tedarikçi' }).check()
   await page.getByRole('checkbox', { name: 'Fason' }).check()
-  await page.getByRole('checkbox', { name: 'Hizmet' }).check()
+  await expect(page.getByRole('checkbox', { name: 'Hizmet' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Cari oluştur' }).click()
 
   const notice = page.locator('[data-failure="metadata"]')
@@ -32,7 +32,7 @@ test('T-06a the create body carries exactly the four fields with NUMERIC kind an
   await expect(notice).toContainText('İşlem bilgisi geçersiz')
   expect(lane.creates()).toHaveLength(1)
   const request = lane.creates()[0]
-  expect(request.body).toEqual({ kind: 2, legalName: LEGAL_NAME, tradeName: null, roles: 14 })
+  expect(request.body).toEqual({ kind: 2, legalName: LEGAL_NAME, tradeName: null, roles: 6 })
   expect(Object.keys(request.body as Record<string, unknown>)).toEqual(['kind', 'legalName', 'tradeName', 'roles'])
   expect(request.companyId).toBe(A_ID)
   expect(request.idempotencyKey).toMatch(/^[0-9a-f]{32}$/)

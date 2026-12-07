@@ -16,7 +16,7 @@ public sealed class FinanceSupplierIbanRulesTests
     [Theory]
     [InlineData(FinancePartyAccountRoles.None)]
     [InlineData(FinancePartyAccountRoles.Customer)]
-    [InlineData(FinancePartyAccountRoles.Customer | FinancePartyAccountRoles.Tolling | FinancePartyAccountRoles.Service)]
+    [InlineData(FinancePartyAccountRoles.Customer | FinancePartyAccountRoles.Tolling)]
     public void A_party_account_without_the_supplier_role_is_not_asked_for_a_supplier_iban(FinancePartyAccountRoles roles)
     {
         // Even a valid approved value is not released for a non-supplier account.
@@ -81,7 +81,7 @@ public sealed class FinanceSupplierIbanRulesTests
     [InlineData(FinancePartyAccountRoles.Customer, true, false)]
     [InlineData(FinancePartyAccountRoles.Supplier, false, true)]
     [InlineData(FinancePartyAccountRoles.Customer | FinancePartyAccountRoles.Supplier, true, true)]
-    [InlineData(FinancePartyAccountRoles.Tolling | FinancePartyAccountRoles.Service, false, false)]
+    [InlineData(FinancePartyAccountRoles.Tolling, false, false)]
     public void The_eligibility_reads_customer_supplier_and_dual_role_from_the_flags(FinancePartyAccountRoles roles,
         bool customer, bool supplier)
     {

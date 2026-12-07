@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 {
-    /// <summary>YOL-D76: customer credit limit opening batches. Down refuses while a batch exists (THROW 52546, forward fix).</summary>
+    /// <summary>YOL-D76: customer credit limit opening batches. Down refuses while a batch exists (THROW 52549, forward fix).</summary>
     public partial class AddCreditLimitOpeningBatches : Migration
     {
         /// <inheritdoc />
@@ -153,7 +153,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
             migrationBuilder.Sql("""
                 IF EXISTS (SELECT 1 FROM [finance].[CreditLimitOpeningBatches])
                 BEGIN
-                    THROW 52546, 'Credit limit opening batches exist; AddCreditLimitOpeningBatches is not rolled back (forward fix).', 1;
+                    THROW 52549, 'Credit limit opening batches exist; AddCreditLimitOpeningBatches is not rolled back (forward fix).', 1;
                 END;
                 """);
 

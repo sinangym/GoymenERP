@@ -28,7 +28,7 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
     private const string Approver = "SENTETIK-onaylayan";
     private const string SecondApprover = "SENTETIK-onaylayan-2";
     private const string Reader = "SENTETIK-okur";
-    private const int DownGuardNumber = 52546;
+    private const int DownGuardNumber = 52549;
     private const string Header = "partyCode,cariUnvan,calismaSekli,currencyCode,creditLimit,belirleyen,gerekce";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;

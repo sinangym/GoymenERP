@@ -6613,7 +6613,7 @@
       "role_proposals": {
         "MUH": "+"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -6655,7 +6655,7 @@
         "GM": "+",
         "MUHM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -6698,8 +6698,11 @@
       "constant": "InventoryOpeningStockApprove",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "K",
+        "FINM": "K"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 1,
@@ -6722,7 +6725,7 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "P2-b (YOL-D51): registered only; no role proposal or grant."
+      "notes": "P2-b (YOL-D51): role proposal GM K per ROL-D32 (draft v1.4.4); no grant."
     },
     {
       "permission": "inventory.average-cost.read",
@@ -8266,9 +8269,10 @@
       "company_wide_only": true,
       "role_proposals": {
         "GM": "K",
-        "ALMM": "K"
+        "ALMM": "K",
+        "OPM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 0,
@@ -8307,9 +8311,10 @@
       "company_wide_only": true,
       "role_proposals": {
         "GM": "K",
-        "ALMM": "K"
+        "ALMM": "K",
+        "OPM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 0,
@@ -9269,7 +9274,7 @@
         "MUH": "+",
         "MUHM": "+"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KISMEN",
       "evidence": {
         "backend": {
           "occurrences": 1,
@@ -9311,7 +9316,7 @@
         "GM": "K",
         "MUHM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 1,
@@ -9392,7 +9397,8 @@
       "critical": false,
       "company_wide_only": true,
       "role_proposals": {
-        "FIN": "+"
+        "FIN": "+",
+        "FINM": "+"
       },
       "proposal_status": "KARARLI",
       "evidence": {
@@ -10197,7 +10203,7 @@
       "role_proposals": {
         "FIN": "+"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 2,
@@ -10251,7 +10257,7 @@
         "GM": "K",
         "FINM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -15597,8 +15603,11 @@
       "constant": "CounterpartyOpeningBatchesApprove",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "K",
+        "FINM": "K"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 11,
@@ -15647,15 +15656,18 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "P2-c (YOL-D51): registered only; no role proposal or grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+      "notes": "P2-c (YOL-D51): role proposal GM K per ROL-D32 (draft v1.4.4); no grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     },
     {
       "permission": "counterparty.accounts.integration-code.update",
       "constant": "CounterpartyAccountsIntegrationCodeUpdate",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "MUH": "+",
+        "MUHM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 8,
@@ -15707,7 +15719,7 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "P2-c2 (KIM-D72): registered only; no role proposal or grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+      "notes": "P2-c2 (KIM-D72): role proposal MUH + and MUHM + per ROL-D31 (draft v1.4.4); no grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     },
     {
       "permission": "work.delegations.manage",

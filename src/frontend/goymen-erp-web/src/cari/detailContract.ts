@@ -26,7 +26,8 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 /** Int64.MaxValue is 19 digits; the contract pins `maxLength: 19`. */
 const MAX_VERSION_DIGITS = 19
-const ALL_ROLE_FLAGS = 1 | 2 | 4 | 8
+// KIM-D114: Customer | Supplier | Tolling; the former Service bit (8) is unknown.
+const ALL_ROLE_FLAGS = 1 | 2 | 4
 
 function isBoundUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value) && value !== NIL_UUID
@@ -158,7 +159,7 @@ export function decodeCounterpartyDetail(
    * saw `malformed-response` instead of a list.
    *
    * This is the forward-compatible consumer read ILK_DILIM §6 asks for FIRST: every
-   * live consumer must be able to read `0` alongside the legacy 1..15 before any
+   * live consumer must be able to read `0` alongside the legacy 1..7 before any
    * role-less record can be written. The accepted wire contract still pins
    * `PartyRole minimum: 1`, so today this decoder accepts a value the server cannot
    * yet emit — that is the point of the ordering, not a gap in it.

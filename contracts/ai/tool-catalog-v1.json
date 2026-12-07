@@ -159,8 +159,7 @@
      "enum": [
       "Customer",
       "Supplier",
-      "Tolling",
-      "Service"
+      "Tolling"
      ]
     },
     "limit": {

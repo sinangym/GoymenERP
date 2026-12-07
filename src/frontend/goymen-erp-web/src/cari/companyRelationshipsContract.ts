@@ -20,7 +20,8 @@
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
-const ALL_ROLE_FLAGS = 1 | 2 | 4 | 8
+// KIM-D114: Customer | Supplier | Tolling; the former Service bit (8) is unknown.
+const ALL_ROLE_FLAGS = 1 | 2 | 4
 const MAX_VERSION_DIGITS = 19
 
 function isBoundUuid(value: unknown): value is string {

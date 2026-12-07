@@ -22047,7 +22047,7 @@ public sealed partial class OpenApiContractGenerationTests
         var role = parameters["role"];
         Assert.Equal("array", role.GetProperty("type").GetString());
         Assert.Equal(
-            "^(Customer|Supplier|Tolling|Service)$",
+            "^(Customer|Supplier|Tolling)$",
             role.GetProperty("items").GetProperty("pattern").GetString());
 
         var pageSize = parameters["pageSize"];
@@ -22600,9 +22600,10 @@ public sealed partial class OpenApiContractGenerationTests
                 .Select(value => value.GetInt32()));
         var partyRole = schemas.GetProperty("PartyRole");
         Assert.Equal(0, partyRole.GetProperty("minimum").GetInt32());
-        Assert.Equal(15, partyRole.GetProperty("maximum").GetInt32());
+        // KIM-D114: Customer, Supplier and Tolling; the former Service flag 8 is gone.
+        Assert.Equal(7, partyRole.GetProperty("maximum").GetInt32());
         Assert.Equal(
-            [1, 2, 4, 8],
+            [1, 2, 4],
             partyRole.GetProperty(ErpOpenApiContract.AllowedFlagsExtensionName)
                 .EnumerateArray()
                 .Select(value => value.GetInt32()));

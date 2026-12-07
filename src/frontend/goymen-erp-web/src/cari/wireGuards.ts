@@ -25,8 +25,8 @@ export const MAX_VERSION_DIGITS = 19
  */
 export const INT64_MAX_DECIMAL = '9223372036854775807'
 
-/** Customer | Supplier | Tolling | Service. */
-export const ALL_ROLE_FLAGS = 1 | 2 | 4 | 8
+/** Customer | Supplier | Tolling. KIM-D114: the former Service bit (8) is unknown. */
+export const ALL_ROLE_FLAGS = 1 | 2 | 4
 
 export function isBoundUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value) && value !== NIL_UUID
@@ -61,12 +61,12 @@ export function isLosslessVersion(value: unknown): value is string {
 }
 
 /**
- * Role flags inside the declared response range: a required integer 0..15.
+ * Role flags inside the declared response range: a required integer 0..7.
  *
  * `0` is VALID and means "no commercial classification" — the 10 September decision
  * removed the mandatory trade role, and the accepted contract (PR #230 `080e7a1`)
- * pins `PartyRole` at 0..15 in every account projection. `15` is valid too: it is the
- * value adjacent to the first REJECTED one, so it is the end where an off-by-one
+ * pins `PartyRole` in every account projection (0..7 since KIM-D114 removed the Service bit 8). `7` is
+ * valid too: it is the value adjacent to the first REJECTED one, so it is the end where an off-by-one
  * hides.
  *
  * Rejecting `0` here was not a display bug. It ran through `mutationContract` and
