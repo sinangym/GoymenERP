@@ -791,4 +791,10 @@ export const NAV_TEXT = {
   closeDrawer: 'Menüyü kapat',
   /** Read after a group's name when the open page is one of its entries or below one of them. */
   activeGroupHint: ', açık sayfa bu grupta',
+  /** Menü dilimi 6c (Sinan 8 Dec 2026): the toolbar's "+ Yeni" menu of the granted create screens. */
+  newMenuButton: '+ Yeni',
+  newMenuLabel: 'Yeni kayıt',
+  /** Menü dilimi 6c: the desktop sidebar can be narrowed to its icons and widened again. */
+  collapseSidebar: 'Menüyü daralt',
+  expandSidebar: 'Menüyü genişlet',
 } as const
