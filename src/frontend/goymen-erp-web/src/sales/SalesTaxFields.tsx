@@ -4,6 +4,7 @@
  * from the Settings lists the server answered (`useTaxOptions`); nothing is typed free and nothing is computed here. While the
  * lists cannot be read the fields say why (loading, unavailable, empty with the Settings reason).
  */
+import { HelpTip } from '../ui/HelpTip'
 import type { ViewOutcome } from '../shell/uiState'
 import {
   readOptions,
@@ -38,8 +39,10 @@ export function BuyerTaxFields({
     : [{ code: value.situation, name: value.situation, withholdingApplies: true, vatMode: VAT_MODE.normal, documentRequired: false }, ...listed]
   return (
     <fieldset className={styles.line} disabled={disabled} data-testid={`${idPrefix}-buyer-tax`}>
-      <legend>{T.buyerSituationLabel}</legend>
-      <p className={styles.muted}>{T.buyerSituationHint}</p>
+      <legend>
+        {T.buyerSituationLabel}{' '}
+        <HelpTip subject={T.buyerSituationLabel}>{T.buyerSituationHint}</HelpTip>
+      </legend>
       {notice === null ? null : <p className={styles.muted} role="status" data-testid={`${idPrefix}-buyer-tax-notice`}>{notice}</p>}
       <label htmlFor={`${idPrefix}-buyer-situation`}>{T.buyerSituationLabel}</label>
       <select
@@ -115,8 +118,8 @@ export function LineTaxFields({
       </select>
       {value.mode !== 'override' ? null : (
         <>
-          <p className={styles.muted}>{T.lineTaxHint}</p>
-          <label htmlFor={`${idPrefix}-tax-situation`}>{T.lineTaxSituation}</label>
+          <label htmlFor={`${idPrefix}-tax-situation`}>{T.lineTaxSituation}</label>{' '}
+          <HelpTip subject={T.lineTaxSituation}>{T.lineTaxHint}</HelpTip>
           <select
             id={`${idPrefix}-tax-situation`}
             value={value.buyerSituation}

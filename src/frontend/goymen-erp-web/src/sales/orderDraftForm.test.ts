@@ -8,6 +8,7 @@ import {
   emptyOrderDraftForm,
   formFieldForServerPath,
   isOrderDraftPristine,
+  istanbulToday,
   lineFieldId,
   linePlanHint,
   removeLine,
@@ -461,5 +462,18 @@ describe('MOD-03 → Sales: the buyer tax at create (SAT-D140/D147)', () => {
     }), OPTIONS, null, false, exportRegistered)
     expect(refused.ok).toBe(false)
     expect(!refused.ok && refused.errors[ORDER_FIELD.buyerTax]).toBe('Belge numarası ve tarihi birlikte girilir.')
+  })
+})
+
+describe('istanbulToday', () => {
+  it('is the Europe/Istanbul calendar day, not the UTC one', () => {
+    // 2026-12-08T22:30Z is already 9 December in Istanbul (UTC+3).
+    expect(istanbulToday(new Date('2026-12-08T22:30:00Z'))).toBe('2026-12-09')
+    expect(istanbulToday(new Date('2026-12-08T20:59:00Z'))).toBe('2026-12-08')
+  })
+
+  it('the starting form carries the given business date', () => {
+    expect(emptyOrderDraftForm('line', '2026-12-08').businessDate).toBe('2026-12-08')
+    expect(emptyOrderDraftForm('line').businessDate).toBe('')
   })
 })
