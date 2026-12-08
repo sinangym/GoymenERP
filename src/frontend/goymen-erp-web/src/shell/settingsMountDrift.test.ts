@@ -10,7 +10,7 @@ import {
 import { settingsRoutes } from '../settings/settingsRoutes'
 import { NAV_CAPABILITIES } from './AppShell'
 import { CAPABILITY, CAPABILITY_NAV_LABEL, CAPABILITY_ROUTE } from './capabilities'
-import { NAV_GROUPS } from './navigation'
+import { NAV_GROUPS, SETTINGS_CATEGORIES, SETTINGS_SCREENS } from './navigation'
 import { FINANCE_POLICY_CAPS } from '../settings/financePolicyContract'
 
 describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', () => {
@@ -43,7 +43,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       expect(SETTINGS_ROUTE[ownerId]).toBe(path)
       expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[ownerId])
       expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
-      expect(NAV_GROUPS.find(group => group.id === 'settings')?.entries.filter(item => item === id)).toHaveLength(1)
+      expect(SETTINGS_SCREENS.filter(item => item === id)).toHaveLength(1)
       expect(matchRoutes(settingsRoutes, path)?.at(-1)?.route.path).toBe(path.slice(1))
     }
   })
@@ -53,7 +53,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(CAPABILITY_ROUTE[id]).toBe(SETTINGS_ROUTE[id])
     expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[id])
     expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
-    expect(NAV_GROUPS.find(group => group.id === 'settings')?.entries).toContain(id)
+    expect(SETTINGS_SCREENS).toContain(id)
     expect(matchRoutes(settingsRoutes, '/ayarlar/depo-transfer-tartisi')?.at(-1)?.route.path).toBe('ayarlar/depo-transfer-tartisi')
   })
   it('mounts the company invoice variance policy once under Settings authority', () => {
@@ -62,7 +62,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(CAPABILITY_ROUTE[id]).toBe(SETTINGS_ROUTE[id])
     expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[id])
     expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
-    expect(NAV_GROUPS.find(group => group.id === 'settings')?.entries).toContain(id)
+    expect(SETTINGS_SCREENS).toContain(id)
     expect(matchRoutes(settingsRoutes, '/ayarlar/alis-fatura-fark-toleransi')?.at(-1)?.route.path)
       .toBe('ayarlar/alis-fatura-fark-toleransi')
   })
@@ -75,8 +75,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.salesDiscountLimits],
     )
     expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsSalesDiscountLimits)).toHaveLength(1)
-    const settings = NAV_GROUPS.find((group) => group.id === 'settings')
-    expect(settings?.entries).toContain(CAPABILITY.settingsSalesDiscountLimits)
+    expect(SETTINGS_SCREENS).toContain(CAPABILITY.settingsSalesDiscountLimits)
   })
 
   it('mounts each static Settings route declared by the owner', () => {
@@ -107,7 +106,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(CAPABILITY_ROUTE[CAPABILITY.settingsTaxMaster]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.taxMaster])
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsTaxMaster]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.taxMaster])
     expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsTaxMaster)).toHaveLength(1)
-    expect(NAV_GROUPS.find((group) => group.id === 'settings')?.entries).toContain(CAPABILITY.settingsTaxMaster)
+    expect(SETTINGS_SCREENS).toContain(CAPABILITY.settingsTaxMaster)
   })
 
   it('mirrors the F-025 exchange rate id, route and label, with one Ana Veriler entry and no control in the sidebar', () => {
@@ -115,7 +114,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(CAPABILITY_ROUTE[CAPABILITY.settingsExchangeRates]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.exchangeRates])
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsExchangeRates]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.exchangeRates])
     expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsExchangeRates)).toHaveLength(1)
-    const entries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+    const entries = SETTINGS_SCREENS
     expect(entries).toContain(CAPABILITY.settingsExchangeRates)
     // Ana Veriler holds it: after the organization entries, before the Sistem Yönetimi section starts.
     expect(entries.indexOf(CAPABILITY.settingsExchangeRates)).toBeLessThan(entries.indexOf(CAPABILITY.identityAssignmentsList))
@@ -130,7 +129,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       [CAPABILITY.settingsSalesDeliveryTolerance, SETTINGS_CAPABILITY.salesDeliveryTolerance],
       [CAPABILITY.settingsSalesApprovalThresholds, SETTINGS_CAPABILITY.salesApprovalThresholds],
     ] as const
-    const entries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+    const entries = SETTINGS_SCREENS
     for (const [shellId, settingsId] of pairs) {
       expect(shellId).toBe(settingsId)
       expect(CAPABILITY_ROUTE[shellId]).toBe(SETTINGS_ROUTE[settingsId])
@@ -162,7 +161,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       [CAPABILITY.settingsManufacturingParameters, SETTINGS_CAPABILITY.manufacturingParameters],
       [CAPABILITY.settingsManufacturingTolerances, SETTINGS_CAPABILITY.manufacturingTolerances],
     ] as const
-    const settingsEntries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+    const settingsEntries = SETTINGS_SCREENS
     const workEntries = NAV_GROUPS.find((group) => group.id === 'work')?.entries ?? []
     // Menü dilimi 6a: the upcoming legal deadlines are daily work, drawn in Çalışma Merkezi; the rest stay in Ayarlar.
     const entries = settingsEntries
@@ -196,7 +195,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
 
   it('mirrors the URT-D89 work center capacity id, route and label, one Ana Veriler entry after the work centers', () => {
     const shellId = CAPABILITY.settingsWorkCenterCapacity
-    const entries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+    const entries = SETTINGS_SCREENS
     expect(shellId).toBe(SETTINGS_CAPABILITY.workCenterCapacity)
     expect(CAPABILITY_ROUTE[shellId]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.workCenterCapacity])
     expect(CAPABILITY_NAV_LABEL[shellId]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.workCenterCapacity])
@@ -210,8 +209,8 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(SETTINGS_CAPABILITY.workCenterCapacity).toBe('settings.work-center-capacities.manage')
   })
 
-  it('mirrors the API-98/B-14 reference list ids, routes and labels, one Ana Veriler entry each after the units', () => {
-    const entries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+  it('mirrors the API-98/B-14 reference list ids, routes and labels, one entry each in its Ayarlar category (menü 6d)', () => {
+    const entries = SETTINGS_SCREENS
     const pairs = [
       [CAPABILITY.settingsPurchasingReferenceLists, SETTINGS_CAPABILITY.purchasingReferenceLists],
       [CAPABILITY.settingsProductionReferenceLists, SETTINGS_CAPABILITY.productionReferenceLists],
@@ -222,9 +221,13 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       expect(CAPABILITY_NAV_LABEL[shellId]).toBe(SETTINGS_NAV_LABEL[settingsId])
       expect(NAV_CAPABILITIES.filter((item) => item === shellId)).toHaveLength(1)
       expect(entries.filter((item) => item === shellId)).toHaveLength(1)
-      expect(entries.indexOf(shellId)).toBeGreaterThan(entries.indexOf(CAPABILITY.settingsUnitProfiles))
-      expect(entries.indexOf(shellId)).toBeLessThan(entries.indexOf(CAPABILITY.settingsExchangeRates))
     }
+    // Menü dilimi 6d: the expense and service types sit in "Satın alma ve depo", the paint colours and scrap types in
+    // "Üretim" (UX report §2.2), each once.
+    const categoryOf = (id: string) => SETTINGS_CATEGORIES.filter((category) => category.entries.some((entry) => entry === id))
+      .map((category) => category.id)
+    expect(categoryOf(CAPABILITY.settingsPurchasingReferenceLists)).toEqual(['purchasing-warehouse'])
+    expect(categoryOf(CAPABILITY.settingsProductionReferenceLists)).toEqual(['manufacturing'])
     // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
     expect(entries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
       'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])

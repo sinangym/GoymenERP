@@ -3,7 +3,7 @@ import { matchRoutes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { CAPABILITY, CAPABILITY_ROUTE } from './capabilities'
 import { documentBrandingRoutes } from './documentBrandingRoutes'
-import { NAV_CAPABILITIES, NAV_GROUPS, NAV_PURPOSE_CAPABILITIES } from './navigation'
+import { NAV_CAPABILITIES, NAV_GROUPS, NAV_PURPOSE_CAPABILITIES, placedEntries } from './navigation'
 
 describe('document template workspace purpose gateways', () => {
   it.each([
@@ -15,7 +15,7 @@ describe('document template workspace purpose gateways', () => {
     expect(CAPABILITY_ROUTE[publish]).toBe(path)
     expect(NAV_CAPABILITIES.filter((entry) => entry === prepare)).toHaveLength(1)
     expect(NAV_CAPABILITIES).not.toContain(publish)
-    expect(NAV_GROUPS.filter((group) => group.entries.includes(prepare)).map((group) => group.id)).toEqual(['settings'])
+    expect(NAV_GROUPS.filter((group) => placedEntries(group).includes(prepare)).map((group) => group.id)).toEqual(['settings'])
     expect(NAV_PURPOSE_CAPABILITIES[prepare]).toEqual([prepare, publish])
     const route = matchRoutes(documentBrandingRoutes, path)?.at(-1)?.route
     expect(route?.path).toBe(path.slice(1))
