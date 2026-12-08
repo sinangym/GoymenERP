@@ -6549,7 +6549,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // drifted or any Product card/code history/replay terminal references one, then deletes the five rows.
                 ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/"
                  + "20261207090000_ReleaseOpeningProductCodeGroups.cs"] =
-                    new("fafccee888cdf3a64bc097b578e12c0537cb6d4e2ad6cd77fffa726ea8739eef",
+                    new("e55d307eb63481ff2012be2f632044de16ea60b909f3bf7956c334bb374a5d6a",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["Sql"] = 2 }),
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Persistence/Migrations/20260912175120_AddExplicitProductAssignments.cs"] =
