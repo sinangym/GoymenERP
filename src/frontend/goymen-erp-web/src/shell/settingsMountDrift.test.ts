@@ -162,13 +162,18 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       [CAPABILITY.settingsManufacturingParameters, SETTINGS_CAPABILITY.manufacturingParameters],
       [CAPABILITY.settingsManufacturingTolerances, SETTINGS_CAPABILITY.manufacturingTolerances],
     ] as const
-    const entries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+    const settingsEntries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
+    const workEntries = NAV_GROUPS.find((group) => group.id === 'work')?.entries ?? []
+    // Menü dilimi 6a: the upcoming legal deadlines are daily work, drawn in Çalışma Merkezi; the rest stay in Ayarlar.
+    const entries = settingsEntries
     for (const [shellId, settingsId] of pairs) {
       expect(shellId).toBe(settingsId)
       expect(CAPABILITY_ROUTE[shellId]).toBe(SETTINGS_ROUTE[settingsId])
       expect(CAPABILITY_NAV_LABEL[shellId]).toBe(SETTINGS_NAV_LABEL[settingsId])
       expect(NAV_CAPABILITIES.filter((item) => item === shellId)).toHaveLength(1)
-      expect(entries.filter((item) => item === shellId)).toHaveLength(1)
+      const placedIn = shellId === CAPABILITY.settingsLegalDeadlines ? workEntries : settingsEntries
+      expect(placedIn.filter((item) => item === shellId)).toHaveLength(1)
+      expect([...settingsEntries, ...workEntries].filter((item) => item === shellId)).toHaveLength(1)
     }
     // Units come before rates inside Ana Veriler; the sign-in limit is a Sistem Yönetimi entry; opening stock stays last.
     expect(entries.indexOf(CAPABILITY.settingsUnitConversionPolicy)).toBeLessThan(
