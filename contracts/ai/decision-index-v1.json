@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "7a562b1db119b07a7f3fed97efd91774fd7fe63fe16c91e1c58f25fec409ab4a",
+ "source_set_sha256": "37e3b35fe9b800f7f975c88ad398d01f3c526774eff7c6c1574199e159f7e173",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1008,7 +1008,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
    "kind": "sinan_kararlari",
-   "sha256": "815de491e59b964752b6e34b109250c2bd0a295db34954937505c83652128707"
+   "sha256": "5be9f29f3b24b130c84e3face801dc58f3bfe8aef41cea4e362fb16971ab8447"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -54696,7 +54696,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 113
+    "line": 115
    },
    "also_seen_in": [],
    "scope": {
@@ -54714,7 +54714,7 @@
      "target": "YOL-D101",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 113,
+     "line": 115,
      "target_known": true
     }
    ],
@@ -54738,7 +54738,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 114
+    "line": 116
    },
    "also_seen_in": [],
    "scope": {
@@ -54757,7 +54757,7 @@
      "target": "SAT-D486",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 114,
+     "line": 116,
      "target_known": true
     }
    ],
@@ -54788,7 +54788,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 115
+    "line": 117
    },
    "also_seen_in": [],
    "scope": {
@@ -54821,7 +54821,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 116
+    "line": 118
    },
    "also_seen_in": [],
    "scope": {
@@ -54855,7 +54855,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 117
+    "line": 119
    },
    "also_seen_in": [],
    "scope": {
@@ -54872,7 +54872,7 @@
      "target": "YOL-D83",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 117,
+     "line": 119,
      "target_known": true
     }
    ],
@@ -54896,7 +54896,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 118
+    "line": 120
    },
    "also_seen_in": [],
    "scope": {
@@ -54929,7 +54929,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 119
+    "line": 121
    },
    "also_seen_in": [],
    "scope": {
@@ -54960,7 +54960,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 120
+    "line": 122
    },
    "also_seen_in": [],
    "scope": {
@@ -54989,7 +54989,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 121
+    "line": 123
    },
    "also_seen_in": [],
    "scope": {
@@ -55018,7 +55018,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 122
+    "line": 124
    },
    "also_seen_in": [],
    "scope": {
@@ -55043,14 +55043,14 @@
    "id": "SAT-D488",
    "kind": "sinan_karari",
    "title": "Satış riskinin net bakiyeden hesaplanması (S11, S15; SAT-D47, SAT-D52, SAT-D53'ü uygular)",
-   "text": "Müşterinin satış (kredi) riski borç ve alacak düşüldükten sonraki kalan (net) bakiyeden hesaplanır: aynı carinin açık tedarikçi borcu, mahsup yapılmamış olsa da müşteri riskinden düşülür. Farklı para birimindeki borç günün TCMB döviz satış kuruyla TL'ye çevrilip toplam alacaktan düşülür; risk her gün kurla değişir. Bu karar ALS-D42'deki \"tedarikçi borcu satış riskinden düşülmez\" hükmünü günceller. Uygulama ayrıntısı (geri alınabilir): \"günün kuru\" SAT-D47'deki anlamda (kontrol gününde geçerli olan, bir önceki iş gününün TCMB döviz satış kuru; DEC-FIN-010) okunur; kur bulunamazsa SAT-D47 gereği çevrim yapılmaz ve sonuç \"hesaplanamıyor\" olur. Limit para birimine çevrim ve yuvarlama mevcut risk kurallarıyla yapılır (SAT-D53, SAT-D200, SAT-D203, SAT-D206). Düşülecek borcun kapsamı SAT-D490'da, net bakiyenin eksiye düşmesi SAT-D489'da, farklı para birimindeki müşteri avansı SAT-D491'dedir; formülün tamamı SAT-D492'dedir.",
+   "text": "Müşterinin satış (kredi) riski borç ve alacak düşüldükten sonraki kalan (net) bakiyeden hesaplanır: aynı carinin açık tedarikçi borcu, mahsup yapılmamış olsa da müşteri riskinden düşülür. Farklı para birimindeki borç günün TCMB döviz satış kuruyla TL'ye çevrilip toplam alacaktan düşülür; risk her gün kurla değişir. Bu karar ALS-D42'deki \"tedarikçi borcu satış riskinden düşülmez\" hükmünü günceller. Uygulama ayrıntısı (geri alınabilir): \"günün kuru\" SAT-D47'deki anlamda (kontrol gününde geçerli olan, bir önceki iş gününün TCMB döviz satış kuru; DEC-FIN-010) okunur; kur bulunamazsa SAT-D47 gereği çevrim yapılmaz ve sonuç \"hesaplanamıyor\" olur. Limit para birimine çevrim ve yuvarlama mevcut risk kurallarıyla yapılır (SAT-D53, SAT-D200, SAT-D203, SAT-D206). Düşülecek borcun kapsamı SAT-D490'da, net bakiyenin eksiye düşmesi SAT-D489'da, farklı para birimindeki müşteri avansı SAT-D491'dedir; açık kalem/bakiye bileşeninin kuralı SAT-D492'dedir, riskin öteki bileşenleri aynen sürer.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-08",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 123
+    "line": 125
    },
    "also_seen_in": [],
    "scope": {
@@ -55076,7 +55076,7 @@
      "target": "ALS-D42",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 123,
+     "line": 125,
      "target_known": true
     }
    ],
@@ -55093,14 +55093,14 @@
    "id": "SAT-D489",
    "kind": "sinan_karari",
    "title": "Net bakiye eksiye düşerse risk (S19; SAT-D488, SAT-D487'yi uygular)",
-   "text": "Aynı cariye borcumuz alacağımızdan fazlaysa (net bakiye bizim aleyhimize) risk sıfırda durur; borcumuz kredi limitinin üstüne ek sevkiyat hakkı açmaz. Taban toplam düzeyindedir (SAT-D492).",
+   "text": "Aynı cariye borcumuz alacağımızdan fazlaysa (net bakiye bizim aleyhimize) risk sıfırda durur; borcumuz kredi limitinin üstüne ek sevkiyat hakkı açmaz. Taban açık kalem/bakiye bileşenine uygulanır (SAT-D492).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-08",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 124
+    "line": 126
    },
    "also_seen_in": [],
    "scope": {
@@ -55131,7 +55131,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 125
+    "line": 127
    },
    "also_seen_in": [],
    "scope": {
@@ -55153,14 +55153,14 @@
    "id": "SAT-D491",
    "kind": "sinan_karari",
    "title": "Farklı para birimindeki müşteri avansının riske etkisi (S21; SAT-D488, SAT-D47'yi uygular)",
-   "text": "Müşterinin farklı para birimindeki avansı/fazla ödemesi (ör. USD avans, TL alacak) tedarikçi borcuyla aynı kuralla günün TCMB döviz satış kuruyla TL'ye çevrilip riskten düşülür (SAT-D488'deki kur okuması ve \"hesaplanamıyor\" kuralı aynen uygulanır). Bu karar SAT-D486'daki \"farklı para birimindeki açık alacaktan düşülmez\" cümlesini günceller. Avans ve öteki kalemler toplam düzeyinde netlenir, sonuç eksiyse risk 0'dır (SAT-D492).",
+   "text": "Müşterinin farklı para birimindeki avansı/fazla ödemesi (ör. USD avans, TL alacak) tedarikçi borcuyla aynı kuralla günün TCMB döviz satış kuruyla TL'ye çevrilip riskten düşülür (SAT-D488'deki kur okuması ve \"hesaplanamıyor\" kuralı aynen uygulanır). Bu karar SAT-D486'daki \"farklı para birimindeki açık alacaktan düşülmez\" cümlesini günceller. Avans ve öteki açık kalemler bakiye bileşeninde netlenir; bileşen eksiyse 0'dır (SAT-D492).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-08",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 126
+    "line": 128
    },
    "also_seen_in": [],
    "scope": {
@@ -55178,7 +55178,7 @@
      "target": "SAT-D486",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 126,
+     "line": 128,
      "target_known": true
     }
    ],
@@ -55194,19 +55194,19 @@
   {
    "id": "SAT-D492",
    "kind": "sinan_karari",
-   "title": "Satış riskinin tek kuralı (S29, S30; SAT-D488–SAT-D491, SAT-D52, SAT-D47'yi uygular)",
-   "text": "Risk = bütün açık alacaklar − bütün alınan avanslar (ve fazla ödemeler) − bütün açık tedarikçi faturaları (vadesi gelmiş ve gelmemiş; SAT-D490). Bütün kalemler günün TCMB döviz satış kuruyla TL'ye çevrilir; sonuç eksiye düşerse risk 0'dır. Avans, tedarikçi borcu ve farklı para birimleri aynı şekilde hesaplanır; açılış avansı da bu kurala tabidir. Avansın faturayla eşleştirilmesi (mahsup) muhasebede ayrı işlem olarak kalır (FNS-D155, FNS-D156, FNS-D157). Bu karar SAT-D487'deki \"aynı para biriminde avans fazlası yok sayılır\" hükmünü günceller. S28'deki \"fazla yok sayılsın\" cevabı bu kararla yerine geçilmiş sayılır ve kayda karar olarak girmez. Uygulama ayrıntısı (geri alınabilir): kur okuması ve kur bulunamazsa \"hesaplanamıyor\" sonucu SAT-D47/SAT-D488'deki gibidir; limit para birimi TL değilse TL toplam SAT-D200/SAT-D203 ile limit para birimine çevrilir ve SAT-D206'ya göre yuvarlanır. Teminatın etkisi FNS-D74'teki gibi kendi para biriminde kalır; bu kural teminatı değiştirmez.",
+   "title": "Riskin açık kalem/bakiye bileşeni için tek kural (S29, S30, S19; SAT-D488–SAT-D491, SAT-D52, SAT-D47'yi uygular)",
+   "text": "Riskin açık kalem/bakiye bileşeni = bütün açık alacaklar − bütün alınan avanslar (ve fazla ödemeler) − bütün açık tedarikçi faturaları (vadesi gelmiş ve gelmemiş; SAT-D490). Bütün kalemler günün TCMB döviz satış kuruyla TL'ye çevrilir; bileşen eksiye düşerse 0 alınır. Avans, tedarikçi borcu ve farklı para birimleri aynı şekilde hesaplanır; açılış avansı da bu kurala tabidir. Avansın faturayla eşleştirilmesi (mahsup) muhasebede ayrı işlem olarak kalır (FNS-D155, FNS-D156, FNS-D157). Bu karar SAT-D487'deki \"aynı para biriminde avans fazlası yok sayılır\" hükmünü günceller. S28'deki \"fazla yok sayılsın\" cevabı bu kararla yerine geçilmiş sayılır ve kayda karar olarak girmez. Riskin öteki kilitli bileşenleri aynen uygulanır: onaylı ama sevk edilmemiş sipariş kalanı KDV dahil tutarla riske girer (SAT-D46, SAT-D50); siparişte \"mevcut risk + bu sipariş\" limitle karşılaştırılır (SAT-D48); çek ve senet evraklı risk olarak riske girer (FNS-D31 (2)); tahsil edilmemiş çek ve banka ödemesi gelmemiş DBS ödeme sayılmaz, dolayısıyla alınan avans olarak düşülmez (SAT-D52). S30 bu bileşenleri sormadı ve değiştirmez. Tabanın yeri: 0 tabanı bakiye bileşenine, sipariş kalanı ve evraklı risk eklenmeden önce uygulanır. Dayanak yeni bir karar değil, S19'da seçilen seçeneğin kendi metnidir: \"Net bakiye eksiye düşerse risk 0 kabul edilir; borcumuz limitin üstüne ekstra sevkiyat hakkı açmaz.\" Uygulama ayrıntısı (geri alınabilir): kur okuması ve kur bulunamazsa \"hesaplanamıyor\" sonucu SAT-D47/SAT-D488'deki gibidir; limit para birimi TL değilse TL toplam SAT-D200/SAT-D203 ile limit para birimine çevrilir ve SAT-D206'ya göre yuvarlanır. Teminatın etkisi FNS-D74'teki gibi kendi para biriminde kalır; bu kural teminatı değiştirmez.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-08",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 127
+    "line": 129
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Satış riskinin tek kuralı (S29, S30; SAT-D488–SAT-D491, SAT-D52, SAT-D47'yi uygular)",
+    "area": "Riskin açık kalem/bakiye bileşeni için tek kural (S29, S30, S19; SAT-D488–SAT-D491, SAT-D52, SAT-D47'yi uygular)",
     "affected": "Satış kredi riski (`SalesCustomerRisk`, K3 kod dilimi), Finans açık kalem okuma portu, formül golden"
    },
    "references": [
@@ -55215,6 +55215,11 @@
     "FNS-D156",
     "FNS-D157",
     "SAT-D487",
+    "SAT-D46",
+    "SAT-D50",
+    "SAT-D48",
+    "FNS-D31",
+    "SAT-D52",
     "SAT-D47",
     "SAT-D488",
     "SAT-D200",
@@ -55228,7 +55233,7 @@
      "target": "SAT-D487",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 127,
+     "line": 129,
      "target_known": true
     }
    ],
@@ -55252,7 +55257,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 128
+    "line": 130
    },
    "also_seen_in": [],
    "scope": {
@@ -55283,7 +55288,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 129
+    "line": 131
    },
    "also_seen_in": [],
    "scope": {
@@ -55314,7 +55319,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 130
+    "line": 132
    },
    "also_seen_in": [],
    "scope": {
@@ -55345,7 +55350,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 131
+    "line": 133
    },
    "also_seen_in": [],
    "scope": {
@@ -55380,7 +55385,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 132
+    "line": 134
    },
    "also_seen_in": [],
    "scope": {
@@ -55409,7 +55414,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 133
+    "line": 135
    },
    "also_seen_in": [],
    "scope": {
@@ -55425,7 +55430,7 @@
      "target": "KIM-D66",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 133,
+     "line": 135,
      "target_known": true
     }
    ],
@@ -55449,7 +55454,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 134
+    "line": 136
    },
    "also_seen_in": [],
    "scope": {
@@ -55467,7 +55472,7 @@
      "target": "KIM-D125",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 134,
+     "line": 136,
      "target_known": true
     }
    ],
@@ -55491,7 +55496,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 135
+    "line": 137
    },
    "also_seen_in": [],
    "scope": {
@@ -55523,7 +55528,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 136
+    "line": 138
    },
    "also_seen_in": [],
    "scope": {
@@ -55554,14 +55559,14 @@
    "id": "KLN-D124",
    "kind": "sinan_karari",
    "title": "Menü düzeni (S23; KLN-D1, KLN-D2, SAT-D243, YOL-D41'i uygular)",
-   "text": "Önerilen menü ağacı yönü uygulanır: üst başlıklar ve sırası KLN-D1'deki gibi kalır; alt bağlantılar azaltılır (aynı iş ailesi tek bağlantıda, sayfa içinde sekmeli). Bütün onaylar Çalışma Merkezi › \"Onaylarım\"da toplanır; Görevlerim ve Bildirimlerim de Çalışma Merkezi'ne gelir. \"Hazırla\" gibi eylemler menüden çıkıp ekran içi düğme olur. Üstte \"+ Yeni\" düğmesi ve menü daraltma eklenir. Ayarlar menüde kategorilere ayrılır; bu karar KLN-D2'deki Ayarlar alt bölüm düzenini günceller. Uygulama ayrıntısı (geri alınabilir): modül onay ekranları ve rotaları silinmez, yetki kapıları değişmez, yalnız menü girişi Onaylarım'a taşınır (SAT-D243'teki satış onay ekranı rota olarak kalır); görünürlük yalnız yetkiyle belirlenir; alt bağlantıların kesin listesi ve Ayarlar kategorileri frontend dilimindeki menü ağacı taslağına göre kurulur; Onaylarım'ın bütün onay türlerini listelemesi backend bağımlılığıdır.",
+   "text": "Önerilen menü ağacı yönü uygulanır: üst başlıklar ve sırası KLN-D1'deki gibi kalır; alt bağlantılar azaltılır (aynı iş ailesi tek bağlantıda, sayfa içinde sekmeli). Bütün onaylar Çalışma Merkezi › \"Onaylarım\"da toplanır; Görevlerim ve Bildirimlerim de Çalışma Merkezi'ne gelir. \"Hazırla\" gibi eylemler menüden çıkıp ekran içi düğme olur. Üstte \"+ Yeni\" düğmesi ve menü daraltma eklenir. Ayarlar menüde kategorilere ayrılır; bu karar KLN-D2'deki Ayarlar alt bölüm düzenini günceller. Uygulama ayrıntısı (geri alınabilir): modül onay ekranları ve rotaları silinmez, yetki kapıları değişmez, yalnız menü girişi Onaylarım'a taşınır; SAT-D243'teki satış onay ekranı (`/satis/onaylar`) rota olarak kalır ve satış kullanıcısı modül içinden (Satış ekranlarındaki bağlantıyla) kendi onay listesine ulaşmaya devam eder, böylece SAT-D243 daralmaz; görünürlük yalnız yetkiyle belirlenir; alt bağlantıların kesin listesi ve Ayarlar kategorileri frontend dilimindeki menü ağacı taslağına göre kurulur; Onaylarım'ın bütün onay türlerini listelemesi backend bağımlılığıdır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-08",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 137
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -55579,7 +55584,7 @@
      "target": "KLN-D2",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 137,
+     "line": 139,
      "target_known": true
     }
    ],
@@ -55603,7 +55608,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 138
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -55632,7 +55637,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 139
+    "line": 141
    },
    "also_seen_in": [],
    "scope": {
@@ -55663,7 +55668,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 140
+    "line": 142
    },
    "also_seen_in": [],
    "scope": {
@@ -55685,14 +55690,14 @@
    "id": "KLN-D127",
    "kind": "sinan_karari",
    "title": "Ana sayfada rol bazlı iş kartları (S31; KLN-D1, KLN-D124, DEC-GOV-007, EK-26'yı uygular)",
-   "text": "Ana sayfada her rol kendi iş kuyruğunu gerçek sayılarla gösteren iş kartları görür (ör. satışçı: bekleyen teklif/sipariş; muhasebe: onay bekleyen fiş). Sayılar yetki filtresinden geçer; yetkisi olmayan sayıyı görmez. `ShellHome` D-05 tasarım notundaki \"sayı veya KPI göstermez\" kuralı bu kararla değişir (D-05 bir karar kaydı değildir). Uygulama ayrıntısı (geri alınabilir): her sayı sahip modülün okuma portundan sunucuda hesaplanır, mock veya istemci tahmini olmaz (ERP-000K kabuk sözleşmesi §11, DEC-GOV-007); hangi rolün hangi kartı göreceğinin listesi frontend diliminde önerilir; iş kartı sayıları EK-26'daki KPI tanımı değildir, KPI'lar EK-26'daki gibi ayrıca etkinleştirilir.",
+   "text": "Ana sayfada her rol kendi iş kuyruğunu gerçek sayılarla gösteren iş kartları görür (ör. satışçı: bekleyen teklif/sipariş; muhasebe: onay bekleyen fiş). Sayılar yetki filtresinden geçer; yetkisi olmayan sayıyı görmez. `ShellHome` D-05 yorumundaki \"Onaylarım girişi sayı veya KPI göstermez\" notu bu kararla değişir (D-05 bir karar kaydı değildir). Ana sayfadaki asıl sınır olan sahte/mock KPI yasağı (DEC-GOV-007, ERP-000K kabuk sözleşmesi §11) sürer. Uygulama ayrıntısı (geri alınabilir): her sayı sahip modülün okuma portundan sunucuda hesaplanır, mock veya istemci tahmini olmaz (ERP-000K kabuk sözleşmesi §11, DEC-GOV-007); hangi rolün hangi kartı göreceğinin listesi frontend diliminde önerilir; iş kartı sayıları EK-26'daki KPI tanımı değildir, KPI'lar EK-26'daki gibi ayrıca etkinleştirilir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-08",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 141
+    "line": 143
    },
    "also_seen_in": [],
    "scope": {
@@ -55723,7 +55728,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md",
-    "line": 142
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
