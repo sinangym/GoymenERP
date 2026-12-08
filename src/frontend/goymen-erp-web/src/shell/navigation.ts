@@ -105,8 +105,6 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'sales.invoices.official-cancellation',
   /** UI-80: the read-only Sales reports screen, on its own grant. */
   'sales.reports.view',
-  /** UI-70b S-10: the customer return list, on the return read plus the price read; create and detail are reached from it. */
-  'sales.customer-returns.list',
   /** UI-20 S-01: the request and quote pools, each on its own grant; create and detail are reached from the list. */
   'sales.requests.list',
   'sales.quotes.list',
@@ -302,7 +300,12 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'sales.invoices.list': 'Satış faturaları',
   'sales.invoices.official-cancellation': 'Resmî fatura iptal kaydı',
   'sales.reports.view': 'Satış raporları',
-  'sales.customer-returns.list': 'Müşteri iadeleri',
+  /**
+   * SAT-D8 (Sinan 8 Dec 2026, #1189 SINAN-CEVAP 7531741765: "Müşteri iadeleri ayrı menü girişi olmaz"): the return
+   * list has no sidebar entry. It is opened from the Satış faturaları list (a return is recorded against an invoice)
+   * and from the order's return view; both links are pinned in `SalesCustomerReturnPages.test.tsx`.
+   */
+  'sales.customer-returns.list': '',
   // UI-70b: create and detail are reached from the return list, never from the sidebar.
   'sales.customer-returns.create': '',
   'sales.customer-returns.detail': '',
@@ -623,9 +626,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'sales',
     label: 'Satış',
-    entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.customer-returns.list', 'sales.reports.view', 'price-lists.list'],
+    entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.reports.view', 'price-lists.list'],
   },
-  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.unordered-acceptances.record', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
+  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
   { id: 'manufacturing', label: 'Üretim', entries: ['manufacturing.orders.list'] },
   {
     id: 'stock-logistics',
@@ -643,11 +646,23 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'logistics.instructions.list',
       'logistics.subcontract-deliveries.list',
       'logistics.operations-work.purchase',
+      // Menü dilimi 6b (Sinan 8 Dec 2026, KLN-D1 "mal kabul"): the receipt without an order follows the expected
+      // receipts (Mal kabul). Route and capability unchanged; it moved from Satın Alma.
+      'purchasing.unordered-acceptances.record',
       'logistics.transfer-departures.record',
     ],
   },
   { id: 'product', label: 'Ürün & Hizmet', entries: ['product.items.list', 'paint-memberships.manage'] },
-  { id: 'cari', label: 'Cari', entries: ['cari.parties.list', 'cari.accounts.link', 'finance.party-ledger.cari'] },
+  {
+    id: 'cari',
+    label: 'Cari',
+    /**
+     * Menü dilimi 6b (Sinan 8 Dec 2026, KLN-D1 "Cari … risk"): the credit limits and customer collaterals are drawn
+     * here under "Risk"; routes stay under /finans and the capabilities are Finance's, unchanged.
+     */
+    entries: ['cari.parties.list', 'cari.accounts.link', 'finance.party-ledger.cari', 'finance.credit-limits.list', 'finance.collaterals.list'],
+    subheadings: { 'finance.credit-limits.list': 'Risk' },
+  },
   {
     id: 'finance',
     label: 'Finans & Hazine',
@@ -662,9 +677,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.cash-transfers.workspace',
       'finance.cash-exchange-book-values.prepare',
       'finance.bank-accounts.list',
-      'finance.credit-limits.list',
-      'finance.collaterals.list',
-      'finance.opening-balances.list',
       'finance.customer-instruments.list',
       'finance.open-items.list',
       'finance.allocations.list',
@@ -745,6 +757,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // P2-c (YOL-D51): the Cari opening file and its approver queue, after the opening stock in the same section.
       'cari.opening-batches.prepare',
       'cari.opening-batches.approve',
+      // Menü dilimi 6b (Sinan 8 Dec 2026): the opening balances are first set-up, drawn here; route and capability unchanged.
+      'finance.opening-balances.list',
     ],
     subheadings: {
       'organization.sites.list': 'Ana Veriler',
