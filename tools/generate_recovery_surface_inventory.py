@@ -63,9 +63,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
 # KIM-D114/KIM-D118 RemoveServicePartyRole (Up THROW 52546/52547); helper measured 432 migrations; K3 pending.
 # KIM-D106/KIM-D108 ReleaseOpeningProductCodeGroups (Up/Down THROW 52550); helper measured 433 migrations after the bceaaf9b main merge; K3 pending.
-EXPECTED_MIGRATION_COUNT = 433
+# YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 434 migrations; K3 pending.
+EXPECTED_MIGRATION_COUNT = 434
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'c334af30f6c6dd3021c4a9c06eac03d61fe096b6ec4207ae6d802d740a2fb1e2'
+    '9ffb86f7b1e903376341a375b926c4cd087c645a3ac739579c35516bd734f3c5'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -75,7 +76,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # alis_cari: supplier-return attempts; satis: subcontract-service-invoice attempts); every new
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 73
+EXPECTED_DURABLE_STORE_COUNT = 74
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -121,14 +122,18 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # KIM-D72 review fix (integration-code catch names its index; same file set): helper measured 2040 risky inputs; K3 pending.
 # P2-c3 KIM-D80 foreign identity change requests (+1 migration, its designer, the command service): helper measured 2043 risky inputs, 430 migrations; K3 pending.
 # P2-c3 review round 1 (Differs check, stored placeholder, request guard; same file set): helper measured 2043 risky inputs; K3 pending.
+# Wrapped 1205 shapes in the remaining 16 sites (same file set): helper measured 2045 risky inputs, 431 migrations; K3 pending.
+# YOL-D76 credit limit opening batches (+1 migration, its designer, the batch service and store, the Cari code resolver, the Finance DbContext partial): helper measured 2051 risky inputs, 432 migrations; K3 pending.
+# YOL-D76 exact batch totals (service edit, same file set): helper measured 2051 risky inputs; K3 pending.
 # KIM-D114 Service role removal (+1 migration and its designer, role masks, checks) re-measured after the #1219 main merge: 2047 risky inputs, 432 migrations; K3 pending.
 # KIM-D106/KIM-D108 opening code groups (+1 data-only migration; code-group constants, fixture baseline) after the bceaaf9b main merge: helper measured 2048 risky inputs, 433 migrations; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2048
+# YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2054
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '97b1d5204ab25a4738ea6c247f6ee6e671d67f62d0f5103c084fba72a2213e09'
+    '9652a9e9d6ea0e62fa4ea292b4c6cbf2ebee1fd2727e27c8d26454f764afa07e'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -237,6 +242,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'CashTransferCommands'),
     ('finance', 'Commands'),
     ('finance', 'CreditAccountCommands'),
+    ('finance', 'CreditLimitOpeningBatchCommands'),
     ('finance', 'CustomerReturnCredits'),
     ('finance', 'ExpensePaymentCommands'),
     ('finance', 'InvoiceCancellations'),
@@ -849,6 +855,21 @@ DURABLE_STORE_SPECS = (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs",
         ("dbContext.OpenItemSourceBatches.Add(batchRow)",), mapping_tokens=("IdempotencyKeyHash",),
     ),
+    # YOL-D76: the credit limit opening batch's own command records (ADR-011 replay of submit, decision, exclusion).
+    DurableStoreSpec(
+        "finance.credit-limit-opening-batch-commands", "Finance", "idempotency", "FinanceDbContext",
+        "FinanceCreditLimitOpeningBatchCommandRow", "finance", "CreditLimitOpeningBatchCommands", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.CreditLimitOpeningBatches.cs",
+                      "model.Entity<FinanceCreditLimitOpeningBatchCommandRow>()", 'command.ToTable("CreditLimitOpeningBatchCommands", Schema',
+                      "IdempotencyKeyHash", "command.HasKey(x => new { x.CompanyId, x.CommandName, x.IdempotencyKeyHash })"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206192433_AddCreditLimitOpeningBatches.cs",
+                      'name: "CreditLimitOpeningBatchCommands"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs",
+                      "dbContext.CreditLimitOpeningBatchCommands.Add(new FinanceCreditLimitOpeningBatchCommandRow", live_code=True),
+        ),
+    ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
         "PartyCreditLimitCommandRow", "finance", "PartyCreditLimitCommands", FINANCE_CONTEXT,
@@ -1363,6 +1384,10 @@ WRITER_METHOD_SCOPES = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs",
     ): "AddCommand",
     (
+        "finance.credit-limit-opening-batch-commands",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs",
+    ): "AddCommand",
+    (
         "idempotency.group-shared-command-terminals",
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
     ): "FlushAsync",
@@ -1749,6 +1774,10 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "AddCommand",
     ): "5c59cb3eca4c72f9d0a92555ebdf17c3af381d245a677ec46137af31a5c0d0e7",
     (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs",
+        "AddCommand",
+    ): "61e5cbe983f98aa888b0c60f0bc1d3936443961377d3318a7e6fc94d399b86ff",
+    (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
     ): "b5443ee7278edd96917b41298631ab00415d88db1c37e2f24de3fa64ebbc4b92",
@@ -1855,6 +1884,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceAcceptanceService.cs": "f58cbd4f72a68b91df38f64cafbf47dcccae5b3751c62a970fec1597c082cd5d",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs": '241069ec558beddd8a3af4735fdbdf05af814fa0508ef21b11ae5b090b065d68',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs": 'ebc421d59b5cc45578957f12ad1fa54a3cd56148e8dbcaf3fabedaea54bcc1a7',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": 'f3c6c1e545f6691db88bb58787f6290bd1911630ab4d6fe935d989a67f9fa7b8',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",

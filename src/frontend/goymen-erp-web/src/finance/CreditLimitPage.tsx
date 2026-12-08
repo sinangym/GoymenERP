@@ -23,6 +23,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
+import { CreditLimitOpeningBatchPanel } from './CreditLimitOpeningBatchPanel'
 import { isBoundUuid } from './contract'
 import { formatDecimalTextTr, parseAmountInput } from './decimalText'
 import type {
@@ -161,6 +162,8 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
       <h1 id={HEADING_ID}>{T.title}</h1>
       <p className={styles.notice}>{T.notice}</p>
       {body}
+      {companyId === null || namespace === null ? null
+        : <CreditLimitOpeningBatchPanel companyId={companyId} namespace={namespace} canPrepare={canPropose} canApprove={canApprove} />}
     </section>
   )
 

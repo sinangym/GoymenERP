@@ -88,6 +88,23 @@ public static class FinanceModuleExtensions
         // API-85a (F018 §L1; FNS-D27/D27a): the party credit limit master. The Sales risk port below reads its
         // effective record; it moves no money.
         services.AddScoped<IFinancePartyCreditLimitMaster>(CreatePartyCreditLimitService);
+        // YOL-D76: the customer credit limit opening batch (hash-bound file, preparer ≠ approver).
+        services.AddScoped<IFinanceCreditLimitOpeningBatchServiceV1>(provider =>
+        {
+            var companyContext = provider.GetRequiredService<ICompanyContext>();
+            var currentUser = provider.GetRequiredService<ICurrentUser>();
+            return new FinanceCreditLimitOpeningBatchService(
+                provider.GetRequiredService<FinanceDbContext>(),
+                provider.GetRequiredService<IFinanceOpeningPartyCodePortV1>(),
+                provider.GetService<ISettingsMoneyCandidateReader>()
+                    ?? new UnavailableSettingsPrerequisiteProvider(companyContext, currentUser),
+                companyContext,
+                currentUser,
+                provider.GetRequiredService<IErpAuthorityRevalidationService>(),
+                provider.GetRequiredService<IAuditEventCollector>(),
+                provider.GetRequiredService<ICorrelationContext>(),
+                provider.GetRequiredService<TimeProvider>());
+        });
         // API-85b (F018 §L2; FNS-D57/D31/D58): the customer collateral master, one step. The type and its rate are
         // Settings' (FNS-D31); until a Settings adapter registers its catalog the default answers Unavailable, so a
         // record and the weighted collateral fail closed.
