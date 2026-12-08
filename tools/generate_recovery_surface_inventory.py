@@ -62,11 +62,12 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # KIM-D79 RequireSingleTaxIdentityKind (Up THROW 52543); helper measured 429 migrations; K3 pending.
 # KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
 # KIM-D114/KIM-D118 RemoveServicePartyRole (Up THROW 52546/52547); helper measured 432 migrations; K3 pending.
-# YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 433 migrations; K3 pending.
-# P2-e AddOpenItemOpeningBatches (Down THROW 52548) on top: 434 migrations; K3 pending.
-EXPECTED_MIGRATION_COUNT = 434
+# KIM-D106/KIM-D108 ReleaseOpeningProductCodeGroups (Up/Down THROW 52550); helper measured 433 migrations after the bceaaf9b main merge; K3 pending.
+# YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 434 migrations; K3 pending.
+# P2-e AddOpenItemOpeningBatches (Down THROW 52548) on top: 435 migrations; K3 pending.
+EXPECTED_MIGRATION_COUNT = 435
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '564e77117e6bbd34a0a7cdf499762740ec89807256ed4c5156b2cd11c5a38ae2'
+    '4e41a18c8039d3ac22d11dd20e60ea9029e600ff05bd926546afad4eac065def'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -127,15 +128,15 @@ EXPECTED_DURABLE_STORE_COUNT = 75
 # YOL-D76 credit limit opening batches (+1 migration, its designer, the batch service and store, the Cari code resolver, the Finance DbContext partial): helper measured 2051 risky inputs, 432 migrations; K3 pending.
 # YOL-D76 exact batch totals (service edit, same file set): helper measured 2051 risky inputs; K3 pending.
 # KIM-D114 Service role removal (+1 migration and its designer, role masks, checks) re-measured after the #1219 main merge: 2047 risky inputs, 432 migrations; K3 pending.
-# Merged with KIM-D114 (main a5d12e2): helper measured 2053 risky inputs, 433 migrations; K3 pending.
-# P2-e open item opening batches merged on YOL-D76 5727c64: helper measured 2058 risky inputs, 434 migrations; K3 pending.
-# P2-e review A/B P1 (+1 opening balance partial): helper measured 2059 risky inputs, 434 migrations; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2059
+# KIM-D106/KIM-D108 opening code groups (+1 data-only migration; code-group constants, fixture baseline) after the bceaaf9b main merge: helper measured 2048 risky inputs, 433 migrations; K3 pending.
+# YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
+# P2-e open item opening batches merged on YOL-D76 16e1a00: helper measured 2060 risky inputs, 435 migrations; K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2060
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '98e91d228112da1529fb3c318cbcc53d6a5db16ed8bf67eece009695b803e9e8'
+    '316fd523aa003e7286c5afdae91d043404331a5bdb11875ac6048890c8289722'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1843,7 +1844,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs": "40bdfe7ecdd7a4ed4494c1052e591ad451a72fd2e5a8ea97b96933947a2ea002",
-    'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': '3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b',
+    'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': 'c30b9be9eb5ca319a735e3fa645c1807b7ea724bfb495c654050154d6349f2d9',
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs': '4b62d88a20f11546370dbac314c1fb68a65b91b7778023a71582a1097e4b7968',
     'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': 'eaedca9f66a3d811e27b9471e99b5a9e242ce48b2a0b9f0451caad66547dfad1',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs': 'cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd',

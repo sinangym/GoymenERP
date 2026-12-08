@@ -189,7 +189,7 @@
           "name": "groupCode",
           "type": "code",
           "required": true,
-          "description": "Ürün grubu kodu."
+          "description": "Ürün grubu: grup kodu (ör. BRP) veya grup kimliği."
         }
       ],
       "reconciliation": {

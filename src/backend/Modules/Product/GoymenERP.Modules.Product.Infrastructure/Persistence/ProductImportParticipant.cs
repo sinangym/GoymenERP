@@ -105,7 +105,9 @@ public sealed class ProductImportParticipant : IAsyncDisposable
         var codes = new HashSet<string>(
             await context.CodeRegistrations.AsNoTracking().Select(row => row.Code).ToListAsync(cancellationToken),
             StringComparer.Ordinal);
-        var preview = new ProductImportWorkbookReader().Read(workbook, binding.Mapping, codes, groups.Keys.ToHashSet());
+        // Same catalogue shape as preview (group id -> prefix), so a prefix cell resolves to the same stored group id.
+        var preview = new ProductImportWorkbookReader().Read(workbook, binding.Mapping, codes,
+            groups.ToDictionary(pair => pair.Key, pair => pair.Value.Prefix));
         var boundToken = ProductImportPreviewTokenV1.Bind(preview, authority.LocalActorId,
             authority.OriginCompanyId, authority.AuthorityRevision);
         if (!string.Equals(preview.FileSha256, binding.FileSha256, StringComparison.Ordinal)

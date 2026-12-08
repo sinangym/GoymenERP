@@ -245,3 +245,13 @@ it('shows a downloadable error list and never offers apply for a rejected previe
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:errors')
   expect(click).toHaveBeenCalledOnce()
 })
+
+it('tells the user the group column takes a group code such as BRP or the group id', async () => {
+  installFetch({ capabilities: [PRODUCT_CAPABILITY.productsCreate, PRODUCT_CAPABILITY.productsDetail] })
+  renderProductApp('/urun/ice-aktar')
+
+  await waitFor(() => screen.getByRole('heading', { name: 'Excel’den ürün içe aktar' }))
+  const groupColumn = screen.getByLabelText('Grup kimliği sütunu')
+  const hint = document.getElementById(groupColumn.getAttribute('aria-describedby') ?? '')
+  expect(hint?.textContent).toBe('Grup sütununa grup kodu (ör. BRP) veya grup kimliği yazılabilir. Kod büyük harfle ve tam yazılmalıdır.')
+})

@@ -579,7 +579,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
                 // W1-ORG/BOOTSTRAP database migrate (+2) and S5 setup initial-reference (+1) SQL facts (f89d0deb -> a4078787).
                 // Setup file role catalogue: +1 initial-reference roles SQL fact, ordinal-sorted (a4078787 -> 1ba0df3e).
-                "1ba0df3ee2a2331f668f24e8bc0b8dfdab2f79f352016afb4fee1c2824bb6938",
+                // AiKnowledge terminal-refusal race: +1 deterministic same-key/other-key SQL fact, ordinal-sorted (1ba0df3e -> 24f67b28).
+                "24f67b289d245e634de7155e74876ff30b073228b848524fee42c1b47591b76f",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -594,7 +595,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W6: +1 source facts, ordinal-sorted; SQL execution NOT_RUN.
                 // Tren-1 close (URN-D25): +1 technical duplicate warning fact, ordinal-sorted; value from guard_fingerprint.py (da06f16d… -> bac9d6bc…).
                 // Source candidate cf039b3eb: measured bac9d6bc -> fbcde1eb; semantic K3 acceptance remains pending.
-                "e02a92710391b36e671cfdb69bbd3fb18cd9fc7c204b7c3d28719e1a3f4f8409",
+                // KIM-D106/KIM-D108 opening code groups: +3 ProductInitialCodeGroup SQL facts, ordinal-sorted; value from guard_fingerprint.py (e02a9271… -> 9597cd77…).
+                // Sinan 2026-12-07 "Kısa kod da kabul": +1 import group-code SQL fact, ordinal-sorted; value from guard_fingerprint.py (9597cd77… -> 6a27085e…).
+                "6a27085e91b34fef6fdf81e951048c13bbbad3189691cbe870c297f8134a2868",
 
             // purchasing
             // Purchasing supplier filter: +1 company-scoped cursor-paging SQL fact, kept ordinal-sorted.
@@ -1415,7 +1418,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Exact native target-typed result sites only, not explicit context construction; fingerprint required; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs"] = ("AiKnowledgeDbContext", 15),
                 // Exact native target-typed result sites only, not explicit context construction; fingerprint required; K3 pending.
-                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = ("AiKnowledgeDbContext", 8),
+                // Terminal-refusal race fix: +2 target-typed replay responses where the same key won the refusal race (8 -> 10).
+                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = ("AiKnowledgeDbContext", 10),
                 // Exact native target-typed result sites only, not explicit context construction; fingerprint required; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/ScheduledTasks/AiScheduledTaskPersistenceV1.cs"] = ("AiKnowledgeDbContext", 8),
                 // Exact native target-typed result sites only, not explicit context construction; fingerprint required; K3 pending.
@@ -1774,7 +1778,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
-                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
+                // Terminal-refusal race: a same-key winner is replayed, not turned into concurrent_change; same API counts.
+                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("c30b9be9eb5ca319a735e3fa645c1807b7ea724bfb495c654050154d6349f2d9", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Fixed SELECT MIN_ACTIVE_ROWVERSION() only; native company-scoped bounded outbox below commit horizon, no caller SQL; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/ScheduledTasks/AiScheduledTaskStoppedOutboxSourceV1.cs"] = new("6e951f0cafc6f2dd998997e9d00f8709e635fbfb4cf85352e39447be7c87ce1e", new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
@@ -2131,8 +2136,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         { ["Microsoft.Data.SqlClient"] = 1, ["SqlConnection"] = 1 }),
                 // Product owner participant borrows the host connection/transaction; it creates no provider and
                 // commits nothing. The central runner remains the only commit owner.
+                // Re-fingerprinted for "Kısa kod da kabul" (2026-12-07): the in-transaction catalogue now passes the
+                // group id -> prefix map to the reader; same connection/transaction surface (270d184a… -> 9002d701…).
                 [ReviewedProductImportParticipantPath] =
-                    new("270d184afcea8a3070ce270eebdaf26da18d73852550731e40cb3985fd48af1c",
+                    new("9002d701d826c24141cddf3a76b8082e5b98133528e8d4db5d978b03ba93a3fc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
                 // AT-018: the price-list initializer owns one provider branch; normal runtime never creates
@@ -6570,6 +6577,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // byte-exact name or prefix has drifted or any Product/card/import replay reference uses it.
                 ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/20261004213000_ReleaseInitialProductCodeGroup.cs"] =
                     new("f5f455d90e4758107648997743788dab5f511bb3a01a87676a1d832a0563290b",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        { ["Sql"] = 2 }),
+                // KIM-D106/KIM-D108 opening code groups BRP, INS, HAD, HRD, HZM (data only, global like SAC). Up refuses
+                // (52550, used by no other migration) an identity/name/prefix collision; Down refuses (52550) while a row
+                // drifted or any Product card/code history/replay terminal references one, then deletes the five rows.
+                ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/Persistence/Migrations/"
+                 + "20261207090000_ReleaseOpeningProductCodeGroups.cs"] =
+                    new("e55d307eb63481ff2012be2f632044de16ea60b909f3bf7956c334bb374a5d6a",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["Sql"] = 2 }),
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Persistence/Migrations/20260912175120_AddExplicitProductAssignments.cs"] =
