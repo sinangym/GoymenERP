@@ -230,7 +230,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             try
             {
                 var batch = await dbContext.CreditLimitOpeningBatches.SingleOrDefaultAsync(row => row.Id == batchId, cancellationToken);
-                var line = await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
+                var line = await dbContext.CreditLimitOpeningBatchLines
                     .SingleOrDefaultAsync(row => row.BatchId == batchId && row.LineNumber == lineNumber, cancellationToken);
                 if (batch is not { Status: BatchApproved } || line is null || line.Released || line.IsZero
                     || await dbContext.PartyCreditLimits.AsNoTracking().AnyAsync(limit => limit.Id == line.LimitId, cancellationToken))
@@ -276,6 +276,11 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
                     DecidedBy = scope.ActorId, DecidedAtUtc = now, UpdatedAtUtc = now,
                 };
                 dbContext.PartyCreditLimits.Add(record);
+                // The applied line lets go of its account in the same save as the limit: the recorded limit (its derived id
+                // never written twice) is the account's own guard from here on, and a later opening file may revise the limit
+                // (Sinan 8 Aralık 2026, #1189 7508619281: a new value passes with the old/new warning and a second person's
+                // approval). Without this the applied line held the account for good (party_in_open_batch on every later file).
+                line.Released = true;
                 dbContext.Entry(batch).Property(row => row.Version).IsModified = true;
                 var approval = JsonSerializer.Serialize(new
                 {
@@ -427,7 +432,10 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
         return open;
     }
 
-    /// <summary>The customer accounts a live line of another batch already holds.</summary>
+    /// <summary>
+    /// The customer accounts a live line of another batch already holds: a line waiting for its decision or its apply. An
+    /// applied line has let go (released with its limit), so a later file may revise the account's limit.
+    /// </summary>
     private async Task<IReadOnlySet<Guid>> HeldAccountsAsync(IReadOnlyCollection<Guid> accounts, CancellationToken cancellationToken)
     {
         var held = new HashSet<Guid>();
@@ -473,11 +481,13 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
     /// <summary>The batch's progress, derived and never stored: recorded lines and, for an approved batch, excluded lines.</summary>
     private async Task<(int Applied, int Excluded)> ProgressAsync(FinanceCreditLimitOpeningBatchRow row, CancellationToken cancellationToken)
     {
+        // An applied line is released with its limit, so a recorded limit (not the flag) tells applied from excluded.
         var applied = await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
-            .Where(line => line.BatchId == row.Id && !line.Released && dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId))
+            .Where(line => line.BatchId == row.Id && dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId))
             .CountAsync(cancellationToken);
         var excluded = row.Status != BatchApproved ? 0 : await dbContext.CreditLimitOpeningBatchLines.AsNoTracking()
-            .Where(line => line.BatchId == row.Id && line.Released && !line.IsZero).CountAsync(cancellationToken);
+            .Where(line => line.BatchId == row.Id && line.Released && !line.IsZero
+                && !dbContext.PartyCreditLimits.Any(limit => limit.Id == line.LimitId)).CountAsync(cancellationToken);
         return (applied, excluded);
     }
 

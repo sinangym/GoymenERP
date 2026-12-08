@@ -301,6 +301,75 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditLimitOpeningBatches"));
     }
 
+    [SqlServerFact]
+    public async Task An_applied_credit_limit_line_lets_go_of_its_account_so_a_later_file_revises_the_limit_with_a_second_approval()
+    {
+        await using var run = await Run.StartAsync();
+        var a = run.Customer("120.01.SNT301", "SENTETIK REVIZYON", "CAR-000301");
+        var first = await ApproveFileAsync(run, "ilk", Csv("CAR-000301,,Vadeli,TRY,1000,,"), Approver);
+        Assert.Equal((1, 1, 0), (first.AppliedLines, first.TotalLines, first.Batch.ExcludedLines));
+
+        // Sinan 8 Aralık 2026 (#1189 7508619281): a lower positive value from a later opening file passes, shown with the old
+        // and new limit and approved by a second person. Before the fix the applied line held the account
+        // (party_in_open_batch on every later file).
+        FinanceCreditLimitOpeningBatchViewV1 submitted;
+        var file = Csv("CAR-000301,,Vadeli,TRY,800,SENTETIK Satis Muduru,SENTETIK revizyon");
+        await using (var scope = run.Open(CompanyA, Preparer))
+        {
+            var preview = await scope.Service.PreviewAsync("SENTETIK-revizyon.csv", file, default);
+            Assert.Empty(preview.Issues);
+            Assert.Equal([(2, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.LimitReplaced)],
+                preview.Warnings.Select(warning => (warning.LineNumber, warning.Field, warning.Code)));
+            submitted = (await scope.Service.SubmitAsync("SENTETIK-revizyon.csv", file, preview.ContentSha256, scope.Context,
+                Key("revizyon"), default)).View;
+            var waiting = await scope.Service.ReadLinesAsync(submitted.BatchId, forDecision: false, 0, 10, default);
+            Assert.Equal([("TRY", "1000", "800", FinanceCreditLimitOpeningBatchLineStatesV1.Pending)],
+                waiting.Items.Select(line => (line.PreviousCurrencyCode, line.PreviousLimitAmount, line.LimitAmount, line.State)));
+            // While the revision waits, its line holds the account again.
+            Assert.Equal([(2, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInOpenBatch)],
+                (await scope.Service.PreviewAsync("SENTETIK-ucuncu.csv", Csv("CAR-000301,,Vadeli,TRY,700,,"), default)).Issues
+                    .Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+        }
+
+        await using (var scope = run.Open(CompanyA, SecondApprover))
+        {
+            var decided = await scope.Service.DecideAsync(submitted.BatchId,
+                new DecideFinanceCreditLimitOpeningBatchV1(true, submitted.Version, submitted.ContentSha256, null), scope.Context,
+                Key("revizyon-onay"), default);
+            Assert.Equal((1, 1, 0, null), (decided.Result.AppliedLines, decided.Result.TotalLines, decided.Result.Batch.ExcludedLines,
+                decided.Result.Batch.ApplyFailureCode));
+            // The first batch still reads as applied, not excluded, after its line let go of the account.
+            var earlier = await scope.Service.ReadAsync(first.Batch.BatchId, forDecision: true, default);
+            Assert.Equal((1, 0), (earlier.AppliedLines, earlier.ExcludedLines));
+            Assert.Equal([FinanceCreditLimitOpeningBatchLineStatesV1.Applied],
+                (await scope.Service.ReadLinesAsync(first.Batch.BatchId, forDecision: true, 0, 10, default)).Items.Select(line => line.State));
+        }
+
+        Assert.Equal("800|2|SENTETIK-onaylayan-2;1000|1|superseded", await run.ScalarAsync<string>(
+            "SELECT STRING_AGG(CONCAT(AmountText, '|', AccountRevision, '|', IIF(Status = 2, DecidedBy, N'superseded')), ';') "
+            + "WITHIN GROUP (ORDER BY AccountRevision DESC) FROM finance.PartyCreditLimits WHERE CompanyAccountId = @a",
+            ("@a", a.CompanyAccountId)));
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CreditLimitOpeningBatchLines WHERE CompanyAccountId = @a AND Released = 1", ("@a", a.CompanyAccountId)));
+    }
+
+    private static async Task<FinanceCreditLimitOpeningBatchDecisionResultV1> ApproveFileAsync(Run run, string key, byte[] file, string approver)
+    {
+        FinanceCreditLimitOpeningBatchViewV1 submitted;
+        await using (var scope = run.Open(CompanyA, Preparer))
+        {
+            var preview = await scope.Service.PreviewAsync($"SENTETIK-{key}.csv", file, default);
+            Assert.Empty(preview.Issues);
+            submitted = (await scope.Service.SubmitAsync($"SENTETIK-{key}.csv", file, preview.ContentSha256, scope.Context, Key(key),
+                default)).View;
+        }
+
+        await using (var scope = run.Open(CompanyA, approver))
+            return (await scope.Service.DecideAsync(submitted.BatchId,
+                new DecideFinanceCreditLimitOpeningBatchV1(true, submitted.Version, submitted.ContentSha256, null), scope.Context,
+                Key($"{key}-onay"), default)).Result;
+    }
+
     private static (int Status, string Code) Refusal(FinanceCreditLimitOpeningBatchException exception) => (exception.Status, exception.Code);
 
     private static CommandMetadata Key(string key) => new($"SENTETIK-{key}");

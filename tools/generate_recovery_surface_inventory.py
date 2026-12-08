@@ -131,12 +131,13 @@ EXPECTED_DURABLE_STORE_COUNT = 75
 # KIM-D106/KIM-D108 opening code groups (+1 data-only migration; code-group constants, fixture baseline) after the bceaaf9b main merge: helper measured 2048 risky inputs, 433 migrations; K3 pending.
 # YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
 # P2-e open item opening batches merged on YOL-D76 16e1a00: helper measured 2060 risky inputs, 435 migrations; K3 pending.
+# Merged with the YOL-D76 revision fix (main e4fb54ad): helper measured 2060 risky inputs, 435 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2060
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '316fd523aa003e7286c5afdae91d043404331a5bdb11875ac6048890c8289722'
+    'ee1e49539613dd6c449d464128a1f8c899cd002a3f1d391c9472c672198f357d'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1911,7 +1912,8 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceAcceptanceService.cs": "f58cbd4f72a68b91df38f64cafbf47dcccae5b3751c62a970fec1597c082cd5d",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs": '241069ec558beddd8a3af4735fdbdf05af814fa0508ef21b11ae5b090b065d68',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs": 'ebc421d59b5cc45578957f12ad1fa54a3cd56148e8dbcaf3fabedaea54bcc1a7',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": 'f3c6c1e545f6691db88bb58787f6290bd1911630ab4d6fe935d989a67f9fa7b8',
+    # YOL-D76 revision fix (applied line released with its limit): value from print_recovery_actuals.py; K3 review pending.
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": '5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": 'af03b229fe62b0fc6bdf3026d365b172dd44851943aa87763a179ab70bdf41ab',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
