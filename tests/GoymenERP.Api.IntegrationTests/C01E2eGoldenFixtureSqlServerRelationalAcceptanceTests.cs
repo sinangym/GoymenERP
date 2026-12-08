@@ -226,7 +226,7 @@ public sealed class C01E2eGoldenFixtureSqlServerRelationalAcceptanceTests
                 """,
                 new SqlParameter("@CompanyId", GdcCompanyId)));
         Assert.Equal(
-            "Ayşe Örnek|8|2",
+            "Ayşe Örnek|1|2",
             await ScalarAsync<string>(
                 connection,
                 """
@@ -319,7 +319,8 @@ public sealed class C01E2eGoldenFixtureSqlServerRelationalAcceptanceTests
             account => Assert.Equal(GdcCompanyId, account.GetProperty("companyId").GetGuid()));
         AssertItemProjection(allItems, "CAR-000001", true, GdcCompanyId, 3, true);
         AssertItemProjection(allItems, "CAR-000002", true, GdcCompanyId, 1, false);
-        AssertItemProjection(allItems, "CAR-000003", true, GdcCompanyId, 8, true);
+        // KIM-D114: the former Service-only account of the fixture is a Customer.
+        AssertItemProjection(allItems, "CAR-000003", true, GdcCompanyId, 1, true);
         AssertItemProjection(allItems, "CAR-000053", false, GdcCompanyId, 4, true);
     }
 

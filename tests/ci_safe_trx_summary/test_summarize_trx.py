@@ -33,8 +33,10 @@ VERIFIER_SPEC.loader.exec_module(VERIFIER)
 # Representatives still run first; full acceptance requires separate complete proofs.
 # 1 December 2026 ("Shard sayısını artır"): only the broad relational matrix changes, A/B/C -> nine parts
 # A1..C3 (BROAD_SHARD_PARTS); the regression gate stays A/B/C; budget unchanged (1ec4957b -> 92e25c29).
+# 7 December 2026: the governance job also runs tests/initial_reference_roles (setup-file role catalogue
+# builder, fixture CSV only; no secret, artifact or runner change) (92e25c29 -> 131c2469).
 REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT = (
-    "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6"
+    "131c2469dc3bc297cca97ad52f258b93a4fcece93a93803e106c4b8667be787c"
 )
 REVIEWED_RECOVERY_SURFACE_INVENTORY_JOB_FINGERPRINT = (
     "d04b7794ab2a9a180539258568d3d810ec2437ee468657e27574a50db4c04459"

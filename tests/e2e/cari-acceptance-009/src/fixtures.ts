@@ -39,7 +39,8 @@ export const CAP = {
 export const ALL_CAPS: readonly string[] = [CAP.list, CAP.create, CAP.link, CAP.detail]
 export const WITHOUT_DETAIL: readonly string[] = [CAP.list, CAP.create, CAP.link]
 
-export const ROLE = { Customer: 1, Supplier: 2, Tolling: 4, Service: 8 } as const
+// KIM-D114: Customer, Supplier and Tolling; there is no Service role.
+export const ROLE = { Customer: 1, Supplier: 2, Tolling: 4 } as const
 
 export const PROBLEM = {
   invalidCursor: 'invalid_cursor',

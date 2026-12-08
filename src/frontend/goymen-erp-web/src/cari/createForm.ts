@@ -44,7 +44,7 @@ export function isCreateFormPristine(values: CreateFormValues): boolean {
 /**
  * Validate and normalize. Trim is applied exactly as the server applies it; blank
  * trade name becomes `null`; roles carry nothing outside the flag range, and Fason
- * or Hizmet comes with Müşteri and/or Tedarikçi (KIM-D104).
+ * comes with Müşteri and/or Tedarikçi (KIM-D104).
  */
 export function validateCreateForm(values: CreateFormValues): CreateFormValidation {
   const errors: { -readonly [K in keyof CreateFormErrors]: CreateFormErrors[K] } = {}
@@ -64,13 +64,13 @@ export function validateCreateForm(values: CreateFormValues): CreateFormValidati
    * No mandatory trade role. The 10 September decision removed the precondition, so
    * an untouched picker — `roles === 0` — is a complete form, not an unfinished one.
    *
-   * The range is still enforced: a value outside 0..15, or one carrying an unknown
+   * The range is still enforced: a value outside 0..7, or one carrying an unknown
    * bit, is a payload this client must not send.
    */
   if (values.roles < 0 || values.roles > ALL_ROLE_FLAGS || (values.roles & ~ALL_ROLE_FLAGS) !== 0) {
     errors.roles = CARI_CREATE_TEXT.validation.roles
   } else if (lacksDirectionRole(values.roles)) {
-    // KIM-D104: Fason/Hizmet needs Müşteri and/or Tedarikçi beside it; no role at all is still complete.
+    // KIM-D104: Fason needs Müşteri and/or Tedarikçi beside it; no role at all is still complete.
     errors.roles = CARI_CREATE_TEXT.validation.rolesDirection
   }
 

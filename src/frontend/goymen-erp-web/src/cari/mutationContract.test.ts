@@ -81,10 +81,10 @@ describe('decodeCounterpartyMutation — C-02 create (spec §3.3)', () => {
     ).toBeNull()
   })
 
-  it('resolves roles=0 and roles=15 — the mutation view carries the whole 0..15 range', () => {
+  it('resolves roles=0 and roles=7 — the mutation view carries the whole 0..7 range', () => {
     // A role-less create answers 201 with roles=0. Rejecting it here made the write
     // succeed while the SCREEN reported a malformed response.
-    for (const roles of [0, 15]) {
+    for (const roles of [0, 7]) {
       const decoded = decodeCounterpartyMutation(
         view({ companyAccounts: [account({ roles })] }),
         { activeCompanyId: COMPANY_A },
@@ -95,7 +95,8 @@ describe('decodeCounterpartyMutation — C-02 create (spec §3.3)', () => {
   })
 
   it('rejects an unknown role bit, non-integers, negatives, strings and null', () => {
-    for (const roles of [16, 3.5, -1, '3', 31, null, undefined]) {
+    // KIM-D114: 8 (the former Hizmet bit) is unknown, alone or beside known ones.
+    for (const roles of [8, 9, 15, 16, 3.5, -1, '3', 31, null, undefined]) {
       expect(
         decodeCounterpartyMutation(view({ companyAccounts: [account({ roles })] }), { activeCompanyId: COMPANY_A }),
         `roles=${String(roles)}`,

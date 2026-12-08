@@ -13,6 +13,17 @@ public sealed class ProductMasterAssignment
 {
     public const string RequiredRoleCode = "SYSTEM_ADMINISTRATOR";
 
+    // Sinan 2026-12-06 (Issue #1189, setup file role catalogue): the product master-data holders are the System
+    // Administrator and its backup role (ROL-D34/ROL-D43). No other role code is accepted; the role must still be an
+    // active system role and the explicit assignment below is still required.
+    public const string BackupRoleCode = "SYSTEM_ADMINISTRATOR_BACKUP";
+
+    // The exact role codes a grant may name, in this order. Read-only; never widened by configuration.
+    public static IReadOnlyList<string> AcceptedRoleCodes { get; } = Array.AsReadOnly(new[] { RequiredRoleCode, BackupRoleCode });
+
+    // Ordinal, case-sensitive: SQL collation may ignore case, so callers re-check the stored code with this.
+    public static bool IsAcceptedRoleCode(string? code) => code is RequiredRoleCode or BackupRoleCode;
+
     private ProductMasterAssignment() { }
 
     public ProductMasterAssignment(Guid id, Guid userId, Guid roleId, ProductMasterOperation operation,

@@ -323,7 +323,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-c3 review round 1: +1 legacy placeholder SQL fact, ordinal-sorted; value from guard_fingerprint.py (df0e60b4 -> 9ce28009).
                 // KIM-D92: +4 Mikro purchase code SQL facts (card, Down guard, opening batch, KIM-D102 role move), ordinal-sorted; value from guard_fingerprint.py (9ce28009 -> ad38b68d).
                 // KIM-D92 review B: +1 KIM-D103 stored-line SQL fact, ordinal-sorted; value from guard_fingerprint.py (ad38b68d -> f87e8169).
-                "f87e816907b123e0653838e5f9216ce259bb880ea24dfc227451e40d5cb37b71",
+                // KIM-D114/KIM-D118: +2 Service role migration SQL facts and 1 fact renamed (tolling alone), ordinal-sorted; value from guard_fingerprint.py (f87e8169 -> 6dd1a3f9).
+                "6dd1a3f9ea5d9f223ffd8469f8fb540007036570e7d2fc138922b0ce8ad00d46",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -398,7 +399,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W6: +3 source facts, ordinal-sorted; SQL execution NOT_RUN.
                 // Re-fingerprinted for tren-1 W7: source facts kept ordinal-sorted; SQL execution NOT_RUN.
                 // Source candidate cf039b3eb: measured 0f22ab17 -> 1bb0a811; semantic K3 acceptance remains pending.
-                "1f112a4e899174ecb598764572b0a04b13727ce836641c65a957a646ad20f765",
+                // Setup file role catalogue: +1 backup-role Product master authority SQL fact, ordinal-sorted (1f112a4e -> b5f56bf4).
+                "b5f56bf45c5b6065e2b2739e77e2676bed57f62c29f7042595ea8c12b125dc8e",
 
             // inventory
             // AT-037: +3 stock-count SQL facts (d709faf1… -> 4e783c62…).
@@ -570,7 +572,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
                 // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
                 // W1-ORG/BOOTSTRAP database migrate (+2) and S5 setup initial-reference (+1) SQL facts (f89d0deb -> a4078787).
-                "a4078787a7827eac7afe81d2832441258e83db6377db1382fbd1f9357f942c4b",
+                // Setup file role catalogue: +1 initial-reference roles SQL fact, ordinal-sorted (a4078787 -> 1ba0df3e).
+                "1ba0df3ee2a2331f668f24e8bc0b8dfdab2f79f352016afb4fee1c2824bb6938",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -813,7 +816,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // No acceptance waiver; full exact-head K3/CI remain pending.
         // 3b3b restored full prior-failure regression after the seven representative probes; workflow unchanged here. K3 pending.
         // 1 December 2026: only the broad relational matrix changes, [A, B, C] -> nine parts; regression stays A/B/C.
-        "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6";
+        // 7 December 2026: the governance job also runs tests/initial_reference_roles (fixture CSV only).
+        "131c2469dc3bc297cca97ad52f258b93a4fcece93a93803e106c4b8667be787c";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
@@ -4026,8 +4030,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W8; K3 review pending. The configured Product connection is used for its Serializable global-catalog
                 // transaction. Fresh group/actor/origin-company authority and typed Product/Audit/idempotency participants fence
                 // owner writes; no direct foreign-schema DML.
+                // Re-fingerprinted for the setup file role catalogue: refusal audit role codes read Identity's accepted
+                // Product master role list (System Administrator and its backup); same API occurrences.
                 ["src/backend/GoymenERP.Api/ProductRuntime/ProductCogsClassificationRuntime.cs"] =
-                    new("684383549064b146c928d16022abe0867c9e20f9f39a94669d37de0744838496",
+                    new("0f5ca61acc788debb43889287cb7007aa7850b35b7b98515b9abccbc2f383f77",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -6998,6 +7004,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // migration). 2 lexical Sql calls. K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs"] =
                     new("56275528950497ab7834ac0d722742e50a58d0fd8b2193cdb7633d1c0a27828d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // KIM-D114/KIM-D118: Up first refuses while an account (52546) or an opening batch line (52547) carries Service (8)
+                // without Customer or Supplier and lists them (both used by no other migration); then one statement per table
+                // clears flag 8 (a new version per cleared account) before the role checks narrow. Down only widens the checks.
+                // 2 lexical Sql calls. K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261206191503_RemoveServicePartyRole.cs"] =
+                    new("4988a138993cfc150c34da68e7e938ef2ba165be53abc4a4dae4d9bb7e6bfa4a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7421,7 +7433,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261206191503_RemoveServicePartyRole.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

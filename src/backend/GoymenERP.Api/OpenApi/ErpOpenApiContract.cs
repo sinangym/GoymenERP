@@ -246,15 +246,14 @@ public static partial class ErpOpenApiContract
                 if (context.JsonTypeInfo.Type == typeof(PartyRole))
                 {
                     schema.Description = "Optional legacy trade classification. Zero means no specified "
-                        + "classification; values 1 through 15 retain their stored flags. "
+                        + "classification; values 1 through 7 combine the Customer, Supplier and Tolling flags. "
                         + "This value does not grant user permissions or restrict buying and selling.";
                     schema.Minimum = "0";
-                    schema.Maximum = "15";
+                    schema.Maximum = "7";
                     var allowedFlags = new JsonArray(
                         (int)PartyRole.Customer,
                         (int)PartyRole.Supplier,
-                        (int)PartyRole.Tolling,
-                        (int)PartyRole.Service);
+                        (int)PartyRole.Tolling);
                     SetSchemaExtension(
                         schema,
                         AllowedFlagsExtensionName,
@@ -1269,7 +1268,7 @@ public static partial class ErpOpenApiContract
             new OpenApiSchema
             {
                 Type = JsonSchemaType.Array,
-                Items = StringChoiceSchema("^(Customer|Supplier|Tolling|Service)$"),
+                Items = StringChoiceSchema("^(Customer|Supplier|Tolling)$"),
             },
             "Repeatable Party role filter; one visible account must satisfy roleMatch.",
             explode: true);

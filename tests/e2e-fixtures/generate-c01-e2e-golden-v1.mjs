@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const FIXTURE_ID = "C01-E2E-GOLDEN-V1";
 const EXPECTED_BYTE_LENGTH = 29_817;
 const EXPECTED_SHA256 =
-  "f23551944a65fe29681d768422b181dd73d68b1bdf8216e42bc643713e4d79d7";
+  "f81fce208716e2d8350ddb209d1cce09f168c6c2e215a4939120d729652047a3";
 const GDC = "10000000-0000-0000-0000-000000000001";
 const GSP = "10000000-0000-0000-0000-000000000002";
 
@@ -69,17 +69,18 @@ function describeParty(sequence) {
   ];
 }
 
+// KIM-D114: the former Service flag (8) is not a role; those rows are Customer (1), a party we sell services to.
 function rolesFor(sequence) {
   if (sequence === 1) return 3;
   if (sequence === 2) return 1;
-  if (sequence === 3) return 8;
+  if (sequence === 3) return 1;
   if (sequence === 4) return 1;
   if (sequence === 5) return 2;
-  if (sequence === 6) return 8;
+  if (sequence === 6) return 1;
   if (sequence === 53) return 4;
   if (sequence === 54) return 2;
 
-  return [1, 2, 4, 8][sequence % 4];
+  return [1, 2, 4, 1][sequence % 4];
 }
 
 const parties = [];

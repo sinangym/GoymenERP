@@ -54,4 +54,91 @@ public sealed class SetupInitialReferenceCommandLineTests
         }
     }
 
+    [Fact]
+    public async Task The_optional_roles_list_is_checked_whole_before_any_read_and_a_file_without_it_is_unchanged()
+    {
+        var directory = Directory.CreateTempSubdirectory("goymen-initial-roles-");
+        try
+        {
+            var services = Services();
+            const string first = "SENTETIK Birinci Şirket A.Ş.";
+            const string admin = PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.AdminRole;
+            static string Sales(string code = "SENTETIK-SAT", string name = "SENTETIK Satış", string id = PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.SalesRoleId,
+                params string[] permissions) =>
+                PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.Role(id, code, name,
+                    permissions.Length > 0 ? permissions : [ErpPermissions.OrganizationSitesRead]);
+            var cases = new (string Name, string Roles)[]
+            {
+                ("empty-list", "[]"),
+                ("null-element", "[null]"),
+                ("missing-permissions", """[{ "id": "5e000000-0000-4000-8000-0000000000b1", "code": "SENTETIK-SAT", "name": "SENTETIK Satış" }]"""),
+                ("unknown-field", """[{ "id": "5e000000-0000-4000-8000-0000000000b1", "code": "SENTETIK-SAT", "name": "SENTETIK Satış", "permissions": ["organization.sites.read"], "isSystem": true }]"""),
+                ("empty-permissions", "[" + Sales().Replace("\"organization.sites.read\"", "", StringComparison.Ordinal) + "]"),
+                ("duplicate-permission", "[" + Sales(permissions: [ErpPermissions.OrganizationSitesRead, ErpPermissions.OrganizationSitesRead]) + "]"),
+                ("unknown-permission", "[" + Sales(permissions: ["sentetik.unknown.permission"]) + "]"),
+                ("first-admin", "[" + Sales(permissions: [ErpPermissions.IdentityCompanyFirstAdminAssign]) + "]"),
+                ("companies-open", "[" + Sales(permissions: [ErpPermissions.OrganizationCompaniesOpen]) + "]"),
+                ("admin-id", "[" + Sales(id: "5e000000-0000-4000-8000-0000000000aa") + "]"),
+                ("admin-code", "[" + Sales(code: admin.ToLowerInvariant()) + "]"),
+                ("duplicate-id", "[" + Sales() + ", " + Sales(code: "SENTETIK-ALM") + "]"),
+                ("duplicate-code", "[" + Sales() + ", " + Sales(id: PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.BackupRoleId) + "]"),
+                ("long-code", "[" + Sales(code: new string('C', 65)) + "]"),
+                ("blank-name", "[" + Sales(name: " ") + "]"),
+                ("system-administrator-code", "[" + Sales(code: GoymenERP.Modules.Identity.Domain.Assignments.ProductMasterAssignment.RequiredRoleCode) + "]"),
+            };
+            foreach (var (name, roles) in cases)
+            {
+                var run = await PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.RunAsync(services,
+                    PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.Write(directory, name + ".json",
+                        PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.File(first, roles: roles)));
+                Assert.True(run.ExitCode == SetupCommandLine.ExitRefused, $"{name}: {run.ExitCode} {run.Error}");
+                Assert.DoesNotContain(SetupCommandTexts.DryRun, run.Output, StringComparison.Ordinal);
+            }
+
+            var withRoles = await PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.RunAsync(services,
+                PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.Write(directory, "roles.json",
+                    PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.File(first,
+                        roles: PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.Roles())));
+            Assert.True(withRoles.ExitCode == SetupCommandLine.ExitCompleted, withRoles.Error);
+            Assert.Contains(SetupCommandTexts.CatalogueRoles(2), withRoles.Output, StringComparison.Ordinal);
+            Assert.Contains(SetupCommandTexts.DryRun, withRoles.Output, StringComparison.Ordinal);
+
+            foreach (var (name, json) in new[]
+                     {
+                         ("without-roles", PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.File(first)),
+                         ("null-roles", PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.File(first, roles: "null")),
+                     })
+            {
+                var run = await PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.RunAsync(services,
+                    PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.Write(directory, name + ".json", json));
+                Assert.True(run.ExitCode == SetupCommandLine.ExitCompleted, $"{name}: {run.Error}");
+                Assert.DoesNotContain("katalog rolü", run.Output, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_synthetic_sample_file_of_the_operations_guide_passes_the_dry_run()
+    {
+        var sample = Path.Combine(RepositoryRoot(), "docs", "operations", "veri", "ilk_kurulum_referansi_v1.ornek.json");
+        var run = await PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.RunAsync(Services(), sample);
+        Assert.True(run.ExitCode == SetupCommandLine.ExitCompleted, run.Error);
+        Assert.Contains(SetupCommandTexts.CatalogueRoles(2), run.Output, StringComparison.Ordinal);
+    }
+
+    private static ServiceProvider Services() => new ServiceCollection()
+        .AddSingleton(Microsoft.Extensions.Options.Options.Create(
+            new GoymenERP.Modules.Identity.Infrastructure.Bootstrap.IdentityBootstrapOptions { AdminRoleCode = PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests.AdminRole }))
+        .BuildServiceProvider();
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) return directory.FullName;
+        throw new InvalidOperationException("SENTETIK repository root not found.");
+    }
 }

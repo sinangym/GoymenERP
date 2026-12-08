@@ -352,6 +352,9 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
     [InlineData("?pageSize=201")]
     [InlineData("?kind=unknown")]
     [InlineData("?role=unknown")]
+    // KIM-D114: Service is no longer a role filter, alone or beside a known role.
+    [InlineData("?role=Service")]
+    [InlineData("?role=Customer&role=Service")]
     [InlineData("?roleMatch=unknown")]
     [InlineData("?partyState=unknown")]
     [InlineData("?accountState=unknown")]
