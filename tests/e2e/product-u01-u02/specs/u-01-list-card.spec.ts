@@ -10,7 +10,8 @@ test('U-01 list → card: rows from the server, the committed company as the val
     // The row is the server's code, as a link to the 360 only because detail is granted.
     const row = page.getByRole('link', { name: 'SAC-42' })
     await expect(row).toBeVisible()
-    await expect(page.getByTestId(`product-completeness-${PRODUCT_1}`)).toContainText('Eksik')
+    // The list shows the group; roles and completeness are read on the card (UX slice 5).
+    await expect(page.getByTestId(`product-group-${PRODUCT_1}`)).toContainText('Sac')
 
     await row.click()
     await expect(page.getByRole('heading', { level: 1, name: 'Siyah sac' })).toBeVisible()
@@ -40,11 +41,12 @@ test('U-01 list → card: rows from the server, the committed company as the val
 test('U-01 list: a label the server could not read is said so, not shown as unassigned', async ({ page }, info) => {
   const lane = await Lane.install(page, {
     slug: 'u01-label-unavailable',
-    list: () => json(productPage({ items: [productCore({ classId: 'cccccccc-0000-0000-0000-000000000001', labels: { group: 'Sac', class: null, family: null, primaryStockUnit: 'kg' } })] })),
+    list: () => json(productPage({ items: [productCore({ labels: { group: null, class: null, family: null, primaryStockUnit: 'kg' } })] })),
   })
   try {
     await openList(page)
-    await expect(page.getByTestId(`product-class-${PRODUCT_1}`)).toContainText('okunamadı')
+    // The group id is always present, so a null group label is "could not be read", never "not assigned".
+    await expect(page.getByTestId(`product-group-${PRODUCT_1}`)).toContainText('okunamadı')
     await lane.finish(info, { scope: 'U-01', rule: 'null label + present id ≠ null id' })
   } finally { lane.dispose() }
 })
