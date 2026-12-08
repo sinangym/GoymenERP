@@ -93,7 +93,7 @@ export const PLAN_PREVIEW_TEXT = {
   incomplete: 'Önizleme için eksik veya geçersiz alan:',
   missingHeading: 'Parametre mevcut değil',
   missingNote:
-    'Bu değerlerin kararı (OPEN-007) veya kaynağı (Ayarlar / Politika Kaydı, ürün ve etiket okuması) henüz yok. Önizleme varsayılan değer kullanmaz; eksik parametreyle hesap yapılmaz.',
+    'Bu değerlerin kararı veya kaynağı (Ayarlar / Politika Kaydı, ürün ve etiket okuması) henüz yok. Önizleme varsayılan değer kullanmaz; eksik parametreyle hesap yapılmaz.',
   saveNote: 'Önizleme kaydı engellemez; kayıt, girdileri sunucuda yeniden doğrular.',
   refused: (reason: string) => `Önizleme hesaplanmadı: ${reason}`,
   currentLabel: 'Güncel önizleme',

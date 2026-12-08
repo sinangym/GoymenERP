@@ -261,10 +261,10 @@ export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
   [SALES_PROBLEM_CODE.overDeliveryShippedChanged]:
     'Satırın sevk toplamı siz gördükten sonra değişti; fazla teslim onaylanmadı. Güncel toplamı okuyup yeniden onaylayın.',
   [SALES_PROBLEM_CODE.overDeliveryShipperUnverified]:
-    'Sevki kimin yaptığı Lojistik kaydından okunamıyor; sevki yapanın kendi fazla teslimini onaylamaması kuralı (SAT-D216) ' +
+    'Sevki kimin yaptığı Lojistik kaydından okunamıyor; sevki yapanın kendi fazla teslimini onaylamaması kuralı ' +
     'doğrulanamadığı için onay verilmedi.',
   [SALES_PROBLEM_CODE.overDeliverySelfApproval]:
-    'Bu satırın sevkini siz yaptınız; kendi fazla tesliminizi onaylayamazsınız. Başka bir yetkili onaylamalı (SAT-D216).',
+    'Bu satırın sevkini siz yaptınız; kendi fazla tesliminizi onaylayamazsınız. Başka bir yetkili onaylamalı.',
   [SALES_PROBLEM_CODE.lineClosureNotApplicable]:
     'Bu satırda kapatılacak bir eksik yok (eksik sevk yok, hiç sevk yapılmamış ya da satır zaten kapatılmış); satır kapatılmadı.',
   [SALES_PROBLEM_CODE.lineClosureBlocked]:
@@ -272,21 +272,21 @@ export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
   [SALES_PROBLEM_CODE.lineClosureShippedChanged]:
     'Satırın sevk toplamı siz gördükten sonra değişti; satır kapatılmadı. Güncel toplamı okuyup yeniden deneyin.',
   [SALES_PROBLEM_CODE.lineClosureShipperUnverified]:
-    'Sevki kimin yaptığı Lojistik kaydından okunamıyor; sevki yapanın kendi satırını kapatmaması kuralı (SAT-D216) ' +
+    'Sevki kimin yaptığı Lojistik kaydından okunamıyor; sevki yapanın kendi satırını kapatmaması kuralı ' +
     'doğrulanamadığı için satır kapatılmadı.',
   [SALES_PROBLEM_CODE.lineClosureSelfClosure]:
-    'Bu satırın sevkini siz yaptınız; kendi satırınızı kapatamazsınız. Başka bir yetkili kapatmalı (SAT-D216).',
+    'Bu satırın sevkini siz yaptınız; kendi satırınızı kapatamazsınız. Başka bir yetkili kapatmalı.',
   [SALES_PROBLEM_CODE.lineClosureOpenCommitments]:
     'Satırda sevk edilmemiş yükleme ya da açık stok tahsisi var; satır kapatılmadı. Bunlar kendi ekranlarında kapatıldıktan ' +
     'sonra yeniden deneyin.',
   [SALES_PROBLEM_CODE.sourcePlanSumMismatch]:
-    'Üretim, satın alma ve fason toplamı; satırın kalan miktarından stok kısmı düşüldükten sonra kalana eşit değil. Plan kaydedilmedi (SAT-D252).',
+    'Üretim, satın alma ve fason toplamı; satırın kalan miktarından stok kısmı düşüldükten sonra kalana eşit değil. Plan kaydedilmedi.',
   [SALES_PROBLEM_CODE.sourcePlanUnitUnsupported]:
     'Bu satırın birimi için kaynak planı henüz kaydedilemiyor (yalnız kilogram); birim dönüşümü kararı bekleniyor.',
   [SALES_PROBLEM_CODE.sourcePlanLineLocked]:
-    'Satır teslim edilmiş, kapatılmış ya da sipariş bu durumda planlanamıyor; plan kaydedilmedi (SAT-D253).',
+    'Satır teslim edilmiş, kapatılmış ya da sipariş bu durumda planlanamıyor; plan kaydedilmedi.',
   [SALES_PROBLEM_CODE.sourcePlanLinkedSupplyUnconfirmed]:
-    'Siparişe bağlı açık bir üretim ya da satın alma belgesi var; uyarıyı onaylamadan plan kaydedilmez (SAT-D254).',
+    'Siparişe bağlı açık bir üretim ya da satın alma belgesi var; uyarıyı onaylamadan plan kaydedilmez.',
   [SALES_PROBLEM_CODE.businessDateBeforeBusinessDay]:
     'Sipariş tarihi bugünden önce olamaz; bugünü ya da ileri bir tarihi seçin. Bugün, sunucunun İstanbul saatine göre iş günüdür.',
   [SALES_PROBLEM_CODE.invoiceMatchRequired]:
@@ -1094,7 +1094,7 @@ export const OVER_DELIVERY_TEXT = {
   heading: 'Onay bekleyen fazla teslim',
   description:
     'Bu satırlarda sevk edilen miktar, tolerans onay eşiğini aşıyor ama blok eşiğinin altında. Onay, şu anki sevk toplamını ' +
-    'kapsar; sonradan fazlalık artarsa yeniden onay gerekir (SAT-D213). Sevki yapan kişi kendi fazla teslimini onaylayamaz (SAT-D216).',
+    'kapsar; sonradan fazlalık artarsa yeniden onay gerekir. Sevki yapan kişi kendi fazla teslimini onaylayamaz.',
   caption: 'Onay bekleyen fazla teslim satırları',
   lineNo: 'Satır',
   ordered: 'Sipariş',
@@ -1124,9 +1124,9 @@ export const LINE_CLOSURE_TEXT = {
   heading: 'Satırı eksik kapat',
   description:
     'Sevk edilen miktarı sipariş miktarının altında kalan bir satır kapatılabilir. Teslim edilmeyen kalan "iptal edilen kalan" ' +
-    'sayılır ve satıra bir daha sevk yapılamaz (SAT-D17, SAT-D215). Eksiğin tolerans bandını kapatma anında sunucu ölçer: ' +
+    'sayılır ve satıra bir daha sevk yapılamaz. Eksiğin tolerans bandını kapatma anında sunucu ölçer: ' +
     'tolerans içi, uyarı ya da onay bandında satır "Tamamlandı" olur; blok bandında kapatma yapılmaz. Sevki yapan kişi kendi ' +
-    'satırını kapatamaz (SAT-D216). Stok ve para hareketi oluşmaz.',
+    'satırını kapatamaz. Stok ve para hareketi oluşmaz.',
   caption: 'Eksik kapatılabilecek satırlar',
   lineNo: 'Satır',
   ordered: 'Esas miktar',
@@ -1189,11 +1189,11 @@ export const SOURCE_PLAN_TEXT = {
   subject: 'kaynak planı',
   description:
     'Her satırın kalan miktarının nereden karşılanacağı: stok, üretim, satın alma ya da fason. Stok kısmı satıra yapılan ' +
-    'tahsisten kendiliğinden gelir; ayrıca girilmez (SAT-D255). Teslim edilen miktar kilitlidir; plan teslime kadar ' +
-    'değiştirilebilir (SAT-D253). Plan stok ayırmaz, belge oluşturmaz.',
+    'tahsisten kendiliğinden gelir; ayrıca girilmez. Teslim edilen miktar kilitlidir; plan teslime kadar ' +
+    'değiştirilebilir. Plan stok ayırmaz, belge oluşturmaz.',
   sumRule:
-    'Kaydedilen her satırda üretim + satın alma + fason, kalan miktardan stok kısmı düşüldükten sonra kalana eşit olmalıdır ' +
-    '(SAT-D252). Toplamı sunucu denetler; bu ekran hesaplamaz.',
+    'Kaydedilen her satırda üretim + satın alma + fason, kalan miktardan stok kısmı düşüldükten sonra kalana eşit olmalıdır. ' +
+    'Toplamı sunucu denetler; bu ekran hesaplamaz.',
   caption: 'Satırların kaynak planı',
   lineNo: 'Satır',
   quantity: 'Satır miktarı',
@@ -1253,8 +1253,8 @@ export const SOURCE_PLAN_TEXT = {
   cancelledProductionOrder: 'İptal edilen üretim emri:',
   linkedKind: { Production: 'Üretim', Purchasing: 'Satın alma' },
   linkedStatus: { None: 'yok', Present: 'açık belge var', Unreadable: 'okunamadı' },
-  linkedUnreadable: 'Bağlı üretim ya da satın alma belgeleri okunamıyor; okunana kadar plan kaydedilemez (SAT-D254).',
-  linkedPresent: 'Siparişe bağlı açık üretim ya da satın alma belgesi var; kaydetmeden önce uyarıyı onaylamanız istenir (SAT-D254).',
+  linkedUnreadable: 'Bağlı üretim ya da satın alma belgeleri okunamıyor; okunana kadar plan kaydedilemez.',
+  linkedPresent: 'Siparişe bağlı açık üretim ya da satın alma belgesi var; kaydetmeden önce uyarıyı onaylamanız istenir.',
   orderLocked: 'Sipariş şu anda kaynak planına açık değil; plan yalnız gösterilir.',
   readOnly: 'Kaynak planını kaydetme yetkiniz yok; plan yalnız gösterilir.',
   save: 'Kaynak planını kaydet',
@@ -1264,7 +1264,7 @@ export const SOURCE_PLAN_TEXT = {
   confirmHeading: 'Bağlı belge uyarısı',
   confirmNote:
     'Siparişe bağlı açık bir üretim ya da satın alma belgesi var. Plan bu belgeleri değiştirmez; kayıt, uyarıyı onayladığınız ' +
-    'bilgisiyle denetim kaydına yazılır (SAT-D254).',
+    'bilgisiyle denetim kaydına yazılır.',
   confirm: 'Uyarıyı onayla ve kaydet',
   cancel: 'Vazgeç',
   submitting: 'Kaynak planı gönderiliyor…',
@@ -1300,7 +1300,7 @@ export const FORCE_CLOSE_TEXT = {
   description:
     'Teslim edilmeyen kalan "iptal edilen kalan" olarak kapatılır; teslim edilen bölüm, satırlar ve geçmiş değişmez. ' +
     'Açık tahsis, sevk edilmemiş yükleme ya da okunamayan bir kaynak varken kapatma yapılmaz. Faturalanmamış irsaliye ' +
-    'kapatmayı engellemez, fatura işi açık kalır (SAT-D12). Stok ve para hareketi oluşmaz.',
+    'kapatmayı engellemez, fatura işi açık kalır. Stok ve para hareketi oluşmaz.',
   showImpact: 'Kapatma etkisini göster',
   refresh: 'Etkiyi yeniden oku',
   subject: 'kapatma etkisi',
@@ -1580,7 +1580,7 @@ export const ORDER_STATUS_TEXT = {
   lineClosedMark: 'Eksik kapatıldı',
   lineClosedNote:
     '"Eksik kapatıldı" işaretli satırlar kullanıcı tarafından kapatıldı; teslim edilmeyen kalan "Kapatılan kalan" sütununda ' +
-    'iptal edilen kalan olarak gösterilir ve bu satırlara yeniden sevk yapılmaz (SAT-D17, SAT-D215).',
+    'iptal edilen kalan olarak gösterilir ve bu satırlara yeniden sevk yapılmaz.',
   readyToClose: {
     label: 'Kapanmaya hazır',
     yes: 'Evet',
@@ -1722,7 +1722,7 @@ export const ORDER_TAX_TEXT = {
   // Form inputs (create, header revision, price revision).
   buyerSituationLabel: 'Alıcı vergi durumu',
   buyerSituationHint:
-    "Ayarlar'daki alıcı durumu listesinden seçilir (SAT-D140); yeni sipariş “Normal” başlar. İhraç kayıtlı / istisna belgeli " +
+    "Ayarlar'daki alıcı durumu listesinden seçilir; yeni sipariş “Normal” başlar. İhraç kayıtlı / istisna belgeli " +
     'alıcıda KDV %0 olur; istisna kodu ve belge bilgisi eksikse fatura bekler.',
   optionsLoading: 'Alıcı durumları okunuyor…',
   optionsUnavailable: "Alıcı durumu listesi okunamadı; sipariş “Normal” alıcı durumuyla açılır.",
@@ -1740,8 +1740,8 @@ export const ORDER_TAX_TEXT = {
   lineTaxItemTypeProduct: 'Ürünün kendi kalem tipi',
   lineTaxReason: 'Değişiklik gerekçesi',
   lineTaxHint:
-    "Yalnız Ayarlar'daki değerler seçilir (SAT-D93, SAT-D181: KDV oranı ve tevkifat oranı listeleri; %0 KDV istisna kodu ister); " +
-    'gerekçe zorunludur ve sipariş onayıyla birlikte onaylanır (SAT-D97). Onaylı siparişte değişiklik yeni revizyon açar (SAT-D105).',
+    "Yalnız Ayarlar'daki değerler seçilir (KDV oranı ve tevkifat oranı listeleri; %0 KDV istisna kodu ister); " +
+    'gerekçe zorunludur ve sipariş onayıyla birlikte onaylanır. Onaylı siparişte değişiklik yeni revizyon açar.',
   lineTaxVatRate: 'KDV oranı (Ayarlar listesinden)',
   lineTaxWithholdingRatio: 'Tevkifat oranı (Ayarlar listesinden)',
   lineTaxRateDefault: 'Varsayılandaki oran',

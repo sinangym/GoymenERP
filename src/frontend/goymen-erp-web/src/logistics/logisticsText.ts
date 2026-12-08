@@ -395,7 +395,7 @@ export const DISPATCH_NOTE_TEXT = {
     'Bir sevk yalnız bir irsaliyeye bağlanabilir.',
   undecided:
     'Onaylanan irsaliyeye şirket serisinden sistem numarası verilir; onaylı irsaliye silinmez, yalnız iptal edilir ve iptal ' +
-    'sevkleri yeni taslak için serbest bırakır (düzeltme = iptal + yeni taslak). Yazdırma şablonu (OPEN-019), resmî e-İrsaliye ' +
+    'sevkleri yeni taslak için serbest bırakır (düzeltme = iptal + yeni taslak). Yazdırma şablonu, resmî e-İrsaliye ' +
     'gönderimi (DEC-INT-001; e-İrsaliye numarası elle girilir) ve birden çok talimatı tek irsaliyede birleştirme henüz yok.',
   none: 'Bu talimattan henüz irsaliye taslağı hazırlanmadı.',
   draft: 'Taslak',

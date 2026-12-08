@@ -9,16 +9,16 @@ export const AI_GATEWAY_TEXT = {
   // Fixed rules and data class decisions
   fixedHeading: 'Değiştirilemeyen kurallar',
   fixedRules: [
-    'Bulut model en fazla "İç" sınıfındaki veriyi görebilir; "Gizli" ve "Çok gizli" veri şirket dışına çıkmaz (AI-D3, AI-D4).',
-    'Belge ve e-posta metni yalnız şirket içi modelde okunur (AI-D24, AI-D27).',
-    'Bütçe değeri (aylık tavan ve istek başı rezerv) girilmeden her özellik kapalı kalır (YOL-D21).',
+    'Bulut model en fazla "İç" sınıfındaki veriyi görebilir; "Gizli" ve "Çok gizli" veri şirket dışına çıkmaz.',
+    'Belge ve e-posta metni yalnız şirket içi modelde okunur.',
+    'Bütçe değeri (aylık tavan ve istek başı rezerv) girilmeden her özellik kapalı kalır.',
     'Yapay zekâ çalışma ortamı (Ai:Enabled) ve sağlayıcı seçimi bu ekrandan açılmaz; insan kararıdır.',
   ],
   decisionsHeading: 'Veri sınıfı kararları',
   decisions: [
-    'AI-D42 — Cari yetkili kişi adı, telefon, e-posta ve TCKN "Gizli" (yalnız şirket içi model); cari unvanı, bakiye ve tutarlar "İç".',
-    'AI-D44 — Serbest panel sorusu varsayılan "İç"; kişisel veri (TCKN, telefon, IBAN vb.) içeriyorsa "Gizli"ye yükselir; kaynak veri daha yüksekse o sınıf geçerlidir.',
-    'AI-D45 — Stok maliyeti yalnız maliyet görme izni olan kullanıcının asistanına açılır; "Gizli" sınıfındadır, bulut modele gitmez.',
+    'Cari yetkili kişi adı, telefon, e-posta ve TCKN "Gizli" (yalnız şirket içi model); cari unvanı, bakiye ve tutarlar "İç".',
+    'Serbest panel sorusu varsayılan "İç"; kişisel veri (TCKN, telefon, IBAN vb.) içeriyorsa "Gizli"ye yükselir; kaynak veri daha yüksekse o sınıf geçerlidir.',
+    'Stok maliyeti yalnız maliyet görme izni olan kullanıcının asistanına açılır; "Gizli" sınıfındadır, bulut modele gitmez.',
   ],
   // Current policy
   currentHeading: 'Geçerli politika',
