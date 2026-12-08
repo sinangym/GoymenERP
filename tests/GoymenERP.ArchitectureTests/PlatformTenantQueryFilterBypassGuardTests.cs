@@ -387,7 +387,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
-                "59c5b91825fc5bb2ae63067290b11965c5013909950a06c38d04d81e3a835673",
+                // UX-04: +1 opening balance list target display SQL fact, ordinal-sorted (59c5b918 -> e67941bf).
+                "e67941bfa9a6e864e7256bc986a51085db0abaa3110225148a5726f828afc9f1",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -3026,7 +3027,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured b264220a -> 52961bc9; semantic K3 acceptance remains pending.
-                        "52961bc99bb58503ee9f19cf7ee004b49f4b7a7baab80f02f939453ab4111387",
+                // UX-04: the list reads its cash and bank targets' display names (company-filtered EF reads); no new
+                // database API (52961bc9 -> e85d7db8).
+                        "e85d7db8044355c8306105a086c964fe3eefa44ef2583093754e7d47b38df004",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
