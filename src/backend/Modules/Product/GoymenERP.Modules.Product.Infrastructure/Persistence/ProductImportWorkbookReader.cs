@@ -16,11 +16,12 @@ public sealed class ProductImportWorkbookReader : IProductImportWorkbookReaderV1
     private const int MaximumSharedStrings = (ProductImportApiV1.MaximumRows + 1) * 3;
 
     public ProductImportPreviewV1 Read(ReadOnlyMemory<byte> workbook, ProductImportColumnMappingV1 mapping,
-        IReadOnlySet<string> existingCodes, IReadOnlySet<Guid> existingGroupIds)
+        IReadOnlySet<string> existingCodes, IReadOnlyDictionary<Guid, string> existingGroups)
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(existingCodes);
-        ArgumentNullException.ThrowIfNull(existingGroupIds);
+        ArgumentNullException.ThrowIfNull(existingGroups);
+        var groupsByPrefix = GroupsByPrefix(existingGroups);
         // Freeze caller-owned memory once. Hashing and parsing must observe the same immutable byte sequence.
         var frozenWorkbook = workbook.ToArray();
         var fileHash = Convert.ToHexString(SHA256.HashData(frozenWorkbook));
@@ -101,7 +102,7 @@ public sealed class ProductImportWorkbookReader : IProductImportWorkbookReaderV1
 
                 var groupId = Guid.Empty;
                 if (groupCell is not { IsLosslessText: true }
-                    || !Guid.TryParseExact(groupText, "D", out groupId) || groupId == Guid.Empty || !existingGroupIds.Contains(groupId))
+                    || !TryResolveGroup(groupText, existingGroups, groupsByPrefix, out groupId))
                     errors.Add(Error(row.Number, "groupId", ProductImportCodesV1.InvalidGroup, "Ürün grubu bulunamadı."));
 
                 if (errors.Count == before)
@@ -116,6 +117,27 @@ public sealed class ProductImportWorkbookReader : IProductImportWorkbookReaderV1
             errors.Add(Error(null, "workbook", ProductImportCodesV1.InvalidWorkbook, "Dosya geçerli bir .xlsx çalışma kitabı değil."));
             return Preview(fileHash, mapping, 0, accepted, errors);
         }
+    }
+
+    // Sinan 2026-12-07 "Kısa kod da kabul": the group cell takes the group id (UUID, unchanged) or the exact released
+    // prefix (e.g. BRP). The prefix is matched ordinally after the row's trim, so "brp" is refused (reversible choice).
+    // Prefixes are not unique in the schema; a prefix held by two groups resolves to nothing (fail closed).
+    private static IReadOnlyDictionary<string, Guid?> GroupsByPrefix(IReadOnlyDictionary<Guid, string> groups) =>
+        groups.GroupBy(group => group.Value, StringComparer.Ordinal)
+            .ToDictionary(prefix => prefix.Key, prefix => prefix.Count() == 1 ? prefix.Single().Key : (Guid?)null,
+                StringComparer.Ordinal);
+
+    private static bool TryResolveGroup(string text, IReadOnlyDictionary<Guid, string> groups,
+        IReadOnlyDictionary<string, Guid?> groupsByPrefix, out Guid groupId)
+    {
+        if (Guid.TryParseExact(text, "D", out groupId))
+            return groupId != Guid.Empty && groups.ContainsKey(groupId);
+        groupId = Guid.Empty;
+        if (text.Length == 0 || !groupsByPrefix.TryGetValue(text, out var resolved) || resolved is not { } unique
+            || unique == Guid.Empty)
+            return false;
+        groupId = unique;
+        return true;
     }
 
     private static ProductImportPreviewV1 TooManyRowsPreview(

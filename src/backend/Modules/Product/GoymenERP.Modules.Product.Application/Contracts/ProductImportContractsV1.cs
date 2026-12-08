@@ -69,11 +69,15 @@ public sealed record ProductImportResultV1(
     bool IsReplay,
     string OriginalCorrelationId);
 
-/// <summary>The exact .xlsx byte reader. It performs no database read and no write.</summary>
+/// <summary>
+/// The exact .xlsx byte reader. It performs no database read and no write. <paramref name="existingGroups"/> is the
+/// caller's Product code group catalogue (group id -> prefix) read from the database: a group cell names either the
+/// group id or the exact (case-sensitive) released prefix, and a prefix held by more than one group is refused.
+/// </summary>
 public interface IProductImportWorkbookReaderV1
 {
     ProductImportPreviewV1 Read(ReadOnlyMemory<byte> workbook, ProductImportColumnMappingV1 mapping,
-        IReadOnlySet<string> existingCodes, IReadOnlySet<Guid> existingGroupIds);
+        IReadOnlySet<string> existingCodes, IReadOnlyDictionary<Guid, string> existingGroups);
 }
 
 /// <summary>

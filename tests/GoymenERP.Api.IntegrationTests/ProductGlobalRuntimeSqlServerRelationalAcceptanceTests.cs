@@ -588,7 +588,7 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
 
             var stored = (await product.Products.AsNoTracking().SingleAsync()).ToRecord();
             Assert.Equal(ProductStockDisplayQualifiedFixture.Record(), stored);
-            Assert.Equal(2, await product.CodeGroups.CountAsync());
+            Assert.Equal(ProductInitialCodeGroupV1.Released().Count + 1, await product.CodeGroups.CountAsync());
             Assert.Single(await product.CodeRegistrations.ToListAsync());
             Assert.Single(await product.CodeCounters.ToListAsync());
         });
@@ -1904,7 +1904,10 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
         return content;
     }
 
-    private static byte[] ImportWorkbook(params (string LegacyCode, string Name)[] rows)
+    private static byte[] ImportWorkbook(params (string LegacyCode, string Name)[] rows) =>
+        ImportWorkbookWithGroups(rows.Select(row => (row.LegacyCode, row.Name, GroupId.ToString("D"))).ToArray());
+
+    private static byte[] ImportWorkbookWithGroups(params (string LegacyCode, string Name, string Group)[] rows)
     {
         var sheet = new StringBuilder("""
             <?xml version="1.0" encoding="UTF-8"?>
@@ -1916,7 +1919,7 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
             var row = index + 2;
             sheet.Append($"<row r=\"{row}\"><c r=\"A{row}\" t=\"inlineStr\"><is><t>{rows[index].LegacyCode}</t></is></c>")
                 .Append($"<c r=\"B{row}\" t=\"inlineStr\"><is><t>{rows[index].Name}</t></is></c>")
-                .Append($"<c r=\"C{row}\" t=\"inlineStr\"><is><t>{GroupId:D}</t></is></c></row>");
+                .Append($"<c r=\"C{row}\" t=\"inlineStr\"><is><t>{rows[index].Group}</t></is></c></row>");
         }
         sheet.Append("</sheetData></worksheet>");
 

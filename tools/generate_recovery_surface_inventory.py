@@ -62,10 +62,11 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # KIM-D79 RequireSingleTaxIdentityKind (Up THROW 52543); helper measured 429 migrations; K3 pending.
 # KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
 # KIM-D114/KIM-D118 RemoveServicePartyRole (Up THROW 52546/52547); helper measured 432 migrations; K3 pending.
-# YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 433 migrations; K3 pending.
-EXPECTED_MIGRATION_COUNT = 433
+# KIM-D106/KIM-D108 ReleaseOpeningProductCodeGroups (Up/Down THROW 52550); helper measured 433 migrations after the bceaaf9b main merge; K3 pending.
+# YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 434 migrations; K3 pending.
+EXPECTED_MIGRATION_COUNT = 434
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '61a4ff52ae582070d8a4a19eadd62216da337a586b11da3963e7f99a3f56f150'
+    '9ffb86f7b1e903376341a375b926c4cd087c645a3ac739579c35516bd734f3c5'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -125,13 +126,14 @@ EXPECTED_DURABLE_STORE_COUNT = 74
 # YOL-D76 credit limit opening batches (+1 migration, its designer, the batch service and store, the Cari code resolver, the Finance DbContext partial): helper measured 2051 risky inputs, 432 migrations; K3 pending.
 # YOL-D76 exact batch totals (service edit, same file set): helper measured 2051 risky inputs; K3 pending.
 # KIM-D114 Service role removal (+1 migration and its designer, role masks, checks) re-measured after the #1219 main merge: 2047 risky inputs, 432 migrations; K3 pending.
-# Merged with KIM-D114 (main a5d12e2): helper measured 2053 risky inputs, 433 migrations; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2053
+# KIM-D106/KIM-D108 opening code groups (+1 data-only migration; code-group constants, fixture baseline) after the bceaaf9b main merge: helper measured 2048 risky inputs, 433 migrations; K3 pending.
+# YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2054
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'cdf9e58d2e886c3beb8ddcce6933a4a5dce9070350774544f46d4d635242e325'
+    '9652a9e9d6ea0e62fa4ea292b4c6cbf2ebee1fd2727e27c8d26454f764afa07e'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
