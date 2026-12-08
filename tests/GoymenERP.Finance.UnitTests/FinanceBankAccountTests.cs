@@ -149,7 +149,8 @@ public sealed class FinanceBankAccountTests
             "20261129170457_RequireParsedBankStatementEvidence",
             "20261129213530_RetainInvoiceEconomicDates",
             "20261129220448_RetainAllocationEconomicDates",
-            "20261129224042_RetainCancellationEconomicDates" }, migrations.TakeLast(11));
+            "20261129224042_RetainCancellationEconomicDates", "20261206192433_AddCreditLimitOpeningBatches" },
+            migrations.TakeLast(12));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

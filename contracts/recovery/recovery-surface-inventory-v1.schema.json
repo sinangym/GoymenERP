@@ -41,10 +41,10 @@
           "const": 21
         },
         "migrations": {
-          "const": 433
+          "const": 434
         },
         "durableStores": {
-          "const": 73
+          "const": 74
         }
       }
     },
@@ -79,8 +79,8 @@
     },
     "migrations": {
       "type": "array",
-      "minItems": 433,
-      "maxItems": 433,
+      "minItems": 434,
+      "maxItems": 434,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -220,8 +220,8 @@
     },
     "durableStores": {
       "type": "array",
-      "minItems": 73,
-      "maxItems": 73,
+      "minItems": 74,
+      "maxItems": 74,
       "uniqueItems": true,
       "items": {
         "type": "object",

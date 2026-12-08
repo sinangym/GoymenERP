@@ -35,7 +35,12 @@ class ContractTests(unittest.TestCase):
         self.assertTrue({"receivables", "payables", "cheques-notes", "stock-opening-count"} <= set(ids))
         for kind in contract["kinds"]:
             names = [column["name"] for column in kind["columns"]]
-            self.assertEqual(["sourceSystem", "sourceId"], names[:2], kind["id"])
+            # DEC-MIG-001; a kind whose data comes from no source system names the user decision that exempts it.
+            if "sourceIdentityExempt" in kind:
+                self.assertIn("Sinan", kind["sourceIdentityExempt"], kind["id"])
+                self.assertNotIn("sourceId", names, kind["id"])
+            else:
+                self.assertEqual(["sourceSystem", "sourceId"], names[:2], kind["id"])
             self.assertEqual(len(names), len(set(names)), kind["id"])
             self.assertTrue(set(kind["reconciliation"]["key"]) <= set(names), kind["id"])
             self.assertTrue(kind["reconciliation"]["measures"], kind["id"])

@@ -160,7 +160,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (759798d7… -> 74df118d…).
         // Train-2 source measured; independent K3 acceptance pending.
         // P2-b (YOL-D51): registers the opening code resolution port; no network or startup change (37808781 -> 02b1e66e).
-        "02b1e66ef8c55ed0c610e10967537f960204ba74f1f113d1a54c620c11d69c4f";
+        // YOL-D76: registers the Finance opening Cari code port; no network or startup change (02b1e66e -> b13721c4).
+        "b13721c458e68838095fe6b6ac4e30726b02fc16b5da518b1d4a5288539cb726";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -324,7 +325,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D92: +4 Mikro purchase code SQL facts (card, Down guard, opening batch, KIM-D102 role move), ordinal-sorted; value from guard_fingerprint.py (9ce28009 -> ad38b68d).
                 // KIM-D92 review B: +1 KIM-D103 stored-line SQL fact, ordinal-sorted; value from guard_fingerprint.py (ad38b68d -> f87e8169).
                 // KIM-D114/KIM-D118: +2 Service role migration SQL facts and 1 fact renamed (tolling alone), ordinal-sorted; value from guard_fingerprint.py (f87e8169 -> 6dd1a3f9).
-                "6dd1a3f9ea5d9f223ffd8469f8fb540007036570e7d2fc138922b0ce8ad00d46",
+                // YOL-D76 on top: +1 opening Cari code resolver SQL fact, ordinal-sorted (6dd1a3f9 -> c7982a4b).
+                "c7982a4b9cfdcdbffb8a6f5ce90410443a81079e29dca4a8e719300ebfcfa2ed",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -384,7 +386,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native Finance delegation cohort: +36 facts and one retained FQN rename; measured ab2a75ab -> cac4e328. Actual SQL and final K3 pending.
                 // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
-                "40f07e9eb5586d42d9f3d0d51bf73ab52b1984ddfea72aa70b7f6a2cabb7cb4d",
+                // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
+                "59c5b91825fc5bb2ae63067290b11965c5013909950a06c38d04d81e3a835673",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1124,7 +1127,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (9aa2e8a8… -> 17ccb0c9…).
             // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (17ccb0c9… -> 22cd5638…).
                 // Source candidate cf039b3eb: measured 04cc2656 -> ef229b11; semantic K3 acceptance remains pending.
-            "33416720362553ddb6dc1670622a4a08f0ffe495e74b3492283da309dbd1e23b",
+            // YOL-D76: credit limit opening batch tables (company filter on all three) and their write guards (33416720 -> ff421342).
+            "ff4213429d5d0e1290bc1fe3e48ce222356331b35be0f274559552ef213b4370",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2556,7 +2560,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-1 W5 fix: three read-port lambdas moved to named factories (ICompanyContext single registration); token counts unchanged (3cd51383… -> 46d85fde…).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured de11a83c -> 25e20ed9; semantic K3 acceptance remains pending.
-                        "25e20ed99a6451ed1c9495b2457c890aa9d259f31854d2d6a7494239e1421cfe",
+                        // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
+                        "a74056a2f2305d3e1bdb93a85aaa086fb3bf83b3640489c5520a3cf08e03c122",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2700,6 +2705,15 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         }),
                 // tren-1 wave 2 trial integration (FIN cash transfer): same R47 shape; SqlClient classifies 2601/2627 races after SaveChanges
                 // only. No connection, command, raw SQL or bypass. Pending K3 review.
+                // YOL-D76: the credit limit opening batch store classifies 2601/2627 unique races (an account another live
+                // batch holds, a same-key winner) only; no raw SQL, no query-filter bypass. K3 review pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs"] =
+                    new(
+                        "f3c6c1e545f6691db88bb58787f6290bd1911630ab4d6fe935d989a67f9fa7b8",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs"] =
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
@@ -6977,6 +6991,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // YOL-D76: credit limit opening batch tables; Down refuses (52549, used by no other migration; moved off 52546, which KIM-D114 took on main) while a batch exists.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206192433_AddCreditLimitOpeningBatches.cs"] =
+                    new("cc0eb85f0304a8861926da9bee1e4a0a39d5cb5ef6ccc5d64e34bc49c891f7c4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // YOL-D45: nullable cancellation date and company/open-item release links; Down52454 protects history. No backfill; SQL/K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129224042_RetainCancellationEconomicDates.cs"] =
                     new("66ad817919993103ef5a1168f7c949f07525da7db7411c576a4908fe6a8dd861", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
