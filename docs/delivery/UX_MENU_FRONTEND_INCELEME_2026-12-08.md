@@ -1,13 +1,14 @@
 # Göymen ERP — Menü, Ekran Tasarımı ve Ön Yüz İncelemesi
 
 > **İnceleme raporu — karar değildir; kararlar `docs/decisions` ve Issue #1189'dadır.**
-> Tarih: 8 Aralık 2026 · Kaynak commit: `origin/main` @ `b0b173a9` · Ekran kanıtı: yerel SENTETIK deneme ortamında alınan ekran görüntüleri (depoya konmadı).
+> Tarih: 8 Aralık 2026 · Kaynak commit: `origin/main` @ `b0b173a9` (salt okuma) · Ekran kanıtı: yerel SENTETİK deneme ortamında alınan ekran görüntüleri (depoya konmadı).
+> Düzeltme: 9 Aralık 2026 errata (#1233 review bulguları); değişen sayımlar ve yöntemleri Ek B'de.
 
-**Tarih:** 8 Aralık 2026 · **Kod tabanı:** `origin/main` @ `b0b173a90` (salt okuma) · **Canlı ortam:** yerel SENTETİK deneme ortamı (geliştirme kullanıcısı = Grup Geliştirme Yöneticisi; yetkileri geniş, 120 ürün / 250 cari / 400 etiket yüklü).
+**Canlı ortam:** yerel SENTETİK deneme ortamı (geliştirme kullanıcısı = Grup Geliştirme Yöneticisi; yetkileri geniş, 120 ürün / 250 cari / 400 etiket yüklü).
 
 **Kime:** Sinan (iş sahibi) ve ön yüz geliştiricileri. Her bölüm önce kısa ve sade bir özetle başlar, ardından geliştiriciye yetecek ayrıntıyı verir.
 
-**Kanıt:** Bu inceleme için yerel SENTETIK deneme ortamında 30 ekran görüntüsü alındı (depoya konmadı), kaynak kodda sayımlar yapıldı (Ek B) ve karar dosyaları okundu. Hiçbir kayıt, ayar ya da form değiştirilmedi.
+**Kanıt:** Bu inceleme için yerel SENTETİK deneme ortamında 30 ekran görüntüsü alındı (depoya konmadı), kaynak kodda sayımlar yapıldı (Ek B) ve karar dosyaları okundu. Hiçbir kayıt, ayar ya da form değiştirilmedi.
 
 
 ## 8 Aralık kararlarıyla eşleşme
@@ -18,13 +19,13 @@ eşleştirme kolaylığı içindir.**
 
 | Rapordaki öneri / soru | 8 Aralık kararı |
 |---|---|
-| §2.2 önerilen menü ağacı | **Onaylandı.** Üst başlıklar KLN-D1'deki gibi kalır; onaylar Çalışma Merkezi › Onaylarım'da toplanır. |
+| §2.2 önerilen menü ağacı | **Onaylandı.** Üst başlıklar ve sıra KLN-D1'deki gibi kalır; bütün onaylar Çalışma Merkezi › Onaylarım'da toplanır; hazırla eylemleri ekran içi düğme olur; "+ Yeni" ve menü daraltma eklenir. |
 | K-6 / MN-05 yer değiştirmeler | **Onaylandı:** Kredi limiti (ve teminat) → Cari; Siparişsiz kabul → Stok & Lojistik; Açılış bakiyeleri → Ayarlar › İlk kurulum. |
 | K-1 / MN-07 müşteri iadeleri menüsü | **Ayrı menü yok;** SAT-D8 değişmez. Bugünkü "Müşteri iadeleri" menü girişi SAT-D8'e uydurulmalıdır. |
 | K-5 / PM-01 sipariş tarihi | Yeni satış siparişinde sipariş tarihi **bugünle dolu gelir.** |
-| K-2 / MN-10 / PM-10 ana sayfa | Ana sayfa **rol bazlı iş kartları** gösterir, **gerçek adetlerle**. |
-| K-3 / MN-10 favoriler | Favoriler **kalıcı** saklanır. |
-| K-4 / PM-08 tahsilat | Tahsilat taslağı **listeden de** (cari seçerek) başlatılabilir. |
+| K-2 / MN-10 / PM-10 ana sayfa | Ana sayfa **rol bazlı iş kartları** gösterir, **gerçek adetlerle**; **sayılar yetki filtresinden geçer** (D-05/DEC-GOV-007'deki yasak bu yönde güncellenir). |
+| K-3 / MN-10 favoriler | Favoriler **kalıcı** saklanır; **"son kullanılanlar" oturumluk kalır (YOL-D24 aynen).** |
+| K-4 / PM-08 tahsilat | Tahsilat taslağı **listeden de** ("+ Yeni tahsilat", cari seçerek) başlatılabilir; cari kartından başlatma sürer. |
 
 Aşağıdaki bölümlerde "karar gerekir" diye işaretli maddelerden yukarıdakiler artık kararlıdır. Diğer işaretler
 (ör. favori saklama biçiminin teknik ayrıntısı) karar dosyası yayımlanınca ona göre okunmalıdır.
@@ -37,8 +38,8 @@ Aşağıdaki bölümlerde "karar gerekir" diye işaretli maddelerden yukarıdaki
 2. **Asıl iş kutusu menüde yok.** "Onaylarım", "Görevlerim" ve "Bildirimlerim" sol menüde görünmüyor. Bunlara yalnız ana sayfadaki bağlantılarla ulaşılıyor. "Çalışma Merkezi" başlığının altında tek bir bağlantı var: İngilizce-Türkçe karışık "Work yönetimi".
 3. **Ekranlar geliştirici notu gibi konuşuyor.** Ekran metinlerinde karar numaraları geçiyor (en az 45 metinde; örnek: "SAT-D140", "YOL-D18", "KLN-D88"). "Sunucu", "kaynak yok", "sonraki dilimde", "Ortak kabuk hazır", "Sahte gösterge yok" gibi ifadeler kullanıcıya gösteriliyor. 160 karakteri aşan açıklama metni 236 tane.
 4. **Bazı listelerde müşteri adı yerine anlamsız kodlar var.** "Kredi Limitleri" ve "Açılış Bakiyeleri" listelerinde cari adı yerine "00e76dec" gibi iç kimlik parçaları görünüyor. Kodda kimlik basan 58 tablo hücresi, ekranda "… kimliği" diye geçen 111 etiket var.
-5. **Görsel dil tutarsız.** Satın Alma başlıkları gazete yazısı gibi tırnaklı bir yazı tipiyle (Georgia), yeşil düğme ve krem renkli kutularla çizilmiş. Üretim düğmeleri yeşil, diğer modüller mavi. CSS dosyalarında 200 ayrı renk kodu, 30 ayrı yazı boyutu ve 22 ayrı durum etiketi tasarımı var. Açılır listeler stilsiz: kodda 321 `<select>` var ve yalnız 4'üne stil sınıfı verilmiş.
-6. **Önceden onaylanmış güzel tasarımlar var, uygulama onlardan uzaklaşmış.** `docs/ui` altında "LOCKED_VISUAL" (kilitli görsel) işaretli ekran resimleri duruyor: Ürünler liste/detay, Satış sipariş detayı, Ana sayfa. Bu resimlerde sekmeler, özet kartları, durum etiketleri, "Favorilerim / Son kullandıklarım" ve "+ Yeni" düğmesi var. Bugünkü ekranların "güzel görünmemesinin" asıl nedeni bu ortak tasarım dilinin koda aktarılmamış olması.
+5. **Görsel dil tutarsız.** Satın Alma başlıkları gazete yazısı gibi tırnaklı bir yazı tipiyle (Georgia), yeşil düğme ve krem renkli kutularla çizilmiş. Üretim düğmeleri yeşil, diğer modüller mavi. CSS dosyalarında 200 ayrı renk kodu, 30 ayrı yazı boyutu ve 22 ayrı durum etiketi tasarımı var. Açılır listelerin çoğu stilsiz: kodda 321 `<select>` var, yalnız 36'sının açılış etiketinde stil sınıfı (`className`) var ve ortak bir Select bileşeni yok.
+6. **Önceden onaylanmış güzel tasarımlar var, uygulama onlardan uzaklaşmış.** `docs/ui` altında "LOCKED_VISUAL" (kilitli görsel) işaretli ekran resimleri duruyor (ör. Ürünler liste/detay U-01, Satış sipariş detayı S-02); Ana sayfa referansı D-01 ise **aday, kilitli değil** (`DESIGNED_NOT_LOCKED`). Bu resimlerde sekmeler, özet kartları, durum etiketleri, "Favorilerim / Son kullandıklarım" ve "+ Yeni" düğmesi var. Bugünkü ekranların "güzel görünmemesinin" asıl nedeni bu ortak tasarım dilinin koda aktarılmamış olması.
 7. **Detay sayfaları tek uzun sayfa.** Cari detayı yaklaşık 5.000 piksel boyunda; 15 bölüm alt alta diziliyor ve düzenleme formları hep açık duruyor. Ürün detayında ise kalınlık, paket ve vergi bölümleri alt alta kutular hâlinde. Oysa sizin kararınız (BS-9) ürün kartında "Ebat/kalınlık" için **sekme** istiyordu.
 
 **Önerinin özü:** Üst menü başlıkları ve sırası sizin 3 Kasım kararınızla (KLN-D1) aynı kalır. Değişen şunlar olur:
@@ -104,7 +105,7 @@ Aşağıdaki bölümlerde "karar gerekir" diye işaretli maddelerden yukarıdaki
 | M6 | **Karar ile çelişki.** SAT-D8 "Müşteri iadesine ayrı menü yok" diyor; menüde "Müşteri iadeleri" bağlantısı var (UI-70b). **karar gerekir** | `SINAN_KARARLARI_2026-10-25_SATIS.md` |
 | M7 | **Tekrar ve çift yol.** "Satış teklifleri" bağlantısı ile "Satış talepleri" sayfasındaki "Teklifler" sekmesi aynı yere gidiyor. "Cari Hesap Takibi" (Cari) ile "Cari Hesaplar" (Muhasebe) aynı defteri farklı adlarla açıyor; KLN-D3 iki yeri istiyor ama ad birliği istemiyor değil. | ekran görüntüsü, KLN-D3 |
 | M8 | **Ad tutarsızlığı.** Büyük-küçük harf karışık: "Satış Siparişleri" / "Satış talepleri" / "Yükleme Talimatları" / "Fason teslimler". Menü adı ile sayfa başlığı farklı: "Satış Siparişleri" → "Satış siparişi taslakları"; "Kredi Limitleri" → "Cari kredi limitleri". "Stok / Malzeme Pozisyonu" ve "SMM" gibi teknik kısaltmalar açıklamasız. | ekran görüntüsü |
-| M9 | **Kişisel kısayol yok.** Favoriler, son kullanılanlar (yalnız Ctrl+K içinde var), menüyü daraltma ve "+ Yeni" düğmesi yok. Kilitli tasarım referansında (`D-01`) bunların hepsi var. | `docs/ui/assets/original/dashboard-reference/D-01…png` |
+| M9 | **Kişisel kısayol yok.** Favoriler, son kullanılanlar (yalnız Ctrl+K içinde var), menüyü daraltma ve "+ Yeni" düğmesi yok. Ana sayfa aday referansında (`D-01`, kilitli değil: `DESIGNED_NOT_LOCKED`) bunların hepsi var. | `docs/ui/assets/original/dashboard-reference/D-01…png` |
 | M10 | **Genel arama dar.** Yalnız cari, ürün, satış siparişi ve etiket aranıyor. İrsaliye, fatura, alış siparişi, üretim emri, plaka aranamıyor. Referans tasarımda "Cari, Sipariş, Ürün, İrsaliye, Fatura, Plaka". | ekran görüntüsü, `paletteText.ts` |
 
 ---
@@ -233,10 +234,10 @@ Her rol yalnız yetkisi olan bağlantıları görür. Aşağıdaki tablo bir hed
 
 | # | Kalıp | Ölçü / kanıt | Öneri |
 |---|---|---|---|
-| G1 | **Karar numarası ekranda** | 45 kullanıcı metni / 14 dosya. En çok `sales/salesText.ts` (23), `settings/aiGatewayText.ts` (6). Ayrıca `work yönetimi` tablosunda "0 · karar varsayılanı (YOL-D18)". Örnekler: "(SAT-D140)", "(SAT-D216)", "(OPEN-010)", "Karar KIM-D37 önerileri", "AI-D42 — …" | Kullanıcı metninden bütün `XXX-D123`, `DEC-…`, `OPEN-…`, `AT-…` kimlikleri kaldırılır. İzlenebilirlik kod yorumunda kalır. `listFormAudit`'e yeni statik kural eklenir: "kullanıcı metninde karar kimliği yok". |
+| G1 | **Karar numarası ekranda** | 45 kullanıcı metni / 14 dosya (bu raporun betiği; iki bağımsız review 47/13 ve 49/15 ölçtü; aralık yönteme bağlı, bkz. Ek B). En çok `sales/salesText.ts` (23), `settings/aiGatewayText.ts` (6). Ayrıca `work yönetimi` tablosunda "0 · karar varsayılanı (YOL-D18)". Örnekler: "(SAT-D140)", "(SAT-D216)", "(OPEN-010)", "Karar KIM-D37 önerileri", "AI-D42 — …" | Kullanıcı metninden bütün `XXX-D123`, `DEC-…`, `OPEN-…`, `AT-…` kimlikleri kaldırılır. İzlenebilirlik kod yorumunda kalır. `listFormAudit`'e yeni statik kural eklenir: "kullanıcı metninde karar kimliği yok". |
 | G2 | **Geliştirici dili** | "eşleştirmeyi sunucu yapar", "Sayılar sunucudan gelir; bu ekran toplama… yapmaz", "kaynak yok", "Birim referansları sunucudan kimlik olarak gelir; birim düzenleme sonraki dilimdedir", "Ortak kabuk hazır", "Sahte gösterge yok", "İstisna ana sayfası kapalı", "Server yetenek bilgisi çözülemedi", "sürüm 0", ekran kodları "P-01", "P-05 · Satınalma Sipariş 360", "ST-04". Teknik kelime geçen metin: 340 | Silinir ya da iş diliyle yazılır: "kaynak yok" → "Tanımlı değil"; "sunucu…" cümleleri tamamen kaldırılır. |
 | G3 | **Uzun açıklama kutuları** | 160 karakteri aşan metin: 236 (Satış 66, Ayarlar 36, Üretim 28, Finans 22, Satın Alma 18, Cari 17). 300 karakteri aşan: 21. En uzunu: Açılış bakiyeleri, 617 karakter (6 satır paragraf, ekran görüntüsü). | Kural: başlığın altında **en çok tek satır** açıklama. Kurallar alan yanındaki "?" yardım balonuna ya da sayfa sağındaki "Nasıl çalışır?" çekmecesine taşınır. Uyarı metni yalnız durum gerçekten oluşunca çıkar (ör. pay toplamı ≠ %100). |
-| G4 | **İç kimlik gösterimi** | Kredi limitleri: Cari hesap = "00e76dec", Cari = "33998430" (`shortCreditLimitReference = id.slice(0,8)`, `CreditLimitText.ts:153`). Açılış bakiyeleri: "Kayıt / Hedef kimliği / Cari" sütunları kimlik parçası. Kodda `<td>{…Id}</td>` 58 hücre, "… kimliği" etiketi 111. Cari detayda "Halef cari kimliği" serbest metin kutusu. | Her yerde **kod + ad** gösterilir (ör. "CAR-000001 · SENTETİK Yapı…"). Kimlik isteyen kutular aramalı seçiciye (combobox) çevrilir. Bazı okuma modelleri adı döndürmüyor → backend okuma alanı gerekir (Codex şeridi). |
+| G4 | **İç kimlik gösterimi** | Kredi limitleri: Cari hesap = "00e76dec", Cari = "33998430" (`shortCreditLimitReference = id.slice(0,8)`, `CreditLimitText.ts:153`). Açılış bakiyeleri: "Kayıt / Hedef kimliği / Cari" sütunları kimlik parçası. Kodda `<td>{…Id}</td>` 58 hücre, "… kimliği" etiketi 111. Cari detayda "Halef cari kimliği" serbest metin kutusu. | Her yerde **kod + ad** gösterilir (ör. "CAR-000001 · SENTETIK Yapı…"). Kimlik isteyen kutular aramalı seçiciye (combobox) çevrilir. Bazı okuma modelleri adı döndürmüyor → backend okuma alanı gerekir (Codex şeridi). |
 | G5 | **Sayfa başı düzensiz** | "Yeni" düğmesinin yeri her ekranda farklı: sağ üst (Ürünler, Cari, Satış talepleri), başlığın ortası (Satış siparişleri ekran görüntüsü), filtrenin yanı (Satın alma talepleri), düz bağlantı (Banka hesapları "Yeni banka hesabı öner" ekran görüntüsü). Hiç yok (Tahsilat taslakları: "cari hesabın ekranından başlatılır"). Düğme adı da değişiyor: "Yeni", "Yeni taslak", "Yeni talep", "Yeni yükleme talimatı". | Ortak `PageHeader`: solda başlık + tek satır açıklama + (?); sağda ana eylem (her zaman "Yeni <kayıt adı>", birincil mavi); ikincil eylemler "⋯" menüsünde; geri bağlantısı başlığın üstünde (breadcrumb). |
 | G6 | **Boş durum** | "Kayıt yok — satın alma talepleri / Bu görünümde henüz kayıt yok." Kart 560 px genişlikte, sol üstte duruyor; eylem yok. | Ortalanmış boş durum + açıklama + ana eylem ("İlk talebi oluştur") + filtre varsa "Filtreleri temizle". |
 | G7 | **Tarih biçimi karışık** | Aynı tabloda "2026-11-30" ve "8 Ara 2026 21:04" (ekran görüntüsü). Tarih kutuları tarayıcıya bağlı "gg.aa.yyyy" gösteriyor. | Tek biçim: `08.12.2026` ve `08.12.2026 21:04`. Ortak `DateInput` ve biçimleyici. |
@@ -401,7 +402,7 @@ Her rol yalnız yetkisi olan bağlantıları görür. Aşağıdaki tablo bir hed
   - Kaynak kapalı uyarıları yeşil kenarlı; kapalı durum uyarı rengi olmalı.
 - **Kullanıcılar ve yetkiler:**
   - Rol kodları ("ORGANIZATION_OPERATOR") Türkçe adın altında; yönetici ekranı olduğu için kabul edilebilir.
-  - Roller "SENTETİK yerel deneme - …" adlı; bu veri konusu.
+  - Roller "SENTETIK yerel deneme - …" adlı; bu veri konusu.
   - "Bekleyen Critical rol talepleri" başlığında İngilizce "Critical" var.
 
 **Arama** (ekran görüntüsü): Düzgün ve anlaşılır. Durum etiketi mor (diğer ekranlarda yeşil). Kapsam dar (M10).
@@ -488,13 +489,13 @@ kullanıyor.
 | Bileşenler | `src/ui/` | `Button` (4 tür, 2 boy) · `Field` (etiket, yardım, hata bağlar; **kontrolün kendisine stil vermez**) · `DataTable` · `StatusIndicator` · `ConflictDiff` · `ExplainTrace` |
 | Standart | `src/ui/listFormStandard.ts`, `listFormAudit.ts`, `listFormAuditBaseline.ts` | Liste/form kontrol listesi ve yalnız küçülebilen statik denetim. İyi bir mekanizma; yeni kurallar için kullanılmalı. |
 | Belge | `docs/ui/UI_DESIGN_SYSTEM.md` | Kabuk, sayfa türleri, liste/form standardı. **Token değerleri koddakinden farklı:** belgede `primary #0B6FE8`, `nav-bg #071F3D`; kodda `--goy-ds-color-accent #2a57e3`, kabuk `--shell-navy #0f1f3d`. |
-| Referans görseller | `docs/ui/assets/original/**` | 62 "LOCKED_VISUAL" ekran. Örnekler: `product-service-pdf/U-01__Urunler-Liste-Detay.jpg`, `master-v3-docx/S-02__Satış-Sipariş-Detayı-ve-Sipariş-Satırları.png`, `dashboard-reference/D-01…png`. Uygulama bunlardan belirgin biçimde uzak. |
+| Referans görseller | `docs/ui/assets/original/**` | `docs/ui/SCREEN_CATALOG.csv`'de `visual_status = LOCKED_VISUAL` olan **30** kayıt. Kilitli örnekler: `product-service-pdf/U-01__Urunler-Liste-Detay.jpg`, `master-v3-docx/S-02__Satış-Sipariş-Detayı-ve-Sipariş-Satırları.png`. `dashboard-reference/D-01…png` **kilitli değildir** (`DESIGNED_NOT_LOCKED`, `SCREEN_CATALOG.md:38`; `SOURCE_RECONCILIATION.md`), yalnız aday yön olarak okunur. Uygulama kilitli referanslardan belirgin biçimde uzak. |
 
 ### 4.2 Tutarlılık ölçümleri (kaynak kod, `b0b173a90`)
 
 | Ölçü | Değer | Yorum |
 |---|---:|---|
-| Yerli `<select>` | 321 (stil sınıfı verilmiş: **4**) | Ortak Select bileşeni yok. 79 CSS dosyasından 31'i `select`'e kendi stilini veriyor, gerisi tarayıcı görünümünde kalıyor. Satın Alma 47, Finans 50, Satış 49, Ayarlar 32. |
+| Yerli `<select>` | 321 (açılış etiketinde `className` olan: **36**, 16 dosya) | Ortak Select bileşeni yok. 79 CSS dosyasından 26'sı `select` seçicisiyle (ör. `.form select`) kendi stilini veriyor; bir kısmı sınıfsız `<select>`'leri de bu yolla biçimliyor. Ekranların çoğunda kontrol yine tarayıcı görünümünde (ekran görüntüleri). Satın Alma 47, Finans 50, Satış 49, Ayarlar 32. |
 | Yerli `<button>` | 619 (sınıflı 185) | Ortak `<Button>` 917 yerde kullanılıyor (iyi). Kalan yaklaşık 430 sınıfsız düğme tarayıcı görünümünde (örn. `CariQuickCreate`, ürün detay düğmeleri). Cari 109, Finans 148, Muhasebe 75, Ürün 67 yerli düğme kullanıyor. |
 | Yerli `<input>` / `<textarea>` | 718 / 192 | Ortak giriş bileşeni yok. |
 | `<table>` / `<DataTable>` | 275 / 21 | Listelerin büyük çoğunluğu ortak tabloyu kullanmıyor (Ayarlar 43/0, Satış 39/13, Stok 32/2, Üretim 30/0). |
@@ -588,7 +589,7 @@ Efor: **S** ≤ 1 gün · **M** 2–5 gün · **L** > 1 hafta (tek ön yüz geli
 | DS-07 | P2 | L | Listeleri `DataTable`'a taşımak (275 `<table>` / 21 `DataTable`; önce yaklaşık 25 ana liste) |
 | DS-08 | P2 | S–M | Tipografi ölçeği: 30 yazı boyu → 6 (sayfa başlığı, bölüm başlığı, gövde, küçük, tablo, kod) |
 | DS-09 | P2 | M | Erişilebilirlik borcu: table-name 42, th-scope 79, nested-main 34 |
-| DS-10 | P3 | M | Kilitli referans görsellerle (U-01, S-02, D-01) ekran görüntüsü karşılaştırma testi (Playwright e2e altyapısı mevcut) |
+| DS-10 | P3 | M | Yalnız **kilitli** referans görsellerle (`LOCKED_VISUAL`; ör. U-01, S-02) ekran görüntüsü karşılaştırma testi (Playwright e2e altyapısı mevcut). D-01 gibi kilitli olmayan görseller regresyon tabanı yapılmaz; kilitlenmeleri ayrı bir UI kararıdır. |
 | DS-11 | P3 | S | Yoğunluk seçeneği (Kompakt / Rahat) |
 
 **Önerilen sıra:**
@@ -613,15 +614,18 @@ Efor: **S** ≤ 1 gün · **M** 2–5 gün · **L** > 1 hafta (tek ön yüz geli
 
 ## Ek A — Ekran görüntüleri
 
-İncelemede 30 ekran görüntüsü kullanıldı: yerel SENTETIK deneme ortamında alınan ekran görüntüleri (depoya konmadı). Görüntüler Ana sayfa, Satış, Satın Alma, Üretim, Stok & Lojistik, Ürün, Cari, Finans, Muhasebe, Ayarlar, Çalışma Merkezi ve genel arama ekranlarını kapsar. Rapordaki "(ekran görüntüsü)" atıfları bunlara dayanır.
+İncelemede 30 ekran görüntüsü kullanıldı: yerel SENTETİK deneme ortamında alınan ekran görüntüleri (depoya konmadı). Görüntüler Ana sayfa, Satış, Satın Alma, Üretim, Stok & Lojistik, Ürün, Cari, Finans, Muhasebe, Ayarlar, Çalışma Merkezi ve genel arama ekranlarını kapsar. Rapordaki "(ekran görüntüsü)" atıfları bunlara dayanır.
 
-Kilitli tasarım referansları (repo): `docs/ui/assets/original/product-service-pdf/U-01__Urunler-Liste-Detay.jpg`, `docs/ui/assets/original/master-v3-docx/S-02__Satış-Sipariş-Detayı-ve-Sipariş-Satırları.png`, `docs/ui/assets/original/dashboard-reference/D-01__Ana-Sayfa-ve-Global-Kabuk-Referansi.png`.
+Kilitli tasarım referansları (repo): `docs/ui/assets/original/product-service-pdf/U-01__Urunler-Liste-Detay.jpg`, `docs/ui/assets/original/master-v3-docx/S-02__Satış-Sipariş-Detayı-ve-Sipariş-Satırları.png`. Kilitli olmayan aday referans (`DESIGNED_NOT_LOCKED`): `docs/ui/assets/original/dashboard-reference/D-01__Ana-Sayfa-ve-Global-Kabuk-Referansi.png`.
 
 ## Ek B — Sayım yöntemi (yeniden üretilebilir)
 
 - **Kapsam:** `src/frontend/goymen-erp-web/src`, `*.test.*` hariç.
 - **Menü:** `shell/navigation.ts` içindeki `NAV_GROUPS.entries` sayıldı.
-- **Karar kimliği:** `*.ts/*.tsx` string sabitlerinde (yorumlar çıkarılarak) `XXX-D\d+ | DEC-… | OPEN-… | AT-…` arandı. (Tek seferlik betikle sayıldı; betik depoya konmadı.)
+- **Karar kimliği (kullanıcı metni):** `*.ts/*.tsx` string sabitlerinde (yorumlar çıkarılarak) `XXX-D\d+ | DEC-… | OPEN-… | AT-…` arandı; yalnız Türkçe cümle içeren sabitler sayıldı. Sonuç 45 metin / 14 dosya. Bağımsız review'lar farklı süzgeçlerle 47/13 ve 49/15 buldu; doğru okuma "yaklaşık 45–49 metin"dir. (Tek seferlik betik; depoya konmadı.)
 - **Uzun metin:** `*Text.ts` dosyalarında birleştirilmiş string uzunluğu ≥160 ve ≥300 karakter.
 - **Yerli kontroller:** `grep -o '<select\b' / '<button\b' / '<input\b' / '<table\b' / '<DataTable\b'`. Renk: CSS'te `#[0-9a-f]{3,6}` benzersiz değerleri.
+- **Stil sınıflı `<select>` (errata):** her `<select` açılış etiketi, süslü parantez derinliği 0'daki ilk `>`'ye kadar okundu (çok satırlı JSX dahil) ve içinde `className=` arandı → 36 / 321 (16 dosya). İlk sürümdeki "4" tek satırlık `grep '<select[^>]*'` ile ölçülmüştü ve çok satırlı etiketleri kaçırıyordu. CSS: yorumlar çıkarılarak `\bselect\b` geçen dosya → 26 / 79 (ilk sürümdeki 31, `select` alt dizesini "selected" gibi kelimelerde de sayıyordu).
+- **Kilitli görsel sayısı (errata):** `docs/ui/SCREEN_CATALOG.csv` içinde `visual_status == LOCKED_VISUAL` satırları → 30. İlk sürümdeki 62, md ve csv grep sayılarının toplamıydı.
+- **Yazım:** metinde "SENTETİK"; tırnak içindeki örnek veri adları veritabanında yazıldığı gibi "SENTETIK" (noktasız).
 - **Erişilebilirlik:** `ui/listFormAuditBaseline.ts` toplamları.

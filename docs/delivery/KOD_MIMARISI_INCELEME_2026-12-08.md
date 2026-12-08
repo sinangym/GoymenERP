@@ -2,6 +2,7 @@
 
 > **İnceleme raporu — karar değildir; kararlar `docs/decisions` ve Issue #1189'dadır.**
 > Tarih: 8 Aralık 2026 · Kaynak commit: `origin/main` @ `b0b173a9`.
+> Düzeltme: 9 Aralık 2026 errata (#1233 review bulguları): karar kimliği sayımları, kullanıcı metni sayısı, P1-4 issuer notu.
 
 ## 8 Aralık kararlarıyla eşleşme
 
@@ -10,8 +11,7 @@ ekran önerilerini kapsar; ayrıntısı `docs/delivery/UX_MENU_FRONTEND_INCELEME
 tablosundadır. Bu kod mimarisi raporundaki öneriler için o yanıtlarda ayrı bir karar yoktur; buradaki P1/P2/P3
 maddeleri öneri olarak kalır.
 
-
-**İncelenen kaynak:** `origin/main` @ `b0b173a9` (8 Aralık 2026, "feat(finance): YOL-D76 …"), salt-okunur worktree.
+**İncelenen kaynak:** `origin/main` @ `b0b173a9` ("feat(finance): YOL-D76 …"), salt-okunur worktree.
 **Soru:** "Kod tabanının tamamı mantıklı, tutarlı ve anlaşılır mı? İnsan yazılım mühendisleri (AI değil) bu projeyi
 review edip rahatça anlayabilir mi?"
 **Yöntem:** Proje referansları, dosya boyutları, desen sayımları, test ve doküman envanteri `git ls-files` + `grep`
@@ -32,7 +32,7 @@ bugün mümkün değil. Bunun dört nedeni var:
    kuralı" gibi en değerli bilgi `.claude/skills/` altında, yani AI ajanları için yazılmış talimatlarda. İnsan bir
    mühendis bunları bulamaz ya da ajan talimatı olarak görür.
 3. **Ölçek ve gürültü.** 1,55 milyon backend satırının yaklaşık 985 bini EF migration'ı. Elle yazılmış kodda
-   **6.837** karar kimliği (SAT-D…, YOL-D…) ve **315** GitHub yorum kimliği geçiyor. Doküman satırlarının yaklaşık
+   **10.400** karar kimliği (`\b[A-Z]{2,5}-D[0-9]+`; en sık SAT-D, URT-D, KLN-D, FNS-D) ve **315** GitHub yorum kimliği geçiyor. Doküman satırlarının yaklaşık
    %1'i mühendis içindir, kalanı süreç/governance kaydıdır.
 4. **Kazara karmaşıklık.** Hash/parmak izi pinleri (176 + 821 hash) ve 23 bin satırlık beklenti dosyaları var.
    Proje Kasım başında tekrar eden teknik kodu kendisi belgelemişti (`ORTAK_DESENLER_v1.md` C1–C12). O tarihten bu
@@ -54,7 +54,7 @@ araç işiyle bu tabloyu belirgin şekilde düzeltir. Hiçbiri AGENTS.md'deki g�
 | 7 | Test organizasyonu | **3** | 14.116 backend test, açıklayıcı test adları; ama 1.357 dosyalık tek düz klasör ve hash-pin testleri. |
 | 8 | Yeni geliştiricinin projeyi çalıştırması | **2** | README güncel değil; compose RCSI'yi açmıyor; cursor anahtarları/Product issuer belgelenmemiş. |
 | 9 | Mühendis dokümantasyonu | **2** | 14 ADR ve 17 modül README'si (8.366 satır) var; ama mimari genel bakış ve sözlük yok, README'ler slice günlüğü gibi. |
-| 10 | Governance gürültüsü (kod/doküman) | **1** | Kodun %32'sinde karar kimliği; 7 kullanıcı metninde karar kimliği; `src` içinde handoff dosyaları. |
+| 10 | Governance gürültüsü (kod/doküman) | **1** | Migration dışı backend dosyalarının %44'ünde karar kimliği; yaklaşık 45–49 kullanıcı metninde karar kimliği (UX raporu UX-01); `src` içinde handoff dosyaları. |
 | 11 | Frontend yapısı | **3** | Küçük bağımlılık seti, ortak `StateBlock`/`RemoteViewState`; ama generated client yok (200 elle yazılmış `*Api.ts`, 180 decoder), `sales/` 310 düz dosya. |
 | 12 | Desen tutarlılığı (komut/idempotency/audit/hata) | **3** | Kavramsal iskelet her modülde aynı; uygulama ise her modülde kopya ve küçük farklarla. |
 | 13 | Kazara karmaşıklık (pin/envanter/hash) | **2** | Güvenlik amacı meşru, ama insan bir mühendisin "neden kırmızı?" sorusu ajan becerisi olmadan çözülemiyor. |
@@ -231,12 +231,20 @@ geçmiş PR'lardan çıkıyor.
 
 ### 4.6 Karar kimlikleri ve süreç izleri kodun içinde
 
-- Backend'de migration dışı **1.105 / 3.498 dosyada** (%32) toplam **6.837** karar kimliği geçiyor. Frontend'de
-  526 / 2.228 dosyada 1.805 geçiş var. En sık önekler: `SAT-D` 5.934, `YOL-D` 566, `DEC-SAL` 325, `LOJ-D` 215,
-  `STK-S` 190, `OPEN-*` 169.
+- Ölçü (errata): `git ls-files` ile migration dışı `src/backend/**/*.cs` (3.498 dosya) ve
+  `src/frontend/goymen-erp-web/src/**/*.{ts,tsx}` (2.227 dosya, testler dahil) üzerinde regex `\b[A-Z]{2,5}-D[0-9]+`.
+  - Backend: **10.400 geçiş, 1.537 / 3.498 dosya (%44)**. `DEC-[A-Z]{2,5}-[0-9]+`, `OPEN-[0-9]+` ve `STK-S[0-9]+`
+    eklenince 11.361 geçiş, 1.625 dosya (%46).
+  - Frontend: 2.489 geçiş, 705 / 2.227 dosya (%32); genişletilmiş regex ile 2.731 / 766.
+  - En sık önekler (backend): `SAT-D` 4.769 · `URT-D` 1.047 · `KLN-D` 977 · `FNS-D` 911 · `ALS-D` 674 · `KIM-D` 673 ·
+    `AI-D` 431 · `YOL-D` 426 · `DEC-SAL` 231 · `URN-D` 228.
+  - İlk sürümdeki "1.105 dosya / 6.837 geçiş" ve önek listesi (SAT-D 5.934, YOL-D 566, LOJ-D 215 …) yeniden
+    üretilemedi; kendi içinde de tutarsızdı (önek toplamı genel toplamı aşıyordu). Yukarıdaki değerler bağımsız
+    review ölçümüyle (#1233, review 2) aynıdır.
 - GitHub yorum kimlikleri koda gömülmüş: `#66 5653637829` biçiminde backend'de 261, frontend'de 54 geçiş var.
   Ayrıca backend'de 664 `#NNN` issue/PR referansı ve 60 dosyada `NEEDS-SINAN` bulunuyor.
-- **Kullanıcıya görünen metinlerde karar kimliği var** (7 örnek):
+- **Kullanıcıya görünen metinlerde karar kimliği var.** Toplam: ön yüzde yaklaşık 45–49 metin / 13–15 dosya (sayım ve
+  yöntem UX raporunda, UX-01 ve Ek B). Aşağıdakiler yalnız örnektir:
   - `src/frontend/goymen-erp-web/src/sales/riskText.ts:75` → "… (net risk politikası açık, OPEN-010)."
   - `sales/salesText.ts:1256-1257` → "… plan kaydedilemez (SAT-D254)."
   - `sales/salesText.ts:760` → "DEC-SAL-005 etki kategorileri"
@@ -355,9 +363,9 @@ kapatmama. Davranış değiştiren her taşıma kendi PR'ında yapılır ve K-se
 | # | Öneri | Efor | Not / güvenlik etkisi |
 |---|---|:-:|---|
 | P1-1 | **`ARCHITECTURE.md`** (kökte, İngilizce teknik + Türkçe özet): sistem bağlamı, 19 modülün tek tablo **modül haritası** (kod adı ↔ Türkçe iş adı ↔ frontend klasörü ↔ DB şeması ↔ izin öneki ↔ README), katman kuralları (Application = modülün dış port yüzeyi; Infrastructure kenarları allowlist'li), kritik komutun yaşam döngüsü diyagramı, modüller arası desenler (read port, participant, host `XRuntime`, outbox/inbox), RCSI ve tenant filtresinin neden var olduğu. | M | Yalnız doküman; kural koymaz, mevcut kuralları anlatır. |
-| P1-2 | **`docs/GLOSSARY.md` terim sözlüğü:** Cari = Counterparty, Cari hesap, Tahsis = Allocation, İrsaliye, Fiş = Voucher, Mizan = Trial balance, Teminat, Çek/Senet, Tartım, Reçete, Kesim … Ayrıca **karar kimliği öneklerinin anlamı** (SAT-D, YOL-D, DEC-SAL, LOJ-D, STK-S, FIN-T, OPEN, ASSUMPTION, K1/K2/K3, DELTA-OK). | S | Yalnız doküman. |
+| P1-2 | **`docs/GLOSSARY.md` terim sözlüğü:** Cari = Counterparty, Cari hesap, Tahsis = Allocation, İrsaliye, Fiş = Voucher, Mizan = Trial balance, Teminat, Çek/Senet, Tartım, Reçete, Kesim … Ayrıca **karar kimliği öneklerinin anlamı** (en sık olanlar: SAT-D, URT-D, KLN-D, FNS-D, ALS-D, KIM-D, AI-D, YOL-D, URN-D, DEC-SAL; ayrıca LOJ-D, STK-S, FIN-T, OPEN, ASSUMPTION, K1/K2/K3, DELTA-OK). | S | Yalnız doküman. |
 | P1-3 | **İnsan için `CONTRIBUTING.md` / `docs/engineering/`:** `.claude/skills/*` içeriğini insan rehberine taşı (kritik komut iskeleti, migration forward-fix, test adı kuralları, OpenAPI yeniden üretme, pin yenileme, main resync). Skill'ler bu belgelere bağlantı verir; tek kaynak olur. | M | Kurallar aynen kalır, yalnız yerleri değişir. `.claude/settings.json` değişmez. |
-| P1-4 | **Tek komutla yerel çalıştırma** (`tools/dev.sh` + `tools/dev.ps1` veya `make dev`): `.env` kontrolü, compose up, **yalnız dev veritabanı için** RCSI'yi açan init adımı (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`), Development'a özel geçici cursor anahtarları ve belgelenmiş Product issuer seed'i, sağlık kontrolü, tarayıcı adresi. | M | Production davranışı değişmez: Production'da anahtar/issuer yoksa yine fail-closed. Dev istisnası Counterparty'deki gibi yalnız `Development`/`Testing` ortamında olur. Secret commit edilmez; `.env.example` placeholder kalır. |
+| P1-4 | **Tek komutla yerel çalıştırma** (`tools/dev.sh` + `tools/dev.ps1` veya `make dev`): `.env` kontrolü, compose up, **yalnız dev veritabanı için** RCSI'yi açan init adımı (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`), Development'a özel geçici cursor anahtarları ve belgelenmiş Product issuer seed'i, sağlık kontrolü, tarayıcı adresi. | M | Production davranışı değişmez: Production'da anahtar/issuer yoksa yine fail-closed. Product issuer dev seed'i yalnız **yalıtılmış sentetik bir eşleme** olur (`SqlProductMasterAuthorizationService.cs:11-12`: "verified human mapping" sonrası, otomatik grant listesi değil; sentetik eşleme Sinan'ın kimliği değildir). Rol veya Critical grant içermez (ROL-D30 insan kapısı) ve Development dışında yüklenmez. Dev istisnası Counterparty'deki gibi yalnız `Development`/`Testing` ortamında olur. Secret commit edilmez; `.env.example` placeholder kalır. |
 | P1-5 | **README'leri güncelle:** kök README (gerçek proje ağacı, 21 DbContext için migration komutu veya `database migrate` operatör komutu, test komutları, "Tren/K3" jargonunu sözlüğe bağla) ve frontend README (gerçek kapsam, klasör haritası, `StateBlock`/decoder deseni). | S | Doküman. |
 | P1-6 | **`.slnx` eksiklerini kapat:** `Product.Infrastructure`, `CariAcceptance006` ve test projesini ekle. Eksik proje kalırsa kıran küçük bir test ekle. | S | Davranış değişmez. Recovery pin yenilemesi gerekebilir. |
 | P1-7 | **`.gitattributes`:** `**/Migrations/*.Designer.cs`, `*ModelSnapshot.cs`, `contracts/openapi/*.json` ve envanter çıktıları için `linguist-generated=true`. | S | Yalnız GitHub görünümünü değiştirir; review'ı kolaylaştırır. |
@@ -366,7 +374,7 @@ kapatmama. Davranış değiştiren her taşıma kendi PR'ında yapılır ve K-se
 
 | # | Öneri | Efor | Not / güvenlik etkisi |
 |---|---|:-:|---|
-| P2-1 | **Karar kimliği hijyeni:** (a) `docs/decisions/` için otomatik üretilen **kimlik dizini** (ID → tek satır özet → dosya/satır), (b) yorum kuralı: önce düz cümleyle ne ve neden, kimlik sonda referans olarak, (c) koddan **GitHub yorum kimliklerini** (`#66 5653637829`, 315 geçiş) çıkar; gerekirse karar dosyasına taşı, (d) **kullanıcı metinlerinden** kimlikleri çıkar (7 metin, §4.6) ve kimlikleri OpenAPI açıklamalarından ayır. | M | İzlenebilirlik korunur, hatta artar. Karar içeriği ve durumu değişmez. Kullanıcı metni değişikliği UX review'ı ister. |
+| P2-1 | **Karar kimliği hijyeni:** (a) `docs/decisions/` için otomatik üretilen **kimlik dizini** (ID → tek satır özet → dosya/satır), (b) yorum kuralı: önce düz cümleyle ne ve neden, kimlik sonda referans olarak, (c) koddan **GitHub yorum kimliklerini** (`#66 5653637829`, 315 geçiş) çıkar; gerekirse karar dosyasına taşı, (d) **kullanıcı metinlerinden** kimlikleri çıkar (yaklaşık 45–49 metin; UX raporu UX-01, §4.6) ve kimlikleri OpenAPI açıklamalarından ayır. | M | İzlenebilirlik korunur, hatta artar. Karar içeriği ve durumu değişmez. Kullanıcı metni değişikliği UX review'ı ister. |
 | P2-2 | **Dev dosyaları böl:** `FinanceDbContext`/`SalesDbContext`/`InventoryDbContext` → aggregate başına `IEntityTypeConfiguration`; `FinanceEndpoints.cs` → alt-alan dosyaları (ana dosyada yalnız route grubu); `ManufacturingApiV1.cs` → komut ve sorgu servislerine; `ErpPermissions.cs` → modül manifestlerinden toplanan registry; büyük store'lar → aggregate başına store. | L | Recovery/mimari pinleri yeniden üretilir. DbContext mapping'i bit bit aynı kalmalı; EF model snapshot farkı **boş** olmalı (migration üretmemeli). Tenant query filter testleri değişmeden geçmeli. |
 | P2-3 | **`ORTAK_DESENLER` C1–C12 taşımasını gerçekten yap:** C7 SHA-256, C9/C11/C12 frontend ilkeleri, C2 replay başlıkları ve C6 `ParseVersion` → BuildingBlocks / `src/shell`. Sonra C4/C5/C8 (komut metadata, yetki çiti, participant iskeleti). | L | Belgenin kendi kuralı korunur: yalnız teknik kod taşınır, iş kuralı taşınmaz. Her taşıma ayrı PR, davranış birebir aynı, C1/C3/C4/C5/C8 K3. **C1'deki üç farklı davranışı birleştirmek HTTP sözleşmesini değiştirir;** bu bir karar konusudur, `NEEDS-SINAN`/ADR ile ilerler, sessizce birleştirilmez. |
 | P2-4 | **Frontend generated client (Issue #122):** OpenAPI'den TS tipleri ve **fail-closed strict decoder** üret; 200 `*Api.ts` dosyasını ince sarmalayıcılara indir; drift testi ekle. | L | Decoder'ın "bilinmeyen anahtar = hata" davranışı korunur. UI doğrulaması yine tek güvenlik katmanı değildir. |
