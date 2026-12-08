@@ -388,8 +388,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
+                // YOL-D76 revision fix: +1 later-file limit revision SQL fact, ordinal-sorted (59c5b918 -> 8f66954e).
                 // UX-04: +1 opening balance list target display SQL fact, ordinal-sorted (59c5b918 -> e67941bf).
-                "e67941bfa9a6e864e7256bc986a51085db0abaa3110225148a5726f828afc9f1",
+                "7cb4443bf05862c42f051baa0d3376719184d45695908c238b5a4b072ab9c9a5",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2645,7 +2646,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (d99e0fc2… -> e31360ad…).
                 // Source candidate cf039b3eb: measured e31360ad -> ebc421d5; semantic K3 acceptance remains pending.
-                        "ebc421d59b5cc45578957f12ad1fa54a3cd56148e8dbcaf3fabedaea54bcc1a7",
+                        // UX-04 review: the list item names its (null) party display explicitly; no new database API
+                        // (ebc421d5 -> 4af167d2).
+                        "4af167d2e287dbd8bd8c66a5660efcf8b49aff9620ceb56f2f9592122bf83cf9",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2711,7 +2714,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // batch holds, a same-key winner) only; no raw SQL, no query-filter bypass. K3 review pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs"] =
                     new(
-                        "f3c6c1e545f6691db88bb58787f6290bd1911630ab4d6fe935d989a67f9fa7b8",
+                        // YOL-D76 revision fix: an applied line is released with its limit (tracked line, same save); no new
+                        // database API (f3c6c1e5 -> 5bc63aeb).
+                        "5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3029,8 +3034,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured b264220a -> 52961bc9; semantic K3 acceptance remains pending.
                 // UX-04: the list reads its cash and bank targets' display names (company-filtered EF reads); no new
-                // database API (52961bc9 -> e85d7db8).
-                        "e85d7db8044355c8306105a086c964fe3eefa44ef2583093754e7d47b38df004",
+                // database API (52961bc9 -> e85d7db8); review: the page names its displays as constructor members (e85d7db8 -> b0e3eeea).
+                        "b0e3eeea976ce2eae58157caa91f02c60a4633c099b68c37beb3925e5e461823",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
