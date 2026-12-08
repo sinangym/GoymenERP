@@ -750,14 +750,14 @@ export const ORDER_DETAIL_TEXT = {
   cancellation: {
     heading: 'Sipariş iptali',
     description:
-      'İptal etkisi her kategori için kendi sahibinden okunur (DEC-SAL-005). Bağlı bir kayıt varken ya da bir sahip okunamazken ' +
-      'iptal yapılmaz; Satış başka modülün kaydını serbest bırakmaz veya geri almaz. İptal geçmişi silmez (AT-007). ' +
+      'İptal etkisi her kategori için kendi sahibinden okunur. Bağlı bir kayıt varken ya da bir sahip okunamazken ' +
+      'iptal yapılmaz; Satış başka modülün kaydını serbest bırakmaz veya geri almaz. İptal geçmişi silmez. ' +
       'Sipariş bir tekliften dönüştürüldüyse iptal sonrası teklifin karşıladığı satış talepleri açık kalır; bu talepler için yeni ' +
       'teklif hazırlanıp yeniden siparişe dönüştürülebilir. Dönüşmüş teklif ikinci kez siparişe dönüştürülmez.',
     showImpact: 'İptal etkisini göster',
     refresh: 'Etkiyi yeniden oku',
     subject: 'iptal etkisi',
-    sourcesCaption: 'DEC-SAL-005 etki kategorileri',
+    sourcesCaption: 'İptal etki kategorileri',
     category: 'Kategori',
     status: 'Durum',
     source: {

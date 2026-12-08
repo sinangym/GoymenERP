@@ -13,7 +13,7 @@ const modules = import.meta.glob(
 ) as Record<string, Record<string, unknown>>
 
 const DECISION_ID =
-  /\b(?:[A-ZÇĞİÖŞÜ]{2,6}-D\d+[a-z]?|OPEN-\d+[A-Z]?|ASSUMPTION-[A-Z0-9]+(?:-[A-Z0-9]+)*|DELEGE-[A-Z0-9]+)\b/u
+  /\b(?:[A-ZÇĞİÖŞÜ]{2,6}-D\d+[a-z]?|OPEN-\d+[A-Z]?|ASSUMPTION-[A-Z0-9]+(?:-[A-Z0-9]+)*|DELEGE-[A-Z0-9]+|DEC-[A-Z]+-\d+|AT-\d+)\b/u
 
 const MAX_DEPTH = 6
 const PLACEHOLDERS = ['SENTETIK-1', 'SENTETIK-2', 'SENTETIK-3'] as const
@@ -69,6 +69,8 @@ describe('user text carries no decision id', () => {
     expect(probe('Kural (SAT-D216) gereği')).toBe(1)
     expect(probe('politika açık, OPEN-010')).toBe(1)
     expect(probe('Karar KIM-D34’teki değer')).toBe(1)
+    expect(probe('gönderimi (DEC-INT-001; elle)')).toBe(1)
+    expect(probe('geçmişi silmez (AT-007).')).toBe(1)
     expect(probe('Gün.ay.yıl (17.11.2026)')).toBe(0)
     expect(probe('KDV %0 istisna kodu')).toBe(0)
   })
