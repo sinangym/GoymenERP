@@ -38,6 +38,7 @@ import { PALETTE_TEXT } from './commandPalette/paletteText'
 import { browserStorage } from './commandPalette/recentScreens'
 import { useRecentScreenTracker } from './commandPalette/useRecentScreens'
 import styles from './AppShell.module.css'
+import nativeStyles from '../ui/nativeControls.module.css'
 
 /** The nav order is defined in `./navigation`; re-exported for the tests that read it from the shell. */
 export { NAV_CAPABILITIES }
@@ -605,7 +606,7 @@ export function AppShell() {
         {/* inert mirrors the body's: the work area (page + AI panel) is behind an open drawer too. */}
         <AiWorkRecordProvider>
         <div className={styles.workArea} inert={drawerOpen}>
-        <main id="main-content" className={styles.main} tabIndex={-1} ref={mainRef}>
+        <main id="main-content" className={`${styles.main} ${nativeStyles.nativeBase}`} tabIndex={-1} ref={mainRef}>
           {switching ? (
             <StateBlock
               state={{ kind: 'initial-loading' }}
