@@ -1768,7 +1768,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
                 // Terminal-refusal race: a same-key winner is replayed, not turned into concurrent_change; same API counts.
-                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("1695175e0ec0edb20cb5398780e3da33ba330c016da06b712e260efa8e739ae4", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
+                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("c30b9be9eb5ca319a735e3fa645c1807b7ea724bfb495c654050154d6349f2d9", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Fixed SELECT MIN_ACTIVE_ROWVERSION() only; native company-scoped bounded outbox below commit horizon, no caller SQL; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/ScheduledTasks/AiScheduledTaskStoppedOutboxSourceV1.cs"] = new("6e951f0cafc6f2dd998997e9d00f8709e635fbfb4cf85352e39447be7c87ce1e", new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
