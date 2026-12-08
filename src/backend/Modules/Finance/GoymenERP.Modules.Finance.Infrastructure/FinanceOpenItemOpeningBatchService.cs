@@ -69,7 +69,7 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
         var key = metadata.IdempotencyKey.Trim();
         var sha = Convert.ToHexStringLower(SHA256.HashData(content));
         var batchId = Derive(scope.CompanyId, "batch", $"{template}\n{sha}\n{key}");
-        var payloadHash = PayloadHash(new { batchId, template, sha, fileName = (fileName ?? "").Trim() });
+        var payloadHash = PayloadHash(new { batchId, template, sha, fileName = (fileName ?? "").Trim(), expectedContentSha256 });
         if (await FindReplayAsync(SubmitCommand, KeyHash(key), payloadHash, scope, cancellationToken) is { } replay)
             return new FinanceOpenItemOpeningSubmitResultV1(replay.View, true, replay.CorrelationId);
         await RequireOpenPeriodAsync(scope, cancellationToken);
@@ -115,8 +115,7 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
 
         if (stored.View.Status != FinanceOpenItemOpeningBatchStatusesV1.Approved)
             return Outcome(new FinanceOpenItemOpeningDecisionResultV1(stored.View, 0, 0), stored);
-        await RequireOpenPeriodAsync(scope, cancellationToken);
-        await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
+        await ContinueAsync(scope, context, metadata, batchId, cancellationToken);
         return Outcome(Result(await ViewAsync(batchId, cancellationToken)), stored);
     }
 
@@ -189,9 +188,26 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
                 cancellationToken);
         }
 
+        await ContinueAsync(scope, context, metadata, batchId, cancellationToken);
+        return Outcome(Result(await ViewAsync(batchId, cancellationToken)), stored);
+    }
+
+    /// <summary>
+    /// Records what is still pending after a decision or an exclusion. With nothing pending (a replay of a finished batch,
+    /// or an exclusion of the last blocked lines) no open item is written, so the period gate does not run and a replay
+    /// after the opening period closed is still a replay; only a stale stop code is cleared (a no-op when there is none).
+    /// </summary>
+    private async Task ContinueAsync(Scope scope, FinanceContext context, CommandMetadata metadata, Guid batchId,
+        CancellationToken cancellationToken)
+    {
+        if ((await PendingLinesAsync(batchId, 1, cancellationToken)).Count == 0)
+        {
+            await RecordApplyOutcomeAsync(scope, context, metadata, batchId, null, cancellationToken);
+            return;
+        }
+
         await RequireOpenPeriodAsync(scope, cancellationToken);
         await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
-        return Outcome(Result(await ViewAsync(batchId, cancellationToken)), stored);
     }
 
     /// <summary>

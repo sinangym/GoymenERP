@@ -278,6 +278,94 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
 
     private static byte[] Csv(params string[] lines) => Encoding.UTF8.GetBytes(Header + "\n" + string.Join("\n", lines) + "\n");
 
+    [SqlServerFact]
+    public async Task An_account_opening_is_recorded_once_from_either_side_two_approvers_race_to_one_decision_and_a_finished_replay_survives_the_period()
+    {
+        await using var run = await Run.StartAsync();
+        var c = run.Party("CAR-000221", "SENTETIK ETA", salesCode: "120.01.SNT221", isCustomer: true);
+        var d = run.Party("CAR-000222", "SENTETIK THETA", salesCode: "120.01.SNT222", isCustomer: true);
+        var e = run.Party("CAR-000223", "SENTETIK IOTA", salesCode: "120.01.SNT223", isCustomer: true);
+
+        // Review A/B P1: a submitted batch line already holds account C in TRY, so the single-amount party opening is refused,
+        // in TRY only; after the approval the recorded opening open item holds it.
+        var submitted = await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind,
+            Csv("MIKRO,R-1,120.01.SNT221,Fatura,SNT-F-21,2026-11-01,,TRY,900,900",
+                "MIKRO,R-2,120.01.SNT223,Avans,SNT-A-23,2026-11-02,,TRY,1000,1000",
+                "MIKRO,R-3,120.01.SNT223,Fatura,SNT-F-23,2026-11-03,,TRY,250.75,250.75"), "race");
+        Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ProposePartyOpeningAsync(c, Try, "c-try-1"));
+        Assert.Null(await run.ProposePartyOpeningAsync(c, Eur, "c-eur"));
+
+        // Two approvers decide the same version at once: one decision is stored, the other is refused, the lines enter once.
+        var approve = new DecideFinanceOpenItemOpeningBatchV1(true, submitted.Version, submitted.ContentSha256, null);
+        await using var first = run.Open(CompanyA, Approver);
+        await using var second = run.Open(CompanyA, SecondApprover);
+        var race = await Task.WhenAll(
+            Attempt(() => first.Service.DecideAsync(submitted.BatchId, approve, first.Context, Key("race-1"), default)),
+            Attempt(() => second.Service.DecideAsync(submitted.BatchId, approve, second.Context, Key("race-2"), default)));
+        var winner = Assert.Single(race, attempt => attempt.Outcome is not null);
+        var loser = Assert.Single(race, attempt => attempt.Refusal is not null);
+        Assert.Equal(3, winner.Outcome!.Result.AppliedLines);
+        Assert.Equal(409, loser.Refusal!.Status);
+        Assert.Contains(loser.Refusal.Code, new[] { FinanceOpenItemOpeningBatchCodesV1.VersionConflict,
+            FinanceOpenItemOpeningBatchCodesV1.AlreadyDecided, FinanceOpenItemOpeningBatchCodesV1.IdempotencyConflict });
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpenItemOpeningBatchCommands WHERE CommandName = N'finance.open-item-opening-batch.decide' AND BatchId = @b", ("@b", submitted.BatchId)));
+        Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItems WHERE SourceId = @b", ("@b", submitted.BatchId)));
+        Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ProposePartyOpeningAsync(c, Try, "c-try-2"));
+
+        // Review B P2-1: the finished approval's replay is a replay even after the opening period closed.
+        run.Period = OpeningPeriodState.Closed;
+        var winnerScope = winner.Outcome.Result.Batch.DecidedBy == Approver ? first : second;
+        var replay = await winnerScope.Service.DecideAsync(submitted.BatchId, approve, winnerScope.Context,
+            Key(winnerScope == first ? "race-1" : "race-2"), default);
+        Assert.Equal((true, 3), (replay.Replayed, replay.Result.AppliedLines));
+        run.Period = OpeningPeriodState.Open;
+
+        // Review A P2-1 (SAT-D486): an opening customer advance larger than the open invoice lowers the TRY risk to zero, never
+        // below; the excess is not carried.
+        await using (var scope = run.Open(CompanyA, Approver))
+        {
+            var risk = await new FinanceSalesPartyRiskReadPortV1(scope.Db, scope.Company)
+                .OpenReceivablesAsync(CompanyA, e.PartyId, e.CompanyAccountId, default);
+            Assert.Equal(SalesPartyRiskFigureStateV1.Available, risk.State);
+            Assert.Equal([(Try, 0m)], risk.Amounts.Select(amount => (amount.CurrencyId, amount.Amount)));
+        }
+
+        // The race the other way round: a party opening for D is proposed while D's batch is being submitted (seeded after the
+        // submit, as if both checks passed). Neither side records: the balance's approval refuses on the live line, and the
+        // batch's approval stops the line on the proposed balance.
+        var dBatch = await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind,
+            Csv("MIKRO,R-4,120.01.SNT222,Fatura,SNT-F-22,2026-11-04,,TRY,60,60"), "d");
+        await run.SeedPartyOpeningBalanceAsync(d, Try);
+        Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ApprovePartyOpeningAsync(d, Try));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT [Status] FROM finance.OpeningBalances WHERE TargetId = @a AND CurrencyId = @c", ("@a", d.CompanyAccountId), ("@c", Try)));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpeningBalanceMovements m JOIN finance.OpeningBalances o ON o.Id = m.OpeningBalanceId WHERE o.TargetId = @a",
+            ("@a", d.CompanyAccountId)));
+        await using (var scope = run.Open(CompanyA, Approver))
+        {
+            var stopped = await Assert.ThrowsAsync<FinanceOpenItemOpeningBatchException>(() => scope.Service.DecideAsync(dBatch.BatchId,
+                new DecideFinanceOpenItemOpeningBatchV1(true, dBatch.Version, dBatch.ContentSha256, null), scope.Context, Key("d-approve"), default));
+            Assert.Equal((409, FinanceOpenItemOpeningBatchCodesV1.Stale), Refusal(stopped));
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItems WHERE CompanyAccountId = @a", ("@a", d.CompanyAccountId)));
+    }
+
+    private static async Task<(FinanceOpenItemOpeningDecisionOutcomeV1? Outcome, FinanceOpenItemOpeningBatchException? Refusal)> Attempt(
+        Func<Task<FinanceOpenItemOpeningDecisionOutcomeV1>> decide)
+    {
+        try
+        {
+            return (await decide(), null);
+        }
+        catch (FinanceOpenItemOpeningBatchException exception)
+        {
+            return (null, exception);
+        }
+    }
+
     private sealed record Party(string PartyCode, Guid PartyId, Guid CompanyAccountId);
 
     private sealed class Run : IAsyncDisposable
@@ -348,6 +436,50 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
             VALUES (NEWID(), @company, 3, @account, @party, @currency, 1, N'10', '2026-12-31', 1, N'1', N'SENTETIK-uzman',
                 SYSDATETIMEOFFSET(), 1, SYSDATETIMEOFFSET());
             """, ("@company", CompanyA), ("@account", party.CompanyAccountId), ("@party", party.PartyId), ("@currency", currency));
+
+        /// <summary>Proposes a party opening balance through Finance's own service; null when proposed, else the issue code.</summary>
+        public async Task<string?> ProposePartyOpeningAsync(Party party, Guid currency, string key)
+        {
+            var (dbContext, openings, context) = OpeningBalances(Preparer);
+            await using (dbContext)
+            {
+                var result = await openings.ProposeAsync(context, Key(key), new OpeningBalanceProposeRequest(
+                    OpeningBalanceTargetKind.PartyAccount, party.CompanyAccountId, party.PartyId, currency, OpeningBalanceDirection.Debit,
+                    "10", new DateOnly(2026, 11, 30)), default);
+                return result.Outcome == CommandOutcome.Succeeded ? null : Assert.Single(result.Issues).Code;
+            }
+        }
+
+        /// <summary>Approves the account's proposed party opening balance; null when approved, else the issue code.</summary>
+        public async Task<string?> ApprovePartyOpeningAsync(Party party, Guid currency)
+        {
+            var id = await ScalarAsync<Guid>("SELECT Id FROM finance.OpeningBalances WHERE TargetId = @a AND CurrencyId = @c AND [Status] = 1",
+                ("@a", party.CompanyAccountId), ("@c", currency));
+            var (dbContext, openings, context) = OpeningBalances(Approver);
+            await using (dbContext)
+            {
+                var result = await openings.ApproveAsync(context, Key($"approve-{id:N}"), new OpeningBalanceApproveRequest(id, "1"), default);
+                return result.Outcome == CommandOutcome.Succeeded ? null : Assert.Single(result.Issues).Code;
+            }
+        }
+
+        private (FinanceDbContext Db, FinanceOpeningBalanceService Openings, FinanceContext Context) OpeningBalances(string actor)
+        {
+            var companyContext = new CompanyContext();
+            companyContext.Set(CompanyA);
+            var collector = new AuditEventCollector();
+            var dbContext = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+                .UseSqlServer(Factory.DatabaseConnectionString,
+                    sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext)).Options, companyContext);
+            var openings = new FinanceOpeningBalanceService(dbContext, companyContext, new FixedCurrentUser(actor, CompanyA),
+                new AllowedPermissions(), new SyntheticCandidates(), new SyntheticPartyAccounts(accounts), new SyntheticPeriod(this),
+                collector, new FinanceOpeningBalanceEnvelopes(
+                    new FinanceAuditEnvelope(ErpPermissions.FinanceOpeningBalancesPropose, ["SENTETIK-FINANCE"], "Web"),
+                    new FinanceAuditEnvelope(ErpPermissions.FinanceOpeningBalancesApprove, ["SENTETIK-FINANCE"], "Web")),
+                TimeProvider.System, new InternalLedgerTreasuryBalanceGuard(dbContext, companyContext));
+            return (dbContext, openings, new FinanceContext(CompanyA, actor, Correlation, null));
+        }
 
         public async Task<FinanceOpenItemOpeningBatchViewV1> SubmitAsync(string kind, byte[] file, string key)
         {
@@ -474,6 +606,17 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
     {
         public Task<IReadOnlyList<FinanceOpeningPartyCodeV1>> ResolveAsync(IReadOnlyCollection<string> codes,
             CancellationToken cancellationToken) => run.ResolveAsync(codes);
+    }
+
+    /// <summary>SENTETIK: the run's synthetic accounts as active (party, company account) pairs. Not a Counterparty source.</summary>
+    private sealed class SyntheticPartyAccounts(IReadOnlyList<FinanceOpeningPartyCodeV1> accounts) : IFinancePartyAccountPort
+    {
+        public Task<ReadResult<PartyAccountEligibility>> GetAuthorizedAsync(FinanceContext context, Guid partyId,
+            Guid companyAccountId, CancellationToken cancellationToken) =>
+            Task.FromResult(accounts.Any(account => account.PartyId == partyId && account.CompanyAccountId == companyAccountId)
+                ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found,
+                    new PartyAccountEligibility(partyId, companyAccountId, context.CompanyId, true, IsPartyActive: true))
+                : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
     }
 
     /// <summary>SENTETIK: the run's opening period state. Not a Settings source.</summary>

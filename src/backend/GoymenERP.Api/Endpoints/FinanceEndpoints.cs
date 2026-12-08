@@ -3126,7 +3126,9 @@ public static partial class FinanceEndpoints
     /// period is 422 <c>opening_period_closed</c> on a command and 404 on the list; a period Settings cannot answer is 503
     /// <c>opening_period_unavailable</c>. The proposer's own decision is 403 <c>finance_approver_is_proposer</c>; a stale
     /// version is 409 <c>version_conflict</c>; a second live opening for the same target and currency is 422
-    /// <c>opening_balance_exists</c>. An approved opening moves no money (FNS-D23 limits).
+    /// <c>opening_balance_exists</c>; a party account and currency already held by a P2-e open item opening (a live batch
+    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on propose and approve. An approved
+    /// opening moves no money (FNS-D23 limits).
     /// </summary>
     // FIN-SC47 (FNS-D87, FNS-D88, FNS-D93, FNS-D94): the credit account with its imported bank repayment plan.
     // The screen, the FNS-D95 limit warning and the FNS-D97 voucher proposal are W6.

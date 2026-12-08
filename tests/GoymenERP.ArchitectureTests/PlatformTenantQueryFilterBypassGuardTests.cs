@@ -326,7 +326,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D92 review B: +1 KIM-D103 stored-line SQL fact, ordinal-sorted; value from guard_fingerprint.py (ad38b68d -> f87e8169).
                 // KIM-D114/KIM-D118: +2 Service role migration SQL facts and 1 fact renamed (tolling alone), ordinal-sorted; value from guard_fingerprint.py (f87e8169 -> 6dd1a3f9).
                 // YOL-D76 on top: +1 opening Cari code resolver SQL fact, ordinal-sorted (6dd1a3f9 -> c7982a4b).
-                "c7982a4b9cfdcdbffb8a6f5ce90410443a81079e29dca4a8e719300ebfcfa2ed",
+                // P2-e review B P2-2: +1 Mikro purchase code resolver SQL fact, ordinal-sorted (c7982a4b -> 6a49c06e).
+                "6a49c06e74e43e6403654e0ebdc3941cc0d1d5da34c78649502a28baba0b8e11",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -388,7 +389,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
                 // P2-e: +3 open item opening batch SQL facts, ordinal-sorted (59c5b918 -> 4c3b93ed).
-                "4c3b93ed30bb102b44a396c7d7ae59e53ad43813fa46ae8f8d94cd9436ecbc4c",
+                // P2-e review A/B P1: +1 once-from-either-side / approver race SQL fact, ordinal-sorted (4c3b93ed -> ab4996c6).
+                "ab4996c68178597664e7523e5b03936b83b23c32af245445f58f2e8c107d5b8b",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -3033,7 +3035,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured b264220a -> 52961bc9; semantic K3 acceptance remains pending.
-                        "52961bc99bb58503ee9f19cf7ee004b49f4b7a7baab80f02f939453ab4111387",
+                // P2-e review A/B P1: propose and approve refuse a party account and currency held by an open item opening
+                // (opening_open_items_exist); no new database API (52961bc9 -> 7df32e7f).
+                        "7df32e7f7a180447101b1e7f24e7933d03ec88c444f73d732771642cdfb256e2",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1

@@ -1001,7 +1001,16 @@ yönüyle genişletir. Down, saklanmış parti veya `opening.` türlü açık ka
 Onay tek bir açık kalem kabul makbuzu yazar; her satır kendi para biriminde (Sinan 6 Aralık 2026, kur yok) bir açık kalem
 olur: başlangıç ve açık tutar açılıştaki açık tutardır, belge tutarı parti satırında ve denetim olayında kalır; ekonomik
 tarih belge tarihidir, vade korunur. Fatura belgenin yönünü taşır; avans ve fazla ödeme ters yöndedir (alınan avans 340 →
-borç, verilen avans 159 → alacak). Aynı cari ve para biriminde tek tutarlı cari açılışı varken satır reddedilir (çift
-kayıt yok). Satış riski açılış alacak faturalarını açık risk sayar; açılıştaki müşteri avansı/fazla ödemesi eşleşmemiş ödeme gibi
+borç, verilen avans 159 → alacak). Bir cari hesabın bir para birimindeki açılışı bir kez yazılır: ya tek tutarlı cari
+açılışı ya açık kalemler (FNS-D23, YOL-D52). Aynı cari ve para biriminde önerilmiş/onaylı tek tutarlı cari açılışı varken
+satır reddedilir (`party_opening_balance_exists`); ters yönde, canlı (serbest bırakılmamış) parti satırı veya kayıtlı açılış
+açık kalemi varken tek tutarlı cari açılışının önerisi ve onayı 422 `opening_open_items_exist` ile reddedilir. İki yol
+arasında kilit gerekmez: parti satırı gönderimden serbest bırakılana kadar, cari açılışı da onaydan önce (öneri olarak)
+kalıcıdır; son yazan taraf (onay SERIALIZABLE işlemde, satır kaydı kendi işleminde) öbürünün önceki kaydını görür.
+Satış riski açılış alacak faturalarını açık risk sayar; açılıştaki müşteri avansı/fazla ödemesi eşleşmemiş ödeme gibi
 aynı para birimindeki açık alacaktan sıfıra kadar düşülür (SAT-D486, SAT-D52); verilen avans/fazla ödeme
-müşteri riski değildir. Avans mahsubu bu dilimde yoktur (FNS-D155: canlının ilk haftası, ayrı dilim; müşteri avansı mahsubu tedarikçiyle aynı, FNS-D156).
+müşteri riski değildir (ALS-D42: satış riski müşteri alacağı üzerinden). Avansın aynı para birimindeki açık alacağı aşan
+kısmının riske etkisi SAT-D486'da seçilmemiştir; bu dilim fazlayı yok sayar (düşüm sıfırda durur). Açılış avansı eşleşmemiş
+ödeme havuzuna girdiği için aynı cariye yapılan giden ödemenin netleştirmesi bu havuzu da azaltır; sapma riski artıran
+(temkinli) yöndedir. Açılış kaleminin başlangıç tutarı açılıştaki açık tutar olduğundan, açılış tarihinden önceki bir güne
+as-of okuma kalemi açılıştaki açık tutarla gösterir. Avans mahsubu bu dilimde yoktur (FNS-D155: canlının ilk haftası, ayrı dilim; müşteri avansı mahsubu tedarikçiyle aynı, FNS-D156).
