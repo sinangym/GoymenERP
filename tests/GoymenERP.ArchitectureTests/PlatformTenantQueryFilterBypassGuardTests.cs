@@ -161,7 +161,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Train-2 source measured; independent K3 acceptance pending.
         // P2-b (YOL-D51): registers the opening code resolution port; no network or startup change (37808781 -> 02b1e66e).
         // YOL-D76: registers the Finance opening Cari code port; no network or startup change (02b1e66e -> b13721c4).
-        "b13721c458e68838095fe6b6ac4e30726b02fc16b5da518b1d4a5288539cb726";
+        // UX-04: registers the Finance list party display host; no network or startup change (b13721c4 -> 8f7d37ef).
+        "8f7d37efb68c1c6e0261ea78a1a7bf4031839baa9b9ec5149feb21a32bf4d631";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
