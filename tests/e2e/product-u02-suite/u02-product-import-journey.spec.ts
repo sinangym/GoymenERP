@@ -173,7 +173,7 @@ async function openImport(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Excel’den ürün içe aktar' })).toBeVisible()
   await page.getByLabel('Eski kod sütunu').fill(LEGACY_HEADER)
   await page.getByLabel('Ürün adı sütunu').fill(NAME_HEADER)
-  await page.getByLabel('Grup kimliği sütunu').fill(GROUP_HEADER)
+  await page.getByLabel('Grup sütunu').fill(GROUP_HEADER)
 }
 
 test('U02-IMPORT invalid rows download errors, then one valid batch applies/replays atomically and reopens every card', async ({ page }) => {
