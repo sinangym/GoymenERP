@@ -146,6 +146,33 @@ public sealed class ProductStockCandidateFixtureStoreTests
     }
 
     [Fact]
+    public async Task Fixture_coexists_with_the_full_released_code_group_baseline_but_not_with_a_partial_one()
+    {
+        await using (var provider = Services())
+        {
+            await Registry(provider);
+            await ReleasedCodeGroups(provider, ProductInitialCodeGroupV1.Released());
+            await using (var scope = provider.CreateAsyncScope())
+                await scope.ServiceProvider.GetRequiredService<IProductStockCandidateFixtureStore>().EnsureAsync(default);
+            await using var read = provider.CreateAsyncScope();
+            var groups = await read.ServiceProvider.GetRequiredService<ProductDbContext>().CodeGroups.ToListAsync();
+            Assert.Equal(ProductInitialCodeGroupV1.Released().Count + 1, groups.Count);
+            Assert.All(ProductInitialCodeGroupV1.Released(), released =>
+                Assert.Contains(groups, group => group.ToContract() == released.ToContract()));
+        }
+
+        await using (var provider = Services())
+        {
+            await Registry(provider);
+            await ReleasedCodeGroups(provider, [ProductInitialCodeGroupV1.Sac(), ProductInitialCodeGroupV1.Brp()]);
+            await using var scope = provider.CreateAsyncScope();
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                scope.ServiceProvider.GetRequiredService<IProductStockCandidateFixtureStore>().EnsureAsync(default));
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<ProductDbContext>().Products.ToListAsync());
+        }
+    }
+
+    [Fact]
     public void Fixture_is_not_registered_implicitly()
     {
         using var provider = new ServiceCollection().AddProductTechnicalCardFixtureStore().BuildServiceProvider();
@@ -172,6 +199,16 @@ public sealed class ProductStockCandidateFixtureStoreTests
         var released = ProductInitialCodeGroupV1.Sac();
         await scope.ServiceProvider.GetRequiredService<IProductCodeGroupFixtureStore>().EnsureAsync(
             new(released.Id, released.Name, released.Prefix), default);
+    }
+
+    private static async Task ReleasedCodeGroups(ServiceProvider provider, IReadOnlyList<ProductCodeGroupRow> groups)
+    {
+        foreach (var released in groups)
+        {
+            await using var scope = provider.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IProductCodeGroupFixtureStore>().EnsureAsync(
+                new(released.Id, released.Name, released.Prefix), default);
+        }
     }
 
     private static ServiceProvider Services(Settings? settings = null)
