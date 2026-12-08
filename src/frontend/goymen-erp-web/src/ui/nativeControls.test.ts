@@ -32,6 +32,18 @@ describe('UX-03 native control base', () => {
     }
   })
 
+  it('applies to plain select, textarea, text-like input and button; never to checkbox, radio or file', () => {
+    const fieldRule = css.slice(0, css.indexOf('{'))
+    for (const element of ['select', 'textarea', 'input']) expect(fieldRule).toContain(element)
+    for (const excluded of ['checkbox', 'radio', 'file', 'range', 'color', 'hidden']) {
+      expect(fieldRule).toContain(`[type='${excluded}']`)
+    }
+    expect(fieldRule).toMatch(/input:not\(/)
+    const buttonRule = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1]).find((s) => s.includes('button,'))
+    expect(buttonRule).toContain('button')
+    expect(buttonRule).toContain("input[type='submit']")
+  })
+
   it('the shell puts it on the main content area', () => {
     expect(shell).toContain('className={`${styles.main} ${nativeStyles.nativeBase}`}')
   })
