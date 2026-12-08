@@ -65,9 +65,28 @@ export interface OpeningBalanceView {
   readonly reversal: OpeningBalanceReversalView | null
 }
 
+/** UX-04: a listed party target's party as the Cari owner presents it now; presentation only. */
+export interface OpeningBalancePartyDisplay {
+  readonly partyId: string
+  readonly code: string
+  readonly legalName: string
+  readonly tradeName: string | null
+}
+
+/** UX-04: a listed cash or bank account target's display name. */
+export interface OpeningBalanceTargetDisplay {
+  readonly targetKind: 'CashAccount' | 'BankAccount'
+  readonly targetId: string
+  readonly displayName: string
+}
+
 export interface OpeningBalanceListPage {
   readonly companyId: string
   readonly items: readonly OpeningBalanceView[]
+  /** One per party; a party Cari does not answer to this caller is absent (never a null entry). */
+  readonly partyDisplays: readonly OpeningBalancePartyDisplay[]
+  /** One per cash or bank target. */
+  readonly targetDisplays: readonly OpeningBalanceTargetDisplay[]
 }
 
 export interface OpeningPeriodView {
@@ -270,8 +289,9 @@ export function decodeOpeningBalance(value: unknown, companyId: string,
 }
 
 export function decodeOpeningBalanceListPage(value: unknown, companyId: string): Decoded<OpeningBalanceListPage> {
-  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'items'])) return FAIL
+  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'items', 'partyDisplays', 'targetDisplays'])) return FAIL
   if (value.companyId !== companyId || !Array.isArray(value.items)) return FAIL
+  if (!Array.isArray(value.partyDisplays) || !Array.isArray(value.targetDisplays)) return FAIL
   const items: OpeningBalanceView[] = []
   const seen = new Set<string>()
   for (const raw of value.items) {
@@ -280,8 +300,31 @@ export function decodeOpeningBalanceListPage(value: unknown, companyId: string):
     seen.add(view.id)
     items.push(view)
   }
-  return ok({ companyId, items })
+  const partyDisplays: OpeningBalancePartyDisplay[] = []
+  const parties = new Set<string>()
+  for (const raw of value.partyDisplays) {
+    if (!isRecord(raw) || !hasExactKeys(raw, ['partyId', 'code', 'legalName', 'tradeName'])) return FAIL
+    const { partyId, code, legalName, tradeName } = raw
+    if (!isBoundUuid(partyId) || parties.has(partyId) || !isNonBlank(code) || !isNonBlank(legalName)) return FAIL
+    if (tradeName !== null && typeof tradeName !== 'string') return FAIL
+    parties.add(partyId)
+    partyDisplays.push({ partyId, code, legalName, tradeName })
+  }
+  const targetDisplays: OpeningBalanceTargetDisplay[] = []
+  const targets = new Set<string>()
+  for (const raw of value.targetDisplays) {
+    if (!isRecord(raw) || !hasExactKeys(raw, ['targetKind', 'targetId', 'displayName'])) return FAIL
+    const { targetKind, targetId, displayName } = raw
+    if ((targetKind !== 'CashAccount' && targetKind !== 'BankAccount') || !isBoundUuid(targetId) || !isNonBlank(displayName)) return FAIL
+    const key = `${targetKind}:${targetId}`
+    if (targets.has(key)) return FAIL
+    targets.add(key)
+    targetDisplays.push({ targetKind, targetId, displayName })
+  }
+  return ok({ companyId, items, partyDisplays, targetDisplays })
 }
+
+const isNonBlank = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 
 /** Open and Closed carry Settings' key version; Unavailable carries none. */
 export function decodeOpeningPeriod(value: unknown, companyId: string): Decoded<OpeningPeriodView> {

@@ -112,7 +112,24 @@ public sealed record OpeningBalanceView(
     string Version,
     OpeningBalanceReversalView? Reversal);
 
-public sealed record OpeningBalanceListPage(Guid CompanyId, IReadOnlyList<OpeningBalanceView> Items);
+public sealed record OpeningBalanceListPage(Guid CompanyId, IReadOnlyList<OpeningBalanceView> Items)
+{
+    /// <summary>
+    /// UX-04: the Cari owner's current presentation of the listed party targets' parties, one entry per party; a party
+    /// Cari does not answer to this caller (no company-wide counterparty.parties.read, or missing, foreign, inactive) is
+    /// absent. Presentation only: <see cref="OpeningBalanceView.PartyId"/> stays the identity.
+    /// </summary>
+    public IReadOnlyList<OpeningBalancePartyDisplay> PartyDisplays { get; init; } = [];
+
+    /// <summary>UX-04: the display name of each listed cash or bank account target, one entry per target.</summary>
+    public IReadOnlyList<OpeningBalanceTargetDisplay> TargetDisplays { get; init; } = [];
+}
+
+/// <summary>UX-04: a party as the Cari owner presents it now.</summary>
+public sealed record OpeningBalancePartyDisplay(Guid PartyId, string Code, string LegalName, string? TradeName);
+
+/// <summary>UX-04: a cash or bank account target's display name as Finance stores it.</summary>
+public sealed record OpeningBalanceTargetDisplay(OpeningBalanceTargetKind TargetKind, Guid TargetId, string DisplayName);
 
 public sealed record OpeningPeriodView(Guid CompanyId, OpeningPeriodState State, string? Version);
 

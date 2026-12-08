@@ -2752,13 +2752,27 @@ public static partial class FinanceEndpoints
         endpoints.MapGet(CreditLimitsPath, async (
                 HttpContext httpContext,
                 IFinancePartyCreditLimitMaster master,
+                FinancePartyDisplayHost partyDisplays,
                 ICompanyContext companyContext,
                 ICurrentUser currentUser,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext);
-                return Read(await master.ListAsync(Context(companyContext, currentUser, correlation), cancellationToken));
+                var context = Context(companyContext, currentUser, correlation);
+                var result = await master.ListAsync(context, cancellationToken);
+                if (result is not { Outcome: ReadOutcome.Found, Resource: { } page })
+                    return Read(result);
+                // UX-04: Cari's current presentation of each account's party; null where Cari does not answer it.
+                var displays = await partyDisplays.ReadAsync(context.CompanyId, context.ActorId,
+                    page.Items.Select(item => item.Account.PartyId), cancellationToken);
+                return Read(result with
+                {
+                    Resource = page with
+                    {
+                        Items = [.. page.Items.Select(item => item with { PartyDisplay = displays.GetValueOrDefault(item.Account.PartyId) })],
+                    },
+                });
             })
             .WithName("GetFinancePartyCreditLimitsV1")
             .WithTags("Finance")
@@ -3397,13 +3411,29 @@ public static partial class FinanceEndpoints
         endpoints.MapGet(OpeningBalancesPath, async (
                 HttpContext httpContext,
                 IFinanceOpeningBalanceService service,
+                FinancePartyDisplayHost partyDisplays,
                 ICompanyContext companyContext,
                 ICurrentUser currentUser,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext);
-                return Read(await service.ListAsync(Context(companyContext, currentUser, correlation), cancellationToken));
+                var context = Context(companyContext, currentUser, correlation);
+                var result = await service.ListAsync(context, cancellationToken);
+                if (result is not { Outcome: ReadOutcome.Found, Resource: { } page })
+                    return Read(result);
+                // UX-04: one display per listed party target's party; a party Cari does not answer is absent.
+                var displays = await partyDisplays.ReadAsync(context.CompanyId, context.ActorId,
+                    page.Items.Where(item => item.TargetKind == OpeningBalanceTargetKind.PartyAccount && item.PartyId is not null)
+                        .Select(item => item.PartyId!.Value), cancellationToken);
+                return Read(result with
+                {
+                    Resource = page with
+                    {
+                        PartyDisplays = [.. displays.OrderBy(pair => pair.Key).Select(pair =>
+                            new OpeningBalancePartyDisplay(pair.Key, pair.Value.Code, pair.Value.LegalName, pair.Value.TradeName))],
+                    },
+                });
             })
             .WithName("ListFinanceOpeningBalancesV1")
             .WithTags("Finance")
