@@ -112,18 +112,14 @@ public sealed record OpeningBalanceView(
     string Version,
     OpeningBalanceReversalView? Reversal);
 
-public sealed record OpeningBalanceListPage(Guid CompanyId, IReadOnlyList<OpeningBalanceView> Items)
-{
-    /// <summary>
-    /// UX-04: the Cari owner's current presentation of the listed party targets' parties, one entry per party; a party
-    /// Cari does not answer to this caller (no company-wide counterparty.parties.read, or missing, foreign, inactive) is
-    /// absent. Presentation only: <see cref="OpeningBalanceView.PartyId"/> stays the identity.
-    /// </summary>
-    public IReadOnlyList<OpeningBalancePartyDisplay> PartyDisplays { get; init; } = [];
-
-    /// <summary>UX-04: the display name of each listed cash or bank account target, one entry per target.</summary>
-    public IReadOnlyList<OpeningBalanceTargetDisplay> TargetDisplays { get; init; } = [];
-}
+/// <summary>
+/// The opening balance list. UX-04: <see cref="PartyDisplays"/> is the Cari owner's current presentation of the listed party
+/// targets' parties, one entry per party; a party Cari does not answer to this caller (no company-wide
+/// counterparty.parties.read, or missing, foreign, inactive) is absent. <see cref="TargetDisplays"/> is the display name of
+/// each listed cash or bank account target, one entry per target. Presentation only: the identities stay on the items.
+/// </summary>
+public sealed record OpeningBalanceListPage(Guid CompanyId, IReadOnlyList<OpeningBalanceView> Items,
+    IReadOnlyList<OpeningBalancePartyDisplay> PartyDisplays, IReadOnlyList<OpeningBalanceTargetDisplay> TargetDisplays);
 
 /// <summary>UX-04: a party as the Cari owner presents it now.</summary>
 public sealed record OpeningBalancePartyDisplay(Guid PartyId, string Code, string LegalName, string? TradeName);

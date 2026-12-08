@@ -353292,7 +353292,9 @@
       "OpeningBalanceListPage": {
         "required": [
           "companyId",
-          "items"
+          "items",
+          "partyDisplays",
+          "targetDisplays"
         ],
         "type": "object",
         "properties": {
@@ -355690,7 +355692,8 @@
       },
       "PartyCreditLimitListItem": {
         "required": [
-          "account"
+          "account",
+          "partyDisplay"
         ],
         "type": "object",
         "properties": {

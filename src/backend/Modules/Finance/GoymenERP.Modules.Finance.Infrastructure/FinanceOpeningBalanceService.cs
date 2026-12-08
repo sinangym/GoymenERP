@@ -557,16 +557,15 @@ public sealed partial class FinanceOpeningBalanceService(
                 .First());
         return new ReadResult<OpeningBalanceListPage>(ReadOutcome.Found,
             new OpeningBalanceListPage(context.CompanyId, [.. rows.Select(row => View(row, context.ActorId,
-                latest.TryGetValue(row.Id, out var reversal) ? reversal : null))])
-            {
-                TargetDisplays =
+                latest.TryGetValue(row.Id, out var reversal) ? reversal : null))],
+                PartyDisplays: [],
+                TargetDisplays:
                 [
                     .. cashNames.Where(account => !string.IsNullOrWhiteSpace(account.DisplayName)).OrderBy(account => account.Id)
                         .Select(account => new OpeningBalanceTargetDisplay(OpeningBalanceTargetKind.CashAccount, account.Id, account.DisplayName)),
                     .. bankNames.Where(account => !string.IsNullOrWhiteSpace(account.DisplayName)).OrderBy(account => account.Id)
                         .Select(account => new OpeningBalanceTargetDisplay(OpeningBalanceTargetKind.BankAccount, account.Id, account.DisplayName)),
-                ],
-            });
+                ]));
     }
 
     /// <summary>Settings' money currency candidates under the propose authority, passed through as given.</summary>

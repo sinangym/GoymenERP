@@ -87,7 +87,7 @@ public sealed record PartyCreditLimitHistoryPage(Guid CompanyId, Guid CompanyAcc
 // UX-04: PartyDisplay is the Cari owner's current presentation of the account's party (code, legal and trade name), or
 // null when Cari does not answer it to this caller (no company-wide counterparty.parties.read, or a missing, foreign or
 // inactive party). It is presentation only: identity stays PartyId/CompanyAccountId.
-public sealed record PartyCreditLimitListItem(PartyCreditLimitAccountView Account, PartyDisplayView? PartyDisplay = null);
+public sealed record PartyCreditLimitListItem(PartyCreditLimitAccountView Account, PartyDisplayView? PartyDisplay);
 
 /// <summary>UX-04: a party as the Cari owner presents it now (presentation only, never an identity).</summary>
 public sealed record PartyDisplayView(string Code, string LegalName, string? TradeName);

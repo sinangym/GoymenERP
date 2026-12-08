@@ -21,8 +21,19 @@ public sealed class FinancePartyDisplayHost(ICounterpartyPartyDisplayBatchReadSe
         Guid[] ids = [.. partyIds.Where(id => id != Guid.Empty).Distinct().Order()];
         foreach (var chunk in ids.Chunk(BatchSize))
         {
-            var answer = await source.ReadAuthorizedAsync(
-                new CounterpartyPartyDisplayBatchReadRequestV1(companyId, actorId, chunk), cancellationToken);
+            CounterpartyPartyDisplayBatchReadAnswerV1? answer;
+            try
+            {
+                answer = await source.ReadAuthorizedAsync(
+                    new CounterpartyPartyDisplayBatchReadRequestV1(companyId, actorId, chunk), cancellationToken);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Cari answers its own failures as Unavailable; anything else that escapes still leaves the list answering,
+                // with no display (review A/B P3: the guarantee is the host's own, not only Cari's).
+                return new Dictionary<Guid, PartyDisplayView>();
+            }
+
             if (answer is not { Outcome: CounterpartyPartyDisplayBatchReadOutcomeV1.Found, Items: { } items })
                 return new Dictionary<Guid, PartyDisplayView>();
             foreach (var item in items.Where(item => chunk.Contains(item.PartyId)))

@@ -50,6 +50,33 @@ public sealed class FinancePartyDisplayHostTests
     }
 
     [Fact]
+    public async Task A_failure_escaping_cari_or_a_denied_later_batch_leaves_every_display_null()
+    {
+        Guid[] parties = [.. Enumerable.Range(1, 150).Select(index => new Guid(index, 0, 0, new byte[8]))];
+        var throwing = new SyntheticSource(_ => throw new InvalidOperationException("SENTETIK beklenmeyen hata"));
+        Assert.Empty(await new FinancePartyDisplayHost(throwing).ReadAsync(Company, Actor, parties, default));
+
+        // All or nothing: the first batch answers, the second is denied; no partial display is shown.
+        var calls = 0;
+        var secondDenied = new SyntheticSource(request => ++calls == 1
+            ? new CounterpartyPartyDisplayBatchReadAnswerV1(CounterpartyPartyDisplayBatchReadOutcomeV1.Found,
+                [.. request.PartyIds.Select(id => new CounterpartyPartyDisplayV1(id, "CAR-000001", "SENTETIK", null))])
+            : new CounterpartyPartyDisplayBatchReadAnswerV1(CounterpartyPartyDisplayBatchReadOutcomeV1.Denied, []));
+        Assert.Empty(await new FinancePartyDisplayHost(secondDenied).ReadAsync(Company, Actor, parties, default));
+        Assert.Equal(2, secondDenied.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_cancelled_read_is_not_swallowed()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        var source = new SyntheticSource(_ => throw new OperationCanceledException(cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new FinancePartyDisplayHost(source)
+            .ReadAsync(Company, Actor, [Guid.Parse("33333333-3333-3333-3333-333333333333")], cancelled.Token));
+    }
+
+    [Fact]
     public async Task No_party_means_no_call()
     {
         var source = new SyntheticSource(_ => throw new InvalidOperationException("not called"));
