@@ -66,9 +66,9 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 434 migrations; K3 pending.
 # B5a AddOpeningCountPiecesAndBatchFacts (Down THROW 52552) on top: 435 migrations; K3 pending.
 # tren-3 combined tree (#1242 #1228 #1239 #1240 ...): helper measured 437 migrations.
-EXPECTED_MIGRATION_COUNT = 437
+EXPECTED_MIGRATION_COUNT = 438
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '8678a68eec6efab17310d07a6b9cb479475c524a19ccf3e0b672b2dd4c678c93'
+    '3a5fbbe31bde48ad07e4e6e8e84af4a5d56ec7ea8e7879a04b87eeb1192cdfc4'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
