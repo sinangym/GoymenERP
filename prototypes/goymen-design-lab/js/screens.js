@@ -29,6 +29,25 @@
     n: function (v) { return F.n(v); }
   };
 
+  /* Spatial hero: günün tek ana sorusu (sevk planı tutuyor mu?) + bugünün üç önceliği.
+     Yalnız data-layout=spatial iken görünür (spatial.css). Sayılar sentetik. */
+  function heroHtml(k, s) {
+    var plan = s[s.length - 1].plan, real = k.shipToday / plan, pct = Math.min(1, real), C = 2 * Math.PI * 54, over = k.shipToday - plan;
+    return '<section class="hero" aria-label="Günün özeti">' +
+      '<article class="g-card card hero-main">' +
+      '<div class="hero-ring" role="img" aria-label="Sevk planı gerçekleşme yüzde ' + F.n(real * 100) + '"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" fill="none" stroke="var(--line)" stroke-width="10"/>' +
+      '<circle cx="60" cy="60" r="54" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (C * pct).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg>' +
+      '<div class="in"><b>%' + F.n(real * 100) + '</b><span>sevk planı</span></div></div>' +
+      '<div><div class="eyebrow">BUGÜN · 09:40 İTİBARIYLA</div><div class="big">' + F.n1(k.shipToday / 1000) + '<small>t sevk edildi</small></div>' +
+      '<div class="muted">Plan ' + F.n1(plan / 1000) + ' t · ' + (over >= 0 ? 'plan ' + F.n1(over / 1000) + ' t aşıldı' : 'kalan ' + F.n1(-over / 1000) + ' t') + ' · 14 araç yüklemede</div>' +
+      '<div class="pills"><span class="pill">' + I('factory', 14) + 'Üretim <b>' + F.n1(k.prodToday / 1000) + ' t</b></span><span class="pill">' + I('clock', 14) + 'OTIF <b>%' + F.n1(k.otif) + '</b></span><span class="pill">' + I('check', 14) + 'Onay <b>' + k.approvals + '</b></span></div>' +
+      '<div class="src">' + srcChip('SPEC', 'EK-26 D-01 · FormulaId bekliyor') + '</div></div></article>' +
+      '<article class="g-card card hero-side"><div class="card-h" style="margin:0"><h3>Bugünün üç önceliği</h3><div class="right"><span class="chip">kural motoru · AI değil</span></div></div>' +
+      [['Kredi limiti aşımı', 'M-031 · limit %104 · 35 dk', 'bad'], ['Gecikebilecek 6 sevkiyat', 'termin ≤ 2 gün, üretim başlamadı', 'bad'], ['HRC 2 mm kritik stok', '9 gün karşılama · bobin sahası', 'warn']]
+        .map(function (x, i) { return '<div class="prio"><span class="n">' + (i + 1) + '</span><div><div class="t">' + esc(x[0]) + '</div><div class="s">' + esc(x[1]) + '</div></div><span class="chip ' + x[2] + '"><i></i>' + (x[2] === 'bad' ? 'Kritik' : 'Uyarı') + '</span></div>'; }).join('') +
+      '</article></section>';
+  }
+
   /* ═════════ 1. Yönetici ekranı (Spatial Premium Glass, V25 yönünde özgün) ═════════ */
   GL.screens.yonetici = {
     title: 'Yönetici özeti', crumb: 'Göymen ERP › Ana sayfa',
@@ -40,6 +59,7 @@
         '<p>9 Aralık 2026 Çarşamba · Demo Metal A.Ş. · veri saati 0' + hour + ':40</p></div>' +
         '<div class="right"><span class="badge-synth">Sentetik demo verisi</span><button class="btn sm" data-go="finans">Finans görünümü</button><button class="btn sm pri" data-ai-open>' + I('spark', 14) + ' Asistana sor</button></div></div>' +
 
+        heroHtml(k, s) +
         '<section class="grid kpis" aria-label="Ana göstergeler">' +
         kpiCard({ label: 'Günlük sevk tonajı', icon: 'truck', value: k.shipToday, fmt: 't', display: F.n1(k.shipToday / 1000), unit: 't', delta: delta(k.shipToday, k.shipPrev, true, function () { return 'dün'; }), spark: 'ship', src: 'SPEC', srcText: 'EK-26 D-01 · FormulaId bekliyor' }) +
         kpiCard({ label: 'Açık sipariş tonajı', icon: 'cart', value: k.openOrdersKg, fmt: 't', display: F.n1(k.openOrdersKg / 1000), unit: 't', delta: delta(k.openOrdersKg, k.openOrdersPrevKg, true, function () { return 'geçen hafta'; }), spark: null, src: 'KISMI', srcText: 'sales/reports/open-orders · gruplu' }) +
@@ -92,7 +112,41 @@
   };
 
   /* ═════════ 4. Yoğun stok tablosu + etiket çekmecesi ═════════ */
-  var stockState = { n: 1000, rows: null, q: '', depot: '', status: '', sort: 'label', dir: 1, sel: {}, focus: 0 };
+  var stockState = { n: 1000, rows: null, q: '', depot: '', status: '', sort: 'label', dir: 1, sel: {}, focus: 0, hidden: {}, view: '' };
+  /* İP-21 yönünde: kayıtlı görünüm + dışa aktarım. Lab'da yalnız tarayıcıda (localStorage) ve sentetik veriyle;
+     ERP'de görünüm sunucuda kullanıcıya bağlı saklanır, dışa aktarım yetki + denetim kaydı ister (backend). */
+  var VIEWS_KEY = 'goymen-design-lab-views-v1';
+  var BUILTIN_VIEWS = [
+    ['Tümü', { q: '', depot: '', status: '', sort: 'label', dir: 1, hidden: {} }],
+    ['Kalite bekleyenler', { q: '', depot: '', status: 'Kalite bekliyor', sort: 'age', dir: -1, hidden: { len: 1, pcs: 1 } }],
+    ['Bobin sahası', { q: '', depot: 'Bobin sahası', status: '', sort: 'kg', dir: -1, hidden: { len: 1, pcs: 1, loc: 1 } }],
+    ['Sevke hazır — ağırdan hafife', { q: '', depot: '', status: 'Sevke hazır', sort: 'kg', dir: -1, hidden: { age: 1 } }]
+  ];
+  function userViews() { try { return JSON.parse(localStorage.getItem(VIEWS_KEY) || '[]'); } catch (e) { return []; } }
+  function saveUserViews(v) { try { localStorage.setItem(VIEWS_KEY, JSON.stringify(v)); } catch (e) { /* depolama kapalı */ } }
+  function visCols() { return COLS.filter(function (c) { return c[0] === 'label' || !stockState.hidden[c[0]]; }); }
+  function cellHtml(c, r) {
+    var k = c[0];
+    if (k === 'status') return '<div><span class="chip ' + r.tone + '"><i></i>' + esc(r.status) + '</span></div>';
+    if (k === 'len') return '<div class="r num">' + (r.len ? F.n(r.len) : '—') + '</div>';
+    if (k === 'pcs' || k === 'kg') return '<div class="r num">' + F.n(r[k]) + '</div>';
+    if (k === 'age') return '<div class="r num">' + r.age + '</div>';
+    return '<div' + (c[2] === 'mono' ? ' class="mono"' : '') + '>' + esc(r[k]) + '</div>';
+  }
+  function csvCell(c, r) {
+    var v = c[0] === 'len' && !r.len ? '' : r[c[0]];
+    v = String(v);
+    return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function exportCsv() {
+    var cols = visCols();
+    var lines = [cols.map(function (c) { return c[1]; }).join(';')];
+    view.forEach(function (r) { lines.push(cols.map(function (c) { return csvCell(c, r); }).join(';')); });
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'etiketler-SENTETIK-' + view.length + '.csv';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
   var COLS = [
     ['label', 'Etiket', 'mono', '132px'], ['name', 'Ürün', '', 'minmax(140px,1.2fr)'], ['size', 'Ebat', 'mono', '120px'],
     ['grade', 'Kalite', '', '84px'], ['len', 'Boy (mm)', 'r', '84px'], ['pcs', 'Adet', 'r', '64px'], ['kg', 'Kg', 'r', '92px'],
@@ -111,12 +165,21 @@
         '<select class="input" id="depot" aria-label="Depo"><option value="">Tüm depolar</option>' + depotOpts.map(function (d) { return '<option' + (stockState.depot === d ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
         ['Serbest', 'Rezerve', 'Kalite bekliyor', 'Bloke', 'Sevke hazır'].map(function (s) { return '<button class="fchip" data-status="' + s + '" aria-pressed="' + (stockState.status === s) + '">' + s + '</button>'; }).join('') +
         '<span class="muted sm" style="margin-left:auto">↑↓ satır · Enter etiket · Boşluk seç · Esc kapat</span></div>' +
+        '<div class="viewbar"><span class="lbl">Görünüm</span><select class="input" id="viewSel" aria-label="Kayıtlı görünüm">' +
+        BUILTIN_VIEWS.map(function (v) { return '<option value="b:' + esc(v[0]) + '"' + (stockState.view === 'b:' + v[0] ? ' selected' : '') + '>' + esc(v[0]) + '</option>'; }).join('') +
+        userViews().map(function (v) { return '<option value="u:' + esc(v.name) + '"' + (stockState.view === 'u:' + v.name ? ' selected' : '') + '>★ ' + esc(v.name) + '</option>'; }).join('') + '</select>' +
+        '<input class="input" id="viewName" type="text" placeholder="Görünüm adı" aria-label="Yeni görünüm adı" style="width:150px"><button class="btn sm" id="viewSave" type="button">Görünümü kaydet</button>' +
+        '<button class="btn sm" id="viewDel" type="button"' + (stockState.view.indexOf('u:') === 0 ? '' : ' disabled') + '>Sil</button>' +
+        '<span class="colpick" id="colpick"><button class="btn sm" type="button" id="colBtn" aria-expanded="false" aria-controls="colList">Kolonlar (' + visCols().length + '/' + COLS.length + ')</button><div class="g-over" id="colList" role="group" aria-label="Görünür kolonlar">' +
+        COLS.map(function (c) { return '<label><input type="checkbox" data-col="' + c[0] + '"' + (c[0] === 'label' ? ' checked disabled' : stockState.hidden[c[0]] ? '' : ' checked') + '>' + c[1] + '</label>'; }).join('') + '</div></span>' +
+        '<button class="btn sm" id="csvBtn" type="button" style="margin-left:auto">CSV dışa aktar (görünür satırlar)</button>' +
+        '<span class="chip warn"><i></i>ERP\'de dışa aktarım yetki ve denetim kaydı ister</span></div>' +
         '<div class="vt" id="vt" tabindex="0" role="grid" aria-rowcount="0" aria-label="Etiketler, ok tuşlarıyla gezinin">' +
-        '<div class="vt-head" role="row">' + COLS.map(function (c) { return '<div role="columnheader" class="' + (c[2] === 'r' ? 'r' : '') + '"><button data-sort="' + c[0] + '">' + c[1] + (stockState.sort === c[0] ? (stockState.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></div>'; }).join('') + '</div>' +
+        '<div class="vt-head" role="row">' + visCols().map(function (c) { return '<div role="columnheader" class="' + (c[2] === 'r' ? 'r' : '') + '"><button data-sort="' + c[0] + '">' + c[1] + (stockState.sort === c[0] ? (stockState.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></div>'; }).join('') + '</div>' +
         '<div class="vt-body" id="vtb"></div></div>' +
         '<div class="tbl-foot" id="foot"></div></section>' +
         '<div class="g-over bulk" id="bulk" role="region" aria-label="Toplu işlem"><span id="bulkN"></span><button class="btn sm">Transfer taslağı</button><button class="btn sm">Etiket yazdır</button><button class="btn sm" id="bulkClear">Seçimi temizle</button></div>';
-      var cols = COLS.map(function (c) { return c[3]; }).join(' ');
+      var cols = visCols().map(function (c) { return c[3]; }).join(' ');
       GL.$('#vt', root).style.setProperty('--cols', cols);
       bindStock(root);
       applyFilter();
@@ -144,15 +207,13 @@
     var h = rowH(), top = vt.scrollTop, vh = vt.clientHeight - 34;
     body.style.height = view.length * h + 'px';
     vt.setAttribute('aria-rowcount', String(view.length + 1));
+    var cols = visCols();
     var start = Math.max(0, Math.floor(top / h) - 8), end = Math.min(view.length, Math.ceil((top + vh) / h) + 8);
     var html = '';
     for (var i = start; i < end; i++) {
       var r = view[i];
       html += '<div class="vt-row' + (i === stockState.focus ? ' focus' : '') + '" role="row" aria-rowindex="' + (i + 2) + '" aria-selected="' + (!!stockState.sel[r.id]) + '" data-i="' + i + '" style="top:' + (i * h) + 'px">' +
-        '<div class="mono">' + esc(r.label) + '</div><div>' + esc(r.name) + '</div><div class="mono">' + esc(r.size) + '</div><div>' + esc(r.grade) + '</div>' +
-        '<div class="r num">' + (r.len ? F.n(r.len) : '—') + '</div><div class="r num">' + F.n(r.pcs) + '</div><div class="r num">' + F.n(r.kg) + '</div>' +
-        '<div>' + esc(r.depot) + '</div><div class="mono">' + esc(r.loc) + '</div><div class="r num">' + r.age + '</div>' +
-        '<div><span class="chip ' + r.tone + '"><i></i>' + esc(r.status) + '</span></div></div>';
+        cols.map(function (c) { return cellHtml(c, r); }).join('') + '</div>';
     }
     body.innerHTML = html;
     var kg = 0; view.forEach(function (r) { kg += r.kg; });
@@ -185,6 +246,33 @@
       var row = e.target.closest('.vt-row'); if (!row) return;
       stockState.focus = +row.dataset.i; paint(false); GL.openLabel(view[stockState.focus]);
     });
+    function applyView(v) { stockState.q = v.q; stockState.depot = v.depot; stockState.status = v.status; stockState.sort = v.sort; stockState.dir = v.dir; stockState.hidden = Object.assign({}, v.hidden); }
+    GL.$('#viewSel', root).addEventListener('change', function (e) {
+      var val = e.target.value, name = val.slice(2), v = null;
+      if (val.indexOf('b:') === 0) BUILTIN_VIEWS.forEach(function (b) { if (b[0] === name) v = b[1]; });
+      else userViews().forEach(function (u) { if (u.name === name) v = u.v; });
+      if (v) { applyView(v); stockState.view = val; GL.screens.stok.render(root); }
+    });
+    GL.$('#viewSave', root).addEventListener('click', function () {
+      var name = GL.$('#viewName', root).value.trim() || ('Görünüm ' + (userViews().length + 1));
+      var list = userViews().filter(function (u) { return u.name !== name; });
+      list.push({ name: name, v: { q: stockState.q, depot: stockState.depot, status: stockState.status, sort: stockState.sort, dir: stockState.dir, hidden: stockState.hidden } });
+      saveUserViews(list); stockState.view = 'u:' + name; GL.screens.stok.render(root);
+    });
+    GL.$('#viewDel', root).addEventListener('click', function () {
+      var name = stockState.view.slice(2);
+      saveUserViews(userViews().filter(function (u) { return u.name !== name; })); stockState.view = 'b:Tümü'; GL.screens.stok.render(root);
+    });
+    var cp = GL.$('#colpick', root);
+    GL.$('#colBtn', root).addEventListener('click', function () { var on = !cp.classList.contains('on'); cp.classList.toggle('on', on); this.setAttribute('aria-expanded', String(on)); });
+    GL.$$('[data-col]', root).forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        if (cb.checked) delete stockState.hidden[cb.dataset.col]; else stockState.hidden[cb.dataset.col] = 1;
+        GL.screens.stok.render(root); var c2 = GL.$('#colpick', root); c2.classList.add('on'); GL.$('#colBtn', root).setAttribute('aria-expanded', 'true');
+        var again = GL.$('[data-col="' + cb.dataset.col + '"]', root); if (again) again.focus();
+      });
+    });
+    GL.$('#csvBtn', root).addEventListener('click', exportCsv);
     GL.$('#bulkClear', root).addEventListener('click', function () { stockState.sel = {}; paint(false); });
     vt.addEventListener('keydown', function (e) {
       var h = rowH(), n = view.length;
@@ -292,12 +380,46 @@
           return '<tr><td>' + t[1] + '</td>' + LEVELS.map(function (L) { var c = GL.contrastTable(v, L[3]).ink3; return '<td class="r num ' + (c >= 4.5 ? 'pass' : 'fail') + '">' + c.toFixed(2) + '</td>'; }).join('') + '<td class="r num">' + thr + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
         '<p class="muted sm">* Üçüncül metnin en kötü arka planda 4,5:1 sağladığı en düşük yüzey opaklığı (bu Lab paletiyle). Prompt1\'deki "%72" tek bir varsayıma dayanıyordu; eşik tema ve arka plana göre değişir — burada ölçülerek gösterilir.</p></article>' +
+        spatialContrastCard(themes) +
         '<article class="g-card card"><div class="card-h"><h3>Nasıl okunur</h3></div><ul style="margin:0;padding-left:18px;display:grid;gap:6px">' +
         '<li><b>Ölçüm:</b> kontrast sayıları bu sayfada WCAG 2.2 formülüyle hesaplanır (bağıl parlaklık).</li>' +
         '<li><b>Ölçüm:</b> üstteki FPS ve uzun görev sayacı sizin cihazınızda canlıdır; "Performans" modunu değiştirip yoğun tabloda kaydırarak karşılaştırın.</li>' +
         '<li><b>Çıkarım:</b> başarısız hücre o tema/seviyede o metin tonunun içerik yüzeyinde kullanılamayacağı anlamına gelir; yüzey opaklığı artırılır ya da metin tonu koyulaştırılır.</li>' +
         '<li><b>Öneri:</b> karar, bu tabloya + gerçek cihaz (ince istemci/RDP dahil) FPS ölçümüne + kullanıcı değerlendirmesine göre verilir.</li></ul></article></section>';
       GL.$$('[data-cmp-theme]', root).forEach(function (b) { b.addEventListener('click', function () { GL.setState({ theme: b.dataset.cmpTheme }); }); });
+    }
+  };
+
+  /* Spatial pencere: iç yüzeyin etkin opaklığı = 1 − (1 − pencere) × (1 − iç yüzey). Değerler spatial.css ile aynı. */
+  var SPATIAL = [['L0', 1, 1], ['L1', 0.9, 0.6], ['L2', 0.72, 0.5], ['L3', 0.56, 0.42]];
+  GL.spatialAlpha = function (aw, ai) { return 1 - (1 - aw) * (1 - ai); };
+  function spatialContrastCard(themes) {
+    return '<article class="g-card card" style="grid-column:1/-1;order:3"><div class="card-h"><h3>Spatial pencere — iç yüzey etkin opaklığı ve üçüncül metin alt sınırı</h3><div class="right"><span class="chip">blur yalnız pencerede</span></div></div><div class="scroll"><table class="data"><thead><tr><th>Seviye</th><th class="r">Pencere</th><th class="r">İç yüzey</th><th class="r">Etkin</th>' +
+      themes.map(function (t) { return '<th class="r">' + t[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      SPATIAL.map(function (L) {
+        var a = GL.spatialAlpha(L[1], L[2]);
+        return '<tr><td>' + L[0] + '</td><td class="r num">%' + Math.round(L[1] * 100) + '</td><td class="r num">%' + Math.round(L[2] * 100) + '</td><td class="r num">%' + Math.round(a * 100) + '</td>' +
+          themes.map(function (t) { var c = GL.contrastTable(GL.readTheme(t[0]), a).ink3; return '<td class="r num ' + (c >= 4.5 ? 'pass' : 'fail') + '">' + c.toFixed(2) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div><p class="muted sm">Pencerenin altında bulanık sahne vardır; iç kartlar blur kullanmaz. Hesap yine en kötü durum alt sınırıdır. Deneysel değerlerdir (bağlayıcı değil).</p></article>';
+  }
+
+  /* ═════════ Üç tema yan yana (aynı ekran, aynı cam seviyesi) ═════════ */
+  var sbsScreen = 'yonetici';
+  GL.screens.yanyana = {
+    title: 'Üç tema yan yana', crumb: 'Design Lab › Karşılaştırma',
+    render: function (root) {
+      var st = GL.state, themes = [['light', 'Açık'], ['dark', 'Koyu'], ['burgundy', 'Bordo']];
+      var common = 'embed=1&motion=off&glass=' + st.glass + '&layout=' + st.layout + '&perf=' + st.perf + '&backdrop=' + st.backdrop + '&density=' + st.density + '&table=' + st.table;
+      root.innerHTML = '<div class="page-head"><div><h2>Açık · Koyu · Bordo — aynı ekran, aynı ayar</h2><p>Üstteki Lab kontrolleri (cam seviyesi, kompozisyon, performans, yoğunluk, tablo yüzeyi) üç kopyaya birlikte uygulanır. Her kopya 1280×820 çizilip küçültülür; etkileşimlidir. Üç canlı blur katmanı aynı anda çalıştığı için bu sayfanın FPS değeri tek ekranı temsil etmez.</p></div>' +
+        '<div class="right"><div class="seg" role="group" aria-label="Karşılaştırılan ekran">' + [['yonetici', 'Yönetici'], ['stok', 'Stok'], ['temalar', 'Cam seviyeleri']].map(function (x) { return '<button data-sbs="' + x[0] + '" aria-pressed="' + (sbsScreen === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div></div>' +
+        '<section class="sbs" aria-label="Tema karşılaştırması">' + themes.map(function (t) {
+          return '<figure><div class="frame"><iframe title="' + t[1] + ' tema — ' + esc(sbsScreen) + '" loading="lazy" src="index.html?' + common + '&theme=' + t[0] + '#' + sbsScreen + '"></iframe></div><figcaption><b>' + t[1] + '</b><span>L' + st.glass + ' · ' + (st.layout === 'spatial' ? 'Spatial' : 'Klasik') + ' · ' + esc(st.perf) + '</span></figcaption></figure>';
+        }).join('') + '</section>';
+      GL.$$('[data-sbs]', root).forEach(function (b) { b.addEventListener('click', function () { sbsScreen = b.dataset.sbs; GL.screens.yanyana.render(root); }); });
+      var frames = GL.$$('.sbs .frame', root);
+      var ro = new ResizeObserver(function () { frames.forEach(function (f) { var ifr = f.querySelector('iframe'); ifr.style.transform = 'scale(' + (f.clientWidth / 1280) + ')'; }); });
+      frames.forEach(function (f) { ro.observe(f); });
+      GL.chartsTrack && GL.chartsTrack(ro);
     }
   };
 

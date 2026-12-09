@@ -8,6 +8,8 @@
     observers.forEach(function (o) { o.disconnect(); });
     observers = [];
   };
+  /* ekran değişince başka ResizeObserver'ları da kapat */
+  GL.chartsTrack = function (ro) { observers.push(ro); };
   function observe(el, draw) {
     var ro = new ResizeObserver(function () { draw(); });
     ro.observe(el);

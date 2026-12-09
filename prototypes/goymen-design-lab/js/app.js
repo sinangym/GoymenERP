@@ -3,8 +3,10 @@
   'use strict';
   var GL = window.GL, I = GL.icon, esc = GL.esc;
   var KEY = 'goymen-design-lab-v1';
-  var DEF = { theme: 'light', glass: '2', density: 'standard', motion: 'on', perf: 'quality', backdrop: 'mesh', table: 'opaque', rail: 'open' };
+  var EMBED = new URLSearchParams(location.search).get('embed') === '1';
+  var DEF = { layout: 'classic', theme: 'light', glass: '2', density: 'standard', motion: 'on', perf: 'quality', backdrop: 'mesh', table: 'opaque', rail: 'open' };
   var AXES = {
+    layout: ['Kompozisyon', [['classic', 'Klasik kabuk'], ['spatial', 'Spatial pencere']]],
     theme: ['Tema', [['light', 'Açık'], ['dark', 'Koyu'], ['burgundy', 'Bordo']]],
     glass: ['Cam', [['0', 'L0'], ['1', 'L1'], ['2', 'L2'], ['3', 'L3'], ['4', 'L4']]],
     density: ['Yoğunluk', [['compact', 'Sıkı'], ['standard', 'Standart'], ['comfortable', 'Rahat']]],
@@ -16,7 +18,7 @@
   var GLASS_NAMES = { 0: 'Opak Enterprise', 1: 'Soft Glass', 2: 'Premium Glass', 3: 'Spatial Glass', 4: 'Kontrollü Liquid' };
   var NAV = [
     ['Ekranlar', [['yonetici', 'home', 'Yönetici özeti'], ['finans', 'wallet', 'Finans ve nakit', 'L2'], ['uretim', 'factory', 'Üretim Intelligence', 'L2'], ['stok', 'box', 'Stok ve etiket'], ['siparis', 'cart', 'Sipariş girişi', 'L2'], ['komuta', 'cmd', 'AI Command Center', 'L2'], ['mobil', 'phone', 'Mobil yönetim', 'L2']]],
-    ['Lab', [['temalar', 'layers', 'Tema ve cam karşılaştırma'], ['deney', 'flask', 'Liquid Glass deneyi']]]
+    ['Lab', [['temalar', 'layers', 'Tema ve cam karşılaştırma'], ['yanyana', 'panel', 'Üç tema yan yana'], ['deney', 'flask', 'Liquid Glass deneyi']]]
   ];
   var state = Object.assign({}, DEF);
   var qs = new URLSearchParams(location.search);
@@ -29,15 +31,17 @@
     var r = document.documentElement;
     r.dataset.labTheme = state.theme; r.dataset.glass = state.glass; r.dataset.density = state.density;
     r.dataset.motion = state.motion; r.dataset.perf = state.perf; r.dataset.backdrop = state.backdrop;
-    r.dataset.table = state.table; r.dataset.rail = state.rail;
+    r.dataset.table = state.table; r.dataset.rail = state.rail; r.dataset.layout = state.layout;
+    if (EMBED) r.dataset.embed = '1';
     GL.$$('[data-axis]').forEach(function (b) { b.setAttribute('aria-pressed', String(state[b.dataset.axis] === b.dataset.val)); });
     var gn = GL.$('#glassName'); if (gn) gn.textContent = 'L' + state.glass + ' · ' + GLASS_NAMES[state.glass];
     var dock = GL.$('.dock'); if (dock) dock.classList.toggle('liquid-on', state.glass === '4');
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* yok say */ }
+    /* gömülü (yan yana) kopyalar kayıtlı ayarı değiştirmez */
+    if (!EMBED) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* yok say */ } }
   }
   GL.state = state;
   GL.setState = function (patch) {
-    var rerender = 'theme' in patch || 'density' in patch;
+    var rerender = 'theme' in patch || 'density' in patch || 'layout' in patch || location.hash === '#yanyana';
     Object.assign(state, patch); apply();
     if (rerender) route(); else GL.repaintStock && GL.repaintStock();
   };
@@ -105,6 +109,7 @@
     var id = (location.hash || '#yonetici').slice(1);
     if (!GL.screens[id]) id = 'yonetici';
     var s = GL.screens[id];
+    document.documentElement.dataset.screen = id;
     GL.chartsReset();
     GL.$('#title').textContent = s.title;
     GL.$('#crumb').textContent = s.crumb;
@@ -172,7 +177,7 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); GL.$('#openPalette').click(); }
       else if (e.key === 'Escape' && openLayer) { e.preventDefault(); GL.hideLayer(openLayer); }
     });
-    if (window.matchMedia('(max-width: 860px)').matches) { GL.$('#labbar').hidden = true; GL.$('#labBtn').setAttribute('aria-pressed', 'false'); }
+    if (EMBED || window.matchMedia('(max-width: 860px)').matches) { GL.$('#labbar').hidden = true; GL.$('#labBtn').setAttribute('aria-pressed', 'false'); }
     window.addEventListener('hashchange', route);
     var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (mq.matches && !localStorage.getItem(KEY)) GL.setState({ motion: 'off' });

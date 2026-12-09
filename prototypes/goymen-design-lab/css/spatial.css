@@ -1,0 +1,114 @@
+/* Göymen Design Lab — "Spatial pencere" kompozisyonu (Admin Dashboard V25 YÖNÜNDE özgün yorum; kod kopyası yok).
+ * Fikir: bulanık sahnenin üstünde TEK bir cam pencere. Canlı blur yalnız pencerede (ve üst katmanlarda) çalışır;
+ * pencerenin içindeki ray, başlık, kartlar ve tablo blur KULLANMAZ — yalnız yarı saydam renk katmanıdır.
+ * Hipotez (ölçülecek): cam görünümünü korurken her kartta ayrı backdrop-filter maliyetinden kaçınmak.
+ * Etkin opaklık (iç yüzey) = 1 − (1 − a-win) × (1 − a-in). Değerler DENEYSELDİR (U-3), bağlayıcı kural değildir. */
+
+:root { --a-win: 1; --b-win: 0px; --a-in: 1; --r-win: 14px; }
+:root[data-glass='1'] { --a-win: 0.9; --b-win: 14px; --a-in: 0.6; --r-win: 18px; }
+:root[data-glass='2'] { --a-win: 0.72; --b-win: 24px; --a-in: 0.5; --r-win: 26px; }
+:root[data-glass='3'], :root[data-glass='4'] { --a-win: 0.56; --b-win: 34px; --a-in: 0.42; --r-win: 32px; }
+
+[data-layout='spatial'] .app {
+  position: fixed; inset: 18px 18px 18px 18px; height: auto;
+  grid-template-columns: 78px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr);
+  padding: 0; gap: 0; overflow: hidden;
+  border-radius: var(--r-win); border: 1px solid var(--edge);
+  background: rgb(var(--srf) / var(--a-win));
+  backdrop-filter: blur(var(--b-win)) saturate(var(--sat)); -webkit-backdrop-filter: blur(var(--b-win)) saturate(var(--sat));
+  box-shadow: var(--hi), var(--sh-3);
+}
+[data-layout='spatial'][data-glass='0'] .app { background: var(--srf-solid); box-shadow: var(--sh-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-layout='spatial'][data-perf='economy'] .app,
+[data-layout='spatial'][data-perf='rdp'] .app { backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-layout='spatial'][data-perf='rdp'] .app { background: var(--srf-solid); box-shadow: none; }
+
+/* İç yüzeyler: blur yok, yalnız yarı saydam renk */
+[data-layout='spatial'] .app .g-nav,
+[data-layout='spatial'] .app .g-card {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: rgb(var(--srf) / var(--a-in)); box-shadow: var(--hi);
+}
+[data-layout='spatial'] .app .g-table { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--hi); }
+[data-layout='spatial'][data-table='glass'] .app .g-table { background: rgb(var(--srf) / var(--a-in)); }
+[data-layout='spatial'][data-perf='rdp'] .app .g-nav,
+[data-layout='spatial'][data-perf='rdp'] .app .g-card { background: var(--srf-solid); box-shadow: none; }
+
+/* Ray: ikon rayı, pencerenin içinde yüzen hap */
+[data-layout='spatial'] .rail {
+  margin: 12px 0 12px 12px; padding: 12px 8px; border-radius: calc(var(--r-win) - 8px); border-width: 1px;
+  align-items: center; gap: 6px;
+}
+[data-layout='spatial'] .rail .nav-btn { justify-content: center; width: 46px; height: 46px; padding: 0; border-radius: 14px; }
+[data-layout='spatial'] .rail .nav-btn span,
+[data-layout='spatial'] .rail .nav-btn .tag,
+[data-layout='spatial'] .rail .nav-sec,
+[data-layout='spatial'] .rail .brand-text { display: none; }
+[data-layout='spatial'] .rail .nav-sec + .nav-btn { margin-top: 10px; }
+[data-layout='spatial'] .rail .nav-btn[aria-current='page'] { background: var(--accent); color: var(--on-accent); }
+[data-layout='spatial'] .rail .nav-btn[aria-current='page']::before { display: none; }
+[data-layout='spatial'] .rail .brand { padding: 2px 0 10px; }
+[data-layout='spatial'] .rail-foot { padding: 8px 0 0; }
+[data-layout='spatial'] #railBtn { display: none; }
+
+/* Başlık ve kontrol çubuğu: pencereye gömülü, kenarlıksız */
+[data-layout='spatial'] .top { background: transparent; border: 0; box-shadow: none; padding: 16px 22px 6px; }
+[data-layout='spatial'] .labbar { margin: 4px 18px 0; border-width: 1px; border-radius: 14px; padding: 6px 12px; }
+[data-layout='spatial'] main#view { padding: 14px 22px 96px; }
+[data-layout='spatial'] .page-head h2,
+[data-layout='spatial'] .page-head p { text-shadow: none; }
+[data-layout='spatial'] .dock { display: flex; }
+
+/* Hero (yalnız spatial yönetici ekranı) */
+.hero { display: none; }
+[data-layout='spatial'] .hero {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--gap); margin-bottom: var(--gap);
+}
+.hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px 24px; }
+.hero-ring { width: 148px; height: 148px; position: relative; }
+.hero-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hero-ring .in { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.hero-ring .in b { font-size: 26px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.hero-ring .in span { font-size: 11.5px; color: var(--ink-3); }
+.hero .eyebrow { font-size: 12px; color: var(--ink-3); letter-spacing: 0.02em; }
+.hero .big { font-size: clamp(34px, 3.4vw, 50px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; margin: 4px 0 6px; }
+.hero .big small { font-size: 0.42em; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
+.hero .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hero .pill { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line-strong); font-size: 12px; background: rgb(var(--srf) / 0.5); }
+.hero .pill b { font-variant-numeric: tabular-nums; }
+.hero-side { padding: 18px 20px; display: grid; gap: 10px; align-content: start; }
+.prio { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: rgb(var(--srf) / 0.45); }
+.prio .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); }
+.prio .t { font-weight: 600; font-size: 13px; }
+.prio .s { font-size: 12px; color: var(--ink-3); }
+@media (max-width: 1180px) { [data-layout='spatial'] .hero { grid-template-columns: minmax(0, 1fr); } }
+
+/* Dar ekran: pencere tam ekran */
+@media (max-width: 860px) {
+  [data-layout='spatial'] .app { position: relative; inset: auto; height: auto; min-height: 100%; overflow: visible; border-radius: 0; border: 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'lab' 'main'; }
+  [data-layout='spatial'] .rail { display: none; }
+  .hero-main { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}
+
+/* Gömülü (yan yana) kopya: kontrol yüzeyleri gizli */
+[data-embed='1'] .labbar, [data-embed='1'] .dock, [data-embed='1'] .top-search,
+[data-embed='1'] #labBtn, [data-embed='1'] .sr { display: none !important; }
+
+/* Yan yana karşılaştırma */
+.sbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.sbs figure { margin: 0; }
+.sbs .frame { position: relative; aspect-ratio: 1280 / 820; border-radius: var(--r-2); overflow: hidden; border: 1px solid var(--edge); background: var(--srf-solid); }
+.sbs iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 820px; border: 0; transform-origin: 0 0; }
+.sbs figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); padding: 8px 2px 0; }
+@media (max-width: 1100px) { .sbs { grid-template-columns: minmax(0, 1fr); } }
+
+/* Stok: görünüm ve kolon araçları */
+.viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.viewbar .lbl { color: var(--ink-3); }
+.colpick { position: relative; }
+.colpick > div { position: absolute; top: calc(100% + 6px); left: 0; z-index: 8; display: none; padding: 10px; min-width: 200px; border-radius: var(--r-1); }
+.colpick.on > div { display: grid; gap: 4px; }
+.colpick label { display: flex; gap: 8px; align-items: center; font-size: 12.5px; white-space: nowrap; }
+
+/* Yoğun veri ekranında yüzen dock tablonun son satırlarını örter: okunabilirlik önce (U-3) — dock gizlenir */
+@media (min-width: 861px) { [data-screen='stok'] .dock { display: none !important; } }

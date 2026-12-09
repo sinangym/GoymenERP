@@ -22,6 +22,7 @@ Lisans/sürüm/güvenlik onayı gerektiren yeni paket eklenmedi.
 
 | Eksen | Değerler | URL |
 |---|---|---|
+| Kompozisyon | Klasik kabuk · Spatial pencere (V25 yönünde özgün yorum: bulanık sahne üstünde tek pencere, ikon rayı, alt dock, iç yüzeylerde blur yok) | `layout=classic\|spatial` |
 | Tema | Açık · Koyu · Bordo | `theme=light\|dark\|burgundy` |
 | Cam seviyesi | L0 Opak Enterprise · L1 Soft · L2 Premium · L3 Spatial · L4 Kontrollü Liquid | `glass=0..4` |
 | Veri yoğunluğu | Sıkı 30 px · Standart 36 px · Rahat 44 px satır | `density=compact\|standard\|comfortable` |
@@ -29,6 +30,8 @@ Lisans/sürüm/güvenlik onayı gerektiren yeni paket eklenmedi.
 | Performans | Kalite (canlı `backdrop-filter`) · Ekonomik (önceden bulanıklaştırılmış arka plan, canlı blur yok) · RDP/ince istemci (opak, gölgesiz, hareketsiz) | `perf=quality\|economy\|rdp` |
 | Arka plan | Renk ağı · Sahne (zorlu, yoğun) · Düz | `backdrop=mesh\|scene\|plain` |
 | Tablo yüzeyi | Opak · Cam | `table=opaque\|glass` |
+
+Stok ekranına A2'de eklenenler (İP-21 yönünde, yalnız tarayıcıda ve sentetik): hazır + kullanıcı kayıtlı görünümleri, kolon seçimi, görünür satırların `;` ayraçlı UTF-8 CSV dışa aktarımı (dosya adı `etiketler-SENTETIK-<n>.csv`). ERP'de görünüm sunucuda saklanır, dışa aktarım yetki ve denetim kaydı ister. Spatial kompozisyonda yoğun stok ekranında yüzen dock gizlenir (son satırları örtüyordu).
 
 URL'de herhangi bir eksen varsa kayıtlı ayarlar yok sayılır (ölçüm ve paylaşım tekrarlanabilir).
 
@@ -40,6 +43,7 @@ URL'de herhangi bir eksen varsa kayıtlı ayarlar yok sayılır (ölçüm ve pay
 | 4 | Yoğun stok tablosu + etiket çekmecesi — 1.000/10.000 satır sanal kaydırma, sıralama, arama, depo/durum filtresi, klavye (↑↓ Enter Boşluk Esc), toplu işlem çubuğu, "görünür satır toplamı — şirket toplamı değildir" uyarısı, etiket önizleme ve iz sürme | **İlk teslimat** |
 | — | Tema ve cam karşılaştırması — aynı içerik L0–L4, tarayıcıda hesaplanan en kötü durum kontrastı, tema × seviye tablosu ve eşik opaklık | **İlk teslimat** |
 | 6 | Friday tarzı özgün AI paneli — betikli cevaplar, durum animasyonları, yerel AI-D64 ön kontrol demosu, bas-konuş simülasyonu (mikrofon açılmaz) | İlk teslimat (panel) |
+| — | Üç tema yan yana — aynı ekran (yönetici/stok/cam seviyeleri) üç temada, etkileşimli, Lab kontrolleri üçüne birden uygulanır (`embed=1` kopyalar kayıtlı ayarı değiştirmez) | **A2** |
 | — | Liquid Glass deneyi — CSS buzlu cam vs SVG `feDisplacementMap` kırılma, sürüklenebilir mercek | İzole deney |
 | 2, 3, 5, 7, 8 | Finans/nakit, Üretim Intelligence, Sipariş girişi, AI Command Center, Mobil | Faz L2 (yer tutucu; aynı bileşenlerle) |
 
@@ -91,3 +95,24 @@ durum yaklaşımıdır, gerçek cihaz ölçümünün yerini tutmaz. Çıkarım: 
 - WebGL yoktur. L4 SVG kırılması yalnız Chromium'da çizilir ve yalnız dock/raya uygulanır.
 - CodeXR veya başka ücretli kaynaktan kod kopyalanmamıştır; V25/V30/V58/V60/V63/V64/
   Friday yalnız ilke olarak (katmanlama, mekânsal pencere, dock, durum orb'u) referanstır.
+
+## A2 ölçümü (9 Aralık 2026) — `measurements/2026-12-09-a2-headless-chromium.json`
+
+Tek koşu, başsız Chromium 158, GPU'suz, 1440×900, arka plan "Sahne" (zorlu). **FPS yalnız modlar arası göreli karşılaştırmadır**; mutlak değer ve gerçek istemci davranışı değildir. Ekran görüntüleri: `measurements/2026-12-09-a2-shots/`.
+
+**10.000 satır kaydırma, FPS (açık tema):**
+
+| Kompozisyon | Tablo | Kalite L0 | Kalite L2 | Kalite L3 | Ekonomik L2/L3 | RDP L2/L3 |
+|---|---|---|---|---|---|---|
+| Klasik | Opak | 61 | 45 | 36 | 60 / 60 | 61 / 61 |
+| Klasik | Cam | 60 | 20 | 19 | 60 / 61 | 60 / 61 |
+| Spatial | Opak | 61 | 16 | 15 | 61 / 61 | 60 / 61 |
+| Spatial | Cam (blursuz yarı saydam) | 60 | 20 | 18 | 60 / 60 | 60 / 61 |
+
+Bulgular:
+
+- **[Ö] Hipotez desteklenmedi:** "Blur yalnız pencerede, iç kartlar blursuz" düzeni, canlı blur açıkken (Kalite) yoğun tabloda klasik kabuktan daha yavaş (L2: 16 vs 45 FPS). Çıkarım: kaydırılan içerik büyük bir `backdrop-filter` katmanının içinde olduğu için her karede yeniden birleştirme gerekiyor.
+- **[Ö] Ekonomik mod** (arka plan bir kez önceden bulanıklaştırılır, canlı blur yok) bütün kompozisyonlarda ≈60 FPS. Spatial pencere ekonomik modda görsel olarak kalite moduna çok yakın (`17-spatial-yonetici-L2-ekonomik.jpg` ↔ `10-…acik.jpg`); bu görsel kıyas kullanıcı değerlendirmesi değildir.
+- **[Ö] Kontrast (spatial iç yüzey, üçüncül metin, en kötü durum, ≥4,5):** L2 etkin opaklık %86 → açık 5,11 · koyu 5,77 · bordo 4,52 (sınırda geçer); L3 %74,5 → açık 4,58 · koyu 5,22 · bordo **3,70 ✗**.
+- **[Ö] Hata düzeltildi:** spatial L0'da `blur(0px) saturate()` hâlâ filtre katmanı oluşturuyordu (ilk koşuda 33 FPS); L0'da filtre kaldırıldı → 61.
+- **[Ön] (bağlayıcı değil, U-3):** Spatial yön sürdürülecekse varsayılan "Ekonomik" (önceden bulanık arka plan) olmalı; canlı blur yalnız statik yüzeylerde (ray/üst çubuk/dock) denenmeli. Karar gerçek istemcide (ince istemci/RDP dahil) aynı sayfanın sayacıyla ve kullanıcı değerlendirmesiyle verilir.
