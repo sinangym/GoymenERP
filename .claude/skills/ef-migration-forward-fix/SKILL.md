@@ -5,6 +5,8 @@ description: Use when adding an EF Core migration to any module DbContext (new c
 
 # EF migration with forward-fix Down
 
+Human guide (same rules, narrative form): [`docs/engineering/migrations.md`](../../../docs/engineering/migrations.md). Keep both in sync when a rule changes.
+
 AGENTS.md: "Migration geri alınabilir veya açık forward-fix planlı olmalı." On main the pattern is: `Down` first runs
 one reviewed SQL guard that **refuses** (`THROW 51xxx`) while any row would lose meaning, then drops. Canonical
 example: `src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261103012142_AddPurchaseRequestLineSource.cs`

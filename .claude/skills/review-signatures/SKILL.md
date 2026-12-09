@@ -1,9 +1,14 @@
 ---
 name: review-signatures
-description: Use when writing an independent review, a REVIEW-READY / DELTA-OK signature, a PR body, a merge decision or an Issue #66 receipt in GoymenERP. Gives the exact first-line signature formats (K3-REVIEW-A/B, K2-REVIEW, DOCS-REVIEW-1/2, DELTA-OK), how to post them (COMMENT review on the exact head, because author and reviewer share one GitHub account), the K-level merge gates from AGENTS.md / v4 / 25 Oct decision, the PR body lines ("Modül bağlantıları") and the one-line #66 receipt.
+description: Use when writing an independent review, a REVIEW-READY / DELTA-OK signature, a PR body, a merge decision or an Issue #1189 (formerly #66) receipt in GoymenERP. Gives the exact first-line signature formats (K3-REVIEW-A/B, K2-REVIEW, DOCS-REVIEW-1/2, DELTA-OK), how to post them (COMMENT review on the exact head, because author and reviewer share one GitHub account), the K-level merge gates from AGENTS.md / v4 / 25 Oct decision, the PR body lines ("Modül bağlantıları") and the one-line #66 receipt.
 ---
 
-# Review signatures, merge gates and #66 receipts
+# Review signatures, merge gates and #1189 receipts
+
+Issue #66 reached GitHub's comment limit; since 16 November 2026 (AGENTS.md) every line that used to go to #66
+(merge receipts, `NEEDS-SINAN`, `SINAN-CEVAP`, START-GO, `.claude/settings.json` approval) goes to Issue #1189.
+
+Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when a rule changes.
 
 Sources: `AGENTS.md`, `docs/governance/GOYMEN_ERP_HIZLI_TESLIM_v4.md` §1/§3,
 `docs/decisions/SINAN_KARARLARI_2026-10-21.md` (row 3), `docs/decisions/SINAN_KARARLARI_2026-10-25_MERGE_YETKISI.md`
@@ -17,7 +22,7 @@ Sources: `AGENTS.md`, `docs/governance/GOYMEN_ERP_HIZLI_TESLIM_v4.md` §1/§3,
 | **K1/K2** | everything else | one independent exact-head review; later heads by `DELTA-OK` | fresh required CI |
 | **Docs/governance** | `docs/**`, `AGENTS.md`, `.claude/**` (and decisions) | two independent exact-head reviews | none for doc/settings-only; `docs/decisions/**`, `docs/backlog/**`, `.github/**` need the local light checks (`decision-docs-validation`) recorded in the PR |
 
-`.claude/settings.json` additionally needs Sinan's explicit one-line approval on Issue #66. `.github/**` reviews also
+`.claude/settings.json` additionally needs Sinan's explicit one-line approval on Issue #1189 (or the older #66). `.github/**` reviews also
 confirm every `runs-on` is `ubuntu-latest`/`windows-latest`, no self-hosted label, artifacts only secret-free CI
 evidence ≤ 7 days, no cache/Packages/secret/environment/deploy surface.
 
@@ -109,7 +114,7 @@ after a merge.
 the receipt (build, relevant unit/architecture tests, generator exit 0); their GitHub CI run is not required and may be
 cancelled. The train → main PR regenerates the pins once and needs green full required CI on its head plus this Faz 0
 check; a GOV-D7-mechanical difference from the work PRs' signed heads needs no new review, hand resolution in `src/**`,
-`tests/**` or a migration falls back to GOV-D1/GOV-D6. The #66 receipt lists the work PRs and their review links.
+`tests/**` or a migration falls back to GOV-D1/GOV-D6. The #1189 receipt lists the work PRs and their review links.
 **GOV-D9** (`docs/decisions/SINAN_KARARLARI_2026-11-14_KOD_ONCE_GOV_D9.md`; author reading, reversible) moves the work
 PR's own review gate of GOV-D8 to the train → main stage: code lands on the train and team branches without per-work
 PR, CI or test run; the reviews (K3 two full, K1/K2 one, governance two DOCS) happen on the train head together with
@@ -124,15 +129,15 @@ gh api -X PUT repos/sinangym/GoymenERP/pulls/<n>/merge -f merge_method=squash -f
 Never merge without the evidence written on GitHub. Human gates never move: deployment, environment, secret,
 enabling workflows in Settings → Actions, grant/rol/Critical, production activation, closing `OPEN-*`.
 
-## 5. Issue #66 receipt (one line, right after merge)
+## 5. Issue #1189 receipt (one line, right after merge)
 
 ```
 MERGED #<n> <40-char merge sha> — <K-level> <short title>; reviews: <url A> · <url B> (head <8-char sha>)[; CI <x>/<y> green][; main <8-char sha> ancestor exit 0 | main <8-char sha> Faz 0 (c) exit 0/0][; GOV-D7 ^1 <8> ^2 <8> remerge-diff empty|generator-only, gen/tests exit 0, patch-id equal, CI run <id> | GOV-D7 stack tree <8> = <8>]
 ```
 ```bash
-gh api repos/sinangym/GoymenERP/issues/66/comments -f body='MERGED #… …'
+gh api repos/sinangym/GoymenERP/issues/1189/comments -f body='MERGED #… …'
 ```
-Other lines used on #66: `NEEDS-SINAN: <one question>` (then continue with the next slice) and the START-GO 5-line
+Other lines used on #1189: `NEEDS-SINAN: <one question>` (then continue with the next slice) and the START-GO 5-line
 form (slice, owner, base, exact files, K level).
 
 ## 6. PR body lines

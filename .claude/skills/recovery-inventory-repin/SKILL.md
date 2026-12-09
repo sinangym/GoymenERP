@@ -5,6 +5,8 @@ description: Use whenever a branch changes ANY file under src/backend/ or a buil
 
 # Recovery inventory re-pin
 
+Human guide (same rules, narrative form): [`docs/engineering/generated-files-and-pins.md`](../../../docs/engineering/generated-files-and-pins.md). Keep both in sync when a rule changes.
+
 The recovery generator is source-bound: it reads the exact committed blobs. Since recovery pin Faz 1
 (`docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md`, Sinan Q1 = yes) it pins only a **narrow risky surface**
 (`EXPECTED_RISKY_SOURCE_SURFACE_*`): build-control files, every non-`.cs` file under `src/backend/`, and every
