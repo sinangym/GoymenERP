@@ -397,7 +397,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
                 // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
                 // FX-C: +1 realized exchange difference SQL fact on the tren-4 head, ordinal-sorted (122ac22c -> c308b4a8).
-                "c308b4a82ebadbb3dce2d5d73514be59ea5c547d1eb57de7d78494bef48e0acd",
+                // FX-D: +1 cross-currency payment allocation SQL fact, ordinal-sorted (c308b4a8 -> ec192f59).
+                "ec192f59143d1351c9327321c5112ca76f6bfd87fbcfbd6e6dc658be4673c01c",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1148,7 +1149,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
             // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
             // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) and the completion command receipts; merged with the tren-4 head (0e165230 -> 48ff5266).
-            "48ff5266910589731f0bccb51962ee11a2949c33fc45fa5174cc401b9bc056de",
+            // FX-D (FNS-D159): the cross-currency check on both allocation tables and the release guard keeps the item side (48ff5266 -> 15b33279).
+            "15b332793300b9e03701d412c0a1ced39f5502c2baee78df4864f9ef9c2c645f",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -3207,7 +3209,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // W8: pure receipt allocation policy preserves error priority before both capacity fences; same single SqlClient race classification. K3 review pending.
                         // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (5ff015ae -> 7c7e208f).
-                        "7c7e208f207276a92a4ac7032b1a87802715759f368233e9f3181702a19bb9e4",
+                        // FX-D (FNS-D159): a TRY / foreign pair is converted at the receipt day's rate; each side spends its own amount; no new bypass (7c7e208f -> e13a34c9).
+                        "e13a34c9078a93b838d0c84327229ee10fe14913861efe079c47f16136b7cd1c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3222,7 +3225,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // W8: pure allocation error priority precedes availability fences; same single SqlClient race classification. K3 pending.
                         // W8 DEC-FIN-006: require the tenant-filtered original outgoing payment fact; no new bypass or SqlClient occurrence. K3 review pending.
                         // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (2672df3b -> fb01e7b9).
-                        "fb01e7b9e4082dc72b9c6279b4e7caaa25b6ff19c72001e11f6f9e7c0baa77e4",
+                        // FX-D (FNS-D159): a TRY / foreign pair is converted at the payment day's rate; each side spends its own amount; no new bypass (fb01e7b9 -> 8858e5f3).
+                        "8858e5f38b90eb0a8164383aeca2adb60304c752463b146a3dd40aff937dc6ec",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3258,14 +3262,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinancePaymentAllocationReadService.cs"] =
                     new(
-                        "11c5db6eef3c3c73e0bac2f2c6f91b1a7ff5300bd5e39b4c3f592b7d3d7fb5da",
+                        // FX-D (FNS-D159): the detail read compares the open item side's currency of a cross-currency allocation (11c5db6e -> 29298cdb).
+                        "29298cdb6b8c0a2c676b9d8fda53f54ab08c9134dae25944c61535e16fc55866",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // F-03 reads use only the tenant-filtered FinanceDbContext through EF/DI. The exact
                 // fingerprint and empty API inventory keep direct SQL and filter-bypass surfaces closed.
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceAllocationReadService.cs"] =
                     new(
-                        "fba5ee7464ee999f75ad999550a2292e55baf68df49d6857c26fd9d894cd3d84",
+                        // FX-D (FNS-D159): the detail read compares the open item side's currency of a cross-currency allocation (fba5ee74 -> ee5f85cf).
+                        "ee5f85cfe597ae698988bea760237595e4fc05d2fbe417931bb2fd0972890b35",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // F-03 source admission uses the tenant-filtered FinanceDbContext. SqlClient is
                 // referenced only to classify 2601/2627 races after SaveChanges; there is no direct
@@ -3302,7 +3308,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured c399f24b -> ea4aff56; semantic K3 acceptance remains pending.
                 // YOL-D45: retained cancellation date and company-scoped automatic release links; SqlClient count unchanged, SQL/K3 pending.
                 // FX-C: a released allocation's realized exchange difference is reversed in the same save; SqlClient count unchanged (a84800f5 -> aba3763f).
-                        "aba3763fa7460f187bad7d1ce04a3cd1df1a50ccfbb3ba7ac74aa9a40fb1af29",
+                        // FX-D (FNS-D159): the cancellation restores the open item side's amount of a cross-currency allocation; SqlClient count unchanged (aba3763f -> 7c1f100b).
+                        "7c1f100bc4275473d3d6c37cb9d7cf0c09622cfb9349e3674280df89429a2b67",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3312,7 +3319,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D45: verified multi-source transfer chains use one company-filtered SQL read; no raw SQL or write.
                 [ReviewedFinanceOpenItemReadServicePath] =
                     new(
-                        "04f052d0cc7c7e6e6a9bcc92c5914483d4a95a6574ba3cae3432f47903a3d630",
+                        // FX-D (FNS-D159): the dated history reads the open item side (currency, amount) of each allocation (04f052d0 -> fe8d9238).
+                        "fe8d923805a80ee3bfd4b4bab07fd6d11f648def7c88ae0a2ee0cf9eb27bcc88",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
@@ -7053,6 +7061,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.
+                // FX-D (FNS-D159): the Down refuses (52583, used by no other migration) while a cross-currency allocation exists.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209190237_AddCrossCurrencyAllocations.cs"] =
+                    new("351e24577b82c7430ffa67797dfccbc41d904c76d5461668c1505d809a61f88b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209171501_AddRealizedExchangeDifferences.cs"] =
                     new("ffdfbd2e337f250a939df05d1a7ba8572d188bcdf319bf2fc5f14dcb229f28e0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =
