@@ -955,7 +955,7 @@ Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB
 
 | Çözüm | Sınıf | Gerekçe |
 |---|---|---|
-| CodeXR Admin Dashboard V25 ve diğer dashboard'lar | **D** (satın alınsa bile önce D; lisans teyidinden sonra en fazla **C**) | Ayrıntı `02_CODEXR_ANALIZI_VE_LISANS.md`. Demolar sahte veriyle çalışan sunum bileşenleri; ERP'nin yetki/durum/decoder katmanına sahip değil; yığın (Tailwind?) belirsiz. |
+| CodeXR Admin Dashboard V25 ve diğer dashboard'lar | **D** (U-6: satın alma yok; depo public olduğu için satın alınan kod depoya hiçbir koşulda girmez — yalnız genel prensip) | Ayrıntı `02_CODEXR_ANALIZI_VE_LISANS.md`. Demolar sahte veriyle çalışan sunum bileşenleri; ERP'nin yetki/durum/decoder katmanına sahip değil; yığın (Tailwind?) belirsiz. |
 | CodeXR Animated Apple Dock, Glassy Sidebar/Navbar, Command/Search | **D** | Aynı desenler CSS + React Aria ile özgün olarak kurulur. |
 | frontend-design skill | **A** | Değiştirilmeden `.claude/skills/`'e (Apache-2.0). |
 | skill-creator | **A** | Oturumda mevcut. |

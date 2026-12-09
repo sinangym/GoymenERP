@@ -36,4 +36,4 @@
 
 ## Bu pakette yapılmayanlar
 
-Paket kurulumu (ERP projesine), satın alma, dış servis bağlantısı, commit/push, deployment, `.claude/**` değişikliği, ERP kod değişikliği. Ekran görüntüsü için yerelde `npm ci` (mevcut kilit dosyasıyla, projeye yeni paket eklemeden) ve `vite build` çalıştırıldı; ERP çalışma ağacında değişiklik bırakılmadı.
+Paket kurulumu (ERP projesine), satın alma, dış servis bağlantısı, deployment, `.claude/**` değişikliği, ERP kod değişikliği. Ekran görüntüsü için yerelde `npm ci` (mevcut kilit dosyasıyla, projeye yeni paket eklemeden) ve `vite build` çalıştırıldı; ERP çalışma ağacında değişiklik bırakılmadı.
