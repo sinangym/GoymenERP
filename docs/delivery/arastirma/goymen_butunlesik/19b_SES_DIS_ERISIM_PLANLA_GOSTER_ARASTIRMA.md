@@ -32,7 +32,7 @@
 |---|---|---|---|
 | 1 | `kanit/voice_onprem.md` §3 | Akış, `[CARI_1]`, `[KISI_1]`, `[TUTAR_1]` yer tutucularıyla maskelenmiş metnin bulut LLM'e gidebileceğini varsayıyor | AI-D64'e aykırı. Soru metninde ad ya da tutar **tespit edilirse** bulut rotası reddedilir; maske yalnız tespitin kaçırdığını yakalamak içindir. `19_...` §7.1 bunu düzeltmişti, bu not teyit eder. §3 diyagramındaki "redaction → cloud LLM" adımı "**ret** → yalnız yerel/deterministik seçenek" olarak okunmalı [Ç] |
 | 2 | `anthropic_ai/08_SESLI_ASISTAN...` §3 | Birincil STT adayı bulut Azure (AB bölgesi). Phrase list'e müşteri/tedarikçi ticari unvanları konuyor. TTS de bulut | (a) Phrase list'e ana veri adlarını koymak, adları toplu olarak buluta göndermek demektir: AI-D64 metnine açıkça aykırı [Ç]. (b) Ses kaydı, söylenen adı ve tutarı içerir. Ses metne dönmeden yerelde denetlenemez, yani sistem AI-D64'ün istediği **reddi** yapamaz. Bu yüzden bulut STT, AI-D64'ün yalnız amacına değil **metnine** de takılır [Ç]. (c) Bulut TTS'e giden cevap metni tutar içerir [Ç]. Açık karar **D-21** (§5) |
-| 3 | `19_...` §7.3 (düzeltildi, PR #1280) | "tek yol olan `IAiGatewayV1.ComposeAsync`" | Bugün **iki** dış model çağrı noktası var: planlayıcı `IAiModelProviderV1.PlanAsync` (`AiAskService.cs:158` → `ExternalAiModelProvider.cs:90-137` → `IAiExternalTransportV1`) ve gateway üzerinden composer (`AiGateway.cs:109`). Planlayıcı çağrısı gateway'in politika, rota ve bütçe adımlarından **geçmez** (gateway yalnız `ComposeAsync` içinde bütçe ayırır). Kodda henüz dış composer yok, yalnız `Fake` composer'lar var [D]. Bkz. §3.2 |
+| 3 | `19_...` §7.3 (düzeltildi, PR #1280) | "tek yol olan `IAiGatewayV1.ComposeAsync`" | Bugün **iki** dış model çağrı noktası var: planlayıcı `IAiModelProviderV1.PlanAsync` (→ `IAiExternalTransportV1`) ve gateway üzerinden composer. Planlayıcı çağrısı gateway'in politika, rota ve bütçe adımlarından **geçmez** (gateway yalnız `ComposeAsync` içinde bütçe ayırır). Kodda henüz dış composer yok, yalnız `Fake` composer'lar var [D]. Bkz. §3.2 |
 | 4 | `03_SES_DUZELTME.md` §1 | "AI-D63 LLM içindir" ilke olarak yazılmış | Bu bir yorumdur ve 03 de onay istediğini söylüyor. Ayrıca kapsam STT ile sınırlı değil: TTS ve yerel NER (isim tespiti) de birer ML modelidir. D-14'ün kapsamı genişletilmeli (§5) |
 
 ---
@@ -202,23 +202,21 @@ Bugün soru, araç sonucu ve cevap metni saklanmıyor (02 §2) [D-önceki]. Dı�
 
 ### 3.2 Bugünkü akış (kod, kısa) [D]
 
-1. `AiAskService.AskAsync`: oturum, şirket bağlamı, yetki, araç allowlist'i, girdi denetimi (`AiAskService.cs:50-145`).
-2. **Planlama:** `provider.PlanAsync(question, available, hint)` (`AiAskService.cs:150-158`). Modele giden: soru +
-   araç kataloğu (kimlik, sürüm, veri sınıfı, alan allowlist'i, açıklama). **Araç sonuçları gitmez.** Harici sağlayıcıda
+1. `AiAskService.AskAsync`: oturum, şirket bağlamı, yetki, araç allowlist'i, girdi denetimi.
+2. **Planlama:** `provider.PlanAsync(question, available, hint)`. Modele giden: soru +
+   araç kimliği, sürümü ve alan adları. **Araç sonuçları gitmez.** Harici sağlayıcıda
    `ReleaseQuestion` önce `AiOutboundTextScreenV1` çalıştırır: temiz değilse `AiExternalEgressRefusedException`.
-   Sonra `AiEgressFilterV1` (`ExternalAiModelProvider.cs:139-160`). Bu adımda **isim denetimi yok** (02 §3 bulgusu
-   doğru). Planlayıcı gateway'in politika, rota ve **bütçe** adımlarından geçmez.
-3. Araçlar sahip modül portlarıyla çalışır; CompanyId sunucu bağlamından gelir; araç argümanı şirketi belirleyemez
-   (`AiAskService.cs:20-30`, `RunToolAsync`).
-4. **Cevap:** `gateway.ComposeAsync` (`AiAskService.cs:243-290`). Grounding, araç sonucunun `ContentJson`'unu içerir.
+   Sonra `AiEgressFilterV1`. AI-D64 denetiminin bu adımdaki kapsamı eksiktir (02 §3; ayrıntı depo dışında). Planlayıcı gateway'in politika, rota ve **bütçe** adımlarından geçmez.
+3. Araçlar sahip modül portlarıyla çalışır; CompanyId sunucu bağlamından gelir; araç argümanı şirketi belirleyemez.
+4. **Cevap:** `gateway.ComposeAsync`. Grounding, araç sonucunun `ContentJson`'unu içerir.
    Gateway sırası: çalışma zamanı → istek biçimi → şirket politikası (özellik anahtarı) → kaynak yoksa "cevaplanamaz" →
    **etkin veri sınıfı = en yüksek kaynak sınıfı** → rota ve yerleşim kuralı → composer → bütçe → compose →
-   kaynaklara dayanma kontrolü (`AiGateway.cs:9-25, 37-150`).
+   kaynaklara dayanma kontrolü.
 5. **Yerleşim kuralı:** `AiGatewayPlacementRulesV1.CloudMaximumDataClass = Internal`. Bulut rotası Internal üstünü
    **hiçbir ayar sürümüyle** taşıyamaz (`AiGatewayVocabularyV1.cs:68-91`).
 
-**Sonuç [Ç]:** Tutar veya ad içeren bir araç sonucu (Confidential) buluta composer olarak gidemez; gateway
-`DataClassRefused` döner. Yerel (OnPremises) composer da yok (AI-D63). Yani bulut açılsa bile finans sorularının çoğu
+**Sonuç [Ç]:** Confidential sınıflı bir araç sonucu buluta composer olarak gidemez; gateway `DataClassRefused`
+döner. Ancak her ad/tutar içeriği bugün Confidential sınıfına yükselmez (02 §3 boşlukları). Yerel (OnPremises) composer da yok (AI-D63). Yani bulut açılsa bile finans sorularının çoğu
 bugünkü yolla "cevaplanamaz" olur. Planla-ve-göster bu boşluğu **dışarı veri çıkarmadan** kapatmayı hedefler.
 
 ### 3.3 Önerilen akış [Ön]

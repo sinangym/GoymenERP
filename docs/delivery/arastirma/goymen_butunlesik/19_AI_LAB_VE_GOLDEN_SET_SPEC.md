@@ -116,7 +116,7 @@ Yöntem:
 4. Yazma işlemi yalnız taslak olarak üretilir ve sahip ekranda insan onayına gider.
 
 Bu yaklaşım AI-D64'ü ve "sayılar yalnız araçtan" ilkesini birlikte korur. **Düzeltme [D]:** bugün iki dış model çağrı
-noktası var: planlayıcı `IAiModelProviderV1.PlanAsync` (`AiAskService.cs:158`, `AiCommandPipeline.cs:108`) ve gateway
+noktası var: planlayıcı `IAiModelProviderV1.PlanAsync` ve gateway
 üzerinden composer (`ComposeAsync`). Planlayıcı çağrısı gateway'in politika/rota/bütçe adımlarından geçmez. Ayrıntı ve
 önerilen akış: `19b` §3.
 

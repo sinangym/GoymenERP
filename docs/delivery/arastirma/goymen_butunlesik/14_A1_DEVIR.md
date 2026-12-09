@@ -14,11 +14,11 @@ U-1 kapıları:
 
 Merge, önerileri bağlayıcı yapmaz.
 
-| PR | İçerik | Durum (bu belge yazılırken) |
+| PR | İçerik | Durum (10 Aralık 2026 güncellemesi) |
 |---|---|---|
 | #1267 | Bütünleşik denetim, 00–13 | **Merge edildi**: squash `c224d47`. Review'lar: iki DOCS-REVIEW APPROVE (`bc7fdbd`). Makbuz Issue #1189'da. Lab prototipi merge öncesi ayrı dala taşındı |
-| #1268 | Prompt2 araştırması (`docs/delivery/arastirma/anthropic_ai/`) | İki DOCS-REVIEW APPROVE (`0132e8c`); P2 bulgular bloklamıyor. CSV dosyası tam CI'ı tetikledi; CI bitince merge |
-| #1276 | Prompt1 Premium Glass (`docs/ui/premium-glass/`) | Üç review turu. Düzeltilenler: public depo, bağlayıcı tasarım sistemi, U-6 satın alma ifadesi, satıcı önizleme değerleri, taslak skill önceliği. 4. tur review'larda (`9403fbd`) kalan satıcı ölçüm değerleri `94a2a6a`'da kaldırıldı. Diğer oturumdaki 20:25 UTC "merge etme" talimatı nedeniyle merge Sinan'ın teyidine bağlı |
+| #1268 | Prompt2 araştırması (`docs/delivery/arastirma/anthropic_ai/`) | **Merge edildi**: squash `261d880` (head `0132e8c`, iki DOCS-REVIEW APPROVE). CSV'yi hiçbir CI aracı okumuyor. Makbuz #1189 yorum 7569617988 |
+| #1276 | Prompt1 Premium Glass (`docs/ui/premium-glass/`) | **Merge edildi**: squash `7144c43` (head `4740bc5`, altı review turu sonunda iki DOCS-REVIEW APPROVE). Merge teyidi: Sinan 9 Aralık talimatı ve #1189 yorum 7569560891 (soru kartı "Teyit et, kayda geçsin"). Makbuz #1189 yorum 7569595574. Squash, eski dal commit'lerindeki geri çekilmiş satıcı önizleme değerlerini main'e taşımadı; dal silme kararı Sinan'da |
 | #1269 | 7 skill | **Taslak kalır** (U-9); değerlendirme `16` |
 
 ## 2. Aşamalar
