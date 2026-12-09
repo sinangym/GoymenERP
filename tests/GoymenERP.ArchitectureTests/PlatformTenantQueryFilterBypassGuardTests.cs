@@ -398,7 +398,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
                 // FX-C: +1 realized exchange difference SQL fact on the tren-4 head, ordinal-sorted (122ac22c -> c308b4a8).
                 // FX-D: +1 cross-currency payment allocation SQL fact, ordinal-sorted; merged with tren-6 (-> 188e464a).
-                "188e464ac0e9f780c9e9f90915006c572e1ba23e2c7019877622a202201dac81",
+                // FX-D: +1 cross-currency receipt allocation and ledger SQL fact, ordinal-sorted (188e464a -> 18555ad1).
+                "18555ad1786c7fd56d172f7fde581193da83314552c5acca50ce146fbb049348",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -3212,7 +3213,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (5ff015ae -> 7c7e208f).
                         // FX-D (FNS-D159): a TRY / foreign pair is converted at the receipt day's rate; each side spends its own amount; no new bypass (7c7e208f -> e13a34c9).
                         // SINAN-CEVAP #1189: a foreign receipt closing a TRY item records its rounding difference in the same save; no new bypass (e13a34c9 -> a4f3f291).
-                        "a4f3f2919f915d08a46252abd82c4b406b60f31a01804a0c6a4c9af0f7dad133",
+                        // FX-D review: refusals that need neither a rate nor an amount run before the cross-currency plan; no new bypass (a4f3f291 -> efb83e61).
+                        "efb83e61008ad6ed3401370871b888e0d0cade61db45f111ad876e1fd2708d96",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3229,7 +3231,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (2672df3b -> fb01e7b9).
                         // FX-D (FNS-D159): a TRY / foreign pair is converted at the payment day's rate; each side spends its own amount; no new bypass (fb01e7b9 -> 8858e5f3).
                         // SINAN-CEVAP #1189: a foreign payment closing a TRY item records its rounding difference in the same save; no new bypass (8858e5f3 -> aaf23986).
-                        "aaf239868fa655f199827806585e3ddd71a8d6f82567d08f287b7f347c172da4",
+                        // FX-D review: refusals that need neither a rate nor an amount run before the cross-currency plan; no new bypass (aaf23986 -> 1d590a63).
+                        "1d590a63ec2ad525a1634fe54f6f3c7db9d16207a014746fe91de01e4f776f32",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
