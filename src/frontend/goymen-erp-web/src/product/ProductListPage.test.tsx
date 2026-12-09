@@ -435,6 +435,10 @@ describe('Filtreler disclosure (screen review B)', () => {
     expect(more.open).toBe(true)
     await userEvent.selectOptions(screen.getByLabelText('Yaşam döngüsü'), 'Inactive')
     await waitFor(() => expect(more.querySelector('summary')?.textContent).toBe('Filtreler (1)'))
+    await userEvent.click(within(more).getAllByRole('checkbox')[0])
+    await waitFor(() => expect(more.querySelector('summary')?.textContent).toBe('Filtreler (2)'))
+    await userEvent.selectOptions(screen.getByLabelText('Tamlık'), within(screen.getByLabelText('Tamlık')).getAllByRole('option')[1])
+    await waitFor(() => expect(more.querySelector('summary')?.textContent).toBe('Filtreler (3)'))
   })
 
   it('opens on return when a filter behind it is still applied', async () => {
