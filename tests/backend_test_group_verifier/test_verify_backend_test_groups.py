@@ -280,6 +280,30 @@ class BackendGroupVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "TestSDK source inventory"):
             VERIFIER.source_inventory(self.root)
 
+    def test_a_repository_project_outside_the_solution_fails_closed_unless_explicitly_excluded(self) -> None:
+        stray = self.root / "src/backend/Stray/Stray.csproj"
+        stray.parent.mkdir(parents=True)
+        stray.write_text('<Project Sdk="Microsoft.NET.Sdk"></Project>', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "missing from GoymenERP.slnx: src/backend/Stray/Stray.csproj"):
+            VERIFIER.source_inventory(self.root)
+        for skipped in ("bin", "obj", "node_modules"):
+            with self.subTest(skipped=skipped):
+                output = self.root / "src/backend/Other00" / skipped / "Copy.csproj"
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text("<Project />", encoding="utf-8")
+        stray.unlink()
+        VERIFIER.source_inventory(self.root)
+        excluded = sorted(VERIFIER.SOLUTION_EXCLUDED_PROJECTS)
+        self.assertEqual(excluded, [
+            "tests/GoymenERP.CariAcceptance006.Tests/GoymenERP.CariAcceptance006.Tests.csproj",
+            "tools/GoymenERP.CariAcceptance006/GoymenERP.CariAcceptance006.csproj",
+        ])
+        for path in excluded:
+            project = self.root / path
+            project.parent.mkdir(parents=True, exist_ok=True)
+            project.write_text('<Project Sdk="Microsoft.NET.Sdk"></Project>', encoding="utf-8")
+        VERIFIER.source_inventory(self.root)
+
     def test_separate_sql_inventory_executes_current_source_and_ignores_valid_foreign_bytecode(self) -> None:
         path = self.root / "tools/verify_rcsi_relational_acceptance.py"
         source = path.read_bytes()
