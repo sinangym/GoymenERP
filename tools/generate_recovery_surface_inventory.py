@@ -67,9 +67,9 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # B5a AddOpeningCountPiecesAndBatchFacts (Down THROW 52552) on top: 435 migrations; K3 pending.
 # tren-3 combined tree (#1242 #1228 #1239 #1240 ...): helper measured 437 migrations.
 # AddManualBankPaymentPurpose (tren-4) + FX-C AddRealizedExchangeDifferences: helper measured 439 migrations.
-EXPECTED_MIGRATION_COUNT = 439
+EXPECTED_MIGRATION_COUNT = 441
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'dd78ae13c6b70fc3b7d712d71ac012f5aa5010bbd7cc21b3a4cac9b20eb8ba7f'
+    'f8a3a2532fd3cd1d8064b91d41296c4c71c22ccfb2e131646ad2e23a66146b2b'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -135,12 +135,12 @@ EXPECTED_DURABLE_STORE_COUNT = 75
 # YOL-D76 revision fix (store edit, same file set): helper measured 2054 risky inputs; K3 pending.
 # tren-3 combined tree: helper measured 2065 risky inputs, 437 migrations.
 # FX-C on the tren-4 head (+review A: cancellation reversal, ReversesId index): helper measured 2073 risky inputs, 439 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2073
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2079
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '3d2b47ef5f0832e3236c1197b4190ce6c6067efd761d0872671a073d2dc7ed7a'
+    '263d12d127231eba1474b868822483a2d1141148e5f40aeaee0d95ab18b34e39'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1904,7 +1904,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs": "3f7ba4e6a381dfc4d6c94655c866e027153f6a7e669a4ffc20bde33d7829d6bd",
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": 'f95c6c7d0d80208bbbe25c8c720740f48123fd5618641eee01d5d440419505c3',
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": '3d47d6c36abfd6fcf301139e56d4e2e87d0514cac93fc983c3b2bc72861005f1',
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": 'b5b859679a20d2c51aa63ec4608a14b5ca2d8a9954f4ad53ea1a2cc6ca7a6485',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": '05525465460e59c4b78663d9c882f7a95ea3e7c1d3cf40f87141696a71b6460a',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": 'f32961df3af009057c710ee343d924363f498bab0cd03ddda7d0698b0dd6f7cd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": '606383383dadd15c8ce61866d9e95d8b0dc916913604e054599eec15735b135f',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs": 'cfc495cb4791125737e101493b706493c3b6aa443e7e4ac81cbe00bfa048b9c0',
@@ -1924,7 +1924,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventorySupplierReturnExitParticipant.cs": '90c070e8a5178e6bbfbe180a279e8187fde126731121e2b8db7ec1e1f46b90b6',
     # tren-1 wave 5 integration: values from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountService.cs": '9098e79434a64bcecb5be90ba12c280bddc88b90d3c085077d46f0d04664a4cd',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": 'c65b2b4421c0006528b72d9f7df116e6ba43872758babcd6c06a5acefa024f74',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": '7225b90dc7af0de57339b0fc51c4cfc54e80e39eb7b033143f862e1fbab499d0',
     "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs": "9302c2020efbcb759845790276bbf2580de085b8f4067afa7454397a816803fa",
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs": '76ee17103c5f7387c4c9a525b40f26fa7c9d0bdd95ac3a3d309aac1cf54e7731',
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnStore.cs": '81f0ac6181c9a4d8cba4c93efbb97ed7d4f1379a569fe175ca79c7d9bb5dc5f4',
