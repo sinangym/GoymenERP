@@ -7,7 +7,8 @@ belge yeni kural koymaz; mevcut kuralları insan okuru için toplar. Çelişkide
 Önce okuyun:
 
 1. [`README.md`](../README.md) — çalıştırma ve test komutları.
-2. [`ARCHITECTURE.md`](../ARCHITECTURE.md) — modül haritası, katmanlar, şirket izolasyonu, kritik komut.
+2. Kökteki `ARCHITECTURE.md` — modül haritası, katmanlar, şirket izolasyonu, kritik komut (PR #1244 ile eklenir; o
+   merge olana kadar [`docs/domain/DOMAIN_MODUL_HARITASI.md`](domain/DOMAIN_MODUL_HARITASI.md) ve [ADR'ler](adr/)).
 3. [`docs/GLOSSARY.md`](GLOSSARY.md) — Cari, Tahsis, `SAT-D…`, K3, `DELTA-OK` gibi terimler.
 
 ## 1. Değişmeyen sınırlar
@@ -49,7 +50,7 @@ Settings → Actions'ta etkinleştirilmesi, grant/rol/Critical, production aktiv
 
 Ayrıntı ve tren akışı (GOV-D8/GOV-D9): [`engineering/reviews-and-merge.md`](engineering/reviews-and-merge.md).
 
-`ARCHITECTURE.md` ve README'nin bu rehberlerde anılan bölümleri PR #1244 ile gelir.
+Kökteki `ARCHITECTURE.md` ve güncel README PR #1244 ile gelir; bu rehberler onlara bağlantı yerine adla atıf yapar.
 
 ## 4. Konuya göre rehberler
 

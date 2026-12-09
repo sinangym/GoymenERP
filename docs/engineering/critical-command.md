@@ -1,7 +1,7 @@
 # Kritik komut iskeleti
 
 Ajan karşılığı (komut düzeyinde kontrol listesi): [`.claude/skills/k3-command-skeleton/SKILL.md`](../../.claude/skills/k3-command-skeleton/SKILL.md).
-Genel bakış: [`ARCHITECTURE.md`](../../ARCHITECTURE.md) §7–§8.
+Genel bakış: kökteki `ARCHITECTURE.md` (kritik komut ve modüller arası desenler bölümleri; PR #1244).
 
 ## Ne zaman?
 

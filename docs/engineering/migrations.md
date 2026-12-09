@@ -51,4 +51,5 @@ Migration/constraint değişikliği **K3**'tür: iki bağımsız exact-head revi
 ## Canlı ortama uygulama
 
 Production başlangıçta migration yapmaz. Operatör taze yedekten sonra `database migrate --backup-confirmed`
-komutunu çalıştırır ([`README.md`](../../README.md) "Veritabanı migration'ları").
+komutunu çalıştırır (`src/backend/GoymenERP.Api/Startup/DatabaseCommandLine.cs`; rehber
+[`CANLI_ORTAM_KURULUM_REHBERI_v1.md`](../operations/CANLI_ORTAM_KURULUM_REHBERI_v1.md)).

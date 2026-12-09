@@ -44,7 +44,7 @@ değiştiriyorsa K3'tür.
 ```bash
 python3 -I -S -B -m unittest discover -s tests/backend_test_group_verifier -p "test_*.py"
 python3 -I -S -B -m unittest discover -s tests/rcsi_relational_acceptance_verifier -p "test_*.py"
-# .NET 10 ve test SQL Server ile (README.md "Gerçek SQL Server testleri"):
+# .NET 10 ve test SQL Server ile; bağlantı yalnız GOYMEN_ERP_TEST_SQLSERVER_CONNECTION değişkeninden okunur:
 dotnet test tests/GoymenERP.Api.IntegrationTests/GoymenERP.Api.IntegrationTests.csproj --configuration Release \
   --filter "FullyQualifiedName~PurchasingSqlServerRelationalAcceptanceTests"
 ```
