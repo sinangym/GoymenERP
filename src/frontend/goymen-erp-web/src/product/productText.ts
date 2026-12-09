@@ -287,6 +287,9 @@ export const PRODUCT_LIST_TEXT = {
   directionAsc: 'Artan',
   directionDesc: 'Azalan',
   clearFilters: 'Filtreleri temizle',
+  /** Screen review B: the secondary filters and the list order sit in one disclosure; the count names what is applied. */
+  moreFilters: 'Filtreler',
+  moreFiltersCount: (count: number) => `Filtreler (${count})`,
   pageSizeLabel: 'Sayfa boyutu',
   loadMore: 'Sonraki sayfa',
   loadingMore: 'Sonraki sayfa yükleniyor…',

@@ -419,6 +419,39 @@ describe('filters', () => {
   })
 })
 
+describe('Filtreler disclosure (screen review B)', () => {
+  it('keeps search outside and the other filters in one closed "Filtreler" area that counts what is applied', async () => {
+    installFetch({ capabilities: LIST_ONLY })
+    renderProductApp('/urun')
+    await rowsVisible()
+    const more = screen.getByTestId('product-more-filters') as HTMLDetailsElement
+    expect(more.open).toBe(false)
+    expect(more.querySelector('summary')?.textContent).toBe('Filtreler')
+    expect(more.contains(screen.getByLabelText(/Kod, eski kod veya ad ara/))).toBe(false)
+    for (const label of ['Yaşam döngüsü', 'Rol eşleşmesi', 'Tamlık', 'Sıralama', 'Yön', 'Sayfa boyutu']) {
+      expect(more.contains(screen.getByLabelText(label)), label).toBe(true)
+    }
+    await userEvent.click(more.querySelector('summary')!)
+    expect(more.open).toBe(true)
+    await userEvent.selectOptions(screen.getByLabelText('Yaşam döngüsü'), 'Inactive')
+    await waitFor(() => expect(more.querySelector('summary')?.textContent).toBe('Filtreler (1)'))
+  })
+
+  it('opens on return when a filter behind it is still applied', async () => {
+    installFetch({ capabilities: LIST_AND_DETAIL })
+    renderProductApp('/urun')
+    await rowsVisible()
+    await userEvent.selectOptions(screen.getByLabelText('Yaşam döngüsü'), 'Active')
+    await waitFor(() => expect(screen.getByTestId('product-active-filters').textContent).toContain('Durum:'))
+    await userEvent.click(await screen.findByRole('link', { name: 'SAC-42' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Siyah sac' })).toBeTruthy())
+    await userEvent.click(screen.getByRole('link', { name: /Ürün listesine dön/ }))
+    const more = (await screen.findByTestId('product-more-filters')) as HTMLDetailsElement
+    expect(more.open).toBe(true)
+    expect(more.querySelector('summary')?.textContent).toBe('Filtreler (1)')
+  })
+})
+
 describe('view retention', () => {
   it('restores the search term after opening a record and coming back', async () => {
     installFetch({ capabilities: LIST_AND_DETAIL })
