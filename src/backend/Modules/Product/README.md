@@ -499,10 +499,18 @@ firm transaction; "Stok/planlama rolü onaylayabilir; yetki ayarlanabilir."
   #1189 7560369948).
 - **Service cards (HZM).** SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D67, KIM-D108, KIM-D125): an HZM card has no
   stock unit and no family (`ProductServiceCodeGroupV1`). A draft naming a stock unit or a family is refused on that
-  field (`invalid_reference`); its sales and purchase units must be among ton, sefer, saat and adet
-  (`ProductServiceTradeUnitsV1`). The sales eligibility does not ask the family policy for such a card, reads only its
-  sales unit profile and returns `ProductSalesSnapshotV1.StockUnit = null`. At this base only `adet` and `sefer` carry an
-  approved Settings profile; `ton` and `saat` are identities without one. Purchase eligibility is unchanged (B2c-2).
+  field (`invalid_reference`); its sales and purchase units must be among kg, sefer, saat and adet
+  (`ProductServiceTradeUnitsV1`; SINAN-CEVAP 7568477609 "Hizmette de kg olsun": ton is used on no card, e.g. contract painting
+  is entered in kg). The sales eligibility does not ask the family policy for such a card, reads only its sales unit profile
+  and returns `ProductSalesSnapshotV1.StockUnit = null`. All four units carry an approved Settings profile in GDC, GSP and GIN
+  (saat with two decimals); ton has none. The purchase eligibility answers such a card the same way (no family policy, purchase
+  unit among the four, `ProductPurchaseSnapshotV1.IsService`) and the unordered acceptance surface refuses it (B2c-2).
+- **HZM cards stored before #1279.** An HZM card stored earlier with a stock unit or a family is refused by the sales and the
+  purchase eligibility on that field (`references.units.stock` / `familyId` `invalid_reference`), never silently ignored; it is
+  usable again once the stock unit and family are removed by a card revision.
+- **Ton outside HZM.** Ton has no company profile (SINAN-CEVAP 7568477609), so no stockable card reaches base-unit stock in ton
+  and the purchase unit conversion answers no ton factor, exactly as before #1279; stockable cards keep kg as stock and
+  purchase unit.
 - **No general completeness precondition.** Family-less cards outside those groups and the four released coil/slit
   families keep DEC-PRD-010 activation semantics. PRODUCT-TECH-FAMILY-02 adds only the exact cut-sheet/plate exception above;
   other eligibility reads (sales/stock) still judge the whole card at the moment of use.

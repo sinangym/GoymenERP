@@ -1868,16 +1868,16 @@ public sealed partial class SalesOrderDraft
 
         // Only kilogram (weight) and a count dimension have a Ö2 rule; anything else is refused,
         // never mapped to a guessed unit. A kilogram flag on a non-weight dimension is malformed. A service (HZM) line — the
-        // owner names no stock unit — is ordered in the card's own sales unit (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876):
-        // besides count (adet, sefer) a non-kilogram weight (ton) or a time unit (saat), never converted to kilograms.
+        // owner names no stock unit — is ordered in the card's own sales unit (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876;
+        // SINAN-CEVAP 7568477609 "Hizmette de kg olsun"): kg, count (adet, sefer) or a time unit (saat); ton is used on no card.
         var service = product.StockUnit is null;
-        if (orderUnit.IsKilogram ? !IsWeight(orderUnit.DimensionCode) : IsWeight(orderUnit.DimensionCode) && !service)
+        if (orderUnit.IsKilogram != IsWeight(orderUnit.DimensionCode))
         {
             throw new ArgumentException("Birim profili snapshot'ının kg bayrağı boyutuyla çelişiyor.", nameof(orderUnit));
         }
 
         if (!orderUnit.IsKilogram && !IsCount(orderUnit.DimensionCode)
-            && !(service && (IsWeight(orderUnit.DimensionCode) || IsTime(orderUnit.DimensionCode))))
+            && !(service && IsTime(orderUnit.DimensionCode)))
         {
             throw new SalesRuleException(SalesRuleCodes.UnitUnsupported,
                 "Sipariş birimi ne kilogram ne adet boyutunda; Sales bunun için birim uydurmaz.");
@@ -1935,7 +1935,7 @@ public sealed partial class SalesOrderDraft
 
     /// <summary>
     /// The arithmetic unit of a line in this order unit: kilograms for the kilogram profile, whole pieces for a count dimension,
-    /// and otherwise a service measure (<see cref="QuantityUnit.Measure"/>: a service line's ton or saat, SINAN-CEVAP 2026-12-09,
+    /// and otherwise a service measure (<see cref="QuantityUnit.Measure"/>: a service line's saat, SINAN-CEVAP 2026-12-09,
     /// Issue #1189 7564357876). Which dimensions a line may use at all is <see cref="RequireLineSnapshots"/>' rule.
     /// </summary>
     public static QuantityUnit QuantityUnitOf(UnitProfileSnapshot orderUnit)

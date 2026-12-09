@@ -5,8 +5,9 @@ namespace GoymenERP.Sales.UnitTests;
 
 /// <summary>
 /// B2c-1, SINAN-CEVAP 2026-12-09 on Issue #1189 (comment 7564357876; KIM-D125): the draft takes a service (HZM) line — the
-/// Product owner named no stock unit — in a non-kilogram weight (ton) or a time unit (saat) as a service measure at the
-/// profile's scale, and a count unit (sefer, adet) as whole pieces. A stocked line keeps the kilogram and count rule only.
+/// Product owner named no stock unit — in kilograms (SINAN-CEVAP 7568477609 "Hizmette de kg olsun", replacing ton), in a time
+/// unit (saat) as a service measure at the profile's scale, and in a count unit (sefer, adet) as whole pieces. A non-kilogram
+/// weight (ton) is refused on every line. A stocked line keeps the kilogram and count rule only.
 /// Every identity here is synthetic.
 /// </summary>
 public sealed class SalesOrderDraftServiceUnitTests
@@ -19,6 +20,7 @@ public sealed class SalesOrderDraftServiceUnitTests
     private static readonly Guid Currency = Guid.Parse("55555555-5555-4555-8555-555555555555");
     private static readonly Guid Product = Guid.Parse("99999999-9999-4999-8999-999999999999");
     private static readonly Guid TonUnit = Guid.Parse("ab3cea5c-850e-515f-8de5-16f192ad7771");
+    private static readonly Guid KgUnit = Guid.Parse("66666666-6666-4666-8666-666666666666");
     private static readonly Guid HourUnit = Guid.Parse("addb2ea5-bf3f-519b-98d4-7e5e568f7aaf");
     private static readonly Guid TripUnit = Guid.Parse("ca0c4d26-9f34-5cfd-9b8d-9402e7949292");
 
@@ -29,8 +31,8 @@ public sealed class SalesOrderDraftServiceUnitTests
         new MoneyProfileSnapshot(Company, Currency, SalesOrderDraft.MoneyOperation, Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
             "3", Day, true, new DateOnly(2026, 9, 1), null, 2), T0);
 
-    private static UnitProfileSnapshot Unit(Guid unit, string code, string dimension, int scale) =>
-        new(Company, unit, code, dimension, Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), "1", false, scale, Math.Min(scale, 3),
+    private static UnitProfileSnapshot Unit(Guid unit, string code, string dimension, int scale, bool kilogram = false) =>
+        new(Company, unit, code, dimension, Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), "1", kilogram, scale, Math.Min(scale, 3),
             true, Day, null);
 
     private static SalesDraftLineInput Line(UnitProfileSnapshot orderUnit, decimal quantity, bool service = true)
@@ -42,18 +44,18 @@ public sealed class SalesOrderDraftServiceUnitTests
     }
 
     [Fact]
-    public void A_service_line_is_taken_in_ton_and_saat_as_a_service_measure_and_in_sefer_as_whole_pieces()
+    public void A_service_line_is_taken_in_kilograms_in_saat_as_a_service_measure_and_in_sefer_as_whole_pieces()
     {
         var draft = Draft();
 
-        var ton = draft.AddLine(1, Line(Unit(TonUnit, "t", "weight", 3), 2.125m), T0);
+        var kg = draft.AddLine(1, Line(Unit(KgUnit, "kg", "weight", 3, kilogram: true), 2.125m), T0);
         var hour = draft.AddLine(2, Line(Unit(HourUnit, "saat", "time", 2), 7.25m), T0);
         var trip = draft.AddLine(3, Line(Unit(TripUnit, "sefer", "count", 0), 3m), T0);
 
-        Assert.Equal((QuantityUnit.Measure, 2.125m), (ton.Quantity.Unit, ton.Quantity.Value));
+        Assert.Equal((QuantityUnit.Kilogram, 2.125m), (kg.Quantity.Unit, kg.Quantity.Value));
         Assert.Equal((QuantityUnit.Measure, 7.25m), (hour.Quantity.Unit, hour.Quantity.Value));
         Assert.Equal((QuantityUnit.Piece, 3m), (trip.Quantity.Unit, trip.Quantity.Value));
-        Assert.Equal((3, 2, 0), (SalesOrderDraft.AppliedScale(ton.OrderUnit), SalesOrderDraft.AppliedScale(hour.OrderUnit),
+        Assert.Equal((3, 2, 0), (SalesOrderDraft.AppliedScale(kg.OrderUnit), SalesOrderDraft.AppliedScale(hour.OrderUnit),
             SalesOrderDraft.AppliedScale(trip.OrderUnit)));
         // No theoretical kilogram figure is ever needed for a line that moves no stock.
         Assert.All(draft.Lines, line => Assert.False(draft.NeedsKilogramsPerUnit(line)));
@@ -64,9 +66,19 @@ public sealed class SalesOrderDraftServiceUnitTests
     {
         var draft = Draft();
 
-        Assert.Equal(SalesRuleCodes.QuantityScaleExceeded, CodeOf(() => draft.AddLine(1, Line(Unit(TonUnit, "t", "weight", 3), 2.1255m), T0)));
+        Assert.Equal(SalesRuleCodes.QuantityScaleExceeded, CodeOf(() => draft.AddLine(1, Line(Unit(KgUnit, "kg", "weight", 3, kilogram: true), 2.1255m), T0)));
         Assert.Equal(SalesRuleCodes.QuantityScaleExceeded, CodeOf(() => draft.AddLine(1, Line(Unit(HourUnit, "saat", "time", 2), 7.255m), T0)));
         Assert.Equal(SalesRuleCodes.QuantityScaleExceeded, CodeOf(() => draft.AddLine(1, Line(Unit(TripUnit, "sefer", "count", 0), 3.5m), T0)));
+        Assert.Empty(draft.Lines);
+    }
+
+    [Fact]
+    public void A_service_line_is_never_taken_in_ton()
+    {
+        var draft = Draft();
+
+        // SINAN-CEVAP 7568477609: ton is no service unit any more; a non-kilogram weight is the malformed kilogram flag on any line.
+        Assert.Throws<ArgumentException>(() => draft.AddLine(1, Line(Unit(TonUnit, "t", "weight", 3), 1m), T0));
         Assert.Empty(draft.Lines);
     }
 

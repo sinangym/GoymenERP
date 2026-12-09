@@ -2079,7 +2079,7 @@ public sealed partial class SalesDraftServiceTests
         /// <summary>SAT-D443: units the fake answers as a metre (length, scale 2) profile.</summary>
         public HashSet<Guid> MetreUnits { get; } = [];
 
-        /// <summary>Service order units (ton, sefer, saat) answered with their own code, dimension and profile scale.</summary>
+        /// <summary>Service order units (sefer, saat; a stale non-kilogram ton profile for refusals) answered with their own code, dimension and profile scale.</summary>
         public Dictionary<Guid, (string Code, string Dimension, int Scale)> ServiceUnits { get; } = [];
 
         public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken cancellationToken = default)

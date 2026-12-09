@@ -6,15 +6,17 @@ namespace GoymenERP.Sales.UnitTests;
 
 /// <summary>
 /// B2c-1, SINAN-CEVAP 2026-12-09 on Issue #1189 (comment 7564357876, continuing 7560369948; KIM-D125): a service (HZM) sales
-/// line is entered in the card's own sales unit among ton, sefer, saat and adet, at that unit's Settings scale (ton 3, saat 2,
-/// sefer and adet 0). A stockable card keeps SAT-D443 (kg and adet only). A service line asks no theoretical kg/unit at the
-/// approval: it moves no stock and has no kilogram meaning.
+/// line is entered in the card's own sales unit. SINAN-CEVAP 7568477609 ("Hizmette de kg olsun") replaced ton with kg: the
+/// units are kg, sefer, saat and adet, at that unit's Settings scale (kg 3, saat 2, sefer and adet 0); ton has no profile
+/// and is refused. A stockable card keeps SAT-D443 (kg and adet only). A service line asks no theoretical kg/unit at the
+/// approval: it moves no stock.
 /// </summary>
 public sealed partial class SalesDraftServiceTests
 {
     private static World ServiceWorld(FakeKilogramsPerUnit? kilograms = null)
     {
         var world = new World { Products = { Fault = "service" }, KilogramsPerUnit = kilograms ?? new FakeKilogramsPerUnit() };
+        // A non-kilogram weight profile (a ton answer Settings no longer gives, SINAN-CEVAP 7568477609) proves Sales refuses it itself.
         world.Settings.ServiceUnits[SettingsUnitIdentitiesV1.Tonne] = ("t", "weight", 3);
         world.Settings.ServiceUnits[SettingsUnitIdentitiesV1.Hour] = ("saat", "time", 2);
         world.Settings.ServiceUnits[SettingsUnitIdentitiesV1.Trip] = ("sefer", "count", 0);
@@ -31,7 +33,7 @@ public sealed partial class SalesDraftServiceTests
     // Guid theory rows are not pre-enumerated at discovery; canonical "D" strings keep discovery and execution 1:1.
     public static TheoryData<string, string, string> ServiceUnitsAtTheirScale => new()
     {
-        { SettingsUnitIdentitiesV1.Tonne.ToString("D"), "2.125", "t" },
+        { KgUnit.ToString("D"), "2.125", "kg" },
         { SettingsUnitIdentitiesV1.Hour.ToString("D"), "7.25", "saat" },
         { SettingsUnitIdentitiesV1.Trip.ToString("D"), "3", "sefer" },
         { SettingsUnitIdentitiesV1.Piece.ToString("D"), "4", "adet" },
@@ -54,14 +56,14 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Theory]
-    [InlineData("ton", "2.1255")]
+    [InlineData("kg", "2.1255")]
     [InlineData("saat", "7.255")]
     [InlineData("sefer", "3.5")]
     public async Task A_service_quantity_beyond_its_unit_scale_is_refused_and_nothing_is_stored(string unitName, string quantity)
     {
         var unit = unitName switch
         {
-            "ton" => SettingsUnitIdentitiesV1.Tonne,
+            "kg" => KgUnit,
             "saat" => SettingsUnitIdentitiesV1.Hour,
             _ => SettingsUnitIdentitiesV1.Trip,
         };
@@ -75,13 +77,13 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
-    public async Task A_service_line_in_kilograms_is_refused_as_an_unsupported_unit()
+    public async Task A_service_line_in_tonnes_is_refused_as_an_unsupported_unit()
     {
-        // Kilograms are never a service unit (the Product owner refuses them too); Sales does not take the owner's word for it.
+        // SINAN-CEVAP 7568477609: ton is no service unit (the Product owner refuses it too); Sales does not take the owner's word for it.
         var world = ServiceWorld();
 
         var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(
-            () => world.Service().CreateDraftAsync(Request(), Metadata("svc-kg")));
+            () => world.Service().CreateDraftAsync(ServiceRequest(SettingsUnitIdentitiesV1.Tonne, "1"), Metadata("svc-ton")));
 
         Assert.Equal((422, "unsupported_unit"), (refused.Status, refused.Code));
         Assert.Equal("lines[0].orderUnitId", Assert.Single(refused.Errors).Field);
@@ -115,12 +117,12 @@ public sealed partial class SalesDraftServiceTests
     {
         var world = ServiceWorld();
         var created = (await world.Service().CreateDraftAsync(
-            ServiceRequest(SettingsUnitIdentitiesV1.Tonne, "2.5", unitPrice: "100.00"), Metadata("svc-priced"))).Detail;
+            ServiceRequest(KgUnit, "2.5", unitPrice: "100.00"), Metadata("svc-priced"))).Detail;
 
         var totals = await world.Service().GetDraftTotalsAsync(created.Draft.Id);
 
         var line = Assert.Single(totals.Lines);
-        Assert.Equal((SettingsUnitIdentitiesV1.Tonne, "2.5", "Computed", "250.00"),
+        Assert.Equal((KgUnit, "2.5", "Computed", "250.00"),
             (line.OrderUnitId, line.Quantity, line.State, line.NetAmount));
     }
 
@@ -144,16 +146,16 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
-    public void The_service_unit_policy_names_ton_sefer_saat_and_adet_in_their_own_dimensions_only()
+    public void The_service_unit_policy_names_kg_sefer_saat_and_adet_in_their_own_dimensions_only()
     {
         static UnitProfileV1 Profile(Guid unit, string dimension, bool kilogram = false) =>
             new(Company, unit, "x", dimension, kilogram, new ProfileVersionV1(KgProfile, 1), 0, true, Day, null);
 
-        Assert.True(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Tonne, "weight"), service: true));
+        Assert.True(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Kilogram, "weight", kilogram: true), service: true));
         Assert.True(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Trip, "count"), service: true));
         Assert.True(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Hour, "time"), service: true));
         Assert.True(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Piece, "count"), service: true));
-        Assert.False(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Kilogram, "weight", kilogram: true), service: true));
+        Assert.False(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Tonne, "weight"), service: true));
         Assert.False(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Hour, "count"), service: true));
         Assert.False(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Day, "time"), service: true));
         Assert.False(SalesOrderUnitPolicy.IsApproved(Profile(SettingsUnitIdentitiesV1.Metre, "length"), service: true));

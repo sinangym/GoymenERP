@@ -1754,8 +1754,8 @@ public sealed partial class SalesDraftService(
         }
 
         // SAT-D443: only kilogram and the standard piece unit are sold in this train; metre (or any other dimension) is refused,
-        // never counted as pieces. A service (HZM) line is entered in the card's own sales unit among ton, sefer, saat and adet
-        // (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876); the owner's order unit must then be that sales unit.
+        // never counted as pieces. A service (HZM) line is entered in the card's own sales unit among kg, sefer, saat and adet
+        // (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876; SINAN-CEVAP 7568477609); the owner's order unit must then be that sales unit.
         var service = snapshot.StockUnit is null;
         if (service && (snapshot.SalesUnit.UnitId != snapshot.OrderUnit.UnitId || snapshot.SalesUnit.ProfileId != snapshot.OrderUnit.ProfileId
             || !string.Equals(snapshot.SalesUnit.Version, snapshot.OrderUnit.Version, StringComparison.Ordinal)))

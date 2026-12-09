@@ -22,12 +22,12 @@ public sealed partial class ProductPurchaseSelectionTests
     };
 
     [Theory]
-    [InlineData("tonne")] [InlineData("trip")] [InlineData("hour")] [InlineData("piece")]
+    [InlineData("kilogram")] [InlineData("trip")] [InlineData("hour")] [InlineData("piece")]
     public async Task A_service_card_is_purchasable_in_a_service_unit_without_asking_the_family_policy(string name)
     {
         var unit = name switch
         {
-            "tonne" => SettingsUnitIdentitiesV1.Tonne, "trip" => SettingsUnitIdentitiesV1.Trip,
+            "kilogram" => SettingsUnitIdentitiesV1.Kilogram, "trip" => SettingsUnitIdentitiesV1.Trip,
             "hour" => SettingsUnitIdentitiesV1.Hour, _ => SettingsUnitIdentitiesV1.Piece,
         };
         var w = new PurchaseWorld(); w.Reader.Record = ServiceRecord(unit);
@@ -49,11 +49,11 @@ public sealed partial class ProductPurchaseSelectionTests
     }
 
     [Fact]
-    public async Task A_service_card_in_a_unit_outside_the_service_trade_units_is_refused_before_any_unit_read()
+    public async Task A_service_card_in_ton_or_another_unit_outside_the_service_trade_units_is_refused_before_any_unit_read()
     {
-        var w = new PurchaseWorld(); w.Reader.Record = ServiceRecord(PurchaseUnit);
+        var w = new PurchaseWorld(); w.Reader.Record = ServiceRecord(SettingsUnitIdentitiesV1.Tonne);
 
-        var answer = await w.Service().EvaluateAsync(Selection, default);
+        var answer = await w.Service().EvaluateAsync(Selection with { UnitId = SettingsUnitIdentitiesV1.Tonne }, default);
 
         Assert.Null(answer.Snapshot);
         Assert.Equal([new ProductFieldError("references.units.purchase", "invalid_reference")], answer.Errors);
@@ -64,9 +64,9 @@ public sealed partial class ProductPurchaseSelectionTests
     public async Task A_service_card_with_a_stored_stock_unit_or_family_is_refused_never_ignored()
     {
         var w = new PurchaseWorld();
-        w.Reader.Record = ServiceRecord(SettingsUnitIdentitiesV1.Tonne, stock: StockUnitId, familyId: Guid.NewGuid());
+        w.Reader.Record = ServiceRecord(SettingsUnitIdentitiesV1.Hour, stock: StockUnitId, familyId: Guid.NewGuid());
 
-        var answer = await w.Service().EvaluateAsync(Selection with { UnitId = SettingsUnitIdentitiesV1.Tonne }, default);
+        var answer = await w.Service().EvaluateAsync(Selection with { UnitId = SettingsUnitIdentitiesV1.Hour }, default);
 
         Assert.Null(answer.Snapshot);
         Assert.Contains(new ProductFieldError("references.units.stock", "invalid_reference"), answer.Errors);
@@ -76,9 +76,9 @@ public sealed partial class ProductPurchaseSelectionTests
     [Fact]
     public async Task The_unordered_acceptance_surface_refuses_a_service_card_because_it_is_never_received()
     {
-        var w = new PurchaseWorld(); w.Reader.Record = ServiceRecord(SettingsUnitIdentitiesV1.Tonne);
+        var w = new PurchaseWorld(); w.Reader.Record = ServiceRecord(SettingsUnitIdentitiesV1.Hour);
 
-        var answer = await w.Unordered().EvaluateAsync(Selection with { UnitId = SettingsUnitIdentitiesV1.Tonne }, default);
+        var answer = await w.Unordered().EvaluateAsync(Selection with { UnitId = SettingsUnitIdentitiesV1.Hour }, default);
 
         Assert.Null(answer.Snapshot);
         Assert.Equal([new ProductFieldError("productId", ProductPurchaseEligibilityService.ServiceNotReceivableCode)], answer.Errors);
