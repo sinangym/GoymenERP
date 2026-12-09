@@ -17,6 +17,7 @@ import {
   NAV_HOME,
   NAV_TEXT,
   type NavEntryId,
+  NAV_HUBS,
   SETTINGS_CATEGORIES,
   WORK_NAV_LABEL,
   settingsCategoryEntry,
@@ -134,7 +135,7 @@ const groupButton = (scope: HTMLElement, label: string) =>
   within(scope).getByRole('button', { name: new RegExp(`^${label}(${ACTIVE_HINT})?$`) })
 
 const isWorkNav = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_LABEL
-const categoryOf = (entry: NavEntryId) => SETTINGS_CATEGORIES.find((category) => settingsCategoryEntry(category.id) === entry)
+const categoryOf = (entry: NavEntryId) => NAV_HUBS.find((category) => settingsCategoryEntry(category.id) === entry)
 
 const labelOf = (entry: NavEntryId): string => {
   if (isWorkNav(entry)) return WORK_NAV_LABEL[entry]
@@ -146,7 +147,7 @@ const labelOf = (entry: NavEntryId): string => {
 const routeOf = (entry: NavEntryId): string => {
   if (isWorkNav(entry)) return WORK_NAV_ROUTE_OF[entry]
   const category = categoryOf(entry)
-  if (category) return settingsCategoryPath(category.id)
+  if (category) return category.path
   return entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_ROUTE.list : CAPABILITY_ROUTE[entry as CapabilityId]
 }
 
@@ -255,6 +256,23 @@ describe('AppShell navigation reachability and active leaf', () => {
     // The home link is the open page here, and it is the only one.
     expect(within(navigation).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
       .map((link) => link.textContent)).toEqual([NAV_HOME.label])
+  })
+})
+
+describe('Menü dilimi 6e: work-area hubs', () => {
+  it('draws Muhasebe › Maliyet düzeltmeleri for one granted correction screen, and its page lists only the granted ones', async () => {
+    const granted = [CAPABILITY.accountingPurchaseCostPrepare, CAPABILITY.accountingJournalsList]
+    const navigation = await renderShell('/', granted)
+    const accounting = groupButton(navigation, 'Muhasebe').parentElement!.querySelector('ul')!
+    expect([...accounting.children].map((item) => item.textContent)).toEqual([
+      CAPABILITY_NAV_LABEL[CAPABILITY.accountingJournalsList], 'Maliyet düzeltmeleri',
+    ])
+    cleanup()
+    await mountShell('/muhasebe/maliyet-duzeltmeleri', granted)
+    const page = await screen.findByRole('region', { name: 'Maliyet düzeltmeleri' })
+    expect(within(page).getByText('Muhasebe')).toBeTruthy()
+    expect(within(page).getAllByRole('link').map((link) => link.getAttribute('href')))
+      .toEqual([CAPABILITY_ROUTE[CAPABILITY.accountingPurchaseCostPrepare]])
   })
 })
 
@@ -928,7 +946,7 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     expect([...stock.children].map((item) => item.textContent)).toEqual([CAPABILITY_NAV_LABEL[POSITIONS]])
   })
   it('keeps every category page path distinct and static, and the palette offers the granted screens of a category', () => {
-    const paths = SETTINGS_CATEGORIES.map((category) => settingsCategoryPath(category.id))
+    const paths = SETTINGS_CATEGORIES.map((category) => category.path)
     expect(new Set(paths).size).toBe(SETTINGS_CATEGORIES.length)
     for (const path of paths) expect(path).toMatch(/^\/ayarlar\/kategori\/[a-z-]+$/)
     expect(SETTINGS_CATEGORIES).toHaveLength(10)
