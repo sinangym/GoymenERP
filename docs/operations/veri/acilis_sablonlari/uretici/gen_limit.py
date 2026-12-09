@@ -52,7 +52,7 @@ text_sheet(n,"Müşteri Kredi Limiti Açılış Listesi (GDC) — nasıl dolduru
  "• Teminatlar bu dosyada yoktur; açılış hafta sonunda cari kartındaki Finans panelinden tek tek girilir (YOL-D79).",
  "• Kırmızı = sistem reddeder veya kararlara aykırı, turuncu = uyarı/bilgi (satır reddedilmez).","",
  "## Yükleme biçimi: CSV",
- "• Sistem açılış dosyalarını CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Bu xlsx hazırlık ve kontrol içindir; bugün yüklenmez (dosya türü yapılıyor, YOL-D76). Dosya türü gelince CSV Limitler sekmesinin 7 kolonundan oluşur; Kontrol kolonu alınmaz.",
+ "• Sistem açılış dosyalarını CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Bu xlsx hazırlık ve kontrol içindir; kredi limiti açılış partisine CSV olarak yüklenir (YOL-D76): python3 xlsx_to_csv.py <dosya.xlsx> Limitler <limit.csv> --hazirlik-haric. CSV Limitler sekmesinin 7 kolonundan oluşur; Kontrol kolonu alınmaz.",
  "• Dönüştürme: python3 xlsx_to_csv.py <dosya.xlsx> Limitler <cikti.csv> --hazirlik-haric (araç: docs/operations/veri/acilis_sablonlari/uretici/xlsx_to_csv.py). 7 kolon yazılır, Kontrol sütunu dönüştürmede kullanılmaz; yalnız dolu satırlar yazılır, ondalık ayıracı noktadır.",
  "• Türkçe Excel'in 'Farklı kaydet → CSV' çıktısı ';' ayraçlı olur; sistem bu dosyayı reddeder. Dönüştürmede bu aracı kullanın."])
 wb._sheets=[n,d,o]; wb.active=1; wb.save(OUT); print("ok")

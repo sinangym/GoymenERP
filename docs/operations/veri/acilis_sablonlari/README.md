@@ -79,8 +79,8 @@ python3 xlsx_to_csv.py <dolu_stok.xlsx> Sayim <sayim.csv> --hazirlik-haric
 ```
 
 Araç UTF-8 (BOM'suz), virgül ayraçlı CSV yazar; yalnız dolu satırları yazar, tarihleri
-YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties` ve
-`Sayim` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
+YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties`,
+`Sayim`, `Acik_Alacak`, `Acik_Borc` ve `Limitler` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
 `Dis_Depo_Emanet` ve `Banka_Kasa_Hesaplari` sekmelerini çevirmez (exit 1).
 
 ## Hazırlık biçimindeki alanlar
@@ -90,13 +90,13 @@ biçimindedir ve sistem kolonu sayılmaz:
 
 - Stok açılışında **adet** ve **ERP ürün kartı** kolonu; **dış depo** ve **emanet** stoğu
   (`Dis_Depo_Emanet` sekmesi).
-- **Finans** dosya türleri ve **kredi limiti** dosya türü (YOL-D76). Kredi limiti dosyası
-  geldiğinde CSV'si `Limitler` sekmesinin 7 kolonu olur, `Kontrol` alınmaz. Şablon şu kuralları
-  bugünden işaretler: `creditLimit = 0` limit tanımsız demektir (turuncu bilgi; kayıt yazılmaz,
-  gerçek 0 limit desteklenmez); limiti tanımsız müşteride açık riskli sevk "limit tanımlı değil"
-  (`CreditLimitNotSet`) üzerinden istisna onayına gider (FNS-D30; Sinan, 6 Aralık 2026; karar
-  kaydı bekliyor). Aynı `partyCode` iki satırda kırmızıdır; para birimi Ayarlar'da tanımlı
-  olmalıdır; `belirleyen` en çok 128, `gerekce` en çok 500 karakter; ondalık ayıracı noktadır.
+- **Finans** `Cek_Senet` sekmesi (çek/senet açılış dosya türü, P2-f) ile banka/kasa bakiyesi ve kredi
+  sekmeleri (tek tek, onaylı girilir).
+- **Kredi limiti** dosyası (`Limitler`, YOL-D76) yüklenir; şablonun işaretlediği kurallar: `creditLimit = 0`
+  limit tanımsız demektir (turuncu bilgi; kayıt yazılmaz, gerçek 0 limit desteklenmez); limiti tanımsız
+  müşteride açık riskli sevk "limit tanımlı değil" (`CreditLimitNotSet`) üzerinden istisna onayına gider
+  (FNS-D30). Aynı `partyCode` iki satırda kırmızıdır; para birimi Ayarlar'da tanımlı olmalıdır;
+  `belirleyen` en çok 128, `gerekce` en çok 500 karakter; ondalık ayıracı noktadır.
 - **Ürün grupları/aileleri**, **GTİP** ve **sefer birimi**.
 
 ## Üreticileri çalıştırma
