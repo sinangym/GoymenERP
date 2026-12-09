@@ -1,6 +1,6 @@
 /**
- * Menü dilimi 6d: an Ayarlar category page. It lists the category's granted screens (`hubLeaves`, the
- * rule the sidebar draws the category by); each link still opens behind its own route gate, and the backend authorizes
+ * Menü dilimi 6d/6e: a hub page (an Ayarlar category or a work-area hub). It lists the hub's granted screens
+ * (`hubLeaves`, the rule the sidebar draws the hub by); each link still opens behind its own route gate, and the backend authorizes
  * every read again. The route itself is a `CapabilityRoute` over the category's screens, so an actor granted none of
  * them gets the neutral not-found block.
  */

@@ -273,6 +273,8 @@ describe('Menü dilimi 6e: work-area hubs', () => {
     expect(within(page).getByText('Muhasebe')).toBeTruthy()
     expect(within(page).getAllByRole('link').map((link) => link.getAttribute('href')))
       .toEqual([CAPABILITY_ROUTE[CAPABILITY.accountingPurchaseCostPrepare]])
+    expect(within(page).getByText(NAV_TEXT.hubIntro)).toBeTruthy()
+    expect(within(page).queryByText(NAV_TEXT.settingsCategoryIntro)).toBeNull()
   })
 })
 
@@ -874,6 +876,8 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
   it('lists on the set-up category page exactly the granted set-up screens, each linking to its own route', async () => {
     await mountShell(SETUP_PATH, [OPENING, CAPABILITY.cariOpeningBatchesPrepare])
     const page = await screen.findByRole('region', { name: SETUP_LABEL })
+    expect(within(page).getByText(NAV_TEXT.settingsCategoryIntro)).toBeTruthy()
+    expect(within(page).queryByText(NAV_TEXT.hubIntro)).toBeNull()
     expect(within(page).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       [OPENING_LABEL, OPENING_PATH],
       [CAPABILITY_NAV_LABEL[CAPABILITY.cariOpeningBatchesPrepare], CAPABILITY_ROUTE[CAPABILITY.cariOpeningBatchesPrepare]],
