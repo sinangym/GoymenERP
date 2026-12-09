@@ -396,8 +396,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for P2-e2a: +1 line-exchange Down guard fact, ordinal-sorted (6253857f… -> 07074d79…).
                 // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
                 // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
-                // FX-C: +1 realized exchange difference SQL fact, ordinal-sorted (122ac22c -> 7bc1da92).
-                "7bc1da92bcebe59203a68f16635b22839ce010f03003323a3a2e5abd036fa2d0",
+                // FX-C: +1 realized exchange difference SQL fact on the tren-4 head, ordinal-sorted (122ac22c -> c308b4a8).
+                "c308b4a82ebadbb3dce2d5d73514be59ea5c547d1eb57de7d78494bef48e0acd",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1145,8 +1145,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // YOL-D76: credit limit opening batch tables (company filter on all three) and their write guards (33416720 -> ff421342).
             // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
             // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
-            // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) (0e165230 -> 2ecc81b1).
-            "2ecc81b1792e9529217be11a1f12eb6a784999ebfbf4a29190d3b2129dd8a9e0",
+            // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) and the completion command receipts; merged with the tren-4 head (0e165230 -> 48ff5266).
+            "48ff5266910589731f0bccb51962ee11a2949c33fc45fa5174cc401b9bc056de",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2584,8 +2584,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-3 combined tree (#1228 #1239 #1240 #1248): re-fingerprinted on the train head (e3691d21 -> fb7d0296).
                         // FX-B (FNS-D158): registers the unrealized exchange difference report service with the rate source and the owner dated read; token counts unchanged (fb7d0296 -> 2581ddbb).
                         // FX-C (FNS-D158): both allocation services get the Settings TCMB rate source; token counts unchanged (2581ddbb -> 7c95981e).
-                        // FX-C: registers the pending completion command service (7c95981e -> 932d830f).
-                        "932d830f5b7e2c8fee57141054866209629ecf0a62a4dd8a4ee2edbfeb8dd2cd",
+                        // FX-C: registers the pending completion command service; combined with FX-B on the tren-4 head (7c95981e -> 33aa3a7d).
+                        "33aa3a7d3a24a144c148416e3c8c8ef3a5eb23a3c9d6fbafb20dd5902b41171f",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
