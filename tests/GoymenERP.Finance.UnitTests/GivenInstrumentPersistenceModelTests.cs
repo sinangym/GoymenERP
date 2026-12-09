@@ -66,10 +66,13 @@ public sealed class GivenInstrumentPersistenceModelTests
     }
 
     [Fact]
-    public void The_migration_is_the_last_one_pure_ddl_with_a_forward_fix_Down_that_refuses_with_52571()
+    public void The_migration_follows_the_payment_purpose_one_is_pure_ddl_with_a_forward_fix_Down_that_refuses_with_52571()
     {
         using var context = SqlModelContext();
-        Assert.Equal("20261209154235_AddGivenInstruments", context.Database.GetMigrations().Last());
+        var migrations = context.Database.GetMigrations().ToList();
+        var index = migrations.IndexOf("20261209154235_AddGivenInstruments");
+        Assert.True(index > 0);
+        Assert.Equal("20261209144804_AddManualBankPaymentPurpose", migrations[index - 1]);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new AddGivenInstruments();
