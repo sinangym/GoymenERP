@@ -428,7 +428,7 @@
     {
       "id": "receivables",
       "owner": "Finance",
-      "currentPath": "Resmî fatura CSV açık kalem yolu; açılış bağı P2-e",
+      "currentPath": "Finans açık kalem açılış partisi P2-e (/api/v1/finance/open-item-opening-batches)",
       "columns": [
         {
           "name": "sourceSystem",
@@ -449,16 +449,22 @@
           "description": "Müşteri cari kodu."
         },
         {
+          "name": "kalemTuru",
+          "type": "enum:Fatura|Avans|FazlaOdeme",
+          "required": true,
+          "description": "Fatura: açık fatura. Avans: alınan avans (Mikro 340), alacağın tersine bizim borcumuz. FazlaOdeme: müşterinin fazla ödemesi, bizim borcumuz (YOL-D81)."
+        },
+        {
           "name": "documentNumber",
           "type": "text",
           "required": true,
-          "description": "Fatura no."
+          "description": "Fatura, avans veya ödeme belge no; cari ve kalem türü içinde tekil."
         },
         {
           "name": "documentDate",
           "type": "date",
           "required": true,
-          "description": "Fatura tarihi."
+          "description": "Belge tarihi; yaşlandırmada kalemin ekonomik tarihi."
         },
         {
           "name": "dueOn",
@@ -470,7 +476,7 @@
           "name": "currencyCode",
           "type": "iso4217",
           "required": true,
-          "description": "Para birimi."
+          "description": "Kalemin kendi para birimi; dövizli kalem kendi para biriminde kalır, TL'ye çevrilmez (Sinan, 6 Aralık 2026)."
         },
         {
           "name": "originalAmount",
@@ -488,6 +494,7 @@
       "reconciliation": {
         "key": [
           "partyCode",
+          "kalemTuru",
           "currencyCode"
         ],
         "measures": [
@@ -497,13 +504,14 @@
       },
       "decisions": [
         "FNS-D84",
-        "YOL-D52"
+        "YOL-D52",
+        "YOL-D81"
       ]
     },
     {
       "id": "payables",
       "owner": "Finance",
-      "currentPath": "Yok; yeni açılış yolu P2-e",
+      "currentPath": "Finans açık kalem açılış partisi P2-e (/api/v1/finance/open-item-opening-batches)",
       "columns": [
         {
           "name": "sourceSystem",
@@ -524,16 +532,22 @@
           "description": "Tedarikçi cari kodu."
         },
         {
+          "name": "kalemTuru",
+          "type": "enum:Fatura|Avans|FazlaOdeme",
+          "required": true,
+          "description": "Fatura: açık fatura. Avans: verilen avans (Mikro 159), borcun tersine bizim alacağımız. FazlaOdeme: tedarikçiye fazla ödeme, bizim alacağımız (YOL-D81)."
+        },
+        {
           "name": "documentNumber",
           "type": "text",
           "required": true,
-          "description": "Fatura no."
+          "description": "Fatura, avans veya ödeme belge no; cari ve kalem türü içinde tekil."
         },
         {
           "name": "documentDate",
           "type": "date",
           "required": true,
-          "description": "Fatura tarihi."
+          "description": "Belge tarihi; yaşlandırmada kalemin ekonomik tarihi."
         },
         {
           "name": "dueOn",
@@ -545,7 +559,7 @@
           "name": "currencyCode",
           "type": "iso4217",
           "required": true,
-          "description": "Para birimi."
+          "description": "Kalemin kendi para birimi; dövizli kalem kendi para biriminde kalır, TL'ye çevrilmez (Sinan, 6 Aralık 2026)."
         },
         {
           "name": "originalAmount",
@@ -563,6 +577,7 @@
       "reconciliation": {
         "key": [
           "partyCode",
+          "kalemTuru",
           "currencyCode"
         ],
         "measures": [
@@ -571,7 +586,8 @@
         ]
       },
       "decisions": [
-        "YOL-D52"
+        "YOL-D52",
+        "YOL-D81"
       ]
     },
     {
