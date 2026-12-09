@@ -16,6 +16,7 @@ import { NotificationsHomeEntry } from '../work/NotificationsPage'
 import { MyTasksHomeEntry } from '../work/MyTasksPage'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
+import { SHELL_HOME_TEXT as T } from './shellHomeText'
 
 export function ShellHome() {
   const state = useShellState()
@@ -26,15 +27,13 @@ export function ShellHome() {
 
   return (
     <section aria-labelledby="shell-home-heading">
-      <h1 id="shell-home-heading">Ortak kabuk hazır</h1>
+      <h1 id="shell-home-heading">{T.heading}</h1>
       <p>
-        Aktif şirket:{' '}
+        {T.activeCompany}{' '}
         <strong>{activeCompany?.legalName ?? state.activeContext?.companyId ?? '—'}</strong>
       </p>
       <p>
-        {featuresClosed
-          ? 'Server yetenek bilgisi çözülemedi; yalnız temel kabuk açık, iş modülleri kapalı.'
-          : 'Uygulanmış iş modülü eklendikçe bu şirket bağlamında burada görünecek. Sahte gösterge yok.'}
+        {featuresClosed ? T.featuresClosed : T.intro}
       </p>
       <ExceptionHome />
       <ApprovalsHomeEntry />
