@@ -72,6 +72,7 @@ public sealed class FinancePaymentAllocationService(
             row => row.PaymentId == payment.Id, cancellationToken);
 
         FinanceAllocationMutation mutation;
+        FinanceCrossCurrencyPlan? crossCurrency = null;
         try
         {
             // API-23: an approved reversal closes the payment for good (its allocation state is also set to zero);
@@ -88,6 +89,9 @@ public sealed class FinancePaymentAllocationService(
             {
                 throw new FinanceAllocationPolicyException("paymentId", "finance_allocation_reference_invalid");
             }
+            // FX-D (FNS-D159): a TRY / foreign pair is converted at the source day's rate; the same currency is not.
+            crossCurrency = await FinanceCrossCurrencyAllocation.PlanAsync(tryRates, payment.CurrencyId, openItem.CurrencyId,
+                request.AmountCurrencyId, normalizedRequest.Amount, payment.OccurredOn, cancellationToken);
             var sourcePositions = await FinancePartyBalanceAssignment.ReadAsync(dbContext, FinanceBalanceAssignmentKinds.Payment,
                 payment.Id, payment.PartyId, payment.CompanyAccountId, payment.CurrencyId,
                 paymentState?.UnallocatedAmountText ?? payment.AmountText, true, cancellationToken);
@@ -99,11 +103,13 @@ public sealed class FinancePaymentAllocationService(
             // Preserve the source/open-item refusal contract before checking narrower beneficiary capacity.
             // This policy is pure; both owner positions are still checked before any balance is spent.
             mutation = FinanceAllocationPolicy.CreatePayment(payment, openItem, paymentState, normalizedRequest,
-                sourceOwner.CompanyAccountId, itemOwner.CompanyAccountId);
-            FinanceAllocationPositions.RequireAvailable(sourceOwner, normalizedRequest.Amount);
-            FinanceAllocationPositions.RequireAvailable(itemOwner, normalizedRequest.Amount);
-            sourcePositions.Spend(sourceOwner, normalizedRequest.Amount);
-            itemPositions.Spend(itemOwner, normalizedRequest.Amount);
+                sourceOwner.CompanyAccountId, itemOwner.CompanyAccountId, crossCurrency);
+            var sourceAmount = crossCurrency?.SourceAmount ?? normalizedRequest.Amount;
+            var itemAmount = crossCurrency?.ItemAmount ?? normalizedRequest.Amount;
+            FinanceAllocationPositions.RequireAvailable(sourceOwner, sourceAmount);
+            FinanceAllocationPositions.RequireAvailable(itemOwner, itemAmount);
+            sourcePositions.Spend(sourceOwner, sourceAmount);
+            itemPositions.Spend(itemOwner, itemAmount);
         }
         catch (FinanceAllocationPolicyException exception)
         {
@@ -147,7 +153,11 @@ public sealed class FinancePaymentAllocationService(
             PaymentId = payment.Id,
             OpenItemId = openItem.Id,
             CurrencyId = payment.CurrencyId,
-            AmountText = normalizedRequest.Amount,
+            AmountText = crossCurrency?.SourceAmount ?? normalizedRequest.Amount,
+            ItemCurrencyId = crossCurrency?.ItemCurrencyId,
+            ItemAmountText = crossCurrency?.ItemAmount,
+            ExchangeRateText = crossCurrency?.ExchangeRate,
+            RateDay = crossCurrency?.RateDay,
             AllocationPartyId = request.AllocationPartyId,
             AllocationAccountId = request.AllocationAccountId,
             Reason = normalizedRequest.Reason,
@@ -162,7 +172,7 @@ public sealed class FinancePaymentAllocationService(
         if (await FinanceRealizedExchangeDifferences.RecordAsync(tryRates,
                 FinanceRealizedExchangeDifferenceSources.PaymentAllocation, context.CompanyId, allocation.Id, openItem,
                 request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
-                allocation.AmountText, payment.OccurredOn, request.EconomicDate, context.ActorId, now,
+                FinanceAllocationSides.ItemAmount(allocation), payment.OccurredOn, request.EconomicDate, context.ActorId, now,
                 cancellationToken) is { } difference)
         {
             dbContext.RealizedExchangeDifferences.Add(difference);
@@ -225,7 +235,8 @@ public sealed class FinancePaymentAllocationService(
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Payment,
             allocation.PaymentId, originalAccount, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.OpenItem,
-            openItem.Id, openItem.CompanyAccountId, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
+            openItem.Id, openItem.CompanyAccountId, allocation.AllocationAccountId, FinanceAllocationSides.ItemAmount(allocation),
+            cancellationToken);
 
         var now = timeProvider.GetUtcNow();
         var before = AuditJson(allocation);
@@ -425,7 +436,8 @@ public sealed class FinancePaymentAllocationService(
         row.Id, row.CompanyId, row.PaymentId, row.OpenItemId, row.CurrencyId, row.AmountText,
         (FinanceAllocationStatus)row.Status, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
         row.Reason, row.CreatedBy, row.CreatedAtUtc, row.ReleasedBy, row.ReleasedAtUtc, row.ReleaseReason,
-        row.AllocationPartyId, row.AllocationAccountId, row.EconomicDate, row.ReleaseEconomicDate);
+        row.AllocationPartyId, row.AllocationAccountId, row.EconomicDate, row.ReleaseEconomicDate,
+        row.ItemCurrencyId, row.ItemAmountText, row.ExchangeRateText, row.RateDay);
 
     private static string AuditJson(FinancePaymentAllocationRow row) => JsonSerializer.Serialize(View(row), Json);
 

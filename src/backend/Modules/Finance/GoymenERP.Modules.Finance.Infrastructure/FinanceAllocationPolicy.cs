@@ -53,7 +53,8 @@ internal static class FinanceAllocationPolicy
         FinanceSourceAllocationStateRow? sourceState,
         CreateFinanceAllocationRequest request,
         Guid? currentSourceAccountId = null,
-        Guid? currentOpenItemAccountId = null)
+        Guid? currentOpenItemAccountId = null,
+        FinanceCrossCurrencyPlan? crossCurrency = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(openItem);
@@ -70,7 +71,7 @@ internal static class FinanceAllocationPolicy
             || currentSourceAccountId.HasValue != currentOpenItemAccountId.HasValue
             || (currentSourceAccountId ?? source.CompanyAccountId) != (currentOpenItemAccountId ?? openItem.CompanyAccountId)
             || currentSourceAccountId == Guid.Empty || currentOpenItemAccountId == Guid.Empty
-            || source.CurrencyId != openItem.CurrencyId
+            || !CurrenciesMatch(source.CurrencyId, openItem.CurrencyId, crossCurrency)
             || source.Stage != ReceiptStages.Recorded
             || openItem.Status != FinanceOpenItemStatuses.Open)
         {
@@ -91,29 +92,8 @@ internal static class FinanceAllocationPolicy
             throw Failure("sourceId", "finance_allocation_state_invalid");
         }
 
-        var available = sourceState?.UnallocatedAmountText ?? source.AmountText;
-        if (!FinanceExactDecimalText.TryParsePositive(request.Amount, out var amount)
-            || !FinanceExactDecimalText.TryParseNonNegative(available, out var sourceAvailable)
-            || !FinanceExactDecimalText.TryParseNonNegative(openItem.OutstandingAmountText, out var itemOutstanding))
-        {
-            throw Failure("amount", "finance_allocation_amount_invalid");
-        }
-        if (amount.CompareTo(sourceAvailable) > 0)
-        {
-            throw Failure("amount", "finance_allocation_exceeds_source");
-        }
-        if (amount.CompareTo(itemOutstanding) > 0)
-        {
-            throw Failure("amount", "finance_allocation_exceeds_open_item");
-        }
-        RequireScaleWithinBalances(amount, source.AmountText, itemOutstanding);
-
-        var sourceAfter = sourceAvailable.Subtract(amount);
-        var itemAfter = itemOutstanding.Subtract(amount);
-        return new FinanceAllocationMutation(
-            sourceAfter.Text,
-            itemAfter.Text,
-            itemAfter.IsZero ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open);
+        return Apply(sourceState?.UnallocatedAmountText ?? source.AmountText, openItem.OutstandingAmountText,
+            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, source.AmountText);
     }
 
     public static FinanceAllocationMutation Release(
@@ -139,12 +119,14 @@ internal static class FinanceAllocationPolicy
             || allocation.Status != FinanceAllocationStatuses.Active
             || allocation.CompanyId != openItem.CompanyId || allocation.CompanyId != sourceState.CompanyId
             || allocation.OpenItemId != openItem.Id || allocation.SourceId != sourceState.SourceId
-            || allocation.CurrencyId != openItem.CurrencyId || allocation.CurrencyId != sourceState.CurrencyId)
+            || FinanceAllocationSides.ItemCurrency(allocation) != openItem.CurrencyId
+            || allocation.CurrencyId != sourceState.CurrencyId)
         {
             throw Failure("allocationId", "finance_allocation_state_invalid");
         }
 
         if (!FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)
+            || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var itemAmount)
             || !FinanceExactDecimalText.TryParseNonNegative(sourceState.UnallocatedAmountText, out var sourceAvailable)
             || !FinanceExactDecimalText.TryParseNonNegative(openItem.OutstandingAmountText, out var itemOutstanding)
             || !FinanceExactDecimalText.TryParsePositive(openItem.OriginalAmountText, out var itemOriginal))
@@ -153,7 +135,7 @@ internal static class FinanceAllocationPolicy
         }
 
         var sourceAfter = sourceAvailable.Add(amount);
-        var itemAfter = itemOutstanding.Add(amount);
+        var itemAfter = itemOutstanding.Add(itemAmount);
         if (itemAfter.CompareTo(itemOriginal) > 0)
         {
             throw Failure("openItemId", "finance_open_item_balance_invalid");
@@ -176,7 +158,8 @@ internal static class FinanceAllocationPolicy
         FinancePaymentAllocationStateRow? paymentState,
         CreateFinancePaymentAllocationRequest request,
         Guid? currentPaymentAccountId = null,
-        Guid? currentOpenItemAccountId = null)
+        Guid? currentOpenItemAccountId = null,
+        FinanceCrossCurrencyPlan? crossCurrency = null)
     {
         ArgumentNullException.ThrowIfNull(payment);
         ArgumentNullException.ThrowIfNull(openItem);
@@ -193,7 +176,7 @@ internal static class FinanceAllocationPolicy
             || currentPaymentAccountId.HasValue != currentOpenItemAccountId.HasValue
             || (currentPaymentAccountId ?? payment.CompanyAccountId) != (currentOpenItemAccountId ?? openItem.CompanyAccountId)
             || currentPaymentAccountId == Guid.Empty || currentOpenItemAccountId == Guid.Empty
-            || payment.CurrencyId != openItem.CurrencyId
+            || !CurrenciesMatch(payment.CurrencyId, openItem.CurrencyId, crossCurrency)
             || payment.Status != ManualBankPaymentStatuses.Recorded
             || openItem.Status != FinanceOpenItemStatuses.Open)
         {
@@ -213,7 +196,7 @@ internal static class FinanceAllocationPolicy
         }
 
         return Apply(paymentState?.UnallocatedAmountText ?? payment.AmountText, openItem.OutstandingAmountText,
-            request.Amount, payment.AmountText);
+            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, payment.AmountText);
     }
 
     public static FinanceAllocationMutation ReleasePayment(
@@ -239,38 +222,50 @@ internal static class FinanceAllocationPolicy
             || allocation.Status != FinanceAllocationStatuses.Active
             || allocation.CompanyId != openItem.CompanyId || allocation.CompanyId != paymentState.CompanyId
             || allocation.OpenItemId != openItem.Id || allocation.PaymentId != paymentState.PaymentId
-            || allocation.CurrencyId != openItem.CurrencyId || allocation.CurrencyId != paymentState.CurrencyId
+            || FinanceAllocationSides.ItemCurrency(allocation) != openItem.CurrencyId
+            || allocation.CurrencyId != paymentState.CurrencyId
             || openItem.Direction != FinanceOpenItemDirectionCodes.Payable
             || openItem.Status == FinanceOpenItemStatuses.Cancelled)
         {
             throw Failure("allocationId", "finance_allocation_state_invalid");
         }
 
-        return Restore(allocation.AmountText, paymentState.UnallocatedAmountText, paymentState.OriginalAmountText,
+        return Restore(allocation.AmountText, FinanceAllocationSides.ItemAmount(allocation),
+            paymentState.UnallocatedAmountText, paymentState.OriginalAmountText,
             openItem.OutstandingAmountText, openItem.OriginalAmountText);
     }
 
+    /// <summary>
+    /// FX-D (FNS-D159): the source side and the open item side of the allocation; the same text for a same-currency
+    /// allocation, each in its own currency for a cross-currency one.
+    /// </summary>
+    private static bool CurrenciesMatch(Guid sourceCurrencyId, Guid itemCurrencyId, FinanceCrossCurrencyPlan? crossCurrency) =>
+        crossCurrency is null
+            ? sourceCurrencyId == itemCurrencyId
+            : sourceCurrencyId != itemCurrencyId && crossCurrency.ItemCurrencyId == itemCurrencyId;
+
     private static FinanceAllocationMutation Apply(
-        string available, string outstanding, string requested, string sourceOriginal)
+        string available, string outstanding, string requestedSource, string requestedItem, string sourceOriginal)
     {
-        if (!FinanceExactDecimalText.TryParsePositive(requested, out var amount)
+        if (!FinanceExactDecimalText.TryParsePositive(requestedSource, out var sourceAmount)
+            || !FinanceExactDecimalText.TryParsePositive(requestedItem, out var itemAmount)
             || !FinanceExactDecimalText.TryParseNonNegative(available, out var sourceAvailable)
             || !FinanceExactDecimalText.TryParseNonNegative(outstanding, out var itemOutstanding))
         {
             throw Failure("amount", "finance_allocation_amount_invalid");
         }
-        if (amount.CompareTo(sourceAvailable) > 0)
+        if (sourceAmount.CompareTo(sourceAvailable) > 0)
         {
             throw Failure("amount", "finance_allocation_exceeds_source");
         }
-        if (amount.CompareTo(itemOutstanding) > 0)
+        if (itemAmount.CompareTo(itemOutstanding) > 0)
         {
             throw Failure("amount", "finance_allocation_exceeds_open_item");
         }
-        RequireScaleWithinBalances(amount, sourceOriginal, itemOutstanding);
+        RequireScaleWithinBalances(sourceAmount, itemAmount, sourceOriginal, itemOutstanding);
 
-        var sourceAfter = sourceAvailable.Subtract(amount);
-        var itemAfter = itemOutstanding.Subtract(amount);
+        var sourceAfter = sourceAvailable.Subtract(sourceAmount);
+        var itemAfter = itemOutstanding.Subtract(itemAmount);
         return new FinanceAllocationMutation(
             sourceAfter.Text,
             itemAfter.Text,
@@ -283,20 +278,21 @@ internal static class FinanceAllocationPolicy
     /// outstanding text, so neither stored balance text grows in scale. The check follows the exceeds checks, so an
     /// amount that is too large keeps its more specific code.
     /// </summary>
-    private static void RequireScaleWithinBalances(
-        FinanceExactDecimalText amount, string sourceOriginal, FinanceExactDecimalText itemOutstanding)
+    private static void RequireScaleWithinBalances(FinanceExactDecimalText sourceAmount,
+        FinanceExactDecimalText itemAmount, string sourceOriginal, FinanceExactDecimalText itemOutstanding)
     {
         if (!FinanceExactDecimalText.TryParsePositive(sourceOriginal, out var source)
-            || amount.Scale > source.Scale || amount.Scale > itemOutstanding.Scale)
+            || sourceAmount.Scale > source.Scale || itemAmount.Scale > itemOutstanding.Scale)
         {
             throw Failure("amount", "finance_allocation_amount_invalid");
         }
     }
 
-    private static FinanceAllocationMutation Restore(
-        string allocated, string sourceUnallocated, string sourceOriginal, string itemOutstanding, string itemOriginal)
+    private static FinanceAllocationMutation Restore(string allocated, string allocatedItem,
+        string sourceUnallocated, string sourceOriginal, string itemOutstanding, string itemOriginal)
     {
         if (!FinanceExactDecimalText.TryParsePositive(allocated, out var amount)
+            || !FinanceExactDecimalText.TryParsePositive(allocatedItem, out var itemAmount)
             || !FinanceExactDecimalText.TryParseNonNegative(sourceUnallocated, out var sourceAvailable)
             || !FinanceExactDecimalText.TryParsePositive(sourceOriginal, out var sourceTotal)
             || !FinanceExactDecimalText.TryParseNonNegative(itemOutstanding, out var outstanding)
@@ -306,7 +302,7 @@ internal static class FinanceAllocationPolicy
         }
 
         var sourceAfter = sourceAvailable.Add(amount);
-        var itemAfter = outstanding.Add(amount);
+        var itemAfter = outstanding.Add(itemAmount);
         if (sourceAfter.CompareTo(sourceTotal) > 0)
         {
             throw Failure("paymentId", "finance_allocation_state_invalid");

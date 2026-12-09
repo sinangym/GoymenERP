@@ -77,7 +77,7 @@ public sealed class FinancePaymentAllocationReadService(
             return new ReadResult<FinancePaymentAllocationDetail>(afterOpenItem, null);
         }
         if (openItem is null || openItem.CompanyId != allocation.CompanyId
-            || openItem.CurrencyId != allocation.CurrencyId)
+            || openItem.CurrencyId != FinanceAllocationSides.ItemCurrency(allocation))
         {
             return new ReadResult<FinancePaymentAllocationDetail>(ReadOutcome.Unavailable, null);
         }

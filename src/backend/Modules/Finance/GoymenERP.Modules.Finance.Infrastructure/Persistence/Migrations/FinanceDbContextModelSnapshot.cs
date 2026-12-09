@@ -1471,8 +1471,22 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("EconomicDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("ExchangeRateText")
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ItemAmountText")
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid?>("ItemCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("OpenItemId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("RateDay")
+                        .HasColumnType("date");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -1518,6 +1532,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("Allocations", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_Allocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_Allocations_CrossCurrency", "([ItemCurrencyId] IS NULL AND [ItemAmountText] IS NULL AND [ExchangeRateText] IS NULL AND [RateDay] IS NULL) OR ([ItemCurrencyId] IS NOT NULL AND [ItemCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [ItemCurrencyId] <> [CurrencyId] AND LEN([ItemAmountText]) > 0 AND LEN([ExchangeRateText]) > 0 AND [RateDay] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Allocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2)) AND ([ReleaseCancellationId] IS NULL OR ([ReleaseCancellationId] <> '00000000-0000-0000-0000-000000000000' AND [Status] = 2))");
 
@@ -4101,11 +4117,25 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("EconomicDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("ExchangeRateText")
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ItemAmountText")
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid?>("ItemCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("OpenItemId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("PaymentId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("RateDay")
+                        .HasColumnType("date");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -4150,6 +4180,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentAllocations", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_PaymentAllocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_PaymentAllocations_CrossCurrency", "([ItemCurrencyId] IS NULL AND [ItemAmountText] IS NULL AND [ExchangeRateText] IS NULL AND [RateDay] IS NULL) OR ([ItemCurrencyId] IS NOT NULL AND [ItemCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [ItemCurrencyId] <> [CurrencyId] AND LEN([ItemAmountText]) > 0 AND LEN([ExchangeRateText]) > 0 AND [RateDay] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2)) AND ([ReleaseCancellationId] IS NULL OR ([ReleaseCancellationId] <> '00000000-0000-0000-0000-000000000000' AND [Status] = 2))");
 
@@ -4454,11 +4486,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "Id");
 
-                    b.HasIndex("CompanyId", "PartyId", "CompanyAccountId");
-
                     b.HasIndex("CompanyId", "ReversesId")
                         .IsUnique()
                         .HasFilter("[ReversesId] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "PartyId", "CompanyAccountId");
 
                     b.HasIndex("CompanyId", "SourceKind", "AllocationId", "EventKind")
                         .IsUnique();

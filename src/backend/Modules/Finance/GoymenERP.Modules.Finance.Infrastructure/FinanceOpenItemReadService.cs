@@ -102,14 +102,16 @@ public sealed partial class FinanceOpenItemReadService(
                      reduction.ReducedAmountText)).ToList(),
                 dbContext.Allocations.AsNoTracking()
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
-                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.ItemCurrencyId ?? value.CurrencyId,
+                        value.ItemAmountText ?? value.AmountText,
                         value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
                         value.AllocationPartyId, value.AllocationAccountId,
                         dbContext.ReceiptDrafts.Any(source => source.CompanyId == value.CompanyId && source.Id == value.SourceId
                             && source.CurrencyId == value.CurrencyId && source.Stage == ReceiptStages.Recorded))).ToList(),
                 dbContext.PaymentAllocations.AsNoTracking()
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
-                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.ItemCurrencyId ?? value.CurrencyId,
+                        value.ItemAmountText ?? value.AmountText,
                         value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
                         value.AllocationPartyId, value.AllocationAccountId,
                         dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
