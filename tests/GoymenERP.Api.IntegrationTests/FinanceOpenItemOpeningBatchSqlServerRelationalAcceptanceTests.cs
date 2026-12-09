@@ -165,6 +165,20 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
             var supplierRisk = await new FinanceSalesPartyRiskReadPortV1(scope.Db, scope.Company)
                 .OpenReceivablesAsync(CompanyA, supplier.PartyId, supplier.CompanyAccountId, default);
             Assert.Equal((SalesPartyRiskFigureStateV1.Available, 0), (supplierRisk.State, supplierRisk.Amounts.Count));
+
+            // SAT-D492 on real SQL: the Sales risk port answers the gross receivables and, on their own, the balance deductions —
+            // the customer's opening advance (TRY 300); for the supplier side, the open opening payable invoice (TRY 800, SAT-D490)
+            // and never the supplier advance we gave (TRY 200, SAT-D494). Sales nets them in TL and floors at zero.
+            var port = new FinanceSalesPartyRiskReadPortV1(scope.Db, scope.Company);
+            var answer = await port.ReadPartyRiskAsync(customer.PartyId, customer.CompanyAccountId);
+            Assert.Equal([(Eur, 500m), (Try, 400.25m)], answer.OpenReceivables.Amounts.OrderBy(amount => amount.CurrencyId == Try)
+                .Select(amount => (amount.CurrencyId, amount.Amount)));
+            Assert.Equal((FinanceSalesPartyRiskReadPortV1.BalanceDeductionsSource, SalesPartyRiskFigureStateV1.Available),
+                (answer.BalanceDeductions!.Source, answer.BalanceDeductions.State));
+            Assert.Equal([(Try, 300m)], answer.BalanceDeductions.Amounts.Select(amount => (amount.CurrencyId, amount.Amount)));
+            var supplierAnswer = await port.ReadPartyRiskAsync(supplier.PartyId, supplier.CompanyAccountId);
+            Assert.Empty(supplierAnswer.OpenReceivables.Amounts);
+            Assert.Equal([(Try, 800m)], supplierAnswer.BalanceDeductions!.Amounts.Select(amount => (amount.CurrencyId, amount.Amount)));
         }
     }
 

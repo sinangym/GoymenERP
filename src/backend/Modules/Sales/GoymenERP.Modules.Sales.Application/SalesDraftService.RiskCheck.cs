@@ -141,6 +141,13 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
                 Figure(SalesDraftRiskFigureKindsV1.ApprovedUnshippedRemainder, SalesDraftRiskSourcesV1.ApprovedOrderRemainders, remainder),
                 // SAT-D311: a sub-row of shipped-not-invoiced (already inside it), shown on its own; never added to the totals again.
                 Figure(SalesDraftRiskFigureKindsV1.InvoicedAwaitingFinance, SalesDraftRiskSourcesV1.FinalizedInvoices, awaitingFinance),
+                // SAT-D492: what the balance component nets off the open receivables (shown on its own; the totals already net it).
+                // An owner that does not separate it answers receivables already net: a recorded nothing further to deduct.
+                Figure(SalesDraftRiskFigureKindsV1.BalanceDeductions, party.BalanceDeductionsSource ?? party.OpenReceivablesSource,
+                    party.BalanceDeductions ?? SalesRiskInput.Available([], null)),
+                // SINAN-CEVAP 7545199574 §3: uncollected cheques/notes, out of the balance and added after its floor.
+                Figure(SalesDraftRiskFigureKindsV1.DocumentaryRisk, party.DocumentaryRiskSource ?? party.OpenReceivablesSource,
+                    party.DocumentaryRisk ?? SalesRiskInput.Available([], null)),
             ],
             Figure(SalesDraftRiskFigureKindsV1.ThisOrder, SalesDraftRiskSourcesV1.ThisOrder, thisOrder),
             Figure(SalesDraftRiskFigureKindsV1.CreditLimit, party.CreditLimitSource, party.CreditLimit),
@@ -196,9 +203,10 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             ? await RiskCurrencyAsync(scope, permission, draft, limitAmount.CurrencyId, cancellationToken)
             : null;
         var rates = await RiskExchangeRatesAsync(scope, permission, limitCurrency,
-            [party.OpenReceivables, shippedNotInvoiced, remainder, thisOrder], cancellationToken);
+            [party.OpenReceivables, party.BalanceDeductions ?? SalesRiskInput.Available([], null),
+                party.DocumentaryRisk ?? SalesRiskInput.Available([], null), shippedNotInvoiced, remainder, thisOrder], cancellationToken);
         var evaluation = SalesCustomerRiskCalculator.Evaluate(local, limitCurrency, party.OpenReceivables, shippedNotInvoiced,
-            remainder, thisOrder, party.CreditLimit, rates);
+            remainder, thisOrder, party.CreditLimit, rates, party.BalanceDeductions, party.DocumentaryRisk);
         return (party, remainder, shippedNotInvoiced, awaitingFinance, thisOrder, local, limitCurrency, evaluation);
     }
 
@@ -303,13 +311,16 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
     private sealed record PartyRiskInputs(
         SalesRiskInput OpenReceivables, string OpenReceivablesSource,
         SalesRiskInput CreditLimit, string CreditLimitSource,
-        SalesRiskInput Collateral, string CollateralSource, IReadOnlyList<SalesPartyRiskPolicyProofV1>? CollateralPolicyProofs = null);
+        SalesRiskInput Collateral, string CollateralSource, IReadOnlyList<SalesPartyRiskPolicyProofV1>? CollateralPolicyProofs = null,
+        SalesRiskInput? BalanceDeductions = null, string? BalanceDeductionsSource = null,
+        SalesRiskInput? DocumentaryRisk = null, string? DocumentaryRiskSource = null);
 
     private static PartyRiskInputs PartyRiskUnavailable(string reasonCode)
     {
         var unavailable = SalesRiskInput.Unavailable(reasonCode);
         const string source = SalesDraftRiskSourcesV1.PartyRiskOwner;
-        return new PartyRiskInputs(unavailable, source, unavailable, source, unavailable, source);
+        return new PartyRiskInputs(unavailable, source, unavailable, source, unavailable, source, null, unavailable, source,
+            unavailable, source);
     }
 
     private async Task<PartyRiskInputs> PartyRiskAsync(Scope scope, string? permission, SalesOrderDraft draft, CancellationToken cancellationToken)
@@ -347,8 +358,32 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             return PartyRiskUnavailable(SalesDraftRiskReasonCodesV1.PartyRiskAnswerInvalid);
         }
 
+        // SAT-D492: the owner's deductions, validated like the other figures (a malformed one invalidates the whole answer).
+        SalesRiskInput? deductions = null;
+        if (answer.BalanceDeductions is { } figure)
+        {
+            if (!TryInput(figure, out var read) || figure.PolicyProofs is not null)
+            {
+                return PartyRiskUnavailable(SalesDraftRiskReasonCodesV1.PartyRiskAnswerInvalid);
+            }
+
+            deductions = read;
+        }
+
+        SalesRiskInput? documentary = null;
+        if (answer.DocumentaryRisk is { } instruments)
+        {
+            if (!TryInput(instruments, out var read) || instruments.PolicyProofs is not null)
+            {
+                return PartyRiskUnavailable(SalesDraftRiskReasonCodesV1.PartyRiskAnswerInvalid);
+            }
+
+            documentary = read;
+        }
+
         return new PartyRiskInputs(receivables, answer.OpenReceivables.Source, limit, answer.CreditLimit.Source,
-            collateral, answer.Collateral.Source, answer.Collateral.PolicyProofs);
+            collateral, answer.Collateral.Source, answer.Collateral.PolicyProofs, deductions, answer.BalanceDeductions?.Source,
+            documentary, answer.DocumentaryRisk?.Source);
     }
 
     private static bool ValidPolicyProofs(SalesPartyRiskFigureV1 figure, Guid companyId)
