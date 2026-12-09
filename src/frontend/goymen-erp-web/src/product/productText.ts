@@ -249,7 +249,7 @@ export function productFieldPathLabel(path: string): string {
  * would pull an unfinished decision forward rather than complete this one.
  */
 export const PENDING_REFERENCE_NOTE =
-  'Teknik alanlar yayımlanmış aile şablonundan gelir. Takip politikası henüz düzenlenemez; eksik taslak kullanıma onaylanmış ürün anlamına gelmez.'
+  'Teknik alanlar ürün ailesinden gelir. Takip ayarları henüz bu ekrandan değiştirilemez.'
 
 /**
  * A catalogue the server could not read. Distinct from an empty one: README —
@@ -464,9 +464,9 @@ export const PRODUCT_CREATE_TEXT = {
    * expect the button to do.
    */
   draftNote:
-    'Yeni ürün taslak olarak oluşturulur. Taslak kesin işlemlerde kullanılamaz; aktivasyon ayrı bir işlemdir.',
+    'Yeni ürün taslak olarak kaydedilir; kullanıma açmak için kartından aktifleştirin.',
   /** §7: the code is server-generated and is not declared before the response. */
-  codeNote: 'Ürün kodunu sunucu, seçilen kod grubunun ön ekinden üretir. Kod kayıttan sonra görünür.',
+  codeNote: 'Ürün kodu, seçtiğiniz kod grubuna göre kayıttan sonra verilir.',
   nameLabel: 'Ürün adı',
   nameHint: 'Ad her iki Göymen şirketinde ortaktır.',
   /**
@@ -494,7 +494,7 @@ export const PRODUCT_CREATE_TEXT = {
   optional: 'isteğe bağlı',
   rolesLabel: 'Ticari ve operasyonel roller',
   rolesHint:
-    'Rol gruptan bağımsızdır; birden fazla rol seçilebilir. Belirtilmeyen rol "değerlendirilmedi" olarak kalır, hayır olarak kaydedilmez.',
+    'Birden fazla rol seçebilirsiniz. Seçmediğiniz roller "hayır" olarak değil, "değerlendirilmedi" olarak kalır.',
   roleYes: 'Evet',
   roleNo: 'Hayır',
   roleUnset: 'Belirtilmedi',

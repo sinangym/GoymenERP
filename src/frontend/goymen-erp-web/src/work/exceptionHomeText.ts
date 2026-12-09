@@ -1,6 +1,6 @@
 export const EXCEPTION_HOME_TEXT = {
   heading: 'Öncelikli işler', subject: 'öncelikli işler',
-  disabled: 'Öncelikli işler bu şirkette açık değil. İş kutusu ve görevler her zamanki gibi çalışır.',
+  disabled: 'Öncelikli işler şu anda açık değil. İş kutusu ve görevler her zamanki gibi çalışır.',
   approvals: 'Geciken onaylar', orphans: 'Sahipsiz onaylar', tasks: 'Geciken görevlerim',
   forbidden: 'Bu görünüm için güncel yetkiniz bulunmuyor.',
   unavailable: 'Kaynak doğrulanamadı; sayı gösterilemiyor.',
