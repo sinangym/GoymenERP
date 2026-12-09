@@ -27,6 +27,7 @@ import type {
 } from './contract'
 import type {
   CustomerInstrumentCollectRequest,
+  CustomerInstrumentEndorseRequest,
   CustomerInstrumentReceiveRequest,
   CustomerInstrumentRiskRequest,
   CustomerInstrumentStatusChangeRequest,
@@ -114,6 +115,15 @@ export interface FinanceReceiptPort {
     scope: FinanceScope,
     idempotencyKey: string,
     request: CustomerInstrumentCollectRequest,
+  ): Promise<PortReply>
+  /**
+   * P2-f1a: endorse to a supplier — the customer's receivable and the supplier's debt close, no bank movement →
+   * `CustomerInstrumentCommandResult`.
+   */
+  endorseCustomerInstrument(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CustomerInstrumentEndorseRequest,
   ): Promise<PortReply>
 
   /** P2-f1b: `GET /finance/given-instruments?cursor=` → `ReadResult<GivenInstrumentPage>`. */

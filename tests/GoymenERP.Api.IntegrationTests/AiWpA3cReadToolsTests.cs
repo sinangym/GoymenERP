@@ -602,6 +602,7 @@ public sealed class AiWpA3cReadToolsTests
         public Task<CustomerInstrumentCommandResult> ReceiveAsync(FinanceContext c, CommandMetadata m, CustomerInstrumentReceiveRequest r, CancellationToken t) => throw new NotSupportedException();
         public Task<CustomerInstrumentCommandResult> ChangeStatusAsync(FinanceContext c, CommandMetadata m, CustomerInstrumentStatusChangeRequest r, CancellationToken t) => throw new NotSupportedException();
         public Task<CustomerInstrumentCommandResult> CollectAsync(FinanceContext c, CommandMetadata m, CustomerInstrumentCollectRequest r, CancellationToken t) => throw new NotSupportedException();
+        public Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext c, CommandMetadata m, CustomerInstrumentEndorseRequest r, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext c, string? cursor, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<CustomerInstrumentDetail>> DetailAuthorizedAsync(FinanceContext c, Guid id, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<CustomerInstrumentRiskView>> RiskAuthorizedAsync(FinanceContext c, CustomerInstrumentRiskRequest r, CancellationToken t) => throw new NotSupportedException();

@@ -192,6 +192,39 @@ describe('party ledger payment reversal row (API-23)', () => {
   })
 })
 
+describe('party ledger endorsement rows (P2-f1a)', () => {
+  /** The USD block's receipt (credit) turned into an endorsement row of the customer instrument. */
+  const endorsed = (kind: string, reverses: boolean) => {
+    const body = ledger({ withUsd: true })
+    const usd = currencies(body)[1].entries as Record<string, unknown>[]
+    Object.assign(usd[0], { kind, sourceId: IDS.instrument, instrumentId: IDS.instrument,
+      reversesSourceId: reverses ? IDS.instrument : null })
+    return { body, usd }
+  }
+
+  it('accepts the customer side as credit and the supplier dishonour as credit, each linked to the instrument', () => {
+    expect(decodePartyLedgerAnswer(endorsed('CustomerInstrumentEndorsement', false).body, COMPANY_A).ok).toBe(true)
+    expect(decodePartyLedgerAnswer(endorsed('EndorsedInstrumentToSupplierReversal', true).body, COMPANY_A).ok).toBe(true)
+    // The supplier side of the endorsement and the customer's reversal are debits: crossed here.
+    expect(decodePartyLedgerAnswer(endorsed('EndorsedInstrumentToSupplier', false).body, COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(endorsed('CustomerInstrumentEndorsementReversal', true).body, COMPANY_A).ok).toBe(false)
+    const unlinked = endorsed('CustomerInstrumentEndorsement', false)
+    unlinked.usd[0].instrumentId = null
+    expect(decodePartyLedgerAnswer(unlinked.body, COMPANY_A).ok).toBe(false)
+    const notReversing = endorsed('EndorsedInstrumentToSupplierReversal', false)
+    expect(decodePartyLedgerAnswer(notReversing.body, COMPANY_A).ok).toBe(false)
+  })
+
+  it('shows its own row and opens the endorsed instrument in the portfolio', async () => {
+    const { container } = renderLedger(found(endorsed('CustomerInstrumentEndorsement', false).body))
+    await waitFor(() => expect(container.querySelectorAll('table[data-ledger-currency]')).toHaveLength(2))
+    const endorsement = row(container, 'CustomerInstrumentEndorsement')
+    expect(within(endorsement).getByRole('rowheader').textContent).toBe('Müşteri çeki/senedi ciro edildi (alacak kapandı)')
+    expect(within(endorsement).queryAllByRole('link').map((link) => link.getAttribute('href')))
+      .toEqual([`/finans/musteri-cek-senetleri?cekSenet=${IDS.instrument}`])
+  })
+})
+
 describe('party ledger opening balance rows (FIN-S9)', () => {
   const openingId = 'e8000000-0000-4000-8000-0000000000a8'
   /** The USD block's credit receipt turned into an opening row of the given credit-column kind. */

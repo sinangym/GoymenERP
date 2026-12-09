@@ -81,6 +81,23 @@ public enum PartyLedgerEntryKind
 
     /// <summary>P2-f1b: a given instrument returned or cancelled — its own row on the reverse side (credit).</summary>
     GivenInstrumentReversal = 17,
+
+    /// <summary>
+    /// P2-f1a (SINAN-CEVAP 7555933914 item 1): the CUSTOMER's row of a cheque / note endorsed to a supplier — the
+    /// receivable closes as if collected (credit). Read from the one endorsement movement; no money event exists.
+    /// </summary>
+    CustomerInstrumentEndorsement = 18,
+
+    /// <summary>P2-f1a: the SUPPLIER's row of the same endorsement — the debt closes like an own cheque given (debit).</summary>
+    EndorsedInstrumentToSupplier = 19,
+
+    /// <summary>
+    /// P2-f1a: the endorsed instrument came back unpaid — the customer's receivable re-opens (debit), its own row.
+    /// </summary>
+    CustomerInstrumentEndorsementReversal = 20,
+
+    /// <summary>P2-f1a: the same dishonour on the supplier's side — the debt re-opens (credit), its own row.</summary>
+    EndorsedInstrumentToSupplierReversal = 21,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>

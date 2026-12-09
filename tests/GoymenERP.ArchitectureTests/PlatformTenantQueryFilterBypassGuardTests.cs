@@ -7054,6 +7054,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("6760404074a5f68ac28e1f7f43ecfe4c4b6bdd9ffa87d45b45ac8a200301c354", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
                 // migration) while a line carries a rate.
+                // P2-f1a: customer instrument endorsement (endorsee columns, widened state / movement checks, party-step
+                // indexes); Down refuses (52572, used by no other migration) while an endorsement exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209193646_AddCustomerInstrumentEndorsement.cs"] =
+                    new("adc82c2228e1fc96abd868c8aa39e3465cd5863d40bf8f15a6d4de8e8b0b394d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.

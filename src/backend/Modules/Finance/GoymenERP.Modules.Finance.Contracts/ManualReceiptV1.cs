@@ -136,6 +136,8 @@ public enum FinanceAction
     // reading, issuing, paying and changing the status stay separate grants.
     ReadGivenInstruments, ReadGivenInstrumentAmount, IssueGivenInstrument, PayGivenInstrument,
     ChangeGivenInstrumentStatus,
+    // P2-f1a (SINAN-CEVAP 7555933914 item 1): endorsing a customer instrument to a supplier; its own name.
+    EndorseCustomerInstrument,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

@@ -65,6 +65,11 @@ public static class FinancePermissionNames
     public const string CustomerInstrumentStatusChange = "finance.customer-instrument.status.change";
     public const string CustomerInstrumentCollect = "finance.customer-instrument.collect";
 
+    // P2-f1a (SINAN-CEVAP 7555933914 items 1 and 2): endorsing a customer instrument to a supplier. One party fact closes
+    // the customer's receivable and the supplier's debt (no bank movement); it also needs accounting.periods.read for
+    // the endorsement date's period rule. Registered centrally, not granted.
+    public const string CustomerInstrumentEndorse = "finance.customer-instrument.endorse";
+
     // P2-f1b (FNS-D134; SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register. Owner declarations: the
     // central registry knows them (ErpPermissions); a human grants them. Issue closes the supplier's debt (one party
     // fact), Pay is the one bank outflow (it also needs accounting.periods.read for the period rule), and the status

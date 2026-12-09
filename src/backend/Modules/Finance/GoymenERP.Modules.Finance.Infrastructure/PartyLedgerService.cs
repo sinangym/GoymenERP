@@ -19,6 +19,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// <item>P2-f1b: every given (own) cheque / note issue of the account (debit: the supplier's debt closes) and its return
 /// or cancellation (credit, its own row), by the movement's <c>OccurredOn</c>; the payment at maturity is a bank
 /// outflow only and is not a party row;</item>
+/// <item>P2-f1a: every customer cheque / note endorsement step of the account — on the instrument's customer account the
+/// endorsement (credit: the receivable closes) and its dishonour (debit: it re-opens), on the endorsee supplier account
+/// the endorsement (debit: the debt closes) and its dishonour (credit) — by the movement's <c>OccurredOn</c>; each
+/// is the one movement that names the endorsee, read once per account;</item>
 /// <item>every admitted open item of the account, by the UTC day Finance admitted it (the source contract carries no
 /// document date yet), with its official document and due date;</item>
 /// <item>F2b: every invoice-cancellation reversal of one of those open items, by the UTC day of the cancellation.</item>
@@ -114,6 +118,11 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
+        var endorsements = await EndorsementFactsQuery(partyId, accountId)
+            .Where(row => row.OccurredOn >= from && row.OccurredOn <= to)
+            .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
             .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
                 && row.CreatedAtUtc >= admittedFrom && row.CreatedAtUtc < admittedBefore)
@@ -132,8 +141,8 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
-        if (moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count + openItems.Count
-            + cancellations.Count + openings.Count > maximumEntries)
+        if (moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count + endorsements.Count
+            + openItems.Count + cancellations.Count + openings.Count > maximumEntries)
         {
             return await AfterReadAsync(context, PartyLedgerOutcome.TooManyEntries, cancellationToken);
         }
@@ -202,6 +211,16 @@ public sealed partial class PartyLedgerService(
             }
 
             facts.Add(fact);
+        }
+
+        foreach (var row in endorsements)
+        {
+            if (EndorsementFactsOf(row, partyId, accountId) is not { } endorsementFacts)
+            {
+                return Refused(PartyLedgerOutcome.Unavailable);
+            }
+
+            facts.AddRange(endorsementFacts);
         }
 
         foreach (var row in openItems)
@@ -325,6 +344,10 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
+        var endorsements = await EndorsementFactsQuery(partyId, accountId)
+            .OrderBy(row => row.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
             .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId)
             .OrderBy(row => row.Id)
@@ -344,7 +367,7 @@ public sealed partial class PartyLedgerService(
             .Take(take)
             .ToListAsync(cancellationToken);
         var tooMany = moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count
-            + openItems.Count + cancellations.Count + openings.Count > PartyBalanceRules.MaximumFacts;
+            + endorsements.Count + openItems.Count + cancellations.Count + openings.Count > PartyBalanceRules.MaximumFacts;
         var reversalSourceIds = tooMany
             ? []
             : moneyEvents.Where(row => row.Kind == MoneyEventKinds.ManualBankReceiptReversed)
@@ -408,6 +431,16 @@ public sealed partial class PartyLedgerService(
             }
 
             facts.Add(fact);
+        }
+
+        foreach (var row in endorsements)
+        {
+            if (EndorsementFactsOf(row, partyId, accountId) is not { } endorsementFacts)
+            {
+                return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
+            }
+
+            facts.AddRange(endorsementFacts);
         }
 
         var receivable = new Dictionary<Guid, FinanceExactDecimalText>();
@@ -582,6 +615,86 @@ public sealed partial class PartyLedgerService(
                 row.CurrencyId, row.AmountText, row.InstrumentId, row.InstrumentId, row.InstrumentId, null, null),
         _ => null,
     };
+
+    /// <summary>
+    /// P2-f1a (SINAN-CEVAP 7555933914 item 1): the endorsement PARTY steps that touch the account — the movements that
+    /// name an endorsee (the database admits that only on the endorsement and on the dishonour after it), where the
+    /// account is the instrument's customer account or the endorsee supplier account. Amount and currency are the
+    /// instrument's face value (they never change).
+    /// </summary>
+    private IQueryable<EndorsementFact> EndorsementFactsQuery(Guid partyId, Guid accountId) =>
+        from movement in dbContext.CustomerInstrumentMovements.AsNoTracking()
+        join instrument in dbContext.CustomerInstruments.AsNoTracking() on movement.InstrumentId equals instrument.Id
+        where movement.EndorseePartyId != null
+            && ((instrument.PartyId == partyId && instrument.CompanyAccountId == accountId)
+                || (movement.EndorseePartyId == partyId && movement.EndorseeCompanyAccountId == accountId))
+        select new EndorsementFact
+        {
+            Id = movement.Id,
+            InstrumentId = movement.InstrumentId,
+            FromStatus = movement.FromStatus,
+            ToStatus = movement.ToStatus,
+            CustomerPartyId = instrument.PartyId,
+            CustomerAccountId = instrument.CompanyAccountId,
+            EndorseePartyId = movement.EndorseePartyId,
+            EndorseeAccountId = movement.EndorseeCompanyAccountId,
+            CurrencyId = instrument.CurrencyId,
+            AmountText = instrument.AmountText,
+            OccurredOn = movement.OccurredOn,
+            RecordedAtUtc = movement.RecordedAtUtc,
+        };
+
+    private sealed class EndorsementFact
+    {
+        public Guid Id { get; init; }
+        public Guid InstrumentId { get; init; }
+        public int? FromStatus { get; init; }
+        public int ToStatus { get; init; }
+        public Guid CustomerPartyId { get; init; }
+        public Guid CustomerAccountId { get; init; }
+        public Guid? EndorseePartyId { get; init; }
+        public Guid? EndorseeAccountId { get; init; }
+        public Guid CurrencyId { get; init; }
+        public string AmountText { get; init; } = string.Empty;
+        public DateOnly OccurredOn { get; init; }
+        public DateTimeOffset RecordedAtUtc { get; init; }
+    }
+
+    /// <summary>
+    /// The account's rows of one endorsement step: the customer side and/or the supplier side (the endorsement refuses
+    /// the instrument's own account, so normally exactly one). Any other step, or a step touching neither side, is a
+    /// broken invariant (null: the read is unavailable, never a silent omission).
+    /// </summary>
+    private static IReadOnlyList<PartyLedgerFact>? EndorsementFactsOf(EndorsementFact row, Guid partyId, Guid accountId)
+    {
+        var endorsement = row.FromStatus == (int)CustomerInstrumentStatus.InPortfolio
+            && row.ToStatus == (int)CustomerInstrumentStatus.Endorsed;
+        var dishonour = row.FromStatus == (int)CustomerInstrumentStatus.Endorsed
+            && row.ToStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested;
+        if (!endorsement && !dishonour)
+        {
+            return null;
+        }
+
+        var facts = new List<PartyLedgerFact>(2);
+        if (row.CustomerPartyId == partyId && row.CustomerAccountId == accountId)
+        {
+            facts.Add(new PartyLedgerFact(endorsement ? PartyLedgerEntryKind.CustomerInstrumentEndorsement
+                    : PartyLedgerEntryKind.CustomerInstrumentEndorsementReversal, row.Id, row.OccurredOn,
+                row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.InstrumentId, endorsement ? null : row.InstrumentId,
+                row.InstrumentId, null, null));
+        }
+
+        if (row.EndorseePartyId == partyId && row.EndorseeAccountId == accountId)
+        {
+            facts.Add(new PartyLedgerFact(endorsement ? PartyLedgerEntryKind.EndorsedInstrumentToSupplier
+                    : PartyLedgerEntryKind.EndorsedInstrumentToSupplierReversal, row.Id, row.OccurredOn,
+                row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.InstrumentId, endorsement ? null : row.InstrumentId,
+                row.InstrumentId, null, null));
+        }
+
+        return facts.Count == 0 ? null : facts;
+    }
 
     /// <summary>
     /// F2b: the account's invoice-cancellation reversals — one per cancelled open item, with the item's direction and the

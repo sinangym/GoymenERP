@@ -1,5 +1,45 @@
 # Finance module
 
+## P2-f1a: endorsing a customer instrument to a supplier ("ciro")
+
+SINAN-CEVAP 7555933914 items 1 and 2. `CustomerInstrumentService.EndorseAsync` behind
+`POST /api/v1/finance/customer-instruments/{id}/endorse` (`EndorseFinanceCustomerInstrumentV1`); the dishonour and the
+settlement after it use the existing `/{id}/status-changes`. New statuses Endorsed (7) and EndorsementSettled (8, final).
+
+- **Endorse** (InPortfolio only) writes the instrument Endorsed with its endorsee and ONE movement that names the endorsee:
+  the party ledgers read that movement as the customer's credit (`CustomerInstrumentEndorsement` 18 — the receivable
+  closes as if collected) and the supplier's debit (`EndorsedInstrumentToSupplier` 19 — the debt closes, like an own
+  cheque given, P2-f1b). No bank movement, no money event, no receipt source. The endorsee must be an active account of
+  an active party with the Supplier role (`IFinancePartyAccountPortV2`, `instrument_endorsee_not_supplier`), never the
+  instrument's own account (`instrument_endorsee_same_account`, also `CK_CustomerInstruments_Endorsee`); the customer's
+  account must still be active; the endorsement date's period must be open. The amount is the face value in the
+  instrument's own currency (a party account holds every currency; nothing is converted).
+- **Dishonour after an endorsement** (Endorsed → Bounced / Protested) writes the reverse party movement — customer debit
+  (`CustomerInstrumentEndorsementReversal` 20, the receivable re-opens) and supplier credit
+  (`EndorsedInstrumentToSupplierReversal` 21, the debt re-opens); nothing is deleted; its date's period must be open. The
+  instrument keeps its endorsee and continues the ordinary flow (return to the customer).
+- **SettleEndorsement** (Endorsed → EndorsementSettled, on or after the due date, `instrument_endorsement_not_due`): no
+  party or money effect; it only takes the instrument out of the documentary risk. **ASSUMPTION (conservative, to
+  confirm):** Finance cannot know that the third party paid the endorsee, so an endorsed instrument stays in the
+  documentary risk until a user records the settlement (never automatically at the due date).
+- Exactly once: the movement is unique per instrument version, plus `UX_CustomerInstrumentMovements_Endorsement`
+  (`[ToStatus] = 7`) and `UX_CustomerInstrumentMovements_EndorsedDishonour`; `CK_CustomerInstrumentMovements_Endorsee`
+  admits the endorsee only on those two party steps.
+- **Sales risk port** (`FinanceSalesPartyRiskReadPortV1`): an Endorsed instrument is in `DocumentaryRisk` but not in the new
+  `DocumentaryRiskCovering` (only the instruments whose receivable is still open — in the portfolio, at the bank, bounced,
+  protested); its face value is customer credit in the balance deductions (like an unallocated collection), and stays so
+  after settlement; a dishonour removes the credit and the instrument covers the re-opened receivable again. Golden:
+  endorsed 40, invoice 40, supplier debt 80 → 0 + 40 = 40 (Sales golden 10). The credit panel's documentary risk keeps
+  an Endorsed instrument and drops a settled one; the portfolio risk view has the `endorsed` and `endorsementSettled`
+  buckets, Endorsed counting as open exposure.
+- **Not here:** distributing the endorsement to the customer's invoice installment (F-03 allocates receipt sources; an
+  endorsement is not one — the open item stays open, its amount is netted as credit), the supplier side in a dual-role
+  party's risk (SAT-D494: like any unlinked supplier payment it does not change the customer risk), the journal.
+- Permission (registered, not granted, company-wide, not Critical): `finance.customer-instrument.endorse`; the screen
+  offers the action only when the server lists it in `availableActions`.
+- Migration `20261209193646_AddCustomerInstrumentEndorsement` (endorsee columns, widened state / movement checks, the two
+  unique indexes). Down guard **THROW 52572** while an endorsed instrument or an endorsement step exists (forward fix).
+
 ## P2-f1b: given (own) cheques and promissory notes
 
 FNS-D134 and SINAN-CEVAP 7555933914 (items 3 and 8), YOL-D53. `GivenInstrumentService` behind
@@ -338,8 +378,8 @@ contract `GoymenERP.Modules.Finance.Contracts` (#258, #261). The contract's own 
   portfolio (company view with per-customer lines) and on the new-receipt page for the entered customer account
   ("Çek/senet riski"). The query is a company-filtered projection; the bucketing is `CustomerInstrumentRiskPolicy`.
 - **Not here, with the blocker that holds it:**
-  - "ciro" (endorsement to a supplier): the customer's credit is decided to come at collection (2026-09-27), so an
-    endorsed, never-collected instrument's credit moment and the supplier-side payment effect still need a decision;
+  - ~~"ciro"~~: decided by SINAN-CEVAP 7555933914 and implemented in P2-f1a (see "P2-f1a: endorsing a customer
+    instrument to a supplier" at the top);
   - "teminat" (to a bank as collateral): the risk/limit effect needs OPEN-010 (haircut / risk policy) and a credit
     facility master;
   - the reverse flow AFTER collection (a collected cheque coming back): FIN-T06 reverses only an original manual

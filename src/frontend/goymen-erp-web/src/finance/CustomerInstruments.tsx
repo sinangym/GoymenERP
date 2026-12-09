@@ -8,16 +8,23 @@
  *   with its history and the next steps the SERVER offers (`availableActions`: the state machine intersected with the
  *   actor's fresh grants — the screen invents none). Collection is the one money effect: it records one receipt
  *   source, which F-02 opens and F-03 distributes like any receipt.
+ * - P2-f1a (SINAN-CEVAP 7555933914 items 1 and 2): `EndorseForm` endorses an instrument in the portfolio to an active
+ *   supplier account (Cari's counterparty list, Supplier role, read by the screen; the server re-checks the role). The
+ *   customer's receivable and the supplier's debt close at endorsement with no bank movement; its key is kept in a
+ *   session pending store (`customerInstrumentPendingKeys.ts`) until a definite answer.
  *
  * Commands keep their Idempotency-Key until a definite answer arrives, so a retry after "no answer" can never make a
  * second collection; the server answers a replay with the first result. Amounts are shown only as disclosed.
  */
 
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { fetchCounterparties } from '../cari/api'
+import { rolesFromFlags, type CounterpartyListItem } from '../cari/contract'
 import { StateBlock } from '../shell/StateBlock'
-import { portfolioInstrumentPath, receiptDetailPath } from './capabilities'
+import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { partyLedgerPath, portfolioInstrumentPath, receiptDetailPath } from './capabilities'
 import { decodeBankAccountPage, type BankAccountView } from './contract'
 import { WithCurrencyCodes, currencyShown, type CurrencyCodes } from './currencyCodes'
 import {
@@ -27,14 +34,19 @@ import {
   type CustomerInstrumentAction,
   type CustomerInstrumentCommandResult,
   type CustomerInstrumentDetail,
+  type CustomerInstrumentEndorseRequest,
   type CustomerInstrumentKind,
   type CustomerInstrumentView,
 } from './customerInstrumentContract'
+import { claimEndorseKey, endorseKeyStoreKey, releaseEndorseKey } from './customerInstrumentPendingKeys'
 import {
   ACTION_FORM,
   CLOSE_INSTRUMENT,
   COLLECTED_NOTICE,
   COLUMN,
+  ENDORSED_BOUNCED_NOTICE,
+  ENDORSED_NOTICE,
+  ENDORSE_FORM,
   FACT,
   FORM,
   INSTRUMENT_SUBJECT,
@@ -68,6 +80,11 @@ import styles from './Finance.module.css'
 type Succeeded = Extract<CustomerInstrumentCommandResult, { outcome: 'Succeeded' }>
 type Outcome = { readonly kind: 'done'; readonly result: Succeeded } | { readonly kind: 'message'; readonly text: string }
 type Send = (port: FinanceReceiptPort, scope: FinanceScope, key: string) => Promise<PortReply>
+/** A durable key source (P2-f1a endorsement): claimed before the request leaves, released on a definite answer. */
+interface KeySource {
+  readonly claim: (binding: { readonly sessionEpoch: number; readonly actorId: string; readonly companyId: string }) => string
+  readonly release: (key: string) => void
+}
 
 function issueText(result: CustomerInstrumentCommandResult): string {
   const texts = result.issues.map((issue) => ISSUE_TEXT[issue.code] ?? issue.code)
@@ -85,14 +102,14 @@ function useInstrumentCommand() {
   const key = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const send = async (call: Send): Promise<Outcome> => {
+  const send = async (call: Send, keys?: KeySource): Promise<Outcome> => {
     if (port === null || bound === null) return { kind: 'message', text: MESSAGE.unavailable }
     const companyId = bound.binding.companyId
-    key.current ??= globalThis.crypto.randomUUID()
+    const sentKey = keys === undefined ? (key.current ??= globalThis.crypto.randomUUID()) : keys.claim(bound.binding)
     setBusy(true)
     let reply: PortReply
     try {
-      reply = await call(port, { companyId }, key.current)
+      reply = await call(port, { companyId }, sentKey)
     } catch {
       reply = { kind: 'no-reply' }
     } finally {
@@ -101,7 +118,8 @@ function useInstrumentCommand() {
     if (reply.kind === 'no-reply') return { kind: 'message', text: MESSAGE.unknown }
     const decoded = decodeCustomerInstrumentCommandResult(reply.body, companyId)
     if (!decoded.ok) return { kind: 'message', text: MESSAGE.unknown }
-    key.current = null
+    if (keys === undefined) key.current = null
+    else keys.release(sentKey)
     const result = decoded.value
     await queryClient.invalidateQueries({
       predicate: (query) => query.queryKey[1] === 'finance'
@@ -193,6 +211,11 @@ function InstrumentFacts({ instrument, codes }: { readonly instrument: CustomerI
       <Fact term={FACT.status}>{STATUS_LABEL[instrument.status]}</Fact>
       <Fact term={FACT.statusChangedOn}>{instrument.statusChangedOn}</Fact>
       {instrument.description === null ? null : <Fact term={FACT.description}>{instrument.description}</Fact>}
+      {instrument.endorseePartyId === null || instrument.endorseeCompanyAccountId === null ? null : (
+        <Fact term={FACT.endorsee}>
+          <Link to={partyLedgerPath(instrument.endorseePartyId, instrument.endorseeCompanyAccountId)}>{ENDORSE_FORM.openSupplier}</Link>
+        </Fact>
+      )}
     </dl>
   )
 }
@@ -433,6 +456,12 @@ function CustomerInstrumentDetailPanel({
     <section aria-label={title} className={styles.detail} data-instrument-status={instrument.status}>
       <h3>{title}</h3>
       <WithCurrencyCodes>{(codes) => <InstrumentFacts instrument={instrument} codes={codes} />}</WithCurrencyCodes>
+      {instrument.status === 'Endorsed' || instrument.status === 'EndorsementSettled'
+        ? <p role="note">{ENDORSED_NOTICE}</p>
+        : null}
+      {instrument.endorseePartyId !== null && instrument.status !== 'Endorsed' && instrument.status !== 'EndorsementSettled'
+        ? <p role="note">{ENDORSED_BOUNCED_NOTICE}</p>
+        : null}
       {instrument.collectionSourceId === null ? null : (
         <>
           <p role="note">{COLLECTED_NOTICE}</p>
@@ -491,7 +520,10 @@ function InstrumentActions({ detail }: { readonly detail: CustomerInstrumentDeta
           </button>
         ))}
       </div>
-      {open === null || !availableActions.includes(open) ? null : (
+      {open === null || !availableActions.includes(open) ? null : open === 'Endorse' ? (
+        <EndorseForm key={`${open}-${instrument.version}`} instrument={instrument}
+          onDone={(text) => { setOpen(null); setMessage(text) }} onCancel={() => setOpen(null)} />
+      ) : (
         <ActionForm key={`${open}-${instrument.version}`} action={open} instrument={instrument}
           onDone={(text) => { setOpen(null); setMessage(text) }} onCancel={() => setOpen(null)} />
       )}
@@ -506,7 +538,7 @@ function ActionForm({
   onDone,
   onCancel,
 }: {
-  readonly action: CustomerInstrumentAction
+  readonly action: Exclude<CustomerInstrumentAction, 'Endorse'>
   readonly instrument: CustomerInstrumentView
   readonly onDone: (message: string) => void
   readonly onCancel: () => void
@@ -569,6 +601,158 @@ function ActionForm({
       ) : (
         <TextField id="instrument-action-note" label={ACTION_FORM.note} value={note} onChange={setNote} />
       )}
+      <div className={styles.actions}>
+        <button type="submit" disabled={command.busy || !command.ready}>{ACTION_FORM.confirm}</button>
+        <button type="button" onClick={onCancel}>{ACTION_FORM.cancel}</button>
+      </div>
+      {message === null ? null : <p role="status">{message}</p>}
+    </form>
+  )
+}
+
+// ---------------------------------------------------------------------------------
+// Endorse (P2-f1a)
+// ---------------------------------------------------------------------------------
+
+interface SupplierOption {
+  readonly key: string
+  readonly partyId: string
+  readonly companyAccountId: string
+  readonly label: string
+}
+
+type SupplierList =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'ready'; readonly options: readonly SupplierOption[]; readonly partial: boolean }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'unavailable' }
+
+const SUPPLIER_PAGE_SIZE = 100
+
+/**
+ * The active supplier accounts of the active company (Cari's list, Supplier role, active party and account), never the
+ * instrument's own account. The server measures the role again; this list only spares the user a refused request.
+ */
+function useSuppliers(companyId: string | null, search: string, excludedAccountId: string): SupplierList & { readonly retry: () => void } {
+  const boundary = useAuthBoundary()
+  const query = useQuery({
+    queryKey: ['finance', companyId, 'customer-instrument-endorsees', search],
+    enabled: companyId !== null,
+    queryFn: async ({ signal }) => {
+      const snapshot = boundary.capture()
+      const outcome = await fetchCounterparties({ mode: 'single', companyId }, {
+        role: ['Supplier'], partyState: 'active', accountState: 'active', sort: 'legalName', direction: 'asc',
+        pageSize: SUPPLIER_PAGE_SIZE, q: search === '' ? undefined : search,
+      }, signal)
+      if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) boundary.report(outcome.status, snapshot)
+      return outcome
+    },
+  })
+  const retry = () => { void query.refetch() }
+  if (query.isPending) return { kind: 'loading', retry }
+  const outcome = query.data
+  if (outcome?.type === 'http' && (outcome.status === 401 || outcome.status === 403)) return { kind: 'forbidden', retry }
+  if (outcome?.type !== 'ok-single') return { kind: 'unavailable', retry }
+  return {
+    kind: 'ready',
+    options: supplierOptions(outcome.data.items, excludedAccountId),
+    partial: outcome.data.hasMore,
+    retry,
+  }
+}
+
+function supplierOptions(items: readonly CounterpartyListItem[], excludedAccountId: string): SupplierOption[] {
+  return items.filter((item) => item.isActive).flatMap((item) => item.companyAccounts
+    .filter((account) => account.isActive && rolesFromFlags(account.roles).includes('Supplier')
+      && account.id !== excludedAccountId)
+    .map((account) => ({
+      key: `${item.id}:${account.id}`,
+      partyId: item.id,
+      companyAccountId: account.id,
+      label: item.tradeName === null ? `${item.code} - ${item.legalName}` : `${item.code} - ${item.legalName} (${item.tradeName})`,
+    })))
+}
+
+function EndorseForm({
+  instrument,
+  onDone,
+  onCancel,
+}: {
+  readonly instrument: CustomerInstrumentView
+  readonly onDone: (message: string) => void
+  readonly onCancel: () => void
+}) {
+  const command = useInstrumentCommand()
+  const bound = useFinanceBinding()
+  const [search, setSearch] = useState('')
+  const [supplier, setSupplier] = useState('')
+  const [date, setDate] = useState('')
+  const [note, setNote] = useState('')
+  const [message, setMessage] = useState<string | null>(null)
+  const suppliers = useSuppliers(bound?.binding.companyId ?? null, search.trim(), instrument.companyAccountId)
+  const options = suppliers.kind === 'ready' ? suppliers.options : []
+  const label = actionLabel('Endorse', instrument.kind)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (command.busy) return
+    const chosen = options.find((option) => option.key === supplier)
+    if (chosen === undefined || !isDateOnly(date)) {
+      setMessage(MESSAGE.invalid)
+      return
+    }
+    const request: CustomerInstrumentEndorseRequest = {
+      instrumentId: instrument.id,
+      expectedVersion: instrument.version,
+      endorseePartyId: chosen.partyId,
+      endorseeCompanyAccountId: chosen.companyAccountId,
+      endorsedOn: date,
+      note: note.trim() === '' ? null : note.trim(),
+    }
+    const fingerprint = JSON.stringify(request)
+    const outcome = await command.send((port, scope, key) => port.endorseCustomerInstrument(scope, key, request), {
+      claim: (binding) => claimEndorseKey(endorseKeyStoreKey(binding, instrument.id), fingerprint),
+      release: (key) => {
+        if (bound !== null) releaseEndorseKey(endorseKeyStoreKey(bound.binding, instrument.id), key)
+      },
+    })
+    if (outcome.kind === 'done') onDone(`${label}: ${MESSAGE.done}`)
+    else setMessage(outcome.text)
+  }
+
+  const supplierState = (() => {
+    switch (suppliers.kind) {
+      case 'loading':
+        return <p role="status">{ENDORSE_FORM.suppliersLoading}</p>
+      case 'forbidden':
+        return <p role="status">{ENDORSE_FORM.suppliersForbidden}</p>
+      case 'unavailable':
+        return (
+          <p role="status">
+            {ENDORSE_FORM.suppliersUnavailable}{' '}
+            <button type="button" onClick={suppliers.retry}>{ENDORSE_FORM.retry}</button>
+          </p>
+        )
+      default:
+        if (suppliers.options.length === 0) return <p role="status">{ENDORSE_FORM.suppliersEmpty}</p>
+        return suppliers.partial ? <p role="status">{ENDORSE_FORM.suppliersPartial}</p> : null
+    }
+  })()
+
+  return (
+    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-label={label}>
+      <p className={styles.notice}>{ENDORSE_FORM.currency}</p>
+      <TextField id="instrument-endorse-search" label={ENDORSE_FORM.search} value={search} onChange={setSearch} />
+      <Field id="instrument-endorse-supplier" label={ENDORSE_FORM.supplier}>
+        <select id="instrument-endorse-supplier" value={options.some((option) => option.key === supplier) ? supplier : ''}
+          disabled={options.length === 0} onChange={(event) => setSupplier(event.target.value)}>
+          <option value="">{ENDORSE_FORM.supplierPlaceholder}</option>
+          {options.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+        </select>
+      </Field>
+      {supplierState}
+      <TextField id="instrument-endorse-date" label={ENDORSE_FORM.date} value={date} onChange={setDate} type="date" />
+      <TextField id="instrument-endorse-note" label={ACTION_FORM.note} value={note} onChange={setNote} />
       <div className={styles.actions}>
         <button type="submit" disabled={command.busy || !command.ready}>{ACTION_FORM.confirm}</button>
         <button type="button" onClick={onCancel}>{ACTION_FORM.cancel}</button>

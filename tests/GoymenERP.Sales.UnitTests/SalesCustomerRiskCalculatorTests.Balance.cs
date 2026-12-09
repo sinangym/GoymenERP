@@ -132,6 +132,25 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_10_an_endorsed_cheque_as_Finance_answers_it_closes_the_receivable_and_stays_in_the_risk()
+    {
+        // P2-f1a (SINAN-CEVAP 7555933914 items 1 and 2), in the shape Finance's port answers: the invoice installment of 40
+        // is still an open item (gross receivable 40), the endorsement closed it as customer credit (a deduction of 40 like
+        // an unallocated collection), the endorsed cheque is documentary risk 40 and covers nothing (covering 0). With the
+        // supplier debt 80: balance 40 − 40 − 80 → 0, risk 0 + 40 = 40.
+        var evaluation = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(40m, 80m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl());
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (evaluation.Outcome, evaluation.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Without supplier debt it is still 40 (counted once), never 80: balance 40 − 40 = 0, plus 40.
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(40m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl()).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // The endorsed cheque came back unpaid: the credit is gone, the cheque covers the re-opened receivable — 40 − 40 → 0,
+        // plus 40 → 40 (golden 7's shape).
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl(40m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+    }
+
+    [Fact]
     public void Golden_9_a_covering_part_larger_than_the_documentary_risk_or_unanswered_makes_the_check_unavailable()
     {
         var tooLarge = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),

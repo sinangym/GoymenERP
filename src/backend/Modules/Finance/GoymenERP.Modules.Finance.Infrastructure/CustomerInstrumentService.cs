@@ -13,11 +13,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
-/// <summary>The ADR-009 envelopes of the three portfolio commands, each with the roles of its own permission.</summary>
+/// <summary>
+/// The ADR-009 envelopes of the portfolio commands, each with the roles of its own permission. P2-f1a: without an
+/// <see cref="Endorse"/> envelope the endorsement is unavailable (never audited under another command's name).
+/// </summary>
 public sealed record CustomerInstrumentAuditEnvelopes(
     FinanceAuditEnvelope Receive,
     FinanceAuditEnvelope StatusChange,
-    FinanceAuditEnvelope Collect);
+    FinanceAuditEnvelope Collect,
+    FinanceAuditEnvelope? Endorse = null);
 
 /// <summary>
 /// DEC-FIN-016 first release: the customer cheque / promissory note portfolio.
@@ -34,6 +38,14 @@ public sealed record CustomerInstrumentAuditEnvelopes(
 /// retry or a race never credits the customer twice. The owners are read again (bank account approved, usable and of
 /// the instrument's currency; party account active; the Settings profile in effect, the face value within its scale),
 /// and the period follows the collection date (K1, the host's occurredOn rule).</item>
+/// <item><b>Endorse</b> (P2-f1a, SINAN-CEVAP 7555933914 item 1): an instrument in the portfolio is endorsed to an active
+/// company account carrying the Supplier role (not the instrument's own account). In ONE save the instrument turns
+/// <c>Endorsed</c> and ONE movement names the endorsee: the party ledgers read that one movement as the customer's
+/// credit (the receivable closes as if collected) and the supplier's debit (the debt closes, like an own cheque
+/// given). No bank movement, no money event, no receipt source. The period of the endorsement date must be open.</item>
+/// <item>The <b>dishonour of an endorsed</b> instrument (the status change's Dishonour from <c>Endorsed</c>) is the
+/// reverse party fact: the one movement re-opens the receivable and the supplier's debt; its period must be open.
+/// <b>SettleEndorsement</b> (on or after the due date) only takes the instrument out of the documentary risk.</item>
 /// </list>
 /// Authority, idempotency and disclosure follow <see cref="ReceiptDraftService"/>: each command's narrow action is
 /// measured before anything is read, after every owner read and right before the save, replay included; the same key,
@@ -57,11 +69,13 @@ public sealed class CustomerInstrumentService(
     TimeProvider timeProvider,
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : ICustomerInstrumentService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    IFinancePartyAccountPortV2? supplierParties = null) : ICustomerInstrumentService
 {
     public const string ReceiveCommand = "finance.customer-instrument.receive";
     public const string StatusChangeCommand = "finance.customer-instrument.status-change";
     public const string CollectCommand = "finance.customer-instrument.collect";
+    public const string EndorseCommand = "finance.customer-instrument.endorse";
 
     private const string EntityType = "Finance.CustomerInstrument";
     private const string ReceiptEntityType = "Finance.ReceiptDraft";
@@ -252,6 +266,28 @@ public sealed class CustomerInstrumentService(
                 Issue("occurredOn", CustomerInstrumentRules.DateBeforePrevious));
         }
 
+        // P2-f1a (item 2): an endorsed instrument stays in the documentary risk until it has matured and is paid, so it
+        // is never settled before its due date.
+        if (to == CustomerInstrumentStatus.EndorsementSettled && request.OccurredOn < row.DueOn)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("occurredOn", CustomerInstrumentRules.EndorsementNotDue));
+        }
+
+        // P2-f1a (item 1): the dishonour of an endorsed instrument re-opens the receivable and the supplier's debt — a
+        // party fact of its own date, so that date's period must be open (like the endorsement's).
+        var partyStep = CustomerInstrumentRules.IsEndorsementPartyStep(from, to);
+        if (partyStep && (row.EndorseePartyId is null || row.EndorseeCompanyAccountId is null))
+        {
+            throw new InvalidOperationException("Ciro edilmiş çek/senedin ciro edildiği cari okunamadı.");
+        }
+
+        if (partyStep && await PeriodAsync(context, action, row.Id, request.OccurredOn, "occurredOn",
+                timeProvider.GetUtcNow(), cancellationToken) is { } periodRefusal)
+        {
+            return periodRefusal;
+        }
+
         Guid? bankAfter = null;
         if (request.Transition == CustomerInstrumentTransition.DepositForCollection)
         {
@@ -286,7 +322,7 @@ public sealed class CustomerInstrumentService(
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
         dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.OccurredOn, movementBank, null,
-            request.Note, now));
+            request.Note, now, partyStep ? row.EndorseePartyId : null, partyStep ? row.EndorseeCompanyAccountId : null));
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
@@ -294,7 +330,9 @@ public sealed class CustomerInstrumentService(
         AddCommand(context, StatusChangeCommand, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, envelopes.StatusChange, EntityType, row.Id, "finance.customer-instrument.status-changed.v1",
             request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
-            $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
+            partyStep
+                ? $"Ciro edilmiş müşteri çeki/senedi karşılıksız döndü: {from} → {to} (müşteri alacağı ve tedarikçi borcu yeniden açıldı; banka etkisi yok)"
+                : $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
 
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
         {
@@ -535,6 +573,145 @@ public sealed class CustomerInstrumentService(
         return Disclose(result, amountDecision);
     }
 
+    public async Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        const FinanceAction action = FinanceAction.EndorseCustomerInstrument;
+        if (await StartAsync(context, metadata, action, request.InstrumentId, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        var payloadHash = PayloadHash(EndorseCommand, request);
+        var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        if (await PriorAsync(context, EndorseCommand, action, keyHash, payloadHash, cancellationToken) is { } prior)
+        {
+            return prior;
+        }
+
+        if (request.InstrumentId == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedVersion)
+            || request.EndorsedOn == default)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", "instrument_identity_invalid"));
+        }
+
+        if (request.EndorseePartyId == Guid.Empty || request.EndorseeCompanyAccountId == Guid.Empty)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("endorseeCompanyAccountId", "identity_required"));
+        }
+
+        if (request.Note is { } note && (note.Length == 0 || !string.Equals(note, note.Trim(), StringComparison.Ordinal)
+                || note.Length > CustomerInstrumentRules.NoteMaximumLength))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("note", CustomerInstrumentRules.ValueDoesNotFit));
+        }
+
+        // Without its own audit envelope or the supplier-role read the endorsement cannot be recorded safely.
+        if (envelopes.Endorse is not { } envelope || supplierParties is null)
+        {
+            return Refused(context, CommandOutcome.Unavailable, Issue("endorseeCompanyAccountId", "party_account_unavailable"));
+        }
+
+        var row = await dbContext.CustomerInstruments.SingleOrDefaultAsync(candidate => candidate.Id == request.InstrumentId,
+            cancellationToken);
+        if (await FenceAsync(context, action, request.InstrumentId, cancellationToken) is { } afterRead)
+        {
+            return afterRead;
+        }
+
+        if (row is null)
+        {
+            return await TerminalAsync(context, EndorseCommand, action, keyHash, payloadHash, null,
+                Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", CustomerInstrumentRules.NotFound)),
+                cancellationToken);
+        }
+
+        if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
+        {
+            return await TerminalAsync(context, EndorseCommand, action, keyHash, payloadHash, row.Id,
+                Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
+                cancellationToken);
+        }
+
+        var from = (CustomerInstrumentStatus)row.Status;
+        if (!CustomerInstrumentRules.CanEndorse(from))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("instrumentId", CustomerInstrumentRules.TransitionNotAllowed));
+        }
+
+        if (request.EndorsedOn < row.StatusChangedOn)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorsedOn", CustomerInstrumentRules.DateBeforePrevious));
+        }
+
+        // Endorsing to the instrument's own account would close and open the same receivable: never a party fact.
+        if (request.EndorseeCompanyAccountId == row.CompanyAccountId)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorseeCompanyAccountId", CustomerInstrumentRules.EndorseeSameAccount));
+        }
+
+        // The customer's account must still be active (its receivable is closed by this fact), and the endorsee an
+        // active supplier account of an active party.
+        if (await PartyAsync(context, action, row.Id, row.PartyId, row.CompanyAccountId, cancellationToken)
+            is { Refusal: { } partyRefusal })
+        {
+            return partyRefusal;
+        }
+
+        if (await SupplierAsync(context, action, row.Id, request.EndorseePartyId, request.EndorseeCompanyAccountId,
+                cancellationToken) is { } supplierRefusal)
+        {
+            return supplierRefusal;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        if (await PeriodAsync(context, action, row.Id, request.EndorsedOn, "endorsedOn", now, cancellationToken)
+            is { } periodRefusal)
+        {
+            return periodRefusal;
+        }
+
+        var versionBefore = row.Version;
+        var before = InstrumentAudit(row);
+        row.Status = (int)CustomerInstrumentStatus.Endorsed;
+        row.EndorseePartyId = request.EndorseePartyId;
+        row.EndorseeCompanyAccountId = request.EndorseeCompanyAccountId;
+        row.StatusChangedOn = request.EndorsedOn;
+        row.UpdatedBy = context.ActorId;
+        row.UpdatedAtUtc = now;
+        row.Version = checked(row.Version + 1);
+        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.EndorsedOn, null, null,
+            request.Note, now, request.EndorseePartyId, request.EndorseeCompanyAccountId));
+
+        var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
+            cancellationToken);
+        var result = Succeeded(context, row);
+        AddCommand(context, EndorseCommand, keyHash, payloadHash, row.Id, result, now);
+        Audit(context, metadata, envelope, EntityType, row.Id, "finance.customer-instrument.endorsed.v1", "Endorse",
+            versionBefore, row.Version, before, InstrumentAudit(row),
+            "Müşteri çeki/senedi tedarikçiye ciro edildi (müşteri alacağı ve tedarikçi borcu kapandı; banka etkisi yok)");
+
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
+        {
+            dbContext.ChangeTracker.Clear();
+            return beforeSave;
+        }
+
+        if (await SaveAsync(context, EndorseCommand, action, keyHash, payloadHash, cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
+        return Disclose(result, amountDecision);
+    }
+
     public async Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
         CancellationToken cancellationToken)
     {
@@ -616,6 +793,8 @@ public sealed class CustomerInstrumentService(
             cancellationToken) == PermissionDecision.Allowed;
         var mayCollect = await permissions.CheckAsync(context, FinanceAction.CollectCustomerInstrument, instrumentId,
             cancellationToken) == PermissionDecision.Allowed;
+        var mayEndorse = await permissions.CheckAsync(context, FinanceAction.EndorseCustomerInstrument, instrumentId,
+            cancellationToken) == PermissionDecision.Allowed;
         var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, instrumentId,
             cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context))
@@ -630,7 +809,12 @@ public sealed class CustomerInstrumentService(
 
         var actions = CustomerInstrumentRules.StateActions((CustomerInstrumentKind)row.Kind,
                 (CustomerInstrumentStatus)row.Status)
-            .Where(candidate => candidate == CustomerInstrumentAction.Collect ? mayCollect : mayChange)
+            .Where(candidate => candidate switch
+            {
+                CustomerInstrumentAction.Collect => mayCollect,
+                CustomerInstrumentAction.Endorse => mayEndorse,
+                _ => mayChange,
+            })
             .ToList();
         return new ReadResult<CustomerInstrumentDetail>(ReadOutcome.Found, new CustomerInstrumentDetail(
             View(row, Disclosure(amount)),
@@ -867,6 +1051,67 @@ public sealed class CustomerInstrumentService(
             : (null, profile);
     }
 
+    /// <summary>
+    /// P2-f1a: the endorsee is an active company account of an active party that carries the Supplier role (the V2
+    /// port's roles, as for a given instrument's payee); anything else is refused before any write.
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult?> SupplierAsync(FinanceContext context, FinanceAction action,
+        Guid instrumentId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
+    {
+        ReadResult<PartyAccountEligibilityV2> read;
+        try
+        {
+            read = await supplierParties!.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            read = new ReadResult<PartyAccountEligibilityV2>(ReadOutcome.Unavailable, null);
+        }
+
+        if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced)
+        {
+            return fenced;
+        }
+
+        return read.Outcome switch
+        {
+            ReadOutcome.Denied => Refused(context, CommandOutcome.Denied),
+            ReadOutcome.NotFound => Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorseeCompanyAccountId", "party_account_ineligible")),
+            ReadOutcome.Found when read.Resource is { } party =>
+                party.CompanyId != context.CompanyId || party.PartyId != partyId
+                || party.CompanyAccountId != companyAccountId || !party.IsActive || !party.IsPartyActive
+                    ? Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("endorseeCompanyAccountId", "party_account_ineligible"))
+                    : party.IsSupplier
+                        ? null
+                        : Refused(context, CommandOutcome.ValidationFailed,
+                            Issue("endorseeCompanyAccountId", CustomerInstrumentRules.EndorseeNotSupplier)),
+            _ => Refused(context, CommandOutcome.Unavailable,
+                Issue("endorseeCompanyAccountId", "party_account_unavailable")),
+        };
+    }
+
+    /// <summary>Ö5 / K1: an OPEN period for a party fact's business date, decided by the host's rule, before any write.</summary>
+    private async Task<CustomerInstrumentCommandResult?> PeriodAsync(FinanceContext context, FinanceAction action,
+        Guid instrumentId, DateOnly occurredOn, string field, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var period = await periodRule.CheckAsync(context, occurredOn, null, now, cancellationToken);
+        if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced)
+        {
+            return fenced;
+        }
+
+        return period.Outcome switch
+        {
+            RecordPeriodOutcome.Open => null,
+            RecordPeriodOutcome.NotOpen => Refused(context, CommandOutcome.ValidationFailed,
+                Issue(field, period.Code ?? RecordPeriodAnswer.PeriodNotOpenCode)),
+            _ => Refused(context, CommandOutcome.ValidationFailed,
+                Issue("period", period.Code ?? RecordPeriodAnswer.RuleUnavailableCode)),
+        };
+    }
+
     private async Task<CustomerInstrumentCommandResult?> PriorAsync(FinanceContext context, string commandName,
         FinanceAction action, string keyHash, string payloadHash, CancellationToken cancellationToken)
     {
@@ -963,7 +1208,8 @@ public sealed class CustomerInstrumentService(
 
     private static CustomerInstrumentMovementRow Movement(FinanceContext context, CustomerInstrumentRow row,
         CustomerInstrumentStatus? from, DateOnly occurredOn, Guid? treasuryAccountId, Guid? collectionSourceId,
-        string? note, DateTimeOffset now) => new CustomerInstrumentMovementRow
+        string? note, DateTimeOffset now, Guid? endorseePartyId = null, Guid? endorseeCompanyAccountId = null) =>
+        new CustomerInstrumentMovementRow
     {
         Id = Guid.NewGuid(),
         CompanyId = context.CompanyId,
@@ -974,6 +1220,8 @@ public sealed class CustomerInstrumentService(
         OccurredOn = occurredOn,
         TreasuryAccountId = treasuryAccountId,
         CollectionSourceId = collectionSourceId,
+        EndorseePartyId = endorseePartyId,
+        EndorseeCompanyAccountId = endorseeCompanyAccountId,
         Note = note,
         RecordedBy = context.ActorId,
         RecordedAtUtc = now,
@@ -992,7 +1240,7 @@ public sealed class CustomerInstrumentService(
             ? new AmountView(AmountDisclosure.Visible, new MoneyText(row.AmountText, row.CurrencyId))
             : new AmountView(disclosure, null),
         row.Description, row.TreasuryAccountId, row.StatusChangedOn, row.CollectionSourceId, row.ReceivedBy,
-        row.ReceivedAtUtc);
+        row.ReceivedAtUtc, row.EndorseePartyId, row.EndorseeCompanyAccountId);
 
     private static CustomerInstrumentMovementView MovementView(CustomerInstrumentMovementRow row) => new CustomerInstrumentMovementView(
         VersionText(row.Version), row.FromStatus is { } from ? (CustomerInstrumentStatus)from : null,
@@ -1069,6 +1317,8 @@ public sealed class CustomerInstrumentService(
         row.TreasuryAccountId,
         row.StatusChangedOn,
         row.CollectionSourceId,
+        row.EndorseePartyId,
+        row.EndorseeCompanyAccountId,
     }, AuditJson);
 
     /// <summary>The collection's receipt source, named with the instrument it came from; no amount.</summary>

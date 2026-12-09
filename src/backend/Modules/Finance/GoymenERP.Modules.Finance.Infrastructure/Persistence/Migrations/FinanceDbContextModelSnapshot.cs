@@ -1069,6 +1069,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<Guid?>("EndorseeCompanyAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EndorseePartyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int?>("FromStatus")
                         .HasColumnType("int");
 
@@ -1102,14 +1108,27 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId", "EndorseePartyId", "EndorseeCompanyAccountId")
+                        .HasFilter("[EndorseePartyId] IS NOT NULL");
+
                     b.HasIndex("CompanyId", "InstrumentId", "Version")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "CompanyId", "InstrumentId" }, "UX_CustomerInstrumentMovements_EndorsedDishonour")
+                        .IsUnique()
+                        .HasFilter("[FromStatus] = 7 AND [ToStatus] IN (4, 5)");
+
+                    b.HasIndex(new[] { "CompanyId", "InstrumentId" }, "UX_CustomerInstrumentMovements_Endorsement")
+                        .IsUnique()
+                        .HasFilter("[ToStatus] = 7");
+
                     b.ToTable("CustomerInstrumentMovements", "finance", t =>
                         {
+                            t.HasCheckConstraint("CK_CustomerInstrumentMovements_Endorsee", "(((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) AND [EndorseePartyId] IS NOT NULL AND [EndorseeCompanyAccountId] IS NOT NULL AND [EndorseePartyId] <> '00000000-0000-0000-0000-000000000000' AND [EndorseeCompanyAccountId] <> '00000000-0000-0000-0000-000000000000') OR (NOT ((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) AND [EndorseePartyId] IS NULL AND [EndorseeCompanyAccountId] IS NULL)");
+
                             t.HasCheckConstraint("CK_CustomerInstrumentMovements_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [InstrumentId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", "[ToStatus] IN (1, 2, 3, 4, 5, 6) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6))");
+                            t.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))");
 
                             t.HasCheckConstraint("CK_CustomerInstrumentMovements_Text", "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
 
@@ -1158,6 +1177,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.Property<DateOnly>("DueOn")
                         .HasColumnType("date");
+
+                    b.Property<Guid?>("EndorseeCompanyAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EndorseePartyId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Kind")
                         .HasColumnType("int");
@@ -1234,11 +1259,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_CustomerInstruments_Bank", "[Kind] = 2 OR ([BankName] IS NOT NULL AND LEN([BankName]) > 0)");
 
+                            t.HasCheckConstraint("CK_CustomerInstruments_Endorsee", "([EndorseePartyId] IS NULL AND [EndorseeCompanyAccountId] IS NULL) OR ([EndorseePartyId] <> '00000000-0000-0000-0000-000000000000' AND [EndorseeCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [EndorseeCompanyAccountId] <> [CompanyAccountId])");
+
                             t.HasCheckConstraint("CK_CustomerInstruments_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_CustomerInstruments_Kind", "[Kind] IN (1, 2)");
 
-                            t.HasCheckConstraint("CK_CustomerInstruments_State", "([Status] IN (1, 6) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NOT NULL) OR ([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL)");
+                            t.HasCheckConstraint("CK_CustomerInstruments_State", "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NOT NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_CustomerInstruments_Text", "LEN([SerialNumber]) > 0 AND LEN([Drawer]) > 0 AND LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([ReceivedBy]) > 0 AND LEN([UpdatedBy]) > 0");
 
@@ -4454,11 +4481,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "Id");
 
-                    b.HasIndex("CompanyId", "PartyId", "CompanyAccountId");
-
                     b.HasIndex("CompanyId", "ReversesId")
                         .IsUnique()
                         .HasFilter("[ReversesId] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "PartyId", "CompanyAccountId");
 
                     b.HasIndex("CompanyId", "SourceKind", "AllocationId", "EventKind")
                         .IsUnique();
