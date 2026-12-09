@@ -1164,7 +1164,8 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     /// <summary>
     /// MOD-01 / SAT-D52, review A P2-1 on real SQL: a customer's advance (a recorded receipt, not allocated) is deducted from its
     /// open receivables until the advance is refunded through a real R47 manual bank payment (draft → another actor's approval
-    /// → record with the bank result); then nothing is deducted any more — the receivable is never shown too small.
+    /// → record with the bank result); then the refund is on the receivable side (SAT-D492, review A P1-1: netted in TL by Sales),
+    /// so the balance is the whole 1000.00 again — the receivable is never shown too small.
     /// </summary>
     [SqlServerFact]
     public async Task A_refunded_advance_is_no_longer_deducted_from_the_sales_risk_receivables_on_real_sql()
@@ -1191,20 +1192,21 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                 new RecordRequest(advance.Id, advance.Version), CancellationToken.None)).Outcome);
         }
 
-        async Task<IReadOnlyList<GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskAmountV1>> ReceivablesAsync()
+        async Task<(decimal Receivables, decimal Deductions)> FiguresAsync()
         {
             await using var context = run.Context(CompanyA);
             var company = new CompanyContext();
             company.Set(CompanyA);
             var answer = await new FinanceSalesPartyRiskReadPortV1(context, company).ReadPartyRiskAsync(owners.Party, owners.Account);
             Assert.Equal(GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskFigureStateV1.Available, answer.OpenReceivables.State);
-            // SAT-D492: the gross receivable stays 1000.00; the advance is the balance deduction until it is refunded.
-            Assert.Equal([new GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskAmountV1(Currency, 1000m)],
-                answer.OpenReceivables.Amounts);
-            return answer.BalanceDeductions!.Amounts;
+            // SAT-D492: the gross receivable and, separately, the advance as the balance deduction; one currency each.
+            var receivable = Assert.Single(answer.OpenReceivables.Amounts);
+            var deduction = Assert.Single(answer.BalanceDeductions!.Amounts);
+            Assert.Equal((Currency, Currency), (receivable.CurrencyId, deduction.CurrencyId));
+            return (receivable.Amount, deduction.Amount);
         }
 
-        Assert.Equal([new GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskAmountV1(Currency, 100m)], await ReceivablesAsync());
+        Assert.Equal((1000m, 100m), await FiguresAsync());
 
         // The advance is refunded to the customer: a real R47 payment, maker → another checker → recorded with the bank result.
         ManualBankPaymentCommandResult draft;
@@ -1230,8 +1232,8 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
 
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PartyId = @p",
             ("@p", owners.Party)));
-        // The refund nets the advance off: the whole 1000.00 is owed again, never 900.00.
-        Assert.Equal([new GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskAmountV1(Currency, 0m)], await ReceivablesAsync());
+        // The refund is on the receivable side: 1100.00 - 100.00 = the whole 1000.00 is owed again, never 900.00.
+        Assert.Equal((1100m, 100m), await FiguresAsync());
     }
 
     [SqlServerFact]

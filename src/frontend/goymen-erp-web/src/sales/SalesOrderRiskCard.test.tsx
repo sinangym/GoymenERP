@@ -142,6 +142,9 @@ describe('S-04 customer risk card (API-06 / UI-15)', () => {
     expect(screen.getByTestId('sales-risk-limit-currency').textContent).toBe('TRY')
     expect(screen.getByTestId('sales-risk-available').textContent).toBe(T.availableNotServed)
     expect(screen.queryByTestId('sales-risk-reasons')).toBeNull()
+    // SAT-D492 (review B P3-5): the balance deductions and the documentary risk are shown as their own rows.
+    expect(screen.getByRole('rowheader', { name: T.kind.BalanceDeductions })).toBeTruthy()
+    expect(screen.getByRole('rowheader', { name: T.kind.DocumentaryRisk })).toBeTruthy()
   })
 
   it('SAT-D150: a caller without the price read sees the result and reasons but no amount at all', async () => {
