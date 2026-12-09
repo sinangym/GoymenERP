@@ -123,7 +123,7 @@ describe('open party accounts (M-03)', () => {
     expect(headers.indexOf('Net')).toBeLessThan(headers.indexOf('Açık alacak'))
     const total = document.querySelector('[data-try-total="calculated"]')
     expect(total?.textContent).toContain('600,10 (B)')
-    expect(total?.textContent).toContain('09.12.2026 TCMB döviz satış kuruyla')
+    expect(total?.textContent).toContain('09.12.2026 günü geçerli TCMB döviz satış kuruyla')
   })
 
   it('says the TL total could not be calculated and still shows the per-currency figures', async () => {

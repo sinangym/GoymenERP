@@ -24,11 +24,14 @@ export const ACCOUNTS_COLUMN_NET = 'Net'
 export const ACCOUNTS_COLUMN_TRY_TOTAL = 'TL karşılığı toplam (bilgi)'
 
 export const TRY_TOTAL_LABEL = 'TL karşılığı toplam (bilgi amaçlı)'
-export const TRY_TOTAL_UNAVAILABLE = 'Hesaplanamadı: günün kuru bulunamadı.'
+export const TRY_TOTAL_UNAVAILABLE = 'Hesaplanamadı.'
 export const TRY_TOTAL_WITHHELD = 'Bu yetkiyle gösterilmiyor.'
-/** The rate the server used: the TCMB forex selling rate of the shown day. The TL line is never the balance of record. */
+/**
+ * The rate the server used: the TCMB forex selling rate in force on the shown rate day (the bulletin announced on the
+ * previous business day, the same reading as the credit risk check). The TL line is never the balance of record.
+ */
 export function tryTotalRateNote(day: string): string {
-  return `${day} TCMB döviz satış kuruyla; esas bakiye para birimi bazındadır.`
+  return `${day} günü geçerli TCMB döviz satış kuruyla (önceki iş günü ilan edilen); esas bakiye para birimi bazındadır.`
 }
 
 export const ITEMS_TITLE = 'Açık kalemler'

@@ -3152,8 +3152,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerReadService.cs"] =
                     new(
-                        // FX-A (FNS-D157, FNS-D163): per-currency net and the informational TL total; reads stay tenant-filtered, no raw SQL (7579c62f -> ed9f8d59).
-                        "ed9f8d5944c8f3478a86c4af4c35d88116ce1aa3a3618252f57394a94325d15f",
+                        // FX-A (FNS-D157, FNS-D163): per-currency net and the informational TL total; reads stay tenant-filtered, no raw SQL (7579c62f -> ed9f8d59); review P3: parse failure only blanks the TL line, inner cancellation is no rate (ed9f8d59 -> e17f8898).
+                        "e17f889834dcfca46dba79ddae80588ab6fbdcbdb065191d239162e974b60888",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/SalesQuoteAndEInvoicePolicyReads.cs"] =
                     new(
