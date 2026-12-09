@@ -11,7 +11,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Purpose_source_reuses_native_queue_formatter_and_retains_the_exact_terminal_target_without_general_read(bool reversal)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!; var id = opening.Id;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run); var id = opening.Id;
         if (reversal) { await run.ApproveAsync(Manager, new(id, "1")); id = (await run.ProposeReversalAsync(Specialist, new(id, "2", Reason))).Resource!.Reversal!.Id; }
         await using var scope = new OpeningReadScope(run, Manager);
         IWorkApprovalDecisionSourceV1 source = reversal ? new FinanceOpeningBalanceReversalWorkInboxSourceV1(scope.Database, new(scope.Company, new OpeningDecisionUser(scope), new FixedAuthority(true, true)), scope.Service.WithApprovalSafety())
@@ -36,7 +36,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Purpose_source_without_the_native_owner_fails_closed_and_native_maker_is_denied(bool reversal)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!; var id = opening.Id;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run); var id = opening.Id;
         if (reversal) { await run.ApproveAsync(Manager, new(id, "1")); id = (await run.ProposeReversalAsync(Specialist, new(id, "2", Reason))).Resource!.Reversal!.Id; }
         await using var scope = new OpeningReadScope(run, Specialist);
         var fence = new FinanceWorkInboxFence(scope.Company, new OpeningDecisionUser(scope), new FixedAuthority(true, true));

@@ -24,10 +24,25 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         OpeningBalanceView opening;
         await using (var maker = OpenPartyCarryOpening(run, CarryMaker))
         {
-            var proposed = await maker.Service.ProposeAsync(maker.Context, Key("party-carry-propose"),
+            // SINAN-CEVAP 7560779188 (YOL-D52): a new party opening is refused as closed; the party opening this ledger
+            // carries is one proposed before the decision, seeded as the row the propose path wrote, then approved below.
+            var closed = await maker.Service.ProposeAsync(maker.Context, Key("party-carry-propose"),
                 new(OpeningBalanceTargetKind.PartyAccount, CarryAccount, CarryParty, Currency,
                     OpeningBalanceDirection.Debit, "100.01", OccurredOn), default);
-            Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome); opening = proposed.Resource!;
+            Assert.Equal(FinanceOpeningBalanceService.PartyTargetClosed, Assert.Single(closed.Issues).Code);
+            var now = DateTimeOffset.UtcNow;
+            var row = new OpeningBalanceRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, TargetKind = FinanceOpeningBalanceService.PartyAccountKind,
+                TargetId = CarryAccount, PartyId = CarryParty, CurrencyId = Currency,
+                Direction = FinanceOpeningBalanceService.DebitDirection, AmountText = "100.01", AsOfDate = OccurredOn,
+                Status = FinanceOpeningBalanceService.Proposed, OpeningPeriodVersion = "SENTETIK-opening-v1",
+                ProposedBy = CarryMaker.ToString("D"), ProposedAtUtc = now, Version = 1, UpdatedAtUtc = now,
+            };
+            maker.Db.OpeningBalances.Add(row);
+            await maker.Db.SaveChangesAsync();
+            opening = Assert.Single((await maker.Service.ListAsync(maker.Context, default)).Resource!.Items,
+                item => item.Id == row.Id);
         }
         await using (var checker = OpenPartyCarryOpening(run, CarryChecker))
         {
