@@ -182,5 +182,5 @@ public sealed class FinanceFxValuationService(
         && companyContext.IsResolved && companyContext.CompanyId != Guid.Empty
         && companyContext.CompanyId == context.CompanyId && currentUser.CanAccessCompany(context.CompanyId);
 
-    private static FxValuationResultV1 Refused(FxValuationOutcome outcome) => new(outcome, null);
+    private static FxValuationResultV1 Refused(FxValuationOutcome outcome) => new FxValuationResultV1(outcome, null);
 }
