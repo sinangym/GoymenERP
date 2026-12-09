@@ -32,8 +32,9 @@
 
 | Katman | Sahip olduğu | İçermemesi gereken |
 |---|---|---|
-| `docs/ui/UI_DESIGN_SYSTEM.md`, `docs/ui/premium-glass/**` | Token değerleri, gerekçe, ekran kataloğu (insan + tüm ajanlar için tek doğru) | Ajan talimatı |
-| `.claude/skills/goymen-premium-glass/` | "Bağlayıcı brief": öncelik, kesin kurallar, cam bütçesi, profil seçimi, kontrol listesine bağlantı | Token tablosu kopyası |
+| `docs/ui/UI_DESIGN_SYSTEM.md` (+ `tokens.css`) | Bağlayıcı tasarım sistemi: token değerleri ve kurallar (insan + tüm ajanlar için tek bağlayıcı kaynak) | Ajan talimatı |
+| `docs/ui/premium-glass/**` | Araştırma, gerekçe, deneysel standart (bağlayıcı değil; U-3) | Ajan talimatı |
+| `.claude/skills/goymen-premium-glass/` | Taslak brief (ayrı onaydan sonra; bağlayıcı kaynak `UI_DESIGN_SYSTEM.md`): öncelik, kesin kurallar, cam bütçesi, profil seçimi, kontrol listesine bağlantı | Token tablosu kopyası |
 | `.claude/skills/frontend-design/` (değiştirilmemiş) | Genel süreç, kalite tabanı, öz-eleştiri | Projeye özgü değer |
 | `.claude/rules/frontend-styles.md` (`paths` ile) | 5–10 mekanik kural (ham hex yok, token'dan oku, cam tabloda yok) | Uzun prosedür |
 | `.claude/agents/design-reviewer.md` (isteğe bağlı) | Salt okuma görsel/a11y review; iki skill'i `skills:` ile önceden yükler | Düzenleme aracı |

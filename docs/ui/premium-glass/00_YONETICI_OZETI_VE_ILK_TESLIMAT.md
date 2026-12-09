@@ -1,5 +1,8 @@
 # 00 — Yönetici özeti ve ilk teslimat
 
+> **Güncelleme (9 Aralık 2026, review sonrası düzeltmeler):** (1) Depo **public**'tir (`gh api` `visibility: public`); satın alınan/lisanslı kod bu depoya hiçbir koşulda girmez. (2) Bağlayıcı tasarım sistemi `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` olarak kalır; bu paketteki cam değerleri deneyseldir (Sinan U-2/U-3). (3) CodeXR satın alınmayacak, ücretli kod kopyalanmayacak (U-6). U-numaraları bütünleşik oturumun eşleştirme etiketidir, karar siciline işlenmemiştir (`docs/delivery/arastirma/goymen_butunlesik/13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md`).
+
+
 > **Araştırma raporu — karar değildir.** Uygulamaya başlamadan önce Sinan onayı beklenir. Tarih: 9 Aralık 2026.
 
 ## Tek paragraf
@@ -12,6 +15,7 @@ GöymenERP'nin ön yüzü çalışan, güvenlik ve iş kuralı açısından sağ
 **Kod olarak hiçbirini doğrudan; tasarım fikri olarak çoğunu.** Mekânsal tek pencere kompozisyonu, yüzen ray + alt sayfa sekmeleri, önceden bulanıklaştırılmış arka plan + blur'suz iç kartlar, büyük yarıçap ve iç vurgu çizgileri, gauge/sayaç KPI vurgusu, kayıt araması fikri. Kullanılmayacaklar: düşük opaklıklı metin kartları (WCAG'de kalır), `div` tablolar, klavyesiz sürükle-bırak, betikli AI, fotoğraf arka plan. V25 sahte veriyle çalışan bir sunum bileşeni; yetki/şirket/durum katmanı yok. Ayrıntı: `02` §3, §7.
 
 ### 2. Hangi CodeXR paketini almalıyım?
+**Karara bağlandı (9 Aralık 2026, U-6): şimdilik satın alma yok.** Aşağıdaki paket analizi yalnız kayıt amaçlıdır.
 Referans incelemesi için **Source code 2.0** (V25, V30, V58, V63, V64, AI Sidebar Friday; arama özetine göre ≈ ₹1.300) + isteğe bağlı tekil **V60 Claret** (bordo tema; ≈ ₹210). **V31 alınmamalı** (WebGL; ERP'de kullanılmaz). Membership gerekmez. **Satın almadan önce** satıcıdan yazılı cevap alınmalı: iç tasarım sistemi/bileşen kütüphanesinde kullanım (lisans §4 "design system"i yasaklı kategoride sayıyor), depo dışı ekip içi inceleme (bu depo **public**; satın alınan kod depoya hiçbir koşulda girmez), Claude Code gibi AI asistanlarının kodu işlemesi, "6 ay geçerlilik"in anlamı, kullanılan TypeScript/Tailwind/React sürümleri. Fiyatlar birinci elden doğrulanamadı (Topmate bot denetimi).
 
 ### 3. Ücretli paket gerçekten gerekli mi?
@@ -42,7 +46,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 - Token/tema: `src/frontend/goymen-erp-web/src/ui/tokens.css`, **yeni** `src/ui/themes/{glass,dark,burgundy}.css`, `src/ui/tokens.test.ts`, `tokenContrast.test.ts`, **yeni** `themes.test.ts`, `src/index.css`.
 - Kabuk: `src/shell/AppShell.tsx` + `AppShell.module.css`, `ShellHome.tsx` (KLN-D127), `commandPalette/*`, `StateBlock.module.css`, `SwitchConfirmDialog.module.css`, `src/ai/AiPanel.module.css`.
 - Ortak bileşenler: `src/ui/{Button,Field,DataTable,StatusIndicator,HelpTip}.tsx`, `primitives.module.css`, `dataTable.module.css` + yeni `src/ui/*` (Select, Combobox, DateInput, NumberInput, Tabs, Drawer, Toast, PageHeader, FilterBar, EmptyState, KpiCard, Chart).
-- Modül CSS'i: 79 `*.module.css` (sabit renk → token).
+- Modül CSS'i: 75 `*.module.css` + 4 genel CSS (toplam 79 `*.css`; sabit renk → token).
 - Yapı: `src/shell/router.tsx` (rota bazlı `lazy`), `package.json` (onaylı bağımlılıklar, React 19.3).
 - Claude Code: `.claude/skills/*` (yeni), `.claude/rules/frontend-styles.md` (yeni); `AGENTS.md` en fazla 1 satır; `.claude/settings.json` değişmez.
 - **Dokunulmayacaklar:** `shellState.ts`, yetki kapıları, decoder'lar, `pendingAttempt`, menü ağacı içeriği, backend, e2e kanıt sözleşmeleri.
@@ -57,7 +61,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 Ön yüz toplamı **≈ 90–135 iş günü** (tek geliştirici + Claude; paralel şeritle 3–4 ay) + backend toplama portları **10–20 iş günü** (Codex). Para: önerilen yığın ücretsiz/açık lisanslı; CodeXR isteğe bağlı ve düşük tutarlı (arama özetine göre ≈ ₹1.300–1.740); abonelik yok. Döküm: `10` §3.
 
 ### 12. Canlıya geçişi geciktirmeden neler yapılabilir?
-- **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; CodeXR'dan yazılı lisans teyidi istemek; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).
+- **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).
 - **Zaten planlı ve aynı yönde:** UX-01…06, DS-04 HelpTip, MN-01, KLN-D124 menü sadeleştirme — sürer.
 - **31 Aralık'a kadar yapılmamalı:** kabuk/tema/renk değişikliği (UAT 21–30 Aralık ekranları ve eğitim bugünkü görünümle).
 - **18 Ocak sonrası (destek nöbeti bitince):** kod bölme, React 19.3, tema altyapısı, skills'in `.claude/` altına alınması; Şubat'tan itibaren Enterprise Glass kabuk.
@@ -72,7 +76,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 
 ## Karar bekleyen konular
 
-`10` §5'te 9 madde: araştırmanın onayı ve Lab L1 zamanı · CodeXR satın alma + yazılı teyit · kurumsal renk/logo (`OPEN-UI-BRAND-01` adayı) · asgari yığın + React 19.3 · grafik kütüphanesi · CSP politikası (`OPEN-UI-CSP-01` adayı) · sesli asistan (yeni karar) · skills'in `.claude/` altına alınması · backend toplama portları.
+`10` §5'te 9 madde: araştırmanın onayı ve Lab L1 zamanı · ~~CodeXR satın alma + yazılı teyit~~ (U-6: satın alma yok) · kurumsal renk/logo (`OPEN-UI-BRAND-01` adayı) · asgari yığın + React 19.3 · grafik kütüphanesi · CSP politikası (`OPEN-UI-CSP-01` adayı) · sesli asistan (yeni karar) · skills'in `.claude/` altına alınması · backend toplama portları.
 
 ## Erişilemeyen kaynaklar
 

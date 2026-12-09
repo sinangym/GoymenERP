@@ -1,5 +1,8 @@
 # prompt1 — GöymenERP Premium Glass & Data Intelligence Design System: Bütünleşik Araştırma Raporu
 
+> **Güncelleme (9 Aralık 2026, review sonrası düzeltmeler):** (1) Depo **public**'tir (`gh api` `visibility: public`); satın alınan/lisanslı kod bu depoya hiçbir koşulda girmez. (2) Bağlayıcı tasarım sistemi `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` olarak kalır; bu paketteki cam değerleri deneyseldir (Sinan U-2/U-3). (3) CodeXR satın alınmayacak, ücretli kod kopyalanmayacak (U-6). U-numaraları bütünleşik oturumun eşleştirme etiketidir, karar siciline işlenmemiştir (`docs/delivery/arastirma/goymen_butunlesik/13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md`).
+
+
 > **Araştırma raporu — karar değildir.** Bağlayıcı kaynaklar `docs/decisions/**`, Master Rapor V3 ve Issue #1189'dur. Tarih: 9 Aralık 2026 · Dal: `claude/goymen-premium-glass-design-0fnbu7` · Taban: `main@e84972a`.
 > Metin içindeki `01`…`10` atıfları bu raporun aynı numaralı bölümlerini gösterir. İngilizce kanıt raporları (kaynak URL'leri, alıntılar, ölçümler) `docs/ui/premium-glass/research/` altındadır; skill taslakları Ek A'dadır.
 
@@ -30,7 +33,8 @@ GöymenERP'nin ön yüzü çalışan, güvenlik ve iş kuralı açısından sağ
 **Kod olarak hiçbirini doğrudan; tasarım fikri olarak çoğunu.** Mekânsal tek pencere kompozisyonu, yüzen ray + alt sayfa sekmeleri, önceden bulanıklaştırılmış arka plan + blur'suz iç kartlar, büyük yarıçap ve iç vurgu çizgileri, gauge/sayaç KPI vurgusu, kayıt araması fikri. Kullanılmayacaklar: düşük opaklıklı metin kartları (WCAG'de kalır), `div` tablolar, klavyesiz sürükle-bırak, betikli AI, fotoğraf arka plan. V25 sahte veriyle çalışan bir sunum bileşeni; yetki/şirket/durum katmanı yok. Ayrıntı: `02` §3, §7.
 
 #### 2. Hangi CodeXR paketini almalıyım?
-Referans incelemesi için **Source code 2.0** (V25, V30, V58, V63, V64, AI Sidebar Friday; arama özetine göre ≈ ₹1.300) + isteğe bağlı tekil **V60 Claret** (bordo tema; ≈ ₹210). **V31 alınmamalı** (WebGL; ERP'de kullanılmaz). Membership gerekmez. **Satın almadan önce** satıcıdan yazılı cevap alınmalı: iç tasarım sistemi/bileşen kütüphanesinde kullanım (lisans §4 "design system"i yasaklı kategoride sayıyor), özel GitHub deposu, Claude Code gibi AI asistanlarının kodu işlemesi, "6 ay geçerlilik"in anlamı, kullanılan TypeScript/Tailwind/React sürümleri. Fiyatlar birinci elden doğrulanamadı (Topmate bot denetimi).
+**Karara bağlandı (9 Aralık 2026, U-6): şimdilik satın alma yok.** Aşağıdaki paket analizi yalnız kayıt amaçlıdır.
+Referans incelemesi için **Source code 2.0** (V25, V30, V58, V63, V64, AI Sidebar Friday; arama özetine göre ≈ ₹1.300) + isteğe bağlı tekil **V60 Claret** (bordo tema; ≈ ₹210). **V31 alınmamalı** (WebGL; ERP'de kullanılmaz). Membership gerekmez. **Satın almadan önce** satıcıdan yazılı cevap alınmalı: iç tasarım sistemi/bileşen kütüphanesinde kullanım (lisans §4 "design system"i yasaklı kategoride sayıyor), depo dışı ekip içi inceleme (bu depo **public**; satın alınan kod depoya hiçbir koşulda girmez), Claude Code gibi AI asistanlarının kodu işlemesi, "6 ay geçerlilik"in anlamı, kullanılan TypeScript/Tailwind/React sürümleri. Fiyatlar birinci elden doğrulanamadı (Topmate bot denetimi).
 
 #### 3. Ücretli paket gerçekten gerekli mi?
 **Hayır.** Gözlenen teknikler standart CSS ve SVG; aynı kalite açık kaynak yığınla özgün olarak elde edilir. Paket yalnız kesin oranları ve zamanlamaları okumayı kolaylaştırır. Yazılı lisans teyidi gelmezse satın almanın pratik değeri yok.
@@ -60,7 +64,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 - Token/tema: `src/frontend/goymen-erp-web/src/ui/tokens.css`, **yeni** `src/ui/themes/{glass,dark,burgundy}.css`, `src/ui/tokens.test.ts`, `tokenContrast.test.ts`, **yeni** `themes.test.ts`, `src/index.css`.
 - Kabuk: `src/shell/AppShell.tsx` + `AppShell.module.css`, `ShellHome.tsx` (KLN-D127), `commandPalette/*`, `StateBlock.module.css`, `SwitchConfirmDialog.module.css`, `src/ai/AiPanel.module.css`.
 - Ortak bileşenler: `src/ui/{Button,Field,DataTable,StatusIndicator,HelpTip}.tsx`, `primitives.module.css`, `dataTable.module.css` + yeni `src/ui/*` (Select, Combobox, DateInput, NumberInput, Tabs, Drawer, Toast, PageHeader, FilterBar, EmptyState, KpiCard, Chart).
-- Modül CSS'i: 79 `*.module.css` (sabit renk → token).
+- Modül CSS'i: 75 `*.module.css` + 4 genel CSS (toplam 79 `*.css`; sabit renk → token).
 - Yapı: `src/shell/router.tsx` (rota bazlı `lazy`), `package.json` (onaylı bağımlılıklar, React 19.3).
 - Claude Code: `.claude/skills/*` (yeni), `.claude/rules/frontend-styles.md` (yeni); `AGENTS.md` en fazla 1 satır; `.claude/settings.json` değişmez.
 - **Dokunulmayacaklar:** `shellState.ts`, yetki kapıları, decoder'lar, `pendingAttempt`, menü ağacı içeriği, backend, e2e kanıt sözleşmeleri.
@@ -75,7 +79,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 Ön yüz toplamı **≈ 90–135 iş günü** (tek geliştirici + Claude; paralel şeritle 3–4 ay) + backend toplama portları **10–20 iş günü** (Codex). Para: önerilen yığın ücretsiz/açık lisanslı; CodeXR isteğe bağlı ve düşük tutarlı (arama özetine göre ≈ ₹1.300–1.740); abonelik yok. Döküm: `10` §3.
 
 #### 12. Canlıya geçişi geciktirmeden neler yapılabilir?
-- **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; CodeXR'dan yazılı lisans teyidi istemek; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).
+- **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).
 - **Zaten planlı ve aynı yönde:** UX-01…06, DS-04 HelpTip, MN-01, KLN-D124 menü sadeleştirme — sürer.
 - **31 Aralık'a kadar yapılmamalı:** kabuk/tema/renk değişikliği (UAT 21–30 Aralık ekranları ve eğitim bugünkü görünümle).
 - **18 Ocak sonrası (destek nöbeti bitince):** kod bölme, React 19.3, tema altyapısı, skills'in `.claude/` altına alınması; Şubat'tan itibaren Enterprise Glass kabuk.
@@ -90,7 +94,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 
 ### Karar bekleyen konular
 
-`10` §5'te 9 madde: araştırmanın onayı ve Lab L1 zamanı · CodeXR satın alma + yazılı teyit · kurumsal renk/logo (`OPEN-UI-BRAND-01` adayı) · asgari yığın + React 19.3 · grafik kütüphanesi · CSP politikası (`OPEN-UI-CSP-01` adayı) · sesli asistan (yeni karar) · skills'in `.claude/` altına alınması · backend toplama portları.
+`10` §5'te 9 madde: araştırmanın onayı ve Lab L1 zamanı · ~~CodeXR satın alma + yazılı teyit~~ (U-6: satın alma yok) · kurumsal renk/logo (`OPEN-UI-BRAND-01` adayı) · asgari yığın + React 19.3 · grafik kütüphanesi · CSP politikası (`OPEN-UI-CSP-01` adayı) · sesli asistan (yeni karar) · skills'in `.claude/` altına alınması · backend toplama portları.
 
 ### Erişilemeyen kaynaklar
 
@@ -102,7 +106,7 @@ Topmate (Cloudflare bot denetimi), Instagram code.xr (giriş duvarı), Dribbble/
 
 ### 1. Kısa özet (Sinan için)
 
-- Ön yüz **büyük ve çalışan** bir uygulama: 2.374 kaynak dosya, 20 modül klasörü, 79 CSS modülü, 375 sunucu yetenek kimliği. Bunlar korunur; Premium Glass bunların **üstüne bir görsel katman** olarak gelir, yeniden yazım değildir.
+- Ön yüz **büyük ve çalışan** bir uygulama: 2.374 kaynak dosya, 20 modül klasörü, 75 CSS modülü (+ 4 genel CSS; toplam 79 `*.css`), 375 sunucu yetenek kimliği. Bunlar korunur; Premium Glass bunların **üstüne bir görsel katman** olarak gelir, yeniden yazım değildir.
 - **İyi temel var:** `GOY-DS-001` token dosyası (`src/ui/tokens.css`), IBM Plex yazı tipi, WCAG kontrast testi (`tokenContrast.test.ts`), token koruma testi (`tokens.test.ts`), ortak `Button/Field/DataTable/StatusIndicator`, durum taksonomisi (`StateBlock`, `RemoteViewState`), komut paleti (Ctrl+K) ve AI paneli.
 - **Asıl engel görsel borç:** CSS'te 1.184 sabit renk kullanımı; Ürün, Organizasyon, Muhasebe, Lojistik, Belgeler, AI, Arama ve Denetim CSS'i token'ı **hiç** kullanmıyor. Tema (koyu/bordo/cam) ancak renkler token'a bağlandıktan sonra tek yerden değişebilir.
 - **Performans uyarısı:** üretim paketi tek parça **6,13 MB JS (gzip 1,52 MB)**; rota bazlı kod bölme yok. Ağır animasyon/3D/grafik kütüphanesi eklemeden önce bu çözülmelidir.
@@ -215,6 +219,8 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 
 ## Bölüm 02 — CodeXR (CodeXr UI) analizi, paketler ve lisans
 
+> Canlı önizlemeler yalnız görüntülendi ve genel stil gözlemi yapıldı; lisans §4 yalnız görüntülemeye açıkça izin verir, ölçülen değerlerin yayımlanması gri alandır. Depo public'tir; satın alınan kod depoya girmez. CodeXR satın alınmayacak (U-6, 9 Aralık 2026).
+
 ### 1. Erişim
 
 | Kaynak | Durum |
@@ -294,7 +300,7 @@ Ana sayfa "her şey TypeScript ve Tailwind" diyor [V]; satıcının kendi bağı
 | **Tasarım sistemi §4** | Yasak: ürünü "template, theme, starter kit, UI kit, component library, **design system** … whose buyers or users would get its source code or could build with it" içine koymak [V] | **Gri alan:** Göymen'in iç bileşen kütüphanesi (`src/ui`) ve bu tasarım sistemi açıkça adı geçen kategori. Yalnız şirket çalışanları kullansa da yazılı teyit olmadan satın alınan kod `src/ui`'ye **konmamalı**. |
 | Herkese açık depo §4 | Yasak [V] | Repo **PUBLIC** — `gh api repos/sinangym/GoymenERP` → `visibility: public` [V, 9 Ara 2026]; `docs/ui/README.md`'deki Ağustos "private" notu eskidir. Satın alınan CodeXR kodu **hiçbir koşulda** bu depoya (Lab dahil) giremez. |
 | **AI eğitimi §4** | Yasak: "train, fine-tune or test an AI or machine-learning model, or put it in a dataset" [V] | Claude Code ile kod okumak/düzenlemek eğitim veya model testi değildir [I]; ancak üçüncü taraf AI hizmetine göndermenin "share" sayılıp sayılmadığı belirsiz. §4: "Not sure… Ask us before you do it." → **Yazılı izin şart.** |
-| Önizlemeler §4 | Görüntüleme dışında kullanım yasak; önizlemeden kopyalamak lisans vermez [V] | Bu çalışma yalnız görüntüledi/ölçtü. |
+| Önizlemeler §4 | Görüntüleme dışında kullanım yasak; önizlemeden kopyalamak lisans vermez [V] | Bu çalışma görüntüledi ve genel stil gözlemi yaptı; ölçüm/ölçülen değerlerin yayımlanması açıkça izinli değildir (gri alan; `research/codexr.md` §6.2/§7 yalnız genel gözlem). |
 | Atıf | Arayüzde kredi gerekmez; kaynak dosyalardaki telif bildirimleri silinmez [V] | — |
 | Üçüncü taraf §6 | React/Vite/Tailwind vb. kendi lisansıyla; fotoğraflar demo içeriği, değiştirilmeli [V] | — |
 | Hukuk §8–10 | İhlalde lisans kendiliğinden biter; "as is"; sorumluluk ödenen bedelle sınırlı; Hindistan hukuku/mahkemeleri [V] | Tek kişilik satıcı riski |
@@ -305,12 +311,14 @@ Ana sayfa "her şey TypeScript ve Tailwind" diyor [V]; satıcının kendi bağı
 Satın almadan: **yalnız tasarım fikirleri** (D sınıfı) — mekânsal tek pencere kompozisyonu, yüzen ray + alt sayfa sekmeleri + "+" eylemi, önceden bulanıklaştırılmış arka plan + blur'suz iç kartlar, büyük yarıçap ve çift iç vurgu çizgisi, gauge/sayaç ile KPI vurgusu, kayıt araması (Ask Nova). Bunlar Göymen token'larıyla **özgün** olarak yeniden çizilir. Kullanılmayacaklar: düşük opaklıklı metin kartları, `div` tablolar, klavyesiz sürükle-bırak, betikli AI, fotoğraf arka plan (ERP'de soyut gradyan).
 
 **Hangi paketi almalı?**
-Amaç **referans incelemesi** ise: **Source code 2.0** (V25, V30, V58, V63, V64, Friday) + isteğe bağlı tekil **V60** (bordo tema referansı). **V31 alınmamalı** (WebGL, ERP'de kullanılmaz). Membership'e gerek yok (fiyat ve koşullar belirsiz). Satın almadan **önce** satıcıdan yazılı cevap: (1) iç ERP bileşen kütüphanesi/tasarım sisteminde kullanım, (2) özel GitHub deposu, (3) Claude Code gibi AI kodlama asistanlarının kodu okuması/düzenlemesi, (4) "6 ay geçerlilik"in anlamı, (5) TypeScript/Tailwind/React sürümleri.
+Amaç **referans incelemesi** ise: **Source code 2.0** (V25, V30, V58, V63, V64, Friday) + isteğe bağlı tekil **V60** (bordo tema referansı). **V31 alınmamalı** (WebGL, ERP'de kullanılmaz). Membership'e gerek yok (fiyat ve koşullar belirsiz). Satın almadan **önce** satıcıdan yazılı cevap: (1) iç ERP bileşen kütüphanesi/tasarım sisteminde kullanım, (2) depo dışı ekip içi inceleme (bu depo **public**; satın alınan kod depoya hiçbir koşulda girmez), (3) Claude Code gibi AI kodlama asistanlarının kodu okuması/düzenlemesi, (4) "6 ay geçerlilik"in anlamı, (5) TypeScript/Tailwind/React sürümleri.
 
 **Ücretli paket gerçekten gerekli mi?**
 **Hayır, zorunlu değil.** Gözlenen teknikler standart CSS (blur, saturate, yarı saydam dolgu, çok katmanlı gölge/iç vurgu) ve SVG grafiklerdir; açık kaynak yığınla (`08` §4) aynı kalite özgün olarak elde edilebilir. Paketin katkısı: kesin oranlar, mikro etkileşim zamanlamaları ve sayfa kompozisyonlarını kaynak koddan okuyabilmek. Bedeli düşüktür; lisans teyidi alınırsa **ekip içi referans** olarak (repo dışında, Lab'a kopyalanmadan) değerlidir. Teyit gelmezse satın almanın pratik bir değeri kalmaz, çünkü kod Göymen'e taşınamaz.
 
-**Satın alındıktan sonra aktarılabilecekler (yazılı teyitle bile en fazla C sınıfı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **yeniden yazılarak**; lisans dosyası ve telif bildirimi korunarak; asla `div` tablo veya betikli AI olarak değil.
+**Satın alındıktan sonra aktarılabilecekler (yazılı teyitle bile en fazla C sınıfı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri satın alınan kaynak **kopyalanmadan**, yalnız genel prensipten Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **özgün olarak yeniden yazılarak**; satın alınan kod veya türevi bu public depoya girmez; asla `div` tablo veya betikli AI olarak değil.
+
+> **Güncelleme (9 Aralık 2026, Sinan — U-6):** CodeXR şimdilik satın alınmayacak; ücretli kaynak kopyalanmayacak; genel prensiplerle özgün Göymen bileşenleri yapılacak.
 
 ---
 
@@ -417,8 +425,9 @@ Diğer sistemler (Material 3 bileşenleri, shadcn/ui, Radix, Base UI, Magic UI, 
 
 | Katman | Sahip olduğu | İçermemesi gereken |
 |---|---|---|
-| `docs/ui/UI_DESIGN_SYSTEM.md`, `docs/ui/premium-glass/**` | Token değerleri, gerekçe, ekran kataloğu (insan + tüm ajanlar için tek doğru) | Ajan talimatı |
-| `.claude/skills/goymen-premium-glass/` | "Bağlayıcı brief": öncelik, kesin kurallar, cam bütçesi, profil seçimi, kontrol listesine bağlantı | Token tablosu kopyası |
+| `docs/ui/UI_DESIGN_SYSTEM.md` (+ `tokens.css`) | Bağlayıcı tasarım sistemi: token değerleri ve kurallar (insan + tüm ajanlar için tek bağlayıcı kaynak) | Ajan talimatı |
+| `docs/ui/premium-glass/**` | Araştırma, gerekçe, deneysel standart (bağlayıcı değil; U-3) | Ajan talimatı |
+| `.claude/skills/goymen-premium-glass/` | Taslak brief (ayrı onaydan sonra; bağlayıcı kaynak `UI_DESIGN_SYSTEM.md`): öncelik, kesin kurallar, cam bütçesi, profil seçimi, kontrol listesine bağlantı | Token tablosu kopyası |
 | `.claude/skills/frontend-design/` (değiştirilmemiş) | Genel süreç, kalite tabanı, öz-eleştiri | Projeye özgü değer |
 | `.claude/rules/frontend-styles.md` (`paths` ile) | 5–10 mekanik kural (ham hex yok, token'dan oku, cam tabloda yok) | Uzun prosedür |
 | `.claude/agents/design-reviewer.md` (isteğe bağlı) | Salt okuma görsel/a11y review; iki skill'i `skills:` ile önceden yükler | Düzenleme aracı |
@@ -440,7 +449,8 @@ Mevcut repo skill'leri (`frontend-screen-states` vb.) **korunur**; yeni skill'le
 
 ```
 AGENTS.md                                    # değişmez; en fazla 1 satır: "UI işi: goymen-premium-glass skill'i"
-docs/ui/premium-glass/**                     # tek doğru kaynak (bu araştırma)
+docs/ui/UI_DESIGN_SYSTEM.md                  # bağlayıcı tasarım sistemi (değişmez; tokens.css ile)
+docs/ui/premium-glass/**                     # araştırma + deneysel standart (bağlayıcı değil)
 .claude/rules/frontend-styles.md             # paths: src/frontend/goymen-erp-web/src/**/*.{css,ts,tsx}
 .claude/skills/goymen-premium-glass/SKILL.md
 .claude/skills/goymen-data-intelligence/SKILL.md
@@ -458,6 +468,8 @@ Skills ve kurallar yalnız oturum bağlamına okunan talimat/başvuru dosyaları
 ---
 
 ## Bölüm 05 — Göymen Premium Glass & Data Intelligence Design System (taslak standart)
+
+> Bağlayıcı tasarım sistemi `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` olarak kalır; bu bölümdeki değerler deneysel standarttır (U-3) ve ancak Lab ölçümü + kullanıcı onayıyla ayrı UI kararına dönüşebilir.
 
 ### 1. Tasarım prensipleri
 
@@ -904,7 +916,7 @@ Her benimsemede etkilenen dosyalar: `src/frontend/goymen-erp-web/package.json` +
 | **React Aria Components** (Adobe) | 1.23.0 | Apache-2.0 | ~64 KB | **B** (önerilen) | En güçlü erişilebilirlik; Combobox, DatePicker, NumberField, Table, Menu, Toast; Türkçe tarih/sayı/sıralama. `className` + `data-*` ile CSS Modules'a doğal oturur. DS-02 form kontrollerinin temeli. |
 | Base UI | 1.9.0 | MIT | ~64 KB | **B** (yedek) | Çalışma zamanında `<style>` enjekte etmez (en temiz CSP); tarih/i18n daha zayıf. |
 | Radix UI Primitives | 1.8.4 | MIT | ~36 KB | **B** (yalnız RAC reddedilirse) | Combobox ve DatePicker yok → ikinci kütüphane gerekir. |
-| shadcn/ui | 4.24.1 | MIT | — | **D** | Tailwind v4 sınıflarıyla gelir; 79 CSS modülünü Tailwind'e taşımak hedef dışı. Desen referansı. |
+| shadcn/ui | 4.24.1 | MIT | — | **D** | Tailwind v4 sınıflarıyla gelir; 75 CSS modülünü (+ 4 genel CSS) Tailwind'e taşımak hedef dışı. Desen referansı. |
 | Tailwind CSS | 4.3.5 | MIT | — | **E** | Stil sistemini ikiye böler. |
 | 21st.dev | site | yazar başına | — | **D** | Tailwind tabanlı galeri. |
 | Magic UI | — | Ücretsiz kısım MIT; Pro ücretli | — | **D** | Pazarlama efektleri. |
@@ -1033,7 +1045,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 
 - **31 Aralık'a kadar ERP üretim koduna Premium Glass değişikliği girmez.** UAT ekranları, kullanıcı eğitimi ve kabul kanıtları bugünkü görünümle alınır.
 - Canlıya katkı sağlayan **zaten planlı** işler (UX-01…UX-06, DS-04 HelpTip, MN-01, KLN-D124 menü) olduğu gibi sürer; bunlar Premium Glass'ın ön koşullarıyla aynı yöndedir, yeni görsel dil getirmez.
-- Bu dönemde yapılabilecekler ERP'ye dokunmaz: bu belgeler, Lab (ayrı paket), CodeXR satıcısından yazılı lisans teyidi, marka/renk girdisi toplama.
+- Bu dönemde yapılabilecekler ERP'ye dokunmaz: bu belgeler, Lab (ayrı paket), marka/renk girdisi toplama.
 
 ### 2. Fazlar
 
@@ -1067,7 +1079,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 | Mobil yönetim paneli | 8–12 | |
 | **Toplam ön yüz** | **≈ 90–135** | ~4,5–6,5 ay tek kişi; paralel şeritle 3–4 ay |
 
-**Para maliyeti:** önerilen yığın tamamen ücretsiz/açık lisanslı. CodeXR satın alınırsa düşük tutarlı tek seferlik (bkz. `02` — fiyatlar birinci elden doğrulanacak). AG Grid Enterprise ($999+/geliştirici) yalnız ileride gerekirse. Ek SaaS/abonelik gerekmiyor. İnsan maliyeti şirket iç ücretine göre hesaplanır (bu belge seçmez).
+**Para maliyeti:** önerilen yığın tamamen ücretsiz/açık lisanslı. CodeXR satın alınmayacak (U-6, 9 Aralık 2026). AG Grid Enterprise ($999+/geliştirici) yalnız ileride gerekirse. Ek SaaS/abonelik gerekmiyor. İnsan maliyeti şirket iç ücretine göre hesaplanır (bu belge seçmez).
 
 ### 4. İlk prototip önerisi
 
@@ -1076,7 +1088,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 ### 5. Kullanıcıdan beklenen kararlar
 
 1. Bu araştırmanın ve önerilen yönün onayı; Lab L1'in başlatılması ve zamanı (Aralık / Ocak).
-2. CodeXR: satın alma (yalnız referans için) ve satıcıdan yazılı lisans teyidi istenmesi.
+2. ~~CodeXR: satın alma (yalnız referans için) ve satıcıdan yazılı lisans teyidi istenmesi.~~ **Karara bağlandı (9 Aralık 2026, U-6): satın alma yok, ücretli kod kopyalanmaz.**
 3. Kurumsal renk/logo kaynağı (`OPEN-UI-BRAND-01` adayı).
 4. Önerilen asgari yığın ve React 19.3 yükseltmesi (`NEEDS-SINAN`).
 5. Grafik kütüphanesi (ECharts / visx) — Lab P2 sonrası.
@@ -1097,7 +1109,7 @@ Claude Code yalnız `.claude/skills/` altını yükler; aşağıdakiler taslakt�
 ````markdown
 ---
 name: goymen-premium-glass
-description: Göymen ERP binding design brief (Premium Glass & Data Intelligence). Use for ANY UI, CSS, layout, colour, typography, spacing, elevation, glass/blur, motion or visual-review work in src/frontend/goymen-erp-web — new screens, restyling, shell, dock, sidebar, command palette, design-system components, themes. Overrides generic frontend-design choices wherever it pins a value.
+description: DRAFT, not binding — Göymen ERP Premium Glass & Data Intelligence research brief (experimental values; binding design system stays docs/ui/UI_DESIGN_SYSTEM.md + tokens.css). Use for ANY UI, CSS, layout, colour, typography, spacing, elevation, glass/blur, motion or visual-review work in src/frontend/goymen-erp-web — new screens, restyling, shell, dock, sidebar, command palette, design-system components, themes. Overrides generic frontend-design choices wherever it pins a value.
 license: Proprietary. Internal to the repository.
 paths:
   - "src/frontend/goymen-erp-web/src/**/*.css"
@@ -1105,12 +1117,14 @@ paths:
   - "src/frontend/goymen-erp-web/src/shell/**"
 ---
 
-# Göymen Premium Glass — binding brief
+# Göymen Premium Glass — draft research brief (NOT binding)
+
+> Binding design system: `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css`. Values below are experimental (9 Dec 2026, U-3) until Design Lab measurement and user approval.
 
 ## 0. Precedence (read first)
 1. This skill is the design brief for every UI change in this repo. `frontend-design` applies only where this brief leaves an axis free ("the brief's own words always win").
 2. Business rules, permissions, CompanyId, decoders and states are never changed for a visual reason. Decisions: `docs/decisions/**` > this brief.
-3. Source of truth for values: `src/frontend/goymen-erp-web/src/ui/tokens.css` (+ `src/ui/themes/*.css` once approved) and `docs/ui/premium-glass/05_TASARIM_SISTEMI.md`. Read them before editing. Do not copy values into this skill.
+3. Binding source today: `docs/ui/UI_DESIGN_SYSTEM.md` + `src/frontend/goymen-erp-web/src/ui/tokens.css`. Experimental proposals (not binding): `docs/ui/premium-glass/05_TASARIM_SISTEMI.md` (+ `src/ui/themes/*.css` only after a separate approved UI decision). Read them before editing. Do not copy values into this skill.
 4. "Take aesthetic risk" is allowed only on user-approved showcase surfaces (executive dashboard, Creative Cinematic). Standard list/form/detail screens follow the Enterprise Glass profile.
 
 ## 1. Hard rules

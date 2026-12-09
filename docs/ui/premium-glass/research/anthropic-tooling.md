@@ -248,7 +248,7 @@ license: Complete terms in LICENSE.txt
   creatives … always try to do something new"). An ERP design system wants *consistency across
   screens and sessions*. Left alone, the skill could push each new screen toward novelty or re-invent
   a palette. The skill's own escape hatch (the brief wins) resolves this if the project skill is
-  framed as the binding brief (section 4).
+  framed as a draft brief (section 4); the binding design system stays `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` (correction 9 Dec 2026).
 * "use one family or two" and the type-scale rule should be satisfied once in tokens, not per screen.
 
 ---
@@ -272,7 +272,8 @@ license: Complete terms in LICENSE.txt
 ### 4.2 Recommended split of responsibilities
 | Layer | Owns | Must not contain |
 |---|---|---|
-| `docs/ui/UI_DESIGN_SYSTEM.md`, `docs/ui/premium-glass/**` (existing) | The canonical token values, rationale, screen catalog | Agent instructions |
+| `docs/ui/UI_DESIGN_SYSTEM.md` (existing) | The binding design system: canonical token values and rules | Agent instructions |
+| `docs/ui/premium-glass/**` | Research and experimental standard (not binding) | Agent instructions |
 | Project skill `goymen-premium-glass` | "This is the brief": pointer to token source files, hard rules (use tokens only; one radius scale; glass usage limits; Turkish copy rules), review checklist, which frontend-design advice is overridden | Copies of token tables (link instead), generic taste advice already in frontend-design |
 | `frontend-design` (vendored or plugin) | Generic process, anti-template tells, quality floor, critique loop | Anything project-specific |
 | `.claude/rules/frontend-styles.md` (path-scoped) | 5–10 always-true mechanical rules loaded whenever CSS/TSX is touched | Long procedures |
@@ -443,7 +444,7 @@ showcase surfaces approved by the user, not to standard list/form/detail screens
 ```
 AGENTS.md                                   # unchanged; 1–2 lines max: "UI work: follow skill goymen-premium-glass; tokens in docs/ui/". (Do NOT add CLAUDE.md, or if added it must start with @AGENTS.md.)
 docs/ui/UI_DESIGN_SYSTEM.md                 # canonical design-system doc (exists)
-docs/ui/premium-glass/**                    # canonical glass references (exists)
+docs/ui/premium-glass/**                    # glass research, experimental (not binding)
 src/frontend/goymen-erp-web/src/<tokens>.css  # the only place raw values live (name per repo)
 .claude/rules/frontend-styles.md            # path-scoped, ≤ 15 lines of mechanical rules
 .claude/skills/goymen-premium-glass/SKILL.md          # the brief + checklist; links to docs/tokens
@@ -488,7 +489,7 @@ paths:
   - "src/frontend/goymen-erp-web/src/ui/**"
 ---
 
-# Göymen premium glass: binding design brief
+# Göymen premium glass: draft design brief (not binding; UI_DESIGN_SYSTEM.md stays binding)
 (Top 5,000 tokens survive compaction: put precedence + hard rules first.)
 1. This is the brief. frontend-design applies only where this brief leaves an axis free.
 2. Source of truth: docs/ui/UI_DESIGN_SYSTEM.md and the token CSS file. Read them before editing.

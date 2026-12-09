@@ -31,7 +31,7 @@ Her benimsemede etkilenen dosyalar: `src/frontend/goymen-erp-web/package.json` +
 | **React Aria Components** (Adobe) | 1.23.0 | Apache-2.0 | ~64 KB | **B** (önerilen) | En güçlü erişilebilirlik; Combobox, DatePicker, NumberField, Table, Menu, Toast; Türkçe tarih/sayı/sıralama. `className` + `data-*` ile CSS Modules'a doğal oturur. DS-02 form kontrollerinin temeli. |
 | Base UI | 1.9.0 | MIT | ~64 KB | **B** (yedek) | Çalışma zamanında `<style>` enjekte etmez (en temiz CSP); tarih/i18n daha zayıf. |
 | Radix UI Primitives | 1.8.4 | MIT | ~36 KB | **B** (yalnız RAC reddedilirse) | Combobox ve DatePicker yok → ikinci kütüphane gerekir. |
-| shadcn/ui | 4.24.1 | MIT | — | **D** | Tailwind v4 sınıflarıyla gelir; 79 CSS modülünü Tailwind'e taşımak hedef dışı. Desen referansı. |
+| shadcn/ui | 4.24.1 | MIT | — | **D** | Tailwind v4 sınıflarıyla gelir; 75 CSS modülünü (+ 4 genel CSS) Tailwind'e taşımak hedef dışı. Desen referansı. |
 | Tailwind CSS | 4.3.5 | MIT | — | **E** | Stil sistemini ikiye böler. |
 | 21st.dev | site | yazar başına | — | **D** | Tailwind tabanlı galeri. |
 | Magic UI | — | Ücretsiz kısım MIT; Pro ücretli | — | **D** | Pazarlama efektleri. |

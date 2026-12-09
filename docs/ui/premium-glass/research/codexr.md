@@ -165,7 +165,7 @@ This answers an earlier open question: Topmate purchases are covered.
 > "Publish the source code where others can get it: a public code repository (such as a public GitHub repo), a marketplace (…), a file-sharing site, a forum, a chat group or a social network."
 > "Share your download links, zip files, or Topmate or membership access with anyone else."
 
-**Private GitHub repo:** not mentioned explicitly. *(Correction 9 Dec 2026: `sinangym/GoymenERP` is **public** — `gh api` `visibility: public`. Licence §4 forbids public repos, so purchased code must never enter this repository.)* [I] A private company repo, accessible only to the company's employees and contractors, is consistent with §2 + §4 (only *public* repos are named). **Important for this project:** if the ERP repository is public, or ever becomes public, purchased code cannot be committed to it. (I didn't check this repo's visibility.)
+**Private GitHub repo:** not mentioned explicitly. *(Correction 9 Dec 2026: `sinangym/GoymenERP` is **public** — `gh api` `visibility: public`. Licence §4 forbids public repos, so purchased code must never enter this repository.)* [I] A private company repo, accessible only to the company's employees and contractors, is consistent with §2 + §4 (only *public* repos are named). **Important for this project:** the ERP repository is public (verified 9 Dec 2026), so purchased code cannot be committed to it.
 
 **AI training, fine-tuning, model testing, §4:**
 > "Use the Product to train, fine-tune or test an AI or machine-learning model, or put it in a dataset for that."
@@ -177,7 +177,7 @@ Prohibited.
 **Live previews, §4:**
 > "Use the live previews on this site for anything but viewing them. Copying code out of a preview does not give you a license."
 
-This study only viewed and measured the previews, in line with this clause. No code was copied.
+This study viewed the previews and recorded general style observations; the clause explicitly permits only viewing, so measuring and publishing measured values is a grey area (correction 9 Dec 2026: the §6.2/§7 tables are general observations, not values to copy). No code was copied.
 
 **Attribution, §4:**
 > "Claim the Product … as your own original work, or remove the copyright and license notices from its source files. You don't have to credit CodeXr UI anywhere in your end product's interface."

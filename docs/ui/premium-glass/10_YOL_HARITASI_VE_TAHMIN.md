@@ -1,12 +1,15 @@
 # 10 — Yol haritası, tahmin ve canlıya geçişle ilişki
 
+> **Güncelleme (9 Aralık 2026, review sonrası düzeltmeler):** (1) Depo **public**'tir (`gh api` `visibility: public`); satın alınan/lisanslı kod bu depoya hiçbir koşulda girmez. (2) Bağlayıcı tasarım sistemi `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` olarak kalır; bu paketteki cam değerleri deneyseldir (Sinan U-2/U-3). (3) CodeXR satın alınmayacak, ücretli kod kopyalanmayacak (U-6). U-numaraları bütünleşik oturumun eşleştirme etiketidir, karar siciline işlenmemiştir (`docs/delivery/arastirma/goymen_butunlesik/13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md`).
+
+
 > **Plan belgesi — karar değildir.** Takvim, `SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md` (S59–S66: kesin 1 Ocak 2027, UAT ~21–30 Aralık, geçiş 31 Aralık–3 Ocak, destek nöbeti 4–15 Ocak) ile çakışmayacak şekilde kurulmuştur.
 
 ## 1. İlke: canlıyı geciktirme
 
 - **31 Aralık'a kadar ERP üretim koduna Premium Glass değişikliği girmez.** UAT ekranları, kullanıcı eğitimi ve kabul kanıtları bugünkü görünümle alınır.
 - Canlıya katkı sağlayan **zaten planlı** işler (UX-01…UX-06, DS-04 HelpTip, MN-01, KLN-D124 menü) olduğu gibi sürer; bunlar Premium Glass'ın ön koşullarıyla aynı yöndedir, yeni görsel dil getirmez.
-- Bu dönemde yapılabilecekler ERP'ye dokunmaz: bu belgeler, Lab (ayrı paket), CodeXR satıcısından yazılı lisans teyidi, marka/renk girdisi toplama.
+- Bu dönemde yapılabilecekler ERP'ye dokunmaz: bu belgeler, Lab (ayrı paket), marka/renk girdisi toplama.
 
 ## 2. Fazlar
 
@@ -40,7 +43,7 @@
 | Mobil yönetim paneli | 8–12 | |
 | **Toplam ön yüz** | **≈ 90–135** | ~4,5–6,5 ay tek kişi; paralel şeritle 3–4 ay |
 
-**Para maliyeti:** önerilen yığın tamamen ücretsiz/açık lisanslı. CodeXR satın alınırsa düşük tutarlı tek seferlik (bkz. `02` — fiyatlar birinci elden doğrulanacak). AG Grid Enterprise ($999+/geliştirici) yalnız ileride gerekirse. Ek SaaS/abonelik gerekmiyor. İnsan maliyeti şirket iç ücretine göre hesaplanır (bu belge seçmez).
+**Para maliyeti:** önerilen yığın tamamen ücretsiz/açık lisanslı. CodeXR satın alınmayacak (U-6, 9 Aralık 2026). AG Grid Enterprise ($999+/geliştirici) yalnız ileride gerekirse. Ek SaaS/abonelik gerekmiyor. İnsan maliyeti şirket iç ücretine göre hesaplanır (bu belge seçmez).
 
 ## 4. İlk prototip önerisi
 
@@ -49,7 +52,7 @@
 ## 5. Kullanıcıdan beklenen kararlar
 
 1. Bu araştırmanın ve önerilen yönün onayı; Lab L1'in başlatılması ve zamanı (Aralık / Ocak).
-2. CodeXR: satın alma (yalnız referans için) ve satıcıdan yazılı lisans teyidi istenmesi.
+2. ~~CodeXR: satın alma (yalnız referans için) ve satıcıdan yazılı lisans teyidi istenmesi.~~ **Karara bağlandı (9 Aralık 2026, U-6): satın alma yok, ücretli kod kopyalanmaz.**
 3. Kurumsal renk/logo kaynağı (`OPEN-UI-BRAND-01` adayı).
 4. Önerilen asgari yığın ve React 19.3 yükseltmesi (`NEEDS-SINAN`).
 5. Grafik kütüphanesi (ECharts / visx) — Lab P2 sonrası.

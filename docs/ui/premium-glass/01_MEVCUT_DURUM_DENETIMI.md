@@ -5,7 +5,7 @@
 
 ## 1. Kısa özet (Sinan için)
 
-- Ön yüz **büyük ve çalışan** bir uygulama: 2.374 kaynak dosya, 20 modül klasörü, 79 CSS modülü, 375 sunucu yetenek kimliği. Bunlar korunur; Premium Glass bunların **üstüne bir görsel katman** olarak gelir, yeniden yazım değildir.
+- Ön yüz **büyük ve çalışan** bir uygulama: 2.374 kaynak dosya, 20 modül klasörü, 75 CSS modülü (+ 4 genel CSS; toplam 79 `*.css`), 375 sunucu yetenek kimliği. Bunlar korunur; Premium Glass bunların **üstüne bir görsel katman** olarak gelir, yeniden yazım değildir.
 - **İyi temel var:** `GOY-DS-001` token dosyası (`src/ui/tokens.css`), IBM Plex yazı tipi, WCAG kontrast testi (`tokenContrast.test.ts`), token koruma testi (`tokens.test.ts`), ortak `Button/Field/DataTable/StatusIndicator`, durum taksonomisi (`StateBlock`, `RemoteViewState`), komut paleti (Ctrl+K) ve AI paneli.
 - **Asıl engel görsel borç:** CSS'te 1.184 sabit renk kullanımı; Ürün, Organizasyon, Muhasebe, Lojistik, Belgeler, AI, Arama ve Denetim CSS'i token'ı **hiç** kullanmıyor. Tema (koyu/bordo/cam) ancak renkler token'a bağlandıktan sonra tek yerden değişebilir.
 - **Performans uyarısı:** üretim paketi tek parça **6,13 MB JS (gzip 1,52 MB)**; rota bazlı kod bölme yok. Ağır animasyon/3D/grafik kütüphanesi eklemeden önce bu çözülmelidir.

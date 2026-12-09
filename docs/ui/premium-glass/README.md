@@ -25,7 +25,7 @@
 
 | Aşama | Durum | Devir notu |
 |---|---|---|
-| A1 — Repo denetimi | Tamam | 2.374 dosya, 79 CSS modülü, 1.184 sabit hex; tek parça 6,13 MB JS; CSP yok; tokens.test öğe stili/`@media` yasaklıyor → tema dosyaları ayrı test ister. |
+| A1 — Repo denetimi | Tamam | 2.374 dosya, 75 CSS modülü (+ 4 genel CSS; toplam 79 `*.css`), 1.184 sabit hex; tek parça 6,13 MB JS; CSP yok; tokens.test öğe stili/`@media` yasaklıyor → tema dosyaları ayrı test ister. |
 | A2 — Ekran görüntüleri | Tamam (sentetik) | 13 görüntü, oturum çalışma alanında; depoya konmadı. Modül verisi yok (503 durumları). |
 | A3 — CodeXR | Tamam | codexrui.com ve lisans birinci elden okundu; V25'in 13 sayfası ve 7 dashboard önizlemede gözlendi (51 görüntü, depo dışında). Topmate fiyatları bot denetimi nedeniyle yalnız arama özetinden. |
 | A4 — Global referanslar | Tamam (kısıtlı ağ) | 58 referans; Apple/Fluent/Carbon/M3 birinci elden; galeriler engelli. |
