@@ -18,7 +18,7 @@
 
 | PR | Head | Kapsam | CI | Review | Çakışma | U-1 kapsamında mı? |
 |---|---|---|---|---|---|---|
-| #1267 bütünleşik | `c3d461b` | 32 dosya: `docs/delivery` (19) + **`prototypes/goymen-design-lab` (13)** | 1 başarılı, 7 kuyrukta/koşuyor; başarısız yok | 0 | Yok | **Evet, şartla.** "Yalnız araştırma belgesi" şartı için Lab dosyaları ayrı dala taşınmalı (§4 A1) |
+| #1267 bütünleşik | `c3d461b` | 32 dosya: `docs/delivery` (19) + **`prototypes/goymen-design-lab` (13)** | 1 başarılı, 7 kuyrukta/koşuyor; başarısız yok | 0 | Yok | **Evet.** Lab dosyaları 9 Aralık'ta `claude/goymen-design-lab-cicb91` dalına taşındı (`1ceaf89`); #1267 artık yalnız `docs/delivery` |
 | #1268 Prompt2 | `0132e8c` | 15 dosya, `docs/delivery/arastirma/anthropic_ai/` (14 md + 1 csv) | 7 başarılı, 22 kuyrukta/koşuyor; başarısız yok. CSV tam CI'ı tetikliyor | 0 | Yok | Evet |
 | #1276 Prompt1 | `54f537b` | 21 dosya, `docs/ui/premium-glass/` | 1 başarılı, 6 kuyrukta/koşuyor; başarısız yok | 0 | Yok | Evet |
 | #1269 skill'ler | `70b69d8` | 7 dosya, `.claude/skills/goymen-*` | 5 başarılı, 24 kuyrukta/koşuyor; başarısız yok | 0 | Yok | **Hayır** (U-1 dışarıda bırakıyor; U-9) |

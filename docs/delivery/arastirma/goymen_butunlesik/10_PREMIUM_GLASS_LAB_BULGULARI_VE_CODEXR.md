@@ -1,6 +1,6 @@
 # 10 — Premium Glass Lab bulguları ve CodeXR değerlendirmesi
 
-> **Durum: ölçüm + ÖNERİ.** Lab: `prototypes/goymen-design-lab/` (izole, sentetik, sıfır bağımlılık). Ölçüm dosyası:
+> **Durum: ölçüm + ÖNERİ.** Lab: `claude/goymen-design-lab-cicb91` dalında `prototypes/goymen-design-lab/` (izole, sentetik, sıfır bağımlılık). Ölçüm dosyası:
 > `prototypes/goymen-design-lab/measurements/2026-12-09-headless-chromium.json`. Üretim koduna Premium Glass uygulanmadı.
 
 ## 1. Kullanıcı yönü (9 Aralık 2026) ve Lab'ın karşılığı
