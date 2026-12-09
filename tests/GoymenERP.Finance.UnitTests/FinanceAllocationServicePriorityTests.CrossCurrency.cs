@@ -87,6 +87,75 @@ public sealed partial class FinanceAllocationServicePriorityTests
                     x.ItemAmountText)).SingleAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_foreign_source_closes_a_try_item_within_one_foreign_hundredth_and_records_the_rounding_difference(bool payment)
+    {
+        // SINAN-CEVAP Issue #1189 golden: 100.00 TRY left, 2.89 USD at 34.5675 = 99.90 TRY; 0.10 is below
+        // 0.01 USD × 34.5675 = 0.345675 TRY, so the item closes and 0.10 is a rounding difference.
+        await using var fixture = await CrossFixture.StartAsync(payment, UsdId, "1000.00", TryId, "100.00", null, 34.5675m);
+
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.CreateAsync("2.89", UsdId));
+
+        var item = await fixture.Db.OpenItems.AsNoTracking().SingleAsync();
+        Assert.Equal((FinanceOpenItemStatuses.Closed, true),
+            (item.Status, FinanceExactDecimalText.Equal(item.OutstandingAmountText, "0")));
+        var (sourceAmount, itemAmount) = payment
+            ? await fixture.Db.PaymentAllocations.AsNoTracking().Select(x => new ValueTuple<string, string?>(x.AmountText, x.ItemAmountText)).SingleAsync()
+            : await fixture.Db.Allocations.AsNoTracking().Select(x => new ValueTuple<string, string?>(x.AmountText, x.ItemAmountText)).SingleAsync();
+        Assert.Equal(("2.89", "100.00"), (sourceAmount, itemAmount));
+        var fact = Assert.Single(await fixture.Db.RealizedExchangeDifferences.AsNoTracking().ToListAsync());
+        // A payable paid with less TRY than it was is a gain; a receivable collected with less is a loss.
+        Assert.Equal((FinanceRealizedExchangeDifferenceStates.Rounding, (string?)null, "34.5675", "100.00", "99.90", "0.10",
+                payment ? FinanceRealizedExchangeDifferenceEffects.Gain : FinanceRealizedExchangeDifferenceEffects.Loss),
+            (fact.State, fact.InvoiceRateText, fact.SettlementRateText, fact.BaseTryText, fact.SettledTryText,
+                fact.DifferenceText, fact.Effect!.Value));
+        Assert.Equal(fixture.MoneyEventsBefore, await fixture.MoneyEventCountAsync());
+
+        // A release restores the whole remainder and reverses the rounding difference.
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.ReleaseAsync());
+        Assert.True(FinanceExactDecimalText.Equal("100.00",
+            (await fixture.Db.OpenItems.AsNoTracking().SingleAsync()).OutstandingAmountText));
+        var reversal = await fixture.Db.RealizedExchangeDifferences.AsNoTracking()
+            .SingleAsync(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Reversed);
+        Assert.Equal((fact.Id, FinanceRealizedExchangeDifferenceStates.Rounding, "0.10"),
+            (reversal.ReversesId!.Value, reversal.State, reversal.DifferenceText));
+    }
+
+    [Fact]
+    public async Task A_remainder_of_a_foreign_hundredth_or_more_stays_open_and_an_amount_above_the_remainder_is_refused()
+    {
+        await using (var open = await CrossFixture.StartAsync(true, UsdId, "1000.00", TryId, "100.00", null, 34.5675m))
+        {
+            // 2.88 USD = 99.55 TRY; 0.45 is above 0.345675, so the item stays open and no difference is recorded.
+            Assert.Equal(CommandOutcome.Succeeded, await open.CreateAsync("2.88", UsdId));
+            Assert.True(FinanceExactDecimalText.Equal("0.45",
+                (await open.Db.OpenItems.AsNoTracking().SingleAsync()).OutstandingAmountText));
+            Assert.Empty(await open.Db.RealizedExchangeDifferences.AsNoTracking().ToListAsync());
+        }
+
+        await using (var over = await CrossFixture.StartAsync(true, UsdId, "1000.00", TryId, "100.00", null, 34.5675m))
+        {
+            // 2.90 USD = 100.25 TRY is more than the remainder.
+            Assert.Equal("finance_allocation_exceeds_open_item", await over.CreateIssueAsync("2.90", UsdId));
+        }
+    }
+
+    [Theory]
+    [InlineData("2.89", "34.5675", "100.00", "99.90", "100.00", "0.10")]
+    [InlineData("2.88", "34.5675", "100.00", "99.55", "99.55", "0")]
+    [InlineData("1.00", "35", "35.34", "35.00", "35.34", "0.34")]
+    [InlineData("1.00", "35", "35.35", "35.00", "35.00", "0")]
+    public void The_closing_calculator_follows_the_rate_with_no_fixed_tolerance(string usd, string rate, string outstanding,
+        string tryAmount, string closed, string rounding)
+    {
+        static decimal D(string value) => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        var figures = CrossCurrencySettlementCalculatorV1.SettleTryItem(D(usd), D(rate), D(outstanding))!;
+        Assert.Equal((D(tryAmount), D(closed), D(rounding)),
+            (figures.TryAmount, figures.ClosedTryAmount, figures.RoundingDifference));
+    }
+
     [Fact]
     public async Task A_cross_currency_allocation_without_a_rate_or_with_the_wrong_amount_currency_or_two_foreign_currencies_is_refused()
     {
@@ -151,6 +220,7 @@ public sealed partial class FinanceAllocationServicePriorityTests
         var migration = new AddCrossCurrencyAllocations();
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("THROW 52583", guard);
+        Assert.Contains("[State] = 4", guard);
         Assert.Contains("[finance].[Allocations]", guard);
         Assert.Contains("[finance].[PaymentAllocations]", guard);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());

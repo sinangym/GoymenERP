@@ -74,9 +74,6 @@ public sealed class FinanceAllocationService(
         FinanceCrossCurrencyPlan? crossCurrency = null;
         try
         {
-            // FX-D (FNS-D159): a TRY / foreign pair is converted at the source day's rate; the same currency is not.
-            crossCurrency = await FinanceCrossCurrencyAllocation.PlanAsync(tryRates, source.CurrencyId, openItem.CurrencyId,
-                request.AmountCurrencyId, normalizedRequest.Amount, source.OccurredOn, cancellationToken);
             var sourcePositions = await FinancePartyBalanceAssignment.ReadAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt,
                 source.Id, source.PartyId, source.CompanyAccountId, source.CurrencyId,
                 sourceState?.UnallocatedAmountText ?? source.AmountText, true, cancellationToken);
@@ -85,6 +82,10 @@ public sealed class FinanceAllocationService(
                 openItem.OutstandingAmountText, true, cancellationToken);
             var sourceOwner = sourcePositions.Select(request.AllocationPartyId, request.AllocationAccountId);
             var itemOwner = itemPositions.Select(request.AllocationPartyId, request.AllocationAccountId);
+            // FX-D (FNS-D159): a TRY / foreign pair is converted at the source day's rate; the same currency is not. A
+            // foreign source closes a TRY item within the rounding rule of what this beneficiary can still reach.
+            crossCurrency = await FinanceCrossCurrencyAllocation.PlanAsync(tryRates, source.CurrencyId, openItem.CurrencyId,
+                request.AmountCurrencyId, normalizedRequest.Amount, source.OccurredOn, itemOwner.AvailableAmount, cancellationToken);
             // Preserve the source/open-item refusal contract before checking narrower beneficiary capacity.
             // This policy is pure; both owner positions are still checked before any balance is spent.
             mutation = FinanceAllocationPolicy.Create(source, openItem, sourceState, normalizedRequest,
@@ -161,6 +162,14 @@ public sealed class FinanceAllocationService(
                 cancellationToken) is { } difference)
         {
             dbContext.RealizedExchangeDifferences.Add(difference);
+        }
+        // SINAN-CEVAP Issue #1189: a foreign source that closed a TRY item records the closed remainder as its own row.
+        if (crossCurrency is { RoundingDifference: not null } rounding)
+        {
+            dbContext.RealizedExchangeDifferences.Add(FinanceRealizedExchangeDifferences.Rounding(rounding,
+                FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, context.CompanyId, allocation.Id, openItem,
+                request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
+                source.OccurredOn, request.EconomicDate, context.ActorId, now));
         }
 
         var result = Succeeded(context, allocation);

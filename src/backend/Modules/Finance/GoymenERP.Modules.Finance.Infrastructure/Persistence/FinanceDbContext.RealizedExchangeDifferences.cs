@@ -94,6 +94,12 @@ internal static class FinanceRealizedExchangeDifferenceStates
 
     /// <summary>A foreign-currency item without an invoice rate (admitted before rates were recorded): base unknown.</summary>
     public const int BaseUnknown = 3;
+
+    /// <summary>
+    /// SINAN-CEVAP Issue #1189: a foreign receipt or payment closed a TRY item under the closing rule (FX-D); the closed
+    /// remainder against the TRY its foreign amount is worth. No invoice rate: a TRY item has none.
+    /// </summary>
+    public const int Rounding = 4;
 }
 
 internal static class FinanceRealizedExchangeDifferenceEffects
@@ -106,13 +112,15 @@ internal static class FinanceRealizedExchangeDifferenceEffects
 public sealed partial class FinanceDbContext
 {
     internal const string RealizedExchangeDifferenceCheck =
-        "[SourceKind] IN (1, 2) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3)"
+        "[SourceKind] IN (1, 2) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
         + " AND (([EventKind] = 1 AND [ReversesId] IS NULL) OR ([EventKind] IN (2, 3) AND [ReversesId] IS NOT NULL))"
         + " AND ([EventKind] <> 3 OR [State] = 1)"
         + " AND (([State] = 1 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NOT NULL"
         + " AND [BaseTryText] IS NOT NULL AND [SettledTryText] IS NOT NULL AND [Effect] IN (0, 1, 2) AND [DifferenceText] IS NOT NULL)"
         + " OR ([State] = 2 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NULL AND [Effect] IS NULL AND [DifferenceText] IS NULL)"
-        + " OR ([State] = 3 AND [InvoiceRateText] IS NULL AND [Effect] IS NULL AND [DifferenceText] IS NULL))"
+        + " OR ([State] = 3 AND [InvoiceRateText] IS NULL AND [Effect] IS NULL AND [DifferenceText] IS NULL)"
+        + " OR ([State] = 4 AND [InvoiceRateText] IS NULL AND [SettlementRateText] IS NOT NULL AND [BaseTryText] IS NOT NULL"
+        + " AND [SettledTryText] IS NOT NULL AND [Effect] IN (0, 1, 2) AND [DifferenceText] IS NOT NULL))"
         + " AND LEN([AmountText]) > 0 AND LEN([CreatedBy]) > 0";
 
     internal DbSet<FinanceRealizedExchangeDifferenceRow> RealizedExchangeDifferences =>

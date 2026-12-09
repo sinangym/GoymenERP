@@ -5,12 +5,18 @@ using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
 /// <summary>The two sides of a cross-currency allocation: the source side and the open item side.</summary>
+/// <remarks>
+/// <c>RoundingDifference</c> is set only when a foreign source closes a TRY item under the closing rule (SINAN-CEVAP Issue
+/// #1189); <c>SettledTry</c> is then the TRY the foreign amount is worth and <c>ItemAmount</c> the item remainder closed.
+/// </remarks>
 internal sealed record FinanceCrossCurrencyPlan(
     Guid ItemCurrencyId,
     string SourceAmount,
     string ItemAmount,
     string ExchangeRate,
-    DateOnly RateDay);
+    DateOnly RateDay,
+    string? SettledTry = null,
+    string? RoundingDifference = null);
 
 /// <summary>
 /// FX-D (FNS-D159, FNS-D160, FNS-D164, DEC-FIN-010): a TRY receipt or payment may settle a foreign open item and a
@@ -21,6 +27,8 @@ internal sealed record FinanceCrossCurrencyPlan(
 /// <item>A missing rate refuses the allocation: the TRY side cannot be known without it.</item>
 /// <item>Two foreign currencies (for example a USD item and a EUR receipt) are outside FNS-D159 and refused.</item>
 /// <item>A TRY side that would need more decimal places than its stored balance refuses (FNS-D16 scale rule).</item>
+/// <item>A foreign source closes a TRY item whose remainder after it is below one hundredth of the foreign currency at
+/// the rate; the remainder is a rounding difference (SINAN-CEVAP Issue #1189, <see cref="CrossCurrencySettlementCalculatorV1"/>).</item>
 /// </list>
 /// </summary>
 internal static class FinanceCrossCurrencyAllocation
@@ -28,11 +36,17 @@ internal static class FinanceCrossCurrencyAllocation
     internal const string UnsupportedCode = "finance_allocation_cross_currency_unsupported";
     internal const string AmountCurrencyCode = "finance_allocation_amount_currency_invalid";
     internal const string RateUnavailableCode = "finance_allocation_rate_unavailable";
-    private const int TryScale = 2;
+
+    /// <summary>A TRY figure as canonical exact text without trailing zeros, so a whole amount keeps scale 0.</summary>
+    private static string Text(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>A TRY figure of a realized exchange difference row: two decimals, like every TL figure there.</summary>
+    private static string RealizedExchangeText(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     /// <summary>Null for a same-currency allocation (whose amount currency, when named, must be that currency).</summary>
     public static async Task<FinanceCrossCurrencyPlan?> PlanAsync(IFinanceTryRateSourceV1? rates, Guid sourceCurrencyId,
-        Guid itemCurrencyId, Guid? amountCurrencyId, string amount, DateOnly rateDay, CancellationToken cancellationToken)
+        Guid itemCurrencyId, Guid? amountCurrencyId, string amount, DateOnly rateDay, string itemAvailable,
+        CancellationToken cancellationToken)
     {
         if (sourceCurrencyId == itemCurrencyId)
         {
@@ -73,25 +87,26 @@ internal static class FinanceCrossCurrencyAllocation
             throw new FinanceAllocationPolicyException("amountCurrencyId", RateUnavailableCode);
         }
 
-        string tryAmount;
-        try
-        {
-            var value = Math.Round(checked(foreign * rate), TryScale, MidpointRounding.AwayFromZero);
-            tryAmount = value.ToString("0.##", CultureInfo.InvariantCulture);
-        }
-        catch (OverflowException)
-        {
-            throw new FinanceAllocationPolicyException("amount", "finance_allocation_amount_invalid");
-        }
-
-        if (!FinanceExactDecimalText.TryParsePositive(tryAmount, out _))
-        {
-            throw new FinanceAllocationPolicyException("amount", "finance_allocation_amount_invalid");
-        }
-
         var sourceIsTry = sourceCurrencyId == tryCurrencyId;
-        return new FinanceCrossCurrencyPlan(itemCurrencyId, sourceIsTry ? tryAmount : amount,
-            sourceIsTry ? amount : tryAmount, rate.ToString(CultureInfo.InvariantCulture), rateDay);
+        var rateText = rate.ToString(CultureInfo.InvariantCulture);
+        if (sourceIsTry)
+        {
+            var tryAmount = CrossCurrencySettlementCalculatorV1.TryAmount(foreign, rate)
+                ?? throw new FinanceAllocationPolicyException("amount", "finance_allocation_amount_invalid");
+            return new FinanceCrossCurrencyPlan(itemCurrencyId, Text(tryAmount), amount, rateText, rateDay);
+        }
+
+        if (!decimal.TryParse(itemAvailable, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var available)
+            || CrossCurrencySettlementCalculatorV1.SettleTryItem(foreign, rate, available) is not { } figures)
+        {
+            throw new FinanceAllocationPolicyException("amount", "finance_allocation_amount_invalid");
+        }
+
+        // The closed remainder is the item's own text, so its scale never grows (FNS-D16).
+        return figures.RoundingDifference > 0m
+            ? new FinanceCrossCurrencyPlan(itemCurrencyId, amount, itemAvailable, rateText, rateDay,
+                RealizedExchangeText(figures.TryAmount), RealizedExchangeText(figures.RoundingDifference))
+            : new FinanceCrossCurrencyPlan(itemCurrencyId, amount, Text(figures.TryAmount), rateText, rateDay);
     }
 }
 

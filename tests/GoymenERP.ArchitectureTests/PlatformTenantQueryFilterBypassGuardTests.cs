@@ -3211,7 +3211,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // W8: pure receipt allocation policy preserves error priority before both capacity fences; same single SqlClient race classification. K3 review pending.
                         // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (5ff015ae -> 7c7e208f).
                         // FX-D (FNS-D159): a TRY / foreign pair is converted at the receipt day's rate; each side spends its own amount; no new bypass (7c7e208f -> e13a34c9).
-                        "e13a34c9078a93b838d0c84327229ee10fe14913861efe079c47f16136b7cd1c",
+                        // SINAN-CEVAP #1189: a foreign receipt closing a TRY item records its rounding difference in the same save; no new bypass (e13a34c9 -> a4f3f291).
+                        "a4f3f2919f915d08a46252abd82c4b406b60f31a01804a0c6a4c9af0f7dad133",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3227,7 +3228,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // W8 DEC-FIN-006: require the tenant-filtered original outgoing payment fact; no new bypass or SqlClient occurrence. K3 review pending.
                         // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (2672df3b -> fb01e7b9).
                         // FX-D (FNS-D159): a TRY / foreign pair is converted at the payment day's rate; each side spends its own amount; no new bypass (fb01e7b9 -> 8858e5f3).
-                        "8858e5f38b90eb0a8164383aeca2adb60304c752463b146a3dd40aff937dc6ec",
+                        // SINAN-CEVAP #1189: a foreign payment closing a TRY item records its rounding difference in the same save; no new bypass (8858e5f3 -> aaf23986).
+                        "aaf239868fa655f199827806585e3ddd71a8d6f82567d08f287b7f347c172da4",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7066,9 +7068,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.
-                // FX-D (FNS-D159): the Down refuses (52583, used by no other migration) while a cross-currency allocation exists.
+                // FX-D (FNS-D159): the Down refuses (52583, used by no other migration) while a cross-currency allocation or a rounding
+                // difference exists; Up widens CK_RealizedExchangeDifferences_Shape with State 4 (SINAN-CEVAP #1189).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209190237_AddCrossCurrencyAllocations.cs"] =
-                    new("351e24577b82c7430ffa67797dfccbc41d904c76d5461668c1505d809a61f88b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("0cb7996ed6227bc808ce1bc3f50c612d130478396a26b103fba887f2cd3dea12", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209171501_AddRealizedExchangeDifferences.cs"] =
                     new("ffdfbd2e337f250a939df05d1a7ba8572d188bcdf319bf2fc5f14dcb229f28e0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =

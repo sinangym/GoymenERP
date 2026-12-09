@@ -86,5 +86,19 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND EventKind = 2 "
             + "AND DifferenceText = '187.50' AND Effect = 2", ("@id", second.AllocationId)));
+
+        // SINAN-CEVAP Issue #1189: a USD payment closes a TRY payable whose remainder after it is below 0.01 USD at the
+        // rate (0.35 TRY at 35): 2.85 USD = 99.75 TRY closes 100.00 TRY; 0.25 is a rounding gain in its own row (State 4).
+        var tryPayable = await run.AdmitAsync(FinanceInvoiceProducerV1.Purchasing, "100.00");
+        var usdPayment = await run.RecordPaymentAsync("10.00", currency: FxDollar);
+        var closing = Allocate(usdPayment, tryPayable.Installments[0].OpenItemId, "2.85") with { AmountCurrencyId = FxDollar };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.CreateWithRatesAsync("fx-cross-close", closing)).Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpenItems WHERE Id = @id AND OutstandingAmountText = '0.00' AND Status = 2",
+            ("@id", closing.OpenItemId)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND State = 4 AND EventKind = 1 "
+            + "AND InvoiceRateText IS NULL AND BaseTryText = '100.00' AND SettledTryText = '99.75' AND DifferenceText = '0.25' "
+            + "AND Effect = 1", ("@id", closing.AllocationId)));
     }
 }
