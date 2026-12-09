@@ -160,6 +160,19 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         + "AND [TheoreticalKilogramsSourceVersion] IS NOT NULL AND LEN([TheoreticalKilogramsSourceVersion]) > 0 "
         + "AND [UnitIsKilogram] = 0 AND [Kind] = 1)";
 
+    /// <summary>B2c-2: a line's quantity is kilograms, whole pieces or a service measure — never both flags.</summary>
+    internal const string RequestLineUnitKindCheck = "[UnitIsKilogram] = 0 OR [UnitIsMeasure] = 0";
+
+    /// <summary>B2c-2: as <see cref="RequestLineUnitKindCheck"/>, and a service measure (saat) only on a service line.</summary>
+    internal const string OrderLineUnitKindCheck = "([UnitIsKilogram] = 0 OR [UnitIsMeasure] = 0) AND ([UnitIsMeasure] = 0 OR [IsService] = 1)";
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09, Issue #1189 7560369948 item 4 "Mal kabul atlansın"): a service line is a general line, never in
+    /// kilograms, with no theoretical kg and no accepted or returned share — it has no goods receipt at all.
+    /// </summary>
+    internal const string OrderLineServiceCheck =
+        "[IsService] = 0 OR ([Kind] = 1 AND [Accepted] = 0 AND [DefinitiveReturned] = 0 AND [TheoreticalKilogramsPerUnit] IS NULL)";
+
     internal const string OrderLineDeferralCheck =
         "([DeferralPercent] IS NULL AND [DeferralAmount] IS NULL) "
         + "OR ([UnitPrice] IS NOT NULL AND [UnitPrice] > 0 AND ([DeferralPercent] IS NULL OR [DeferralAmount] IS NULL) "
@@ -253,6 +266,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureAdditionalCosts(modelBuilder);
         ConfigureUnorderedAcceptances(modelBuilder);
         ConfigureUnorderedInvoiceBindings(modelBuilder);
+        ConfigureInvoiceServiceLineBindings(modelBuilder);
         ConfigureUnorderedServiceControls(modelBuilder);
         ConfigureUnorderedMaterialShareBindings(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
@@ -319,6 +333,8 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
             table.HasCheckConstraint("CK_PurchaseRequestLines_Quantity", "[Quantity] > 0");
             // A1-2 (plan API-02): a source is a defined kind with both opaque identities, or (manual) none of the three.
             table.HasCheckConstraint("CK_PurchaseRequestLines_Source", RequestLineSourceCheck);
+            // B2c-2: kilograms, whole pieces or a service measure.
+            table.HasCheckConstraint("CK_PurchaseRequestLines_UnitKind", RequestLineUnitKindCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.RequestId, x.LineNo });
         entity.HasIndex(x => new { x.CompanyId, x.RequestId, x.LineId }).IsUnique().HasDatabaseName("UX_PurchaseRequestLines_LineId");
@@ -403,6 +419,9 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
             table.HasCheckConstraint("CK_PurchaseOrderLines_Deferral", OrderLineDeferralCheck);
             // AK-3 (SAT-D437): the theoretical kg/piece snapshot — both columns or neither, positive, only on a piece general line.
             table.HasCheckConstraint("CK_PurchaseOrderLines_TheoreticalKilograms", OrderLineTheoreticalKilogramsCheck);
+            // B2c-2: the unit kind and the service line (no goods receipt, no theoretical kg).
+            table.HasCheckConstraint("CK_PurchaseOrderLines_UnitKind", OrderLineUnitKindCheck);
+            table.HasCheckConstraint("CK_PurchaseOrderLines_Service", OrderLineServiceCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.OrderId, x.LineNo });
         entity.HasAlternateKey(x => new { x.CompanyId, x.OrderId, x.LineId })
@@ -929,6 +948,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         GuardAdditionalCosts();
         GuardUnorderedAcceptances();
         GuardUnorderedInvoiceBindings();
+        GuardInvoiceServiceLineBindings();
         GuardUnorderedServiceControls();
         GuardUnorderedMaterialShareBindings();
         foreach (var entry in ChangeTracker.Entries<IPurchasingTenantRow>())

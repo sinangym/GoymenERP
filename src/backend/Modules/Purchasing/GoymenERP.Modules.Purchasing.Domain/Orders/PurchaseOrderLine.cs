@@ -26,9 +26,10 @@ public sealed class PurchaseOrderLine
 {
     private bool closureReopenedByReceiptAdjustment;
     internal PurchaseOrderLine(Guid id, Guid productId, Guid unitId, Quantity quantity, PurchaseOrderLineKind kind,
-        Guid? parentLineId, Guid? sourceRequestLineId, PurchaseOrderLinePrice? price = null)
+        Guid? parentLineId, Guid? sourceRequestLineId, PurchaseOrderLinePrice? price = null, bool isService = false)
     {
         Price = price;
+        IsService = isService;
         Id = id;
         ProductId = productId;
         UnitId = unitId;
@@ -50,6 +51,15 @@ public sealed class PurchaseOrderLine
     public Guid UnitId { get; }
 
     public Quantity Quantity { get; }
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4 "Mal kabul atlansın"; KIM-D67, KIM-D108, KIM-D125):
+    /// the line buys a service (HZM) card. It has no goods receipt and no stock entry (<see cref="PurchaseOrder.RecordAcceptance"/>
+    /// refuses it), is never future stock supply and needs no theoretical kg; the incoming invoice closes it. Set once with the line
+    /// from the Product owner's answer, never changed.
+    /// </summary>
+    public bool IsService { get; }
+
     public PurchaseOrderLineKind Kind { get; }
     public Guid? ParentLineId { get; }
     public Guid? SourceRequestLineId { get; }
@@ -70,7 +80,7 @@ public sealed class PurchaseOrderLine
     public PurchaseOrderLineTheoreticalKilograms? TheoreticalKilograms { get; private set; }
 
     /// <summary>True for a piece-unit general line, the only kind that needs a theoretical kg snapshot before approval.</summary>
-    public bool NeedsTheoreticalKilograms => Kind == PurchaseOrderLineKind.General && Quantity.Unit == QuantityUnit.Piece;
+    public bool NeedsTheoreticalKilograms => Kind == PurchaseOrderLineKind.General && Quantity.Unit == QuantityUnit.Piece && !IsService;
 
     internal void RecordTheoreticalKilograms(PurchaseOrderLineTheoreticalKilograms snapshot)
     {

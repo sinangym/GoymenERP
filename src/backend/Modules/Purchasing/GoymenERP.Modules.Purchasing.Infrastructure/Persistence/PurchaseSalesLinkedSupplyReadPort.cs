@@ -51,7 +51,8 @@ internal sealed class PurchaseSalesLinkedSupplyReadPort(PurchasingDbContext dbCo
             from orderLine in dbContext.OrderLines.AsNoTracking()
             join order in dbContext.Orders.AsNoTracking() on new { orderLine.CompanyId, Id = orderLine.OrderId } equals new { order.CompanyId, order.Id }
             join requestLine in requestLines on new { orderLine.CompanyId, Id = orderLine.SourceRequestLineId } equals new { requestLine.CompanyId, Id = (Guid?)requestLine.LineId }
-            where order.Status == ApprovedStatus && order.SourceRequestId == requestLine.RequestId
+            // B2c-2: a service (HZM) line is never received, so it is never supply.
+            where order.Status == ApprovedStatus && order.SourceRequestId == requestLine.RequestId && !orderLine.IsService
             select new PurchaseSalesLinkedSupplyRow(
                 orderLine.CompanyId, orderLine.OrderId, orderLine.LineId, orderLine.LineNo, orderLine.Kind, orderLine.ParentLineId,
                 requestLine.SourceDocumentLineId, orderLine.UnitId, orderLine.UnitIsKilogram,

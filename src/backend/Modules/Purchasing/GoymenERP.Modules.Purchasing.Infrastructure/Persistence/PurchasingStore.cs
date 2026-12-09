@@ -109,6 +109,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 ProductVersion = ProductVersionOf(productVersionsByLineId, line.Id),
                 UnitId = line.UnitId,
                 UnitIsKilogram = line.Quantity.Unit == QuantityUnit.Kilogram,
+                UnitIsMeasure = line.Quantity.Unit == QuantityUnit.Measure,
                 Quantity = RequireFits(line.Quantity.Value),
                 SourceKind = line.Source is { } source ? (int)source.Kind : null,
                 SourceDocumentId = line.Source?.DocumentId,
@@ -403,6 +404,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 ProductVersion = ProductVersionOf(productVersionsByLineId, line.Id),
                 UnitId = line.UnitId,
                 UnitIsKilogram = line.Quantity.Unit == QuantityUnit.Kilogram,
+                UnitIsMeasure = line.Quantity.Unit == QuantityUnit.Measure,
+                IsService = line.IsService,
                 Ordered = RequireFits(line.Quantity.Value),
                 Technical = 0m,
                 Accepted = 0m,
@@ -1296,7 +1299,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var request = PurchaseRequest.Create(row.Id, row.CompanyId, row.CreatedBy, row.CreatedAtUtc);
         foreach (var line in lines)
         {
-            request.AddLine(request.Version, line.LineId, line.ProductId, line.UnitId, Quantity.Of(line.Quantity, UnitOf(line.UnitIsKilogram)), row.CreatedAtUtc,
+            request.AddLine(request.Version, line.LineId, line.ProductId, line.UnitId, Quantity.Of(line.Quantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)), row.CreatedAtUtc,
                 SourceOf(line));
         }
 
@@ -1444,13 +1447,13 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         foreach (var line in lines)
         {
-            var quantity = Quantity.Of(line.Ordered, UnitOf(line.UnitIsKilogram));
+            var quantity = Quantity.Of(line.Ordered, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure));
             switch ((PurchaseOrderLineKind)line.Kind)
             {
                 case PurchaseOrderLineKind.General:
                     order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId,
                         supplierHistory is null || supplierHistory.Revisions.Length == 0 ? PriceOf(line) : supplierHistory.OriginalPrice(line.LineId),
-                        row.CreatedAtUtc);
+                        line.IsService, row.CreatedAtUtc);
                     break;
                 case PurchaseOrderLineKind.Technical:
                     if (PriceOf(line) is not null)
@@ -1620,7 +1623,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 order.Version,
                 acceptance.AcceptanceId,
                 acceptance.LineId,
-                Quantity.Of(acceptance.Quantity, UnitOf(sourceLine.UnitIsKilogram)),
+                Quantity.Of(acceptance.Quantity, UnitOf(sourceLine.UnitIsKilogram, sourceLine.UnitIsMeasure)),
                 acceptance.RecordedAtUtc);
             if (order.Version != acceptance.OrderVersionAfter)
             {
@@ -1683,9 +1686,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 throw new InvalidOperationException("Replacement receipt differs from its immutable adjustment.");
         }
         var change = order.AdjustReceipt(order.Version, adjustment.AdjustmentId, adjustment.AcceptanceId,
-            Quantity.Of(adjustment.UndoQuantity, UnitOf(line.UnitIsKilogram)), adjustment.IsSupplierReturn, adjustment.ReplacementExpected,
+            Quantity.Of(adjustment.UndoQuantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)), adjustment.IsSupplierReturn, adjustment.ReplacementExpected,
             adjustment.RecordedBy, adjustment.Reason, adjustment.RecordedAtUtc, adjustment.NewAcceptanceId,
-            Quantity.Of(adjustment.NewAcceptedQuantity, UnitOf(line.UnitIsKilogram)));
+            Quantity.Of(adjustment.NewAcceptedQuantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)));
         if (change.OrderVersionAfter != adjustment.OrderVersionAfter || change.Revived != adjustment.Revived
             || change.NetOpenedQuantity.Value != adjustment.NetOpenedQuantity)
             throw new InvalidOperationException("Receipt adjustment history differs from the rebuilt owner result.");
@@ -1770,7 +1773,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         var line = lines.SingleOrDefault(candidate => candidate.LineId == first.LineId)
             ?? throw new InvalidOperationException("Kayıtlı termin diliminin sipariş satırı bulunamadı.");
-        var unit = UnitOf(line.UnitIsKilogram);
+        var unit = UnitOf(line.UnitIsKilogram, line.UnitIsMeasure);
         var recorded = order.SetLineDeliverySchedule(order.Version, first.LineId,
             [.. revision.Select(slice => new PurchaseOrderDeliverySliceInput(slice.SliceId, Quantity.Of(slice.Quantity, unit), slice.DeliveryDate))],
             first.RecordedBy, first.RecordedAtUtc);
@@ -1780,7 +1783,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         }
     }
 
-    private static QuantityUnit UnitOf(bool isKilogram) => isKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
+    private static QuantityUnit UnitOf(bool isKilogram) => PurchaseLineQuantityUnits.Of(isKilogram, isMeasure: false);
+
+    private static QuantityUnit UnitOf(bool isKilogram, bool isMeasure) => PurchaseLineQuantityUnits.Of(isKilogram, isMeasure);
 
     /// <summary>A2a-1: the stored money snapshot, or null when the order has none (the CHECK keeps the five facts together); A2a-1c: with the
     /// stored unit-price scale, null for an order recorded before it (its unit prices keep the amount scale).</summary>

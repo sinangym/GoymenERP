@@ -145,6 +145,8 @@ public sealed partial class PurchaseOrder
         var order = new PurchaseOrder(id, request.CompanyId, supplierPartyId, request.Id, now, preparedBy: preparedBy);
         foreach (var requestLine in request.Lines)
         {
+            // B2c-2: this copy makes goods lines only; a service measure (saat) needs the Product owner's service answer.
+            RequireServiceUnit(false, requestLine.Quantity.Unit);
             order.lines.Add(new PurchaseOrderLine(Identity.Require(lineIds(), nameof(lineIds)), requestLine.ProductId,
                 requestLine.UnitId, requestLine.Quantity, PurchaseOrderLineKind.General, null, requestLine.Id));
         }
@@ -169,7 +171,16 @@ public sealed partial class PurchaseOrder
     /// the line is "fiyat bekliyor" and the order is still approvable and receivable (ALS-D18).
     /// </summary>
     public PurchaseOrderLine AddLine(long expectedVersion, Guid lineId, Guid productId, Guid unitId, Quantity ordered, Guid? sourceRequestLineId,
-        PurchaseOrderLinePrice? price, DateTimeOffset now)
+        PurchaseOrderLinePrice? price, DateTimeOffset now) =>
+        AddLine(expectedVersion, lineId, productId, unitId, ordered, sourceRequestLineId, price, isService: false, now);
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4): a general line that buys a service (HZM) card when
+    /// <paramref name="isService"/> — never in kilograms (<see cref="PurchasingRuleCodes.ServiceLineUnitInvalid"/>); a service measure
+    /// (ton, saat) only on such a line. Every other rule is the goods line's.
+    /// </summary>
+    public PurchaseOrderLine AddLine(long expectedVersion, Guid lineId, Guid productId, Guid unitId, Quantity ordered, Guid? sourceRequestLineId,
+        PurchaseOrderLinePrice? price, bool isService, DateTimeOffset now)
     {
         RequireVersion(expectedVersion);
         RequireStatus(PurchaseOrderStatus.Draft, PurchasingRuleCodes.OrderNotDraft, "Yalnız taslak siparişe satır eklenebilir.");
@@ -198,12 +209,14 @@ public sealed partial class PurchaseOrder
         }
 
         RequireNewLineId(lineId);
+        RequireServiceUnit(isService, ordered.Unit);
         if (price is not null)
         {
             RequirePrice(price, unitId, ordered);
         }
 
-        var line = new PurchaseOrderLine(lineId, productId, unitId, ordered, PurchaseOrderLineKind.General, null, sourceRequestLineId, price);
+        var line = new PurchaseOrderLine(lineId, productId, unitId, ordered, PurchaseOrderLineKind.General, null, sourceRequestLineId, price,
+            isService);
         lines.Add(line);
         Touch(now);
         return line;
@@ -421,6 +434,12 @@ public sealed partial class PurchaseOrder
         // guard, its own code and its test (ORG #288 P3-1): a cancelled order is never reported as "not approved".
         RequireNotCancelled();
         var general = FindLine(generalLineId);
+        if (general.IsService)
+        {
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineNotBreakable,
+                "Hizmet satırı teknik kırılıma ayrılmaz.");
+        }
+
         if (general.Kind != PurchaseOrderLineKind.General)
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.TechnicalLineNotBreakable,
@@ -472,6 +491,13 @@ public sealed partial class PurchaseOrder
         }
 
         var line = FindLine(lineId);
+        if (line.IsService)
+        {
+            // B2c-2 (SINAN-CEVAP 2026-12-09, #1189 7560369948 item 4 "Mal kabul atlansın"): no goods receipt, no stock entry.
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineNotReceivable,
+                "Hizmet satırına mal kabul yapılmaz; hizmet alışı faturayla kapanır.");
+        }
+
         if (accepted.IsGreaterThan(line.RemainingQuantity))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.AcceptanceExceedsRemaining,
@@ -860,9 +886,22 @@ public sealed partial class PurchaseOrder
         }
     }
 
-    /// <summary>What is still expected from the supplier in one unit: future supply, never stock.</summary>
+    /// <summary>
+    /// B2c-2: a service measure (<see cref="QuantityUnit.Measure"/>: saat) is used only on a service line. A service line may be in
+    /// kilograms (SINAN-CEVAP 7568477609 on Issue #1189, "Hizmette de kg olsun": e.g. contract painting is entered in kg).
+    /// </summary>
+    private static void RequireServiceUnit(bool isService, QuantityUnit unit)
+    {
+        if (!isService && unit == QuantityUnit.Measure)
+        {
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineUnitInvalid,
+                "Saat yalnız hizmet satırında kullanılır.");
+        }
+    }
+
+    /// <summary>What is still expected from the supplier in one unit: future supply, never stock. A service line is no supply (B2c-2).</summary>
     public Quantity RemainingCommitment(QuantityUnit unit) =>
-        lines.Where(line => line.Quantity.Unit == unit)
+        lines.Where(line => line.Quantity.Unit == unit && !line.IsService)
             .Aggregate(Quantity.Zero(unit), (sum, line) => sum.Add(line.RemainingQuantity));
 
     private PurchaseOrderLine RequireClosureTarget(Guid lineId, string notApprovedCode, string notApprovedMessage)
