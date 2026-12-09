@@ -52,6 +52,29 @@ public sealed partial class FinanceOpeningBalanceTests
         Assert.Empty(await run.MovementsAsync());
     }
 
+    // K3 review B P2 (#1264): the proposal theory above no longer proves which holders do NOT block, so the approval of a
+    // party proposal made before SINAN-CEVAP 7560779188 proves it: a released line, a sales item, another currency's line
+    // or another account's item leave the party balance approvable.
+    [Theory]
+    [InlineData("released-line")]
+    [InlineData("sales-item")]
+    [InlineData("other-currency-line")]
+    [InlineData("other-account-item")]
+    public async Task A_party_opening_balance_proposed_before_the_decision_is_approved_when_no_open_item_opening_holds_the_account(
+        string holder)
+    {
+        await using var run = new Run();
+        var proposed = await ExistingPartyProposalAsync(run);
+        await SeedOpenItemOpeningAsync(run, holder);
+
+        var result = await run.ApproveAsync(Manager, new OpeningBalanceApproveRequest(proposed.Id, proposed.Version));
+
+        Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+        var stored = await run.RowAsync(proposed.Id);
+        Assert.Equal(FinanceOpeningBalanceService.Approved, stored.Status);
+        Assert.Single(await run.MovementsAsync());
+    }
+
     private static async Task SeedOpenItemOpeningAsync(Run run, string holder)
     {
         await using var context = run.Memory(CompanyA);
