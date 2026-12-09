@@ -397,7 +397,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
                 // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
                 // FX-C: +1 realized exchange difference SQL fact on the tren-4 head, ordinal-sorted (122ac22c -> c308b4a8).
-                "c308b4a82ebadbb3dce2d5d73514be59ea5c547d1eb57de7d78494bef48e0acd",
+                // tren-5/tren-6 merge into B2c-1 (claude/tren-6 head): +7/-1 Finance SQL facts (tren-5 #1263 #1264 #1266), ordinal-sorted (c308b4a8 -> f8b7e020).
+                "f8b7e0205a2f22aa9233ea83175fb95fa52d69ee5d4f8aada7043cc3cd1f33ff",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1152,7 +1153,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
             // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
             // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) and the completion command receipts; merged with the tren-4 head (0e165230 -> 48ff5266).
-            "48ff5266910589731f0bccb51962ee11a2949c33fc45fa5174cc401b9bc056de",
+            // tren-5/tren-6 merge into B2c-1 (claude/tren-6 head): value from the guard output, no B2c-1 change (48ff5266 -> 1efc7f09).
+            "1efc7f093fea354d31dbdb150e7ed7b483571e2ca699e3924f5e09fb01eae274",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2591,7 +2593,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FX-B (FNS-D158): registers the unrealized exchange difference report service with the rate source and the owner dated read; token counts unchanged (fb7d0296 -> 2581ddbb).
                         // FX-C (FNS-D158): both allocation services get the Settings TCMB rate source; token counts unchanged (2581ddbb -> 7c95981e).
                         // FX-C: registers the pending completion command service; combined with FX-B on the tren-4 head (7c95981e -> 33aa3a7d).
-                        "33aa3a7d3a24a144c148416e3c8c8ef3a5eb23a3c9d6fbafb20dd5902b41171f",
+                        // tren-5/tren-6 merge into B2c-1 (claude/tren-6 head): value from the guard output, no B2c-1 change (33aa3a7d -> e212dbcc).
+                        "e212dbcc4185d7ac6ea65b7ffd082388bd4e4ad0ef483d4bc48efde85e802235",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2628,6 +2631,18 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         {
                             ["Microsoft.Data.SqlClient"] = 1
                         }),
+                // P2-f1b (#1266, tren-5): the given cheque / promissory-note writer has the CustomerInstrumentService shape:
+                // SqlException only classifies a 2601/2627 unique-key race after SaveChanges (and names the live-serial
+                // index for the serial-clash refusal). No connection, command, raw SQL or DbContext construction.
+                // Added on the B2c-1 branch so the claude/tren-6 head is self-consistent; K3 review pending.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs"] =
+                    new(
+                        "a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
                 // R47: the manual-payment writer references SqlException only to classify SQL
                 // unique-key races after SaveChanges. Exact fingerprint/API count keeps this from
                 // authorizing a connection, command, raw SQL or a DbContext construction.
@@ -2636,7 +2651,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (b9b6ee9a… -> b4276752…).
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured e6997d81 -> 00556723; semantic K3 acceptance remains pending.
-                        "00556723c9669bc9c7e17c8bca7cd13df571db38945c4d81e978f719f5958f59",
+                        // tren-5/tren-6 merge into B2c-1 (claude/tren-6 head): value from the guard output, no B2c-1 change (00556723 -> 067fd50c).
+                        "067fd50c10893f2364001432def5141f6313ee461ec551a84b056647a475571c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3074,7 +3090,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-e review A/B P1: propose and approve refuse a party account and currency held by an open item opening
                 // (opening_open_items_exist); no new database API (52961bc9 -> 7df32e7f).
                         // tren-3 combined tree (#1228 #1236): re-fingerprinted on the train head (7df32e7f -> c65b2b44).
-                        "c65b2b4421c0006528b72d9f7df116e6ba43872758babcd6c06a5acefa024f74",
+                        // tren-5/tren-6 merge into B2c-1 (claude/tren-6 head): value from the guard output, no B2c-1 change (c65b2b44 -> 7225b90d).
+                        "7225b90dc7af0de57339b0fc51c4cfc54e80e39eb7b033143f862e1fbab499d0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -4351,7 +4368,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // borrowed handles.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePeriodCarryForwardSession.cs"] =
                 // Source candidate cf039b3eb: measured 32a68cfa -> 5b23057c; semantic K3 acceptance remains pending.
-                    new("5b23057c8dd81fc2ecb465c284a4abe766b5c44413357124df0f1559a248fb95",
+                    // tren-5/tren-6 merge into B2c-1 (claude/tren-6 head): value from the guard output, no B2c-1 change (5b23057c -> abf6547d).
+                    new("abf6547db62b79273fec3773e665108994278f85bb3f9df03a3733e84a20277c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["DbConnection"] = 3,
