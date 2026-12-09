@@ -182,6 +182,10 @@ export const FAMILY_FIELD_ERROR_TEXT: Readonly<Record<string, string>> = {
   family_unit_path_mismatch: 'Birim seçimi ürün ailesinin kuralıyla uyuşmuyor.',
   family_policy_unavailable: 'Ürün ailesi kuralları şu anda okunamıyor.',
   family_policy_invalid: 'Ürün ailesi kuralları geçersiz.',
+  /** On `familyId`: the card's family cannot be used for this command (e.g. its rule set is not available). */
+  family_rule_set_unavailable: 'Bu kartın ailesi bu işlemde kullanılamıyor; ürün ailesini kontrol edin.',
+  /** On `familyId`: a stock-kept group needs a family before the card can be activated. */
+  product_family_required_for_activation: 'Stoklu gruptaki kart, ailesi atanmadan aktif yapılamaz.',
 }
 
 export function fieldErrorText(code: string): string {
