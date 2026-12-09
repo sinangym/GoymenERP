@@ -78,7 +78,8 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # alis_cari: supplier-return attempts; satis: subcontract-service-invoice attempts); every new
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 74
+# P2-e: +1 durable store (finance.open-item-opening-batch-commands); K3 pending.
+EXPECTED_DURABLE_STORE_COUNT = 75
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -252,6 +253,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'InvoiceCancellations'),
     ('finance', 'OfficialInvoiceImportCommands'),
     ('finance', 'OfficialSalesInvoiceCommands'),
+    ('finance', 'OpenItemOpeningBatchCommands'),
     ('finance', 'OpenItemSourceBatches'),
     ('finance', 'OpeningBalanceCommands'),
     ('finance', 'PartyCollateralCommands'),
@@ -874,6 +876,21 @@ DURABLE_STORE_SPECS = (
                       "dbContext.CreditLimitOpeningBatchCommands.Add(new FinanceCreditLimitOpeningBatchCommandRow", live_code=True),
         ),
     ),
+    # P2-e: the open item opening batch's own command records (ADR-011 replay of submit, decision, exclusion).
+    DurableStoreSpec(
+        "finance.open-item-opening-batch-commands", "Finance", "idempotency", "FinanceDbContext",
+        "FinanceOpenItemOpeningBatchCommandRow", "finance", "OpenItemOpeningBatchCommands", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.OpenItemOpeningBatches.cs",
+                      "model.Entity<FinanceOpenItemOpeningBatchCommandRow>()", 'command.ToTable("OpenItemOpeningBatchCommands", Schema',
+                      "IdempotencyKeyHash", "command.HasKey(x => new { x.CompanyId, x.CommandName, x.IdempotencyKeyHash })"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206221031_AddOpenItemOpeningBatches.cs",
+                      'name: "OpenItemOpeningBatchCommands"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
+                      "dbContext.OpenItemOpeningBatchCommands.Add(new FinanceOpenItemOpeningBatchCommandRow", live_code=True),
+        ),
+    ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
         "PartyCreditLimitCommandRow", "finance", "PartyCreditLimitCommands", FINANCE_CONTEXT,
@@ -1392,6 +1409,10 @@ WRITER_METHOD_SCOPES = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs",
     ): "AddCommand",
     (
+        "finance.open-item-opening-batch-commands",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
+    ): "AddCommand",
+    (
         "idempotency.group-shared-command-terminals",
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
     ): "FlushAsync",
@@ -1782,6 +1803,10 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "AddCommand",
     ): "61e5cbe983f98aa888b0c60f0bc1d3936443961377d3318a7e6fc94d399b86ff",
     (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
+        "AddCommand",
+    ): "5f6117de341b60bfb980cb659654daa26bd42eac8761e12d060ec5df71595a80",
+    (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
     ): "b5443ee7278edd96917b41298631ab00415d88db1c37e2f24de3fa64ebbc4b92",
@@ -1890,6 +1915,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs": '4af167d2e287dbd8bd8c66a5660efcf8b49aff9620ceb56f2f9592122bf83cf9',
     # YOL-D76 revision fix (applied line released with its limit): value from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": '5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": '529a4df616c340dd443b46dc48efdecb903f388002df5a18651fdaaf4201c61d',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",
