@@ -37,7 +37,7 @@ GöymenERP'nin ön yüzü çalışan, güvenlik ve iş kuralı açısından sağ
 Referans incelemesi için **Source code 2.0** (V25, V30, V58, V63, V64, AI Sidebar Friday; arama özetine göre ≈ ₹1.300) + isteğe bağlı tekil **V60 Claret** (bordo tema; ≈ ₹210). **V31 alınmamalı** (WebGL; ERP'de kullanılmaz). Membership gerekmez. **Satın almadan önce** satıcıdan yazılı cevap alınmalı: iç tasarım sistemi/bileşen kütüphanesinde kullanım (lisans §4 "design system"i yasaklı kategoride sayıyor), depo dışı ekip içi inceleme (bu depo **public**; satın alınan kod depoya hiçbir koşulda girmez), Claude Code gibi AI asistanlarının kodu işlemesi, "6 ay geçerlilik"in anlamı, kullanılan TypeScript/Tailwind/React sürümleri. Fiyatlar birinci elden doğrulanamadı (Topmate bot denetimi).
 
 #### 3. Ücretli paket gerçekten gerekli mi?
-**Hayır.** Gözlenen teknikler standart CSS ve SVG; aynı kalite açık kaynak yığınla özgün olarak elde edilir. Paket yalnız kesin oranları ve zamanlamaları okumayı kolaylaştırır. Yazılı lisans teyidi gelmezse satın almanın pratik değeri yok.
+**Hayır.** Gözlenen teknikler standart CSS ve SVG; aynı kalite açık kaynak yığınla özgün olarak elde edilir. Paket yalnız kesin oranları ve zamanlamaları okumayı kolaylaştırır. U-6 ile satın alma yapılmayacak; depo public olduğu için yazılı teyit gelse bile satın alınan kod depoya girmez.
 
 #### 4. Hangi açık kaynak alternatifler var?
 Asgari yığın (`08` §4): **CSS** (cam, tema) · **View Transitions** (rota geçişi; React 19.3 gerekir) · **Motion** (yalnız yay/yerleşim; MIT) · **React Aria Components** (erişilebilir combobox, tarih seçici, menü, dialog; Apache-2.0) · **TanStack Table v9 + Virtual** (yoğun tablolar; MIT) · **Apache ECharts 6** veya **visx** (tek grafik kütüphanesi) · **lucide-react** (ikon; ISC). Tasarım referansı (kod değil): shadcn/ui, Magic UI, Aceternity, React Bits (MIT + Commons Clause), 21st.dev. Kullanılmamalı: Tailwind'e geçiş, GSAP, Lenis, Three.js/R3F, Spline, liquid-glass npm paketleri.
@@ -76,7 +76,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 3. **P3 — Tema ve cam yoğunluğu karşılaştırması** (L0…L4 × Açık/Koyu/Bordo, kontrast ve FPS ölçümüyle).
 
 #### 11. Tahmini geliştirme süresi ve maliyeti
-Ön yüz toplamı **≈ 90–135 iş günü** (tek geliştirici + Claude; paralel şeritle 3–4 ay) + backend toplama portları **10–20 iş günü** (Codex). Para: önerilen yığın ücretsiz/açık lisanslı; CodeXR isteğe bağlı ve düşük tutarlı (arama özetine göre ≈ ₹1.300–1.740); abonelik yok. Döküm: `10` §3.
+Ön yüz toplamı **≈ 90–135 iş günü** (tek geliştirici + Claude; paralel şeritle 3–4 ay) + backend toplama portları **10–20 iş günü** (Codex). Para: önerilen yığın ücretsiz/açık lisanslı; CodeXR satın alınmayacak (U-6); ücretli kaynak ve abonelik yok. Döküm: `10` §3.
 
 #### 12. Canlıya geçişi geciktirmeden neler yapılabilir?
 - **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).
@@ -159,6 +159,7 @@ Koruma testleri (Premium Glass bunlara uymak zorunda):
 | shell | 4 | 42 | 13 (+ kendi `--shell-*` seti) | Orta — kabuk ilk hedef |
 | product | 7 | 204 | **0** | Yüksek |
 | organization | 8 | 193 | **0** | Yüksek |
+| ui (ortak: `tokens.css`, `fonts.css`, `primitives`, `dataTable`) | 4 | 25 | 124 (token tanımları dahil) | — (token kaynağı) |
 | accounting | 1 | 12 | **0** | Düşük (küçük) |
 | logistics | 1 | 33 | **0** | Düşük–orta |
 | documents | 1 | 34 | **0** | Düşük–orta |
@@ -171,7 +172,7 @@ Ek bulgular (`docs/delivery/UX_MENU_FRONTEND_INCELEME_2026-12-08.md` §4.2 ile t
 
 #### 3.3 Hareket ve erişilebilirlik
 
-- `prefers-reduced-motion` yalnız 3 CSS dosyasında (`AppShell`, `CommandPalette`, `SwitchConfirmDialog`). `@keyframes`/`transition`/`backdrop-filter` toplam 7 satır: bugün uygulama **neredeyse hareketsiz ve opak**.
+- `prefers-reduced-motion` yalnız 3 CSS dosyasında (`AppShell`, `CommandPalette`, `SwitchConfirmDialog`). `@keyframes`/`transition`/`backdrop-filter` toplam 6 satır: bugün uygulama **neredeyse hareketsiz ve opak**.
 - 36 `@media` kuralı; mobil kabuk menü düğmesine dönüşüyor (ekran görüntüsü 90).
 - Erişilebilirlik borcu (baseline): adsız tablo 42, `scope`'suz başlık 79, iç içe `main` 34.
 
@@ -210,7 +211,7 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 ### 7. Mevcut kararlarla ilişki
 
 - **KLN-D124** (menü sadeleştirme, "+ Yeni", menü daraltma), **KLN-D127** (ana sayfada yetki filtreli gerçek sayılı rol iş kartları), **KLN-D128** (favoriler kalıcı) — Premium Glass kabuğu bunları **taşır**, değiştirmez.
-- **DEC-GOV-007 / ERP-000K §11** — sahte/mock KPI yasağı sürer: Data Intelligence yalnız sahip modülün okuma portundan sunucuda hesaplanan değeri gösterir.
+- **ERP-000K §11 / KLN-D127** — sahte/mock KPI yasağı sürer: Data Intelligence yalnız sahip modülün okuma portundan sunucuda hesaplanan değeri gösterir.
 - **DEC-DOC-010** — her şirketin logo/anteti kullanıcı tarafından sağlanır; kurumsal renk kesinleşmeden marka rengi kilitlenmez (`OPEN-*` adayı, bkz. `05_TASARIM_SISTEMI.md` §5).
 - **S93/S96** — AI canlıda kapalı başlar; AI Command Center tasarımı yalnız Lab'da prototiplenir.
 - `docs/ui/UI_DESIGN_SYSTEM.md` ve `UX_MENU…` raporundaki **DS-01…DS-11** işleri Premium Glass'ın doğal ön koşuludur; bu plan onları tekrar etmez, sıralar.
@@ -235,7 +236,7 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 | Bileşen | Bulundu | Önizlemede gözlenen | Paket |
 |---|---|---|---|
 | **Admin Dashboard V25 — Northwind** | ✓ [V] | Fotoğraflı oda arka planı üstünde tek **mekânsal cam pencere**, solda yüzen dikey ray, altta sayfa sekmeleri + "+" eylemi; 13 sayfa (Overview, Pipeline, Contacts, Tasks, Reports, Inbox, Automations, Calendar, Messages, Invoices, Team, Settings, Insights) | Source code 2.0 |
-| Admin Dashboard V30 — Cove | ✓ | `blur(44px) saturate(1.5)` paneller, asimetrik yarıçaplarla kavisli tek pencere, Safari tarzı araç çubuğu, gerçek tablolar | 2.0 |
+| Admin Dashboard V30 — Cove | ✓ | ‹değer yayımlanmadı› paneller, asimetrik yarıçaplarla kavisli tek pencere, Safari tarzı araç çubuğu, gerçek tablolar | 2.0 |
 | Glassy Dashboard V31 — Refract | ✓ | **WebGL2**, iki tam ekran canvas, CSS `backdrop-filter` yok → kırılma shader ile | **Paket dışı** (tekil veya Membership) |
 | Dashboard V60 — Claret | ✓ | Bordo buzlu cam, slot makinesi sayaçları, ⌘K paleti | **Paket dışı** |
 | Dashboard V63 | ✓ | Açık, sıcak cam; odometre sayaçları, CSV dışa aktarma | 2.0 |
@@ -255,9 +256,9 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 | Konu | Gözlem |
 |---|---|
 | Mekânsal cam pencere | Büyük yarıçaplı tek cam kap; kenardan boşluklu, sahnede "yüzüyor". |
-| Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine `filter: blur(16px)`** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
-| Yüzen ray (sidebar) | `backdrop-filter: blur(30px) saturate(1.4)` + `rgba(36,33,36,.62)` dolgu + çift 1 px iç vurgu + `0 30px 60px -24px` gölge. |
-| İç kartlar | `backdrop-filter` **yok**; `rgba(255,255,255,.067–.086)` dolgu, 26 px yarıçap. → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
+| Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine ‹değer yayımlanmadı›** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
+| Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift 1 px iç vurgu + ‹değer yayımlanmadı› gölge. |
+| İç kartlar | `backdrop-filter` **yok**; ‹değer yayımlanmadı› dolgu, 26 px yarıçap. → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
 | Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Tek canvas: canlı "reps online" paneli. |
 | Sayaçlar | 23 → %72 yaklaşık 1,6 s yuvarlanma. |
 | Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline: Lead/Qualified 3/3 → 2/4). Klavye alternatifi gözlenmedi. |
@@ -297,7 +298,7 @@ Ana sayfa "her şey TypeScript ve Tailwind" diyor [V]; satıcının kendi bağı
 |---|---|---|
 | Kapsam §1 | Tekil, 1.0/2.0 paketleri ve üyelik dahil (Topmate alımları da) [V] | — |
 | Ticari / şirket içi §2–3 | Süresiz, münhasır olmayan lisans; şirket alımında çalışan + yükleniciler; sınırsız ticari "end product" (web app dahil) [V] | Şirket içi ERP web uygulaması "end product" tanımına uyar [I] |
-| **Tasarım sistemi §4** | Yasak: ürünü "template, theme, starter kit, UI kit, component library, **design system** … whose buyers or users would get its source code or could build with it" içine koymak [V] | **Gri alan:** Göymen'in iç bileşen kütüphanesi (`src/ui`) ve bu tasarım sistemi açıkça adı geçen kategori. Yalnız şirket çalışanları kullansa da yazılı teyit olmadan satın alınan kod `src/ui`'ye **konmamalı**. |
+| **Tasarım sistemi §4** | Yasak: ürünü "template, theme, starter kit, UI kit, component library, **design system** … whose buyers or users would get its source code or could build with it" içine koymak [V] | **Gri alan:** Göymen'in iç bileşen kütüphanesi (`src/ui`) ve bu tasarım sistemi açıkça adı geçen kategori. Depo public olduğu ve U-6 ile satın alma yapılmadığı için satın alınan kod `src/ui`'ye **hiçbir koşulda** konmaz; yazılı teyit bunu değiştirmez. |
 | Herkese açık depo §4 | Yasak [V] | Repo **PUBLIC** — `gh api repos/sinangym/GoymenERP` → `visibility: public` [V, 9 Ara 2026]; `docs/ui/README.md`'deki Ağustos "private" notu eskidir. Satın alınan CodeXR kodu **hiçbir koşulda** bu depoya (Lab dahil) giremez. |
 | **AI eğitimi §4** | Yasak: "train, fine-tune or test an AI or machine-learning model, or put it in a dataset" [V] | Claude Code ile kod okumak/düzenlemek eğitim veya model testi değildir [I]; ancak üçüncü taraf AI hizmetine göndermenin "share" sayılıp sayılmadığı belirsiz. §4: "Not sure… Ask us before you do it." → **Yazılı izin şart.** |
 | Önizlemeler §4 | Görüntüleme dışında kullanım yasak; önizlemeden kopyalamak lisans vermez [V] | Bu çalışma görüntüledi ve genel stil gözlemi yaptı; ölçüm/ölçülen değerlerin yayımlanması açıkça izinli değildir (gri alan; `research/codexr.md` §6.2/§7 yalnız genel gözlem). |
@@ -311,12 +312,13 @@ Ana sayfa "her şey TypeScript ve Tailwind" diyor [V]; satıcının kendi bağı
 Satın almadan: **yalnız tasarım fikirleri** (D sınıfı) — mekânsal tek pencere kompozisyonu, yüzen ray + alt sayfa sekmeleri + "+" eylemi, önceden bulanıklaştırılmış arka plan + blur'suz iç kartlar, büyük yarıçap ve çift iç vurgu çizgisi, gauge/sayaç ile KPI vurgusu, kayıt araması (Ask Nova). Bunlar Göymen token'larıyla **özgün** olarak yeniden çizilir. Kullanılmayacaklar: düşük opaklıklı metin kartları, `div` tablolar, klavyesiz sürükle-bırak, betikli AI, fotoğraf arka plan (ERP'de soyut gradyan).
 
 **Hangi paketi almalı?**
+**U-6 (9 Aralık 2026): paket alınmayacak.** Aşağıdaki metin yalnız karar ileride değişirse yeniden değerlendirme için kayıttır.
 Amaç **referans incelemesi** ise: **Source code 2.0** (V25, V30, V58, V63, V64, Friday) + isteğe bağlı tekil **V60** (bordo tema referansı). **V31 alınmamalı** (WebGL, ERP'de kullanılmaz). Membership'e gerek yok (fiyat ve koşullar belirsiz). Satın almadan **önce** satıcıdan yazılı cevap: (1) iç ERP bileşen kütüphanesi/tasarım sisteminde kullanım, (2) depo dışı ekip içi inceleme (bu depo **public**; satın alınan kod depoya hiçbir koşulda girmez), (3) Claude Code gibi AI kodlama asistanlarının kodu okuması/düzenlemesi, (4) "6 ay geçerlilik"in anlamı, (5) TypeScript/Tailwind/React sürümleri.
 
 **Ücretli paket gerçekten gerekli mi?**
-**Hayır, zorunlu değil.** Gözlenen teknikler standart CSS (blur, saturate, yarı saydam dolgu, çok katmanlı gölge/iç vurgu) ve SVG grafiklerdir; açık kaynak yığınla (`08` §4) aynı kalite özgün olarak elde edilebilir. Paketin katkısı: kesin oranlar, mikro etkileşim zamanlamaları ve sayfa kompozisyonlarını kaynak koddan okuyabilmek. Bedeli düşüktür; lisans teyidi alınırsa **ekip içi referans** olarak (repo dışında, Lab'a kopyalanmadan) değerlidir. Teyit gelmezse satın almanın pratik bir değeri kalmaz, çünkü kod Göymen'e taşınamaz.
+**Hayır, zorunlu değil.** Gözlenen teknikler standart CSS (blur, saturate, yarı saydam dolgu, çok katmanlı gölge/iç vurgu) ve SVG grafiklerdir; açık kaynak yığınla (`08` §4) aynı kalite özgün olarak elde edilebilir. Paketin katkısı: kesin oranlar, mikro etkileşim zamanlamaları ve sayfa kompozisyonlarını kaynak koddan okuyabilmek. U-6 ile satın alma yapılmayacak; satın alınan kod public depoya hiçbir koşulda taşınamaz.
 
-**Satın alındıktan sonra aktarılabilecekler (yazılı teyitle bile en fazla C sınıfı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri satın alınan kaynak **kopyalanmadan**, yalnız genel prensipten Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **özgün olarak yeniden yazılarak**; satın alınan kod veya türevi bu public depoya girmez; asla `div` tablo veya betikli AI olarak değil.
+**Yalnız U-6 ileride değişirse değerlendirilecekler (bugün sınıf D, `08` ile aynı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri satın alınan kaynak **kopyalanmadan**, yalnız genel prensipten Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **özgün olarak yeniden yazılarak**; satın alınan kod veya türevi bu public depoya girmez; asla `div` tablo veya betikli AI olarak değil.
 
 > **Güncelleme (9 Aralık 2026, Sinan — U-6):** CodeXR şimdilik satın alınmayacak; ücretli kaynak kopyalanmayacak; genel prensiplerle özgün Göymen bileşenleri yapılacak.
 
@@ -448,7 +450,7 @@ Mevcut repo skill'leri (`frontend-screen-states` vb.) **korunur**; yeni skill'le
 ### 4. Önerilen dosya yerleşimi (onaydan sonra, ayrı governance PR'ı)
 
 ```
-AGENTS.md                                    # değişmez; en fazla 1 satır: "UI işi: goymen-premium-glass skill'i"
+AGENTS.md                                    # bu PR'da değişmez; ileride 1 satırlık öneri ayrı governance kararıdır
 docs/ui/UI_DESIGN_SYSTEM.md                  # bağlayıcı tasarım sistemi (değişmez; tokens.css ile)
 docs/ui/premium-glass/**                     # araştırma + deneysel standart (bağlayıcı değil)
 .claude/rules/frontend-styles.md             # paths: src/frontend/goymen-erp-web/src/**/*.{css,ts,tsx}
@@ -477,7 +479,7 @@ Skills ve kurallar yalnız oturum bağlamına okunan talimat/başvuru dosyaları
 2. **Veri önce gelir.** Her cam efekti okunabilirliği, işlem hızını ve klavye akışını bozmuyorsa vardır. Yoğun veri ekranında efekt bütçesi kabukla sınırlıdır.
 3. **Derinlik anlam taşır.** Yükseklik (elevation) = etkileşim önceliği: arka plan < uygulama kabuğu < çalışma yüzeyi < yüzen kontroller < modal. Süs için katman eklenmez.
 4. **Hareket açıklar.** Her animasyon "nereden geldi / nereye gitti / ne değişti" sorusunu cevaplar; 400 ms'yi aşmaz (sayaçlar hariç); `prefers-reduced-motion`'da anında ya da yalnız opaklık geçişine iner.
-5. **Gerçek veri, dürüst durum.** Sahte KPI, örnek grafik veya "yakında" rakamı üretim ekranında yoktur (DEC-GOV-007). Boş/yetkisiz/eski veri durumları güzel ama açık söyler.
+5. **Gerçek veri, dürüst durum.** Sahte KPI, örnek grafik veya "yakında" rakamı üretim ekranında yoktur (KLN-D127, ERP-000K §11). Boş/yetkisiz/eski veri durumları güzel ama açık söyler.
 6. **Kademeli zenginleştirme.** Her cam/3D/refraction efektinin opak bir yedeği vardır; efekt kapalıyken ekran eksiksiz çalışır.
 7. **Tek kaynak.** Renk, boşluk, yarıçap, gölge, blur, süre ve eğri yalnız token'dan okunur; modül CSS'inde ham değer yeni eklenmez.
 
@@ -511,7 +513,7 @@ Kurallar:
 - Kaydırılan büyük alanlara `backdrop-filter` uygulanmaz; sabit (sticky/fixed) kabuk öğelerine uygulanır.
 - Animasyon sırasında `backdrop-filter` değeri değiştirilmez; yalnız `opacity`/`transform` canlandırılır.
 - L4 kırılma efekti `@supports` ile güvenilir biçimde tespit edilemez (Safari yanlış pozitif verir); bu yüzden iş ekranlarında kullanılmaz. Kırılma asla içerik metninin üstünde değildir.
-- **Uzak masaüstü / ince istemci:** GPU hızlandırması olmayan RDP oturumlarında `backdrop-filter` kaydırmada ciddi gecikme yapar (Firefox mühendislik bulguları, `03` §4). Üretim ve depo rolleri ile RDP kullanıcıları için varsayılan **L0** önerilir (yönetici ayarı).
+- **Uzak masaüstü / ince istemci:** GPU hızlandırması olmayan RDP oturumlarında `backdrop-filter` kaydırmada ciddi gecikme yapar (Firefox mühendislik bulguları, `03` §2). Üretim ve depo rolleri ile RDP kullanıcıları için varsayılan **L0** önerilir (yönetici ayarı).
 
 #### 3.1 Platform rehberlerinden gelen sıkılaştırmalar (`03` §3, R1–R13)
 
@@ -520,7 +522,7 @@ Kurallar:
 3. **"Bir kez örnekle" tekniği (Mica):** Spatial profildeki ambient arka plan **önceden bulanıklaştırılmış statik bir görsel/gradyan** olarak çizilir; üstündeki yüzeyler `backdrop-filter` olmadan, yarı opak renk tonuyla aynı cam görünümünü verir. Canlı `backdrop-filter` yalnız hareketli içeriğin üstüne gelen küçük, geçici yüzeylerde (komut paleti, popover, toast) kullanılır. Bu, RDP/ince istemci ve düşük GPU için ana performans önlemidir.
 4. **Bento kartları blur'lu değildir:** kart ızgarası paylaşılan tek arka plan üstünde `raised` opak/tonlu kartlardır (1 px iç vurgu çizgisi). Yüzey ölçeği her temada dört adım: `sunken` · `base` · `raised` · `overlay`; yalnız `overlay` cam olabilir (Atlassian/Carbon/M3).
 5. **Kaydırılan tablo üstündeki yapışkan başlık:** tam blur yerine `mask-image`/gradyan solma veya yüksek opaklıklı düz yüzey (Apple "scroll edge effect").
-6. **Ekran alanı bütçesi:** aynı anda görünür blur'lu yüzey ≤ 3 ve görünüm alanının ≤ ~%15'i (`ASSUMPTION-UI-GLASS-01`, Lab ölçümüne kadar).
+6. **Ekran alanı bütçesi:** aynı anda görünür blur'lu yüzey ≤ 3 ve görünüm alanının ≤ ~%15'i (`ASSUMPTION-UI-GLASS-01 adayı`, Lab ölçümüne kadar).
 7. **Üretim/lojistik canlı panoları:** ISA-101 yaklaşımı — gri/düşük doygunluklu opak tema, renk yalnız istisna/alarm için; cam ve gradyan yok.
 
 ### 4. Token mimarisi
@@ -759,7 +761,7 @@ Her adım ayrı PR; davranış testleri değişmeden geçmeli, yalnız görsel/s
 | Kural | Kaynak |
 |---|---|
 | Sunucu kaynağı/formülü/yetkisi olmayan sayı veya rozet gösterilmez; KPI dekoratif değildir. | `docs/features/ERP-000K_SHELL_CONTRACT_v1.md:349-356` |
-| Sahte/mock KPI yasağı sürer. | DEC-GOV-007 (`KARAR_SICILI.md:56`), KLN-D127 |
+| Sahte/mock KPI yasağı sürer. | KLN-D127 (`SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md:30-33`), ERP-000K §11 |
 | Ana sayfada **rol bazlı iş kartları gerçek, yetki filtreli sayılarla**; sayı sunucuda, sahip modülün okuma portundan; istemci tahmini yok. İş kartı sayısı EK-26 KPI'ı değildir. | KLN-D127 (`SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md:143`) |
 | v1 KPI listesi: D-01 günlük sevk tonajı, D-03 açık sipariş tonajı, D-04 kantar istisna oranı, PR-01 hat verimliliği + kütle dengesi sapması, F-01 vadesi geçmiş alacak (SRC), M-01 bekleyen/hatalı kayıt (SRC). **Aktivasyon yok**; her KPI `FormulaId` ile hesaplayıcıda. | EK-26 / No 124 (`SINAN_KARARLARI_2026-10-21.md:216`) |
 | Her KPI işlem zincirine iner (drill-down); özet şeridi 3–6 karar KPI'ı. | `GOYMEN_ERP_MASTER_RAPOR_V3.md:65,140,256` |
@@ -1109,7 +1111,7 @@ Claude Code yalnız `.claude/skills/` altını yükler; aşağıdakiler taslakt�
 ````markdown
 ---
 name: goymen-premium-glass
-description: DRAFT, not binding — Göymen ERP Premium Glass & Data Intelligence research brief (experimental values; binding design system stays docs/ui/UI_DESIGN_SYSTEM.md + tokens.css). Use for ANY UI, CSS, layout, colour, typography, spacing, elevation, glass/blur, motion or visual-review work in src/frontend/goymen-erp-web — new screens, restyling, shell, dock, sidebar, command palette, design-system components, themes. Overrides generic frontend-design choices wherever it pins a value.
+description: DRAFT, not binding — Göymen ERP Premium Glass & Data Intelligence research brief (experimental values; binding design system stays docs/ui/UI_DESIGN_SYSTEM.md + tokens.css). Use for ANY UI, CSS, layout, colour, typography, spacing, elevation, glass/blur, motion or visual-review work in src/frontend/goymen-erp-web — new screens, restyling, shell, dock, sidebar, command palette, design-system components, themes. Never overrides docs/ui/UI_DESIGN_SYSTEM.md or tokens.css.
 license: Proprietary. Internal to the repository.
 paths:
   - "src/frontend/goymen-erp-web/src/**/*.css"
@@ -1122,12 +1124,12 @@ paths:
 > Binding design system: `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css`. Values below are experimental (9 Dec 2026, U-3) until Design Lab measurement and user approval.
 
 ## 0. Precedence (read first)
-1. This skill is the design brief for every UI change in this repo. `frontend-design` applies only where this brief leaves an axis free ("the brief's own words always win").
+1. `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` are binding and always win over this draft. This draft is an experimental brief for Design Lab work only, until a separate approved UI decision (U-2/U-3). `frontend-design` applies only where neither leaves an axis free.
 2. Business rules, permissions, CompanyId, decoders and states are never changed for a visual reason. Decisions: `docs/decisions/**` > this brief.
 3. Binding source today: `docs/ui/UI_DESIGN_SYSTEM.md` + `src/frontend/goymen-erp-web/src/ui/tokens.css`. Experimental proposals (not binding): `docs/ui/premium-glass/05_TASARIM_SISTEMI.md` (+ `src/ui/themes/*.css` only after a separate approved UI decision). Read them before editing. Do not copy values into this skill.
 4. "Take aesthetic risk" is allowed only on user-approved showcase surfaces (executive dashboard, Creative Cinematic). Standard list/form/detail screens follow the Enterprise Glass profile.
 
-## 1. Hard rules
+## 1. Proposed rules (experimental, U-3; not binding)
 1. Read colours, spacing, radius, shadow, blur, duration and easing only from `--goy-ds-*` tokens. No new raw hex/rgb/px shadow in module CSS. Missing value → add a token (and doc row) in the same change, say so.
 2. Glass is the navigation layer: shell, dock, command palette, popover, drawer, modal. Tables, form fields and numeric reading surfaces are L0/L1 (opaque or near-opaque). Never blur a table cell/row.
 3. Max 3 visible blur layers per screen; never animate `backdrop-filter`; never put `backdrop-filter` on a large scrolling area.
@@ -1136,7 +1138,7 @@ paths:
 6. Animate only `transform`/`opacity`; durations from motion tokens (≤ 320 ms, counters 900 ms first load only); `prefers-reduced-motion` → instant or opacity.
 7. Text on glass ≥ 4.5:1 against the worst-case backdrop; weight ≥ 500 below 14 px; numbers `tabular-nums`, unit separate, `tr-TR` formatting.
 8. Status = text + icon + colour, never colour alone.
-9. No fake/mock KPI or sample chart in production code (DEC-GOV-007, KLN-D127). Use `goymen-data-intelligence` for any KPI/chart.
+9. No fake/mock KPI or sample chart in production code (KLN-D127, ERP-000K §11). Use `goymen-data-intelligence` for any KPI/chart.
 10. Keep role/label based selectors, `RemoteViewState` texts and `StateBlock` taxonomy intact (e2e and screen-state contracts). Use `frontend-screen-states` for states.
 11. One component per pattern: extend `src/ui/*` (Button, Field, DataTable, StatusIndicator…) instead of local copies.
 12. No new dependency without approval; CSS first, then the approved minimal stack (`docs/ui/premium-glass/08_YENIDEN_KULLANIM_MATRISI.md`). Never copy third-party licensed code (e.g. CodeXR) into the repo.
@@ -1161,14 +1163,14 @@ paths:
 ````markdown
 ---
 name: goymen-data-intelligence
-description: Rules for KPIs, dashboards, charts, analytics cards and report screens in Göymen ERP. Use whenever adding or changing a KPI, number card, chart, sparkline, aging/bucket view, home work card or management dashboard in src/frontend/goymen-erp-web. Enforces real server-computed data only.
+description: DRAFT, not binding — Rules for KPIs, dashboards, charts, analytics cards and report screens in Göymen ERP. Use whenever adding or changing a KPI, number card, chart, sparkline, aging/bucket view, home work card or management dashboard in src/frontend/goymen-erp-web. Enforces real server-computed data only.
 license: Proprietary. Internal to the repository.
 ---
 
 # Göymen Data Intelligence
 
 ## Hard rules
-1. A number is shown only if a server endpoint computes it for this user/company (KLN-D127, DEC-GOV-007, ERP-000K §11). Never sum paged list responses in the browser to make a KPI.
+1. A number is shown only if a server endpoint computes it for this user/company (KLN-D127, ERP-000K §11). Never sum paged list responses in the browser to make a KPI.
 2. Before building a card, fill the KPI row: source endpoint (verified in `src/backend/GoymenERP.Api/Endpoints/**`), permission/capability, unit, currency rule, refresh, drill-down target, empty/forbidden/stale states, `FormulaId` (EK-26 KPIs). Catalogue: `docs/ui/premium-glass/07_DATA_INTELLIGENCE.md`.
 3. EK-26 KPIs are "aktivasyon yok" until decided; work-card counts (KLN-D127) are not KPIs.
 4. Currencies are never added together; quantities keep their unit (kg/t/adet).
@@ -1185,7 +1187,7 @@ license: Proprietary. Internal to the repository.
 ````markdown
 ---
 name: goymen-ui-quality
-description: Visual and accessibility quality gate for Göymen ERP UI changes. Use after any visual change and before opening a PR: screenshots at 1440/1024/390 with the preinstalled Node Playwright, axe-core scan, keyboard walk, reduced motion/transparency and forced-colors checks, bundle size and interaction performance, then record evidence in the PR.
+description: DRAFT, not binding — Visual and accessibility quality gate for Göymen ERP UI changes. Use after any visual change and before opening a PR: screenshots at 1440/1024/390 with the preinstalled Node Playwright, axe-core scan, keyboard walk, reduced motion/transparency and forced-colors checks, bundle size and interaction performance, then record evidence in the PR.
 license: Proprietary. Internal to the repository.
 ---
 

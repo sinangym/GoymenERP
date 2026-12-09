@@ -58,6 +58,7 @@ Koruma testleri (Premium Glass bunlara uymak zorunda):
 | shell | 4 | 42 | 13 (+ kendi `--shell-*` seti) | Orta — kabuk ilk hedef |
 | product | 7 | 204 | **0** | Yüksek |
 | organization | 8 | 193 | **0** | Yüksek |
+| ui (ortak: `tokens.css`, `fonts.css`, `primitives`, `dataTable`) | 4 | 25 | 124 (token tanımları dahil) | — (token kaynağı) |
 | accounting | 1 | 12 | **0** | Düşük (küçük) |
 | logistics | 1 | 33 | **0** | Düşük–orta |
 | documents | 1 | 34 | **0** | Düşük–orta |
@@ -70,7 +71,7 @@ Ek bulgular (`docs/delivery/UX_MENU_FRONTEND_INCELEME_2026-12-08.md` §4.2 ile t
 
 ### 3.3 Hareket ve erişilebilirlik
 
-- `prefers-reduced-motion` yalnız 3 CSS dosyasında (`AppShell`, `CommandPalette`, `SwitchConfirmDialog`). `@keyframes`/`transition`/`backdrop-filter` toplam 7 satır: bugün uygulama **neredeyse hareketsiz ve opak**.
+- `prefers-reduced-motion` yalnız 3 CSS dosyasında (`AppShell`, `CommandPalette`, `SwitchConfirmDialog`). `@keyframes`/`transition`/`backdrop-filter` toplam 6 satır: bugün uygulama **neredeyse hareketsiz ve opak**.
 - 36 `@media` kuralı; mobil kabuk menü düğmesine dönüşüyor (ekran görüntüsü 90).
 - Erişilebilirlik borcu (baseline): adsız tablo 42, `scope`'suz başlık 79, iç içe `main` 34.
 
@@ -109,7 +110,7 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 ## 7. Mevcut kararlarla ilişki
 
 - **KLN-D124** (menü sadeleştirme, "+ Yeni", menü daraltma), **KLN-D127** (ana sayfada yetki filtreli gerçek sayılı rol iş kartları), **KLN-D128** (favoriler kalıcı) — Premium Glass kabuğu bunları **taşır**, değiştirmez.
-- **DEC-GOV-007 / ERP-000K §11** — sahte/mock KPI yasağı sürer: Data Intelligence yalnız sahip modülün okuma portundan sunucuda hesaplanan değeri gösterir.
+- **ERP-000K §11 / KLN-D127** — sahte/mock KPI yasağı sürer: Data Intelligence yalnız sahip modülün okuma portundan sunucuda hesaplanan değeri gösterir.
 - **DEC-DOC-010** — her şirketin logo/anteti kullanıcı tarafından sağlanır; kurumsal renk kesinleşmeden marka rengi kilitlenmez (`OPEN-*` adayı, bkz. `05_TASARIM_SISTEMI.md` §5).
 - **S93/S96** — AI canlıda kapalı başlar; AI Command Center tasarımı yalnız Lab'da prototiplenir.
 - `docs/ui/UI_DESIGN_SYSTEM.md` ve `UX_MENU…` raporundaki **DS-01…DS-11** işleri Premium Glass'ın doğal ön koşuludur; bu plan onları tekrar etmez, sıralar.

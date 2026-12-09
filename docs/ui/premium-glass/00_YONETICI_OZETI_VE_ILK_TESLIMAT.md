@@ -19,7 +19,7 @@ GöymenERP'nin ön yüzü çalışan, güvenlik ve iş kuralı açısından sağ
 Referans incelemesi için **Source code 2.0** (V25, V30, V58, V63, V64, AI Sidebar Friday; arama özetine göre ≈ ₹1.300) + isteğe bağlı tekil **V60 Claret** (bordo tema; ≈ ₹210). **V31 alınmamalı** (WebGL; ERP'de kullanılmaz). Membership gerekmez. **Satın almadan önce** satıcıdan yazılı cevap alınmalı: iç tasarım sistemi/bileşen kütüphanesinde kullanım (lisans §4 "design system"i yasaklı kategoride sayıyor), depo dışı ekip içi inceleme (bu depo **public**; satın alınan kod depoya hiçbir koşulda girmez), Claude Code gibi AI asistanlarının kodu işlemesi, "6 ay geçerlilik"in anlamı, kullanılan TypeScript/Tailwind/React sürümleri. Fiyatlar birinci elden doğrulanamadı (Topmate bot denetimi).
 
 ### 3. Ücretli paket gerçekten gerekli mi?
-**Hayır.** Gözlenen teknikler standart CSS ve SVG; aynı kalite açık kaynak yığınla özgün olarak elde edilir. Paket yalnız kesin oranları ve zamanlamaları okumayı kolaylaştırır. Yazılı lisans teyidi gelmezse satın almanın pratik değeri yok.
+**Hayır.** Gözlenen teknikler standart CSS ve SVG; aynı kalite açık kaynak yığınla özgün olarak elde edilir. Paket yalnız kesin oranları ve zamanlamaları okumayı kolaylaştırır. U-6 ile satın alma yapılmayacak; depo public olduğu için yazılı teyit gelse bile satın alınan kod depoya girmez.
 
 ### 4. Hangi açık kaynak alternatifler var?
 Asgari yığın (`08` §4): **CSS** (cam, tema) · **View Transitions** (rota geçişi; React 19.3 gerekir) · **Motion** (yalnız yay/yerleşim; MIT) · **React Aria Components** (erişilebilir combobox, tarih seçici, menü, dialog; Apache-2.0) · **TanStack Table v9 + Virtual** (yoğun tablolar; MIT) · **Apache ECharts 6** veya **visx** (tek grafik kütüphanesi) · **lucide-react** (ikon; ISC). Tasarım referansı (kod değil): shadcn/ui, Magic UI, Aceternity, React Bits (MIT + Commons Clause), 21st.dev. Kullanılmamalı: Tailwind'e geçiş, GSAP, Lenis, Three.js/R3F, Spline, liquid-glass npm paketleri.
@@ -58,7 +58,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 3. **P3 — Tema ve cam yoğunluğu karşılaştırması** (L0…L4 × Açık/Koyu/Bordo, kontrast ve FPS ölçümüyle).
 
 ### 11. Tahmini geliştirme süresi ve maliyeti
-Ön yüz toplamı **≈ 90–135 iş günü** (tek geliştirici + Claude; paralel şeritle 3–4 ay) + backend toplama portları **10–20 iş günü** (Codex). Para: önerilen yığın ücretsiz/açık lisanslı; CodeXR isteğe bağlı ve düşük tutarlı (arama özetine göre ≈ ₹1.300–1.740); abonelik yok. Döküm: `10` §3.
+Ön yüz toplamı **≈ 90–135 iş günü** (tek geliştirici + Claude; paralel şeritle 3–4 ay) + backend toplama portları **10–20 iş günü** (Codex). Para: önerilen yığın ücretsiz/açık lisanslı; CodeXR satın alınmayacak (U-6); ücretli kaynak ve abonelik yok. Döküm: `10` §3.
 
 ### 12. Canlıya geçişi geciktirmeden neler yapılabilir?
 - **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).

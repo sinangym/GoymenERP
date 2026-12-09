@@ -1,5 +1,7 @@
 # 02 — CodeXR (CodeXr UI) analizi, paketler ve lisans
 
+> **Güncelleme (9 Aralık 2026, Sinan, U-6):** CodeXR şimdilik satın alınmayacak; ücretli kaynak kopyalanmayacak; V25 ve diğer referanslardan öğrenilen genel prensiplerle özgün Göymen bileşenleri yapılacak. Depo public: satın alınan kod hiçbir koşulda depoya girmez. Önizlemede ölçülen kesin stil değerleri bu public depoda yayımlanmaz.
+
 > **Araştırma belgesi — karar değildir.** Satın alma yapılmadı, hesap açılmadı, ücretli kod indirilmedi; canlı önizlemeler yalnız **görüntülendi** ve tarayıcıda genel stil gözlemi yapıldı (lisans §4 yalnız önizlemeyi görüntülemeye açıkça izin verir; ölçüm ve ölçülen değerlerin tablo olarak yayımlanması açıkça izinli değildir — gri alan: `research/codexr.md` §6.2/§7 tabloları yalnız genel gözlem olarak okunmalı, Göymen değeri olarak kopyalanmamalıdır; önizlemeden kod kopyalamak lisans vermez). Tam İngilizce kanıt raporu ve alıntılar: `research/codexr.md`. 51 ekran görüntüsü yalnız oturum çalışma alanında tutuldu, **depoya konmadı** (üçüncü taraf telif).
 >
 > Etiketler: **[V]** sayfada/lisansta doğrudan okundu · **[O]** canlı önizlemede gözlendi (tarayıcının hesapladığı stil dahil) · **[S]** arama özeti, birinci elden doğrulanmadı · **[I]** çıkarım.
@@ -18,7 +20,7 @@
 | Bileşen | Bulundu | Önizlemede gözlenen | Paket |
 |---|---|---|---|
 | **Admin Dashboard V25 — Northwind** | ✓ [V] | Fotoğraflı oda arka planı üstünde tek **mekânsal cam pencere**, solda yüzen dikey ray, altta sayfa sekmeleri + "+" eylemi; 13 sayfa (Overview, Pipeline, Contacts, Tasks, Reports, Inbox, Automations, Calendar, Messages, Invoices, Team, Settings, Insights) | Source code 2.0 |
-| Admin Dashboard V30 — Cove | ✓ | `blur(44px) saturate(1.5)` paneller, asimetrik yarıçaplarla kavisli tek pencere, Safari tarzı araç çubuğu, gerçek tablolar | 2.0 |
+| Admin Dashboard V30 — Cove | ✓ | ‹değer yayımlanmadı› paneller, asimetrik yarıçaplarla kavisli tek pencere, Safari tarzı araç çubuğu, gerçek tablolar | 2.0 |
 | Glassy Dashboard V31 — Refract | ✓ | **WebGL2**, iki tam ekran canvas, CSS `backdrop-filter` yok → kırılma shader ile | **Paket dışı** (tekil veya Membership) |
 | Dashboard V60 — Claret | ✓ | Bordo buzlu cam, slot makinesi sayaçları, ⌘K paleti | **Paket dışı** |
 | Dashboard V63 | ✓ | Açık, sıcak cam; odometre sayaçları, CSV dışa aktarma | 2.0 |
@@ -38,9 +40,9 @@
 | Konu | Gözlem |
 |---|---|
 | Mekânsal cam pencere | Büyük yarıçaplı tek cam kap; kenardan boşluklu, sahnede "yüzüyor". |
-| Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine `filter: blur(16px)`** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
-| Yüzen ray (sidebar) | `backdrop-filter: blur(30px) saturate(1.4)` + `rgba(36,33,36,.62)` dolgu + çift 1 px iç vurgu + `0 30px 60px -24px` gölge. |
-| İç kartlar | `backdrop-filter` **yok**; `rgba(255,255,255,.067–.086)` dolgu, 26 px yarıçap. → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
+| Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine ‹değer yayımlanmadı›** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
+| Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift 1 px iç vurgu + ‹değer yayımlanmadı› gölge. |
+| İç kartlar | `backdrop-filter` **yok**; ‹değer yayımlanmadı› dolgu, 26 px yarıçap. → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
 | Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Tek canvas: canlı "reps online" paneli. |
 | Sayaçlar | 23 → %72 yaklaşık 1,6 s yuvarlanma. |
 | Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline: Lead/Qualified 3/3 → 2/4). Klavye alternatifi gözlenmedi. |
@@ -80,7 +82,7 @@ Ana sayfa "her şey TypeScript ve Tailwind" diyor [V]; satıcının kendi bağı
 |---|---|---|
 | Kapsam §1 | Tekil, 1.0/2.0 paketleri ve üyelik dahil (Topmate alımları da) [V] | — |
 | Ticari / şirket içi §2–3 | Süresiz, münhasır olmayan lisans; şirket alımında çalışan + yükleniciler; sınırsız ticari "end product" (web app dahil) [V] | Şirket içi ERP web uygulaması "end product" tanımına uyar [I] |
-| **Tasarım sistemi §4** | Yasak: ürünü "template, theme, starter kit, UI kit, component library, **design system** … whose buyers or users would get its source code or could build with it" içine koymak [V] | **Gri alan:** Göymen'in iç bileşen kütüphanesi (`src/ui`) ve bu tasarım sistemi açıkça adı geçen kategori. Yalnız şirket çalışanları kullansa da yazılı teyit olmadan satın alınan kod `src/ui`'ye **konmamalı**. |
+| **Tasarım sistemi §4** | Yasak: ürünü "template, theme, starter kit, UI kit, component library, **design system** … whose buyers or users would get its source code or could build with it" içine koymak [V] | **Gri alan:** Göymen'in iç bileşen kütüphanesi (`src/ui`) ve bu tasarım sistemi açıkça adı geçen kategori. Depo public olduğu ve U-6 ile satın alma yapılmadığı için satın alınan kod `src/ui`'ye **hiçbir koşulda** konmaz; yazılı teyit bunu değiştirmez. |
 | Herkese açık depo §4 | Yasak [V] | Repo **PUBLIC** — `gh api repos/sinangym/GoymenERP` → `visibility: public` [V, 9 Ara 2026]; `docs/ui/README.md`'deki Ağustos "private" notu eskidir. Satın alınan CodeXR kodu **hiçbir koşulda** bu depoya (Lab dahil) giremez. |
 | **AI eğitimi §4** | Yasak: "train, fine-tune or test an AI or machine-learning model, or put it in a dataset" [V] | Claude Code ile kod okumak/düzenlemek eğitim veya model testi değildir [I]; ancak üçüncü taraf AI hizmetine göndermenin "share" sayılıp sayılmadığı belirsiz. §4: "Not sure… Ask us before you do it." → **Yazılı izin şart.** |
 | Önizlemeler §4 | Görüntüleme dışında kullanım yasak; önizlemeden kopyalamak lisans vermez [V] | Bu çalışma görüntüledi ve genel stil gözlemi yaptı; ölçüm/ölçülen değerlerin yayımlanması açıkça izinli değildir (gri alan; `research/codexr.md` §6.2/§7 yalnız genel gözlem). |
@@ -94,11 +96,12 @@ Ana sayfa "her şey TypeScript ve Tailwind" diyor [V]; satıcının kendi bağı
 Satın almadan: **yalnız tasarım fikirleri** (D sınıfı) — mekânsal tek pencere kompozisyonu, yüzen ray + alt sayfa sekmeleri + "+" eylemi, önceden bulanıklaştırılmış arka plan + blur'suz iç kartlar, büyük yarıçap ve çift iç vurgu çizgisi, gauge/sayaç ile KPI vurgusu, kayıt araması (Ask Nova). Bunlar Göymen token'larıyla **özgün** olarak yeniden çizilir. Kullanılmayacaklar: düşük opaklıklı metin kartları, `div` tablolar, klavyesiz sürükle-bırak, betikli AI, fotoğraf arka plan (ERP'de soyut gradyan).
 
 **Hangi paketi almalı?**
+**U-6 (9 Aralık 2026): paket alınmayacak.** Aşağıdaki metin yalnız karar ileride değişirse yeniden değerlendirme için kayıttır.
 Amaç **referans incelemesi** ise: **Source code 2.0** (V25, V30, V58, V63, V64, Friday) + isteğe bağlı tekil **V60** (bordo tema referansı). **V31 alınmamalı** (WebGL, ERP'de kullanılmaz). Membership'e gerek yok (fiyat ve koşullar belirsiz). Satın almadan **önce** satıcıdan yazılı cevap: (1) iç ERP bileşen kütüphanesi/tasarım sisteminde kullanım, (2) depo dışı, yalnız ekip içi bir çalışma alanında inceleme (bu depo public olduğu için kod depoya hiçbir koşulda girmez), (3) Claude Code gibi AI kodlama asistanlarının kodu okuması/düzenlemesi, (4) "6 ay geçerlilik"in anlamı, (5) TypeScript/Tailwind/React sürümleri.
 
 **Ücretli paket gerçekten gerekli mi?**
-**Hayır, zorunlu değil.** Gözlenen teknikler standart CSS (blur, saturate, yarı saydam dolgu, çok katmanlı gölge/iç vurgu) ve SVG grafiklerdir; açık kaynak yığınla (`08` §4) aynı kalite özgün olarak elde edilebilir. Paketin katkısı: kesin oranlar, mikro etkileşim zamanlamaları ve sayfa kompozisyonlarını kaynak koddan okuyabilmek. Bedeli düşüktür; lisans teyidi alınırsa **ekip içi referans** olarak (repo dışında, Lab'a kopyalanmadan) değerlidir. Teyit gelmezse satın almanın pratik bir değeri kalmaz, çünkü kod Göymen'e taşınamaz.
+**Hayır, zorunlu değil.** Gözlenen teknikler standart CSS (blur, saturate, yarı saydam dolgu, çok katmanlı gölge/iç vurgu) ve SVG grafiklerdir; açık kaynak yığınla (`08` §4) aynı kalite özgün olarak elde edilebilir. Paketin katkısı: kesin oranlar, mikro etkileşim zamanlamaları ve sayfa kompozisyonlarını kaynak koddan okuyabilmek. U-6 ile satın alma yapılmayacak; satın alınan kod public depoya hiçbir koşulda taşınamaz.
 
-**Satın alındıktan sonra aktarılabilecekler (yazılı teyitle bile en fazla C sınıfı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri satın alınan kaynak **kopyalanmadan**, yalnız genel prensipten Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **özgün olarak yeniden yazılarak**; satın alınan kod veya türevi bu public depoya girmez; asla `div` tablo veya betikli AI olarak değil.
+**Yalnız U-6 ileride değişirse değerlendirilecekler (bugün sınıf D, `08` ile aynı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri satın alınan kaynak **kopyalanmadan**, yalnız genel prensipten Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **özgün olarak yeniden yazılarak**; satın alınan kod veya türevi bu public depoya girmez; asla `div` tablo veya betikli AI olarak değil.
 
 > **Güncelleme (9 Aralık 2026, Sinan — bütünleşik oturumda U-6):** CodeXR şimdilik satın alınmayacak; ücretli kaynak kopyalanmayacak; V25 ve diğer referanslardan öğrenilen genel prensiplerle özgün Göymen bileşenleri yapılacak. Bu bölümdeki paket önerileri bu karara göre okunmalıdır.

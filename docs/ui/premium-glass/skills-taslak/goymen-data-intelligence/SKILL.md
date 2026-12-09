@@ -1,13 +1,13 @@
 ---
 name: goymen-data-intelligence
-description: Rules for KPIs, dashboards, charts, analytics cards and report screens in Göymen ERP. Use whenever adding or changing a KPI, number card, chart, sparkline, aging/bucket view, home work card or management dashboard in src/frontend/goymen-erp-web. Enforces real server-computed data only.
+description: DRAFT, not binding — Rules for KPIs, dashboards, charts, analytics cards and report screens in Göymen ERP. Use whenever adding or changing a KPI, number card, chart, sparkline, aging/bucket view, home work card or management dashboard in src/frontend/goymen-erp-web. Enforces real server-computed data only.
 license: Proprietary. Internal to the repository.
 ---
 
 # Göymen Data Intelligence
 
 ## Hard rules
-1. A number is shown only if a server endpoint computes it for this user/company (KLN-D127, DEC-GOV-007, ERP-000K §11). Never sum paged list responses in the browser to make a KPI.
+1. A number is shown only if a server endpoint computes it for this user/company (KLN-D127, ERP-000K §11). Never sum paged list responses in the browser to make a KPI.
 2. Before building a card, fill the KPI row: source endpoint (verified in `src/backend/GoymenERP.Api/Endpoints/**`), permission/capability, unit, currency rule, refresh, drill-down target, empty/forbidden/stale states, `FormulaId` (EK-26 KPIs). Catalogue: `docs/ui/premium-glass/07_DATA_INTELLIGENCE.md`.
 3. EK-26 KPIs are "aktivasyon yok" until decided; work-card counts (KLN-D127) are not KPIs.
 4. Currencies are never added together; quantities keep their unit (kg/t/adet).

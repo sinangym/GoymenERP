@@ -7,8 +7,8 @@ Python 3.13.18, Chromium at `/opt/pw-browsers`, Node `playwright@1.63.0` global;
 `ModuleNotFoundError`).
 
 Nothing was installed into any project. Repos were cloned read-only into
-`/tmp/claude-0/s/490858020465/scratchpad/research/repos/`; docs pages were saved as markdown into
-`/tmp/claude-0/s/490858020465/scratchpad/research/docs/`. No script from a cloned repo was executed.
+(session scratchpad; not in the repository); docs pages were saved as markdown into
+(session scratchpad; not in the repository). No script from a cloned repo was executed.
 
 ---
 
@@ -280,6 +280,8 @@ license: Complete terms in LICENSE.txt
 | Optional `.claude/agents/design-reviewer.md` | Isolated visual/a11y review with `skills: [goymen-premium-glass, frontend-design]` preloaded | Edit tools (keep read-only + screenshot) |
 
 ### 4.3 Wording that establishes precedence (put at the top of the project skill)
+> **Correction (9 Dec 2026, U-2/U-3):** the draft below is superseded. `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` stay binding and win over any premium-glass brief; glass values are experimental. See `skills-taslak/goymen-premium-glass/SKILL.md` §0.
+
 State explicitly, using frontend-design's own rule:
 "This skill is the design brief for every UI change in this repository. Where frontend-design leaves an
 axis free, follow it; where this brief pins a value (palette, type scale, radius, elevation, glass,
@@ -491,7 +493,7 @@ paths:
 
 # Göymen premium glass: draft design brief (not binding; UI_DESIGN_SYSTEM.md stays binding)
 (Top 5,000 tokens survive compaction: put precedence + hard rules first.)
-1. This is the brief. frontend-design applies only where this brief leaves an axis free.
+1. UI_DESIGN_SYSTEM.md + tokens.css win over this draft brief; frontend-design applies only where neither leaves an axis free.
 2. Source of truth: docs/ui/UI_DESIGN_SYSTEM.md and the token CSS file. Read them before editing.
 ...
 ```

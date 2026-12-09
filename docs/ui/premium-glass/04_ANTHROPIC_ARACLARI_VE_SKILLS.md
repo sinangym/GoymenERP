@@ -55,7 +55,7 @@ Mevcut repo skill'leri (`frontend-screen-states` vb.) **korunur**; yeni skill'le
 ## 4. Önerilen dosya yerleşimi (onaydan sonra, ayrı governance PR'ı)
 
 ```
-AGENTS.md                                    # değişmez; en fazla 1 satır: "UI işi: goymen-premium-glass skill'i"
+AGENTS.md                                    # bu PR'da değişmez; ileride 1 satırlık öneri ayrı governance kararıdır
 docs/ui/UI_DESIGN_SYSTEM.md                  # bağlayıcı tasarım sistemi (değişmez; tokens.css ile)
 docs/ui/premium-glass/**                     # araştırma + deneysel standart (bağlayıcı değil)
 .claude/rules/frontend-styles.md             # paths: src/frontend/goymen-erp-web/src/**/*.{css,ts,tsx}

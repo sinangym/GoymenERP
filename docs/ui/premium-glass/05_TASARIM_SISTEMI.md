@@ -8,7 +8,7 @@
 2. **Veri önce gelir.** Her cam efekti okunabilirliği, işlem hızını ve klavye akışını bozmuyorsa vardır. Yoğun veri ekranında efekt bütçesi kabukla sınırlıdır.
 3. **Derinlik anlam taşır.** Yükseklik (elevation) = etkileşim önceliği: arka plan < uygulama kabuğu < çalışma yüzeyi < yüzen kontroller < modal. Süs için katman eklenmez.
 4. **Hareket açıklar.** Her animasyon "nereden geldi / nereye gitti / ne değişti" sorusunu cevaplar; 400 ms'yi aşmaz (sayaçlar hariç); `prefers-reduced-motion`'da anında ya da yalnız opaklık geçişine iner.
-5. **Gerçek veri, dürüst durum.** Sahte KPI, örnek grafik veya "yakında" rakamı üretim ekranında yoktur (DEC-GOV-007). Boş/yetkisiz/eski veri durumları güzel ama açık söyler.
+5. **Gerçek veri, dürüst durum.** Sahte KPI, örnek grafik veya "yakında" rakamı üretim ekranında yoktur (KLN-D127, ERP-000K §11). Boş/yetkisiz/eski veri durumları güzel ama açık söyler.
 6. **Kademeli zenginleştirme.** Her cam/3D/refraction efektinin opak bir yedeği vardır; efekt kapalıyken ekran eksiksiz çalışır.
 7. **Tek kaynak.** Renk, boşluk, yarıçap, gölge, blur, süre ve eğri yalnız token'dan okunur; modül CSS'inde ham değer yeni eklenmez.
 
@@ -42,7 +42,7 @@ Kurallar:
 - Kaydırılan büyük alanlara `backdrop-filter` uygulanmaz; sabit (sticky/fixed) kabuk öğelerine uygulanır.
 - Animasyon sırasında `backdrop-filter` değeri değiştirilmez; yalnız `opacity`/`transform` canlandırılır.
 - L4 kırılma efekti `@supports` ile güvenilir biçimde tespit edilemez (Safari yanlış pozitif verir); bu yüzden iş ekranlarında kullanılmaz. Kırılma asla içerik metninin üstünde değildir.
-- **Uzak masaüstü / ince istemci:** GPU hızlandırması olmayan RDP oturumlarında `backdrop-filter` kaydırmada ciddi gecikme yapar (Firefox mühendislik bulguları, `03` §4). Üretim ve depo rolleri ile RDP kullanıcıları için varsayılan **L0** önerilir (yönetici ayarı).
+- **Uzak masaüstü / ince istemci:** GPU hızlandırması olmayan RDP oturumlarında `backdrop-filter` kaydırmada ciddi gecikme yapar (Firefox mühendislik bulguları, `03` §2). Üretim ve depo rolleri ile RDP kullanıcıları için varsayılan **L0** önerilir (yönetici ayarı).
 
 ### 3.1 Platform rehberlerinden gelen sıkılaştırmalar (`03` §3, R1–R13)
 
@@ -51,7 +51,7 @@ Kurallar:
 3. **"Bir kez örnekle" tekniği (Mica):** Spatial profildeki ambient arka plan **önceden bulanıklaştırılmış statik bir görsel/gradyan** olarak çizilir; üstündeki yüzeyler `backdrop-filter` olmadan, yarı opak renk tonuyla aynı cam görünümünü verir. Canlı `backdrop-filter` yalnız hareketli içeriğin üstüne gelen küçük, geçici yüzeylerde (komut paleti, popover, toast) kullanılır. Bu, RDP/ince istemci ve düşük GPU için ana performans önlemidir.
 4. **Bento kartları blur'lu değildir:** kart ızgarası paylaşılan tek arka plan üstünde `raised` opak/tonlu kartlardır (1 px iç vurgu çizgisi). Yüzey ölçeği her temada dört adım: `sunken` · `base` · `raised` · `overlay`; yalnız `overlay` cam olabilir (Atlassian/Carbon/M3).
 5. **Kaydırılan tablo üstündeki yapışkan başlık:** tam blur yerine `mask-image`/gradyan solma veya yüksek opaklıklı düz yüzey (Apple "scroll edge effect").
-6. **Ekran alanı bütçesi:** aynı anda görünür blur'lu yüzey ≤ 3 ve görünüm alanının ≤ ~%15'i (`ASSUMPTION-UI-GLASS-01`, Lab ölçümüne kadar).
+6. **Ekran alanı bütçesi:** aynı anda görünür blur'lu yüzey ≤ 3 ve görünüm alanının ≤ ~%15'i (`ASSUMPTION-UI-GLASS-01 adayı`, Lab ölçümüne kadar).
 7. **Üretim/lojistik canlı panoları:** ISA-101 yaklaşımı — gri/düşük doygunluklu opak tema, renk yalnız istisna/alarm için; cam ve gradyan yok.
 
 ## 4. Token mimarisi

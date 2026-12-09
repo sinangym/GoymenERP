@@ -1,6 +1,6 @@
 ---
 name: goymen-ui-quality
-description: Visual and accessibility quality gate for Göymen ERP UI changes. Use after any visual change and before opening a PR: screenshots at 1440/1024/390 with the preinstalled Node Playwright, axe-core scan, keyboard walk, reduced motion/transparency and forced-colors checks, bundle size and interaction performance, then record evidence in the PR.
+description: DRAFT, not binding — Visual and accessibility quality gate for Göymen ERP UI changes. Use after any visual change and before opening a PR: screenshots at 1440/1024/390 with the preinstalled Node Playwright, axe-core scan, keyboard walk, reduced motion/transparency and forced-colors checks, bundle size and interaction performance, then record evidence in the PR.
 license: Proprietary. Internal to the repository.
 ---
 

@@ -15,7 +15,7 @@ Date: 2026-12-09. Scope: `src/frontend/goymen-erp-web`, which uses React 19.2.8 
 |---|---|---|
 | `npm view <pkg> version license time peerDependencies dependencies dist-tags` (registry.npmjs.org) | OK | Versions, licenses, publish dates, peers, deps |
 | `npm pack react@19.3.1 react@19.2.8 react-router@8.5.3` into the scratchpad | OK | Checked the `ViewTransition` export and read react-router's `docs/how-to/view-transitions.md` |
-| `npm install --ignore-scripts` into an **isolated scratch dir** (`/tmp/claude-0/s/490858020465/scratchpad/sizes`, not the project) plus local esbuild 0.28.2 bundling | OK | **Measured** min+gzip sizes and grepped bundles for CSP signals (eval/Function, Worker/Blob, WebAssembly, `<style>` injection) |
+| `npm install --ignore-scripts` into an **isolated scratch dir** ((session scratchpad; not in the repository), not the project) plus local esbuild 0.28.2 bundling | OK | **Measured** min+gzip sizes and grepped bundles for CSP signals (eval/Function, Worker/Blob, WebAssembly, `<style>` injection) |
 | WebSearch | OK | License terms, pricing, browser support, a11y features, release notes |
 | github.com, raw.githubusercontent.com (WebFetch) | OK | React Bits LICENSE, Magic UI LICENSE, liquid-glass repos |
 | gsap.com, motion.dev, unpkg.com, ui.aceternity.com, 21st.dev | **Blocked** (DNS not allowed in this session) | Covered by search snippets instead; marked "secondary" below |

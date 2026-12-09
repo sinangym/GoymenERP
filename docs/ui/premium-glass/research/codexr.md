@@ -1,5 +1,7 @@
 # CodeXR / CodeXr UI: vendor research for an ERP design-system study
 
+> **Update (9 Dec 2026, Sinan, U-6):** CodeXR will not be bought for now; paid source is not copied; original Göymen components are built from general principles learned from V25 and other references. The repository is public: purchased code never enters it. Purchase discussion below is a record only.
+
 Date: 2026-12-09. Second, first-hand pass, done after the user allowed `codexrui.com`, `www.codexrui.com` and `topmate.io` in the session network. This report replaces the first pass, which had to rely on search snippets.
 
 **Evidence labels**
@@ -159,7 +161,7 @@ This answers an earlier open question: Topmate purchases are covered.
 > "Resell, sublicense, rent, share, give away or distribute the Product or any part of its source code, changed or unchanged, for free or for money."
 > "Put the Product in a template, theme, starter kit, UI kit, component library, **design system**, website builder or any other product whose buyers or users would get its source code or could build with it."
 
-[I] **Key point for this study.** Putting purchased code into an internal ERP *design system / component library* is a grey zone. The clause targets products "whose buyers or users would get its source code or could build with it". An internal library used only by the company's own employees and contractors (§2) arguably isn't such a product, but "design system" is named explicitly. Get written confirmation before copying any purchased code into a shared component library.
+[I] **Key point for this study.** Putting purchased code into an internal ERP *design system / component library* is a grey zone. The clause targets products "whose buyers or users would get its source code or could build with it". An internal library used only by the company's own employees and contractors (§2) arguably isn't such a product, but "design system" is named explicitly. Correction (9 Dec 2026): the repository is public and U-6 rules out a purchase, so purchased code never goes into `src/ui` or any other file in this repository, with or without written confirmation.
 
 **Open source / public repo, §4:**
 > "Publish the source code where others can get it: a public code repository (such as a public GitHub repo), a marketplace (…), a file-sharing site, a forum, a chat group or a social network."
@@ -236,22 +238,24 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 
 **Create menu**
 - The FAB opens a glass popover: New deal / New contact / New task.
-- It registers as `role=dialog` with `backdrop-filter: blur(34px) saturate(1.5)` (computed style).
+- It registers as `role=dialog` with (value withheld) (computed style).
 
-**Glass recipe (computed style)**
+**Glass recipe (qualitative)**
+
+> Correction (9 Dec 2026): the licence (§4) permits only viewing previews, so exact computed values measured in the vendor's preview are withheld from this public repository. U-6: no purchase; Göymen components are written originally from general principles.
 
 | Surface | backdrop-filter | Fill | Edge | Shadow |
 |---|---|---|---|---|
-| Rail (NAV) | `blur(30px) saturate(1.4)` | `rgba(36,33,36,0.62)` | `0 0 0 1px` inset `rgba(255,255,255,.13)` + `0 1px 0` inset `rgba(255,255,255,.2)` | `0 30px 60px -24px rgba(0,0,0,.7)` |
-| Active bottom-tab pill | `blur(24px) saturate(1.4)` | `rgba(255,255,255,0.16)` | same two-layer inset edge | `0 20px 40px -18px rgba(0,0,0,.7)` |
-| Small badges | `blur(10px)` | `rgba(0,0,0,.35–.45)` | — | — |
-| Inner cards (Quota, deal, revenue…) | **none** | `rgba(255,255,255,0.067–0.086)`, radius 26 px | 1 px inset hairline `rgba(255,255,255,.09)` + 1 px top inset highlight `rgba(255,255,255,.14)` | — |
-| Coloured cards (e.g. green "Email sequences") | — | solid colour | — | coloured glow `0 20px 40px -24px rgba(63,191,107,.8)` |
+| Rail (NAV) | (value withheld) | (value withheld) | `0 0 0 1px` inset (value withheld) + `0 1px 0` inset (value withheld) | (value withheld) |
+| Active bottom-tab pill | (value withheld) | (value withheld) | same two-layer inset edge | (value withheld) |
+| Small badges | (value withheld) | (value withheld) | — | — |
+| Inner cards (Quota, deal, revenue…) | **none** | (value withheld), radius 26 px | 1 px inset hairline (value withheld) + 1 px top inset highlight (value withheld) | — |
+| Coloured cards (e.g. green "Email sequences") | — | solid colour | — | coloured glow (value withheld) |
 | Background photo layer | — | — | — | — |
 
-- The background photo layer has `filter: blur(16px) saturate(1.05)`. So most of the "frosted" look comes from blurring the photo itself, not from per-card `backdrop-filter`.
-- SVG `drop-shadow` filters are used on chart strokes and dots (e.g. `drop-shadow(rgba(120,180,255,.35) 0 0 6px)`).
-- Page body: `rgb(26,22,19)`.
+- The background photo layer has (value withheld). So most of the "frosted" look comes from blurring the photo itself, not from per-card `backdrop-filter`.
+- SVG `drop-shadow` filters are used on chart strokes and dots (e.g. (value withheld)).
+- Page body: (value withheld).
 
 **Refraction / reflection / ambient light**
 - No WebGL in V25.
@@ -321,7 +325,7 @@ Glass values below are the largest `backdrop-filter` surfaces visible at load (c
 
 **V30 Cove** (`admin-dashboard-v30_*`)
 - Description [V]: curved visionOS window; "the window can be dragged, minimised or put in focus mode".
-- Glass: sidebar NAV and MAIN panels at `blur(44px) saturate(1.5)` with transparent fill, a double inset highlight and a two-layer deep shadow (`0 50px 100px -30px rgba(0,0,0,.75)`, …). Asymmetric radii form one curved window: NAV `40px 0 0 40px`, MAIN `0 40px 40px 0`, cards 34 px.
+- Glass: sidebar NAV and MAIN panels at (value withheld) with transparent fill, a double inset highlight and a two-layer deep shadow ((value withheld), …). Asymmetric radii form one curved window: NAV `40px 0 0 40px`, MAIN `0 40px 40px 0`, cards 34 px.
 - Safari-style toolbar: Back / Forward / Reload / "Copy link to this page", a fake URL "cove.app/overview", "Focus: hide sidebar…".
 - **2 real `<table>`** elements.
 - ⌘K focuses "Search deals, people, companies" (inline, not a dialog).
@@ -337,14 +341,14 @@ Glass values below are the largest `backdrop-filter` surfaces visible at load (c
 - **Not in any package.**
 
 **V58** (`glassy-dashboard-v58_*`)
-- **Light, warm glass:** ASIDE `blur(14px) saturate(1.3)` with `rgba(255,250,235,.5)`; cards `rgba(255,253,248,.16)`; radius 28 px; white top inset highlight `rgba(255,255,255,.82)`; brown-tinted shadow `0 18px 38px -26px rgba(42,30,16,.26)`.
+- **Light, warm glass:** ASIDE (value withheld) with (value withheld); cards (value withheld); radius 28 px; white top inset highlight (value withheld); brown-tinted shadow (value withheld).
 - Charts in SVG.
 - ⌘K opens a dialog "Search deals, contacts, leads, accounts…".
 - **After two Tabs, focus was still on BODY** (no focusable element reached yet). Keyboard reachability is inconclusive.
 - Mobile scrollHeight ≈ 3,278.
 
 **V60 Claret** (`dashboard-v60_*`)
-- Light burgundy frosted page. The main container is `blur(18px) saturate(1.5)` with `rgba(255,253,254,.32)`, radius 40 px, a wine-tinted shadow and a top inset highlight.
+- Light burgundy frosted page. The main container is (value withheld) with (value withheld), radius 40 px, a wine-tinted shadow and a top inset highlight.
 - Icon dock sidebar; slot-reel digit counters (the DOM contains 0–9 digit strips); "Replay intro"; "Switch to dark mode".
 - ⌘K opens a dialog "Jump to a page, run an action or find a deal…".
 - 193 SVGs at load.
@@ -352,7 +356,7 @@ Glass values below are the largest `backdrop-filter` surfaces visible at load (c
 - **Not in any package.**
 
 **V63** (`dashboard-v63_*`)
-- Light warm glass: panels `blur(30px) saturate(1.5)` / `blur(40px) saturate(1.7)` with high-opacity fills (`rgba(250,247,243,.82)`, `rgba(255,255,255,.78)`).
+- Light warm glass: panels (value withheld) / (value withheld) with high-opacity fills ((value withheld), (value withheld)).
 - Dock sidebar ("Fold sidebar into a dock"), "Replay intro animation", notifications popover open at load.
 - ⌘K opens a dialog "Search projects, clients, invoices…".
 - Mobile scrollHeight ≈ 9,218.
@@ -364,7 +368,7 @@ Glass values below are the largest `backdrop-filter` surfaces visible at load (c
 - ⌘K opens a dialog "Search pages, transactions, people…".
 
 **AI Sidebar Friday** (`ai-sidebar_*`)
-- Burgundy glass sidebar panels: `blur(30–40px) saturate(1.5–1.7)`; chips `blur(12px) saturate(1.7)`.
+- Burgundy glass sidebar panels: (value withheld); chips (value withheld).
 - **⌘J** focuses "Ask Friday anything…" in a separate glass chat panel. ⌘K opens a palette dialog ("Search pages and actions…").
 - Asked "How many invoices are overdue?", Friday answered **"3 invoices are overdue."** with an "Open Invoices" action button.
 - **No external API/LLM request was observed.** The only non-codexrui requests were Google Tag Manager and randomuser.me portraits. [I] The answers are scripted locally over demo data. For the ERP, any real assistant must call the schema'd backend tools (AGENTS.md: AI never gets DB / raw SQL).
@@ -407,7 +411,7 @@ Glass values below are the largest `backdrop-filter` surfaces visible at load (c
 ---
 
 ## 10. Screenshot files
-All in `/tmp/claude-0/s/490858020465/scratchpad/research/codexr-shots/`. 1440×900 unless named `_390` (390×844, mobile).
+All in (session scratchpad; not in the repository). 1440×900 unless named `_390` (390×844, mobile).
 
 | File | Shows |
 |---|---|
@@ -432,4 +436,4 @@ All in `/tmp/claude-0/s/490858020465/scratchpad/research/codexr-shots/`. 1440×9
 | ai-sidebar_01 / 02_meta_k / 02_friday_open / 03_friday_answer / m1_390 | AI Sidebar, palette, Friday chat and scripted answer, mobile |
 | topmate_cloudflare_challenge_1440.png | Topmate bot-challenge page (why Topmate wasn't read) |
 
-Observation scripts (no vendor code inside) are in `/tmp/claude-0/s/490858020465/scratchpad/research/scripts/`. Extracted page text (license, source-code, membership, home) is in `/tmp/claude-0/s/490858020465/scratchpad/research/raw/`.
+Observation scripts (no vendor code inside) are in (session scratchpad; not in the repository). Extracted page text (license, source-code, membership, home) is in (session scratchpad; not in the repository).

@@ -12,7 +12,7 @@
 | Kural | Kaynak |
 |---|---|
 | Sunucu kaynağı/formülü/yetkisi olmayan sayı veya rozet gösterilmez; KPI dekoratif değildir. | `docs/features/ERP-000K_SHELL_CONTRACT_v1.md:349-356` |
-| Sahte/mock KPI yasağı sürer. | DEC-GOV-007 (`KARAR_SICILI.md:56`), KLN-D127 |
+| Sahte/mock KPI yasağı sürer. | KLN-D127 (`SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md:30-33`), ERP-000K §11 |
 | Ana sayfada **rol bazlı iş kartları gerçek, yetki filtreli sayılarla**; sayı sunucuda, sahip modülün okuma portundan; istemci tahmini yok. İş kartı sayısı EK-26 KPI'ı değildir. | KLN-D127 (`SINAN_KARARLARI_2026-12-08_ACILIS_HAZIRLIK_EK2.md:143`) |
 | v1 KPI listesi: D-01 günlük sevk tonajı, D-03 açık sipariş tonajı, D-04 kantar istisna oranı, PR-01 hat verimliliği + kütle dengesi sapması, F-01 vadesi geçmiş alacak (SRC), M-01 bekleyen/hatalı kayıt (SRC). **Aktivasyon yok**; her KPI `FormulaId` ile hesaplayıcıda. | EK-26 / No 124 (`SINAN_KARARLARI_2026-10-21.md:216`) |
 | Her KPI işlem zincirine iner (drill-down); özet şeridi 3–6 karar KPI'ı. | `GOYMEN_ERP_MASTER_RAPOR_V3.md:65,140,256` |
