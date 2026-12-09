@@ -377,7 +377,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
     private static CreateFinancePaymentAllocationRequest Allocate(Guid payment, Guid openItem, string amount) =>
         new(Guid.NewGuid(), payment, "3", openItem, "1", amount, "SENTETIK tedarikci odemesi dagitimi");
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 

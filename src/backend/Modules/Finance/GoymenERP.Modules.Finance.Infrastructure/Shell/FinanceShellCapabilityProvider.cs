@@ -82,11 +82,14 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <c>finance.bank-statements.import</c> and <c>finance.bank-statements.match</c>. No role or user receives these names here.
 /// </para>
 /// <para>1.20 (WP8): the credit proposal decision uses only its native approve authority; staged credit workspace controls remain unchanged.</para>
+/// <para>1.34 (P2-f1b; FNS-D134, SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register opens at
+/// <c>/finans/verilen-cek-senetleri</c> under <c>finance.given-instrument.read</c>. Issue, payment and return/cancel are
+/// the screen's own narrow permissions, measured by the endpoint; no role or user receives these names here.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.33";
+    public const string OwnerContractVersion = "1.34";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -135,6 +138,10 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string CustomerInstrumentListCapabilityId = "finance.customer-instruments.list";
     public const string CustomerInstrumentListRouteId = "finance.customer-instruments.list";
     public const string CustomerInstrumentListRoutePath = "/finans/musteri-cek-senetleri";
+    public const string GivenInstrumentListScreenId = "F-02-GIVEN-INSTRUMENTS";
+    public const string GivenInstrumentListCapabilityId = "finance.given-instruments.list";
+    public const string GivenInstrumentListRouteId = "finance.given-instruments.list";
+    public const string GivenInstrumentListRoutePath = "/finans/verilen-cek-senetleri";
     public const string OfficialInvoiceImportUploadScreenId = "F-02-OFFICIAL-INVOICE-UPLOAD";
     public const string OfficialInvoiceImportApprovalScreenId = "F-02-OFFICIAL-INVOICE-APPROVALS";
     public const string OfficialInvoiceImportUploadCapabilityId = "finance.official-invoice-import.upload";
@@ -327,6 +334,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(CustomerInstrumentListCapabilityId, CustomerInstrumentListRouteId,
                 CustomerInstrumentListRoutePath, CustomerInstrumentListScreenId,
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCustomerInstrumentRead]),
+            Declaration(GivenInstrumentListCapabilityId, GivenInstrumentListRouteId,
+                GivenInstrumentListRoutePath, GivenInstrumentListScreenId,
+                ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceGivenInstrumentRead]),
             Declaration(OfficialInvoiceImportUploadCapabilityId, OfficialInvoiceImportUploadRouteId,
                 OfficialInvoiceImportUploadRoutePath, OfficialInvoiceImportUploadScreenId,
                 ShellCapabilityRoutePrecedence.Static, [FinanceOfficialInvoiceImportPermissionNamesV1.Upload]),

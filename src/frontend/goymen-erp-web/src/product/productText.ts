@@ -182,6 +182,10 @@ export const FAMILY_FIELD_ERROR_TEXT: Readonly<Record<string, string>> = {
   family_unit_path_mismatch: 'Birim seçimi ürün ailesinin kuralıyla uyuşmuyor.',
   family_policy_unavailable: 'Ürün ailesi kuralları şu anda okunamıyor.',
   family_policy_invalid: 'Ürün ailesi kuralları geçersiz.',
+  /** On `familyId`: the card's family cannot be used for this command (e.g. its rule set is not available). */
+  family_rule_set_unavailable: 'Bu kartın ailesi bu işlemde kullanılamıyor; ürün ailesini kontrol edin.',
+  /** On `familyId`: a stock-kept group needs a family before the card can be activated. */
+  product_family_required_for_activation: 'Stoklu gruptaki kart, ailesi atanmadan aktif yapılamaz.',
 }
 
 export function fieldErrorText(code: string): string {
@@ -290,12 +294,9 @@ export const PRODUCT_LIST_TEXT = {
   columns: {
     code: 'Kod',
     name: 'Ad',
-    classification: 'Sınıf / aile',
-    roles: 'Roller',
-    stockUnit: 'Ana stok birimi',
+    groupFamily: 'Grup / aile',
+    stockUnit: 'Birim',
     lifecycle: 'Durum',
-    completeness: 'Tamlık',
-    updatedAt: 'Son değişiklik',
   },
   /**
    * A next-page failure keeps the rows already on screen. Discarding them would
@@ -357,6 +358,8 @@ export const PRODUCT_ACTIVATION_TEXT = {
   forbidden: 'Bu ürünü aktifleştirme yetkiniz yok.',
   unauthenticated: 'Oturum sonlandı; aktivasyon uygulanmadı.',
   failed: 'Aktivasyon uygulanmadı. Kartı yenileyip yeniden deneyin.',
+  /** Heads the server's field messages when activation was refused for missing or invalid data. */
+  validationTitle: 'Aktivasyon uygulanmadı; önce şunları düzeltin:',
   unknownTitle: 'Aktivasyon sonucu doğrulanamadı',
   unknownDetail:
     'İşlem uygulanmış olabilir. Aynı işlem anahtarıyla tekrar deneyerek sonucu güvenle doğrulayın.',

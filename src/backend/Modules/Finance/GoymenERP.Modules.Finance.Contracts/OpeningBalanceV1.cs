@@ -11,7 +11,7 @@ namespace GoymenERP.Modules.Finance.Contracts;
 // registered, the default reader answers Unavailable and every proposal and approval fails closed.
 //
 // One live (proposed or approved) opening balance per (target, currency): a cash account and a bank account carry their
-// own currency; a party opening names the (party, company account) pair, one Settings money currency candidate and a
+// own currency; a party opening (no longer proposable, see OpeningBalanceProposeRequest) names the (party, company account) pair, one Settings money currency candidate and a
 // direction (Debit: the party owes the company; Credit: the company owes the party). The amount is exact decimal text
 // greater than zero, never rounded, never converted.
 //
@@ -52,8 +52,12 @@ public enum OpeningBalanceReversalStatus { Proposed, Approved, Rejected }
 [JsonConverter(typeof(JsonStringEnumConverter<OpeningPeriodState>))]
 public enum OpeningPeriodState { Unavailable, Open, Closed }
 
-// A new opening balance proposal. TargetId: the cash account, the bank account or the company account (cari hesap).
-// PartyId and Direction: only for a party opening (null otherwise). AsOfDate: the date the balance stands on.
+// A new opening balance proposal. TargetId: the cash account or the bank account. PartyId and Direction: only for a party
+// opening (null otherwise). AsOfDate: the date the balance stands on.
+// SINAN-CEVAP 7560779188 (YOL-D52, P2-e): a PartyAccount target is no longer accepted for a new proposal; it is refused
+// (422 validation, field targetKind, opening_balance_party_target_closed) and nothing is recorded. Party openings are
+// entered only as invoice-based open item openings, so one party account is never opened two ways. Existing party
+// proposals and balances keep their approve, reject and reversal paths; cash and bank openings are unchanged.
 public sealed record OpeningBalanceProposeRequest(OpeningBalanceTargetKind TargetKind, Guid TargetId, Guid? PartyId,
     Guid CurrencyId, OpeningBalanceDirection? Direction, string Amount, DateOnly AsOfDate);
 

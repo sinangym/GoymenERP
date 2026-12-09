@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { PRODUCT_CAPABILITY } from './capabilities'
 import { resetPendingAttempts } from './pendingAttempt'
 import { resetProductListView } from './listViewState'
+import { rolesText } from './productText'
 import {
   COMPANY_A,
   PRODUCT_1,
@@ -97,7 +98,17 @@ describe('honesty about the narrow projection', () => {
     await rowsVisible()
     const row = screen.getByRole('row', { name: /SAC-42/ })
     expect(within(row).getByText('kg')).toBeTruthy()
-    expect(screen.getByTestId(`product-completeness-${PRODUCT_1}`).textContent).toBe('Eksik')
+    expect(screen.getByTestId(`product-group-${PRODUCT_1}`).textContent).toContain('Sac')
+  })
+
+  it('shows Kod · Ad · Grup/aile · Birim · Durum; roles and completeness live on the card', async () => {
+    installFetch({ capabilities: LIST_ONLY })
+    renderProductApp('/urun')
+
+    await rowsVisible()
+    const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent)
+    expect(headers).toEqual(['Kod', 'Ad', 'Grup / aile', 'Birim', 'Durum'])
+    expect(screen.queryByTestId(`product-completeness-${PRODUCT_1}`)).toBeNull()
   })
 
   it('shows no count, because the page publishes none', async () => {
@@ -109,20 +120,16 @@ describe('honesty about the narrow projection', () => {
   })
 })
 
-describe('role rendering', () => {
-  it('never prints an unevaluated role as a determined no', async () => {
-    installFetch({ capabilities: LIST_ONLY })
-    renderProductApp('/urun')
-
-    await rowsVisible()
-    const row = screen.getByRole('row', { name: /SAC-42/ })
+describe('role text (the card and any role summary use it; the list no longer shows roles)', () => {
+  it('never prints an unevaluated role as a determined no', () => {
     // purchasable + productionOutput are true; sellable is a determined NO and is
     // simply absent; productionInput is unevaluated and is SAID so.
-    expect(within(row).getByText(/Alınabilir, Üretim çıktısı/)).toBeTruthy()
-    expect(within(row).getByText(/Üretim girdisi — değerlendirilmedi/)).toBeTruthy()
+    const text = rolesText(productCore().roles as Parameters<typeof rolesText>[0])
+    expect(text).toMatch(/Alınabilir, Üretim çıktısı/)
+    expect(text).toMatch(/Üretim girdisi — değerlendirilmedi/)
   })
 
-  it('says "no role" only when every role was determined', async () => {
+  it('says "no role" only when every role was determined', () => {
     const determined = productCore({
       roles: roles({
         purchasable: { value: false, provenance: 'manual' },
@@ -130,14 +137,7 @@ describe('role rendering', () => {
         productionOutput: { value: false, provenance: 'derived' },
       }),
     })
-    installFetch({
-      capabilities: LIST_ONLY,
-      onList: () => json(productPage({ items: [determined] })),
-    })
-    renderProductApp('/urun')
-
-    await rowsVisible()
-    expect(screen.getByText(/Ticari\/operasyonel rol yok/)).toBeTruthy()
+    expect(rolesText(determined.roles as Parameters<typeof rolesText>[0])).toMatch(/Ticari\/operasyonel rol yok/)
   })
 })
 

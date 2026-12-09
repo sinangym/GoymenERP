@@ -7,8 +7,9 @@ import { RouterProvider, createMemoryRouter } from 'react-router'
 import { ShellProvider } from './ShellProvider'
 import { useShellDispatch } from './shellContext'
 import { AppShell } from './AppShell'
+import { settingsCategoryRoutes } from './settingsCategoryRoutes'
 import { SHELL_CAPABILITY_CONTRACT_VERSION } from './api'
-import { CAPABILITY, CAPABILITY_ROUTE } from './capabilities'
+import { CAPABILITY, CAPABILITY_ROUTE, type CapabilityId } from './capabilities'
 import {
   CAPABILITY_NAV_LABEL,
   NAV_CAPABILITIES,
@@ -16,7 +17,15 @@ import {
   NAV_HOME,
   NAV_TEXT,
   type NavEntryId,
+  NAV_HUBS,
+  SETTINGS_CATEGORIES,
+  WORK_NAV_LABEL,
+  settingsCategoryEntry,
+  settingsCategoryPath,
+  placedEntries,
+  type WorkNavEntry,
 } from './navigation'
+import { WORK_MY_TASKS_CAPABILITIES, WORK_NAV_PATH } from '../work/workNav'
 import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE } from '../product/priceLists/capabilities'
 import { PRICE_LIST_TEXT } from '../product/priceLists/priceListText'
 
@@ -97,6 +106,8 @@ async function mountShell(path: string, granted: readonly string[]) {
         { path: CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate].slice(1), element: <h1>Yeni siparis</h1> },
         { path: PRICE_LIST_ROUTE.list.slice(1), element: <h1>{PRICE_LIST_TEXT.listHeading}</h1> },
         { path: 'sonda', element: <DispatchProbe /> },
+        // Menü dilimi 6d: the real Ayarlar category pages, with their own gates.
+        ...settingsCategoryRoutes,
         // Any other page: the sidebar is under test, not the screens it opens.
         { path: '*', element: <h1>Diger sayfa</h1> },
       ],
@@ -123,10 +134,31 @@ async function renderShell(path: string, granted: readonly string[]) {
 const groupButton = (scope: HTMLElement, label: string) =>
   within(scope).getByRole('button', { name: new RegExp(`^${label}(${ACTIVE_HINT})?$`) })
 
-const labelOf = (entry: NavEntryId) =>
-  entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_TEXT.listHeading : CAPABILITY_NAV_LABEL[entry]
+const isWorkNav = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_LABEL
+const categoryOf = (entry: NavEntryId) => NAV_HUBS.find((category) => settingsCategoryEntry(category.id) === entry)
 
-const ALL_GRANTED = [...Object.values(CAPABILITY), PRICE_LIST_CAPABILITY.list]
+const labelOf = (entry: NavEntryId): string => {
+  if (isWorkNav(entry)) return WORK_NAV_LABEL[entry]
+  const category = categoryOf(entry)
+  if (category) return category.label
+  return entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_TEXT.listHeading : CAPABILITY_NAV_LABEL[entry as CapabilityId]
+}
+
+const routeOf = (entry: NavEntryId): string => {
+  if (isWorkNav(entry)) return WORK_NAV_ROUTE_OF[entry]
+  const category = categoryOf(entry)
+  if (category) return category.path
+  return entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_ROUTE.list : CAPABILITY_ROUTE[entry as CapabilityId]
+}
+
+const WORK_NAV_ROUTE_OF: Readonly<Record<WorkNavEntry, string>> = {
+  'work.nav.approvals': WORK_NAV_PATH.approvals,
+  'work.nav.tasks': WORK_NAV_PATH.tasks,
+  'work.nav.notifications': WORK_NAV_PATH.notifications,
+}
+
+// Menü dilimi 6a: the Work pages are drawn by their routes' own gates; `work.tasks.mine` opens Görevlerim.
+const ALL_GRANTED = [...Object.values(CAPABILITY), PRICE_LIST_CAPABILITY.list, ...WORK_MY_TASKS_CAPABILITIES]
 
 // The stylesheet as written: jsdom applies no CSS, so a rule the browser depends on is read as source
 // (the `src/logistics/capabilities.test.ts` precedent). Vitest runs from the web package.
@@ -150,6 +182,7 @@ afterEach(() => {
   cleanup()
   try {
     window.localStorage?.clear()
+    window.sessionStorage?.clear()
   } catch {
     // The Node test host may not expose storage; the shell does not require it for these cases.
   }
@@ -217,7 +250,7 @@ describe('AppShell navigation reachability and active leaf', () => {
       [NAV_HOME.label, NAV_HOME.path],
       ...NAV_GROUPS.flatMap((group) => group.entries.map((entry) => [
         labelOf(entry),
-        entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_ROUTE.list : CAPABILITY_ROUTE[entry],
+        routeOf(entry),
       ])),
     ])
     // The home link is the open page here, and it is the only one.
@@ -226,11 +259,126 @@ describe('AppShell navigation reachability and active leaf', () => {
   })
 })
 
+describe('Menü dilimi 6e: work-area hubs', () => {
+  it('draws Muhasebe › Maliyet düzeltmeleri for one granted correction screen, and its page lists only the granted ones', async () => {
+    const granted = [CAPABILITY.accountingPurchaseCostPrepare, CAPABILITY.accountingJournalsList]
+    const navigation = await renderShell('/', granted)
+    const accounting = groupButton(navigation, 'Muhasebe').parentElement!.querySelector('ul')!
+    expect([...accounting.children].map((item) => item.textContent)).toEqual([
+      CAPABILITY_NAV_LABEL[CAPABILITY.accountingJournalsList], 'Maliyet düzeltmeleri',
+    ])
+    cleanup()
+    await mountShell('/muhasebe/maliyet-duzeltmeleri', granted)
+    const page = await screen.findByRole('region', { name: 'Maliyet düzeltmeleri' })
+    expect(within(page).getByText('Muhasebe')).toBeTruthy()
+    expect(within(page).getAllByRole('link').map((link) => link.getAttribute('href')))
+      .toEqual([CAPABILITY_ROUTE[CAPABILITY.accountingPurchaseCostPrepare]])
+  })
+})
+
+describe('Menü dilimi 6c: "+ Yeni" and the narrowed sidebar', () => {
+  it('"+ Yeni" lists only the granted create screens, opens with the keyboard and closes on Escape', async () => {
+    await mountShell('/', [CAPABILITY.salesDraftsList, CAPABILITY.salesDraftsCreate, CAPABILITY.cariPartiesCreate,
+      CAPABILITY.salesCustomerReturnsCreate])
+    const button = screen.getByRole('button', { name: NAV_TEXT.newMenuButton })
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    await userEvent.click(button)
+    const menu = screen.getByRole('menu', { name: NAV_TEXT.newMenuLabel })
+    const items = within(menu).getAllByRole('menuitem').map((item) => [item.textContent, item.getAttribute('href')])
+    // KLN-D126: no customer return entry, even with its create capability.
+    expect(items).toEqual([
+      ['Yeni cari kart', CAPABILITY_ROUTE[CAPABILITY.cariPartiesCreate]],
+      ['Yeni satış siparişi taslağı', CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate]],
+    ])
+    expect(document.activeElement).toBe(within(menu).getAllByRole('menuitem')[0])
+    await userEvent.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(within(menu).getAllByRole('menuitem')[1])
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('"+ Yeni" items are not tab stops: Tab or Shift+Tab closes the menu and focus returns to the button, never the body', async () => {
+    await mountShell('/', [CAPABILITY.salesDraftsList, CAPABILITY.salesDraftsCreate, CAPABILITY.cariPartiesCreate])
+    await userEvent.click(screen.getByRole('button', { name: NAV_TEXT.newMenuButton }))
+    const menu = screen.getByRole('menu', { name: NAV_TEXT.newMenuLabel })
+    for (const item of within(menu).getAllByRole('menuitem')) expect(item.getAttribute('tabindex')).toBe('-1')
+    const button = screen.getByRole('button', { name: NAV_TEXT.newMenuButton })
+    await userEvent.keyboard('{Tab}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+    await userEvent.click(button)
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('draws no "+ Yeni" without a create capability', async () => {
+    await mountShell('/', [CAPABILITY.salesDraftsList])
+    expect(screen.queryByRole('button', { name: NAV_TEXT.newMenuButton })).toBeNull()
+  })
+
+  it('narrows the sidebar to named icons, and choosing a group widens it with that group open', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.salesDraftsList, CAPABILITY.cariPartiesList])
+    await userEvent.click(screen.getByRole('button', { name: NAV_TEXT.collapseSidebar }))
+    const widen = screen.getByRole('button', { name: NAV_TEXT.expandSidebar })
+    expect(widen.getAttribute('aria-expanded')).toBe('false')
+    expect(window.sessionStorage.getItem('goymen.shell.sidebar-collapsed.v1')).toBe('1')
+    // In the narrow rail no group list is shown, so no group announces itself as expanded.
+    for (const group of within(navigation).getAllByRole('button')) expect(group.getAttribute('aria-expanded')).toBe('false')
+    // Each group button keeps its name while its label is hidden.
+    await userEvent.click(within(navigation).getByRole('button', { name: 'Cari' }))
+    expect(screen.getByRole('button', { name: NAV_TEXT.collapseSidebar }).getAttribute('aria-expanded')).toBe('true')
+    expect(window.sessionStorage.getItem('goymen.shell.sidebar-collapsed.v1')).toBeNull()
+    expect(within(navigation).getByRole('button', { name: 'Cari' }).getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
+describe('Menü dilimi 6a: Çalışma Merkezi', () => {
+  it('draws Onaylarım for an inbox approve capability alone, with Bildirimlerim next to it', async () => {
+    const navigation = await renderShell('/', ['logistics.plan-excess.work-decision'])
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Çalışma Merkezi'])
+    const links = within(navigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])
+    expect(links).toEqual([
+      [NAV_HOME.label, NAV_HOME.path],
+      ['Onaylarım', WORK_NAV_PATH.approvals],
+      ['Bildirimlerim', WORK_NAV_PATH.notifications],
+    ])
+  })
+
+  it('a subheading is a plain list item, never a link, button or tab stop, and is drawn only with a granted entry of its section', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.financeOfficialInvoicesApprove])
+    const subheading = within(navigation).getByText('Modül onay listeleri')
+    expect(subheading.tagName).toBe('LI')
+    expect(subheading.querySelector('a, button, [tabindex]')).toBeNull()
+    expect(subheading.getAttribute('tabindex')).toBeNull()
+    expect(subheading.closest('a, button')).toBeNull()
+    cleanup()
+    // Only Onaylarım granted: the "Modül onay listeleri" section has no granted entry, so its subheading is not drawn.
+    const only = await renderShell('/', ['logistics.plan-excess.work-decision'])
+    expect(within(only).queryByText('Modül onay listeleri')).toBeNull()
+  })
+
+  it('draws a module approval list under Onaylarım, not in its module', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.financeOfficialInvoicesApprove])
+    const work = within(navigation).getByRole('button', { name: 'Çalışma Merkezi' })
+    expect(work).toBeTruthy()
+    expect(within(navigation).queryByRole('button', { name: 'Finans & Hazine' })).toBeNull()
+    expect(within(navigation).getByText('Modül onay listeleri')).toBeTruthy()
+  })
+})
+
 describe('navigation groups are headings, never permissions', () => {
   it('place every sidebar capability in exactly one group, and nothing else but the price list', () => {
-    const placed = NAV_GROUPS.flatMap((group) => group.entries)
-    expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list).toSorted())
+    // Menü dilimi 6d: an Ayarlar category stands for its screens; every screen is in exactly one category.
+    const placed: NavEntryId[] = NAV_GROUPS.flatMap((group) => [...placedEntries(group)])
+    expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list && !isWorkNav(entry)).toSorted())
       .toEqual([...NAV_CAPABILITIES].toSorted())
+    expect(NAV_GROUPS.find((group) => group.id === 'settings')?.entries)
+      .toEqual(SETTINGS_CATEGORIES.map((category) => settingsCategoryEntry(category.id)))
+    // Menü dilimi 6a: each Work page is placed once, in Çalışma Merkezi.
+    expect(placed.filter(isWorkNav).toSorted()).toEqual(Object.keys(WORK_NAV_LABEL).toSorted())
+    expect(NAV_GROUPS.find((group) => group.id === 'work')?.entries.filter(isWorkNav)).toHaveLength(3)
     expect(new Set(placed).size).toBe(placed.length)
     expect(placed.filter((entry) => entry === PRICE_LIST_CAPABILITY.list)).toEqual([PRICE_LIST_CAPABILITY.list])
     // The price list sits under Satış without needing any Sales capability (#590).
@@ -692,33 +840,51 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
   const OPENING = CAPABILITY.inventoryOpeningStockRecord
   const OPENING_PATH = CAPABILITY_ROUTE[OPENING]
   const OPENING_LABEL = 'Açılış stokları'
+  const SETUP_LABEL = 'İlk kurulum ve veri aktarımı'
+  const SETUP_PATH = settingsCategoryPath('setup')
 
-  it('has exactly one placement, in Ayarlar, after the settings entries; none in Stok & Lojistik or Ürün & Hizmet', () => {
+  it('has exactly one placement, in Ayarlar › İlk kurulum ve veri aktarımı (the last category); none in Stok & Lojistik or Ürün & Hizmet', () => {
     expect(OPENING_PATH).toBe('/stok/acilis')
     expect(CAPABILITY_NAV_LABEL[OPENING]).toBe(OPENING_LABEL)
     expect(NAV_CAPABILITIES.filter((entry) => entry === OPENING)).toHaveLength(1)
-    const owners = NAV_GROUPS.filter((group) => group.entries.includes(OPENING))
+    const owners = NAV_GROUPS.filter((group) => placedEntries(group).includes(OPENING))
     expect(owners.map((group) => group.label)).toEqual(['Ayarlar'])
-    // P2-b (YOL-D51): the opening batch approver's queue follows the opening stock; P2-c's Cari opening file and its
-    // approver queue close the same "İlk kurulum ve veri aktarımı" section.
-    expect(owners[0].entries.slice(-4)).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove,
-      CAPABILITY.cariOpeningBatchesPrepare, CAPABILITY.cariOpeningBatchesApprove])
+    // P2-b/P2-c (YOL-D51) and menü dilimi 6b: the opening batch approvals, the Cari opening file and its approvals and
+    // the Finance opening balances share the set-up category; menü dilimi 6d: it is Ayarlar's last category.
+    const setup = SETTINGS_CATEGORIES.filter((category) => category.entries.some((entry) => entry === OPENING))
+    expect(setup.map((category) => category.id)).toEqual(['setup'])
+    expect(SETTINGS_CATEGORIES.at(-1)?.id).toBe('setup')
+    expect(setup[0].entries).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove,
+      CAPABILITY.cariOpeningBatchesPrepare, CAPABILITY.cariOpeningBatchesApprove, CAPABILITY.financeOpeningBalancesList])
     expect(NAV_GROUPS.find((group) => group.id === 'product')?.entries)
       .toEqual([CAPABILITY.productItemsList, CAPABILITY.productPaintMemberships])
     expect(NAV_GROUPS.find((group) => group.id === 'stock-logistics')?.entries)
       .toContain(CAPABILITY.inventoryStockPositionsList)
     expect(NAV_GROUPS.find((group) => group.id === 'stock-logistics')?.entries).not.toContain(OPENING)
   })
-
-  it('draws Ayarlar with only this entry for an actor holding just the opening-stock capability (no admin gate)', async () => {
+  it('draws Ayarlar with only the set-up category for an actor holding just the opening-stock capability (no admin gate)', async () => {
     const navigation = await renderShell('/', [OPENING])
 
     expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Ayarlar'])
     expect(within(navigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]))
-      .toEqual([[NAV_HOME.label, NAV_HOME.path], [OPENING_LABEL, OPENING_PATH]])
+      .toEqual([[NAV_HOME.label, NAV_HOME.path], [SETUP_LABEL, SETUP_PATH]])
     expect(within(navigation).queryByRole('button', { name: /^Stok & Lojistik/ })).toBeNull()
   })
 
+  it('lists on the set-up category page exactly the granted set-up screens, each linking to its own route', async () => {
+    await mountShell(SETUP_PATH, [OPENING, CAPABILITY.cariOpeningBatchesPrepare])
+    const page = await screen.findByRole('region', { name: SETUP_LABEL })
+    expect(within(page).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      [OPENING_LABEL, OPENING_PATH],
+      [CAPABILITY_NAV_LABEL[CAPABILITY.cariOpeningBatchesPrepare], CAPABILITY_ROUTE[CAPABILITY.cariOpeningBatchesPrepare]],
+    ])
+  })
+
+  it('shows the neutral not-found block on a category page whose screens are all ungranted', async () => {
+    await mountShell(SETUP_PATH, [CAPABILITY.organizationSitesList])
+    expect(await screen.findByText('Bulunamadı — sayfa')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: SETUP_LABEL })).toBeNull()
+  })
   it('is absent without its capability, even with every other Ayarlar, Stok & Lojistik and Ürün & Hizmet entry', async () => {
     const navigation = await renderShell('/', [
       CAPABILITY.organizationSitesList, CAPABILITY.organizationWorkCentersList, CAPABILITY.identityAssignmentsList,
@@ -726,35 +892,33 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     ])
 
     expect(within(navigation).queryByRole('link', { name: OPENING_LABEL })).toBeNull()
+    expect(within(navigation).queryByRole('link', { name: SETUP_LABEL })).toBeNull()
     expect(within(navigation).queryByRole('link', { name: 'Stok Açılışı' })).toBeNull()
     expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
       .toEqual(['Stok & Lojistik', 'Ürün & Hizmet', 'Ayarlar'])
   })
-
-  it('opens Ayarlar with the exact active leaf on /stok/acilis, and Ayarlar without an active leaf below it', async () => {
+  it('opens Ayarlar on /stok/acilis and every child, with no leaf claiming to be that page', async () => {
     const granted = [OPENING, CAPABILITY.inventoryStockPositionsList, CAPABILITY.organizationSitesList]
-    const home = await renderShell(OPENING_PATH, granted)
-    expect(within(home).getByRole('button', { name: `Ayarlar${ACTIVE_HINT}` }).getAttribute('aria-expanded')).toBe('true')
-    expect(groupButton(home, 'Stok & Lojistik').getAttribute('aria-expanded')).toBe('false')
-    expect(within(home).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
-      .map((link) => [link.textContent, link.getAttribute('href')])).toEqual([[OPENING_LABEL, OPENING_PATH]])
-    cleanup()
-
-    // A child page (the new count, a count detail) belongs to Ayarlar's entry; no leaf claims to be that page (#590).
-    for (const child of ['/stok/acilis/yeni', '/stok/acilis/COUNT-1']) {
-      const below = await renderShell(child, granted)
+    // Menü dilimi 6d: the opening pages belong to Ayarlar through the set-up category; the category link is the
+    // current page only on the category page itself (#590: a parent link never claims a child page).
+    for (const page of [OPENING_PATH, '/stok/acilis/yeni', '/stok/acilis/COUNT-1']) {
+      const below = await renderShell(page, granted)
       expect(within(below).getByRole('button', { name: `Ayarlar${ACTIVE_HINT}` }).getAttribute('aria-expanded')).toBe('true')
+      expect(groupButton(below, 'Stok & Lojistik').getAttribute('aria-expanded')).toBe('false')
       expect(within(below).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([])
       cleanup()
     }
+    const category = await renderShell(SETUP_PATH, granted)
+    expect(within(category).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
+      .map((link) => [link.textContent, link.getAttribute('href')])).toEqual([[SETUP_LABEL, SETUP_PATH]])
+    cleanup()
 
     // The stock positions keep their own group and active leaf.
     const positions = await renderShell(CAPABILITY_ROUTE[CAPABILITY.inventoryStockPositionsList], granted)
     expect(within(positions).getByRole('button', { name: `Stok & Lojistik${ACTIVE_HINT}` }).getAttribute('aria-expanded')).toBe('true')
     expect(groupButton(positions, 'Ayarlar').getAttribute('aria-expanded')).toBe('false')
   })
-
-  const SUBHEADING = 'İlk kurulum ve veri aktarımı'
+  const SUBHEADING = SETUP_LABEL
   const POSITIONS = CAPABILITY.inventoryStockPositionsList
   const activeGroups = (scope: HTMLElement) =>
     within(scope).queryAllByRole('button', { name: new RegExp(ACTIVE_HINT) }).map((button) => button.textContent)
@@ -799,119 +963,58 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     }
   })
 
-  it('draws "İlk kurulum ve veri aktarımı" above Açılış stokları as words only, and only with that entry', async () => {
-    const navigation = await renderShell(OPENING_PATH, [OPENING, CAPABILITY.organizationSitesList, POSITIONS])
-    const list = groupButton(navigation, 'Ayarlar').parentElement!.querySelector('ul')!
-    // Order inside Ayarlar (KLN-D2): the Ana Veriler label, its entry, then this label and the entry it introduces.
-    expect([...list.children].map((item) => item.textContent))
-      .toEqual(['Ana Veriler', 'Organizasyon', SUBHEADING, OPENING_LABEL])
-    const label = within(navigation).getByText(SUBHEADING)
-    expect(label.tagName).toBe('LI')
-    expect(label.getAttribute('data-nav-subheading')).toBe(OPENING)
-    // Words, not a control: no link, no button, not focusable — the keyboard order is unchanged.
-    expect(label.querySelector('a, button')).toBeNull()
-    expect(label.hasAttribute('tabindex')).toBe(false)
-    expect(within(navigation).queryByRole('link', { name: SUBHEADING })).toBeNull()
-    expect(within(navigation).queryByRole('button', { name: SUBHEADING })).toBeNull()
-    expect(within(navigation).getAllByText(SUBHEADING)).toHaveLength(1)
+  it('draws Ayarlar as categories only: each category once, only with a granted screen, and no screen link', async () => {
+    const listOf = (scope: HTMLElement) =>
+      [...groupButton(scope, 'Ayarlar').parentElement!.querySelector('ul')!.children].map((item) => item.textContent)
+    const navigation = await renderShell('/', [OPENING, CAPABILITY.organizationSitesList, CAPABILITY.organizationWorkCentersList,
+      CAPABILITY.settingsTaxMaster, CAPABILITY.identityAuditList, POSITIONS])
+    expect(listOf(navigation)).toEqual(['Şirket ve organizasyon', 'Vergi', 'Sistem yönetimi', SETUP_LABEL])
+    expect(within(navigation).queryByRole('link', { name: OPENING_LABEL })).toBeNull()
+    expect(within(navigation).queryByRole('link', { name: 'Denetim kaydı' })).toBeNull()
     // It is not drawn in Stok & Lojistik, whose daily leaves do not include opening stock.
     const stock = groupButton(navigation, 'Stok & Lojistik').parentElement!.querySelector('ul')!
     expect([...stock.children].map((item) => item.textContent)).toEqual([CAPABILITY_NAV_LABEL[POSITIONS]])
-    cleanup()
-
-    // Without the opening capability neither the entry nor its label is drawn, even with every other Ayarlar entry.
-    const without = await renderShell('/', [
-      CAPABILITY.organizationSitesList, CAPABILITY.organizationWorkCentersList, CAPABILITY.identityAssignmentsList, POSITIONS,
-    ])
-    expect(within(without).queryByText(SUBHEADING)).toBeNull()
-    expect(within(without).queryByRole('link', { name: OPENING_LABEL })).toBeNull()
-    cleanup()
-
-    // Opening-only: Ayarlar holds just the label and its entry.
-    const only = await renderShell('/', [OPENING])
-    const onlyList = groupButton(only, 'Ayarlar').parentElement!.querySelector('ul')!
-    expect([...onlyList.children].map((item) => item.textContent)).toEqual([SUBHEADING, OPENING_LABEL])
   })
-
-  it('draws each Ayarlar section label (KLN-D2) above the first granted entry of its section, and only then', async () => {
-    const listOf = (scope: HTMLElement) =>
-      [...groupButton(scope, 'Ayarlar').parentElement!.querySelector('ul')!.children].map((item) => item.textContent)
-    // Tax master sits inside Ana Veriler: without Organizasyon the label moves down to it.
-    const taxOnly = await renderShell('/', [CAPABILITY.settingsTaxMaster])
-    expect(listOf(taxOnly)).toEqual(['Ana Veriler', CAPABILITY_NAV_LABEL[CAPABILITY.settingsTaxMaster]])
-    cleanup()
-    // Each section is labelled once, and Sistem Yönetimi starts at the access list.
-    const both = await renderShell('/', [
-      CAPABILITY.organizationWorkCentersList, CAPABILITY.settingsTaxMaster, CAPABILITY.identityAssignmentsList,
-    ])
-    expect(listOf(both)).toEqual([
-      'Ana Veriler',
-      CAPABILITY_NAV_LABEL[CAPABILITY.organizationWorkCentersList],
-      CAPABILITY_NAV_LABEL[CAPABILITY.settingsTaxMaster],
-      'Sistem Yönetimi',
-      CAPABILITY_NAV_LABEL[CAPABILITY.identityAssignmentsList],
-    ])
-    expect(within(both).getByText('Sistem Yönetimi').querySelector('a, button')).toBeNull()
-    cleanup()
-    // A section with nothing granted draws no label at all.
-    const accessOnly = await renderShell('/', [CAPABILITY.identityAssignmentsList])
-    expect(listOf(accessOnly)).toEqual(['Sistem Yönetimi', CAPABILITY_NAV_LABEL[CAPABILITY.identityAssignmentsList]])
-    expect(within(accessOnly).queryByText('Ana Veriler')).toBeNull()
-    cleanup()
-    // UI-K02: the audit log follows the access list inside Sistem Yönetimi, before the opening-stock section.
-    const system = await renderShell('/', [
-      CAPABILITY.settingsTaxMaster, CAPABILITY.identityAssignmentsList, CAPABILITY.identityAuditList, OPENING,
-    ])
-    expect(listOf(system)).toEqual([
-      'Ana Veriler',
-      CAPABILITY_NAV_LABEL[CAPABILITY.settingsTaxMaster],
-      'Sistem Yönetimi',
-      CAPABILITY_NAV_LABEL[CAPABILITY.identityAssignmentsList],
-      'Denetim kaydı',
-      SUBHEADING,
-      OPENING_LABEL,
-    ])
-    expect(within(system).getByRole('link', { name: 'Denetim kaydı' }).getAttribute('href')).toBe('/ayarlar/denetim-kaydi')
-    cleanup()
-    // Holding the audit read alone still draws the section label above it: the section runs to the next label.
-    const auditOnly = await renderShell('/', [CAPABILITY.identityAuditList])
-    expect(listOf(auditOnly)).toEqual(['Sistem Yönetimi', 'Denetim kaydı'])
+  it('keeps every category page path distinct and static', () => {
+    const paths = SETTINGS_CATEGORIES.map((category) => category.path)
+    expect(new Set(paths).size).toBe(SETTINGS_CATEGORIES.length)
+    for (const path of paths) expect(path).toMatch(/^\/ayarlar\/kategori\/[a-z-]+$/)
+    expect(SETTINGS_CATEGORIES).toHaveLength(10)
   })
-
-  it('keeps the keyboard order: Tab goes from the previous Ayarlar entry straight to Açılış stokları', async () => {
+  it('keeps the keyboard order: Tab goes from the previous Ayarlar category straight to the set-up category', async () => {
     const user = userEvent.setup()
     const navigation = await renderShell(OPENING_PATH, [OPENING, CAPABILITY.organizationSitesList])
-    within(navigation).getByRole('link', { name: 'Organizasyon' }).focus()
+    within(navigation).getByRole('link', { name: 'Şirket ve organizasyon' }).focus()
     await user.tab()
-    expect(document.activeElement).toBe(within(navigation).getByRole('link', { name: OPENING_LABEL }))
+    expect(document.activeElement).toBe(within(navigation).getByRole('link', { name: SETUP_LABEL }))
   })
-
-  it('shows the same label in the phone drawer, above the entry', async () => {
+  it('shows the same categories in the phone drawer', async () => {
     stubViewport(true)
     await mountShell('/', [OPENING, POSITIONS])
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: NAV_TEXT.menuButton }))
     const drawerNav = within(screen.getByRole('dialog', { name: NAV_TEXT.drawer })).getByRole('navigation', { name: NAV_NAME })
     const list = groupButton(drawerNav, 'Ayarlar').parentElement!.querySelector('ul')!
-    expect([...list.children].map((item) => item.textContent)).toEqual([SUBHEADING, OPENING_LABEL])
-    expect(within(drawerNav).queryByRole('link', { name: SUBHEADING })).toBeNull()
+    expect([...list.children].map((item) => item.textContent)).toEqual([SETUP_LABEL])
   })
-
   it('pins the stylesheet rule that draws the label without cutting it', () => {
     const rule = /\.subheading \{([^}]*)\}/.exec(shellCss)?.[1] ?? ''
     expect(rule).toMatch(/padding:/)
     expect(rule).not.toMatch(/overflow:\s*hidden|text-overflow|white-space:\s*nowrap|display:\s*none/)
   })
 
-  it('is reachable from the phone menu under Ayarlar, and choosing it closes the drawer', async () => {
+  it('is reachable from the phone menu under Ayarlar through its category, and choosing it closes the drawer', async () => {
     stubViewport(true)
     const router = await mountShell('/', [OPENING, CAPABILITY.productItemsList])
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: NAV_TEXT.menuButton }))
     const drawerNav = within(screen.getByRole('dialog', { name: NAV_TEXT.drawer })).getByRole('navigation', { name: NAV_NAME })
     expect(within(drawerNav).getAllByRole('button').map((button) => button.textContent)).toEqual(['Ürün & Hizmet', 'Ayarlar'])
-    await user.click(within(drawerNav).getByRole('link', { name: OPENING_LABEL }))
-    await waitFor(() => expect(router.state.location.pathname).toBe(OPENING_PATH))
+    await user.click(within(drawerNav).getByRole('link', { name: SETUP_LABEL }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(SETUP_PATH))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: NAV_TEXT.drawer })).toBeNull())
+    const page = await screen.findByRole('region', { name: SETUP_LABEL })
+    await user.click(within(page).getByRole('link', { name: OPENING_LABEL }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(OPENING_PATH))
   })
 })

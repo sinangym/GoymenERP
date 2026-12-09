@@ -160,6 +160,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOutgoingMoneyEvents(modelBuilder);
         ConfigureCustomerInstruments(modelBuilder);
         ConfigureCustomerInstrumentMovements(modelBuilder);
+        ConfigureGivenInstruments(modelBuilder);
         ConfigurePaymentAllocations(modelBuilder);
         ConfigurePaymentAllocationStates(modelBuilder);
         ConfigurePaymentReversalProposals(modelBuilder);
@@ -174,6 +175,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureExpensePayments(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
+        ConfigureRealizedExchangeDifferences(modelBuilder);
         ConfigureCreditAccounts(modelBuilder);
         ConfigureCreditMovements(modelBuilder);
         ConfigureCreditLimits(modelBuilder);
@@ -1306,6 +1308,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>SINAN-CEVAP 7545246157: null (saved before the field) or one of <see cref="ManualBankPaymentPurpose"/>.</summary>
+    internal const string ManualBankPaymentPurposeCheck = "[Purpose] IS NULL OR [Purpose] IN (1, 2)";
+
     private void ConfigureManualBankPayments(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<ManualBankPaymentRow>();
@@ -1322,6 +1327,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "AND [LinkedDocumentVersion] IS NOT NULL AND LEN([LinkedDocumentVersion]) > 0))");
             table.HasCheckConstraint("CK_ManualBankPayments_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_ManualBankPayments_Status", ManualBankPaymentStatusCheck);
+            table.HasCheckConstraint("CK_ManualBankPayments_Purpose", ManualBankPaymentPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1356,6 +1362,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_OutgoingMoneyEvents_Text",
                 "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_OutgoingMoneyEvents_Purpose", ManualBankPaymentPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         // API-23: the reversal references the original event within the same company.
@@ -2356,8 +2363,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     private void ApplyWriteGuards()
     {
         GuardCashExchangeBookValues();
+        GuardRealizedExchangeDifferences();
         GuardDocumentNumbers();
         GuardBankTransactionClaims();
+        GuardGivenInstrumentFacts();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -2524,6 +2533,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 {
                     throw new InvalidOperationException(
                         "Müşteri çeki/senedi yalnız izinli bir durum adımıyla, sürümü bir artarak değişir.");
+                }
+
+                if (entry.Entity is GivenInstrumentRow givenInstrument
+                    && !IsAllowedGivenInstrumentChange(entry, givenInstrument))
+                {
+                    throw new InvalidOperationException(
+                        "Verilen çek/senet yalnız karara bağlı bir durum adımıyla, sürümü bir artarak değişir.");
                 }
 
                 if (entry.Entity is FinanceOfficialSalesInvoiceRow officialSalesInvoice
@@ -2772,6 +2788,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(CustomerInstrumentRow.Status), nameof(CustomerInstrumentRow.TreasuryAccountId),
                         nameof(CustomerInstrumentRow.CollectionSourceId), nameof(CustomerInstrumentRow.StatusChangedOn),
                         nameof(CustomerInstrumentRow.UpdatedBy), nameof(CustomerInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // P2-f1b: the facts never change; only the decided status step. Movements are append-only.
+                    GivenInstrumentRow =>
+                    [
+                        nameof(GivenInstrumentRow.Status), nameof(GivenInstrumentRow.StatusChangedOn),
+                        nameof(GivenInstrumentRow.UpdatedBy), nameof(GivenInstrumentRow.UpdatedAtUtc),
                     ],
                     _ => [],
                 };

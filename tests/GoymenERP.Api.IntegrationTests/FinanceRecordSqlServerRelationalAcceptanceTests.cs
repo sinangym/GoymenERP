@@ -1168,7 +1168,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     /// so the balance is the whole 1000.00 again — the receivable is never shown too small.
     /// </summary>
     [SqlServerFact]
-    public async Task A_refunded_advance_is_no_longer_deducted_from_the_sales_risk_receivables_on_real_sql()
+    public async Task A_refunded_advance_is_no_longer_deducted_from_the_sales_risk_receivables_and_a_supplier_payment_never_is_a_refund_on_real_sql()
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
@@ -1214,7 +1214,8 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         {
             draft = await maker.Service.DraftSaveAsync(maker.Context, Key("refund-draft"), new ManualBankPaymentDraftSaveRequest(null, null,
                 new ManualBankPaymentPreparation(owners.Party, owners.Account, owners.Bank, new MoneyText("100.00", Currency),
-                    new ProfileReference(ProfileId.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK avans iadesi"), null),
+                    new ProfileReference(ProfileId.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK avans iadesi",
+                    ManualBankPaymentPurpose.CustomerAdvanceRefund), null),
                 CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
         }
@@ -1234,6 +1235,38 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
             ("@p", owners.Party)));
         // The refund is on the receivable side: 1100.00 - 100.00 = the whole 1000.00 is owed again, never 900.00.
         Assert.Equal((1100m, 100m), await FiguresAsync());
+
+        // SINAN-CEVAP 7545246157 (SAT-D494): a second payment of 40.00 recorded as a SUPPLIER payment is an advance given to the
+        // supplier — not a refund — so the customer's figures do not move.
+        ManualBankPaymentCommandResult supplierDraft;
+        await using (var maker = run.PaymentService(CompanyA, owners, "SENTETIK-payment-maker"))
+        {
+            supplierDraft = await maker.Service.DraftSaveAsync(maker.Context, Key("supplier-draft"), new ManualBankPaymentDraftSaveRequest(
+                null, null, new ManualBankPaymentPreparation(owners.Party, owners.Account, owners.Bank, new MoneyText("40.00", Currency),
+                    new ProfileReference(ProfileId.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK tedarikci avansi",
+                    ManualBankPaymentPurpose.SupplierPayment), null), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, supplierDraft.Outcome);
+        }
+
+        await using (var checker = run.PaymentService(CompanyA, owners, "SENTETIK-payment-checker"))
+        {
+            var supplierApproved = await checker.Service.ApproveAsync(checker.Context, Key("supplier-approve"),
+                new ApproveManualBankPaymentRequest(supplierDraft.Resource!.Id, supplierDraft.Resource.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, (await checker.Service.RecordAsync(checker.Context, Key("supplier-record"),
+                new RecordManualBankPaymentRequest(supplierApproved.Resource!.Id, supplierApproved.Resource.Version, BankResultConfirmed: true),
+                CancellationToken.None)).Outcome);
+        }
+
+        Assert.Equal("1,2", await run.ScalarAsync<string>(
+            "SELECT STRING_AGG(CONVERT(varchar(2), [Purpose]), ',') WITHIN GROUP (ORDER BY [Purpose]) FROM finance.OutgoingMoneyEvents WHERE PartyId = @p",
+            ("@p", owners.Party)));
+        Assert.Equal((1100m, 100m), await FiguresAsync());
+
+        // The purpose migration's Down refuses (52570) while a payment carries a purpose, and nothing is lost.
+        var guard = Assert.IsType<SqlOperation>(new AddManualBankPaymentPurpose().DownOperations[0]).Sql;
+        var refusedDown = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<object>(guard));
+        Assert.Equal(52570, refusedDown.Number);
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ManualBankPayments WHERE [Purpose] IS NOT NULL"));
     }
 
     [SqlServerFact]

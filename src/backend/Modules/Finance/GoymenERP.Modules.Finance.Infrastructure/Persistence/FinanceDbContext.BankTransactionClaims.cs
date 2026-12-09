@@ -22,13 +22,20 @@ public sealed partial class FinanceDbContext
 {
     internal DbSet<FinanceBankTransactionClaimRow> BankTransactionClaims => Set<FinanceBankTransactionClaimRow>();
 
+    /// <summary>
+    /// The claim's direction and source kind (<see cref="GoymenERP.Modules.Finance.Contracts.FinanceBankSourceV1"/>);
+    /// P2-f1b (<c>AddGivenInstruments</c>) widened the kinds with 7, the given instrument's payment.
+    /// </summary>
+    internal const string BankTransactionClaimFactsCheck =
+        "[Direction] IN (1,2) AND [SourceKind] IN (1,2,3,4,5,6,7) AND LEN([AmountText]) > 0 AND LEN([EvidenceVersion]) > 0";
+
     private void ConfigureBankTransactionClaims(ModelBuilder model)
     {
         var claim = model.Entity<FinanceBankTransactionClaimRow>();
         claim.ToTable("BankTransactionClaims", Schema, table =>
         {
             table.HasCheckConstraint("CK_BankTransactionClaims_Identity", "LEN([IdentityHash]) = 64 AND [IdentityHash] NOT LIKE '%[^0-9A-F]%'");
-            table.HasCheckConstraint("CK_BankTransactionClaims_Facts", "[Direction] IN (1,2) AND [SourceKind] IN (1,2,3,4,5,6) AND LEN([AmountText]) > 0 AND LEN([EvidenceVersion]) > 0");
+            table.HasCheckConstraint("CK_BankTransactionClaims_Facts", BankTransactionClaimFactsCheck);
             table.HasCheckConstraint("CK_BankTransactionClaims_Amount", "LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' AND [AmountText] LIKE '%[1-9]%'");
         });
         claim.HasKey(x => new { x.CompanyId, x.BankAccountId, x.IdentityHash });

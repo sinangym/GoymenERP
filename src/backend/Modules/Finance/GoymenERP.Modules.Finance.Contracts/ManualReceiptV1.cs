@@ -132,6 +132,10 @@ public enum FinanceAction
     ImportBankStatement, ReadBankStatements, MatchBankStatement,
     // AI-D43 (WP-A3c): the treasury account's ledger balance read; its own name, registration grants nothing.
     ReadTreasuryBalances,
+    // P2-f1b (FNS-D134; SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register; its own names, so
+    // reading, issuing, paying and changing the status stay separate grants.
+    ReadGivenInstruments, ReadGivenInstrumentAmount, IssueGivenInstrument, PayGivenInstrument,
+    ChangeGivenInstrumentStatus,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

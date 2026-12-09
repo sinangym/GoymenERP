@@ -40,7 +40,6 @@ export const PALETTE_CREATE_LABEL: Readonly<Record<PaletteCreateCapability, stri
   'cari.parties.create': 'Yeni cari kart',
   'product.items.create': 'Yeni ürün',
   'sales.drafts.create': 'Yeni satış siparişi taslağı',
-  'sales.customer-returns.create': 'Yeni müşteri iadesi',
   'purchasing.requests.create': 'Yeni satın alma talebi',
   'purchasing.orders.create': 'Yeni satın alma siparişi',
   'purchasing.service-orders.create': 'Yeni hizmet siparişi',

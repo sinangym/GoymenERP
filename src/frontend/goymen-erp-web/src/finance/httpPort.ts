@@ -21,6 +21,10 @@
  * | `receiveCustomerInstrument` | `POST /finance/customer-instruments` with `Idempotency-Key` (DEC-FIN-016) |
  * | `changeCustomerInstrumentStatus` | `POST …/{id}/status-changes` with `Idempotency-Key` (DEC-FIN-016) |
  * | `collectCustomerInstrument` | `POST …/{id}/collection` with `Idempotency-Key` (DEC-FIN-016, the money effect) |
+ * | `listGivenInstruments` / `givenInstrumentDetail` | `GET /finance/given-instruments[/{id}]` (P2-f1b) |
+ * | `issueGivenInstrument` | `POST /finance/given-instruments` with `Idempotency-Key` (P2-f1b, supplier debt closes) |
+ * | `payGivenInstrument` | `POST …/{id}/payment` with `Idempotency-Key` (P2-f1b, the bank outflow) |
+ * | `changeGivenInstrumentStatus` | `POST …/{id}/status-changes` with `Idempotency-Key` (P2-f1b, return / cancel) |
  *
  * Reads: the Backend answers a found resource with 200 and platform problems otherwise, so the
  * adapter restates the status as the #258 `ReadResult` the screens decode — 403 Denied, 404
@@ -56,6 +60,8 @@ export const MANUAL_BANK_PAYMENTS_PATH = '/finance/manual-bank-payments'
 export const PAYMENT_REVERSAL_PROPOSALS_PATH = `${MANUAL_BANK_PAYMENTS_PATH}/reversal-proposals`
 /** DEC-FIN-016: the customer cheque / note portfolio (receive, status changes, collection, list, detail). */
 export const CUSTOMER_INSTRUMENTS_PATH = '/finance/customer-instruments'
+/** P2-f1b: the given (own) cheque / note register (issue, payment, return / cancel, list, detail). */
+export const GIVEN_INSTRUMENTS_PATH = '/finance/given-instruments'
 /** The first-release party ledger (cari hesap ekstresi), read-only. */
 export const PARTY_LEDGER_PATH = '/finance/party-ledger'
 export const PARTY_BALANCE_PATH = '/finance/party-balance'
@@ -311,6 +317,30 @@ export function createHttpFinancePort(): FinanceReceiptPort {
     collectCustomerInstrument: (scope, idempotencyKey, request) =>
       command(
         `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/collection`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    listGivenInstruments: (scope, request, signal) => {
+      const params = new URLSearchParams()
+      if (request.cursor !== null) params.set('cursor', request.cursor)
+      const query = params.toString()
+      return read(`${API_BASE}${GIVEN_INSTRUMENTS_PATH}${query === '' ? '' : `?${query}`}`, scope, signal)
+    },
+    givenInstrumentDetail: (scope, instrumentId, signal) =>
+      read(`${API_BASE}${GIVEN_INSTRUMENTS_PATH}/${encodeURIComponent(instrumentId)}`, scope, signal),
+    issueGivenInstrument: (scope, idempotencyKey, request) =>
+      command(`${API_BASE}${GIVEN_INSTRUMENTS_PATH}`, scope, idempotencyKey, request),
+    payGivenInstrument: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${GIVEN_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/payment`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    changeGivenInstrumentStatus: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${GIVEN_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/status-changes`,
         scope,
         idempotencyKey,
         request,

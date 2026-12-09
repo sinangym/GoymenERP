@@ -37,6 +37,7 @@ public static partial class FinanceEndpoints
     public const string CashTransferAccountContextPath = "/api/v1/finance/cash-transfers/account-context";
     public const string AllocationsPath = "/api/v1/finance/allocations";
     public const string PaymentAllocationsPath = "/api/v1/finance/payment-allocations";
+    public const string RealizedExchangeCompletionsPath = "/api/v1/finance/realized-exchange-differences/completions";
     public const string CustomerInstrumentsPath = "/api/v1/finance/customer-instruments";
     public const string PartyLedgerPath = "/api/v1/finance/party-ledger";
     public const string PartyBalancePath = "/api/v1/finance/party-balance";
@@ -106,7 +107,9 @@ public static partial class FinanceEndpoints
         MapCashTransferEndpoints(endpoints);
         MapFinanceAllocationEndpoints(endpoints);
         MapFinancePaymentAllocationEndpoints(endpoints);
+        MapRealizedExchangeCompletionEndpoint(endpoints);
         MapCustomerInstrumentEndpoints(endpoints);
+        MapGivenInstrumentEndpoints(endpoints);
         MapBankAccountEndpoints(endpoints);
         MapCashAccountEndpoints(endpoints);
         MapCreditLimitEndpoints(endpoints);
@@ -1089,6 +1092,51 @@ public static partial class FinanceEndpoints
             .Produces<FinanceAllocationCommandResult>(StatusCodes.Status200OK)
             .Produces<FinanceAllocationCommandResult>(StatusCodes.Status409Conflict)
             .Produces<FinanceAllocationCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+    }
+
+    /// <summary>
+    /// FX-C (SINAN-CEVAP 2026-12-09): completes the pending realized exchange differences of one settlement day at that
+    /// day's TCMB forex selling rate once it is in the Settings record. Behind the allocation write authority; no money moves.
+    /// </summary>
+    private static void MapRealizedExchangeCompletionEndpoint(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost(RealizedExchangeCompletionsPath, async (
+                HttpContext httpContext,
+                IFinanceRealizedExchangeCompletionServiceV1 service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<CompleteRealizedExchangeDifferencesRequestV1>(httpContext, cancellationToken)
+                    is not { } request)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+
+                var result = await service.CompleteAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("CompleteFinanceRealizedExchangeDifferencesV1")
+            .WithTags("Finance")
+            .RequireAuthorization(ErpPermissions.FinanceAllocationWrite)
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CompleteRealizedExchangeDifferencesRequestV1>("application/json")
+            .Produces<RealizedExchangeCompletionResultV1>(StatusCodes.Status200OK)
+            .Produces<RealizedExchangeCompletionResultV1>(StatusCodes.Status409Conflict)
+            .Produces<RealizedExchangeCompletionResultV1>(StatusCodes.Status422UnprocessableEntity)
             .ProducesErpAuthenticatedProblems()
             .ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody()
@@ -3141,8 +3189,10 @@ public static partial class FinanceEndpoints
     /// <c>opening_period_unavailable</c>. The proposer's own decision is 403 <c>finance_approver_is_proposer</c>; a stale
     /// version is 409 <c>version_conflict</c>; a second live opening for the same target and currency is 422
     /// <c>opening_balance_exists</c>; a party account and currency already held by a P2-e open item opening (a live batch
-    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on propose and approve. An approved
-    /// opening moves no money (FNS-D23 limits).
+    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on approve. A new party account target
+    /// proposal is 422 <c>opening_balance_party_target_closed</c> on <c>targetKind</c> and records nothing (SINAN-CEVAP
+    /// 7560779188, YOL-D52: party openings are entered only as open item openings). An approved opening moves no money
+    /// (FNS-D23 limits).
     /// </summary>
     // FIN-SC47 (FNS-D87, FNS-D88, FNS-D93, FNS-D94): the credit account with its imported bank repayment plan.
     // The screen, the FNS-D95 limit warning and the FNS-D97 voucher proposal are W6.
