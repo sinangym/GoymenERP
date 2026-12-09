@@ -816,7 +816,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_Allocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_Allocations_Status", AllocationStatusCheck);
             table.HasCheckConstraint("CK_Allocations_EconomicDates", AllocationEconomicDatesCheck);
+            table.HasCheckConstraint("CK_Allocations_CrossCurrency", AllocationCrossCurrencyCheck);
         });
+        ConfigureCrossCurrencyAllocation(entity);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -889,7 +891,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_PaymentAllocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_PaymentAllocations_Status", AllocationStatusCheck);
             table.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", AllocationEconomicDatesCheck);
+            table.HasCheckConstraint("CK_PaymentAllocations_CrossCurrency", AllocationCrossCurrencyCheck);
         });
+        ConfigureCrossCurrencyAllocation(entity);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -2989,7 +2993,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
-            && !string.IsNullOrWhiteSpace(current.ReleaseReason);
+            && !string.IsNullOrWhiteSpace(current.ReleaseReason)
+            && CrossCurrencySideUnchanged(entry);
     }
 
     private static bool IsAllowedPaymentAllocationRelease(
@@ -3008,7 +3013,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
-            && !string.IsNullOrWhiteSpace(current.ReleaseReason);
+            && !string.IsNullOrWhiteSpace(current.ReleaseReason)
+            && CrossCurrencySideUnchanged(entry);
     }
 
     /// <summary>API-85b: a collateral revision only leaves the effective state, superseded by the next revision.</summary>

@@ -81,6 +81,22 @@ public enum PartyLedgerEntryKind
 
     /// <summary>P2-f1b: a given instrument returned or cancelled — its own row on the reverse side (credit).</summary>
     GivenInstrumentReversal = 17,
+
+    /// <summary>
+    /// FX-D (FNS-D159, FNS-D6): one side of a cross-currency allocation, derived from the allocation (no money event).
+    /// A receipt applied to a foreign item is a debit in the receipt's currency and a credit in the item's; a payment is
+    /// the reverse. Each currency's balance then matches its open items. <c>EntryId</c> is the allocation.
+    /// </summary>
+    CurrencyConversionDebit = 18,
+
+    /// <summary>FX-D: the other side of a cross-currency allocation (see <see cref="CurrencyConversionDebit"/>) — credit.</summary>
+    CurrencyConversionCredit = 19,
+
+    /// <summary>FX-D: a released cross-currency allocation — its own row on the reverse side of a conversion credit (debit).</summary>
+    CurrencyConversionReversalDebit = 20,
+
+    /// <summary>FX-D: a released cross-currency allocation — its own row on the reverse side of a conversion debit (credit).</summary>
+    CurrencyConversionReversalCredit = 21,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>
