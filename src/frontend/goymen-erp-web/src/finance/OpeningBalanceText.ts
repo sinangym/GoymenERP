@@ -22,9 +22,9 @@ export const OPENING_BALANCE_TEXT = {
   listSubject: 'açılış bakiyeleri',
   currencySubject: 'para birimi adayları',
   notice:
-    'Kasa, banka ve cari açılış bakiyeleri yalnız Ayarlar\'daki açılış dönemi açıkken girilir. Uzman önerir, müdür ' +
+    'Kasa ve banka açılış bakiyeleri yalnız Ayarlar\'daki açılış dönemi açıkken girilir. Uzman önerir, müdür ' +
     'onaylar veya reddeder; öneren kendi önerisini onaylayamaz. Onaylanan açılış tek bir açılış hareketi olarak ' +
-    'kaydedilir ve denetim izine yazılır; cari açılışı cari ekstrede görünür, kasa ve banka açılışı sistemin iç ' +
+    'kaydedilir ve denetim izine yazılır; daha önce onaylanmış bir cari açılışı cari ekstrede görünür, kasa ve banka açılışı sistemin iç ' +
     'defterindeki kasa veya banka bakiyesine dahil edilir (dış banka hesabıyla eşleştirme yapılmaz). Onaylı açılış düzeltilmez: ters kaydı önerilir, başka bir yetkili onaylar ve ' +
     'ardından yeni öneri girilir. Bakiye tarihi bugünden sonra olamaz; dönem ayarı öneriden sonra değiştiyse karar ' +
     'verilemez.',
@@ -52,12 +52,10 @@ export const OPENING_BALANCE_TEXT = {
   targetKind: 'Hedef türü',
   targetKindPlaceholder: 'Hedef türü seçin',
   targetKindRequired: 'Hedef türü seçin.',
-  targetId: 'Hedef kimliği (kasa, banka hesabı veya cari hesap)',
-  partyId: 'Cari kimliği',
+  targetId: 'Hedef kimliği (kasa veya banka hesabı)',
+  partyMoved: 'Cari açılışları bu formdan girilmez; her cari için açık kalemler açılış açık kalem dosyasıyla yüklenir.',
+  partyMovedLink: 'Açılış açık kalem dosyasına git',
   identityInvalid: 'Geçerli bir kimlik girin.',
-  direction: 'Yön',
-  directionPlaceholder: 'Yön seçin',
-  directionRequired: 'Cari açılışı için yön seçin.',
   currency: 'Para birimi',
   currencyPlaceholder: 'Para birimi seçin',
   currencyRequired: 'Para birimi seçin.',
@@ -177,6 +175,8 @@ export const OPENING_BALANCE_ISSUE: Readonly<Record<string, string>> = {
   opening_target_kind_invalid: 'Hedef türü tanınmıyor.',
   opening_target_not_eligible: 'Hedef bu şirkette bulunamadı veya açılış bakiyesi için uygun değil.',
   finance_approver_is_proposer: 'Kendi önerinizi onaylayamaz veya reddedemezsiniz.',
+  opening_balance_party_target_closed:
+    'Cari açılışı artık bu formdan önerilemez; açılış açık kalem dosyasıyla yükleyin.',
   party_account_ineligible: 'Bu cari hesap uygun değil veya cariye ait değil.',
   party_account_unavailable: 'Cari hesap bilgisi şu anda doğrulanamıyor.',
   currency_not_a_candidate: 'Seçilen para birimi bu şirketin para birimi adayları arasında değil.',
