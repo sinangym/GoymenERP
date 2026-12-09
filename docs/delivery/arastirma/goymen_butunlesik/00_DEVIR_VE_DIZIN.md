@@ -1,0 +1,50 @@
+# 00 — Göymen bütünleşik denetim: dizin ve devir özeti
+
+> **Tarih:** 9 Aralık 2026 · **Oturum dalı:** `claude/goymen-anthropic-ai-research-cicb91` · **PR:** #1267 (taslak, merge yok)
+> **Kaynak talimat:** "Premium Glass, Data Intelligence ve Anthropic AI bütünleşik denetim ve hazırlık talimatı" (kullanıcı, 9 Aralık 2026)
+> **Durum:** araştırma + prototip + öneri. Karar değildir. ERP kodu, bağımlılıkları ve 1 Ocak 2027 planı değişmedi.
+
+## Etiketler
+
+**[D]** doğrulandı (dosya:satır, açılmış resmî kaynak) · **[Ö]** ölçüldü (bu oturumda koşulan ölçüm) · **[Ç]** çıkarım ·
+**[Ön]** öneri. Kanıt dosyalarında ayrıca [V]/[V-opened]/[V-search]/[I] kullanılır.
+
+## Dizin
+
+| Dosya | İçerik |
+|---|---|
+| `01_BUTUNLESIK_YOL_HARITASI.md` | Mükerrerlerin birleştirilmesi, mevcut planlarla (UX, DS-01–11, AI Tren, Work AI, İP-21/22) karşılaştırma, fazlar |
+| `02_GUVENLIK_VE_MIMARI_DUZELTILMIS.md` | Dışarı çıkış envanteri, AI-D64 boşlukları ve tek-kural önerisi, plan-ve-göster test matrisi, ağ seçenekleri, adaptör vs C# SDK |
+| `03_SES_DUZELTME.md` | Üç Azure çelişkisi, yerel STT/TTS seçenekleri, donanım, sentetik pilot |
+| `04_AIKNOWLEDGE_ENTEGRASYON_MATRISI.md` | 12 Anthropic kaynağının kaynak/sürüm/lisans/TR/çelik/veri/ERP karşılığı; tek hat |
+| `05_YONETIM_FINANSI_VE_MEVZUAT.md` | Özellik bazında kapsam karşılaştırması; mevzuat doğrulaması ve MM/YMM bayrakları |
+| `06_ORTAK_KPI_SERVISI_VE_CODEX_PAKETLERI.md` | Tek deterministik KPI servisi sözleşmesi, katalog, Codex paketleri DI-01…05, AI-1…3 |
+| `07_AI_ENTEGRASYON_LAB_VE_GOLDEN_SET.md` | Eval set çakışma analizi, ≈30 ek madde, Anthropic vs OpenAI yöntemi |
+| `08_EFOR_YENIDEN_HESAP.md` | Planlı / gerçek ek / mükerrer / zorunlu-isteğe bağlı ayrımı |
+| `09_GELISTIRICI_ARACLARI_VE_SKILLS.md` | CLAUDE.md cevabı, araç doğrulaması, 7 skill çakışma analizi |
+| `10_PREMIUM_GLASS_LAB_BULGULARI_VE_CODEXR.md` | Kontrast ve FPS ölçümleri, kural önerileri, CodeXR lisans soruları |
+| `11_KALAN_KARARLAR.md` | 20 karar sorusu |
+| `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
+
+## İlk teslimat listesi (talimattaki 11 madde)
+
+| # | Madde | Durum |
+|---|---|---|
+| 1 | Araştırma PR'ları | prompt2: **#1268** taslak (head `0132e8c2`, 15 dosya, doğrulandı). prompt1: dosyalar diğer oturumda, o oturum kendi kullanıcısının onayını bekliyor (K-19) |
+| 2 | Bütünleşik yol haritası | `01` |
+| 3 | Düzeltilmiş güvenlik/mimari | `02`, `03` |
+| 4 | AiKnowledge matrisi | `04` |
+| 5 | Skills paketi | Ayrı dal/PR (governance); bkz. `09` §3 ve PR açıklaması |
+| 6 | Çalışan Lab prototipleri | `prototypes/goymen-design-lab/` + yayınlanmış özel artifact; ilk öncelikli üç ekran + AI paneli + deney; 5 ekran Faz L2 |
+| 7 | Tema ve cam karşılaştırması | Lab "Tema ve cam karşılaştırma" ekranı + `10` ölçümleri |
+| 8 | AI Integration Lab dokümanı | `07` |
+| 9 | Codex paketleri | `06` §4 |
+| 10 | Yeniden hesaplanan süreler | `08` |
+| 11 | Kalan kararlar | `11` |
+
+## Devir notu (oturum koparsa)
+
+- Lab: `python3 -m http.server 8765` (depo kökü) → `/prototypes/goymen-design-lab/index.html`; ölçüm: `node prototypes/goymen-design-lab/tools/measure.js <klasör> --shots`; paket: `tools/build-artifact.sh <boş klasör>`.
+- Sıradaki iş: Lab L2 (finans, üretim, sipariş, Command Center, mobil); skill paketi PR'ının iki bağımsız review'u; kullanıcı kararları (11).
+- Değişmez sınırlar: main'e merge yok; gerçek API/anahtar/şirket verisi yok; AI-D64 değişmez; maske için genel izin yok; CodeXR satın alma yok; ERP bağımlılığı ve kodu değişmez; `OPEN-*` kapatılmaz.
+- Ağ sınırı: resmî mevzuat siteleri ve huggingface.co bu oturumdan açılamadı; ilgili satırlar "arama özeti" olarak işaretli.
