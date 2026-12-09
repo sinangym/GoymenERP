@@ -120,7 +120,8 @@ public sealed class ProductImportWorkbookReader : IProductImportWorkbookReaderV1
     }
 
     // Sinan 2026-12-07 "Kısa kod da kabul": the group cell takes the group id (UUID, unchanged) or the exact released
-    // prefix (e.g. BRP). The prefix is matched ordinally after the row's trim, so "brp" is refused (reversible choice).
+    // prefix (e.g. BRP). The prefix is matched ordinally after the row's trim, so "brp" is refused (Sinan, Issue #1189
+    // SINAN-CEVAP 7475865295: upper case, exact match).
     // Prefixes are not unique in the schema; a prefix held by two groups resolves to nothing (fail closed).
     private static IReadOnlyDictionary<string, Guid?> GroupsByPrefix(IReadOnlyDictionary<Guid, string> groups) =>
         groups.GroupBy(group => group.Value, StringComparer.Ordinal)

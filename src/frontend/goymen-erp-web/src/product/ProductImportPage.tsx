@@ -219,7 +219,7 @@ function ProductImportForm({ binding, origin }: {
             onChange={(event) => updateMapping('legacyCode', event.target.value)} /></label>
           <label>Ürün adı sütunu<input value={mapping.name} disabled={frozen}
             onChange={(event) => updateMapping('name', event.target.value)} /></label>
-          <label>Grup kimliği sütunu<input value={mapping.groupId} disabled={frozen}
+          <label>Grup sütunu<input value={mapping.groupId} disabled={frozen}
             aria-describedby="product-import-group-hint"
             onChange={(event) => updateMapping('groupId', event.target.value)} /></label>
         </div>

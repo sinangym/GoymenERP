@@ -47,7 +47,8 @@ export const reversed = (patch: Record<string, unknown> = {}) => approved({
   ...patch,
 })
 
-export const listPage = (items: readonly unknown[], companyId = OB_COMPANY) => ({ companyId, items })
+export const listPage = (items: readonly unknown[], companyId = OB_COMPANY, partyDisplays: readonly unknown[] = [],
+  targetDisplays: readonly unknown[] = []) => ({ companyId, items, partyDisplays, targetDisplays })
 
 export const period = (state = 'Open', version: string | null = state === 'Unavailable' ? null : '7',
   companyId = OB_COMPANY) => ({ companyId, state, version })
