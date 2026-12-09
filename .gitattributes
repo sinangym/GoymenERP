@@ -5,3 +5,13 @@
 
 # Preserve the immutable upstream PDFsharp 6.2.4 MIT license byte-for-byte.
 src/backend/DocumentGeneration/GoymenERP.DocumentGeneration.Pdf/Assets/Licenses/PDFsharp-MIT.txt whitespace=-blank-at-eol
+
+# Generated files: collapsed in GitHub diffs and excluded from language statistics (linguist only; no effect on
+# checkout, line endings or builds). Regenerate them with their generators, never by hand.
+**/Migrations/*.Designer.cs linguist-generated=true
+**/Migrations/*ModelSnapshot.cs linguist-generated=true
+contracts/openapi/*.json linguist-generated=true
+contracts/recovery/*.schema.json linguist-generated=true
+contracts/ai/decision-index-v1.json linguist-generated=true
+contracts/ai/release-knowledge-v1.json linguist-generated=true
+src/frontend/goymen-erp-web/package-lock.json linguist-generated=true
