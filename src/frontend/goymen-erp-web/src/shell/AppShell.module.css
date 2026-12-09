@@ -527,7 +527,11 @@
 .sidebarCollapsed .groupLabel,
 .sidebarCollapsed .chevron,
 .sidebarCollapsed .topLinkText,
-.sidebarCollapsed .groupList,
+.sidebarCollapsed .groupList {
+  /* The narrow rail draws no labels and no group lists: not shown, not focusable, not in the accessibility tree
+     (every button keeps its accessible name through aria-label). */
+  display: none;
+}
 .sidebarCollapsed .navEmpty {
   /* Hidden from sight in the narrow rail, still read by assistive technology. */
   position: absolute;
