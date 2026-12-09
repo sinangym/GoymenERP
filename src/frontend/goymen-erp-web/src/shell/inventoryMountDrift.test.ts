@@ -112,7 +112,9 @@ describe('shell ↔ Inventory opening-stock contract', () => {
       expect(route?.path).toBe(path.slice(1))
       expect((route?.element as { props?: { capability?: string } } | undefined)?.props?.capability).toBe(capability)
       expect(NAV_CAPABILITIES.filter(item => item === capability)).toHaveLength(1)
-      expect(NAV_GROUPS.find(group => group.id === 'stock-logistics')?.entries).toContain(capability)
+      // Menü dilimi 6a: the approval lists are drawn in Çalışma Merkezi (Onaylarım); the rest stay in Stok & Lojistik.
+      const group = capability.endsWith('-approve') ? 'work' : 'stock-logistics'
+      expect(NAV_GROUPS.find(entry => entry.id === group)?.entries).toContain(capability)
     }
   })
 })
