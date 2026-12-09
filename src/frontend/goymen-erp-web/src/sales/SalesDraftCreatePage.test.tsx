@@ -349,6 +349,26 @@ describe('refusals and validation', () => {
 })
 
 describe('company context', () => {
+  it('an untouched new order (only today as its date) switches company without asking', async () => {
+    installFetch()
+    renderSalesApp(PATH)
+    await formVisible()
+    expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
+    await userEvent.selectOptions(screen.getByLabelText('Şirket'), COMPANY_B)
+    await switchedTo(COMPANY_B)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a new order whose date was moved off today asks before the company switch', async () => {
+    installFetch()
+    renderSalesApp(PATH)
+    await formVisible()
+    fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2099-01-02' } })
+    await userEvent.selectOptions(screen.getByLabelText('Şirket'), COMPANY_B)
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    expect(within(dialog).getByRole('button', { name: 'Değişiklikleri bırak' })).toBeTruthy()
+  })
+
   it('a late answer for company A paints nothing in company B', async () => {
     const pending = deferred<Response>()
     const fetch = installFetch({ onCreate: () => pending.promise })
@@ -1071,4 +1091,23 @@ it('consumes a session-bound AI draft only through the native human form and nev
   await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, sessionBinding: 'other-session', draft: source } } }))
   expect(screen.queryByRole('region', { name: DOCUMENT.heading })).toBeNull()
   expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
+})
+
+it('keeps a date the person chose: the AI document date button stays off once the date is moved off today', async () => {
+  installFetch({ capabilities: ALL_SALES })
+  const transport = globalThis.fetch
+  const sessionBinding = `v1.${'b1'.repeat(32)}`
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await transport(input, init)
+    return String(input).includes('/identity/me') ? json({ ...await answer.json(), authenticationSessionBinding: sessionBinding }) : answer
+  })
+  const app = renderSalesApp(PATH)
+  await formVisible()
+  fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2099-01-02' } })
+  const source = draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } })
+  const context = { companyId: COMPANY_A, actorId: HARNESS_USER_ID, sessionEpoch: 0, sessionBinding }
+  await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, draft: source } } }))
+  const button = await screen.findByRole('button', { name: DOCUMENT.date }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2099-01-02')
 })
