@@ -7,6 +7,7 @@ import { OpeningBalancePage } from './OpeningBalancePage'
 import {
   OPENING_BALANCE_REVERSAL_STATUS,
   OPENING_BALANCE_SUCCESS,
+  OPENING_BALANCE_TARGET,
   OPENING_BALANCE_TEXT as T,
   OPENING_PERIOD_NOTICE,
   openingBalanceIssueText,
@@ -17,11 +18,9 @@ import {
   currencyCandidates,
   jsonResponse,
   listPage,
-  OB_ACCOUNT,
   OB_CASH,
   OB_COMPANY,
   OB_CURRENCY,
-  OB_PARTY,
   partyProposed,
   period,
   proposed,
@@ -368,7 +367,6 @@ describe('OpeningBalancePage proposal', () => {
     renderPage(true)
     const propose = await waitFor(() => form('propose'))
     await user.selectOptions(within(propose).getByLabelText(T.targetKind), 'CashAccount')
-    expect(within(propose).queryByLabelText(T.partyId)).toBeNull()
     await user.type(within(propose).getByLabelText(T.targetId), OB_CASH)
     await user.selectOptions(await within(propose).findByLabelText(T.currency), OB_CURRENCY)
     await user.type(within(propose).getByLabelText(T.amount), '150000,50')
@@ -380,26 +378,34 @@ describe('OpeningBalancePage proposal', () => {
     expect(sessionStorage.getItem(openingBalanceAttemptStoreKey(BINDING, 'propose', PROPOSAL_TARGET) as string)).toBeNull()
   })
 
-  it('requires party and direction for a party opening and sends them', async () => {
-    const user = userEvent.setup()
-    const calls = serve({}, () => jsonResponse(succeeded(partyProposed({ amount: '2500' }))))
+  it('offers only cash and bank targets and points party openings to the open-item file', async () => {
+    serve({})
     renderPage(true)
     const propose = await waitFor(() => form('propose'))
-    await user.selectOptions(within(propose).getByLabelText(T.targetKind), 'PartyAccount')
-    await user.type(within(propose).getByLabelText(T.targetId), OB_ACCOUNT)
+    const kinds = within(propose).getByLabelText(T.targetKind) as HTMLSelectElement
+    expect([...kinds.options].map((option) => option.value)).toEqual(['', 'CashAccount', 'BankAccount'])
+    expect(within(propose).queryByText(OPENING_BALANCE_TARGET.PartyAccount)).toBeNull()
+    expect(within(propose).getByTestId('opening-balance-party-moved').textContent).toContain(T.partyMoved)
+    const link = within(propose).getByRole('link', { name: T.partyMovedLink })
+    const target = root().querySelector(link.getAttribute('href') as string)
+    expect(target?.getAttribute('data-panel')).toBe('open-item-opening')
+  })
+
+  it('shows the closed party target refusal by its code', async () => {
+    const user = userEvent.setup()
+    serve({}, () => jsonResponse(refusal('ValidationFailed',
+      [{ field: 'targetKind', code: 'opening_balance_party_target_closed' }]), 422))
+    renderPage(true)
+    const propose = await waitFor(() => form('propose'))
+    await user.selectOptions(within(propose).getByLabelText(T.targetKind), 'CashAccount')
+    await user.type(within(propose).getByLabelText(T.targetId), OB_CASH)
     await user.selectOptions(await within(propose).findByLabelText(T.currency), OB_CURRENCY)
-    await user.type(within(propose).getByLabelText(T.amount), '2500')
+    await user.type(within(propose).getByLabelText(T.amount), '10')
     await user.type(within(propose).getByLabelText(T.asOfDate), '2026-11-01')
     await user.click(within(propose).getByRole('button', { name: T.proposeSubmit }))
-    expect(within(propose).getByText(T.directionRequired)).not.toBeNull()
-    expect(within(propose).getByText(T.identityInvalid)).not.toBeNull()
-    expect(posts(calls)).toHaveLength(0)
-    await user.type(within(propose).getByLabelText(T.partyId), OB_PARTY)
-    await user.selectOptions(within(propose).getByLabelText(T.direction), 'Debit')
-    await user.click(within(propose).getByRole('button', { name: T.proposeSubmit }))
-    expect(await screen.findByText(OPENING_BALANCE_SUCCESS.propose)).not.toBeNull()
-    expect(posts(calls)[0].body).toEqual({ targetKind: 'PartyAccount', targetId: OB_ACCOUNT, partyId: OB_PARTY,
-      currencyId: OB_CURRENCY, direction: 'Debit', amount: '2500', asOfDate: '2026-11-01' })
+    const text = openingBalanceIssueText('opening_balance_party_target_closed')
+    expect(text).not.toBe(T.outcome.ValidationFailed)
+    expect(await screen.findByText(text)).not.toBeNull()
   })
 
   it('names the missing currency candidates and offers no currency', async () => {
