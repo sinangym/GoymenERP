@@ -190,9 +190,11 @@ public sealed class FinanceFxValuationService(
         }
 
         var dated = new List<(FinanceOpenItemViewV1 View, Guid PartyId, Guid CompanyAccountId, FinanceExactDecimalText Open)>();
+        var scanned = 0;
         foreach (var direction in new[] { FinanceOpenItemDirectionV1.Receivable, FinanceOpenItemDirectionV1.Payable })
         {
             string? cursor = null;
+            var cursors = new HashSet<string>(StringComparer.Ordinal);
             do
             {
                 var page = await openItems.ListPositionsAsOfAuthorizedAsync(context, day, direction,
@@ -202,6 +204,13 @@ public sealed class FinanceFxValuationService(
                     return CandidateRead.Refused(page.Outcome == ReadOutcome.Denied
                         ? FxValuationOutcome.Denied
                         : FxValuationOutcome.Unavailable);
+                }
+
+                // Every listed item counts toward the scan bound, open or not: the walk is bounded, never cut.
+                scanned += page.Resource.Items.Count;
+                if (scanned > FxValuationRules.MaximumHistoricalScannedItems)
+                {
+                    return CandidateRead.Refused(FxValuationOutcome.TooManyOpenItems);
                 }
 
                 foreach (var view in page.Resource.Items)
@@ -247,6 +256,11 @@ public sealed class FinanceFxValuationService(
                 }
 
                 cursor = page.Resource.NextCursor;
+                // A page that answers no item, or a cursor seen before, would never end: unavailable, not a loop.
+                if (cursor is not null && (page.Resource.Items.Count == 0 || !cursors.Add(cursor)))
+                {
+                    return CandidateRead.Refused(FxValuationOutcome.Unavailable);
+                }
             }
             while (cursor is not null);
         }

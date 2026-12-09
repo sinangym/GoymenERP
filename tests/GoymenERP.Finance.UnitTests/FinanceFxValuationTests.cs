@@ -251,6 +251,51 @@ public sealed class FinanceFxValuationTests
             (await scope.Service.ValueAuthorizedAsync(scope.Context, Today, CancellationToken.None)).Outcome);
     }
 
+    [Fact]
+    public async Task A_past_day_walk_is_bounded_a_repeated_cursor_is_unavailable_and_too_many_items_are_refused_not_cut()
+    {
+        await using var run = new Run();
+        await using (var scope = run.Read(Company, rates: new Rates { [MonthEnd] = 35m },
+            owner: new PagedOwner(_ => (Array.Empty<FinanceOpenItemViewV1>(), "SENTETIK-same-cursor"))))
+        {
+            Assert.Equal(new FxValuationResultV1(FxValuationOutcome.Unavailable, null),
+                await scope.Service.ValueAuthorizedAsync(scope.Context, MonthEnd, CancellationToken.None));
+        }
+
+        var item = View(Guid.NewGuid());
+        var calls = 0;
+        await using (var scope = run.Read(Company, rates: new Rates { [MonthEnd] = 35m },
+            owner: new PagedOwner(_ => { calls++; return ([item], "SENTETIK-cursor-" + calls); })))
+        {
+            Assert.Equal(new FxValuationResultV1(FxValuationOutcome.TooManyOpenItems, null),
+                await scope.Service.ValueAuthorizedAsync(scope.Context, MonthEnd, CancellationToken.None));
+            Assert.Equal(FxValuationRules.MaximumHistoricalScannedItems + 1, calls);
+        }
+    }
+
+    private static FinanceOpenItemViewV1 View(Guid id) => new(id, Company, FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment,
+        Guid.NewGuid(), Guid.NewGuid(), "1", Party, Account, Try, "1", null, FinanceOpenItemStatusV1.Closed,
+        new DateTimeOffset(2026, 9, 10, 10, 0, 0, TimeSpan.Zero), new AmountView(AmountDisclosure.Visible, new MoneyText("1", Try)),
+        new AmountView(AmountDisclosure.Visible, new MoneyText("0", Try)), FinanceOpenItemDirectionV1.Receivable);
+
+    /// <summary>A synthetic owner dated read that answers every page from <paramref name="page"/>.</summary>
+    private sealed class PagedOwner(Func<string?, (FinanceOpenItemViewV1[] Items, string? Next)> page) : IFinanceOpenItemReadServiceV1
+    {
+        public Task<ReadResult<FinanceOpenItemPageV1>> ListPositionsAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+            FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken)
+        {
+            var (items, next) = page(request.Cursor);
+            return Task.FromResult(new ReadResult<FinanceOpenItemPageV1>(ReadOutcome.Found,
+                new FinanceOpenItemPageV1(context.CompanyId, items.Select(item => item with { Direction = direction }).ToList(), next)));
+        }
+
+        public Task<ReadResult<FinanceOpenItemPageV1>> ListAuthorizedAsync(FinanceContext context, SourceListRequest request,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ReadResult<FinanceOpenItemViewV1>> DetailAuthorizedAsync(FinanceContext context, Guid openItemId,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private static decimal D(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
 
     private sealed class Run : IAsyncDisposable
@@ -265,13 +310,14 @@ public sealed class FinanceFxValuationTests
                 .UseInMemoryDatabase(databaseName).Options, companyContext);
         }
 
-        public Scope Read(Guid company, IFinancePermissionPort? permissions = null, IFinanceTryRateSourceV1? rates = null)
+        public Scope Read(Guid company, IFinancePermissionPort? permissions = null, IFinanceTryRateSourceV1? rates = null,
+            IFinanceOpenItemReadServiceV1? owner = null)
         {
             var context = Context(company, out var companyContext);
             var user = new User(Actor, company);
             var port = permissions ?? new AllowAll();
             var service = new FinanceFxValuationService(context, companyContext, user, port, rates, new FixedClock(),
-                new FinanceOpenItemReadService(context, companyContext, user, port));
+                owner ?? new FinanceOpenItemReadService(context, companyContext, user, port));
             return new Scope(context, service, new FinanceContext(company, Actor, $"fx-{Guid.NewGuid():N}", null));
         }
 

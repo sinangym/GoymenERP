@@ -111,6 +111,13 @@ public static class FxValuationRules
     /// </summary>
     public const int MaximumOpenItems = PartyAccountReadRules.MaximumOpenItems;
 
+    /// <summary>
+    /// ASSUMPTION-FIN-FX-SCAN (technical, reversible): a past-day report pages the open-item owner's dated read, which lists
+    /// every item dated up to that day (closed and TRY items included). It reads at most this many items; beyond it the
+    /// report is refused as too many, never cut.
+    /// </summary>
+    public const int MaximumHistoricalScannedItems = 5 * MaximumOpenItems;
+
     public const string TooManyOpenItemsCode = "finance_fx_valuation_too_many_open_items";
 
     /// <summary>The asked valuation day is after today's business day.</summary>
