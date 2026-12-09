@@ -136,7 +136,7 @@ describe('SHELL-PILOT-01 bootstrap', () => {
   it('resolves identity + directory + capabilities and shows the active company', async () => {
     installFetch({})
     renderShell()
-    expect(await screen.findByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(await screen.findByText('Hoş geldiniz')).toBeTruthy()
     expect(screen.getByText('Göymen A')).toBeTruthy()
     expect(screen.getByText('Kullanıcı A')).toBeTruthy()
     expect(screen.getByText(/henüz uygulanmış modül yok/i)).toBeTruthy()
@@ -152,7 +152,7 @@ describe('SHELL-PILOT-01 bootstrap', () => {
     installFetch({ capabilities: () => json({ title: 'x' }, 503) })
     renderShell()
     expect(await screen.findByText(/şirket bağlamı kurulamadı/i)).toBeTruthy()
-    expect(screen.queryByText('Ortak kabuk hazır')).toBeNull()
+    expect(screen.queryByText('Hoş geldiniz')).toBeNull()
     expect(screen.getByRole('button', { name: /Tekrar dene/i })).toBeTruthy()
   })
 
@@ -162,7 +162,7 @@ describe('SHELL-PILOT-01 bootstrap', () => {
     })
     renderShell()
     expect(await screen.findByText(/şirket bağlamı kurulamadı/i)).toBeTruthy()
-    expect(screen.queryByText('Ortak kabuk hazır')).toBeNull()
+    expect(screen.queryByText('Hoş geldiniz')).toBeNull()
   })
 
   it('P1-3: an empty capability generation fails closed', async () => {
@@ -175,7 +175,7 @@ describe('SHELL-PILOT-01 bootstrap', () => {
     const fetchMock = installFetch({ capabilities: () => json({ title: 'unauth' }, 401) })
     renderShell()
     expect(await screen.findByText(/Oturum sonlandı/i)).toBeTruthy()
-    expect(screen.queryByText('Ortak kabuk hazır')).toBeNull()
+    expect(screen.queryByText('Hoş geldiniz')).toBeNull()
     const callsAfter = fetchMock.mock.calls.length
     // no bootstrap retry loop
     await new Promise((r) => setTimeout(r, 50))
@@ -245,7 +245,7 @@ describe('SHELL-PILOT-01 P1-1: actor change clears the old context', () => {
     let currentUser = USER_A
     const fetchMock = installFetch({ identity: () => json(identity(currentUser)) })
     const queryClient = renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     expect(screen.getByText('Kullanıcı A')).toBeTruthy()
     const clearSpy = vi.spyOn(queryClient, 'clear')
 
@@ -265,7 +265,7 @@ describe('SHELL-PILOT-01 P1-1: actor change clears the old context', () => {
     let currentUser = USER_A
     installFetch({ identity: () => json(identity(currentUser)) })
     const queryClient = renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     expect(screen.getByText('Kullanıcı A')).toBeTruthy()
 
     currentUser = USER_B
@@ -274,7 +274,7 @@ describe('SHELL-PILOT-01 P1-1: actor change clears the old context', () => {
     // The old bug: SESSION_RESET kept committedContextRevision, so bootstrap never
     // re-ran and actor B was stuck with no company forever.
     expect(await screen.findByText('Kullanıcı B')).toBeTruthy()
-    expect(await screen.findByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(await screen.findByText('Hoş geldiniz')).toBeTruthy()
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe(A_ID)
   })
 
@@ -331,7 +331,7 @@ describe('SHELL-PILOT-01 company switch', () => {
       },
     })
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     const select = screen.getByRole('combobox') as HTMLSelectElement
 
     await userEvent.selectOptions(select, B_ID)
@@ -349,7 +349,7 @@ describe('SHELL-PILOT-01 company switch', () => {
         companyId === B_ID ? json({ title: 'x' }, 502) : json(capability('gen-a-1')),
     })
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     const select = screen.getByRole('combobox') as HTMLSelectElement
 
     await userEvent.selectOptions(select, B_ID)
@@ -369,13 +369,13 @@ describe('SHELL-PILOT-01 company switch', () => {
       capabilities: (companyId) => (companyId === B_ID ? responder() : json(capability('gen-a-1'))),
     })
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     const select = screen.getByRole('combobox') as HTMLSelectElement
 
     await userEvent.selectOptions(select, B_ID)
     await waitFor(() => expect(select.value).toBe(A_ID))
     expect(screen.getByText('Göymen A')).toBeTruthy()
-    expect(screen.getByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(screen.getByText('Hoş geldiniz')).toBeTruthy()
   })
 
   it('the company picker is disabled while a switch is in flight (no picker-driven race)', async () => {
@@ -393,7 +393,7 @@ describe('SHELL-PILOT-01 company switch', () => {
       },
     })
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     const select = screen.getByRole('combobox') as HTMLSelectElement
 
     await userEvent.selectOptions(select, B_ID)
@@ -424,7 +424,7 @@ describe('SHELL-PILOT-01 company switch', () => {
       },
     })
     const queryClient = renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     const select = screen.getByRole('combobox') as HTMLSelectElement
 
     await userEvent.selectOptions(select, B_ID)
@@ -451,7 +451,7 @@ describe('SHELL-PILOT-01 company switch', () => {
   it('the stored company preference tracks the committed company', async () => {
     installFetch({})
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     // REV.4 derives the preference from the COMMITTED context, so the write happens in
     // an effect AFTER the paint that says the shell is ready. Reading it synchronously
     // races that effect — it passed locally and failed on the slower CI runner.
@@ -514,7 +514,7 @@ describe('M01.3 server session binding', () => {
     const fetchMock = installFetch({})
     const seen: Seen[] = []
     const first = mount(seen)
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await waitFor(() => expect(last(seen)).toMatchObject({ actor: USER_A, binding: SESSION_A1, epoch: 0 }))
     // Nothing of the shell's own in the tab: the server value is the only session identity.
     expect(Object.keys(sessionStorage)).toEqual([])
@@ -522,7 +522,7 @@ describe('M01.3 server session binding', () => {
     first.view.unmount()
     const after: Seen[] = []
     mount(after)
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await waitFor(() => expect(last(after)).toMatchObject({ actor: USER_A, binding: SESSION_A1, epoch: 0 }))
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/identity/me'))).toHaveLength(2)
   })
@@ -531,7 +531,7 @@ describe('M01.3 server session binding', () => {
     const fetchMock = installFetch({})
     const seen: Seen[] = []
     const { queryClient } = mount(seen)
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await waitFor(() => expect(last(seen)).toMatchObject({ actor: USER_A, binding: SESSION_A1 }))
     const capabilityReads = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/shell/capabilities')).length
     const bootstraps = capabilityReads()
@@ -549,7 +549,7 @@ describe('M01.3 server session binding', () => {
     installFetch({ identity: () => json(identity(USER_A, session)) })
     const seen: Seen[] = []
     const { queryClient } = mount(seen)
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await waitFor(() => expect(last(seen)).toMatchObject({ actor: USER_A, binding: SESSION_A1, epoch: 0 }))
 
     // A real logout/login as the same actor: the server answers a new binding.
@@ -592,7 +592,7 @@ describe('M01.3 server session binding', () => {
     installFetch({ identity: () => json(identity(USER_A, null)) })
     const seen: Seen[] = []
     mount(seen)
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await waitFor(() => expect(last(seen)).toMatchObject({ actor: USER_A, epoch: 0 }))
     expect(last(seen).binding).toBeNull()
     expect(seen.every((frame) => frame.binding === null)).toBe(true)
@@ -612,7 +612,7 @@ describe('M01.3 server session binding', () => {
     const seen: Seen[] = []
     mount(seen)
     expect(await screen.findByText(/Beklenmeyen yanıt/i)).toBeTruthy()
-    expect(screen.queryByText('Ortak kabuk hazır')).toBeNull()
+    expect(screen.queryByText('Hoş geldiniz')).toBeNull()
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/shell/capabilities'))).toHaveLength(0)
     expect(seen.every((frame) => frame.actor === null && frame.binding === null && frame.epoch === 0)).toBe(true)
   })
@@ -640,7 +640,7 @@ describe('M01.3 server session binding', () => {
 
     session = SESSION_A2
     await queryClient.refetchQueries({ queryKey: ['shell', 'identity'] })
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await waitFor(() => expect(last(seen)).toMatchObject({ actor: USER_A, binding: SESSION_A2 }))
 
     // The held answer, authorized for the first session, arrives now.

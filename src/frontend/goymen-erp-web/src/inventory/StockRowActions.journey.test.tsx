@@ -306,7 +306,7 @@ describe('AT-064 ST-01 purchase remainder as future supply', () => {
     mount()
     await screen.findByText('LBL-1')
     expect(api.purchase).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: 'Gelecek arz — Alış Siparişi' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Beklenen alış teslimleri' })).toBeNull()
   })
 
   it('shows the owner remainder with source Alış Siparişi and never adds it to physical or free kg', async () => {
@@ -370,7 +370,7 @@ describe('AT-064 ST-01 purchase remainder as future supply', () => {
     expect(surface.tabIndex).toBe(0)
     expect(surface.className.split(' ')).toEqual(expect.arrayContaining([inventoryStyles.tableWrap, inventoryStyles.supplyScroll]))
     // The section is contained in the page's grid, so the table — not the page — scrolls sideways on a phone.
-    const section = screen.getByRole('heading', { name: 'Gelecek arz — Alış Siparişi' }).closest('section')!
+    const section = screen.getByRole('heading', { name: 'Beklenen alış teslimleri' }).closest('section')!
     expect(section.className.split(' ')).toContain(inventoryStyles.supplySection)
     expect(within(table).getAllByRole('cell')).toHaveLength(11)
     expect(within(table).getAllByRole('link').map((link) => link.textContent)).toEqual(['Satın alma siparişi …99999999', 'Ürün kartı'])

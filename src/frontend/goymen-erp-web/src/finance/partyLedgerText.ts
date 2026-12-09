@@ -113,7 +113,7 @@ export const BALANCE_TOO_MANY =
 export const WORKSPACE_TITLE_ACCOUNTING = 'Cari Hesaplar'
 export const WORKSPACE_TITLE_CARI = 'Cari Hesap Takibi'
 export const WORKSPACE_PICK_HINT =
-  'Bir cari hesap seçin: ekstre ve bakiye özeti Finans açık kalem alt defterinden okunur; yeni kayıt açılmaz.'
+  'Ekstresini ve bakiyesini görmek için bir cari hesap seçin.'
 export const WORKSPACE_PICK_LABEL = 'Cari hesabı'
 export const WORKSPACE_PICK = 'Seçiniz'
 export const WORKSPACE_ACCOUNTS_LOADING = 'Cari hesapları yükleniyor...'

@@ -134,7 +134,7 @@ describe('Plan AI-5 — sağ AI paneli', () => {
     expect(within(panel).queryByRole('textbox')).toBeNull()
     expect(within(panel).getAllByRole('button')).toHaveLength(1)
     // ERP stays usable: the page content is still there next to the panel.
-    expect(screen.getByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(screen.getByText('Hoş geldiniz')).toBeTruthy()
     // The panel asked the server (with the committed company as request context) and never sent a question.
     const capabilityRead = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/ai/capabilities'))
     expect((capabilityRead?.[1]?.headers as Record<string, string>)['X-Company-Id']).toBe(A_ID)

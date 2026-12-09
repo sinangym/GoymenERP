@@ -15,7 +15,7 @@ test('T-01 a client-invalid create submit focuses the validation SUMMARY, links 
   const lane = await TLane.install(page, { preferCompany: A_ID })
   await page.goto('/cari/yeni')
   await expect(page.getByRole('heading', { level: 1, name: 'Yeni Cari' })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByLabel('Taraf türü')).toBeVisible()
+  await expect(page.getByLabel('Cari türü')).toBeVisible()
 
   // Submit the empty form.
   await page.getByRole('button', { name: 'Cari oluştur' }).click()
@@ -23,7 +23,7 @@ test('T-01 a client-invalid create submit focuses the validation SUMMARY, links 
   await expect(summary).toBeVisible()
   await expect(summary).toHaveAttribute('role', 'alert')
   await expect(summary).toHaveAttribute('tabindex', '-1')
-  await expect(summary.getByRole('listitem')).toHaveText(['Taraf türü seçin.', 'Hukuki ad zorunludur.', 'En az bir rol seçin.'])
+  await expect(summary.getByRole('listitem')).toHaveText(['Cari türünü seçin.', 'Hukuki ad zorunludur.', 'En az bir rol seçin.'])
 
   // The summary — not a field — holds focus (UX-AC-001).
   await expect.poll(async () => (await activeElement(page)).id).toBe('cari-create-summary')
@@ -31,10 +31,10 @@ test('T-01 a client-invalid create submit focuses the validation SUMMARY, links 
   await shot(page, 'T', SLUG, 'summary-focused')
 
   // Field errors stay linked to their own controls.
-  const kind = page.getByLabel('Taraf türü')
+  const kind = page.getByLabel('Cari türü')
   await expect(kind).toHaveAttribute('aria-invalid', 'true')
   await expect(kind).toHaveAttribute('aria-describedby', 'cari-create-kind-error')
-  await expect(page.locator('#cari-create-kind-error')).toHaveText('Taraf türü seçin.')
+  await expect(page.locator('#cari-create-kind-error')).toHaveText('Cari türünü seçin.')
   const legalName = page.getByLabel('Hukuki ad')
   await expect(legalName).toHaveAttribute('aria-invalid', 'true')
   await expect(legalName).toHaveAttribute('aria-describedby', 'cari-create-legal-name-error')
