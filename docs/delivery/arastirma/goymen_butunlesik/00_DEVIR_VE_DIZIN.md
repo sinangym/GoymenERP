@@ -33,6 +33,10 @@
 | `18_ORTAK_DATA_INTELLIGENCE_PLANI.md` | U-11 ortak Data Intelligence servisi planı; Codex paketleri DI-00…DI-08 (uygulama yok) (A6) |
 | `19_AI_LAB_VE_GOLDEN_SET_SPEC.md` | U-12 AI Integration Lab ve sentetik golden set spesifikasyonu; tek ana set + koşu profili (A7) |
 | `19b_SES_DIS_ERISIM_PLANLA_GOSTER_ARASTIRMA.md` | Yerel STT/TTS, kontrollü dış API erişimi, planla-ve-göster araştırma notu; D-21…D-26 önerileri (A7) |
+| `20_ASAMALI_TESLIMAT_KARAR_PAKETI.md` | **Aşamalı teslimat karar paketi**: PR son durumu, Lab A2b, araç onay paketi, Codex paket sırası, Codex bot uyarısı, kalan kararlar, yol haritası, tek P2/P3 takip listesi |
+| `21_SKILL_KONSOLIDASYONU.md` | A4: 7 taslak skill → 3 + 1 öneri, kartlar, test yöntemi |
+| `22_AIKNOWLEDGE_YENIDEN_KULLANIM_KATALOGU.md` | A5: 26 uzmanlık maddesi beş sınıfta, ERP karşılığı, mevcut release-knowledge hattı, ilk dalga |
+| `23_AI_LAB_GUVENLIK_TEST_PLANI_OZET.md` | A7: planlayıcı/composer ayrı test planı özeti, AI-T1…AI-T10 (satır numaralı ayrıntı depo dışında) |
 | `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
 
 ## İlk teslimat listesi (talimattaki 11 madde)

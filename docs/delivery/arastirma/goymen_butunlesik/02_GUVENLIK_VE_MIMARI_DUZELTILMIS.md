@@ -16,14 +16,14 @@
 
 ## 2. Dışarı çıkış envanteri (bugünkü kod) [D]
 
-Bugün **hiçbir şey dışarı çıkmıyor**: tek taşıma `NoEgressAiExternalTransport` (`AiExternalTransport.cs:32`),
+Bugün **hiçbir şey dışarı çıkmıyor**: tek taşıma `NoEgressAiExternalTransport`,
 `Ai:Enabled=false`, `AllowedTools=[]`, `External.Providers=[]`. Aşağıdaki tablo, taşıma bağlansaydı ne çıkacağını gösterir.
 
 | İçerik | Çıkardı mı? | İsim kontrolü | Tutar kontrolü |
 |---|---|---|---|
-| Kullanıcı sorusu → planlayıcı | Evet | **Yok** (`ExternalAiModelProvider.cs:147`) | Yalnız para birimi bitişikse veya 7+ hane |
-| Kullanıcı sorusu → ERP-modu cevaplayıcı | Bulut cevaplayıcı olsaydı | **Yok** | **Yok** (`AiOutboundTextScreenV1.cs:68-69` bilerek hariç) |
-| Genel sohbet sorusu | Bulut cevaplayıcı olsaydı | Kısmi (90 ad listesi + Bey/Hanım) | Para birimi bitişikse |
+| Kullanıcı sorusu → planlayıcı | Evet | **Boşluk var** | Kısmi |
+| Kullanıcı sorusu → ERP-modu cevaplayıcı | Bulut cevaplayıcı olsaydı | **Boşluk var** | **Boşluk var** |
+| Genel sohbet sorusu | Bulut cevaplayıcı olsaydı | Kısmi | Kısmi |
 | Sistem talimatı | Planlayıcıya sabit metin | — | — |
 | Araç kimliği + alan adları | Planlayıcıya | — | — |
 | Araç parametreleri | Dışarı gitmez (modelden geri gelir, yerelde allowlist) | — | — |
@@ -39,9 +39,9 @@ Ret, kullanıcıya genel 403 "forbidden" olarak döner; "isim/tutar içeriyor" d
 
 ## 3. AI-D64 boşlukları ve düzeltme önerisi
 
-1. Planlayıcı yolunda isim kontrolü yok. 2. ERP-modu cevaplayıcıda ne isim ne tutar sınıfı yükseltiyor.
-3. Araç sonuçları içerik olarak taranmıyor. 4. Tespit yalnız regex: "500 lira", "beş bin TL", "1,5 milyon TL", listede olmayan ad, küçük harf kaçar; bilinen-isim kancası üretimde beslenmiyor.
-5. Ret nedeni genel. [D]
+AI-D64 kuralının bütün dış çağrı yollarında aynı güçte uygulanması için kapatılması gereken boşluklar var: ad/tutar
+denetiminin kapsamı ve yollar arası tutarlılığı, araç sonucundaki serbest metin, tespit kalitesi ve ret nedeninin ayrımı [D].
+Satır numaralı ayrıntı depo public olduğu için depo dışında tutulur (#1189 yorum 7569560891); düzeltmeler ayrı kod işidir.
 
 **Öneri [Ön] — tek kural, tek yer (Codex paketi AI-1):**
 - `AiD64EgressGuard` benzeri **tek** yerel denetim; planlayıcı, cevaplayıcı, sohbet, zamanlanmış görev ve ses metni **aynı** fonksiyondan geçer. Yeni AI altyapısı değil; mevcut `AiOutboundTextScreenV1` + `AiEvalPersonNameScreenV1` birleştirilir.
