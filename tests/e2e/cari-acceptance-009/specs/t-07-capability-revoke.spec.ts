@@ -56,7 +56,7 @@ test('T-07b a grant revoked between route entries closes the route on re-entry; 
 
   // The command is refused with 403: the form and what was typed are withheld; the
   // session is not ended.
-  await page.getByLabel('Taraf türü').selectOption('1')
+  await page.getByLabel('Cari türü').selectOption('1')
   await page.getByLabel('Hukuki ad').fill(LEGAL_NAME)
   await page.getByRole('checkbox', { name: 'Müşteri' }).check()
   await page.getByRole('button', { name: 'Cari oluştur' }).click()

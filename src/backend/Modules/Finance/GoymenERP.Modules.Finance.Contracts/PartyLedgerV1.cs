@@ -83,21 +83,37 @@ public enum PartyLedgerEntryKind
     GivenInstrumentReversal = 17,
 
     /// <summary>
+    /// FX-D (FNS-D159, FNS-D6): one side of a cross-currency allocation, derived from the allocation (no money event).
+    /// A receipt applied to a foreign item is a debit in the receipt's currency and a credit in the item's; a payment is
+    /// the reverse. Each currency's balance then matches its open items. <c>EntryId</c> is the allocation.
+    /// </summary>
+    CurrencyConversionDebit = 18,
+
+    /// <summary>FX-D: the other side of a cross-currency allocation (see <see cref="CurrencyConversionDebit"/>) — credit.</summary>
+    CurrencyConversionCredit = 19,
+
+    /// <summary>FX-D: a released cross-currency allocation — its own row on the reverse side of a conversion credit (debit).</summary>
+    CurrencyConversionReversalDebit = 20,
+
+    /// <summary>FX-D: a released cross-currency allocation — its own row on the reverse side of a conversion debit (credit).</summary>
+    CurrencyConversionReversalCredit = 21,
+
+    /// <summary>
     /// P2-f1a (SINAN-CEVAP 7555933914 item 1): the CUSTOMER's row of a cheque / note endorsed to a supplier — the
     /// receivable closes as if collected (credit). Read from the one endorsement movement; no money event exists.
     /// </summary>
-    CustomerInstrumentEndorsement = 18,
+    CustomerInstrumentEndorsement = 22,
 
     /// <summary>P2-f1a: the SUPPLIER's row of the same endorsement — the debt closes like an own cheque given (debit).</summary>
-    EndorsedInstrumentToSupplier = 19,
+    EndorsedInstrumentToSupplier = 23,
 
     /// <summary>
     /// P2-f1a: the endorsed instrument came back unpaid — the customer's receivable re-opens (debit), its own row.
     /// </summary>
-    CustomerInstrumentEndorsementReversal = 20,
+    CustomerInstrumentEndorsementReversal = 24,
 
     /// <summary>P2-f1a: the same dishonour on the supplier's side — the debt re-opens (credit), its own row.</summary>
-    EndorsedInstrumentToSupplierReversal = 21,
+    EndorsedInstrumentToSupplierReversal = 25,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>

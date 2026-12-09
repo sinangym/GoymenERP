@@ -533,7 +533,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
               onChange={(event) => update({ legalName: event.target.value })}
             />
             <span id="cari-create-legal-name-hint" className={styles.hint}>
-              1–{LEGAL_NAME_MAX}
+              {TEXT.maxLengthHint(LEGAL_NAME_MAX)}
             </span>
             <FieldError id="cari-create-legal-name-error" message={errors.legalName} />
           </div>
@@ -551,7 +551,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
               onChange={(event) => update({ tradeName: event.target.value })}
             />
             <span id="cari-create-trade-name-hint" className={styles.hint}>
-              ≤{TRADE_NAME_MAX}
+              {TEXT.maxLengthHint(TRADE_NAME_MAX)}
             </span>
             <FieldError id="cari-create-trade-name-error" message={errors.tradeName} />
           </div>

@@ -39,7 +39,7 @@ describe('Shell forced password fence', () => {
     await user.type(screen.getByLabelText(T.next), 'SENTETIK-new')
     await user.type(screen.getByLabelText(T.confirm), 'SENTETIK-new')
     await user.click(screen.getByRole('button', { name: T.submit }))
-    expect(await screen.findByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(await screen.findByText('Hoş geldiniz')).toBeTruthy()
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/shell/capabilities'))).toBe(true))
     client.clear()
   })

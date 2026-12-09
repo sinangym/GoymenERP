@@ -35,6 +35,10 @@ export const PARTY_LEDGER_ENTRY_KINDS = [
   'BalanceTransferCredit',
   'GivenInstrumentIssue',
   'GivenInstrumentReversal',
+  'CurrencyConversionDebit',
+  'CurrencyConversionCredit',
+  'CurrencyConversionReversalDebit',
+  'CurrencyConversionReversalCredit',
   'CustomerInstrumentEndorsement',
   'EndorsedInstrumentToSupplier',
   'CustomerInstrumentEndorsementReversal',
@@ -187,6 +191,11 @@ const SIDE_OF: Readonly<Record<PartyLedgerEntryKind, PartyLedgerSide>> = {
   // P2-f1b: the supplier's debt closes when the own cheque / note is given (debit); a return / cancel reverses it.
   GivenInstrumentIssue: 'Debit',
   GivenInstrumentReversal: 'Credit',
+  // FX-D (FNS-D159): the two sides of a cross-currency allocation and, after a release, their reversing pair.
+  CurrencyConversionDebit: 'Debit',
+  CurrencyConversionCredit: 'Credit',
+  CurrencyConversionReversalDebit: 'Debit',
+  CurrencyConversionReversalCredit: 'Credit',
   // P2-f1a: an endorsement closes the customer's receivable (credit) and the supplier's debt (debit); its dishonour
   // re-opens both, each its own row on the reverse side.
   CustomerInstrumentEndorsement: 'Credit',
@@ -220,7 +229,9 @@ const isEndorsementReversalKind = (kind: PartyLedgerEntryKind) =>
 
 const isReversalKind = (kind: PartyLedgerEntryKind) =>
   kind === 'ManualReceiptReversal' || kind === 'ManualBankPaymentReversal' || isCancellationKind(kind) ||
-  isOpeningReversalKind(kind) || kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind)
+  isOpeningReversalKind(kind) || kind === 'GivenInstrumentReversal' ||
+  kind === 'CurrencyConversionReversalDebit' || kind === 'CurrencyConversionReversalCredit' ||
+  isEndorsementReversalKind(kind)
 
 function decodeEntry(value: unknown, currencyId: string, from: string, to: string): PartyLedgerEntry | null {
   if (!isRecord(value) || !hasExactKeys(value, ENTRY_KEYS)) return null

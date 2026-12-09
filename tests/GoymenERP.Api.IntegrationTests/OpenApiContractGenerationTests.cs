@@ -13691,7 +13691,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("runningBalance", "ref:PartyLedgerBalanceView"),
                 ("side", "ref:PartyLedgerSide"),
                 ("sourceId", "type:string;format:uuid")),
-            ["PartyLedgerEntryKind"] = ScalarSchema("enum:OpenItem|ManualReceipt|ManualReceiptReversal|CustomerInstrumentCollection|ManualBankPayment|PayableOpenItem|OpenItemCancellation|PayableOpenItemCancellation|ManualBankPaymentReversal|OpeningBalanceDebit|OpeningBalanceCredit|OpeningBalanceDebitReversal|OpeningBalanceCreditReversal|BalanceTransferDebit|BalanceTransferCredit|GivenInstrumentIssue|GivenInstrumentReversal|CustomerInstrumentEndorsement|EndorsedInstrumentToSupplier|CustomerInstrumentEndorsementReversal|EndorsedInstrumentToSupplierReversal"),
+            ["PartyLedgerEntryKind"] = ScalarSchema("enum:OpenItem|ManualReceipt|ManualReceiptReversal|CustomerInstrumentCollection|ManualBankPayment|PayableOpenItem|OpenItemCancellation|PayableOpenItemCancellation|ManualBankPaymentReversal|OpeningBalanceDebit|OpeningBalanceCredit|OpeningBalanceDebitReversal|OpeningBalanceCreditReversal|BalanceTransferDebit|BalanceTransferCredit|GivenInstrumentIssue|GivenInstrumentReversal|CurrencyConversionDebit|CurrencyConversionCredit|CurrencyConversionReversalDebit|CurrencyConversionReversalCredit|CustomerInstrumentEndorsement|EndorsedInstrumentToSupplier|CustomerInstrumentEndorsementReversal|EndorsedInstrumentToSupplierReversal"),
             ["PartyLedgerPeriodCarryV1"] = ObjectSchema(["voucherId", "sourcePeriodId", "sourceEndsOn", "targetPeriodId", "targetStartsOn", "sourceHash"],
                 ("sourceEndsOn", "type:string;format:date"),
                 ("sourceHash", "type:string"),
