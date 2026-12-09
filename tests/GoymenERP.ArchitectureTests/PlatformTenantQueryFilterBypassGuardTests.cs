@@ -387,7 +387,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
-                "59c5b91825fc5bb2ae63067290b11965c5013909950a06c38d04d81e3a835673",
+                // YOL-D76 revision fix: +1 later-file limit revision SQL fact, ordinal-sorted (59c5b918 -> 8f66954e).
+                "8f66954e3c88bb4f2f58a4f7c8be27d5b7df907307a7bb2cf38adc97cecd0b39",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2709,7 +2710,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // batch holds, a same-key winner) only; no raw SQL, no query-filter bypass. K3 review pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs"] =
                     new(
-                        "f3c6c1e545f6691db88bb58787f6290bd1911630ab4d6fe935d989a67f9fa7b8",
+                        // YOL-D76 revision fix: an applied line is released with its limit (tracked line, same save); no new
+                        // database API (f3c6c1e5 -> 5bc63aeb).
+                        "5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
