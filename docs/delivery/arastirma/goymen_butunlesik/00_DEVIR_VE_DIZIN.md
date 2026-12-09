@@ -24,6 +24,7 @@
 | `09_GELISTIRICI_ARACLARI_VE_SKILLS.md` | CLAUDE.md cevabı, araç doğrulaması, 7 skill çakışma analizi |
 | `10_PREMIUM_GLASS_LAB_BULGULARI_VE_CODEXR.md` | Kontrast ve FPS ölçümleri, kural önerileri, CodeXR lisans soruları |
 | `11_KALAN_KARARLAR.md` | 20 karar sorusu |
+| `12_NIHAI_ARASTIRMA_VE_KARAR_RAPORU.md` | **Nihai bütünleşik rapor** (#1268 + #1276 GitHub denetimi, teknik doğrulama, çelişkiler, uyumluluk, mükerrerlik, nihai araç listesi, Lab kapsamları, D-1…D-20 kararları). 01 §4 yol haritasının ve 11 karar listesinin güncel hali |
 | `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
 
 ## İlk teslimat listesi (talimattaki 11 madde)
