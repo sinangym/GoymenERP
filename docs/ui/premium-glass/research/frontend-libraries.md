@@ -6,7 +6,7 @@ Date: 2026-12-09. Scope: `src/frontend/goymen-erp-web`, which uses React 19.2.8 
 
 - `src/frontend/goymen-erp-web/nginx.conf` sends **no CSP header today**: it has no `add_header` at all. CSP is therefore a design target, not a current constraint. Every library below is rated against a strict target: `script-src 'self'`, `style-src 'self'` with no `'unsafe-inline'`, no `'unsafe-eval'`, `connect-src 'self'`. Note that nginx serves a static `index.html`, so a per-request nonce would need `sub_filter` plus `$request_id`, or a hash-based policy. See the open questions.
 - `src/ui/DataTable.tsx` is a deliberately "dumb" semantic `<table>`. It does no sorting, filtering, paging or virtualisation, and it supports sticky headers and pinned columns. Any table library has to sit **behind** this component rather than replace it.
-- The CSS has 2 `@keyframes`, 0 `backdrop-filter` and 7 `prefers-reduced-motion` references. Motion is close to zero today, so starting with CSS-only motion is cheap.
+- The CSS has 2 `@keyframes`, 0 `backdrop-filter` and 3 `prefers-reduced-motion` references in CSS (7 including TS files). Motion is close to zero today, so starting with CSS-only motion is cheap.
 - React: `npm view react dist-tags` shows **`latest` is 19.3.1**. React 19.3 exports a stable `ViewTransition` (I confirmed the export in the `react@19.3.1` tarball; `react@19.2.8` does not have it). The project's range `^19.2.8` allows 19.3.x, but the lockfile pins 19.2.8.
 
 ## 1. Access log

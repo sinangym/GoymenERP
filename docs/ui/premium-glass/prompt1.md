@@ -166,7 +166,7 @@ Koruma testleri (Premium Glass bunlara uymak zorunda):
 | ai | 1 | 20 | **0** | Düşük–orta |
 | search | 1 | 16 | **0** | Düşük |
 | audit | 1 | 27 | **0** | Düşük |
-| **Toplam** | **79** | **1.184** | **~1.300** | |
+| **Toplam** | **79** | **1.184** | **~1.195** | |
 
 Ek bulgular (`docs/delivery/UX_MENU_FRONTEND_INCELEME_2026-12-08.md` §4.2 ile tutarlı): 321 yerli `<select>`, ~430 sınıfsız `<button>`, 275 `<table>` / 21 `DataTable`, 30 farklı yazı boyu, 15 farklı köşe yarıçapı, 22 yerel durum rozeti; Tooltip/Popover/Tabs/PageHeader/EmptyState/Combobox/Drawer bileşeni yok. Üç ayrı değişken ailesi yaşıyor: `--goy-ds-*`, `--shell-*`, `--color-*`/`--space-*`.
 
