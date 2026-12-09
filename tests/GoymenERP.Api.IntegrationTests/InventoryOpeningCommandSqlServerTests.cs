@@ -270,6 +270,37 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Supplier_owned_opening_records_the_goods_under_the_supplier_outside_the_companys_stock()
+    {
+        // SINAN-CEVAP 7547327950 (#1189): consignment or goods awaiting return to a supplier open under that supplier.
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var partyId = Guid.Parse("7a000000-0000-4000-8000-000000000011");
+        var accountId = Guid.Parse("7a000000-0000-4000-8000-000000000012");
+        var request = OpeningRequest(location, ("SYN-SUPPLIER-OWNED", Product, "17")) with
+        {
+            PositionContext = new OpeningCountPositionContextV1(
+                InventoryOpeningPartyKindV1.Counterparty, partyId, accountId,
+                InventoryOpeningPartyKindV1.Company, CompanyA),
+        };
+        await using (var command = Command(run, CompanyA, new Authority(), new Locations((location, InventoryLocationStatus.Active)),
+                         new Products(), ownerAccounts: new OwnerAccounts(customer: false, supplier: true)))
+        {
+            var result = await command.Service.RecordAsync(request, Metadata(run, "supplier-owned", "corr-supplier"), default);
+            Assert.False(result.IsReplay);
+        }
+
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.Balances WHERE LabelId = @label AND OwnerKind = 2 AND OwnerId = @party AND CustodianKind = 1 AND CustodianId = @company",
+            ("@label", request.Lines[0].LabelId), ("@party", partyId), ("@company", CompanyA)));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.Balances WHERE LabelId = @label AND OwnerKind = 1", ("@label", request.Lines[0].LabelId)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE CorrelationId = N'corr-supplier' AND AfterJson LIKE @account",
+            ("@account", $"%{accountId:D}%")));
+    }
+
+    [SqlServerFact]
     public async Task Customer_owned_opening_fails_closed_for_ineligible_unavailable_and_revoked_account_reads()
     {
         await using var run = await Run.StartAsync();
@@ -292,7 +323,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((422, InventoryOpeningCodesV1.OwnerAccountIneligible),
             Refusal(await RefusedAsync(new Authority(), new OwnerAccounts(active: false), "inactive-owner")));
         Assert.Equal((422, InventoryOpeningCodesV1.OwnerAccountIneligible),
-            Refusal(await RefusedAsync(new Authority(), new OwnerAccounts(customer: false), "non-customer")));
+            Refusal(await RefusedAsync(new Authority(), new OwnerAccounts(customer: false), "neither-customer-nor-supplier")));
         Assert.Equal((503, InventoryOpeningCodesV1.OwnerAccountUnavailable),
             Refusal(await RefusedAsync(new Authority(),
                 new OwnerAccounts(InventoryOpeningOwnerAccountOutcomeV1.Unavailable), "owner-down")));
@@ -607,7 +638,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         bool active = true,
         bool customer = true,
         InventoryOpeningServiceException? failure = null,
-        Action? afterRead = null) : IInventoryOpeningOwnerAccountPortV1
+        Action? afterRead = null,
+        bool supplier = false) : IInventoryOpeningOwnerAccountPortV1
     {
         public async Task<InventoryOpeningOwnerAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyPartyAccountId,
             CancellationToken cancellationToken)
@@ -622,7 +654,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
             return new InventoryOpeningOwnerAccountAnswerV1(outcome,
                 outcome == InventoryOpeningOwnerAccountOutcomeV1.Found
-                    ? new InventoryOpeningOwnerAccountV1(partyId, companyPartyAccountId, CompanyA, active, active, customer, "3", "4")
+                    ? new InventoryOpeningOwnerAccountV1(partyId, companyPartyAccountId, CompanyA, active, active, customer, "3", "4",
+                        supplier)
                     : null);
         }
     }

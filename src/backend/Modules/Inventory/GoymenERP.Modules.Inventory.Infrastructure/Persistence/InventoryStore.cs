@@ -669,6 +669,7 @@ public sealed partial class InventoryStore(
                 ProductId = position.ProductId,
                 Block = (int)position.Block,
                 QuantityKg = line.Quantity.Value,
+                PieceCount = line.Pieces?.Value,
             });
             dbContext.Balances.Add(new BalanceRow
             {
@@ -683,6 +684,7 @@ public sealed partial class InventoryStore(
                 ProductId = position.ProductId,
                 Block = (int)position.Block,
                 QuantityKg = line.Quantity.Value,
+                PieceCount = line.Pieces?.Value,
             });
             Audit(metadata, movement.CompanyId, MovementEntityType, movement.Id, "inventory.movement.recorded.v1", "Record",
                 versionBefore: null, versionAfter: 1, before: "{}", after: MovementAudit(movement, payloadHash),
@@ -697,6 +699,7 @@ public sealed partial class InventoryStore(
                 LabelId = label.Id,
                 LotId = line.Lot.Id,
                 QuantityKg = line.Quantity.Value,
+                PieceCount = line.Pieces?.Value,
             });
         }
 
@@ -768,7 +771,7 @@ public sealed partial class InventoryStore(
             new StockOwner((StockPartyKind)physical.OwnerKind, physical.OwnerId),
             new StockCustodian((StockPartyKind)physical.CustodianKind, physical.CustodianId),
             lines.Select(line => new OpeningCountLine(line.LineId, lots[line.LotId], labels[line.LabelId],
-                Kilograms.Positive(line.QuantityKg))));
+                Kilograms.Positive(line.QuantityKg), line.PieceCount is { } pieces ? PieceCount.Positive(pieces) : null)));
     }
 
     public async Task<IReadOnlyList<StockBalance>> ReadBalancesAsync(Guid labelId, CancellationToken cancellationToken = default)
@@ -1220,6 +1223,22 @@ public sealed partial class InventoryStore(
     /// piece, lot and kilograms (trailing zeros normalised), in order. Its hash is the R3 comparison.
     /// </summary>
     internal static string OpeningHash(OpeningCount count)
+    {
+        // KIM-D128 (B5): a count whose lines track pieces binds them too; a count without pieces keeps its historical hash.
+        if (count.Lines.Any(line => line.Pieces is not null))
+        {
+            var pieces = JsonSerializer.Serialize(new
+            {
+                content = OpeningHashWithoutPieces(count),
+                pieces = count.Lines.Select(line => new { id = line.Id, pieces = line.Pieces?.Value }),
+            }, Json);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pieces))).ToLowerInvariant();
+        }
+
+        return OpeningHashWithoutPieces(count);
+    }
+
+    private static string OpeningHashWithoutPieces(OpeningCount count)
     {
         var canonical = JsonSerializer.Serialize(new
         {
