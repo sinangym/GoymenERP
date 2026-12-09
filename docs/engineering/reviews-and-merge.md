@@ -46,7 +46,9 @@ gh api repos/sinangym/GoymenERP/pulls/<n>/reviews -X POST -f event=COMMENT -f co
 **GOV-D7 koşulları** (`docs/decisions/SINAN_KARARLARI_2026-11-14_TREN_GOV_D7.md`) — hepsi sağlanırsa mekanik main
 merge'ü için ayrı `DELTA-OK` aranmaz:
 
-- `<head>^1` imzalı head, `<head>^2` `origin/main`;
+- `<head>^1` imzalı head, `<head>^2` `origin/main` (ya da aynı koşulları sağlayan bir önceki yığın PR head'i; yığında
+  ön PR squash edildikten sonra `origin/main^{tree}` önceki yığın head'inin ağacına eşitse sıradaki PR yeni CI koşusu
+  olmadan, `git merge -s ours origin/main` ile hizalanarak merge edilir ve iki ağaç hash'i makbuza yazılır);
 - `git show --remerge-diff <head>` boş ya da yalnız taze üretici çıktısına eşit üretici dosyalarını gösteriyor;
 - üretici ve recovery/release testleri exit 0; üretici dosyaları dışında patch-id eşit; zorunlu CI yeşil.
 
@@ -64,7 +66,8 @@ koşu yeşil değildir.
 **Tren akışı (GOV-D8/GOV-D9):** iş PR'ları `main` yerine bir `claude/tren-<n>` dalına girebilir. O durumda iş PR'ının
 kendi GitHub CI koşusu aranmaz; review'lar ve tam zorunlu CI tren → `main` PR'ının head'inde bir kez yapılır (GOV-D9
 ile iş PR'ının review kapısı da tren head'ine taşınır). Review seviyesi ve sayısı değişmez; `main`'e yalnız yeşil ve
-review'lı ağaç girer.
+review'lı ağaç girer. GOV-D8'de iş PR'ı tren dalına kendi review kapısı ve yerel hızlı kontrollerle girer; bu kontroller
+(build, ilgili birim/mimari testler, üretici exit 0) komut ve exit kodlarıyla makbuza yazılır.
 
 `src/backend/`, migration, kök build-control dosyası veya recovery envanterine dokunan PR'da merge'ten hemen önce
 `main` tazelik kontrolü (Faz 0) yapılır; komutlar ve (a)/(b)/(c) kademeleri `AGENTS.md`'dedir.
