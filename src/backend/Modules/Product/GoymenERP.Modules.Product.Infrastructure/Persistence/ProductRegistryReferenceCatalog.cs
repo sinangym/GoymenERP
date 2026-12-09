@@ -85,6 +85,14 @@ public sealed class ProductRegistryReferenceCatalog : IProductReferenceCatalog
             && ProductPhysicalStockUnitV2.IsStockable(identity.UnitId, identity.DimensionCode);
     }
 
+    /// <summary>
+    /// SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D125): a service card's sales or purchase unit is a known Settings
+    /// identity among ton, sefer, saat and adet (<see cref="ProductServiceTradeUnitsV1"/>).
+    /// </summary>
+    public async Task<bool> IsServiceTradeUnitValidAsync(Guid id, CancellationToken cancellationToken) =>
+        ProductServiceTradeUnitsV1.UnitIds.Contains(id)
+        && await IsUnitValidAsync(id, requiresKilogram: false, cancellationToken);
+
     public Task<bool> IsTrackingPolicyValidAsync(Guid id, CancellationToken cancellationToken) => Unavailable(cancellationToken);
 
     public async Task<IReadOnlyList<ProductFieldError>> ValidateTemplateAsync(Guid? familyId, ProductReferences references,

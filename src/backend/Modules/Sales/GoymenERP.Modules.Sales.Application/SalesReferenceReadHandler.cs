@@ -120,7 +120,10 @@ public sealed class SalesReferenceReadHandler(
             if (string.IsNullOrWhiteSpace(snapshot.Code) || string.IsNullOrWhiteSpace(snapshot.Name))
                 return Failure<SalesProductReferenceV1>(503, "reference_provider_invalid");
             UnitProfileV1? orderProfile = null;
-            foreach (var unit in new[] { snapshot.StockUnit, snapshot.SalesUnit, snapshot.OrderUnit })
+            // A service (HZM) product has no stock unit (SINAN-CEVAP 2026-12-09 on Issue #1189; KIM-D108): only the
+            // bindings the owner named are checked.
+            foreach (var unit in snapshot.StockUnit is null ? [snapshot.SalesUnit, snapshot.OrderUnit]
+                         : new[] { snapshot.StockUnit, snapshot.SalesUnit, snapshot.OrderUnit })
             {
                 if (unit.CompanyId != scope.Company) return Failure<SalesProductReferenceV1>(403);
                 // A snapshot without a unit identity is the owner's malformed answer, not a unit
@@ -139,8 +142,10 @@ public sealed class SalesReferenceReadHandler(
                     return Failure<SalesProductReferenceV1>(422, "unsupported_unit");
                 if (ReferenceEquals(unit, snapshot.OrderUnit))
                 {
-                    // SAT-D443: a metre (or any other non-kilogram, non-piece) order unit is not offered for a sales line.
-                    if (!SalesOrderUnitPolicy.IsApproved(profile)) return Failure<SalesProductReferenceV1>(422, "unsupported_unit");
+                    // SAT-D443: a metre (or any other non-kilogram, non-piece) order unit is not offered for a sales line; a service
+                    // (HZM) product's own sales unit among ton, sefer, saat and adet is (SINAN-CEVAP 2026-12-09, #1189 7564357876).
+                    if (!SalesOrderUnitPolicy.IsApproved(profile, snapshot.StockUnit is null))
+                        return Failure<SalesProductReferenceV1>(422, "unsupported_unit");
                     orderProfile = profile;
                 }
             }
