@@ -1,6 +1,6 @@
 # 00 — Göymen bütünleşik denetim: dizin ve devir özeti
 
-> **Tarih:** 9 Aralık 2026 · **Oturum dalı:** `claude/goymen-anthropic-ai-research-cicb91` · **PR:** #1267 (taslak, merge yok)
+> **Tarih:** 9 Aralık 2026 · **Oturum dalı:** `claude/goymen-anthropic-ai-research-cicb91` · **PR:** #1267 (squash merge `c224d47`, 9 Aralık 2026; araştırma belgesi, bağlayıcı değil); devam: A1 takip PR'ı
 > **Kaynak talimat:** "Premium Glass, Data Intelligence ve Anthropic AI bütünleşik denetim ve hazırlık talimatı" (kullanıcı, 9 Aralık 2026)
 > **Durum:** araştırma + prototip + öneri. Karar değildir. ERP kodu, bağımlılıkları ve 1 Ocak 2027 planı değişmedi.
 
@@ -26,13 +26,20 @@
 | `11_KALAN_KARARLAR.md` | 20 karar sorusu |
 | `12_NIHAI_ARASTIRMA_VE_KARAR_RAPORU.md` | **Nihai bütünleşik rapor** (#1268 + #1276 GitHub denetimi, teknik doğrulama, çelişkiler, uyumluluk, mükerrerlik, nihai araç listesi, Lab kapsamları, D-1…D-20 kararları). 01 §4 yol haritasının ve 11 karar listesinin güncel hali |
 | `13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md` | **A0 devir özeti** (9 Aralık 2026 kararları): dört PR'ın durumu, U-1…U-13 ↔ D/K/sicil eşleştirmesi (sicile işlenmedi), Lab çakışma/kaynak değerlendirmesi, A1–A9 aşama sırası, kalan D-10…D-20 seçenekleri |
+| `14_A1_DEVIR.md` | **A1–A7 devir özeti**: PR merge'leri ve makbuzlar, Lab A2, yapılan düzeltmeler, açık işler |
+| `15_ARAC_DEGERLENDIRMESI.md` | U-8 araç değerlendirmesi: frontend-design kaynak/lisans/pin, LSP'ler, security-guidance, PR Review Toolkit, webapp-testing (A3; kurulum yok) |
+| `16_SKILL_DEGERLENDIRMESI.md` | U-9: #1269'daki 7 skill'in tek tek değerlendirmesi, tasarıma bağlı/bağımsız ayrımı, 4+1 PR'lık onay paketi, test planı (A4) |
+| `17_AIKNOWLEDGE_UZMANLIK_KATALOGU.md` | U-10 uzmanlık kataloğu: 26 madde × 8 alan; paralel bilgi tabanı yok, canlı veri değişmedi (A5) |
+| `18_ORTAK_DATA_INTELLIGENCE_PLANI.md` | U-11 ortak Data Intelligence servisi planı; Codex paketleri DI-00…DI-08 (uygulama yok) (A6) |
+| `19_AI_LAB_VE_GOLDEN_SET_SPEC.md` | U-12 AI Integration Lab ve sentetik golden set spesifikasyonu; tek ana set + koşu profili (A7) |
+| `19b_SES_DIS_ERISIM_PLANLA_GOSTER_ARASTIRMA.md` | Yerel STT/TTS, kontrollü dış API erişimi, planla-ve-göster araştırma notu; D-21…D-26 önerileri (A7) |
 | `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
 
 ## İlk teslimat listesi (talimattaki 11 madde)
 
 | # | Madde | Durum |
 |---|---|---|
-| 1 | Araştırma PR'ları | prompt2: **#1268** taslak (head `0132e8c2`, 15 dosya, doğrulandı). prompt1: dosyalar diğer oturumda, o oturum kendi kullanıcısının onayını bekliyor (K-19) |
+| 1 | Araştırma PR'ları | #1267 merge edildi (`c224d47`). #1268 ve #1276: U-1 kapıları (`14` §1). #1269 taslak kalır (U-9) |
 | 2 | Bütünleşik yol haritası | `01` |
 | 3 | Düzeltilmiş güvenlik/mimari | `02`, `03` |
 | 4 | AiKnowledge matrisi | `04` |

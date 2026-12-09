@@ -84,6 +84,8 @@ The rule: no person name or money amount may go to an external service. That mea
              - money/amount/number regex + spelled-number parser -> [TUTAR_1]
              - NER fallback (BERTurk/spaCy-tr) for unknown person names -> [KISI_x]; fail-closed
         -> filtered text + tool schema -> [cloud LLM]  (sees only placeholders)
+           NOTE (9 Dec 2026, AI-D64): sending masked placeholders to the cloud is NOT allowed today;
+           AI-D64 refuses before egress and masked placeholders have no general approval (D-13, 19 §7.1).
         <- tool call(s) with placeholders / intent
         -> backend resolves placeholders locally, runs permissioned, CompanyId-scoped command/query
         -> deterministic backend calculator/formatter renders amounts (no LLM-generated numbers)

@@ -12,7 +12,7 @@
 | K-6 | Müşteri/ürün kârlılığı: DEC-PRDCT-009 ertelemesi daraltılsın mı? | Kullanıcı "beklemesin" dedi | Satır marjından müşteri/ürün brüt marj görünümü (aynı hesaplayıcı); detaylı maliyet dağıtımı ertelemede kalır | Karar |
 | K-7 | Dış cari mutabakat (mutabakat mektubu) kapsama alınsın mı? | Kararsız; kanuni zorunluluk bulunamadı | Evet, yapılandırılabilir; sıklık/eşik `OPEN-*` | Karar + MM |
 | K-8 | İşletme sermayesi ve yönetim gelir tablosu | Kararsız | DSO/DIO/DPO KPI'ları + mizan→yönetim sınıflaması (MM ile), "resmî değildir" etiketi | Karar + MM |
-| K-9 | Settings yasal takvimindeki `BaBsForms` | Ba/Bs Ekim 2024'te kaldırıldı (565 s.n. VUK GT; resmî metin açılamadı) | MM teyidi sonrası katalogdan pasifleştirme (silme değil) — Codex işi | MM + karar |
+| K-9 | Settings yasal takvimindeki `BaBsForms` | Ba/Bs Eylül 2024 döneminden itibaren kaldırıldı (yürürlük 1 Ekim 2024) (565 s.n. VUK GT; resmî metin açılamadı) | MM teyidi sonrası katalogdan pasifleştirme (silme değil) — Codex işi | MM + karar |
 | K-10 | EK-26 FormulaId'leri ve KPI aktivasyonu | "Aktivasyon yok" | DI-01…DI-05 (06) için FormulaId onayı; aktivasyon flag'li | Formül kararı |
 | K-11 | AI-D62 için ağ seçeneği | ERP internete kapalı | Karşılaştırma için C (yalıtılmış test ağı); canlı için B (ayrı AI erişim servisi). ERP dışarıdan erişilebilir olmaz | Ağ/güvenlik politikası |
 | K-12 | Anthropic tarafında resmî C# SDK mı, mevcut adaptör mü? | Adaptörde akış/usage/tool_use eksik | AI-D62 sonrası; gateway soyutlaması korunur; yeni NuGet ayrı onay | Bağımlılık onayı |

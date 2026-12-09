@@ -10,7 +10,7 @@ Legend: **[V]** = verified in the source text I read. **[I]** = my inference / r
 ## 0. Method, sources, provenance
 
 - [V] Both repos were cloned as text only (`git clone --depth 1`, later `git fetch --filter=blob:none --unshallow` to get per-path history) into
-  `/tmp/claude-0/s/699194464780/scratchpad/ext/fs` and `/tmp/claude-0/s/699194464780/scratchpad/ext/kwp`.
+  local read-only clones (session scratchpad; not in the repository).
   No plugin was installed. No script from either repo was executed; `.py` files were only read with `cat`.
 - [V] GitHub REST API (`gh api`) was **blocked** for these repos in this session (HTTP 403, "GitHub access to this repository is not enabled for this session"). `git clone` over HTTPS worked; last-change dates were taken from local `git log` after unshallowing.
 

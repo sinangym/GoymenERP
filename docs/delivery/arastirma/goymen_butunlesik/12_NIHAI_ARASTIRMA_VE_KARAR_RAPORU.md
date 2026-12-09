@@ -1,6 +1,11 @@
 # 12 — Nihai bütünleşik araştırma ve karar raporu (Prompt1 + Prompt2)
 
 > **Durum: araştırma ve karar önerisi. Uygulama başlamadı ve onay olmadan başlamaz.**
+>
+> **Güncelleme (9 Aralık 2026, Sinan U-1…U-13; eşleştirme `13`):** Design Lab 16 Ocak 2027'yi **beklemez**; tam
+> yalıtım şartıyla başladı (U-4, `13` §3). Aşağıdaki "16 Ocak" ifadeleri Lab dışındaki uygulama işleri için geçerlidir.
+> Lab'ın güncel durumu `claude/goymen-design-lab-cicb91` dalındaki `LAB_DEVIR_A2.md`'dedir. Araç değerlendirmesi `15`,
+> uzmanlık kataloğu `17`, Data Intelligence planı `18`, AI Lab ve golden set spesifikasyonu `19`'dadır.
 > Tarih: 9 Aralık 2026. Hazırlayan: Claude ("Birleşik prompt" oturumu).
 >
 > Bu rapor şunlara dayanır:
@@ -53,9 +58,9 @@
    - AI-D64 kontrolünü tek kurala bağlama ve testleri
    - yönetim finansı kapsam kararları
    - yerel ses mimarisi
-5. **Canlıda Anthropic tarafında yalnız Messages API ve tool use kullanılabilir.** Bağlantı, resmî C# SDK
-   (`Anthropic` 13.19.0, Apache-2.0 [D]) üzerinden mevcut gateway'in arkasından kurulur ve yalnız AI-D62
-   kararından sonra yapılır. Agent SDK, MCP, Managed Agents, Skills API ve eklentiler canlıya girmez.
+5. **Canlıda Anthropic tarafında yalnız Messages API ve tool use kullanılabilir.** Bağlantı mevcut gateway'in arkasından
+   kurulur; resmî C# SDK (`Anthropic` 13.19.0, Apache-2.0 [D]) mı mevcut adaptör mü, D-12'de AI-D62 ölçümüyle
+   seçilir [Ön]. Bağlantı yalnız AI-D62 kararından sonra yapılır. Agent SDK, MCP, Managed Agents, Skills API ve eklentiler canlıya girmez.
 6. **Takvim.** 1 Ocak 2027 canlı planı ve "AI canlıda kapalı başlar" kuralı aynen korunuyor. Bu rapordaki
    uygulama işleri en erken **16 Ocak 2027**'de, destek nöbeti bittikten sonra başlar [Ön].
 7. **Kararlar.** Senden **9 öncelikli** ve **11 sonraya bırakılabilir** karar isteniyor (§11). Her kararın
@@ -71,11 +76,10 @@
 | **#1269** skill'ler | `claude/goymen-skills-governance-cicb91` / `70b69d8` | 7 dosya, `.claude/skills/goymen-*` | — | 4 başarılı, 3 koşuyor, başarısız yok | 0. `.claude/**` için iki bağımsız review gerekir |
 
 **PR'larla ilgili notlar:**
-- Dört PR da taslak, çakışmasız ve merge edilmedi.
+- Dört PR da (bu rapor yazıldığında) taslak, çakışmasız ve merge edilmemişti; güncel durum `14` §1.
 - **#1269 ve askıya alma:** dal main'e girmediği için skill'ler yalnız o dalda açılan bir oturumda yüklenir. Hiçbir
   oturumda etkin değiller. Öneri: PR taslak kalsın, D-9 kararına kadar push yapılmasın.
-- **#1267'deki Lab L1** donduruldu (askıya alma). Mevcut hali kanıt olarak kalır. Artifact yayını değişmedi:
-  https://claude.ai/artifact/TfD1ahSDoCDe1RdobgNmxK
+- **#1267'deki Lab L1** donduruldu (askıya alma). Mevcut hali kanıt olarak kalır. Artifact yayını değişmedi (özel artifact; bağlantısı public depoya yazılmaz).
 
 ## 2. Teknik doğrulama (iki araştırmanın kritik iddiaları)
 

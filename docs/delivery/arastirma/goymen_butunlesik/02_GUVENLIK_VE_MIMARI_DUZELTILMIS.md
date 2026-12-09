@@ -87,7 +87,7 @@ Seçim insan kapısıdır (ağ/güvenlik politikası). → `11_KALAN_KARARLAR.md
 
 ## 6. Mevcut adaptör + HttpClient vs resmî C# SDK [D/Ç]
 
-| Ölçüt | Mevcut el yazımı adaptör | Resmî NuGet `Anthropic` 13.18.0 (7 Aralık 2026) |
+| Ölçüt | Mevcut el yazımı adaptör | Resmî NuGet `Anthropic` 13.18.0 (7 Aralık 2026; 9 Aralık'ta 13.19.0, `12` T16) |
 |---|---|---|
 | Lisans | Kendi kodumuz | Apache-2.0 (13.0.0'dan beri) [D] |
 | Hedef | .NET 10 | net8.0/net9.0/netstandard2.0 (net10'da çalışır) [D] |

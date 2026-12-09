@@ -224,6 +224,6 @@ Source: platform.claude.com/docs/en/manage-claude/api-and-data-retention [V-open
 
 ## Things worth recording (for the main session)
 
-- Repo fact [V-local]: GoymenERP has AGENTS.md, no CLAUDE.md, `.claude/settings.json` holds only `permissions`, and 10 project skills sit in `.claude/skills/`. Adding a CLAUDE.md without `@AGENTS.md` would silently stop AGENTS.md loading. The project-instructions setting can't be changed from project settings.
+- Repo fact [V-local]: GoymenERP has AGENTS.md, no CLAUDE.md, `.claude/settings.json` holds only `permissions`, and 10 project skills sit in `.claude/skills/` (correction, 9 Dec 2026: there are **11**; see `09` and #1276 review). Adding a CLAUDE.md without `@AGENTS.md` would silently stop AGENTS.md loading. The project-instructions setting can't be changed from project settings.
 - security-guidance auto-runs hooks, pip-installs the Agent SDK at session start, and sends diffs to an LLM. Treat enabling it as a deliberate policy decision for an ERP repo [I].
 - LSP plugins (csharp-lsp, typescript-lsp) do nothing in claude.ai/code cloud sessions [V-opened].

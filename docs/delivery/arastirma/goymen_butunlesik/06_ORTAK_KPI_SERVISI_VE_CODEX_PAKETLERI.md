@@ -1,5 +1,7 @@
 # 06 — Ortak deterministik KPI ve analitik servisi + Codex iş paketleri
 
+> **Güncelleme (9 Aralık 2026):** güncel plan `18_ORTAK_DATA_INTELLIGENCE_PLANI.md`'dir (U-11); bu belge kayıt olarak kalır.
+>
 > **Durum: ÖNERİ.** EK-26 KPI v1 (`SINAN_KARARLARI_2026-10-21.md:216`) **SPEC, aktivasyon yok** [D]. Bu doküman
 > EK-26 ve İP-21 ile birleşir; yeni KPI politikası, eşik veya FormulaId **seçmez**. FormulaId adları aşağıda
 > yalnız öneri yer tutucusudur; onay ChatGPT formül golden şeridi + kullanıcı kararıdır.
