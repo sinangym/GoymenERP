@@ -73,6 +73,10 @@ function account(disclosure: 'Visible' | 'Redacted' | 'Unavailable' = 'Visible',
     }] : [],
     openItemsDisclosure: disclosure,
     openItems,
+    tryEquivalent: disclosure === 'Visible'
+      ? { state: 'Calculated', rateDay: '2026-12-09', side: withCurrency ? 'Debit' : 'Zero',
+        amount: money(withCurrency ? '1000.10' : '0.00') }
+      : { state: 'Withheld', rateDay: '2026-12-09', side: null, amount: null },
   }
 }
 

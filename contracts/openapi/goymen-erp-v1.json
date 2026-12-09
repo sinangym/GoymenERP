@@ -358176,13 +358176,29 @@
           }
         }
       },
+      "PartyAccountNetV1": {
+        "required": [
+          "side",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "side": {
+            "$ref": "#/components/schemas/PartyLedgerBalanceSide"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/MoneyText"
+          }
+        }
+      },
       "PartyAccountOpenCurrencyV1": {
         "required": [
           "currencyId",
           "receivableCount",
           "openReceivable",
           "payableCount",
-          "openPayable"
+          "openPayable",
+          "net"
         ],
         "type": "object",
         "properties": {
@@ -358211,6 +358227,9 @@
           },
           "openPayable": {
             "$ref": "#/components/schemas/MoneyText"
+          },
+          "net": {
+            "$ref": "#/components/schemas/PartyAccountNetV1"
           }
         }
       },
@@ -358260,7 +358279,8 @@
         "required": [
           "partyId",
           "companyAccountId",
-          "currencies"
+          "currencies",
+          "tryEquivalent"
         ],
         "type": "object",
         "properties": {
@@ -358277,6 +358297,9 @@
             "items": {
               "$ref": "#/components/schemas/PartyAccountOpenCurrencyV1"
             }
+          },
+          "tryEquivalent": {
+            "$ref": "#/components/schemas/PartyTryEquivalentV1"
           }
         }
       },
@@ -358287,7 +358310,8 @@
           "companyAccountId",
           "currencies",
           "openItemsDisclosure",
-          "openItems"
+          "openItems",
+          "tryEquivalent"
         ],
         "type": "object",
         "properties": {
@@ -358317,6 +358341,9 @@
             "items": {
               "$ref": "#/components/schemas/PartyAccountOpenItemV1"
             }
+          },
+          "tryEquivalent": {
+            "$ref": "#/components/schemas/PartyTryEquivalentV1"
           }
         }
       },
@@ -359736,6 +359763,54 @@
           2,
           4
         ]
+      },
+      "PartyTryEquivalentState": {
+        "enum": [
+          "Calculated",
+          "Unavailable",
+          "Withheld"
+        ]
+      },
+      "PartyTryEquivalentV1": {
+        "required": [
+          "state",
+          "rateDay",
+          "side",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/PartyTryEquivalentState"
+          },
+          "rateDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "side": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyLedgerBalanceSide"
+              }
+            ]
+          },
+          "amount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoneyText"
+              }
+            ]
+          }
+        }
       },
       "PassivateWorkNoteRequestV1": {
         "required": [
