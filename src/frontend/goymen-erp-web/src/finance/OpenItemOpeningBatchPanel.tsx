@@ -59,13 +59,16 @@ import styles from '../cari/CariOpeningBatch.module.css'
  * approves or rejects the whole file at the version and hash shown, and excludes blocked lines of an incomplete approval with
  * a reason. Every figure is the server's; nothing is recomputed.
  */
+/** In-page anchor: the cash/bank opening form links here for party openings. */
+export const OPEN_ITEM_OPENING_PANEL_ID = 'open-item-opening-file'
+
 export function OpenItemOpeningBatchPanel({ companyId, namespace, canPrepare, canApprove, sessionBinding, actorId }: {
   readonly companyId: string; readonly namespace: string; readonly canPrepare: boolean; readonly canApprove: boolean
   readonly sessionBinding: string | null; readonly actorId: string
 }) {
   if (!canPrepare && !canApprove) return null
   const binding: OpenItemOpeningKeyBinding = { sessionBinding, actorId, companyId }
-  return <section aria-label={T.title} className={styles.page} data-panel="open-item-opening">
+  return <section id={OPEN_ITEM_OPENING_PANEL_ID} aria-label={T.title} className={styles.page} data-panel="open-item-opening">
     <h2>{T.title}</h2>
     <p>{T.intro}</p>
     {canPrepare ? <OpeningUpload binding={binding} /> : null}
