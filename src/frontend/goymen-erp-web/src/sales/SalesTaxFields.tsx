@@ -41,8 +41,8 @@ export function BuyerTaxFields({
     <fieldset className={styles.line} disabled={disabled} data-testid={`${idPrefix}-buyer-tax`}
       aria-labelledby={`${idPrefix}-buyer-tax-name`} aria-describedby={`${idPrefix}-buyer-tax-hint`}>
       <legend>
-        <span id={`${idPrefix}-buyer-tax-name`}>{T.buyerSituationLabel}</span>{' '}
-        <HelpTip subject={T.buyerSituationLabel} id={`${idPrefix}-buyer-tax-hint`}>{T.buyerSituationHint}</HelpTip>
+        <span id={`${idPrefix}-buyer-tax-name`}>{T.buyerTaxLegend}</span>{' '}
+        <HelpTip subject={T.buyerTaxLegend} id={`${idPrefix}-buyer-tax-hint`}>{T.buyerSituationHint}</HelpTip>
       </legend>
       {notice === null ? null : <p className={styles.muted} role="status" data-testid={`${idPrefix}-buyer-tax-notice`}>{notice}</p>}
       <label htmlFor={`${idPrefix}-buyer-situation`}>{T.buyerSituationLabel}</label>

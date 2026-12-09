@@ -1722,6 +1722,8 @@ export const ORDER_TAX_TEXT = {
   itemType: { Steel: 'Demir', Scrap: 'Hurda', Service: 'Hizmet' } as Readonly<Record<string, string>>,
   situationFallback: (code: string) => code,
   // Form inputs (create, header revision, price revision).
+  /** Screen review C4: the group is named apart from its first field, so the name is not read twice. */
+  buyerTaxLegend: 'Alıcı vergisi',
   buyerSituationLabel: 'Alıcı vergi durumu',
   buyerSituationHint:
     "Ayarlar'daki alıcı durumu listesinden seçilir; yeni sipariş “Normal” başlar. İhraç kayıtlı / istisna belgeli " +
