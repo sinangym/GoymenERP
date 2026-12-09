@@ -541,6 +541,15 @@ public sealed partial class FinanceOpeningBalanceService(
             .ToListAsync(cancellationToken);
         var reversals = await dbContext.OpeningBalanceReversals.AsNoTracking()
             .ToListAsync(cancellationToken);
+        // UX-04: the listed cash and bank targets' names (Finance's own records, company-filtered).
+        Guid[] cashIds = [.. rows.Where(row => row.TargetKind == CashAccountKind).Select(row => row.TargetId).Distinct()];
+        Guid[] bankIds = [.. rows.Where(row => row.TargetKind == BankAccountKind).Select(row => row.TargetId).Distinct()];
+        var cashNames = cashIds.Length == 0 ? [] : await dbContext.CashAccounts.AsNoTracking()
+            .Where(account => cashIds.Contains(account.Id)).Select(account => new { account.Id, account.DisplayName })
+            .ToListAsync(cancellationToken);
+        var bankNames = bankIds.Length == 0 ? [] : await dbContext.BankAccounts.AsNoTracking()
+            .Where(account => bankIds.Contains(account.Id)).Select(account => new { account.Id, account.DisplayName })
+            .ToListAsync(cancellationToken);
         if (await ReadOutcomeFenceAsync(context, FinanceAction.ReadOpeningBalances, cancellationToken) is { } again)
         {
             return new ReadResult<OpeningBalanceListPage>(again, null);
@@ -555,7 +564,15 @@ public sealed partial class FinanceOpeningBalanceService(
                 .First());
         return new ReadResult<OpeningBalanceListPage>(ReadOutcome.Found,
             new OpeningBalanceListPage(context.CompanyId, [.. rows.Select(row => View(row, context.ActorId,
-                latest.TryGetValue(row.Id, out var reversal) ? reversal : null))]));
+                latest.TryGetValue(row.Id, out var reversal) ? reversal : null))],
+                PartyDisplays: [],
+                TargetDisplays:
+                [
+                    .. cashNames.Where(account => !string.IsNullOrWhiteSpace(account.DisplayName)).OrderBy(account => account.Id)
+                        .Select(account => new OpeningBalanceTargetDisplay(OpeningBalanceTargetKind.CashAccount, account.Id, account.DisplayName)),
+                    .. bankNames.Where(account => !string.IsNullOrWhiteSpace(account.DisplayName)).OrderBy(account => account.Id)
+                        .Select(account => new OpeningBalanceTargetDisplay(OpeningBalanceTargetKind.BankAccount, account.Id, account.DisplayName)),
+                ]));
     }
 
     /// <summary>Settings' money currency candidates under the propose authority, passed through as given.</summary>

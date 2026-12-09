@@ -33,8 +33,12 @@ export const account = (patch: Record<string, unknown> = {}) => ({
   revision: '1', isOwnPending: false, ...patch,
 })
 
-export const listPage = (accounts: readonly unknown[], companyId = CL_COMPANY) =>
-  ({ companyId, items: accounts.map((item) => ({ account: item })) })
+export const listPage = (accounts: readonly unknown[], companyId = CL_COMPANY, partyDisplay: unknown = null) =>
+  ({ companyId, items: accounts.map((item) => ({ account: item, partyDisplay })) })
+
+/** UX-04: a SENTETIK party presentation as Cari answers it. */
+export const partyDisplay = (patch: Record<string, unknown> = {}) =>
+  ({ code: 'CAR-000101', legalName: 'SENTETIK ALFA TICARET', tradeName: null, ...patch })
 
 export const historyPage = (items: readonly unknown[], companyAccountId = CL_ACCOUNT, companyId = CL_COMPANY) =>
   ({ companyId, companyAccountId, items })

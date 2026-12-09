@@ -356665,7 +356665,9 @@
       "OpeningBalanceListPage": {
         "required": [
           "companyId",
-          "items"
+          "items",
+          "partyDisplays",
+          "targetDisplays"
         ],
         "type": "object",
         "properties": {
@@ -356678,6 +356680,45 @@
             "items": {
               "$ref": "#/components/schemas/OpeningBalanceView"
             }
+          },
+          "partyDisplays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningBalancePartyDisplay"
+            }
+          },
+          "targetDisplays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningBalanceTargetDisplay"
+            }
+          }
+        }
+      },
+      "OpeningBalancePartyDisplay": {
+        "required": [
+          "partyId",
+          "code",
+          "legalName",
+          "tradeName"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -356826,6 +356867,26 @@
           "Rejected",
           "Reversed"
         ]
+      },
+      "OpeningBalanceTargetDisplay": {
+        "required": [
+          "targetKind",
+          "targetId",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "targetKind": {
+            "$ref": "#/components/schemas/OpeningBalanceTargetKind"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
       },
       "OpeningBalanceTargetKind": {
         "enum": [
@@ -359022,12 +359083,23 @@
       },
       "PartyCreditLimitListItem": {
         "required": [
-          "account"
+          "account",
+          "partyDisplay"
         ],
         "type": "object",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/PartyCreditLimitAccountView"
+          },
+          "partyDisplay": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyDisplayView"
+              }
+            ]
           }
         }
       },
@@ -359354,6 +359426,28 @@
           },
           "documentaryRisk": {
             "$ref": "#/components/schemas/PartyCreditPanelFigureView"
+          }
+        }
+      },
+      "PartyDisplayView": {
+        "required": [
+          "code",
+          "legalName",
+          "tradeName"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

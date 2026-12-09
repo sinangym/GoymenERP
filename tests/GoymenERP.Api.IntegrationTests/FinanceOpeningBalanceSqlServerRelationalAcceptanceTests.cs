@@ -113,6 +113,45 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
     }
 
     [SqlServerFact]
+    public async Task The_list_names_each_listed_cash_target_once_and_another_company_sees_neither_rows_nor_names()
+    {
+        await using var run = await Run.StartAsync();
+        var cash = Guid.Parse("9b3f4e5d-6c7b-4809-9b2c-3d4e5f6a7c11");
+        var unlisted = Guid.Parse("9b3f4e5d-6c7b-4809-9b2c-3d4e5f6a7c12");
+        foreach (var (id, name) in new[] { (cash, "SENTETIK merkez kasa"), (unlisted, "SENTETIK yedek kasa") })
+            await run.ExecuteAsync("""
+                INSERT INTO finance.CashAccounts (Id, CompanyId, CurrencyId, DisplayName, Status, Version, ProposedBy, ProposedAtUtc,
+                    DecidedBy, DecidedAtUtc, UpdatedAtUtc)
+                VALUES (@id, @company, @currency, @name, 2, 2, N'SENTETIK-kasa-hazirlayan', SYSDATETIMEOFFSET(),
+                    N'SENTETIK-kasa-onaylayan', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+                """, ("@id", id), ("@company", CompanyA), ("@currency", Currency), ("@name", name));
+        foreach (var amount in new[] { "10", "20" })
+            await run.ExecuteAsync("""
+                INSERT INTO finance.OpeningBalances (Id, CompanyId, TargetKind, TargetId, PartyId, CurrencyId, Direction, AmountText,
+                    AsOfDate, Status, OpeningPeriodVersion, ProposedBy, ProposedAtUtc, DecidedBy, DecidedAtUtc, RejectionReason,
+                    Version, UpdatedAtUtc)
+                VALUES (NEWID(), @company, 1, @cash, NULL, @currency, NULL, @amount, '2026-10-31', 3, @period, N'SENTETIK-uzman',
+                    SYSDATETIMEOFFSET(), N'SENTETIK-mudur', SYSDATETIMEOFFSET(), N'SENTETIK ret', 2, SYSDATETIMEOFFSET());
+                """, ("@company", CompanyA), ("@cash", cash), ("@currency", Currency), ("@amount", amount), ("@period", PeriodVersion));
+        await using (var specialist = run.Open(CompanyA, Specialist))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await specialist.Openings.ProposeAsync(specialist.Context, Key("p-party"),
+                Request("30"), CancellationToken.None)).Outcome);
+            var page = (await specialist.Openings.ListAsync(specialist.Context, CancellationToken.None)).Resource!;
+            Assert.Equal(3, page.Items.Count);
+            // UX-04: one name per listed cash target (two rows, one entry); the unlisted cash account and the party target
+            // carry none. Party names are added by the API host from Cari, not by the Finance service.
+            Assert.Equal([(OpeningBalanceTargetKind.CashAccount, cash, "SENTETIK merkez kasa")],
+                page.TargetDisplays.Select(display => (display.TargetKind, display.TargetId, display.DisplayName)));
+            Assert.Empty(page.PartyDisplays);
+        }
+
+        await using var other = run.Open(CompanyB, Manager);
+        var foreign = (await other.Openings.ListAsync(other.Context, CancellationToken.None)).Resource!;
+        Assert.Equal((0, 0), (foreign.Items.Count, foreign.TargetDisplays.Count));
+    }
+
+    [SqlServerFact]
     public async Task Another_companys_opening_is_never_listed_or_decided()
     {
         await using var run = await Run.StartAsync();
