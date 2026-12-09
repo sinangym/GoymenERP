@@ -36,7 +36,8 @@ public sealed class InventoryOpeningBatchService(
     IInventoryProductStockPort products,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
-    IErpAuthorityRevalidationService authority) : IInventoryOpeningBatchServiceV1
+    IErpAuthorityRevalidationService authority,
+    IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null) : IInventoryOpeningBatchServiceV1
 {
     private const int CodeMaximumLength = 64;
     private const int SourceIdMaximumLength = 128;
@@ -183,7 +184,8 @@ public sealed class InventoryOpeningBatchService(
     /// <summary>
     /// The approval's re-validation of the stored lines: each location through the core's location port, each product at the
     /// stored card version through the core's stock eligibility port on the counted-on date, and each label code against the
-    /// company's labels. A refused line is an issue; an unavailable owner is 503 (the core's own answer).
+    /// company's labels, and each owner account through the core's owner port with the core's rule. A refused line is an issue;
+    /// an unavailable owner is 503 (the core's own answer).
     /// </summary>
     private Task<IReadOnlyList<InventoryOpeningBatchIssueV1>> RevalidateAsync(Scope scope, InventoryOpeningBatchViewV1 view,
         IReadOnlyList<InventoryOpeningBatchLineRow> lines, CancellationToken cancellationToken) =>
@@ -234,6 +236,37 @@ public sealed class InventoryOpeningBatchService(
             if (!answer.IsEligible)
                 issues.AddRange(product.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "productCode",
                     InventoryOpeningBatchCodesV1.ProductNotEligible)));
+        }
+
+        // Review B P1-1: each owner account through the core's own owner port, with the core's rule (the account exists in this
+        // company, card and account active, customer or supplier role), so a line the core would refuse is a blocked line here too.
+        foreach (var owner in lines.Where(line => line.OwnerPartyId is not null)
+                     .GroupBy(line => (PartyId: line.OwnerPartyId!.Value, AccountId: line.OwnerCompanyAccountId!.Value)))
+        {
+            if (ownerAccounts is null) throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.OwnerAccountUnavailable);
+            InventoryOpeningOwnerAccountAnswerV1 answer;
+            try
+            {
+                answer = await ownerAccounts.GetAuthorizedAsync(owner.Key.PartyId, owner.Key.AccountId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                await RequireStillAsync(scope, cancellationToken);
+                throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.OwnerAccountUnavailable, innerException: exception);
+            }
+
+            await RequireStillAsync(scope, cancellationToken);
+            if (answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Denied)
+                throw new InventoryOpeningBatchException(403, InventoryOpeningCodesV1.Forbidden);
+            if (answer.Outcome is not (InventoryOpeningOwnerAccountOutcomeV1.Found or InventoryOpeningOwnerAccountOutcomeV1.NotFound))
+                throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.OwnerAccountUnavailable);
+            var account = answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Found ? answer.Account : null;
+            var code = account is null || account.PartyId != owner.Key.PartyId || account.CompanyPartyAccountId != owner.Key.AccountId
+                    || account.CompanyId != scope.CompanyId ? InventoryOpeningBatchCodesV1.OwnerUnknown
+                : !account.PartyIsActive || !account.AccountIsActive ? InventoryOpeningBatchCodesV1.OwnerInactive
+                : !(account.HasCustomerRole || account.HasSupplierRole) ? InventoryOpeningBatchCodesV1.OwnerRoleMissing
+                : null;
+            if (code is not null) issues.AddRange(owner.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "ownerPartyCode", code)));
         }
 
         var taken = await store.ReadTakenLabelCodesAsync([.. lines.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase)],
@@ -500,6 +533,8 @@ public sealed class InventoryOpeningBatchService(
                 var code = matches.Length == 0 ? InventoryOpeningBatchCodesV1.OwnerUnknown
                     : matches.Length > 1 ? InventoryOpeningBatchCodesV1.OwnerAmbiguous
                     : !matches[0].IsActive ? InventoryOpeningBatchCodesV1.OwnerInactive
+                    // Review A P2-1 / SINAN-CEVAP 7547327950: the core refuses an owner that is neither a customer nor a supplier.
+                    : !(matches[0].HasCustomerRole || matches[0].HasSupplierRole) ? InventoryOpeningBatchCodesV1.OwnerRoleMissing
                     : null;
                 if (code is null) owner = matches[0];
                 else issues.Add(new(line.LineNumber, "ownerPartyCode", code));

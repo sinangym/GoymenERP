@@ -549,6 +549,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         codes.Owners.Add(new InventoryOpeningOwnerCodeV1("CAR-SYN-PASIF", Guid.NewGuid(), Guid.NewGuid(), false));
         codes.Owners.Add(new InventoryOpeningOwnerCodeV1("CAR-SYN-IKI", Guid.NewGuid(), Guid.NewGuid(), true));
         codes.Owners.Add(new InventoryOpeningOwnerCodeV1("CAR-SYN-IKI", Guid.NewGuid(), Guid.NewGuid(), true));
+        codes.Owners.Add(new InventoryOpeningOwnerCodeV1("CAR-SYN-FASON", Guid.NewGuid(), Guid.NewGuid(), true, HasCustomerRole: false));
+        // SINAN-CEVAP 7547327950: a supplier (consignment, goods awaiting return) may own an opening line too.
+        codes.Owners.Add(new InventoryOpeningOwnerCodeV1("CAR-SYN-TEDARIKCI", Guid.NewGuid(), Guid.NewGuid(), true, HasCustomerRole: false,
+            HasSupplierRole: true));
         var header = string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n";
         // KIM-D90: the ERP card by its code, the Mikro code only as a comparison; KIM-D128: pieces; YOL-D82: a SAYIM row, an
         // unweighed label with its note, and a consignment row under its owner.
@@ -563,14 +567,30 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             var refused = await scope.Service.PreviewAsync("SYN-b5-hatali.csv", Encoding.UTF8.GetBytes(header
                 + $"SAYIM,G-1,{locationCode},SYN-B5-9,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-PASIF,\n"
-                + $"SAYIM,G-2,{locationCode},SYN-B5-8,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-IKI,\n"), CountedOn, default);
-            Assert.Equal([(2, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerInactive), (3, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerAmbiguous)],
+                + $"SAYIM,G-2,{locationCode},SYN-B5-8,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-IKI,\n"
+                + $"SAYIM,G-3,{locationCode},SYN-B5-7,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-FASON,\n"
+                + $"SAYIM,G-4,{locationCode},SYN-B5-6,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-TEDARIKCI,\n"), CountedOn, default);
+            // Line 5 (a supplier owner) is accepted; only the passive, ambiguous and role-less owners are refused.
+            Assert.Equal([(2, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerInactive), (3, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerAmbiguous),
+                    (4, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerRoleMissing)],
                 refused.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
 
             var preview = await scope.Service.PreviewAsync("SYN-b5.csv", file, CountedOn, default);
             Assert.Empty(preview.Issues);
             var submitted = await scope.Service.SubmitAsync("SYN-b5.csv", file, CountedOn, preview.ContentSha256,
                 Metadata(run, "b5-submit", "corr-b5-submit"), default);
+            // Review B P1-1: the approval re-checks the owner account with the core's rule; an owner that lost the customer role
+            // after the submit makes the file stale (409, the owner's line named) instead of a core refusal mid-apply.
+            await using (var roleLost = BatchService(run, approver, codes, ownerAccounts: new OwnerAccounts(customer: false)))
+            {
+                var stale = await Assert.ThrowsAsync<InventoryOpeningBatchException>(() => roleLost.Service.DecideAsync(submitted.View.BatchId,
+                    new DecideInventoryOpeningBatchV1(true, submitted.View.Version, preview.ContentSha256, null),
+                    Approver(run, approver, "b5-approve-role-lost"), default));
+                Assert.Equal((409, InventoryOpeningBatchCodesV1.Stale), (stale.Status, stale.Code));
+                Assert.Equal([(4, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerRoleMissing)],
+                    stale.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            }
+
             await using var decider = BatchService(run, approver, codes);
             var decided = await decider.Service.DecideAsync(submitted.View.BatchId,
                 new DecideInventoryOpeningBatchV1(true, submitted.View.Version, preview.ContentSha256, null),
@@ -615,7 +635,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     /// </summary>
     private static BatchScope BatchService(Run run, Guid actor, BatchCodes codes, IInventoryLocationStatusPort? batchLocations = null,
         IInventoryProductStockPort? coreProducts = null, IInventoryLocationStatusPort? coreLocations = null, Guid? company = null,
-        IInterceptor? interceptor = null)
+        IInterceptor? interceptor = null, IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null)
     {
         var companyId = company ?? CompanyA;
         var store = interceptor is null ? run.Store(companyId) : run.Store(companyId, interceptor);
@@ -625,9 +645,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var authority = new BatchAuthority();
         var active = new Locations((codes.LocationId, InventoryLocationStatus.Active));
         var counts = new InventoryOpeningCommandService(store.DbContext, store.Store, coreLocations ?? active,
-            coreProducts ?? new Products(), context, user, authority, TimeProvider.System, new OwnerAccounts());
+            coreProducts ?? new Products(), context, user, authority, TimeProvider.System, ownerAccounts ?? new OwnerAccounts());
         return new BatchScope(store, counts, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active, new Products(),
-            context, user, authority));
+            context, user, authority, ownerAccounts ?? new OwnerAccounts()));
     }
 
     private sealed class BatchScope(StoreScope store, InventoryOpeningCommandService counts, InventoryOpeningBatchService service) : IAsyncDisposable

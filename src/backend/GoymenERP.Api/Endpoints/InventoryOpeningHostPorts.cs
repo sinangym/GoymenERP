@@ -78,7 +78,8 @@ public sealed class CounterpartyInventoryOpeningOwnerAccountPortV1(
                         account.AccountIsActive,
                         account.HasCustomerRole,
                         account.PartyVersion,
-                        account.AccountVersion)),
+                        account.AccountVersion,
+                        account.HasSupplierRole)),
             _ => Answer(InventoryOpeningOwnerAccountOutcomeV1.Unavailable),
         };
     }
@@ -240,7 +241,9 @@ public sealed class InventoryOpeningCodeResolutionPortV1(IOrganizationLocationCo
             foreach (var part in codes.Chunk(OwnerBatchSize))
                 found.AddRange((await parties.ResolveAsync(part, cancellationToken))
                     .Select(row => new InventoryOpeningOwnerCodeV1(row.Code, row.PartyId, row.CompanyAccountId,
-                        row.PartyIsActive && row.AccountIsActive)));
+                        row.PartyIsActive && row.AccountIsActive,
+                        row.Roles.Contains(CounterpartyOpeningPartyCodeV1.CustomerRole, StringComparer.Ordinal),
+                        row.Roles.Contains(CounterpartyOpeningPartyCodeV1.SupplierRole, StringComparer.Ordinal))));
             return found;
         }
         catch (UnauthorizedAccessException)

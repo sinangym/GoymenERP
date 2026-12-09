@@ -128,6 +128,7 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   owner_party_unknown: 'Sahip cari kodu bu şirkette bir cari hesabına düşmüyor.',
   owner_party_ambiguous: 'Sahip cari kodu birden çok cari hesabına düşüyor.',
   owner_party_inactive: 'Sahip cari ya da bu şirketteki hesabı pasif.',
+  owner_party_role_missing: 'Sahip carinin bu şirketteki hesabı müşteri ya da tedarikçi değil; emanet stok yalnız bu rollerden biri adına açılır.',
   // The opening-count core's refusals while applying an approved batch (a race after the approval's re-validation).
   inventory_location_not_found: 'Lokasyon artık bu şirkette yok.',
   inventory_location_inactive: 'Lokasyon onaydan sonra pasifleşti.',
@@ -139,6 +140,8 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_conflict: 'Aynı sayım farklı içerikle kaydedilmiş.',
   inventory_duplicate_source: 'Aynı kaynak hareketi daha önce kaydedilmiş.',
   inventory_label_already_in_stock: 'Etiket zaten stokta.',
+  inventory_owner_account_ineligible: 'Sahip carinin bu şirketteki hesabı yok, pasif ya da müşteri/tedarikçi rolü taşımıyor.',
+  inventory_owner_context_invalid: 'Emanet stok satırının sahip bilgisi geçersiz.',
   line_not_pending: 'Satır kaydedilmiş, çıkarılmış veya partide yok.',
 }
 

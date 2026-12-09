@@ -544,7 +544,8 @@ public sealed class InventoryOpeningCommandService(
         var account = answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Found ? answer.Account : null;
         if (account is null || account.PartyId != context.Owner.Id || account.CompanyPartyAccountId != accountId
             || account.CompanyId != scope.CompanyId || !account.PartyIsActive || !account.AccountIsActive
-            || !account.HasCustomerRole || string.IsNullOrWhiteSpace(account.PartyVersion)
+            // SINAN-CEVAP 7547327950 (#1189): the owner is a customer or a supplier (consignment, goods awaiting return).
+            || !(account.HasCustomerRole || account.HasSupplierRole) || string.IsNullOrWhiteSpace(account.PartyVersion)
             || string.IsNullOrWhiteSpace(account.AccountVersion))
         {
             throw new InventoryOpeningServiceException(422, InventoryOpeningCodesV1.OwnerAccountIneligible,

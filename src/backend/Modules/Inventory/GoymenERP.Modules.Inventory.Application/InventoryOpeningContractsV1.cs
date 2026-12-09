@@ -195,7 +195,7 @@ public sealed record OpeningCountLineViewV1(
     string? CoilNumber,
     Guid ProductId,
     string QuantityKg,
-    int? PieceCount = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 /// <summary>A successful record: the count, whether it was a replay, and the correlation of its first recording.</summary>
 public sealed record OpeningCountResultV1(OpeningCountViewV1 Count, bool IsReplay, string OriginalCorrelationId);
@@ -339,7 +339,8 @@ public sealed record InventoryOpeningOwnerAccountV1(
     bool AccountIsActive,
     bool HasCustomerRole,
     string PartyVersion,
-    string AccountVersion);
+    string AccountVersion,
+    bool HasSupplierRole = false);
 
 public sealed record InventoryOpeningOwnerAccountAnswerV1(
     InventoryOpeningOwnerAccountOutcomeV1 Outcome,

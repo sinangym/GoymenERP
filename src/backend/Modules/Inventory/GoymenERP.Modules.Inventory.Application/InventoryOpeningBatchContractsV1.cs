@@ -76,6 +76,9 @@ public static class InventoryOpeningBatchCodesV1
 
     /// <summary>The owner Cari or its account in this company is passive.</summary>
     public const string OwnerInactive = "owner_party_inactive";
+
+    /// <summary>The owner's account is neither a customer nor a supplier (SINAN-CEVAP 7547327950).</summary>
+    public const string OwnerRoleMissing = "owner_party_role_missing";
     public const string HasIssues = "inventory_opening_batch_has_issues";
     public const string HashMismatch = "inventory_opening_batch_hash_mismatch";
     public const string NotFound = "inventory_opening_batch_not_found";
@@ -181,8 +184,12 @@ public sealed record InventoryOpeningLocationCodeV1(string Code, Guid LocationId
 /// <summary>B5 (KIM-D90): the product card an ERP product code currently names, at its current version.</summary>
 public sealed record InventoryOpeningProductCodeV1(string ProductCode, Guid ProductId, string ProductVersion);
 
-/// <summary>B5 (YOL-D82): a Cari an owner code names, with this company's account and whether both are active.</summary>
-public sealed record InventoryOpeningOwnerCodeV1(string Code, Guid PartyId, Guid CompanyAccountId, bool IsActive);
+/// <summary>
+/// B5 (YOL-D82): a Cari an owner code names, with this company's account, whether both are active and the account's customer
+/// and supplier roles; the opening-count core requires one of them of an owner (SINAN-CEVAP 7547327950).
+/// </summary>
+public sealed record InventoryOpeningOwnerCodeV1(string Code, Guid PartyId, Guid CompanyAccountId, bool IsActive,
+    bool HasCustomerRole = true, bool HasSupplierRole = false);
 
 /// <summary>
 /// The host adapter that turns template codes into identities through the Organization and Product owners (P2-b). A code

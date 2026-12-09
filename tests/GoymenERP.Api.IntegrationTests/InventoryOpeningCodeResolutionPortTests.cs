@@ -64,6 +64,10 @@ public sealed class InventoryOpeningCodeResolutionPortTests
         Assert.Equal(codes, resolved.Select(owner => owner.Code));
         // An account active under a passive card (and the reverse) is not an active owner.
         Assert.Equal(codes.Length - 2, resolved.Count(owner => owner.IsActive));
+        // Review A P2-1: the customer role the core requires of an owner is carried through.
+        Assert.Equal(["SENTETIK-C0003"], resolved.Where(owner => !owner.HasCustomerRole).Select(owner => owner.Code));
+        // SINAN-CEVAP 7547327950: the supplier role is carried through as well.
+        Assert.Equal(["SENTETIK-C0003"], resolved.Where(owner => owner.HasSupplierRole).Select(owner => owner.Code));
         var denied = await Assert.ThrowsAsync<InventoryOpeningServiceException>(() =>
             new InventoryOpeningCodeResolutionPortV1(new LocationCodes(), new ProductCodes(), new OwnerCodes(deny: true))
                 .ResolveOwnersAsync(["SENTETIK-C1"], default));
@@ -83,7 +87,8 @@ public sealed class InventoryOpeningCodeResolutionPortTests
             CallSizes.Add(codes.Count);
             return Task.FromResult<IReadOnlyList<CounterpartyOpeningPartyCodeV1>>([.. codes.Select(code =>
                 new CounterpartyOpeningPartyCodeV1(code, CounterpartyOpeningPartyCodeV1.MatchedByPartyCode, Guid.NewGuid(), code,
-                    "SENTETIK", code != "SENTETIK-C0001", Guid.NewGuid(), code != "SENTETIK-C0002", []))]);
+                    "SENTETIK", code != "SENTETIK-C0001", Guid.NewGuid(), code != "SENTETIK-C0002",
+                    code == "SENTETIK-C0003" ? [CounterpartyOpeningPartyCodeV1.SupplierRole] : [CounterpartyOpeningPartyCodeV1.CustomerRole]))]);
         }
     }
 
