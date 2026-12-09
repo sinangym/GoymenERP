@@ -12,7 +12,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// the realized exchange differences of a settlement-day range, computed on request from the immutable facts — nothing is
 /// stored or recalculated here; the figures are the ones the one calculator wrote. Per allocation the standing measurement
 /// is its completing fact when there is one, else its recorded fact; a reversed measurement (the allocation was released)
-/// is not a line. Measured lines and the ones still pending (no rate yet, no invoice rate) are listed apart; the measured
+/// is listed apart with the day of its reversal and counted in no total. Measured lines and the ones still pending (no rate yet, no invoice rate) are listed apart; the measured
 /// ones are also summed per party account as invoice candidates. Read-only, company-filtered, behind the party ledger and
 /// ledger amount authorities measured before the read and again after it.
 /// </summary>
@@ -50,20 +50,25 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
 
         var lines = new List<RealizedExchangeDifferenceLineV1>();
         var pending = new List<RealizedExchangeDifferenceLineV1>();
+        var reversed = new List<RealizedExchangeDifferenceLineV1>();
         foreach (var allocation in facts.GroupBy(x => (x.SourceKind, x.AllocationId)))
         {
-            if (allocation.Any(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Reversed))
+            var recorded = allocation.Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Recorded).ToList();
+            var completing = allocation.Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed).ToList();
+            var reversal = allocation.Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Reversed).ToList();
+            // One recorded fact, at most one completing and one reversing fact; anything else is a broken stored chain.
+            if (recorded.Count != 1 || completing.Count > 1 || reversal.Count > 1
+                || recorded.Count + completing.Count + reversal.Count != allocation.Count()
+                || Line(completing.SingleOrDefault() ?? recorded[0], completing.Count == 1) is not { } line)
             {
-                continue;
+                return Refused(RealizedExchangeDifferenceReportOutcome.Unavailable);
             }
 
-            var completing = allocation.SingleOrDefault(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed);
-            var standing = completing
-                ?? allocation.SingleOrDefault(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Recorded);
-            if (standing is null || Line(standing, completing is not null) is not { } line)
+            if (reversal.Count == 1)
             {
-                // A completing fact without its recorded fact, or an unknown code, is a broken stored invariant.
-                return Refused(RealizedExchangeDifferenceReportOutcome.Unavailable);
+                var row = reversal[0];
+                reversed.Add(line with { ReversedOn = row.EconomicDate ?? DateOnly.FromDateTime(row.CreatedAtUtc.UtcDateTime) });
+                continue;
             }
 
             (line.Status is RealizedExchangeDifferenceStatusV1.Pending or RealizedExchangeDifferenceStatusV1.BaseUnknown
@@ -81,8 +86,8 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
         }
 
         return new RealizedExchangeDifferenceReportResultV1(RealizedExchangeDifferenceReportOutcome.Found,
-            new RealizedExchangeDifferenceReportV1(context.CompanyId, from, to, lines, pending, candidates, Try(gain),
-                Try(loss)));
+            new RealizedExchangeDifferenceReportV1(context.CompanyId, from, to, lines, pending, reversed, candidates,
+                Try(gain), Try(loss)));
     }
 
     private static RealizedExchangeDifferenceLineV1? Line(FinanceRealizedExchangeDifferenceRow row, bool completed)
@@ -154,8 +159,8 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
         IEnumerable<RealizedExchangeDifferenceLineV1> lines)
     {
         var candidates = new List<RealizedExchangeDifferenceCandidateV1>();
-        foreach (var account in lines.GroupBy(x => (x.PartyId, x.CompanyAccountId))
-                     .OrderBy(x => x.Key.PartyId).ThenBy(x => x.Key.CompanyAccountId))
+        foreach (var account in lines.GroupBy(x => (x.PartyId, x.CompanyAccountId, x.Source))
+                     .OrderBy(x => x.Key.PartyId).ThenBy(x => x.Key.CompanyAccountId).ThenBy(x => x.Key.Source))
         {
             if (!Totals(account, out var gain, out var loss))
             {
@@ -169,7 +174,7 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
 
             var net = gain - loss;
             candidates.Add(new RealizedExchangeDifferenceCandidateV1(account.Key.PartyId, account.Key.CompanyAccountId,
-                Try(gain), Try(loss), net switch { > 0m => FxDifferenceEffect.Gain, < 0m => FxDifferenceEffect.Loss,
+                account.Key.Source, Try(gain), Try(loss), net switch { > 0m => FxDifferenceEffect.Gain, < 0m => FxDifferenceEffect.Loss,
                     _ => FxDifferenceEffect.Zero }, Try(Math.Abs(net)), account.Count()));
         }
 

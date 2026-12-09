@@ -27,7 +27,8 @@ public sealed partial class FinanceAllocationServicePriorityTests
             Fact(company, gain, partyA, account, FinanceRealizedExchangeDifferenceStates.Calculated, "300.00",
                 FinanceRealizedExchangeDifferenceEffects.Gain),
             Fact(company, loss, partyA, account, FinanceRealizedExchangeDifferenceStates.Calculated, "100.00",
-                FinanceRealizedExchangeDifferenceEffects.Loss),
+                FinanceRealizedExchangeDifferenceEffects.Loss,
+                sourceKind: FinanceRealizedExchangeDifferenceSources.PaymentAllocation),
             Fact(company, pending, partyB, account, FinanceRealizedExchangeDifferenceStates.RateUnavailable, null, null),
             Fact(company, noBase, partyB, account, FinanceRealizedExchangeDifferenceStates.BaseUnknown, null, null),
             Fact(company, rounding, partyB, account, FinanceRealizedExchangeDifferenceStates.Rounding, "0.10",
@@ -35,7 +36,7 @@ public sealed partial class FinanceAllocationServicePriorityTests
             Fact(company, released, partyB, account, FinanceRealizedExchangeDifferenceStates.Calculated, "50.00",
                 FinanceRealizedExchangeDifferenceEffects.Gain),
             Fact(company, released, partyB, account, FinanceRealizedExchangeDifferenceStates.Calculated, "50.00",
-                FinanceRealizedExchangeDifferenceEffects.Gain, FinanceRealizedExchangeDifferenceEvents.Reversed),
+                FinanceRealizedExchangeDifferenceEffects.Gain, FinanceRealizedExchangeDifferenceEvents.Reversed, economicDate: ReportDay.AddDays(1)),
             Fact(company, completed, partyB, account, FinanceRealizedExchangeDifferenceStates.RateUnavailable, null, null),
             Fact(company, completed, partyB, account, FinanceRealizedExchangeDifferenceStates.Calculated, "25.00",
                 FinanceRealizedExchangeDifferenceEffects.Gain, FinanceRealizedExchangeDifferenceEvents.Completed),
@@ -54,12 +55,35 @@ public sealed partial class FinanceAllocationServicePriorityTests
         Assert.Equal(new[] { (pending, RealizedExchangeDifferenceStatusV1.Pending), (noBase, RealizedExchangeDifferenceStatusV1.BaseUnknown) }
                 .OrderBy(x => x.Item1),
             report.Pending.Select(x => (x.AllocationId, x.Status)).OrderBy(x => x.Item1));
+        // A released allocation is listed apart with its reversal day and counted in no total.
+        var gone = Assert.Single(report.Reversed);
+        Assert.Equal((released, (DateOnly?)ReportDay.AddDays(1)), (gone.AllocationId, gone.ReversedOn));
         // 300 + 25 gained, 100 + 0.10 lost; a released allocation and a day outside the range are not counted.
         Assert.Equal(("325.00", "100.10"), (report.GainTry, report.LossTry));
-        var a = report.Candidates.Single(x => x.PartyId == partyA);
-        Assert.Equal(("300.00", "100.00", FxDifferenceEffect.Gain, "200.00", 2), (a.GainTry, a.LossTry, a.NetEffect, a.NetTry, a.Lines));
+        // A receivable gain and a payable loss of the same party are never netted: they point at opposite invoices.
+        var receivable = report.Candidates.Single(x => x.PartyId == partyA && x.Source == RealizedExchangeDifferenceSourceV1.Receipt);
+        Assert.Equal(("300.00", "0.00", FxDifferenceEffect.Gain, "300.00", 1),
+            (receivable.GainTry, receivable.LossTry, receivable.NetEffect, receivable.NetTry, receivable.Lines));
+        var payable = report.Candidates.Single(x => x.PartyId == partyA && x.Source == RealizedExchangeDifferenceSourceV1.Payment);
+        Assert.Equal(("0.00", "100.00", FxDifferenceEffect.Loss, "100.00", 1),
+            (payable.GainTry, payable.LossTry, payable.NetEffect, payable.NetTry, payable.Lines));
         var b = report.Candidates.Single(x => x.PartyId == partyB);
         Assert.Equal(("25.00", "0.10", FxDifferenceEffect.Gain, "24.90", 2), (b.GainTry, b.LossTry, b.NetEffect, b.NetTry, b.Lines));
+    }
+
+    [Fact]
+    public async Task A_broken_stored_chain_makes_the_report_unavailable_rather_than_partial()
+    {
+        var company = Guid.NewGuid();
+        var (db, service, context) = ReportFixture(company);
+        var party = Guid.NewGuid(); var account = Guid.NewGuid();
+        // A completing fact without its recorded fact.
+        db.RealizedExchangeDifferences.Add(Fact(company, Guid.NewGuid(), party, account,
+            FinanceRealizedExchangeDifferenceStates.Calculated, "1.00", FinanceRealizedExchangeDifferenceEffects.Gain,
+            FinanceRealizedExchangeDifferenceEvents.Completed));
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        Assert.Equal(RealizedExchangeDifferenceReportOutcome.Unavailable,
+            (await service.ReadAuthorizedAsync(context, ReportDay, ReportDay, default)).Outcome);
     }
 
     [Fact]
@@ -91,10 +115,11 @@ public sealed partial class FinanceAllocationServicePriorityTests
     }
 
     private static FinanceRealizedExchangeDifferenceRow Fact(Guid company, Guid allocation, Guid party, Guid account, int state,
-        string? difference, int? effect, int eventKind = FinanceRealizedExchangeDifferenceEvents.Recorded, DateOnly? day = null) =>
+        string? difference, int? effect, int eventKind = FinanceRealizedExchangeDifferenceEvents.Recorded, DateOnly? day = null,
+        int sourceKind = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, DateOnly? economicDate = null) =>
         new()
         {
-            Id = Guid.NewGuid(), CompanyId = company, SourceKind = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation,
+            Id = Guid.NewGuid(), CompanyId = company, SourceKind = sourceKind, EconomicDate = economicDate,
             AllocationId = allocation, EventKind = eventKind,
             ReversesId = eventKind == FinanceRealizedExchangeDifferenceEvents.Recorded ? null : Guid.NewGuid(),
             OpenItemId = Guid.NewGuid(), PartyId = party, CompanyAccountId = account, CurrencyId = UsdId, AmountText = "10.00",

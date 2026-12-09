@@ -48,16 +48,19 @@ public sealed record RealizedExchangeDifferenceLineV1(
     string? SettledTry,
     FxDifferenceEffect? Effect,
     string? Difference,
-    bool Completed);
+    bool Completed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReversedOn = null);
 
 /// <summary>
-/// FNS-D162: one party account's "kur farkı faturası adayı" — the gains and losses of its measured lines in the range,
-/// in TL, and their net. The list only shows candidates: the invoice is issued outside the ERP in the first period, and
+/// FNS-D162: one party account's "kur farkı faturası adayı" on one side — receipts (receivables) or payments (payables)
+/// are never netted together, since they point at invoices in opposite directions — the gains and losses of its measured
+/// lines in the range, in TL, and their net. The list only shows candidates: the invoice is issued outside the ERP in the first period, and
 /// its VAT treatment is an open question for the accountant (not decided here).
 /// </summary>
 public sealed record RealizedExchangeDifferenceCandidateV1(
     Guid PartyId,
     Guid CompanyAccountId,
+    RealizedExchangeDifferenceSourceV1 Source,
     string GainTry,
     string LossTry,
     FxDifferenceEffect NetEffect,
@@ -67,8 +70,9 @@ public sealed record RealizedExchangeDifferenceCandidateV1(
 /// <summary>
 /// FX-E: the realized exchange differences whose settlement day is in [<paramref name="From"/>, <paramref name="To"/>].
 /// <paramref name="Lines"/> are the measured ones (calculated, completed or rounding); <paramref name="Pending"/> the
-/// ones not measured yet (no rate yet, or no invoice rate), listed apart; <paramref name="Candidates"/> the measured lines
-/// per party account. Computed on request from the stored facts: a late entry can change a past range.
+/// ones not measured yet (no rate yet, or no invoice rate), listed apart; <paramref name="Reversed"/> the measurements of
+/// allocations released since (each with the day of its reversal), shown so nothing leaves a past range silently and
+/// counted in no total; <paramref name="Candidates"/> the measured lines per party account and side. Computed on request from the stored facts: a late entry can change a past range.
 /// </summary>
 public sealed record RealizedExchangeDifferenceReportV1(
     Guid CompanyId,
@@ -76,6 +80,7 @@ public sealed record RealizedExchangeDifferenceReportV1(
     DateOnly To,
     IReadOnlyList<RealizedExchangeDifferenceLineV1> Lines,
     IReadOnlyList<RealizedExchangeDifferenceLineV1> Pending,
+    IReadOnlyList<RealizedExchangeDifferenceLineV1> Reversed,
     IReadOnlyList<RealizedExchangeDifferenceCandidateV1> Candidates,
     string GainTry,
     string LossTry);

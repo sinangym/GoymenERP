@@ -96,16 +96,19 @@ public static class FinanceRealizedExchangeReportEndpoints
             new(FinanceRealizedExchangeReportTexts.Effect, ReportingColumnKindV1.Text),
             new(FinanceRealizedExchangeReportTexts.Difference, ReportingColumnKindV1.Number),
             new(FinanceRealizedExchangeReportTexts.Allocation, ReportingColumnKindV1.Identifier),
+            new(FinanceRealizedExchangeReportTexts.ReversedOn, ReportingColumnKindV1.Date),
         ];
-        var rows = report.Lines.Concat(report.Pending).Select(line => (IReadOnlyList<string?>)
+        var rows = report.Lines.Concat(report.Pending).Concat(report.Reversed).Select(line => (IReadOnlyList<string?>)
         [
-            FinanceRealizedExchangeReportTexts.StatusLabel(line.Status),
+            line.ReversedOn is null ? FinanceRealizedExchangeReportTexts.StatusLabel(line.Status)
+                : FinanceRealizedExchangeReportTexts.ReversedStatus,
             line.SettlementDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             FinanceRealizedExchangeReportTexts.SourceLabel(line.Source),
             Id(line.PartyId), Id(line.CompanyAccountId), Id(line.CurrencyId), line.Amount, line.InvoiceRate,
             line.SettlementRate, line.BaseTry, line.SettledTry,
             line.Effect is { } effect ? FinanceRealizedExchangeReportTexts.EffectLabel(effect) : null,
             line.Difference, Id(line.AllocationId),
+            line.ReversedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         ]).ToList();
         return ReportingFileWritersV1.Xlsx(FinanceRealizedExchangeReportTexts.LineSheet, columns, rows, Notes(report));
     }
@@ -116,6 +119,7 @@ public static class FinanceRealizedExchangeReportEndpoints
         [
             new(FinanceRealizedExchangeReportTexts.Party, ReportingColumnKindV1.Identifier),
             new(FinanceRealizedExchangeReportTexts.Account, ReportingColumnKindV1.Identifier),
+            new(FinanceRealizedExchangeReportTexts.Side, ReportingColumnKindV1.Text),
             new(FinanceRealizedExchangeReportTexts.GainTry, ReportingColumnKindV1.Number),
             new(FinanceRealizedExchangeReportTexts.LossTry, ReportingColumnKindV1.Number),
             new(FinanceRealizedExchangeReportTexts.NetEffect, ReportingColumnKindV1.Text),
@@ -124,7 +128,8 @@ public static class FinanceRealizedExchangeReportEndpoints
         ];
         var rows = report.Candidates.Select(candidate => (IReadOnlyList<string?>)
         [
-            Id(candidate.PartyId), Id(candidate.CompanyAccountId), candidate.GainTry, candidate.LossTry,
+            Id(candidate.PartyId), Id(candidate.CompanyAccountId), FinanceRealizedExchangeReportTexts.SideLabel(candidate.Source),
+            candidate.GainTry, candidate.LossTry,
             FinanceRealizedExchangeReportTexts.EffectLabel(candidate.NetEffect), candidate.NetTry,
             candidate.Lines.ToString(CultureInfo.InvariantCulture),
         ]).ToList();
@@ -136,6 +141,7 @@ public static class FinanceRealizedExchangeReportEndpoints
         new(FinanceRealizedExchangeReportTexts.RangeLabel, string.Create(CultureInfo.InvariantCulture,
             $"{report.From:yyyy-MM-dd} – {report.To:yyyy-MM-dd}")),
         new(FinanceRealizedExchangeReportTexts.PendingLabel, report.Pending.Count.ToString(CultureInfo.InvariantCulture)),
+        new(FinanceRealizedExchangeReportTexts.ReversedLabel, report.Reversed.Count.ToString(CultureInfo.InvariantCulture)),
         new(FinanceRealizedExchangeReportTexts.NoteLabel, FinanceRealizedExchangeReportTexts.LateEntryNote),
         new(FinanceRealizedExchangeReportTexts.NoteLabel, FinanceRealizedExchangeReportTexts.VatNote),
     ];
@@ -208,6 +214,10 @@ internal static class FinanceRealizedExchangeReportTexts
     public const string NetEffect = "Net etki";
     public const string NetTry = "Net TL";
     public const string LineCount = "Satır sayısı";
+    public const string ReversedOn = "Ters kayıt günü";
+    public const string ReversedStatus = "Ters kaydedildi (eşleşme bırakıldı)";
+    public const string ReversedLabel = "Ters kaydedilen satır";
+    public const string Side = "Taraf";
     public const string RangeLabel = "Tarih aralığı";
     public const string PendingLabel = "Bekleyen satır";
     public const string NoteLabel = "Not";
@@ -225,6 +235,10 @@ internal static class FinanceRealizedExchangeReportTexts
 
     public static string SourceLabel(RealizedExchangeDifferenceSourceV1 source) =>
         source == RealizedExchangeDifferenceSourceV1.Receipt ? "Tahsilat" : "Ödeme";
+
+    /// <summary>A candidate's side: receivables (collected) and payables (paid) point at invoices in opposite directions.</summary>
+    public static string SideLabel(RealizedExchangeDifferenceSourceV1 source) =>
+        source == RealizedExchangeDifferenceSourceV1.Receipt ? "Alacak (tahsilat)" : "Borç (ödeme)";
 
     public static string EffectLabel(FxDifferenceEffect effect) => effect switch
     {
