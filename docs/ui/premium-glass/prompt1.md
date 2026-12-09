@@ -2,6 +2,8 @@
 
 > **Güncelleme (9 Aralık 2026, review sonrası düzeltmeler):** (1) Depo **public**'tir (`gh api` `visibility: public`); satın alınan/lisanslı kod bu depoya hiçbir koşulda girmez. (2) Bağlayıcı tasarım sistemi `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` olarak kalır; bu paketteki cam değerleri deneyseldir (Sinan U-2/U-3). (3) CodeXR satın alınmayacak, ücretli kod kopyalanmayacak (U-6). U-numaraları bütünleşik oturumun eşleştirme etiketidir, karar siciline işlenmemiştir (`docs/delivery/arastirma/goymen_butunlesik/13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md`).
 
+> **9 Aralık 2026 kararlarının bu pakete yansıması (U-4/U-5/U-7/U-8; karar sicilinde değil):** U-4 — Design Lab yalnız tam yalıtılmış, sentetik veriyle ve 8 ekranla başlayabilir; ERP entegrasyonu yok. U-5 — ECharts / visx karşılaştırması yalnız Lab'de yapılır; seçim sonra. U-7 — React 19.3 yükseltmesi canlıdan sonradır, Premium Glass için ön koşul değildir (önce CSS + View Transitions API). U-8 — araç kurulumları ayrı onay paketiyle yapılır; bu paket kurulum yapmaz.
+
 
 > **Araştırma raporu — karar değildir.** Bağlayıcı kaynaklar `docs/decisions/**`, Master Rapor V3 ve Issue #1189'dur. Tarih: 9 Aralık 2026 · Dal: `claude/goymen-premium-glass-design-0fnbu7` · Taban: `main@e84972a`.
 > Metin içindeki `01`…`10` atıfları bu raporun aynı numaralı bölümlerini gösterir. İngilizce kanıt raporları (kaynak URL'leri, alıntılar, ölçümler) `docs/ui/premium-glass/research/` altındadır; skill taslakları Ek A'dadır.
@@ -40,7 +42,7 @@ Referans incelemesi için **Source code 2.0** (V25, V30, V58, V63, V64, AI Sideb
 **Hayır.** Gözlenen teknikler standart CSS ve SVG; aynı kalite açık kaynak yığınla özgün olarak elde edilir. Paket yalnız kesin oranları ve zamanlamaları okumayı kolaylaştırır. U-6 ile satın alma yapılmayacak; depo public olduğu için yazılı teyit gelse bile satın alınan kod depoya girmez.
 
 #### 4. Hangi açık kaynak alternatifler var?
-Asgari yığın (`08` §4): **CSS** (cam, tema) · **View Transitions** (rota geçişi; React 19.3 gerekir) · **Motion** (yalnız yay/yerleşim; MIT) · **React Aria Components** (erişilebilir combobox, tarih seçici, menü, dialog; Apache-2.0) · **TanStack Table v9 + Virtual** (yoğun tablolar; MIT) · **Apache ECharts 6** veya **visx** (tek grafik kütüphanesi) · **lucide-react** (ikon; ISC). Tasarım referansı (kod değil): shadcn/ui, Magic UI, Aceternity, React Bits (MIT + Commons Clause), 21st.dev. Kullanılmamalı: Tailwind'e geçiş, GSAP, Lenis, Three.js/R3F, Spline, liquid-glass npm paketleri.
+Asgari yığın (`08` §4): **CSS** (cam, tema) · **View Transitions** (rota geçişi; önce CSS/View Transitions API — React `<ViewTransition>` için 19.3 yükseltmesi U-7 gereği canlıdan sonra ve ön koşul değil) · **Motion** (yalnız yay/yerleşim; MIT) · **React Aria Components** (erişilebilir combobox, tarih seçici, menü, dialog; Apache-2.0) · **TanStack Table v9 + Virtual** (yoğun tablolar; MIT) · **Apache ECharts 6** veya **visx** (tek grafik kütüphanesi) · **lucide-react** (ikon; ISC). Tasarım referansı (kod değil): shadcn/ui, Magic UI, Aceternity, React Bits (MIT + Commons Clause), 21st.dev. Kullanılmamalı: Tailwind'e geçiş, GSAP, Lenis, Three.js/R3F, Spline, liquid-glass npm paketleri.
 
 #### 5. Anthropic'in hangi hazır Skills araçlarını eklemeliyiz?
 - **frontend-design** — değiştirilmeden `.claude/skills/` altına (Apache-2.0), Göymen brief'ine tabi.
@@ -65,7 +67,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 - Kabuk: `src/shell/AppShell.tsx` + `AppShell.module.css`, `ShellHome.tsx` (KLN-D127), `commandPalette/*`, `StateBlock.module.css`, `SwitchConfirmDialog.module.css`, `src/ai/AiPanel.module.css`.
 - Ortak bileşenler: `src/ui/{Button,Field,DataTable,StatusIndicator,HelpTip}.tsx`, `primitives.module.css`, `dataTable.module.css` + yeni `src/ui/*` (Select, Combobox, DateInput, NumberInput, Tabs, Drawer, Toast, PageHeader, FilterBar, EmptyState, KpiCard, Chart).
 - Modül CSS'i: 75 `*.module.css` + 4 genel CSS (toplam 79 `*.css`; sabit renk → token).
-- Yapı: `src/shell/router.tsx` (rota bazlı `lazy`), `package.json` (onaylı bağımlılıklar, React 19.3).
+- Yapı: `src/shell/router.tsx` (rota bazlı `lazy`), `package.json` (onaylı bağımlılıklar; React yükseltmesi U-7 gereği canlıdan sonra, ayrı iş).
 - Claude Code: `.claude/skills/*` (yeni), `.claude/rules/frontend-styles.md` (yeni); `AGENTS.md` en fazla 1 satır; `.claude/settings.json` değişmez.
 - **Dokunulmayacaklar:** `shellState.ts`, yetki kapıları, decoder'lar, `pendingAttempt`, menü ağacı içeriği, backend, e2e kanıt sözleşmeleri.
 
@@ -82,7 +84,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 - **Şimdi (ERP'ye dokunmadan):** bu paketin onayı; kurumsal renk/logo kaynağını belirlemek; Lab L1'i ayrı pakette kurmak (frontend şeridi canlı işleriyle çakışmıyorsa).
 - **Zaten planlı ve aynı yönde:** UX-01…06, DS-04 HelpTip, MN-01, KLN-D124 menü sadeleştirme — sürer.
 - **31 Aralık'a kadar yapılmamalı:** kabuk/tema/renk değişikliği (UAT 21–30 Aralık ekranları ve eğitim bugünkü görünümle).
-- **18 Ocak sonrası (destek nöbeti bitince):** kod bölme, React 19.3, tema altyapısı, skills'in `.claude/` altına alınması; Şubat'tan itibaren Enterprise Glass kabuk.
+- **18 Ocak sonrası (destek nöbeti bitince):** kod bölme, tema altyapısı (React 19.3 U-7 gereği canlıdan sonra ayrı iş; ön koşul değil), skills'in `.claude/` altına alınması; Şubat'tan itibaren Enterprise Glass kabuk.
 
 ### Öne çıkan riskler
 
@@ -94,7 +96,7 @@ Token'ı zaten yoğun kullanan modüller: **Satış** (364 token / 34 hex), **Ay
 
 ### Karar bekleyen konular
 
-`10` §5'te 9 madde: araştırmanın onayı ve Lab L1 zamanı · ~~CodeXR satın alma + yazılı teyit~~ (U-6: satın alma yok) · kurumsal renk/logo (`OPEN-UI-BRAND-01` adayı) · asgari yığın + React 19.3 · grafik kütüphanesi · CSP politikası (`OPEN-UI-CSP-01` adayı) · sesli asistan (yeni karar) · skills'in `.claude/` altına alınması · backend toplama portları.
+`10` §5'te 9 madde: araştırmanın onayı ve Lab L1 zamanı · ~~CodeXR satın alma + yazılı teyit~~ (U-6: satın alma yok) · kurumsal renk/logo (`OPEN-UI-BRAND-01` adayı) · asgari yığın (React 19.3: U-7 ile karara bağlandı — canlıdan sonra, ön koşul değil) · grafik kütüphanesi (U-5: yalnız Lab'de ECharts/visx karşılaştırması) · CSP politikası (`OPEN-UI-CSP-01` adayı) · sesli asistan (yeni karar) · skills'in `.claude/` altına alınması · backend toplama portları.
 
 ### Erişilemeyen kaynaklar
 
@@ -898,7 +900,7 @@ Her benimsemede etkilenen dosyalar: `src/frontend/goymen-erp-web/package.json` +
 | Çözüm | Sürüm | Lisans / fiyat | Boyut | ERP uyumu | Süre | Fayda | Bakım | Sınıf | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|
 | Modern CSS (custom property, `backdrop-filter`, `@supports`, `color-mix`, container query) | platform | — | 0 | Tam | — | Yüksek | Çok düşük | **A** | Cam katmanının tamamı CSS ile yapılabilir. |
-| View Transitions API | platform (Chrome/Edge 111+, Safari 18+, Firefox 144+) | — | 0 | Yüksek | S | Yüksek | Çok düşük | **A** | Rota geçişleri. React `<ViewTransition>` için React 19.2.8 → **19.3.x yükseltmesi** gerekir (react-router 8.5 kendi `viewTransition` prop'unu kullanımdan kaldırıyor). |
+| View Transitions API | platform (Chrome/Edge 111+, Safari 18+, Firefox 144+) | — | 0 | Yüksek | S | Yüksek | Çok düşük | **A** | Rota geçişleri. React `<ViewTransition>` için React 19.2.8 → 19.3.x yükseltmesi gerekir; U-7 gereği bu yükseltme canlıdan sonradır ve ön koşul değildir, o zamana kadar CSS + `document.startViewTransition` kullanılır (react-router 8.5 kendi `viewTransition` prop'unu kullanımdan kaldırıyor; ona yatırım yapılmaz). |
 | Motion (`motion`) | 15.0.2 | MIT (Motion+ ücretli, gerekmez) | ~36 KB (`m` + LazyMotion) | Orta | S | Orta | Düşük | **A** (sınırlı) | Yalnız yay, paylaşımlı yerleşim, çıkış animasyonu, sürükle-sırala; rota bazlı yüklenir. CSP dostu (nonce). |
 | GSAP + ScrollTrigger | 3.15.1 | Ücretsiz ama açık kaynak değil; Webflow lisansı, geri alınabilir | — | Düşük | S | Düşük | Orta | **E** | Motion ile çakışır; ERP'de scrollytelling yok. Creative Cinematic tanıtım sitesinde ayrıca değerlendirilebilir. |
 | Lenis | 1.3.30 | MIT | — | Yok | — | Negatif | — | **E** | Yerel kaydırmayı ele geçirir; yoğun veri ve erişilebilirlik zarar görür. |
@@ -945,13 +947,13 @@ Her benimsemede etkilenen dosyalar: `src/frontend/goymen-erp-web/package.json` +
 ### 4. Önerilen asgari yığın
 
 1. **Cam ve tema:** yalnız CSS (token + tema dosyaları). Kütüphane yok.
-2. **Hareket:** CSS → React 19.3 `<ViewTransition>` → `motion` (`m`) yalnız yay/yerleşim/sıralama.
+2. **Hareket:** CSS → View Transitions API (React 19.3 `<ViewTransition>` U-7 gereği canlıdan sonra, isteğe bağlı) → `motion` (`m`) yalnız yay/yerleşim/sıralama.
 3. **Erişilebilir temeller:** React Aria Components, `src/ui/*` içinde sarılı.
 4. **Tablo:** TanStack Table v9 + Virtual, `DataTable.tsx` arkasında.
 5. **Grafik:** ECharts 6 (veya visx), tembel.
 6. **İkon:** lucide-react.
 
-Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB gzip (grafik ve Motion rota parçalarında). **Ön koşul:** rota bazlı kod bölme (bugün tek 1,52 MB gzip parça) ve React 19.3 yükseltmesi.
+Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB gzip (grafik ve Motion rota parçalarında). **Ön koşul:** rota bazlı kod bölme (bugün tek 1,52 MB gzip parça). React 19.3 yükseltmesi U-7 gereği ön koşul değildir; canlıdan sonra ayrı iştir.
 
 ### 5. CodeXR ve Anthropic araçları
 
@@ -971,7 +973,7 @@ Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB
 ### 6. Açık sorular (karar adayları)
 
 - **OPEN-UI-CSP-01:** CSP politikası ve nonce mekanizması (nginx statik `index.html`).
-- **NEEDS-SINAN:** React 19.3 yükseltmesi; grafik kütüphanesi seçimi; tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
+- **Karara bağlananlar:** React 19.3 yükseltmesi (U-7: canlıdan sonra, ön koşul değil); grafik kütüphanesi (U-5: yalnız Lab'de karşılaştırılır). **NEEDS-SINAN:** tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
 
 ---
 
@@ -1055,7 +1057,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 |---|---|---|---|
 | **F0 — Araştırma** | 9 Ara (bu belge) | Rapor, standartlar, skill taslakları | Yok (yalnız `docs/ui/premium-glass/`) |
 | **F1 — Lab L1** | Onaydan sonra; frontend şeridi canlı işleriyle çakışmıyorsa Aralık, aksi hâlde 18 Ocak sonrası | P1 Enterprise Glass kabuk + yoğun tablo, P2 yönetici ekranı, P3 tema/cam karşılaştırması (sentetik veri) | Yok (ayrı paket) |
-| **F2 — Ön koşullar** | 18 Ocak – Şubat başı (destek nöbeti sonrası) | Rota bazlı kod bölme; React 19.3; token genişletmesi + `src/ui/themes/*` + koruma testleri; DS-01 hex baseline; skills'in `.claude/` altına alınması | Düşük risk, davranış değişmez |
+| **F2 — Ön koşullar** | 18 Ocak – Şubat başı (destek nöbeti sonrası) | Rota bazlı kod bölme; token genişletmesi + `src/ui/themes/*` + koruma testleri; DS-01 hex baseline; skills'in `.claude/` altına alınması | Düşük risk, davranış değişmez |
 | **F3 — Enterprise Glass kabuk** | Şubat | Sidebar/araç çubuğu/komut paleti/modal/toast/HelpTip/StateBlock cam görünümü; "Cam efekti" tercihi; lucide | Yalnız görsel; tüm ekranlar etkilenir |
 | **F4 — Form/tablo çekirdeği** | Şubat–Mart | DS-02 (React Aria temelli form kontrolleri), DS-03 PageHeader/FilterBar/EmptyState, DS-05 Tabs/Drawer, DS-07 DataTable + TanStack | Orta; modül modül geçiş |
 | **F5 — Data Intelligence** | Mart | KLN-D127 rol iş kartları (gerçek sayı), `07` §4 kartları; grafik kütüphanesi; backend toplama portları (Codex, K3) | Orta; backend bağımlı |
@@ -1067,7 +1069,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 | İş | Efor | Not |
 |---|---:|---|
 | Lab L1 (P1–P3) | 6–8 | Ayrı paket; sentetik veri |
-| Kod bölme + React 19.3 | 3–5 | Test/CI ile |
+| Kod bölme (React 19.3 U-7 gereği ayrı, canlıdan sonra) | 3–5 | Test/CI ile |
 | Tema altyapısı + testler + "Cam efekti" tercihi | 4–6 | |
 | Sabit renk → token (≈1.184 kullanım; ürün/organizasyon/üretim/cari ağırlıklı) | 8–12 | DS-01; modül modül |
 | Enterprise Glass kabuk | 6–10 | |
@@ -1092,7 +1094,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 1. Bu araştırmanın ve önerilen yönün onayı; Lab L1'in başlatılması ve zamanı (Aralık / Ocak).
 2. ~~CodeXR: satın alma (yalnız referans için) ve satıcıdan yazılı lisans teyidi istenmesi.~~ **Karara bağlandı (9 Aralık 2026, U-6): satın alma yok, ücretli kod kopyalanmaz.**
 3. Kurumsal renk/logo kaynağı (`OPEN-UI-BRAND-01` adayı).
-4. Önerilen asgari yığın ve React 19.3 yükseltmesi (`NEEDS-SINAN`).
+4. Önerilen asgari yığın (`NEEDS-SINAN`); React 19.3 yükseltmesi U-7 ile karara bağlandı: canlıdan sonra, ön koşul değil.
 5. Grafik kütüphanesi (ECharts / visx) — Lab P2 sonrası.
 6. CSP politikası (`OPEN-UI-CSP-01` adayı).
 7. Sesli asistan: mikrofon/ses verisi, sağlayıcı ve saklama — yeni karar gerektirir (AI-D24, S93 ile ilişkili).

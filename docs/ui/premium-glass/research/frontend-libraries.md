@@ -128,7 +128,7 @@ Affected files for any adoption: `src/frontend/goymen-erp-web/package.json` (+ l
 | React Bits | Decorative; many components are canvas/WebGL text effects | Active (54k stars) | Low | M | Low | Med | **D** (E for copying code) | MIT + Commons Clause is source-available, not open source; avoid vendoring code, use as visual reference |
 | **Motion** (`motion`) | Has `useReducedMotion` / `MotionConfig reducedMotion="user"` | Very active (15.0.2, 2026-12-08) | Medium: springs, layout/shared-layout, AnimatePresence exit animations, which CSS cannot do well | S | Medium | Low | **A** (scoped) | MIT, CSP-safe (CSSOM + nonce), ~36 KB gz with `m`/LazyMotion sync (official claim ~5 KB initial with async features, not reproduced here). Adopt only when CSS/View Transitions fall short |
 | GSAP + ScrollTrigger | Neutral; you implement reduced motion (`gsap.matchMedia`) | Active | Low: ERP has no scroll storytelling | S | Low | Med (license risk) | **E** | Free but proprietary, revocable Webflow license; duplicates Motion; ScrollTrigger has no ERP use case |
-| View Transitions API | Native; must honour reduced motion in CSS; may not animate Back/Forward (React skips `popstate` sync updates) | Platform; same-document VT Baseline since Oct 2025 (Chrome/Edge 111+, Safari 18+, Firefox 144+; Firefox lacks VT *types*) | High: route cross-fades, list→detail shared elements | S (needs React 19.3) | High at zero bundle cost | Very low | **A** | react-router 8.5 deprecates its own `viewTransition` prop in favour of React 19.3 `<ViewTransition>`; bump React 19.2.8 → 19.3.x first |
+| View Transitions API | Native; must honour reduced motion in CSS; may not animate Back/Forward (React skips `popstate` sync updates) | Platform; same-document VT Baseline since Oct 2025 (Chrome/Edge 111+, Safari 18+, Firefox 144+; Firefox lacks VT *types*) | High: route cross-fades, list→detail shared elements | S (React component needs 19.3; after go-live per U-7) | High at zero bundle cost | Very low | **A** | react-router 8.5 deprecates its own `viewTransition` prop in favour of React 19.3 `<ViewTransition>`; bump React 19.2.8 → 19.3.x after go-live (U-7) |
 | Lenis | Breaks or alters native scroll expectations (scroll-snap, iframes, some AT programmatic scroll); respects reduced motion since 1.3.26 | Active | None: an ERP needs native scrolling | S | Negative | Low | **E** | Smooth-scroll hijacking hurts data-dense screens and a11y |
 | lottie-web | SVG output not semantic; needs `aria-hidden` + text alternative | **Stale** (last release 2025-05) | Low | S | Low | Med | **E** | Full build uses `eval` for expressions; light build spawns Blob workers (`worker-src blob:`) |
 | dotLottie | canvas; same alternative-text duty | Active | Low–Medium (empty-state / success illustrations) | S–M | Low | Low–Med | **C** | MIT, ~14 KB JS + ~480 KB gz WASM; must self-host WASM (defaults to jsdelivr/unpkg) and allow `'wasm-unsafe-eval'` |
@@ -158,7 +158,7 @@ Affected files for any adoption: `src/frontend/goymen-erp-web/package.json` (+ l
    - Fallback: **Base UI**, which is MIT, has no runtime style injection and does have Combobox. Choose Radix only if the widget list stays at Dialog/Popover/Menu/Tooltip.
    - Do **not** mix two primitive libraries.
 2. **Component kits** (shadcn, 21st.dev, Magic UI, Aceternity, React Bits): **design reference only**. They all assume Tailwind. React Bits code is MIT + Commons Clause, so don't vendor it.
-3. **Motion.** Use **CSS first**: transitions/keyframes on `transform`/`opacity`, plus `@starting-style` and `transition-behavior: allow-discrete` for enter/exit of popovers/dialogs (these are Baseline in current Chrome, Safari and Firefox; verify per-feature on caniuse before relying on them). Then **View Transitions** for route and list→detail changes, through React 19.3 `<ViewTransition>`, which is react-router 8.5's recommended path. Add **Motion** (`motion/react-m` + `LazyMotion`) only for springs, drag/reorder, `layout` animations or exit animations of mapped lists. **No GSAP, no Lenis.**
+3. **Motion.** Use **CSS first**: transitions/keyframes on `transform`/`opacity`, plus `@starting-style` and `transition-behavior: allow-discrete` for enter/exit of popovers/dialogs (these are Baseline in current Chrome, Safari and Firefox; verify per-feature on caniuse before relying on them). Then **View Transitions** for route and list→detail changes, through `document.startViewTransition` now and React 19.3 `<ViewTransition>` (react-router 8.5's recommended path) after go-live per U-7. Add **Motion** (`motion/react-m` + `LazyMotion`) only for springs, drag/reorder, `layout` animations or exit animations of mapped lists. **No GSAP, no Lenis.**
 4. **Vector animation.** None by default. If illustrations are needed, prefer static SVG plus CSS. Use dotLottie (class C) only with self-hosted WASM and `'wasm-unsafe-eval'`, lazy-loaded on the screen that needs it.
 5. **3D / WebGL / WebGPU / Spline.** None (E). There is no ERP need. Revisit with a concrete feature and an ADR.
 6. **Charts: exactly one library.**
@@ -174,7 +174,7 @@ Affected files for any adoption: `src/frontend/goymen-erp-web/package.json` (+ l
 
 | Need | Choice | Deps added | gz KB (measured) |
 |---|---|---|---:|
-| Route/page/list→detail motion | CSS + View Transitions via React 19.3 `<ViewTransition>` | 0 (bump react/react-dom 19.2.8 → 19.3.x) | 0 |
+| Route/page/list→detail motion | CSS + View Transitions via React 19.3 `<ViewTransition>` | 0 (CSS + `document.startViewTransition` now; the 19.3.x bump comes after go-live per U-7) | 0 |
 | Micro-interactions, enter/exit | CSS transitions, `@starting-style` | 0 | 0 |
 | Springs / layout / reorder (when needed) | `motion` (`m` + `LazyMotion`, `MotionConfig reducedMotion="user"`) | 1 | ~36 (sync domAnimation) |
 | Dialog / popover / combobox / date / menu | `react-aria-components` | 1 (+ its internal deps) | ~64 for 3 widgets; grows per widget |
@@ -190,7 +190,7 @@ That is six runtime dependencies in total. Charts and Motion should be **route-l
 - ECharts instead of visx: about 130–160 KB more gz and canvas-first rendering (less CSS control; you style it through a JS theme read from tokens), in exchange for chart breadth and big-data performance.
 - Motion added late: about 36 KB that CSS + View Transitions often make unnecessary, so it is gated per screen.
 - TanStack instead of AG Grid: you build editing, resizing and keyboard grid navigation yourself, but you keep GOY-DS semantics and avoid 235+ KB plus runtime-injected CSS.
-- React 19.3 bump: required for `<ViewTransition>`. The legacy react-router `viewTransition` prop works on 19.2 but is deprecated, so don't build on it.
+- React 19.3 bump: required for `<ViewTransition>`, but U-7 (9 Dec 2026) puts it after go-live and makes it not a prerequisite; until then use CSS and `document.startViewTransition`. The legacy react-router `viewTransition` prop works on 19.2 but is deprecated, so don't build on it.
 
 ## 7. Performance notes per animation type
 
@@ -213,7 +213,7 @@ That is six runtime dependencies in total. Charts and Motion should be **route-l
 ## 8. Open questions (for Sinan / ChatGPT spec lane; candidates for `OPEN-*` / `NEEDS-SINAN`)
 
 1. **CSP target and mechanism.** nginx currently sends no CSP. Should the policy be strict (`style-src 'self'` + nonce via nginx `sub_filter`/`$request_id`, or hashes)? This decides whether RAC/Radix/Motion style injection needs nonce plumbing (all three support it) and rules AG Grid's Theming API in or out. Security policy is a human decision.
-2. **React 19.3 bump.** It is needed for `<ViewTransition>` and is allowed by `^19.2.8`, but the lockfile pins 19.2.8. Confirm the upgrade is acceptable in the current train.
+2. **React 19.3 bump.** Decided by U-7 (9 Dec 2026): after go-live, not a prerequisite. It is needed only for `<ViewTransition>`; the range `^19.2.8` allows it but the lockfile pins 19.2.8.
 3. **Chart scope.** Which chart types do the reporting/dashboard specs need (heatmap, sankey, gauge, dataZoom, >10k points)? The answer decides ECharts vs visx.
 4. **Spreadsheet-grade grid.** Is there any screen requiring Excel-like cell editing, pivoting, server-side row model or Excel export? If yes, AG Grid Community/Enterprise becomes a candidate, and the Enterprise license ($999+/dev) is a procurement decision.
 5. **Glass / premium look.** `docs/ui/premium-glass/` exists. Confirm whether glass is decorative chrome only (CSS `backdrop-filter`, fine) or expected on content surfaces (contrast and performance risk; do not use the npm liquid-glass libraries).

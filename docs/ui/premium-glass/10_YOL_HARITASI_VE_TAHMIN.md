@@ -17,7 +17,7 @@
 |---|---|---|---|
 | **F0 — Araştırma** | 9 Ara (bu belge) | Rapor, standartlar, skill taslakları | Yok (yalnız `docs/ui/premium-glass/`) |
 | **F1 — Lab L1** | Onaydan sonra; frontend şeridi canlı işleriyle çakışmıyorsa Aralık, aksi hâlde 18 Ocak sonrası | P1 Enterprise Glass kabuk + yoğun tablo, P2 yönetici ekranı, P3 tema/cam karşılaştırması (sentetik veri) | Yok (ayrı paket) |
-| **F2 — Ön koşullar** | 18 Ocak – Şubat başı (destek nöbeti sonrası) | Rota bazlı kod bölme; React 19.3; token genişletmesi + `src/ui/themes/*` + koruma testleri; DS-01 hex baseline; skills'in `.claude/` altına alınması | Düşük risk, davranış değişmez |
+| **F2 — Ön koşullar** | 18 Ocak – Şubat başı (destek nöbeti sonrası) | Rota bazlı kod bölme; token genişletmesi + `src/ui/themes/*` + koruma testleri; DS-01 hex baseline; skills'in `.claude/` altına alınması | Düşük risk, davranış değişmez |
 | **F3 — Enterprise Glass kabuk** | Şubat | Sidebar/araç çubuğu/komut paleti/modal/toast/HelpTip/StateBlock cam görünümü; "Cam efekti" tercihi; lucide | Yalnız görsel; tüm ekranlar etkilenir |
 | **F4 — Form/tablo çekirdeği** | Şubat–Mart | DS-02 (React Aria temelli form kontrolleri), DS-03 PageHeader/FilterBar/EmptyState, DS-05 Tabs/Drawer, DS-07 DataTable + TanStack | Orta; modül modül geçiş |
 | **F5 — Data Intelligence** | Mart | KLN-D127 rol iş kartları (gerçek sayı), `07` §4 kartları; grafik kütüphanesi; backend toplama portları (Codex, K3) | Orta; backend bağımlı |
@@ -29,7 +29,7 @@
 | İş | Efor | Not |
 |---|---:|---|
 | Lab L1 (P1–P3) | 6–8 | Ayrı paket; sentetik veri |
-| Kod bölme + React 19.3 | 3–5 | Test/CI ile |
+| Kod bölme (React 19.3 U-7 gereği ayrı, canlıdan sonra) | 3–5 | Test/CI ile |
 | Tema altyapısı + testler + "Cam efekti" tercihi | 4–6 | |
 | Sabit renk → token (≈1.184 kullanım; ürün/organizasyon/üretim/cari ağırlıklı) | 8–12 | DS-01; modül modül |
 | Enterprise Glass kabuk | 6–10 | |
@@ -54,7 +54,7 @@
 1. Bu araştırmanın ve önerilen yönün onayı; Lab L1'in başlatılması ve zamanı (Aralık / Ocak).
 2. ~~CodeXR: satın alma (yalnız referans için) ve satıcıdan yazılı lisans teyidi istenmesi.~~ **Karara bağlandı (9 Aralık 2026, U-6): satın alma yok, ücretli kod kopyalanmaz.**
 3. Kurumsal renk/logo kaynağı (`OPEN-UI-BRAND-01` adayı).
-4. Önerilen asgari yığın ve React 19.3 yükseltmesi (`NEEDS-SINAN`).
+4. Önerilen asgari yığın (`NEEDS-SINAN`); React 19.3 yükseltmesi U-7 ile karara bağlandı: canlıdan sonra, ön koşul değil.
 5. Grafik kütüphanesi (ECharts / visx) — Lab P2 sonrası.
 6. CSP politikası (`OPEN-UI-CSP-01` adayı).
 7. Sesli asistan: mikrofon/ses verisi, sağlayıcı ve saklama — yeni karar gerektirir (AI-D24, S93 ile ilişkili).

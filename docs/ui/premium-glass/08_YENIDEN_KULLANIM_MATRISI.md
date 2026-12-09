@@ -11,7 +11,7 @@ Her benimsemede etkilenen dosyalar: `src/frontend/goymen-erp-web/package.json` +
 | Çözüm | Sürüm | Lisans / fiyat | Boyut | ERP uyumu | Süre | Fayda | Bakım | Sınıf | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|
 | Modern CSS (custom property, `backdrop-filter`, `@supports`, `color-mix`, container query) | platform | — | 0 | Tam | — | Yüksek | Çok düşük | **A** | Cam katmanının tamamı CSS ile yapılabilir. |
-| View Transitions API | platform (Chrome/Edge 111+, Safari 18+, Firefox 144+) | — | 0 | Yüksek | S | Yüksek | Çok düşük | **A** | Rota geçişleri. React `<ViewTransition>` için React 19.2.8 → **19.3.x yükseltmesi** gerekir (react-router 8.5 kendi `viewTransition` prop'unu kullanımdan kaldırıyor). |
+| View Transitions API | platform (Chrome/Edge 111+, Safari 18+, Firefox 144+) | — | 0 | Yüksek | S | Yüksek | Çok düşük | **A** | Rota geçişleri. React `<ViewTransition>` için React 19.2.8 → 19.3.x yükseltmesi gerekir; U-7 gereği bu yükseltme canlıdan sonradır ve ön koşul değildir, o zamana kadar CSS + `document.startViewTransition` kullanılır (react-router 8.5 kendi `viewTransition` prop'unu kullanımdan kaldırıyor; ona yatırım yapılmaz). |
 | Motion (`motion`) | 15.0.2 | MIT (Motion+ ücretli, gerekmez) | ~36 KB (`m` + LazyMotion) | Orta | S | Orta | Düşük | **A** (sınırlı) | Yalnız yay, paylaşımlı yerleşim, çıkış animasyonu, sürükle-sırala; rota bazlı yüklenir. CSP dostu (nonce). |
 | GSAP + ScrollTrigger | 3.15.1 | Ücretsiz ama açık kaynak değil; Webflow lisansı, geri alınabilir | — | Düşük | S | Düşük | Orta | **E** | Motion ile çakışır; ERP'de scrollytelling yok. Creative Cinematic tanıtım sitesinde ayrıca değerlendirilebilir. |
 | Lenis | 1.3.30 | MIT | — | Yok | — | Negatif | — | **E** | Yerel kaydırmayı ele geçirir; yoğun veri ve erişilebilirlik zarar görür. |
@@ -58,13 +58,13 @@ Her benimsemede etkilenen dosyalar: `src/frontend/goymen-erp-web/package.json` +
 ## 4. Önerilen asgari yığın
 
 1. **Cam ve tema:** yalnız CSS (token + tema dosyaları). Kütüphane yok.
-2. **Hareket:** CSS → React 19.3 `<ViewTransition>` → `motion` (`m`) yalnız yay/yerleşim/sıralama.
+2. **Hareket:** CSS → View Transitions API (React 19.3 `<ViewTransition>` U-7 gereği canlıdan sonra, isteğe bağlı) → `motion` (`m`) yalnız yay/yerleşim/sıralama.
 3. **Erişilebilir temeller:** React Aria Components, `src/ui/*` içinde sarılı.
 4. **Tablo:** TanStack Table v9 + Virtual, `DataTable.tsx` arkasında.
 5. **Grafik:** ECharts 6 (veya visx), tembel.
 6. **İkon:** lucide-react.
 
-Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB gzip (grafik ve Motion rota parçalarında). **Ön koşul:** rota bazlı kod bölme (bugün tek 1,52 MB gzip parça) ve React 19.3 yükseltmesi.
+Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB gzip (grafik ve Motion rota parçalarında). **Ön koşul:** rota bazlı kod bölme (bugün tek 1,52 MB gzip parça). React 19.3 yükseltmesi U-7 gereği ön koşul değildir; canlıdan sonra ayrı iştir.
 
 ## 5. CodeXR ve Anthropic araçları
 
@@ -84,4 +84,4 @@ Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB
 ## 6. Açık sorular (karar adayları)
 
 - **OPEN-UI-CSP-01:** CSP politikası ve nonce mekanizması (nginx statik `index.html`).
-- **NEEDS-SINAN:** React 19.3 yükseltmesi; grafik kütüphanesi seçimi; tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
+- **Karara bağlananlar:** React 19.3 yükseltmesi (U-7: canlıdan sonra, ön koşul değil); grafik kütüphanesi (U-5: yalnız Lab'de karşılaştırılır). **NEEDS-SINAN:** tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
