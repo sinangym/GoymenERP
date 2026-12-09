@@ -539,7 +539,20 @@ because it sums the outstanding of open payables.
 | Migration `20261107154419_AddPaymentAllocations` | Pure DDL up (two tables). `Down` refuses with `THROW 51051` while any payment allocation or payment allocation state is stored (forward fix) |
 
 Not in this slice: the payment allocation screen (the receipt allocation UI is the model), a payment reversal (API-23,
-which must refuse while a payment allocation is active), advances (API-21) and cross-currency allocation (API-22).
+which must refuse while a payment allocation is active) and advances (API-21). Cross-currency allocation (API-22) is FX-D
+below; the "same currency as the item" rule above holds when `AmountCurrencyId` is not used.
+
+## FX-D: cross-currency receipt / payment allocation (FNS-D159, FNS-D160, FNS-D164)
+
+| Part | What |
+|---|---|
+| Request | `AmountCurrencyId` (optional) on both create requests names the foreign side of a TRY / foreign pair; `Amount` is in that currency. The TRY side is the amount at the source day's (`OccurredOn`) TCMB forex selling rate, kuruş, midpoint away from zero (`CrossCurrencySettlementCalculatorV1`); a foreign amount is never rounded |
+| Closing rule | SINAN-CEVAP Issue #1189: a foreign source closes a TRY item when the remainder after it is above zero and below 0.01 of the foreign currency at the rate; the remainder is a realized exchange difference row with `State = 4` (rounding) |
+| Refusals | `finance_allocation_rate_unavailable` (no rate for the day, or no Settings rate record composed), `finance_allocation_amount_currency_invalid` (the TRY side or nothing named), `finance_allocation_cross_currency_unsupported` (two foreign currencies), `finance_allocation_amount_invalid` (a TRY side finer than the stored balance, FNS-D16). Identity, version, direction and state refusals come first |
+| Persistence | `ItemCurrencyId`, `ItemAmountText`, `ExchangeRateText`, `RateDay` on `Allocations` and `PaymentAllocations` (set together, `CK_*_CrossCurrency`; `AmountText`/`CurrencyId` stay the source side); a release never rewrites them |
+| Readers | The item side is used by release, invoice cancellation, the dated open-item read, the balance transfer history, the detail reads, the sales invoice settlement proof and the official reversal proof; the realized exchange difference is measured on the item side |
+| Ledger | `CurrencyConversionDebit` / `CurrencyConversionCredit` rows derived from the allocation (and the `…Reversal…` pair on release) keep each currency's balance equal to its open items; no money event |
+| Migration `20261209190237_AddCrossCurrencyAllocations` | Columns, the two checks, and `CK_RealizedExchangeDifferences_Shape` widened with `State = 4`. `Down` refuses with `THROW 52583` while a cross-currency allocation or a rounding row exists (forward fix) |
 
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 

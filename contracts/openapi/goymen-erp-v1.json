@@ -362425,7 +362425,11 @@
           "BalanceTransferDebit",
           "BalanceTransferCredit",
           "GivenInstrumentIssue",
-          "GivenInstrumentReversal"
+          "GivenInstrumentReversal",
+          "CurrencyConversionDebit",
+          "CurrencyConversionCredit",
+          "CurrencyConversionReversalDebit",
+          "CurrencyConversionReversalCredit"
         ]
       },
       "PartyLedgerPeriodCarryV1": {

@@ -56,6 +56,29 @@ internal static class FinanceAllocationPolicy
         Guid? currentOpenItemAccountId = null,
         FinanceCrossCurrencyPlan? crossCurrency = null)
     {
+        Preflight(source, openItem, sourceState, request, currentSourceAccountId, currentOpenItemAccountId);
+        if (!CurrenciesMatch(source.CurrencyId, openItem.CurrencyId, crossCurrency))
+        {
+            throw Failure("request", "finance_allocation_reference_invalid");
+        }
+
+        return Apply(sourceState?.UnallocatedAmountText ?? source.AmountText, openItem.OutstandingAmountText,
+            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, source.AmountText);
+    }
+
+    /// <summary>
+    /// Every refusal of a receipt allocation that does not depend on the amount or the currency pair: identity, expected
+    /// versions, reason, date, references, direction and stored state. FX-D runs it before the cross-currency plan reads
+    /// a rate, so a stale or invalid request keeps its own code (k3-command-skeleton order).
+    /// </summary>
+    public static void Preflight(
+        ReceiptDraftRow source,
+        FinanceOpenItemRow openItem,
+        FinanceSourceAllocationStateRow? sourceState,
+        CreateFinanceAllocationRequest request,
+        Guid? currentSourceAccountId = null,
+        Guid? currentOpenItemAccountId = null)
+    {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(openItem);
         ArgumentNullException.ThrowIfNull(request);
@@ -71,7 +94,6 @@ internal static class FinanceAllocationPolicy
             || currentSourceAccountId.HasValue != currentOpenItemAccountId.HasValue
             || (currentSourceAccountId ?? source.CompanyAccountId) != (currentOpenItemAccountId ?? openItem.CompanyAccountId)
             || currentSourceAccountId == Guid.Empty || currentOpenItemAccountId == Guid.Empty
-            || !CurrenciesMatch(source.CurrencyId, openItem.CurrencyId, crossCurrency)
             || source.Stage != ReceiptStages.Recorded
             || openItem.Status != FinanceOpenItemStatuses.Open)
         {
@@ -91,9 +113,6 @@ internal static class FinanceAllocationPolicy
         {
             throw Failure("sourceId", "finance_allocation_state_invalid");
         }
-
-        return Apply(sourceState?.UnallocatedAmountText ?? source.AmountText, openItem.OutstandingAmountText,
-            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, source.AmountText);
     }
 
     public static FinanceAllocationMutation Release(
@@ -161,6 +180,25 @@ internal static class FinanceAllocationPolicy
         Guid? currentOpenItemAccountId = null,
         FinanceCrossCurrencyPlan? crossCurrency = null)
     {
+        PreflightPayment(payment, openItem, paymentState, request, currentPaymentAccountId, currentOpenItemAccountId);
+        if (!CurrenciesMatch(payment.CurrencyId, openItem.CurrencyId, crossCurrency))
+        {
+            throw Failure("request", "finance_allocation_reference_invalid");
+        }
+
+        return Apply(paymentState?.UnallocatedAmountText ?? payment.AmountText, openItem.OutstandingAmountText,
+            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, payment.AmountText);
+    }
+
+    /// <summary>The payment allocation's refusals that depend on neither the amount nor the currency pair (see <see cref="Preflight"/>).</summary>
+    public static void PreflightPayment(
+        ManualBankPaymentRow payment,
+        FinanceOpenItemRow openItem,
+        FinancePaymentAllocationStateRow? paymentState,
+        CreateFinancePaymentAllocationRequest request,
+        Guid? currentPaymentAccountId = null,
+        Guid? currentOpenItemAccountId = null)
+    {
         ArgumentNullException.ThrowIfNull(payment);
         ArgumentNullException.ThrowIfNull(openItem);
         ArgumentNullException.ThrowIfNull(request);
@@ -176,7 +214,6 @@ internal static class FinanceAllocationPolicy
             || currentPaymentAccountId.HasValue != currentOpenItemAccountId.HasValue
             || (currentPaymentAccountId ?? payment.CompanyAccountId) != (currentOpenItemAccountId ?? openItem.CompanyAccountId)
             || currentPaymentAccountId == Guid.Empty || currentOpenItemAccountId == Guid.Empty
-            || !CurrenciesMatch(payment.CurrencyId, openItem.CurrencyId, crossCurrency)
             || payment.Status != ManualBankPaymentStatuses.Recorded
             || openItem.Status != FinanceOpenItemStatuses.Open)
         {
@@ -194,9 +231,6 @@ internal static class FinanceAllocationPolicy
         {
             throw Failure("paymentId", "finance_allocation_state_invalid");
         }
-
-        return Apply(paymentState?.UnallocatedAmountText ?? payment.AmountText, openItem.OutstandingAmountText,
-            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, payment.AmountText);
     }
 
     public static FinanceAllocationMutation ReleasePayment(

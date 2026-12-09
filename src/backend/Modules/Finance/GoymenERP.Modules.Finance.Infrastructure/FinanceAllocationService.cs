@@ -82,6 +82,9 @@ public sealed class FinanceAllocationService(
                 openItem.OutstandingAmountText, true, cancellationToken);
             var sourceOwner = sourcePositions.Select(request.AllocationPartyId, request.AllocationAccountId);
             var itemOwner = itemPositions.Select(request.AllocationPartyId, request.AllocationAccountId);
+            // Refusals that need neither a rate nor an amount come first, with their own codes.
+            FinanceAllocationPolicy.Preflight(source, openItem, sourceState, normalizedRequest,
+                sourceOwner.CompanyAccountId, itemOwner.CompanyAccountId);
             // FX-D (FNS-D159): a TRY / foreign pair is converted at the source day's rate; the same currency is not. A
             // foreign source closes a TRY item within the rounding rule of what this beneficiary can still reach.
             crossCurrency = await FinanceCrossCurrencyAllocation.PlanAsync(tryRates, source.CurrencyId, openItem.CurrencyId,

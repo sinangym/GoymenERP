@@ -165,6 +165,14 @@ public sealed partial class FinanceAllocationServicePriorityTests
             Assert.Empty(await noRate.Db.Allocations.AsNoTracking().ToListAsync());
         }
 
+        await using (var stale = await CrossFixture.StartAsync(false, TryId, "100000.00", UsdId, "1000.00", "34.25", null))
+        {
+            // A stale version keeps its own code; the rate is not even read (k3-command-skeleton order).
+            Assert.Equal("version_conflict", await stale.CreateIssueAsync("400.00", UsdId, itemVersion: "2",
+                expected: CommandOutcome.VersionConflict));
+            Assert.Empty(stale.Rates.Asked);
+        }
+
         await using (var tryNamed = await CrossFixture.StartAsync(false, TryId, "100000.00", UsdId, "1000.00", "34.25", 35m))
         {
             // The foreign side is named; the TRY side is never the entered amount.
@@ -311,15 +319,16 @@ public sealed partial class FinanceAllocationServicePriorityTests
         public async Task<CommandOutcome> CreateAsync(string amount, Guid? amountCurrency) =>
             (await CreateResultAsync(amount, amountCurrency)).Outcome;
 
-        public async Task<string?> CreateIssueAsync(string amount, Guid? amountCurrency)
+        public async Task<string?> CreateIssueAsync(string amount, Guid? amountCurrency, string itemVersion = "1",
+            CommandOutcome expected = CommandOutcome.ValidationFailed)
         {
-            var (outcome, issues) = await CreateResultAsync(amount, amountCurrency);
-            Assert.Equal(CommandOutcome.ValidationFailed, outcome);
+            var (outcome, issues) = await CreateResultAsync(amount, amountCurrency, itemVersion);
+            Assert.Equal(expected, outcome);
             return Assert.Single(issues).Code;
         }
 
         private async Task<(CommandOutcome Outcome, IReadOnlyList<ValidationIssue> Issues)> CreateResultAsync(string amount,
-            Guid? amountCurrency)
+            Guid? amountCurrency, string itemVersion = "1")
         {
             var envelope = new FinanceAuditEnvelope("SENTETIK", [], "test", null, null);
             var key = new CommandMetadata($"fx-cross-{Guid.NewGuid():N}");
@@ -327,7 +336,7 @@ public sealed partial class FinanceAllocationServicePriorityTests
             {
                 var service = new FinancePaymentAllocationService(Db, company, actor, new AllowAll(), new Collector(), envelope,
                     TimeProvider.System, Rates);
-                var result = await service.CreateAsync(context, key, new(AllocationId, sourceId, "3", itemId, "1", amount,
+                var result = await service.CreateAsync(context, key, new(AllocationId, sourceId, "3", itemId, itemVersion, amount,
                     "SENTETIK", AmountCurrencyId: amountCurrency), default);
                 Db.ChangeTracker.Clear();
                 return (result.Outcome, result.Issues);
@@ -335,7 +344,7 @@ public sealed partial class FinanceAllocationServicePriorityTests
 
             var receipts = new FinanceAllocationService(Db, company, actor, new AllowAll(), new Collector(), envelope,
                 TimeProvider.System, Rates);
-            var created = await receipts.CreateAsync(context, key, new(AllocationId, sourceId, "3", itemId, "1", amount,
+            var created = await receipts.CreateAsync(context, key, new(AllocationId, sourceId, "3", itemId, itemVersion, amount,
                 "SENTETIK", AmountCurrencyId: amountCurrency), default);
             Db.ChangeTracker.Clear();
             return (created.Outcome, created.Issues);
