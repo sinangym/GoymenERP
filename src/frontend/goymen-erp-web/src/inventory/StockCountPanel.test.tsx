@@ -88,7 +88,7 @@ function newClient() {
   return client
 }
 
-const panel = () => screen.findByRole('heading', { name: 'Sayım ve fark (ST-05)' })
+const panel = () => screen.findByRole('heading', { name: 'Sayım ve fark' })
 
 beforeEach(() => {
   scenario.canRecord = true; scenario.canApprove = false; scenario.report.mockReset()
@@ -150,7 +150,7 @@ describe('StockCountPanel on the label detail', () => {
   it('is absent without either server-advertised count capability', async () => {
     scenario.canRecord = false; mount()
     await screen.findByRole('heading', { name: 'LBL-100' })
-    expect(screen.queryByRole('heading', { name: 'Sayım ve fark (ST-05)' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Sayım ve fark' })).toBeNull()
     expect(api.counts).not.toHaveBeenCalled()
   })
 
