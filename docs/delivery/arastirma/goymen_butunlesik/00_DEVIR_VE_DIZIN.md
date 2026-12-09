@@ -28,9 +28,11 @@
 | `13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md` | **A0 devir özeti** (9 Aralık 2026 kararları): dört PR'ın durumu, U-1…U-13 ↔ D/K/sicil eşleştirmesi (sicile işlenmedi), Lab çakışma/kaynak değerlendirmesi, A1–A9 aşama sırası, kalan D-10…D-20 seçenekleri |
 | `14_A1_DEVIR.md` | **A1–A7 devir özeti**: PR merge'leri ve makbuzlar, Lab A2, yapılan düzeltmeler, açık işler |
 | `15_ARAC_DEGERLENDIRMESI.md` | U-8 araç değerlendirmesi: frontend-design kaynak/lisans/pin, LSP'ler, security-guidance, PR Review Toolkit, webapp-testing (A3; kurulum yok) |
+| `16_SKILL_DEGERLENDIRMESI.md` | U-9: #1269'daki 7 skill'in tek tek değerlendirmesi, tasarıma bağlı/bağımsız ayrımı, 4+1 PR'lık onay paketi, test planı (A4) |
 | `17_AIKNOWLEDGE_UZMANLIK_KATALOGU.md` | U-10 uzmanlık kataloğu: 26 madde × 8 alan; paralel bilgi tabanı yok, canlı veri değişmedi (A5) |
 | `18_ORTAK_DATA_INTELLIGENCE_PLANI.md` | U-11 ortak Data Intelligence servisi planı; Codex paketleri DI-00…DI-08 (uygulama yok) (A6) |
 | `19_AI_LAB_VE_GOLDEN_SET_SPEC.md` | U-12 AI Integration Lab ve sentetik golden set spesifikasyonu; tek ana set + koşu profili (A7) |
+| `19b_SES_DIS_ERISIM_PLANLA_GOSTER_ARASTIRMA.md` | Yerel STT/TTS, kontrollü dış API erişimi, planla-ve-göster araştırma notu; D-21…D-26 önerileri (A7) |
 | `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
 
 ## İlk teslimat listesi (talimattaki 11 madde)

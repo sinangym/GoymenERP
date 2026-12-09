@@ -90,7 +90,7 @@ Yöntem:
 | Taşıma | `NoEgress` sabit | AI-3: yalnız test ortamında HttpClient; canlı yapılandırmada kapalı |
 | Rapor | Mevcut rapor yazıcı | JSON + Markdown; karar dosyasına girdi |
 
-## 7. Araştırma devamı (ara not; ayrıntı ayrı araştırma notunda)
+## 7. Araştırma devamı (özet; ayrıntı `19b_SES_DIS_ERISIM_PLANLA_GOSTER_ARASTIRMA.md`)
 
 ### 7.1 Yerel STT/TTS
 
@@ -115,8 +115,10 @@ Yöntem:
 3. Confidential değerler (tutar, isim) **buluta geri gönderilmez**. Yerel şablonla ekranda gösterilir.
 4. Yazma işlemi yalnız taslak olarak üretilir ve sahip ekranda insan onayına gider.
 
-Bu yaklaşım AI-D64'ü, "sayılar yalnız araçtan" ilkesini ve tek yol olan `IAiGatewayV1.ComposeAsync`'i birlikte korur.
-Tasarım ayrıntısı araştırma notunda tamamlanacak.
+Bu yaklaşım AI-D64'ü ve "sayılar yalnız araçtan" ilkesini birlikte korur. **Düzeltme [D]:** bugün iki dış model çağrı
+noktası var: planlayıcı `IAiModelProviderV1.PlanAsync` (`AiAskService.cs:158`, `AiCommandPipeline.cs:108`) ve gateway
+üzerinden composer (`ComposeAsync`). Planlayıcı çağrısı gateway'in politika/rota/bütçe adımlarından geçmez. Ayrıntı ve
+önerilen akış: `19b` §3.
 
 ## 8. Açık kararlar
 
@@ -124,5 +126,7 @@ Tasarım ayrıntısı araştırma notunda tamamlanacak.
 - D-11: ağ seçeneği (öneri: test için C, canlı için B).
 - D-12: SDK mı adaptör mü (öneri: ikisi aynı eval ile ölçülsün).
 - D-13: maskeli tutar kapalı kalır.
-- D-14: yerel ses ve AI-D63 yorumu.
+- D-14: yerel ses ve AI-D63 yorumu (`19b` §5: STT, TTS ve isim tespiti modelleri birlikte).
+- D-21…D-26 (yeni öneri, `19b` §5): bulut STT/TTS ve AI-D64, planla-ve-göster yerel render, ikinci planlama turu,
+  sağlayıcı bölge/saklama, gerçek sesle doğrulama, denetim kaydında soru metni.
 - Karşılaştırma eşiği: Sinan belirler.
