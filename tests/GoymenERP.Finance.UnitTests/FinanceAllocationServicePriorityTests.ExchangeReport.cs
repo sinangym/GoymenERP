@@ -72,6 +72,33 @@ public sealed partial class FinanceAllocationServicePriorityTests
     }
 
     [Fact]
+    public async Task Another_companys_facts_never_reach_the_report_and_an_authority_withdrawn_during_the_read_answers_nothing()
+    {
+        var database = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid();
+        var (otherDb, _, _) = ReportFixture(other, database: database);
+        otherDb.RealizedExchangeDifferences.Add(Fact(other, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            FinanceRealizedExchangeDifferenceStates.Calculated, "500.00", FinanceRealizedExchangeDifferenceEffects.Gain));
+        await otherDb.SaveChangesAsync();
+
+        var company = Guid.NewGuid();
+        var (db, service, context) = ReportFixture(company, database: database);
+        db.RealizedExchangeDifferences.Add(Fact(company, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            FinanceRealizedExchangeDifferenceStates.Calculated, "7.00", FinanceRealizedExchangeDifferenceEffects.Gain));
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+
+        var report = (await service.ReadAuthorizedAsync(context, ReportDay, ReportDay, default)).Report!;
+        Assert.Equal(("7.00", 1), (report.GainTry, Assert.Single(report.Candidates).Lines));
+        Assert.All(report.Lines, line => Assert.NotEqual("500.00", line.Difference));
+
+        // Both authorities pass before the read (two checks); the re-measure after it is denied: nothing is answered.
+        var (_, withdrawn, withdrawnContext) = ReportFixture(company, database: database, permissions: new WithdrawnAfter(2));
+        var refused = await withdrawn.ReadAuthorizedAsync(withdrawnContext, ReportDay, ReportDay, default);
+        Assert.Equal((RealizedExchangeDifferenceReportOutcome.Denied, (RealizedExchangeDifferenceReportV1?)null),
+            (refused.Outcome, refused.Report));
+    }
+
+    [Fact]
     public async Task A_broken_stored_chain_makes_the_report_unavailable_rather_than_partial()
     {
         var company = Guid.NewGuid();
@@ -104,14 +131,25 @@ public sealed partial class FinanceAllocationServicePriorityTests
     }
 
     private static (FinanceDbContext Db, FinanceRealizedExchangeDifferenceReportService Service, FinanceContext Context)
-        ReportFixture(Guid company, bool deny = false)
+        ReportFixture(Guid company, bool deny = false, string? database = null, IFinancePermissionPort? permissions = null)
     {
         var scope = new CompanyContext(); scope.Set(company);
         var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, scope);
+            .UseInMemoryDatabase(database ?? Guid.NewGuid().ToString()).Options, scope);
         var actor = new SyntheticUser(company);
         return (db, new FinanceRealizedExchangeDifferenceReportService(db, scope, actor,
-            deny ? new DenyWrite() : new AllowAll()), new FinanceContext(company, actor.UserId, "SENTETIK-fx-report", null));
+            permissions ?? (deny ? new DenyWrite() : new AllowAll())),
+            new FinanceContext(company, actor.UserId, "SENTETIK-fx-report", null));
+    }
+
+    /// <summary>Allows the first <paramref name="allowed"/> checks, then denies (an authority withdrawn during the read).</summary>
+    private sealed class WithdrawnAfter(int allowed) : IFinancePermissionPort
+    {
+        private int checks;
+
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(++checks <= allowed ? PermissionDecision.Allowed : PermissionDecision.Denied);
     }
 
     private static FinanceRealizedExchangeDifferenceRow Fact(Guid company, Guid allocation, Guid party, Guid account, int state,

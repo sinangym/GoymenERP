@@ -28,7 +28,9 @@ public static class FinanceRealizedExchangeReportEndpoints
             .RequireAuthorization()
             .RequireCompanyContext();
 
-        group.MapGet("", async (HttpContext http, IFinanceRealizedExchangeDifferenceReportServiceV1 service,
+        // from / to are declared so the contract carries them; the handler still parses them strictly (yyyy-MM-dd, once each).
+        group.MapGet("", async ([FromQuery] string from, [FromQuery] string to, HttpContext http,
+            IFinanceRealizedExchangeDifferenceReportServiceV1 service,
             ICompanyContext company, ICurrentUser actor, ICorrelationContext correlation,
             CancellationToken cancellationToken) =>
         {
@@ -48,7 +50,8 @@ public static class FinanceRealizedExchangeReportEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
-        group.MapGet("/export", async (HttpContext http, IFinanceRealizedExchangeDifferenceReportServiceV1 service,
+        group.MapGet("/export", async ([FromQuery] string from, [FromQuery] string to, [FromQuery] string? list,
+            HttpContext http, IFinanceRealizedExchangeDifferenceReportServiceV1 service,
             ICompanyContext company, ICurrentUser actor, ICorrelationContext correlation,
             CancellationToken cancellationToken) =>
         {
@@ -56,7 +59,7 @@ public static class FinanceRealizedExchangeReportEndpoints
             if (Range(http, ["from", "to", "list"]) is not { } range
                 || http.Request.Query.TryGetValue("list", out var raw) && raw[0] is not ("lines" or "candidates"))
                 return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
-            var candidates = http.Request.Query.TryGetValue("list", out var list) && list[0] == "candidates";
+            var candidates = list == "candidates";
             var result = await service.ReadAuthorizedAsync(Context(company, actor, correlation), range.From, range.To,
                 cancellationToken);
             if (Answer(result) is { } refused)
