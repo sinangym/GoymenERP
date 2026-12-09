@@ -19,8 +19,8 @@ namespace GoymenERP.Modules.Finance.Contracts;
 //   issue    → Issued: ONE fact — the supplier account's debit (debt closes) at the face value; no bank movement.
 //   pay      Issued → Paid: ONE fact — the own bank account's outflow at the face value; no party effect.
 //   Return   Issued → Returned: ONE fact — the reverse of the issue (the supplier's debt reopens); no bank movement.
-//   Cancel   Issued → Cancelled: the same debt effect as Return (ASSUMPTION, see the module README: the decisions name
-//            the status but not its debt effect).
+//   Cancel   Issued → Cancelled: the same debt effect as Return; the serial is free again and nothing is deleted
+//            (SINAN-CEVAP 7561807776, #1189).
 // Paid, Returned and Cancelled are final. Each step is one append-only movement row; a version produces one step.
 //
 // Not here: distributing the given instrument to supplier payable open items (F-03 payment allocation hangs off a
