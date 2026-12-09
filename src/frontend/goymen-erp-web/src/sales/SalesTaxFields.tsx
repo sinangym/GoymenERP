@@ -38,10 +38,11 @@ export function BuyerTaxFields({
     ? listed
     : [{ code: value.situation, name: value.situation, withholdingApplies: true, vatMode: VAT_MODE.normal, documentRequired: false }, ...listed]
   return (
-    <fieldset className={styles.line} disabled={disabled} data-testid={`${idPrefix}-buyer-tax`}>
+    <fieldset className={styles.line} disabled={disabled} data-testid={`${idPrefix}-buyer-tax`}
+      aria-labelledby={`${idPrefix}-buyer-tax-name`} aria-describedby={`${idPrefix}-buyer-tax-hint`}>
       <legend>
-        {T.buyerSituationLabel}{' '}
-        <HelpTip subject={T.buyerSituationLabel}>{T.buyerSituationHint}</HelpTip>
+        <span id={`${idPrefix}-buyer-tax-name`}>{T.buyerSituationLabel}</span>{' '}
+        <HelpTip subject={T.buyerSituationLabel} id={`${idPrefix}-buyer-tax-hint`}>{T.buyerSituationHint}</HelpTip>
       </legend>
       {notice === null ? null : <p className={styles.muted} role="status" data-testid={`${idPrefix}-buyer-tax-notice`}>{notice}</p>}
       <label htmlFor={`${idPrefix}-buyer-situation`}>{T.buyerSituationLabel}</label>
@@ -119,9 +120,10 @@ export function LineTaxFields({
       {value.mode !== 'override' ? null : (
         <>
           <label htmlFor={`${idPrefix}-tax-situation`}>{T.lineTaxSituation}</label>{' '}
-          <HelpTip subject={T.lineTaxSituation}>{T.lineTaxHint}</HelpTip>
+          <HelpTip subject={T.lineTaxSituation} id={`${idPrefix}-tax-situation-hint`}>{T.lineTaxHint}</HelpTip>
           <select
             id={`${idPrefix}-tax-situation`}
+            aria-describedby={`${idPrefix}-tax-situation-hint`}
             value={value.buyerSituation}
             onChange={(event) => onChange({ ...value, buyerSituation: event.target.value, exemptionCode: '' })}
           >

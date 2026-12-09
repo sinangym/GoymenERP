@@ -2,8 +2,9 @@ namespace GoymenERP.Modules.Finance.Contracts;
 
 // B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port that Muhasebe > Cari Hesaplar and the Cari 360 finance tab
 // consume. It reads Finance's ONE open-item sub-ledger and the recorded facts the party ledger already reads; it opens
-// no new master, writes nothing and converts or adds no currency (OPEN-012). A party account is one party at one
-// company account (FNS-D6), so every request names both.
+// no new master and writes nothing. Balances stay per currency and are never converted or added across currencies
+// (FNS-D6); the only cross-currency figure is the informational TL total (FX-A, FNS-D163), computed by
+// PartyTryEquivalentCalculatorV1. A party account is one party at one company account (FNS-D6), so every request names both.
 
 /// <summary>One party account of the context company.</summary>
 public sealed record PartyAccountRequestV1(Guid PartyId, Guid CompanyAccountId);
@@ -26,6 +27,8 @@ public sealed record PartyAccountOpenItemV1(
 /// The account's all-time balance summary per currency (the API-04 summary, unchanged) and its open items. When the
 /// amount authority is not granted, <see cref="OpenItems"/> is empty and <see cref="OpenItemsDisclosure"/> says why
 /// (<c>Redacted</c> or <c>Unavailable</c>); an empty list with <c>Visible</c> means the account has no open item.
+/// FX-A (FNS-D163): <see cref="TryEquivalent"/> is the informational TL total of the summary's per-currency net balances;
+/// it is <c>Withheld</c> whenever the summary's amounts are not visible.
 /// </summary>
 public sealed record PartyAccountViewV1(
     Guid CompanyId,
@@ -33,7 +36,8 @@ public sealed record PartyAccountViewV1(
     Guid CompanyAccountId,
     IReadOnlyList<PartyBalanceCurrency> Currencies,
     AmountDisclosure OpenItemsDisclosure,
-    IReadOnlyList<PartyAccountOpenItemV1> OpenItems);
+    IReadOnlyList<PartyAccountOpenItemV1> OpenItems,
+    PartyTryEquivalentV1 TryEquivalent);
 
 public enum PartyAccountReadOutcome
 {
@@ -52,20 +56,26 @@ public sealed record PartyAccountReadResultV1(PartyAccountReadOutcome Outcome, P
 /// <summary>
 /// One currency of one party account in the Cari Hesaplar list: the count and the exact sum of its still-open
 /// receivable and payable items. It is "open receivable / open payable", never a balance: a balance needs every
-/// recorded fact (the party balance read), not only the open items.
+/// recorded fact (the party balance read), not only the open items. FX-A (FNS-D157): <see cref="Net"/> is the one net
+/// figure of the currency (open receivable − open payable, exact), shown above the receivable / payable detail.
 /// </summary>
 public sealed record PartyAccountOpenCurrencyV1(
     Guid CurrencyId,
     int ReceivableCount,
     MoneyText OpenReceivable,
     int PayableCount,
-    MoneyText OpenPayable);
+    MoneyText OpenPayable,
+    PartyAccountNetV1 Net);
 
-/// <summary>One party account that has at least one open item, with one block per currency.</summary>
+/// <summary>
+/// One party account that has at least one open item, with one block per currency and (FX-A, FNS-D163) the
+/// informational TL total of the currencies' net figures.
+/// </summary>
 public sealed record PartyAccountSummaryV1(
     Guid PartyId,
     Guid CompanyAccountId,
-    IReadOnlyList<PartyAccountOpenCurrencyV1> Currencies);
+    IReadOnlyList<PartyAccountOpenCurrencyV1> Currencies,
+    PartyTryEquivalentV1 TryEquivalent);
 
 /// <summary>The context company's party accounts with open items, ordered by party then company account.</summary>
 public sealed record PartyAccountListV1(Guid CompanyId, IReadOnlyList<PartyAccountSummaryV1> Accounts);

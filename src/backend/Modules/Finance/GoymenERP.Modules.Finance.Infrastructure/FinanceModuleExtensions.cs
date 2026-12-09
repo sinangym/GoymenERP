@@ -640,7 +640,11 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<ICompanyContext>(),
             provider.GetRequiredService<ICurrentUser>(),
             provider.GetRequiredService<FinancePermissionPort>(),
-            provider.GetRequiredService<IPartyLedgerService>());
+            provider.GetRequiredService<IPartyLedgerService>(),
+            provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates
+                ? new SettingsFinanceTryRateSourceV1(rates)
+                : null,
+            provider.GetRequiredService<TimeProvider>());
 
     /// <summary>The ADR-009 envelope of the request: the permission that authorizes the write and its roles.</summary>
     private static FinanceAuditEnvelope Envelope(IServiceProvider provider, string permissionCode,

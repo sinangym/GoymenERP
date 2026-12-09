@@ -221,6 +221,130 @@ public sealed class PartyLedgerReadServiceTests
         Assert.Equal(AmountDisclosure.Visible, result.Account.OpenItemsDisclosure);
     }
 
+    [Fact]
+    public async Task The_list_gives_each_currency_one_exact_net_and_the_account_a_try_total_at_the_days_selling_rate()
+    {
+        await using var run = new Run();
+        // TRY: receivable 1000.10 − payable 50.5 = debit 949.60. USD: receivable 20 − payable 45.25 = credit 25.25.
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "1000.10", "1000.10");
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Payable, "50.5", "50.5");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Receivable, "20", "20");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Payable, "45.25", "45.25");
+        // An account whose two sides are equal nets to zero.
+        await run.SeedAsync(Company, OtherParty, OtherAccount, Try, FinanceOpenItemDirectionCodes.Receivable, "10", "10");
+        await run.SeedAsync(Company, OtherParty, OtherAccount, Try, FinanceOpenItemDirectionCodes.Payable, "10.00", "10.00");
+
+        var rates = new Rates((Usd, 34.5678m));
+        await using var scope = run.Read(Company, rates: rates);
+        var result = await scope.Service.ListAuthorizedAsync(scope.Context, CancellationToken.None);
+
+        Assert.Equal(PartyAccountListOutcome.Found, result.Outcome);
+        var account = Assert.Single(result.List!.Accounts, row => row.PartyId == Party);
+        Assert.Equal(new PartyAccountNetV1(PartyLedgerBalanceSide.Debit, new MoneyText("949.60", Try)),
+            Assert.Single(account.Currencies, currency => currency.CurrencyId == Try).Net);
+        Assert.Equal(new PartyAccountNetV1(PartyLedgerBalanceSide.Credit, new MoneyText("25.25", Usd)),
+            Assert.Single(account.Currencies, currency => currency.CurrencyId == Usd).Net);
+        // 949.60 − round(25.25 × 34.5678 = 872.83695) = 949.60 − 872.84 = debit 76.76.
+        Assert.Equal(new PartyTryEquivalentV1(PartyTryEquivalentState.Calculated, FixedClock.BusinessDay,
+            PartyLedgerBalanceSide.Debit, new MoneyText("76.76", Try)), account.TryEquivalent);
+        Assert.Equal([(FixedClock.BusinessDay, Usd)], rates.Asked);
+
+        var zero = Assert.Single(result.List.Accounts, row => row.PartyId == OtherParty);
+        Assert.Equal(PartyLedgerBalanceSide.Zero, Assert.Single(zero.Currencies).Net.Side);
+        Assert.Equal(new PartyTryEquivalentV1(PartyTryEquivalentState.Calculated, FixedClock.BusinessDay,
+            PartyLedgerBalanceSide.Zero, new MoneyText("0.00", Try)), zero.TryEquivalent);
+    }
+
+    [Fact]
+    public async Task A_party_that_is_both_customer_and_supplier_nets_its_sales_and_purchase_items_into_one_figure_per_currency()
+    {
+        // FNS-D157: one company party account carries both the sales (120) and the purchase (320) codes (KIM-D92), so the
+        // customer invoices (receivable) and the supplier invoices (payable) of the same firm meet in one net per currency.
+        await using var run = new Run();
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "5000", "5000");
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "1250.40", "1250.40");
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Payable, "7000", "7000");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Receivable, "300", "300");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Payable, "100", "100");
+
+        await using var scope = run.Read(Company, rates: new Rates((Usd, 35m)));
+        var account = Assert.Single((await scope.Service.ListAuthorizedAsync(scope.Context, CancellationToken.None))
+            .List!.Accounts);
+
+        // TRY: 6250.40 receivable − 7000 payable = one credit net 749.60 (we owe). USD: 300 − 100 = one debit net 200.
+        var lira = Assert.Single(account.Currencies, currency => currency.CurrencyId == Try);
+        Assert.Equal((2, 1), (lira.ReceivableCount, lira.PayableCount));
+        Assert.Equal(new PartyAccountNetV1(PartyLedgerBalanceSide.Credit, new MoneyText("749.60", Try)), lira.Net);
+        Assert.Equal(new PartyAccountNetV1(PartyLedgerBalanceSide.Debit, new MoneyText("200", Usd)),
+            Assert.Single(account.Currencies, currency => currency.CurrencyId == Usd).Net);
+        // TL total: −749.60 + 200 × 35 = debit 6250.40.
+        Assert.Equal(new PartyTryEquivalentV1(PartyTryEquivalentState.Calculated, FixedClock.BusinessDay,
+            PartyLedgerBalanceSide.Debit, new MoneyText("6250.40", Try)), account.TryEquivalent);
+    }
+
+    [Fact]
+    public async Task The_list_try_total_is_unavailable_without_the_days_rate_and_the_balances_stay()
+    {
+        await using var run = new Run();
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "100", "100");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Receivable, "5", "5");
+        await run.SeedAsync(Company, OtherParty, OtherAccount, Try, FinanceOpenItemDirectionCodes.Receivable, "7", "7");
+
+        await using (var scope = run.Read(Company, rates: new Rates()))
+        {
+            var result = await scope.Service.ListAuthorizedAsync(scope.Context, CancellationToken.None);
+            var account = Assert.Single(result.List!.Accounts, row => row.PartyId == Party);
+            Assert.Equal(PartyTryEquivalentV1.Unavailable(FixedClock.BusinessDay), account.TryEquivalent);
+            Assert.Equal(new MoneyText("5", Usd),
+                Assert.Single(account.Currencies, currency => currency.CurrencyId == Usd).Net.Amount);
+            // A TRY-only account needs no rate.
+            Assert.Equal(new MoneyText("7.00", Try),
+                Assert.Single(result.List.Accounts, row => row.PartyId == OtherParty).TryEquivalent.Amount);
+        }
+
+        // A failing owner read is only a missing rate; no rate source composed answers unavailable too.
+        await using (var scope = run.Read(Company, rates: new FailingRates()))
+        {
+            var result = await scope.Service.ListAuthorizedAsync(scope.Context, CancellationToken.None);
+            Assert.Equal(PartyTryEquivalentState.Unavailable,
+                Assert.Single(result.List!.Accounts, row => row.PartyId == Party).TryEquivalent.State);
+        }
+
+        await using (var scope = run.Read(Company))
+        {
+            var result = await scope.Service.ListAuthorizedAsync(scope.Context, CancellationToken.None);
+            Assert.All(result.List!.Accounts, row => Assert.Equal(PartyTryEquivalentState.Unavailable, row.TryEquivalent.State));
+        }
+    }
+
+    [Fact]
+    public async Task The_account_view_gives_a_try_total_of_its_balances_and_withholds_it_without_the_amount_authority()
+    {
+        await using var run = new Run();
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "300", "300");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Payable, "10", "10");
+
+        await using (var scope = run.Read(Company, rates: new Rates((Usd, 2.345m))))
+        {
+            var result = await scope.Service.GetAuthorizedAsync(scope.Context, new PartyAccountRequestV1(Party, Account),
+                CancellationToken.None);
+            // 300.00 − round(10 × 2.345 = 23.45) = debit 276.55.
+            Assert.Equal(new PartyTryEquivalentV1(PartyTryEquivalentState.Calculated, FixedClock.BusinessDay,
+                PartyLedgerBalanceSide.Debit, new MoneyText("276.55", Try)), result.Account!.TryEquivalent);
+        }
+
+        var asked = new Rates((Usd, 2.345m));
+        await using (var scope = run.Read(Company, new DenyAmount(), asked))
+        {
+            var result = await scope.Service.GetAuthorizedAsync(scope.Context, new PartyAccountRequestV1(Party, Account),
+                CancellationToken.None);
+            Assert.Equal(PartyTryEquivalentV1.Withheld(FixedClock.BusinessDay), result.Account!.TryEquivalent);
+            Assert.Empty(asked.Asked);
+            Assert.DoesNotContain("276", JsonSerializer.Serialize(result.Account, FinanceJson.CreateOptions()),
+                StringComparison.Ordinal);
+        }
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         private readonly string databaseName = $"finance-party-accounts-{Guid.NewGuid():N}";
@@ -233,13 +357,13 @@ public sealed class PartyLedgerReadServiceTests
                 .UseInMemoryDatabase(databaseName).Options, companyContext);
         }
 
-        public Scope Read(Guid company, IFinancePermissionPort? permissions = null)
+        public Scope Read(Guid company, IFinancePermissionPort? permissions = null, IFinanceTryRateSourceV1? rates = null)
         {
             var context = Context(company, out var companyContext);
             var user = new User(Actor, company);
             var port = permissions ?? new AllowAll();
             var ledger = new PartyLedgerService(context, companyContext, user, port);
-            var service = new PartyLedgerReadService(context, companyContext, user, port, ledger);
+            var service = new PartyLedgerReadService(context, companyContext, user, port, ledger, rates, new FixedClock());
             return new Scope(context, service, new FinanceContext(company, Actor, $"accounts-{Guid.NewGuid():N}", null));
         }
 
@@ -322,6 +446,39 @@ public sealed class PartyLedgerReadServiceTests
             FinanceAction.ReadPartyLedgerAmount => PermissionDecision.Allowed,
             _ => PermissionDecision.Denied,
         });
+    }
+
+    /// <summary>09:00 UTC on 9 December 2026 is noon of the same Europe/Istanbul business day.</summary>
+    private sealed class FixedClock : TimeProvider
+    {
+        public static readonly DateOnly BusinessDay = new(2026, 12, 9);
+
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class Rates(params (Guid Currency, decimal Rate)[] rates) : IFinanceTryRateSourceV1
+    {
+        public List<(DateOnly Day, Guid Currency)> Asked { get; } = [];
+
+        public Guid TryCurrencyId => Try;
+
+        public Task<FinanceTryRateAnswerV1> ReadAsync(DateOnly rateDay, Guid currencyId,
+            CancellationToken cancellationToken)
+        {
+            Asked.Add((rateDay, currencyId));
+            var found = rates.Where(rate => rate.Currency == currencyId).Select(rate => (decimal?)rate.Rate).FirstOrDefault();
+            return Task.FromResult(found is { } value
+                ? new FinanceTryRateAnswerV1(FinanceTryRateOutcomeV1.Resolved, value)
+                : FinanceTryRateAnswerV1.None);
+        }
+    }
+
+    private sealed class FailingRates : IFinanceTryRateSourceV1
+    {
+        public Guid TryCurrencyId => Try;
+
+        public Task<FinanceTryRateAnswerV1> ReadAsync(DateOnly rateDay, Guid currencyId,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("SENTETIK rate store down");
     }
 
     private sealed class User(string actor, Guid company) : ICurrentUser
