@@ -17,6 +17,9 @@ internal static class DraftListCursor
     /// <summary>DEC-FIN-016: the customer instrument portfolio's own ordering, so neither list reads the other's cursor.</summary>
     public const string InstrumentOrdering = "receivedAtUtc desc, id desc";
 
+    /// <summary>P2-f1b: the given instrument register's own ordering, so no other list reads its cursor.</summary>
+    public const string GivenInstrumentOrdering = "issuedAtUtc desc, id desc";
+
     public static string Encode(Guid companyId, DateTimeOffset createdAtUtc, Guid id) =>
         Encode(companyId, createdAtUtc, id, Ordering);
 

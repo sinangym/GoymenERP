@@ -46,6 +46,11 @@ import type {
   CustomerInstrumentReceiveRequest,
   CustomerInstrumentStatusChangeRequest,
 } from './customerInstrumentContract'
+import type {
+  GivenInstrumentIssueRequest,
+  GivenInstrumentPayRequest,
+  GivenInstrumentStatusChangeRequest,
+} from './givenInstrumentContract'
 import { clearAttemptStore } from './receiptCommand'
 import { clearBankAttemptStore } from './bankAccountCommand'
 import { DRAFT_CONTEXT_EXAMPLE, EXAMPLE_BANK, EXAMPLE_COMPANY, EXAMPLE_CURRENCY, NEGATIVE_EXAMPLE, NORMAL_EXAMPLE } from './contractExamples'
@@ -91,6 +96,9 @@ type CommandName =
   | 'receiveCustomerInstrument'
   | 'changeCustomerInstrumentStatus'
   | 'collectCustomerInstrument'
+  | 'issueGivenInstrument'
+  | 'payGivenInstrument'
+  | 'changeGivenInstrumentStatus'
 type ReadName =
   | 'listBankAccounts'
   | 'listSources'
@@ -107,6 +115,8 @@ type ReadName =
   | 'listCustomerInstruments'
   | 'customerInstrumentDetail'
   | 'customerInstrumentRisk'
+  | 'listGivenInstruments'
+  | 'givenInstrumentDetail'
   | 'partyLedger'
   | 'partyBalance'
 
@@ -132,6 +142,9 @@ export interface CommandCall {
     | CustomerInstrumentReceiveRequest
     | CustomerInstrumentStatusChangeRequest
     | CustomerInstrumentCollectRequest
+    | GivenInstrumentIssueRequest
+    | GivenInstrumentPayRequest
+    | GivenInstrumentStatusChangeRequest
     | ApprovalCall
   resolve(reply: PortReply): Promise<void>
   reject(): Promise<void>
@@ -213,6 +226,11 @@ export function recordingPort(respond: ReadResponder) {
     receiveCustomerInstrument: command('receiveCustomerInstrument'),
     changeCustomerInstrumentStatus: command('changeCustomerInstrumentStatus'),
     collectCustomerInstrument: command('collectCustomerInstrument'),
+    listGivenInstruments: read('listGivenInstruments') as FinanceReceiptPort['listGivenInstruments'],
+    givenInstrumentDetail: read('givenInstrumentDetail') as FinanceReceiptPort['givenInstrumentDetail'],
+    issueGivenInstrument: command('issueGivenInstrument'),
+    payGivenInstrument: command('payGivenInstrument'),
+    changeGivenInstrumentStatus: command('changeGivenInstrumentStatus'),
     listBankAccounts: read('listBankAccounts') as FinanceReceiptPort['listBankAccounts'],
     listSources: read('listSources') as FinanceReceiptPort['listSources'],
     sourceDetail: read('sourceDetail') as FinanceReceiptPort['sourceDetail'],

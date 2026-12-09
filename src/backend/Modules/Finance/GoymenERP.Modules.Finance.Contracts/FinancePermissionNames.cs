@@ -65,6 +65,16 @@ public static class FinancePermissionNames
     public const string CustomerInstrumentStatusChange = "finance.customer-instrument.status.change";
     public const string CustomerInstrumentCollect = "finance.customer-instrument.collect";
 
+    // P2-f1b (FNS-D134; SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register. Owner declarations: the
+    // central registry knows them (ErpPermissions); a human grants them. Issue closes the supplier's debt (one party
+    // fact), Pay is the one bank outflow (it also needs accounting.periods.read for the period rule), and the status
+    // change (return / cancel) reverses the issue's debt effect once.
+    public const string GivenInstrumentRead = "finance.given-instrument.read";
+    public const string GivenInstrumentAmountRead = "finance.given-instrument.amount.read";
+    public const string GivenInstrumentIssue = "finance.given-instrument.issue";
+    public const string GivenInstrumentPay = "finance.given-instrument.pay";
+    public const string GivenInstrumentStatusChange = "finance.given-instrument.status.change";
+
     // First-release party ledger (cari hesap ekstresi): a READ only. Its own names because it shows facts no other read
     // shows together (admitted open items have no read of their own) — owner declarations: until the central registry
     // knows them the port answers Unavailable (503), and a human grants them. Every amount, total and balance of the
