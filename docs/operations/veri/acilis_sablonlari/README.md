@@ -52,8 +52,8 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 | Dosya / sekme | Bugün yüklenir mi? | Nasıl |
 |---|---|---|
 | Cari (`counterparties`) | Evet | İlk sayfa CSV'ye dönüştürülür (20 kolon). |
-| Stok `Sayim` | Evet, yalnız 1 Mikro kodu = 1 ERP kartı olan satırlar | `--hazirlik-haric` ile CSV'ye dönüştürülür (10 kolon, `InventoryOpeningBatchFormatV1`). `productLegacyCode`, ürün kartına kayıtlı eski kod olmalıdır. Birden çok karta düşen Mikro kodlarının satırları (KIM-D90) açılış biçimine ERP ürün kodu kolonu eklenince yüklenir. |
-| Stok `Dis_Depo_Emanet` | Hayır | Hazırlık sekmesi; v1 sistem dış depo (`location_external`) ve emanet (`owner_party_not_supported`) kabul etmez. Alanlar eklenince yüklenir. |
+| Stok `Sayim` | Evet (stok açılış biçimi v2) | `--hazirlik-haric` ile CSV'ye dönüştürülür (13 kolon). `productCode` ERP ürün kodudur (KIM-D90); `mikroStockCode` maliyet ve kg mutabakatı anahtarıdır, karta çözülmez. Emanet/fason stok sahip cari koduyla aynı sekmede ayrı satırdır (YOL-D82). |
+| Stok `Dis_Depo` | Hayır | Hazırlık sekmesi; sistem dış depo lokasyonunu henüz kabul etmez (`location_external`). Dış depo açılışı eklenince yüklenir. |
 | Stok `Maliyet` | Hayır | Açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b). |
 | Finans `Acik_Alacak`, `Acik_Borc` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (12 kolon, açık kalem açılışı; YOL-D52, YOL-D81). Dövizli satırda `faturaKuru` ve `tlKarsiligi` zorunlu, TL satırda boştur (YOL-D103, YOL-D105). TL karşılığını ERP hesaplar; dosyadaki değer yalnız karşılaştırmadır, tutmazsa uyarı verir (FNS-D164). |
 | Finans `Cek_Senet` | Hayır | Çek/senet açılış dosya türü yapılıyor (P2-f). Sekme hazırlık içindir. |
@@ -61,16 +61,15 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 | Kredi limiti `Limitler` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (7 kolon; YOL-D76). `creditLimit = 0` limit tanımsız demektir. |
 
 - Türkçe Excel'in "Farklı kaydet → CSV" çıktısı `;` ayraçlı olur; sistem bu dosyayı reddeder.
-- Stok `Sayim` sekmesinde bugün sistemin reddettiği satırları Kontrol kırmızı gösterir: dolu
-  `baseQuantity` (`base_unit_not_supported`), dolu `ownerPartyCode` (`owner_party_not_supported`),
-  `EXT-` dış depo lokasyonu (`location_external`), boş veya sıfır `quantityKg` (`quantity_invalid`).
-  Adet yalnız hazırlık kolonudur.
-- Sistem sayım satırının ürününü yalnız `productLegacyCode` ile bulur; bir eski kod tek bir karta
-  kayıtlıdır (ürün içe aktarımı aynı eski kodu ikinci karta vermez). `erpUrunKarti` hazırlık kolonu
-  olduğu için CSV'ye yazılmaz. Bu yüzden aynı Mikro kodu sekmede farklı ERP kartlarıyla geçiyorsa
-  (KIM-D90) Kontrol bu satırların hepsini kırmızı gösterir: bugün sistem ayıramaz, ya
-  `product_unknown` ile reddedilir ya da iki ölçünün stoğu aynı karta yazılır. Bu satırlar açılış
-  biçimine ERP ürün kodu kolonu eklenince yüklenir.
+- Stok `Sayim` sekmesinde sistemin reddettiği satırları Kontrol kırmızı gösterir: `EXT-` dış depo
+  lokasyonu (`location_external`), boş veya sıfır `quantityKg`, sıfır `pieceCount`, `weightBasis =
+  Theoretical` olup boş `note`, 500 karakteri aşan ya da satır sonu içeren `note`. ERP'de bulunmayan `productCode` ile
+  bulunamayan, belirsiz ya da pasif sahip cari ve müşteri/tedarikçi rolü olmayan sahip (`owner_party_unknown`, `owner_party_ambiguous`,
+  `owner_party_inactive`, `owner_party_role_missing`) yüklemede reddedilir;
+  Kontrol bunları göremez.
+- `erpUrunKarti` hazırlık kolonudur (S-2 önerilen kart adı, ERP kodu belli olana kadar yardımcı) ve
+  CSV'ye yazılmaz. Aynı Mikro kodu farklı ERP kartlarına düşebilir (KIM-D90); her satır kendi
+  `productCode`'unu taşır.
 
 ```
 cd docs/operations/veri/acilis_sablonlari/uretici
@@ -84,15 +83,14 @@ python3 xlsx_to_csv.py <dolu_limit.xlsx> Limitler <limit.csv> --hazirlik-haric
 Araç UTF-8 (BOM'suz), virgül ayraçlı CSV yazar; yalnız dolu satırları yazar, tarihleri
 YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties`,
 `Sayim`, `Acik_Alacak`, `Acik_Borc` ve `Limitler` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
-`Dis_Depo_Emanet` ve `Banka_Kasa_Hesaplari` sekmelerini çevirmez (exit 1).
+`Dis_Depo` ve `Banka_Kasa_Hesaplari` sekmelerini çevirmez (exit 1).
 
 ## Hazırlık biçimindeki alanlar
 
 Bazı alanlar backend'de henüz yoktur; bu yüzden ilgili dosyalar veya kolonlar hazırlık
 biçimindedir ve sistem kolonu sayılmaz:
 
-- Stok açılışında **adet** ve **ERP ürün kartı** kolonu; **dış depo** ve **emanet** stoğu
-  (`Dis_Depo_Emanet` sekmesi).
+- Stok açılışında **dış depo** stoğu (`Dis_Depo` sekmesi).
 - **Finans** `Cek_Senet` sekmesi (çek/senet açılış dosya türü, P2-f) ile banka/kasa bakiyesi ve kredi
   sekmeleri (tek tek, onaylı girilir).
 - **Kredi limiti** dosyası (`Limitler`, YOL-D76) yüklenir; şablonun işaretlediği kurallar: `creditLimit = 0`
