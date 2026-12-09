@@ -332152,6 +332152,13 @@
               "string"
             ],
             "format": "date"
+          },
+          "amountCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -332211,6 +332218,13 @@
               "string"
             ],
             "format": "date"
+          },
+          "amountCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -340130,6 +340144,32 @@
               "string"
             ],
             "format": "date"
+          },
+          "itemCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "itemAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "exchangeRate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rateDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -343925,6 +343965,32 @@
             "format": "date"
           },
           "releaseEconomicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "itemCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "itemAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "exchangeRate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rateDay": {
             "type": [
               "null",
               "string"
@@ -362359,7 +362425,11 @@
           "BalanceTransferDebit",
           "BalanceTransferCredit",
           "GivenInstrumentIssue",
-          "GivenInstrumentReversal"
+          "GivenInstrumentReversal",
+          "CurrencyConversionDebit",
+          "CurrencyConversionCredit",
+          "CurrencyConversionReversalDebit",
+          "CurrencyConversionReversalCredit"
         ]
       },
       "PartyLedgerPeriodCarryV1": {

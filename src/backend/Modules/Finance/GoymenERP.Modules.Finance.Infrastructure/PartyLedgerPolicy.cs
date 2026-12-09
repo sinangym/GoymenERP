@@ -62,6 +62,10 @@ internal static class PartyLedgerPolicy
         PartyLedgerEntryKind.BalanceTransferCredit => PartyLedgerSide.Credit,
         PartyLedgerEntryKind.GivenInstrumentIssue => PartyLedgerSide.Debit,
         PartyLedgerEntryKind.GivenInstrumentReversal => PartyLedgerSide.Credit,
+        PartyLedgerEntryKind.CurrencyConversionDebit => PartyLedgerSide.Debit,
+        PartyLedgerEntryKind.CurrencyConversionCredit => PartyLedgerSide.Credit,
+        PartyLedgerEntryKind.CurrencyConversionReversalDebit => PartyLedgerSide.Debit,
+        PartyLedgerEntryKind.CurrencyConversionReversalCredit => PartyLedgerSide.Credit,
         _ => throw new InvalidOperationException("Cari ekstre satır türü tanınmadı; ekstre hesaplanmaz."),
     };
 
