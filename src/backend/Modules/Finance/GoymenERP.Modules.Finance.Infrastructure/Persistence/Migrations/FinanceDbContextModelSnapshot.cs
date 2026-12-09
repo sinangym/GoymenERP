@@ -4450,6 +4450,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<int?>("Purpose")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset?>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -4484,6 +4487,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ManualBankPayments_DocumentNumber", "([DocumentNumber] IS NULL AND [DocumentNumberFormatVersion] IS NULL) OR ([Status] = 2 AND [DocumentNumber] IS NOT NULL AND LEN([DocumentNumber]) BETWEEN 1 AND 64 AND [DocumentNumberFormatVersion] IS NOT NULL AND TRY_CONVERT(bigint,[DocumentNumberFormatVersion]) IS NOT NULL AND TRY_CONVERT(bigint,[DocumentNumberFormatVersion]) > 0 AND [DocumentNumberFormatVersion] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%' AND LEFT([DocumentNumberFormatVersion],1) BETWEEN '1' AND '9')");
 
                             t.HasCheckConstraint("CK_ManualBankPayments_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_ManualBankPayments_Purpose", "[Purpose] IS NULL OR [Purpose] IN (1, 2)");
 
                             t.HasCheckConstraint("CK_ManualBankPayments_Status", "([Status] = 0 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0) OR ([Status] = 1 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0) OR ([Status] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 AND [RecordedAtUtc] IS NOT NULL AND [BankResultConfirmed] = 1)");
 
@@ -5013,6 +5018,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<int?>("Purpose")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -5035,6 +5043,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("OutgoingMoneyEvents", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_OutgoingMoneyEvents_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_OutgoingMoneyEvents_Purpose", "[Purpose] IS NULL OR [Purpose] IN (1, 2)");
 
                             t.HasCheckConstraint("CK_OutgoingMoneyEvents_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });

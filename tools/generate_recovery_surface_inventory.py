@@ -133,12 +133,12 @@ EXPECTED_DURABLE_STORE_COUNT = 75
 # YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
 # YOL-D76 revision fix (store edit, same file set): helper measured 2054 risky inputs; K3 pending.
 # tren-3 combined tree: helper measured 2065 risky inputs, 437 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2065
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2066
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '0c2e0ded923b034bef992693b37156692b50f02d0ffd724f68de4b0b3a456cfb'
+    '5dd864f96ff910d4d6a3cfcc25b94b884d3a825a014a95276a4ece4b6ccf2af5'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",

@@ -1,6 +1,6 @@
 ---
 name: review-signatures
-description: Use when writing an independent review, a REVIEW-READY / DELTA-OK signature, a PR body, a merge decision or an Issue #1189 (formerly #66) receipt in GoymenERP. Gives the exact first-line signature formats (K3-REVIEW-A/B, K2-REVIEW, DOCS-REVIEW-1/2, DELTA-OK), how to post them (COMMENT review on the exact head, because author and reviewer share one GitHub account), the K-level merge gates from AGENTS.md / v4 / 25 Oct decision, the PR body lines ("Modül bağlantıları") and the one-line #66 receipt.
+description: Use when writing an independent review, a REVIEW-READY / DELTA-OK signature, a PR body, a merge decision or an Issue #1189 (formerly #66) receipt in GoymenERP. Gives the exact first-line signature formats (K3-REVIEW-A/B, K2-REVIEW, DOCS-REVIEW-1/2, DELTA-OK), how to post them (COMMENT review on the exact head, because author and reviewer share one GitHub account), the K-level merge gates from AGENTS.md / v4 / 25 Oct decision, the PR body lines ("Modül bağlantıları") and the one-line #1189 receipt.
 ---
 
 # Review signatures, merge gates and #1189 receipts

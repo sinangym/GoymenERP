@@ -281,6 +281,8 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   pos_commission_invalid: 'POS komisyonu geçerli bir tutar değil (sıfır veya pozitif, yalnız rakam).',
   pos_commission_not_below_gross: 'POS komisyonu brüt tutardan küçük olmalıdır.',
   pos_commission_bearer_invalid: 'Komisyonu üstlenen taraf geçersiz.',
+  // SINAN-CEVAP 7545246157
+  manual_bank_payment_purpose_required: 'Ödemenin amacını seçin: tedarikçi ödemesi ya da müşteriye avans iadesi.',
 }
 
 export function issueText(code: string): string {
@@ -300,6 +302,16 @@ export const RECEIPT_DETAIL_TITLE = 'Tahsilat taslağı'
 export const OPEN_SAVED_DRAFT = 'Kaydedilen taslağı aç'
 export const BACK_TO_RECEIPTS = 'Tahsilat taslaklarına dön'
 
+
+/** SINAN-CEVAP 7545246157: the purpose of the part of a payment not linked to an invoice. */
+export const MANUAL_BANK_PAYMENT_PURPOSE_TEXT = {
+  label: 'Ödemenin amacı',
+  choose: 'Seçin',
+  SupplierPayment: 'Tedarikçi ödemesi (faturaya bağlanmayan kısım tedarikçiye avanstır)',
+  CustomerAdvanceRefund: 'Müşteriye avans iadesi (müşteri riskini artırır)',
+  none: 'Seçilmemiş (eski kayıt; iade sayılır)',
+  required: 'Ödemenin amacını seçin.',
+} as const
 
 export const MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT = {
   unknown: 'Sonuç bilinmiyor. Aynı anahtar ve değişmeyen istekle yeniden deneyin.',

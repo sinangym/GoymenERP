@@ -35,6 +35,7 @@ public sealed partial class ManualBankPaymentServiceTests
         }
         Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
         Assert.Null(draft.Resource!.Preparation.BankReference);
+        Assert.Equal(ManualBankPaymentPurpose.SupplierPayment, draft.Resource.Preparation.Purpose);
 
         ManualBankPaymentCommandResult approved;
         await using (var checker = run.Scope("checker", new AllowAll()))
@@ -76,11 +77,58 @@ public sealed partial class ManualBankPaymentServiceTests
 
         await using var verify = run.Context();
         Assert.Equal(1, await verify.OutgoingMoneyEvents.CountAsync());
+        // SINAN-CEVAP 7545246157: the purpose is copied once onto the money event the risk port reads.
+        Assert.Equal((int)ManualBankPaymentPurpose.SupplierPayment, (await verify.OutgoingMoneyEvents.SingleAsync()).Purpose);
         Assert.Equal(3, await verify.Commands.CountAsync());
         Assert.Equal(3, await verify.Set<AuditEvent>().CountAsync());
         var bank = await verify.BankAccounts.SingleAsync();
         Assert.Equal("TR330006100519786457841326", bank.Iban);
         Assert.Equal("TR120006100519786457841327", bank.PendingIban);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(3)]
+    public async Task A_draft_without_a_known_purpose_is_refused_and_writes_nothing(int? purpose)
+    {
+        // SINAN-CEVAP 7545246157: every new draft names what its unlinked part is (supplier advance or customer refund).
+        await using var run = await Run.StartAsync();
+        var request = Draft();
+        request = request with { Preparation = request.Preparation with { Purpose = (ManualBankPaymentPurpose?)purpose } };
+        ManualBankPaymentCommandResult refused;
+        await using (var maker = run.Scope("maker", new AllowAll()))
+        {
+            refused = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-no-purpose"), request, CancellationToken.None);
+        }
+
+        Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+        Assert.Equal(("purpose", ManualBankPaymentService.PurposeRequiredCode),
+            (Assert.Single(refused.Issues).Field, refused.Issues[0].Code));
+        await using var verify = run.Context();
+        Assert.Equal(0, await verify.ManualBankPayments.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_customer_advance_refund_keeps_its_purpose_through_reopen()
+    {
+        await using var run = await Run.StartAsync();
+        var request = Draft();
+        request = request with { Preparation = request.Preparation with { Purpose = ManualBankPaymentPurpose.CustomerAdvanceRefund } };
+        ManualBankPaymentCommandResult draft;
+        await using (var maker = run.Scope("maker", new AllowAll()))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-refund"), request, CancellationToken.None);
+        }
+
+        await using (var reader = run.Scope("reader", new AllowAll()))
+        {
+            var detail = await reader.Service.DetailAuthorizedAsync(reader.Context, draft.Resource!.Id, CancellationToken.None);
+            Assert.Equal(ManualBankPaymentPurpose.CustomerAdvanceRefund, detail.Resource!.Preparation.Purpose);
+        }
+
+        await using var verify = run.Context();
+        Assert.Equal((int)ManualBankPaymentPurpose.CustomerAdvanceRefund, (await verify.ManualBankPayments.SingleAsync()).Purpose);
     }
 
     /// <summary>FNS-D118: with no separate send step, every reviser of the draft is on the preparer's side and cannot
@@ -546,7 +594,8 @@ public sealed partial class ManualBankPaymentServiceTests
     private static ManualBankPaymentDraftSaveRequest Draft(
         ManualBankPaymentLinkedDocumentRequest? linkedDocument = null) => new(null, null,
         new ManualBankPaymentPreparation(Party, Account, Bank, new MoneyText("1250.50", Currency),
-            new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK odeme"),
+            new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK odeme",
+            ManualBankPaymentPurpose.SupplierPayment),
         linkedDocument);
 
     private sealed class Run(string databaseName) : IAsyncDisposable
