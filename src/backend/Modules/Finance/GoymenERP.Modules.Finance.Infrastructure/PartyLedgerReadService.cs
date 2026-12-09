@@ -11,8 +11,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port over Finance's one open-item sub-ledger, read from the
 /// tenant-filtered <see cref="FinanceDbContext"/> only (the context company's rows; no raw SQL, no filter bypass, no
 /// write). The account view reuses the API-04 summary (<see cref="IPartyLedgerService.SummarizeAuthorizedAsync"/>) as
-/// it is and adds the account's open items; the list sums each party account's open items per currency. Nothing is
-/// converted or added across currencies (OPEN-012), nothing is carried forward (OPEN-018).
+/// it is and adds the account's open items; the list sums each party account's open items per currency. Balances are
+/// never converted or added across currencies (FNS-D6); the only cross-currency figure is the informational TL total
+/// (FX-A, FNS-D163) from <see cref="PartyTryEquivalentCalculatorV1"/>. Nothing is carried forward (OPEN-018).
 /// <para>
 /// Authority is the party ledger's: <c>ReadPartyLedger</c> before anything is read and again after the reads, and
 /// <c>ReadPartyLedgerAmount</c> for every amount. An open item's status follows its outstanding amount, so open items
@@ -281,13 +282,15 @@ public sealed class PartyLedgerReadService(
         var nets = new List<PartyCurrencyNetV1?>(balance.Currencies.Count);
         foreach (var currency in balance.Currencies)
         {
-            var net = SignedNet(currency.Balance.Side, currency.Balance.Amount.Money);
-            if (net is null || net.Value.CurrencyId != currency.CurrencyId)
+            // A missing side or amount, or an amount in another currency, breaks the summary's own invariant (refused);
+            // an amount that only does not fit the calculator leaves the TL line unavailable and the view shown.
+            if (currency.Balance.Side is null || currency.Balance.Amount.Money is not { } money
+                || money.CurrencyId != currency.CurrencyId)
             {
                 return null;
             }
 
-            nets.Add(net);
+            nets.Add(SignedNet(currency.Balance.Side, money));
         }
 
         return rates.Equivalent(nets);
@@ -322,8 +325,9 @@ public sealed class PartyLedgerReadService(
             {
                 throw;
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception)
             {
+                // Any other owner failure (an inner timeout included) is only a missing rate.
                 continue;
             }
 

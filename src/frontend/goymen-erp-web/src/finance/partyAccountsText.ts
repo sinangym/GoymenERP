@@ -24,7 +24,7 @@ export const ACCOUNTS_COLUMN_NET = 'Net'
 export const ACCOUNTS_COLUMN_TRY_TOTAL = 'TL karşılığı toplam (bilgi)'
 
 export const TRY_TOTAL_LABEL = 'TL karşılığı toplam (bilgi amaçlı)'
-export const TRY_TOTAL_UNAVAILABLE = 'Hesaplanamadı: günün kuru bulunamadı.'
+export const TRY_TOTAL_UNAVAILABLE = 'Hesaplanamadı.'
 export const TRY_TOTAL_WITHHELD = 'Bu yetkiyle gösterilmiyor.'
 /**
  * The rate the server used: the TCMB forex selling rate in force on the shown rate day (the bulletin announced on the
