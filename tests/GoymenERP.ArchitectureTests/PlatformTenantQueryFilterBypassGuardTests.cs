@@ -799,14 +799,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // W8 CI 4889: shared bounded 4 MiB proof transport, producer admission and bounded consumer reads.
         // Exact source/discovery/execution/skip gates are unchanged; independent K3 review remains pending.
         // Two-file source delta independently inspected at 7d1b8cbe0; byte-equivalent here. Full K3/CI acceptance pending.
-        "c5b48a27b73fb7fd2ad4e2f3208f30fa224f524f2623e7300a5347793c2b5bfb";
+        // P1-6: + Product.Infrastructure (81 solution projects, TestSDK catalog unchanged) and every src/tests/tools
+        // *.csproj must be in the solution or in SOLUTION_EXCLUDED_PROJECTS (c5b48a27… -> 23050886…).
+        "23050886e42f3a419899daff94d3c7f232deaf86a6d420de556181f9c95f2824";
     private const string ReviewedBackendTestGroupVerifierTestsFingerprint =
         // Deferred metadata count 2 -> 1, with Organization explicitly excluded; negative gates retained.
         // W8: production deferred cases are empty; explicit synthetic source/identity negative gates remain.
         // W8: complete >2 MiB proof and producer/consumer inclusive byte boundaries, including post-stat growth.
         // Train-2 source measured; independent K3 acceptance pending.
         // 1 December 2026: the SQL proof fixture uses the nine broad part names (A1..C3); verifier unchanged.
-        "b7307ca4de317cce6d7a2e5ac4fb1556f834fa90542c5ae416291cc9cc70307a";
+        // P1-6: + the unlisted-project fail-closed test with the exact exclusion list (b7307ca4… -> b8b7b46c…).
+        "b8b7b46c8e5bff65643d74d1d3a1cf21daf0b98336d0748c4df99cf1013ad6b7";
     // Re-reviewed with the existing recovery proof intact and the release-manifest proof bound to the exact head:
     // both jobs are artifact-free, fail closed and do not deploy; ci_safe_trx_summary guards them separately.
     // Re-fingerprinted for CIH-D5: only the trigger path filter under `on:` changed (prose no job reads does not
