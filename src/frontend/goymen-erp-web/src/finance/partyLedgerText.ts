@@ -64,6 +64,10 @@ export const KIND_LABEL: Readonly<Record<PartyLedgerEntryKind, string>> = {
   CurrencyConversionCredit: 'Farklı para birimiyle kapama (alacak)',
   CurrencyConversionReversalDebit: 'Farklı para birimiyle kapama ters kaydı (borç)',
   CurrencyConversionReversalCredit: 'Farklı para birimiyle kapama ters kaydı (alacak)',
+  CustomerInstrumentEndorsement: 'Müşteri çeki/senedi ciro edildi (alacak kapandı)',
+  EndorsedInstrumentToSupplier: 'Müşteri çeki/senedi tedarikçiye ciro edildi (borç kapandı)',
+  CustomerInstrumentEndorsementReversal: 'Ciro edilen evrak karşılıksız döndü (alacak yeniden açıldı)',
+  EndorsedInstrumentToSupplierReversal: 'Ciro edilen evrak karşılıksız döndü (borç yeniden açıldı)',
 }
 
 /** Borçlu / alacaklı from the company's view of the party's account. */

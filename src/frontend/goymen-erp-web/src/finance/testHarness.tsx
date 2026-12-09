@@ -43,6 +43,7 @@ import type {
 } from './paymentReversalContract'
 import type {
   CustomerInstrumentCollectRequest,
+  CustomerInstrumentEndorseRequest,
   CustomerInstrumentReceiveRequest,
   CustomerInstrumentStatusChangeRequest,
 } from './customerInstrumentContract'
@@ -96,6 +97,7 @@ type CommandName =
   | 'receiveCustomerInstrument'
   | 'changeCustomerInstrumentStatus'
   | 'collectCustomerInstrument'
+  | 'endorseCustomerInstrument'
   | 'issueGivenInstrument'
   | 'payGivenInstrument'
   | 'changeGivenInstrumentStatus'
@@ -142,6 +144,7 @@ export interface CommandCall {
     | CustomerInstrumentReceiveRequest
     | CustomerInstrumentStatusChangeRequest
     | CustomerInstrumentCollectRequest
+    | CustomerInstrumentEndorseRequest
     | GivenInstrumentIssueRequest
     | GivenInstrumentPayRequest
     | GivenInstrumentStatusChangeRequest
@@ -226,6 +229,7 @@ export function recordingPort(respond: ReadResponder) {
     receiveCustomerInstrument: command('receiveCustomerInstrument'),
     changeCustomerInstrumentStatus: command('changeCustomerInstrumentStatus'),
     collectCustomerInstrument: command('collectCustomerInstrument'),
+    endorseCustomerInstrument: command('endorseCustomerInstrument'),
     listGivenInstruments: read('listGivenInstruments') as FinanceReceiptPort['listGivenInstruments'],
     givenInstrumentDetail: read('givenInstrumentDetail') as FinanceReceiptPort['givenInstrumentDetail'],
     issueGivenInstrument: command('issueGivenInstrument'),

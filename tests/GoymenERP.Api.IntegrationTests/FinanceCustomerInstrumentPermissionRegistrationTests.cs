@@ -17,6 +17,7 @@ public sealed class FinanceCustomerInstrumentPermissionRegistrationTests
         { FinancePermissionNames.CustomerInstrumentReceive, ErpPermissions.FinanceCustomerInstrumentReceive },
         { FinancePermissionNames.CustomerInstrumentStatusChange, ErpPermissions.FinanceCustomerInstrumentStatusChange },
         { FinancePermissionNames.CustomerInstrumentCollect, ErpPermissions.FinanceCustomerInstrumentCollect },
+        { FinancePermissionNames.CustomerInstrumentEndorse, ErpPermissions.FinanceCustomerInstrumentEndorse },
     };
 
     [Theory]

@@ -149,6 +149,11 @@ public sealed class FinancePeriodCarryForwardSession : IAsyncDisposable
         var parties = await db.MoneyEvents.AsNoTracking().Select(x => new { x.PartyId, AccountId = x.CompanyAccountId })
             .Union(db.OutgoingMoneyEvents.Select(x => new { x.PartyId, AccountId = x.CompanyAccountId }))
             .Union(db.GivenInstrumentMovements.Select(x => new { x.PartyId, AccountId = x.CompanyAccountId }))
+            // P2-f1a: an endorsement's two sides — the instrument's customer account and the endorsee supplier account.
+            .Union(db.CustomerInstruments.Where(x => x.EndorseePartyId != null)
+                .Select(x => new { x.PartyId, AccountId = x.CompanyAccountId }))
+            .Union(db.CustomerInstruments.Where(x => x.EndorseePartyId != null && x.EndorseeCompanyAccountId != null)
+                .Select(x => new { PartyId = x.EndorseePartyId!.Value, AccountId = x.EndorseeCompanyAccountId!.Value }))
             .Union(db.OpenItems.Select(x => new { x.PartyId, AccountId = x.CompanyAccountId }))
             .Union(db.OpeningBalanceMovements.Where(x => x.TargetKind == FinanceOpeningBalanceService.PartyAccountKind && x.PartyId.HasValue)
                 .Select(x => new { PartyId = x.PartyId!.Value, AccountId = x.TargetId }))

@@ -34,7 +34,9 @@ internal sealed record PartyLedgerOpeningBalance(Guid CurrencyId, PartyLedgerBal
 /// party's sales invoice installment) and a payment to the party are debit (borç); a receipt, a cheque / note collection
 /// and a payable open item (the party's purchase invoice installment, MOD-15) are credit (alacak); a reversal is the
 /// reverse side of the receipt it reverses (debit), as its own row — the original row stays as it was recorded. An
-/// given instrument (P2-f1b) is debit when given and credit, as its own row, when it is returned or cancelled. An
+/// given instrument (P2-f1b) is debit when given and credit, as its own row, when it is returned or cancelled. A customer
+/// instrument endorsed to a supplier (P2-f1a) is credit on the customer's account and debit on the supplier's, and its
+/// dishonour after the endorsement the reverse of both, each as its own row. An
 /// invoice cancellation (F2b, SAT-D96) is likewise its own row on the reverse side of the open item it reverses, and so
 /// is an approved payment reversal (API-23: credit, the reverse of the payment's debit). An approved party opening
 /// balance (FIN-S9, FNS-D84) is its own "opening" row on its direction's side, and its approved reversal (FNS-D85) its own
@@ -66,6 +68,10 @@ internal static class PartyLedgerPolicy
         PartyLedgerEntryKind.CurrencyConversionCredit => PartyLedgerSide.Credit,
         PartyLedgerEntryKind.CurrencyConversionReversalDebit => PartyLedgerSide.Debit,
         PartyLedgerEntryKind.CurrencyConversionReversalCredit => PartyLedgerSide.Credit,
+        PartyLedgerEntryKind.CustomerInstrumentEndorsement => PartyLedgerSide.Credit,
+        PartyLedgerEntryKind.EndorsedInstrumentToSupplier => PartyLedgerSide.Debit,
+        PartyLedgerEntryKind.CustomerInstrumentEndorsementReversal => PartyLedgerSide.Debit,
+        PartyLedgerEntryKind.EndorsedInstrumentToSupplierReversal => PartyLedgerSide.Credit,
         _ => throw new InvalidOperationException("Cari ekstre satır türü tanınmadı; ekstre hesaplanmaz."),
     };
 

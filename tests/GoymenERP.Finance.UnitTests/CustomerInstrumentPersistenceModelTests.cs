@@ -4,6 +4,8 @@ using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 
 namespace GoymenERP.Finance.UnitTests;
 
@@ -180,6 +182,85 @@ public sealed class CustomerInstrumentPersistenceModelTests
                 break;
         }
 
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
+    [Fact]
+    public void The_endorsement_migration_widens_the_checks_and_its_Down_refuses_first_while_an_endorsement_exists()
+    {
+        using var context = SqlModelContext();
+        var design = context.GetService<IDesignTimeModel>().Model;
+        var instruments = design.FindEntityType(typeof(CustomerInstrumentRow))!;
+        Assert.True(instruments.FindProperty(nameof(CustomerInstrumentRow.EndorseePartyId))!.IsNullable);
+        Assert.True(instruments.FindProperty(nameof(CustomerInstrumentRow.EndorseeCompanyAccountId))!.IsNullable);
+        Assert.Contains(instruments.GetCheckConstraints(), check => check.Name == "CK_CustomerInstruments_Endorsee"
+            && check.Sql == FinanceDbContext.CustomerInstrumentEndorseeCheck);
+        var movements = design.FindEntityType(typeof(CustomerInstrumentMovementRow))!;
+        Assert.Contains(movements.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentMovements_Status"
+            && check.Sql == FinanceDbContext.CustomerInstrumentMovementStatusCheck);
+        Assert.Contains(movements.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentMovements_Endorsee"
+            && check.Sql == FinanceDbContext.CustomerInstrumentMovementEndorseeCheck);
+        var endorsement = Assert.Single(movements.GetIndexes(),
+            index => index.GetDatabaseName() == "UX_CustomerInstrumentMovements_Endorsement");
+        Assert.Equal((true, "[ToStatus] = 7"), (endorsement.IsUnique, endorsement.GetFilter()));
+        var dishonour = Assert.Single(movements.GetIndexes(),
+            index => index.GetDatabaseName() == "UX_CustomerInstrumentMovements_EndorsedDishonour");
+        Assert.Equal((true, "[FromStatus] = 7 AND [ToStatus] IN (4, 5)"), (dishonour.IsUnique, dishonour.GetFilter()));
+
+        var migration = new AddCustomerInstrumentEndorsement();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentStateCheck);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52572", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstruments]", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentMovements]", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        // Down restores the DEC-FIN-016 texts exactly.
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentLegacyStateCheck);
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstrumentMovements_Status"
+                && add.Sql == FinanceDbContext.CustomerInstrumentMovementLegacyStatusCheck);
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void An_endorsement_writes_the_endorsee_once_and_no_later_step_changes_or_drops_it()
+    {
+        using var context = MemoryContext();
+        var row = Instrument();
+        context.CustomerInstruments.Add(row);
+        context.SaveChanges();
+
+        row.Status = (int)CustomerInstrumentStatus.Endorsed;
+        row.EndorseePartyId = Guid.NewGuid();
+        row.EndorseeCompanyAccountId = Guid.NewGuid();
+        row.Version = 2;
+        context.SaveChanges();
+
+        // A dishonour keeps the endorsee; a step that changes it is refused.
+        row.Status = (int)CustomerInstrumentStatus.Bounced;
+        row.EndorseeCompanyAccountId = Guid.NewGuid();
+        row.Version = 3;
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        row.EndorseeCompanyAccountId = context.Entry(row).Property(x => x.EndorseeCompanyAccountId).OriginalValue;
+        row.EndorseePartyId = null;
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        row.EndorseePartyId = context.Entry(row).Property(x => x.EndorseePartyId).OriginalValue;
+        context.SaveChanges();
+
+        // Never back to the portfolio, never endorsed from the bank.
+        var atBank = Instrument();
+        atBank.Status = (int)CustomerInstrumentStatus.AtBankForCollection;
+        atBank.TreasuryAccountId = Guid.NewGuid();
+        context.CustomerInstruments.Add(atBank);
+        context.SaveChanges();
+        atBank.Status = (int)CustomerInstrumentStatus.Endorsed;
+        atBank.TreasuryAccountId = null;
+        atBank.EndorseePartyId = Guid.NewGuid();
+        atBank.EndorseeCompanyAccountId = Guid.NewGuid();
+        atBank.Version = 2;
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
 

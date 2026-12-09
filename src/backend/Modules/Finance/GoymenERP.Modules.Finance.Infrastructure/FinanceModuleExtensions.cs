@@ -637,12 +637,16 @@ public static class FinanceModuleExtensions
                 Envelope(provider, FinancePermissionNames.CustomerInstrumentStatusChange, permissions,
                     FinanceAction.ChangeCustomerInstrumentStatus),
                 Envelope(provider, FinancePermissionNames.CustomerInstrumentCollect, permissions,
-                    FinanceAction.CollectCustomerInstrument)),
+                    FinanceAction.CollectCustomerInstrument),
+                Envelope(provider, FinancePermissionNames.CustomerInstrumentEndorse, permissions,
+                    FinanceAction.EndorseCustomerInstrument)),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
-            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>(),
+            // P2-f1a: the endorsee must carry the Supplier role (the V2 port's roles); without it endorsing is unavailable.
+            supplierParties: provider.GetService<IFinancePartyAccountPortV2>());
     }
 
     private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)

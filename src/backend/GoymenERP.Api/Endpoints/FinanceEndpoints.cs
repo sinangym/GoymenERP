@@ -798,6 +798,56 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
+        // P2-f1a (SINAN-CEVAP 7555933914 item 1): endorse to a supplier — one party fact closes the customer's receivable
+        // and the supplier's debt, no bank movement; the period follows endorsedOn (a closed period is a 422).
+        endpoints.MapPost(CustomerInstrumentsPath + "/{instrumentId:guid}/endorse", async (
+                Guid instrumentId,
+                HttpContext httpContext,
+                ICustomerInstrumentService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (await ReadBodyAsync<CustomerInstrumentEndorseRequest>(httpContext, cancellationToken) is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                if (request.InstrumentId != instrumentId)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var result = await service.EndorseAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("EndorseFinanceCustomerInstrumentV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CustomerInstrumentEndorseRequest>("application/json")
+            .Produces<CustomerInstrumentCommandResult>(StatusCodes.Status200OK)
+            .Produces<CustomerInstrumentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<CustomerInstrumentCommandResult>(StatusCodes.Status409Conflict)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
         endpoints.MapGet(CustomerInstrumentsPath, async (
                 [FromQuery] string? cursor,
                 HttpContext httpContext,

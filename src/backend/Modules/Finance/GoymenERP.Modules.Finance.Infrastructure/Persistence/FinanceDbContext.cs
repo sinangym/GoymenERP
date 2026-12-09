@@ -1489,12 +1489,54 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// only at the bank and after collection; only a collection names its receipt source; a cheque is dishonoured as
     /// Bounced (4), a note as Protested (5). The migration that introduced it uses the same text.
     /// </summary>
-    internal const string CustomerInstrumentStateCheck =
+    internal const string CustomerInstrumentLegacyStateCheck =
         "([Status] IN (1, 6) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NOT NULL) OR "
         + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL)";
+
+    /// <summary>
+    /// P2-f1a (AddCustomerInstrumentEndorsement): the DEC-FIN-016 rule plus the endorsement. An instrument in the
+    /// portfolio, at the bank or collected was never endorsed (there is no way back from Endorsed); Endorsed (7) and
+    /// EndorsementSettled (8) name the endorsee and hold no bank or collection; a dishonoured or returned instrument may
+    /// keep the endorsee it came back from.
+    /// </summary>
+    internal const string CustomerInstrumentStateCheck =
+        "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NOT NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL)";
+
+    /// <summary>P2-f1a: the endorsee is both ids or neither, never empty, and never the instrument's own account.</summary>
+    internal const string CustomerInstrumentEndorseeCheck =
+        "([EndorseePartyId] IS NULL AND [EndorseeCompanyAccountId] IS NULL) OR "
+        + "([EndorseePartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [EndorseeCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [EndorseeCompanyAccountId] <> [CompanyAccountId])";
+
+    /// <summary>DEC-FIN-016 movement statuses before P2-f1a (the AddCustomerInstruments text).</summary>
+    internal const string CustomerInstrumentMovementLegacyStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6))";
+
+    /// <summary>P2-f1a: the movement statuses, Endorsed (7) and EndorsementSettled (8) included.</summary>
+    internal const string CustomerInstrumentMovementStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
+
+    /// <summary>
+    /// P2-f1a: exactly the PARTY steps name the endorsee — the endorsement (1 → 7) and the dishonour of an endorsed
+    /// instrument (7 → 4 / 5) — and every other step names none, so the party ledgers read each fact once.
+    /// </summary>
+    internal const string CustomerInstrumentMovementEndorseeCheck =
+        "(((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) "
+        + "AND [EndorseePartyId] IS NOT NULL AND [EndorseeCompanyAccountId] IS NOT NULL "
+        + "AND [EndorseePartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [EndorseeCompanyAccountId] <> '00000000-0000-0000-0000-000000000000') OR "
+        + "(NOT ((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) "
+        + "AND [EndorseePartyId] IS NULL AND [EndorseeCompanyAccountId] IS NULL)";
 
     /// <summary>DEC-FIN-016: a cheque names the bank it is drawn on; a note has none required.</summary>
     internal const string CustomerInstrumentBankCheck =
@@ -1517,6 +1559,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CustomerInstruments_Kind", "[Kind] IN (1, 2)");
             table.HasCheckConstraint("CK_CustomerInstruments_Bank", CustomerInstrumentBankCheck);
             table.HasCheckConstraint("CK_CustomerInstruments_State", CustomerInstrumentStateCheck);
+            table.HasCheckConstraint("CK_CustomerInstruments_Endorsee", CustomerInstrumentEndorseeCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1566,8 +1609,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Identity",
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [InstrumentId] <> '00000000-0000-0000-0000-000000000000'");
-            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Status",
-                "[ToStatus] IN (1, 2, 3, 4, 5, 6) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6))");
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", CustomerInstrumentMovementStatusCheck);
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Endorsee", CustomerInstrumentMovementEndorseeCheck);
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Text",
                 "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
@@ -1580,6 +1623,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         // One step per instrument version, whoever races.
         entity.HasIndex(x => new { x.CompanyId, x.InstrumentId, x.Version }).IsUnique();
+        // P2-f1a: each party step at most once per instrument — one endorsement, one dishonour after it.
+        entity.HasIndex(x => new { x.CompanyId, x.InstrumentId }, "UX_CustomerInstrumentMovements_Endorsement")
+            .IsUnique().HasFilter("[ToStatus] = 7");
+        entity.HasIndex(x => new { x.CompanyId, x.InstrumentId }, "UX_CustomerInstrumentMovements_EndorsedDishonour")
+            .IsUnique().HasFilter("[FromStatus] = 7 AND [ToStatus] IN (4, 5)");
+        // The endorsee's ledger reads its party steps by account.
+        entity.HasIndex(x => new { x.CompanyId, x.EndorseePartyId, x.EndorseeCompanyAccountId })
+            .HasFilter("[EndorseePartyId] IS NOT NULL");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<CustomerInstrumentRow>().WithMany()
@@ -2791,6 +2842,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     [
                         nameof(CustomerInstrumentRow.Status), nameof(CustomerInstrumentRow.TreasuryAccountId),
                         nameof(CustomerInstrumentRow.CollectionSourceId), nameof(CustomerInstrumentRow.StatusChangedOn),
+                        nameof(CustomerInstrumentRow.EndorseePartyId), nameof(CustomerInstrumentRow.EndorseeCompanyAccountId),
                         nameof(CustomerInstrumentRow.UpdatedBy), nameof(CustomerInstrumentRow.UpdatedAtUtc),
                     ],
                     // P2-f1b: the facts never change; only the decided status step. Movements are append-only.
@@ -2968,10 +3020,18 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         var originalStatus = (int)entry.OriginalValues[nameof(CustomerInstrumentRow.Status)]!;
         var originalVersion = (long)entry.OriginalValues[nameof(CustomerInstrumentRow.Version)]!;
         var originalCollection = (Guid?)entry.OriginalValues[nameof(CustomerInstrumentRow.CollectionSourceId)];
+        var originalEndorsee = (Guid?)entry.OriginalValues[nameof(CustomerInstrumentRow.EndorseePartyId)];
+        var originalEndorseeAccount = (Guid?)entry.OriginalValues[nameof(CustomerInstrumentRow.EndorseeCompanyAccountId)];
         var kind = (CustomerInstrumentKind)current.Kind;
         var from = (CustomerInstrumentStatus)originalStatus;
         var to = (CustomerInstrumentStatus)current.Status;
+        // P2-f1a: the endorsee is written once, by the endorsement, and never changes or disappears afterwards.
+        var endorseeHolds = to == CustomerInstrumentStatus.Endorsed && from != CustomerInstrumentStatus.Endorsed
+            ? originalEndorsee is null && originalEndorseeAccount is null
+                && current.EndorseePartyId is not null && current.EndorseeCompanyAccountId is not null
+            : current.EndorseePartyId == originalEndorsee && current.EndorseeCompanyAccountId == originalEndorseeAccount;
         return originalCollection is null
+            && endorseeHolds
             && current.Version == checked(originalVersion + 1)
             && Enum.IsDefined(kind) && Enum.IsDefined(from) && Enum.IsDefined(to)
             && CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to);

@@ -92,7 +92,7 @@ describe('CustomerInstrumentRiskBlock', () => {
     const total = (await within(block).findByText(/^Şirket toplamı/)).closest('table') as HTMLElement
     expect(within(bucketRow(total, 'openExposure')).getAllByRole('cell').map((cell) => cell.textContent))
       .toEqual(['1', AMOUNT_REDACTED])
-    expect(within(total).getAllByText(AMOUNT_REDACTED)).toHaveLength(7)
+    expect(within(total).getAllByText(AMOUNT_REDACTED)).toHaveLength(9)
     expect(view.container.querySelectorAll('[data-amount-kind="visible"]')).toHaveLength(0)
   })
 
