@@ -1,3 +1,4 @@
+using System.Globalization;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
@@ -25,8 +26,12 @@ public sealed class PartyLedgerReadService(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IFinancePermissionPort permissions,
-    IPartyLedgerService ledger) : IPartyLedgerReadServiceV1
+    IPartyLedgerService ledger,
+    IFinanceTryRateSourceV1? tryRates = null,
+    TimeProvider? timeProvider = null) : IPartyLedgerReadServiceV1
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
     public async Task<PartyAccountListResultV1> ListAuthorizedAsync(FinanceContext context,
         CancellationToken cancellationToken)
     {
@@ -59,6 +64,8 @@ public sealed class PartyLedgerReadService(
         catch (InvalidOperationException) { return ListRefused(PartyAccountListOutcome.Unavailable); }
         var rows = positions.Select(x => new OpenItemSum(x.Balance.PartyId, x.Balance.CompanyAccountId,
             x.Source.CurrencyId, x.Source.Direction, x.Balance.AvailableAmount)).ToList();
+        // FX-A: the rates of the day are owner reads too, so they are read before the authorities are measured again.
+        var rates = await RatesAsync(rows.Select(row => row.CurrencyId), cancellationToken);
 
         // Both authorities are measured afresh after the read: a revoked actor never receives what was read.
         var again = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedger, null, cancellationToken);
@@ -112,10 +119,13 @@ public sealed class PartyLedgerReadService(
                 }
 
                 currencies.Add(new PartyAccountOpenCurrencyV1(currency.Key, receivableCount,
-                    new MoneyText(receivable.Text, currency.Key), payableCount, new MoneyText(payable.Text, currency.Key)));
+                    new MoneyText(receivable.Text, currency.Key), payableCount, new MoneyText(payable.Text, currency.Key),
+                    Net(receivable, payable, currency.Key)));
             }
 
-            accounts.Add(new PartyAccountSummaryV1(account.Key.PartyId, account.Key.CompanyAccountId, currencies));
+            var tryEquivalent = rates.Equivalent(currencies.Select(currency => SignedNet(currency.Net)));
+            accounts.Add(new PartyAccountSummaryV1(account.Key.PartyId, account.Key.CompanyAccountId, currencies,
+                tryEquivalent));
         }
 
         return new PartyAccountListResultV1(PartyAccountListOutcome.Found,
@@ -165,6 +175,12 @@ public sealed class PartyLedgerReadService(
             .Select(x => new OpenItemDetail(x.Source.Id, x.Source.Direction, x.Source.SourceId, x.Source.CurrencyId,
                 x.Source.DueOn, x.Source.OriginalAmountText, x.Balance.AvailableAmount)).ToList();
 
+        // FX-A: the TL total's rates are read only for a visible summary, before the authorities are measured again.
+        var visibleSummary = summary.Balance.Currencies.All(currency => currency.Balance.Amount.Disclosure == AmountDisclosure.Visible);
+        var rates = visibleSummary
+            ? await RatesAsync(summary.Balance.Currencies.Select(currency => currency.CurrencyId), cancellationToken)
+            : await NoRatesAsync();
+
         var amount = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedgerAmount, null, cancellationToken);
         var again = await permissions.CheckAsync(context, FinanceAction.ReadPartyLedger, null, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context))
@@ -180,9 +196,16 @@ public sealed class PartyLedgerReadService(
             return Refused(PartyAccountReadOutcome.Unavailable);
         }
 
-        if (disclosure != AmountDisclosure.Visible)
+        if (disclosure != AmountDisclosure.Visible || !visibleSummary)
         {
-            return Found(context, summary.Balance, disclosure, []);
+            return Found(context, summary.Balance, disclosure, [], PartyTryEquivalentV1.Withheld(rates.RateDay));
+        }
+
+        var tryEquivalent = BalanceEquivalent(summary.Balance, rates);
+        if (tryEquivalent is null)
+        {
+            // A visible summary whose balance side or amount is missing breaks its own invariant: withheld, not guessed.
+            return Refused(PartyAccountReadOutcome.Unavailable);
         }
 
         if (originals.Count > PartyAccountReadRules.MaximumAccountOpenItems || rows.Count > PartyAccountReadRules.MaximumAccountOpenItems)
@@ -210,15 +233,130 @@ public sealed class PartyLedgerReadService(
                 new MoneyText(original.Text, row.CurrencyId), new MoneyText(outstanding.Text, row.CurrencyId)));
         }
 
-        return Found(context, summary.Balance, disclosure, items);
+        return Found(context, summary.Balance, disclosure, items, tryEquivalent);
     }
 
     private static readonly FinanceExactDecimalText Zero = new FinanceExactDecimalText(0, 0);
 
     private static PartyAccountReadResultV1 Found(FinanceContext context, PartyBalanceView balance,
-        AmountDisclosure disclosure, IReadOnlyList<PartyAccountOpenItemV1> items) =>
+        AmountDisclosure disclosure, IReadOnlyList<PartyAccountOpenItemV1> items, PartyTryEquivalentV1 tryEquivalent) =>
         new PartyAccountReadResultV1(PartyAccountReadOutcome.Found, new PartyAccountViewV1(context.CompanyId, balance.PartyId,
-            balance.CompanyAccountId, balance.Currencies, disclosure, items));
+            balance.CompanyAccountId, balance.Currencies, disclosure, items, tryEquivalent));
+
+    /// <summary>FNS-D157: the currency's one net figure, exact; the larger side minus the smaller, never negative.</summary>
+    private static PartyAccountNetV1 Net(FinanceExactDecimalText receivable, FinanceExactDecimalText payable, Guid currencyId)
+    {
+        var order = receivable.CompareTo(payable);
+        return order switch
+        {
+            > 0 => new PartyAccountNetV1(PartyLedgerBalanceSide.Debit, new MoneyText(receivable.Subtract(payable).Text, currencyId)),
+            < 0 => new PartyAccountNetV1(PartyLedgerBalanceSide.Credit, new MoneyText(payable.Subtract(receivable).Text, currencyId)),
+            _ => new PartyAccountNetV1(PartyLedgerBalanceSide.Zero, new MoneyText(Zero.Text, currencyId)),
+        };
+    }
+
+    private static PartyCurrencyNetV1? SignedNet(PartyAccountNetV1 net) =>
+        SignedNet(net.Side, net.Amount);
+
+    private static PartyCurrencyNetV1? SignedNet(PartyLedgerBalanceSide? side, MoneyText? amount)
+    {
+        if (side is null || amount is null
+            || !decimal.TryParse(amount.Amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+        {
+            return null;
+        }
+
+        return side switch
+        {
+            PartyLedgerBalanceSide.Debit => new PartyCurrencyNetV1(amount.CurrencyId, value),
+            PartyLedgerBalanceSide.Credit => new PartyCurrencyNetV1(amount.CurrencyId, -value),
+            PartyLedgerBalanceSide.Zero when value == 0m => new PartyCurrencyNetV1(amount.CurrencyId, 0m),
+            _ => null,
+        };
+    }
+
+    /// <summary>The account view's TL total from the API-04 summary's per-currency balances; null when one is malformed.</summary>
+    private static PartyTryEquivalentV1? BalanceEquivalent(PartyBalanceView balance, DayRates rates)
+    {
+        var nets = new List<PartyCurrencyNetV1?>(balance.Currencies.Count);
+        foreach (var currency in balance.Currencies)
+        {
+            var net = SignedNet(currency.Balance.Side, currency.Balance.Amount.Money);
+            if (net is null || net.Value.CurrencyId != currency.CurrencyId)
+            {
+                return null;
+            }
+
+            nets.Add(net);
+        }
+
+        return rates.Equivalent(nets);
+    }
+
+    /// <summary>
+    /// FX-A: the TCMB forex selling rate of today's business day for each non-TRY currency, read once per currency. A
+    /// failed read is only a missing rate (the TL total then says "hesaplanamadı"); cancellation is not swallowed.
+    /// </summary>
+    private async Task<DayRates> RatesAsync(IEnumerable<Guid> currencies, CancellationToken cancellationToken)
+    {
+        if (!FinanceBusinessDay.TryToday(clock, out var today))
+        {
+            return new DayRates(null, Guid.Empty, new Dictionary<Guid, decimal>());
+        }
+
+        if (tryRates is null)
+        {
+            return new DayRates(today, Guid.Empty, new Dictionary<Guid, decimal>());
+        }
+
+        var local = tryRates.TryCurrencyId;
+        var found = new Dictionary<Guid, decimal>();
+        foreach (var currency in currencies.Where(currency => currency != local).Distinct())
+        {
+            FinanceTryRateAnswerV1 answer;
+            try
+            {
+                answer = await tryRates.ReadAsync(today, currency, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                continue;
+            }
+
+            if (answer is { Outcome: FinanceTryRateOutcomeV1.Resolved, SellingRate: { } rate } && rate > 0m)
+            {
+                found[currency] = rate;
+            }
+        }
+
+        return new DayRates(today, local, found);
+    }
+
+    private Task<DayRates> NoRatesAsync() =>
+        Task.FromResult(new DayRates(FinanceBusinessDay.TryToday(clock, out var today) ? today : null, Guid.Empty,
+            new Dictionary<Guid, decimal>()));
+
+    /// <summary>The rate day, the TRY identity (empty when no rate source is composed) and the rates found.</summary>
+    private sealed record DayRates(DateOnly? RateDay, Guid TryCurrencyId, IReadOnlyDictionary<Guid, decimal> Rates)
+    {
+        public PartyTryEquivalentV1 Equivalent(IEnumerable<PartyCurrencyNetV1?> nets)
+        {
+            var list = nets.ToList();
+            if (RateDay is not { } day || TryCurrencyId == Guid.Empty || list.Any(net => net is null))
+            {
+                return PartyTryEquivalentV1.Unavailable(RateDay);
+            }
+
+            var total = PartyTryEquivalentCalculatorV1.SignedTotal(list.Select(net => net!.Value), TryCurrencyId, Rates);
+            return total is { } value
+                ? PartyTryEquivalentCalculatorV1.Calculated(value, day, TryCurrencyId)
+                : PartyTryEquivalentV1.Unavailable(day);
+        }
+    }
 
     private bool SameContext(FinanceContext context) =>
         currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(currentUser.UserId)

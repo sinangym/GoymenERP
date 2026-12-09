@@ -2562,7 +2562,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured de11a83c -> 25e20ed9; semantic K3 acceptance remains pending.
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
-                        "a74056a2f2305d3e1bdb93a85aaa086fb3bf83b3640489c5520a3cf08e03c122",
+                        // FX-A (FNS-D163): the party-account read gets the Settings TCMB rate adapter and the clock; token counts unchanged (a74056a2 -> f5d0bebd).
+                        "f5d0bebd46fafa8bf9bc34335045e098272b0292d0f635cae5721b121ab50863",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -3145,7 +3146,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerReadService.cs"] =
                     new(
-                        "7579c62ff7d75135f7a8f203edd8f9eee498aab2b8a6c8b35577e45695d794f9",
+                        // FX-A (FNS-D157, FNS-D163): per-currency net and the informational TL total; reads stay tenant-filtered, no raw SQL (7579c62f -> ed9f8d59).
+                        "ed9f8d5944c8f3478a86c4af4c35d88116ce1aa3a3618252f57394a94325d15f",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/SalesQuoteAndEInvoicePolicyReads.cs"] =
                     new(
