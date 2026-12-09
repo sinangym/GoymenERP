@@ -265,7 +265,10 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     internal async Task<SalesPartyRiskFigureV1> BalanceDeductionsAsync(Guid companyId, Guid partyId, Guid companyAccountId,
         CancellationToken cancellationToken)
     {
-        if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } sums)
+        // Review A P1-2: an outgoing payment linked to a supplier invoice already lowered that invoice's outstanding amount, so
+        // only its unlinked part is netted off the customer's credit (never the same payment twice).
+        if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken, unlinkedOutgoingOnly: true)
+            is not { } sums)
         {
             return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
         }
@@ -332,7 +335,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// touched here.
     /// </summary>
     private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> UnallocatedPaymentsAsync(Guid companyId, Guid partyId,
-        Guid companyAccountId, CancellationToken cancellationToken)
+        Guid companyAccountId, CancellationToken cancellationToken, bool unlinkedOutgoingOnly = false)
     {
         var receipt = MoneyEventKinds.ManualBankReceiptRecorded;
         var collected = MoneyEventKinds.CustomerInstrumentCollected;
@@ -445,10 +448,36 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .ToListAsync(cancellationToken);
         var paymentAssignments = await AssignmentsAsync(companyId, paymentAssignment,
             outgoing.Select(row => row.PaymentId).ToList(), cancellationToken);
+        var outgoingIds = outgoing.Select(row => row.PaymentId).ToList();
+        var outgoingStates = !unlinkedOutgoingOnly || outgoingIds.Count == 0
+            ? []
+            : (await dbContext.PaymentAllocationStates.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && outgoingIds.Contains(row.PaymentId))
+                .Select(row => new { row.PaymentId, row.CurrencyId, row.OriginalAmountText, row.UnallocatedAmountText })
+                .ToListAsync(cancellationToken)).ToDictionary(row => row.PaymentId);
         foreach (var refund in outgoing)
         {
-            if (refund.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(refund.AmountText, out _)
-                || Share(refund.PartyId, refund.CompanyAccountId, refund.CurrencyId, refund.AmountText,
+            if (refund.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(refund.AmountText, out var whole))
+            {
+                return null;
+            }
+
+            // SAT-D492 deductions: the part of the payment linked to a supplier invoice is already out of that invoice's open
+            // amount; only the unlinked part gives customer credit back. A state Finance cannot reconcile → null (Unavailable).
+            var basis = refund.AmountText;
+            if (outgoingStates.TryGetValue(refund.PaymentId, out var linked))
+            {
+                if (linked.CurrencyId != refund.CurrencyId || !FinanceExactDecimalText.Equal(linked.OriginalAmountText, refund.AmountText)
+                    || !FinanceExactDecimalText.TryParseNonNegative(linked.UnallocatedAmountText, out var unlinked)
+                    || unlinked.CompareTo(whole) > 0)
+                {
+                    return null;
+                }
+
+                basis = linked.UnallocatedAmountText;
+            }
+
+            if (Share(refund.PartyId, refund.CompanyAccountId, refund.CurrencyId, basis,
                     paymentAssignments[refund.PaymentId].ToArray(), partyId, companyAccountId) is not { } paidOut)
             {
                 return null;

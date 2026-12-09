@@ -86,6 +86,25 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_5_a_foreign_limit_never_rounds_the_intermediate_TL_values()
+    {
+        // Review A P1-1 (SAT-D206): USD limit at 40, EUR at 40.0199. 10 EUR = 400.199 TL exactly → 10.004975 USD → 10.00 USD,
+        // never 400.20 TL → 10.005 → 10.01 USD. With a 0.01 EUR deduction: 399.798801 TL → 9.99497... → 9.99 USD.
+        var rates = Rates((Usd, 40m), (Eur, 40.0199m));
+        var usdLimit = new SalesRiskCurrency(Usd, Scale);
+        var plain = SalesCustomerRiskCalculator.Evaluate(Local, usdLimit, In((Eur, 10m)), In(), In(), In(), Limit(10m, Usd), rates, In());
+        Assert.Equal((SalesRiskOutcome.Within, 10.00m), (plain.Outcome, plain.InLimitCurrency!.GrossRisk!.Value.Amount));
+        var netted = SalesCustomerRiskCalculator.Evaluate(Local, usdLimit, In((Eur, 10m)), In(), In(), In(), Limit(10m, Usd), rates,
+            In((Eur, 0.01m)));
+        Assert.Equal(9.99m, netted.InLimitCurrency!.GrossRisk!.Value.Amount);
+        // A deduction rate missing names the deductions' part.
+        var missing = SalesCustomerRiskCalculator.Evaluate(Local, usdLimit, In((Eur, 10m)), In(), In(), In(), Limit(10m, Usd),
+            Rates((Usd, 40m), (Eur, 40m)), In((Try, 1m), ((Guid)Guid.Parse("c0000000-0000-4000-8000-000000000009"), 1m)));
+        Assert.Contains(new SalesRiskReason(SalesRiskComponents.BalanceDeductions, SalesRiskReasonCodes.ExchangeRateUnavailable),
+            missing.Reasons);
+    }
+
+    [Fact]
     public void No_rate_or_no_TL_scale_makes_the_balance_unavailable_never_netted_per_currency()
     {
         var noRate = SalesCustomerRiskCalculator.Evaluate(Local, Local, In((Usd, 100m)), Tl(), Tl(), Tl(), Limit(1000000m), Rates(),

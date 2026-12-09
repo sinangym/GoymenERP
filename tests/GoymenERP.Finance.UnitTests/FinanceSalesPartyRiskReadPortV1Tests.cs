@@ -136,6 +136,45 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
     }
 
     [Fact]
+    public async Task A_supplier_payment_linked_to_a_supplier_invoice_is_never_deducted_twice()
+    {
+        // Review A P1-2 (SAT-D492): a customer advance of 1000 and a supplier invoice of 1000 paid in full by an outgoing
+        // payment linked to it (the invoice is closed, the payment's unallocated part is 0) — the deduction stays the advance.
+        var paid = Outgoing("1000.00");
+        var halfLinked = Outgoing("300.00");
+        FinancePaymentAllocationStateRow State(OutgoingMoneyEventRow payment, string unallocated) => new()
+        {
+            CompanyId = Company, PaymentId = payment.PaymentId, CurrencyId = Try, OriginalAmountText = payment.AmountText,
+            UnallocatedAmountText = unallocated, Version = 1, UpdatedBy = "SENTETIK-seed",
+            UpdatedAtUtc = new DateTimeOffset(2026, 10, 27, 12, 0, 0, TimeSpan.Zero),
+        };
+        await using (var run = await Run.CreateAsync([Row("500.00", "500.00")], payments: [Payment(Guid.NewGuid(), "1000.00")],
+            outgoing: [paid], paymentStates: [State(paid, "0.00")]))
+        {
+            var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+            Assert.Equal([new SalesPartyRiskAmountV1(Try, 1000m)], answer.BalanceDeductions!.Amounts);
+            // The credit panel keeps its historical per-currency netting.
+            Assert.Equal([new SalesPartyRiskAmountV1(Try, 500m)], (await run.Port(Company).OpenReceivablesAsync(Company, Party, Account,
+                default)).Amounts);
+        }
+
+        // Only the unlinked part (100 of 300) of a partly linked payment gives customer credit back: 1000 - 100 = 900.
+        await using (var partly = await Run.CreateAsync([Row("500.00", "500.00")], payments: [Payment(Guid.NewGuid(), "1000.00")],
+            outgoing: [halfLinked], paymentStates: [State(halfLinked, "100.00")]))
+        {
+            Assert.Equal([new SalesPartyRiskAmountV1(Try, 900m)],
+                (await partly.Port(Company).ReadPartyRiskAsync(Party, Account)).BalanceDeductions!.Amounts);
+        }
+
+        // A state Finance cannot reconcile with its payment: unavailable, never a guess.
+        var broken = Outgoing("50.00");
+        await using var bad = await Run.CreateAsync([Row("500.00", "500.00")], payments: [Payment(Guid.NewGuid(), "100.00")],
+            outgoing: [broken], paymentStates: [State(broken, "60.00")]);
+        Assert.Equal(SalesPartyRiskFigureStateV1.Unavailable,
+            (await bad.Port(Company).ReadPartyRiskAsync(Party, Account)).BalanceDeductions!.State);
+    }
+
+    [Fact]
     public async Task An_approved_reversal_alone_excludes_the_payment_even_without_a_zeroed_allocation_state()
     {
         // Review A P3-2: the reversal barrier also zeroes the state, but the exclusion must hold on its own.
@@ -685,7 +724,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             FinanceSourceAllocationStateRow[]? states = null, ReversalProposalRow[]? reversals = null,
             OutgoingMoneyEventRow[]? outgoing = null, OutgoingMoneyEventReversalRow[]? paymentReversals = null,
             PartyCreditLimitRow[]? limits = null, PartyCollateralRow[]? collaterals = null,
-            FinancePartyBalanceAssignmentRow[]? assignments = null)
+            FinancePartyBalanceAssignmentRow[]? assignments = null, FinancePaymentAllocationStateRow[]? paymentStates = null)
         {
             var run = new Run();
             var companies = rows.Select(row => row.CompanyId).Concat(payments.Select(row => row.CompanyId))
@@ -705,6 +744,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
                 db.PartyCreditLimits.AddRange((limits ?? []).Where(row => row.CompanyId == company));
                 db.PartyCollaterals.AddRange((collaterals ?? []).Where(row => row.CompanyId == company));
                 db.PartyBalanceAssignments.AddRange((assignments ?? []).Where(row => row.CompanyId == company));
+                db.PaymentAllocationStates.AddRange((paymentStates ?? []).Where(row => row.CompanyId == company));
                 await db.SaveChangesAsync();
             }
 

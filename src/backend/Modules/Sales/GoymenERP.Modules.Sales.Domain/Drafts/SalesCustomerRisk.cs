@@ -183,10 +183,10 @@ public sealed record SalesRiskEvaluation(
 /// stage is the BALANCE component: all open receivables − all received advances, overpayments and unallocated payments − all open
 /// supplier invoices, every amount in TL at the check day's TCMB selling rate (SAT-D47; no rate → "hesaplanamıyor"), and 0 when
 /// it is negative — floored BEFORE the shipped, remainder and this-order stages are added (S19). When every amount is already in
-/// the total's currency it is netted there (the same figure without a round trip through TL); otherwise each amount is converted
-/// to TL and rounded on its own (SAT-D207), the TL net is floored and then converted once to the total's currency (SAT-D200,
-/// SAT-D203, rounded per SAT-D206). Without deductions the receivables are taken as answered (an owner netting them per currency
-/// itself).</item>
+/// the total's currency it is netted there (the same figure without a round trip through TL); the TL total converts each
+/// amount and rounds it on its own (SAT-D207); a foreign limit over mixed currencies nets the EXACT TL values (SAT-D206: the
+/// intermediate TL value is not rounded), floors them and converts once to the limit's currency, rounded there. Without
+/// deductions the receivables are taken as answered (an owner netting them per currency itself).</item>
 /// <item>Collateral, DBS and net risk are NOT inputs: they belong to the net-risk policy (DEC-FIN-007/008, OPEN-010) and stay out
 /// of the gross risk and of this outcome.</item>
 /// </list>
@@ -384,41 +384,61 @@ public static class SalesCustomerRiskCalculator
     {
         const string component = SalesRiskComponents.OpenReceivables;
         var inTarget = receivables.Amounts.Concat(deductions.Amounts).All(amount => amount.CurrencyId == target.CurrencyId);
-        var netting = inTarget ? target : local;
-        if (netting is null)
+        if (inTarget || (local is not null && target.CurrencyId == local.CurrencyId))
+        {
+            // Netted in the total's own currency: in the limit's currency when every amount is already in it; in TL for the TL
+            // total, each converted amount rounded on its own (SAT-D207), as the other stages are.
+            var owed = Sum(component, receivables, target.CurrencyId, target.Scale, reasons, rates);
+            var paid = Sum(SalesRiskComponents.BalanceDeductions, deductions, target.CurrencyId, target.Scale, reasons, rates);
+            if (owed is not { } receivable || paid is not { } deducted)
+            {
+                return null;
+            }
+
+            try
+            {
+                var net = receivable.Subtract(deducted);
+                // S19 / SAT-D489: a balance in the customer's favour is zero risk; it never opens room above the limit.
+                return net.IsLessThan(Money.Zero(target.CurrencyId, target.Scale)) ? Money.Zero(target.CurrencyId, target.Scale) : net;
+            }
+            catch (OverflowException)
+            {
+                reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.AmountInvalid));
+                return null;
+            }
+        }
+
+        if (local is null)
         {
             reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.LocalCurrencyUnavailable));
             return null;
         }
 
-        var owed = Sum(component, receivables, netting.CurrencyId, netting.Scale, reasons, rates);
-        var paid = Sum(SalesRiskComponents.BalanceDeductions, deductions, netting.CurrencyId, netting.Scale, reasons, rates);
-        if (owed is not { } receivable || paid is not { } deducted)
-        {
-            return null;
-        }
-
-        Money net;
+        // A foreign-currency limit over mixed currencies: every amount's EXACT TL value (SAT-D206: the intermediate TL value is
+        // not rounded), netted, floored, then converted once to the limit's currency and rounded there (review A P1-1).
         try
         {
-            net = receivable.Subtract(deducted);
-        }
-        catch (OverflowException)
-        {
-            reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.AmountInvalid));
-            return null;
-        }
+            decimal? net = 0m;
+            foreach (var (amount, sign) in receivables.Amounts.Select(amount => (amount, 1m))
+                         .Concat(deductions.Amounts.Select(amount => (amount, -1m))))
+            {
+                if (SalesRiskCurrencyConversion.ToLocalExact(amount.Amount, amount.CurrencyId, rates) is not { } exact)
+                {
+                    reasons.Add(new SalesRiskReason(sign > 0m ? component : SalesRiskComponents.BalanceDeductions,
+                        SalesRiskReasonCodes.ExchangeRateUnavailable));
+                    net = null;
+                    continue;
+                }
 
-        // S19 / SAT-D489: a balance in the customer's favour is zero risk; it never opens room above the limit.
-        var floored = net.IsLessThan(Money.Zero(netting.CurrencyId, netting.Scale)) ? Money.Zero(netting.CurrencyId, netting.Scale) : net;
-        if (netting.CurrencyId == target.CurrencyId)
-        {
-            return floored;
-        }
+                net += sign * exact;
+            }
 
-        try
-        {
-            if (SalesRiskCurrencyConversion.Convert(floored.Amount, netting.CurrencyId, target.CurrencyId, target.Scale, rates) is { } converted)
+            if (net is not { } balance)
+            {
+                return null;
+            }
+
+            if (SalesRiskCurrencyConversion.FromLocalExact(Math.Max(balance, 0m), target.CurrencyId, target.Scale, rates) is { } converted)
             {
                 return converted;
             }
@@ -556,21 +576,37 @@ public static class SalesRiskCurrencyConversion
         SalesRiskExchangeRates rates)
     {
         ArgumentNullException.ThrowIfNull(rates);
-        decimal inLocal;
+        return ToLocalExact(amount, sourceCurrencyId, rates) is { } inLocal
+            ? FromLocalExact(inLocal, targetCurrencyId, targetScale, rates)
+            : null;
+    }
+
+    /// <summary>
+    /// An amount's exact (unrounded) TL value at the check day's rate (SAT-D206: the intermediate TL value is not rounded); null
+    /// when the rate is missing.
+    /// </summary>
+    public static decimal? ToLocalExact(decimal amount, Guid sourceCurrencyId, SalesRiskExchangeRates rates)
+    {
+        ArgumentNullException.ThrowIfNull(rates);
         if (sourceCurrencyId == rates.LocalCurrencyId)
         {
-            inLocal = amount;
+            return amount;
         }
-        else if (rates.TryGetToLocal(sourceCurrencyId, out var sourceRate))
-        {
-            var source = Money.Of(amount, sourceCurrencyId, Math.Min(Money.SignificantDecimals(amount), Money.MaximumScale));
-            inLocal = sourceRate.ConvertExact(source);
-        }
-        else
+
+        if (!rates.TryGetToLocal(sourceCurrencyId, out var sourceRate))
         {
             return null;
         }
 
+        var source = Money.Of(Math.Abs(amount), sourceCurrencyId, Math.Min(Money.SignificantDecimals(amount), Money.MaximumScale));
+        var converted = sourceRate.ConvertExact(source);
+        return amount < 0m ? -converted : converted;
+    }
+
+    /// <summary>An exact TL value in <paramref name="targetCurrencyId"/>, rounded once (SAT-D206); null when the rate is missing.</summary>
+    public static Money? FromLocalExact(decimal inLocal, Guid targetCurrencyId, int targetScale, SalesRiskExchangeRates rates)
+    {
+        ArgumentNullException.ThrowIfNull(rates);
         decimal inTarget;
         if (targetCurrencyId == rates.LocalCurrencyId)
         {
