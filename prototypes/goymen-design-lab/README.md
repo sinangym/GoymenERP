@@ -1,0 +1,93 @@
+# Göymen Design Lab — Premium Glass ve Data Intelligence (prototip)
+
+> **Durum: ÖNERİ / prototip — karar değildir.** Bu klasör ERP uygulamasından tamamen
+> yalıtılmıştır: `src/` altındaki hiçbir dosyaya bağlanmaz, hiçbir ERP bağımlılığını
+> değiştirmez, npm paketi kullanmaz, ağ çağrısı yapmaz. Tüm veriler sentetiktir
+> (müşteriler `M-0xx` kodlu, kişi adı yok). Üretim ERP'sine Premium Glass dönüşümü
+> uygulanmaz; buradaki bulgular ayrı bir UI kararına girdi olur
+> (`docs/ui/UI_DESIGN_SYSTEM.md` satır 8 ve 31 bugün dekoratif stili, ağır gölgeyi ve geniş degradeyi reddeder).
+
+## Çalıştırma
+
+```bash
+# depo kökünden (fontlar src/frontend/goymen-erp-web/src/assets/fonts altından okunur)
+python3 -m http.server 8765
+# tarayıcı: http://localhost:8765/prototypes/goymen-design-lab/index.html
+```
+
+Bağımlılık yok: vanilla JS (klasik `<script>`), CSS değişkenleri, inline SVG.
+Lisans/sürüm/güvenlik onayı gerektiren yeni paket eklenmedi.
+
+## Eksenler (üst kontrol çubuğu, `Ctrl K` komut paleti, URL parametresi)
+
+| Eksen | Değerler | URL |
+|---|---|---|
+| Tema | Açık · Koyu · Bordo | `theme=light\|dark\|burgundy` |
+| Cam seviyesi | L0 Opak Enterprise · L1 Soft · L2 Premium · L3 Spatial · L4 Kontrollü Liquid | `glass=0..4` |
+| Veri yoğunluğu | Sıkı 30 px · Standart 36 px · Rahat 44 px satır | `density=compact\|standard\|comfortable` |
+| Animasyon | Açık · Kapalı (`prefers-reduced-motion` izlenir) | `motion=on\|off` |
+| Performans | Kalite (canlı `backdrop-filter`) · Ekonomik (önceden bulanıklaştırılmış arka plan, canlı blur yok) · RDP/ince istemci (opak, gölgesiz, hareketsiz) | `perf=quality\|economy\|rdp` |
+| Arka plan | Renk ağı · Sahne (zorlu, yoğun) · Düz | `backdrop=mesh\|scene\|plain` |
+| Tablo yüzeyi | Opak · Cam | `table=opaque\|glass` |
+
+URL'de herhangi bir eksen varsa kayıtlı ayarlar yok sayılır (ölçüm ve paylaşım tekrarlanabilir).
+
+## Ekranlar
+
+| # | Ekran | Durum |
+|---|---|---|
+| 1 | Yönetici özeti (V25 yönünde özgün Spatial) — KPI kartları, 60 günlük üretim/sevk grafiği, onaylar, yaşlandırma, hat bazında üretim, riskler, AI öneri kartı | **İlk teslimat** |
+| 4 | Yoğun stok tablosu + etiket çekmecesi — 1.000/10.000 satır sanal kaydırma, sıralama, arama, depo/durum filtresi, klavye (↑↓ Enter Boşluk Esc), toplu işlem çubuğu, "görünür satır toplamı — şirket toplamı değildir" uyarısı, etiket önizleme ve iz sürme | **İlk teslimat** |
+| — | Tema ve cam karşılaştırması — aynı içerik L0–L4, tarayıcıda hesaplanan en kötü durum kontrastı, tema × seviye tablosu ve eşik opaklık | **İlk teslimat** |
+| 6 | Friday tarzı özgün AI paneli — betikli cevaplar, durum animasyonları, yerel AI-D64 ön kontrol demosu, bas-konuş simülasyonu (mikrofon açılmaz) | İlk teslimat (panel) |
+| — | Liquid Glass deneyi — CSS buzlu cam vs SVG `feDisplacementMap` kırılma, sürüklenebilir mercek | İzole deney |
+| 2, 3, 5, 7, 8 | Finans/nakit, Üretim Intelligence, Sipariş girişi, AI Command Center, Mobil | Faz L2 (yer tutucu; aynı bileşenlerle) |
+
+Her KPI kartı kaynağını gösterir: **Uç nokta var** / **Toplama portu gerekli** /
+**Kararla tanımlı, uç nokta yok** (EK-26 FormulaId bekliyor). Kartlardaki sayılar
+sentetiktir; ERP'de aynı sayı yalnız ortak deterministik KPI servisinden gelir.
+
+## Ölçümler
+
+`tools/measure.js` (Playwright, depoda kurulu olanı kullanır):
+
+```bash
+node prototypes/goymen-design-lab/tools/measure.js <çıktı-klasörü> [--shots]
+```
+
+Son koşu: `measurements/2026-12-09-headless-chromium.json` (Chromium 158, başsız, GPU'suz).
+
+**Kontrast (en kötü durum alt sınırı, üçüncül metin, ≥4,5 gerekir):**
+
+| Tema | L0 | L1 | L2 | L3/L4 | Eşik kart opaklığı |
+|---|---|---|---|---|---|
+| Açık | 5,81 | 5,50 | 4,92 | 4,30 ✗ | %73 |
+| Koyu | 6,39 | 6,13 | 5,58 | 4,92 | %59 |
+| Bordo | 5,66 | 5,15 | 4,22 ✗ | 3,29 ✗ | %86 |
+
+Ana ve ikincil metin bütün tema/seviyelerde ≥4,5 geçer. Sonuç: "%72 evrensel kural"
+değil; eşik temaya göre %59–%86 arasında değişir. Bordo temada L2 ve üstünde içerik
+yüzeyi ya daha opak olmalı ya da üçüncül metin tonu koyulaştırılmalı.
+
+**Kaydırma (10.000 satır, 3 sn programlı kaydırma, FPS — yalnız göreli):**
+
+| Tablo | Performans | L0 | L2 | L3 |
+|---|---|---|---|---|
+| Opak | Kalite | 60 | 56 | 43 |
+| Cam | Kalite | 61 | 26 | 23 |
+| Opak / Cam | Ekonomik | 61 | 61 | 60–61 |
+| Opak / Cam | RDP | 60–61 | 61 | 61 |
+
+Uzun görev: hiçbir koşuda 0. DOM'da en fazla 31 satır (sanal kaydırma).
+Başsız Chromium yazılımla çizer (GPU yok); bu, GPU'suz ince istemci/RDP için kötü
+durum yaklaşımıdır, gerçek cihaz ölçümünün yerini tutmaz. Çıkarım: yoğun tabloda canlı
+`backdrop-filter` en pahalı kalemdir; tablo opak + kabuk cam, ya da "Ekonomik" mod
+(önceden bulanıklaştırılmış zemin) tam kare hızını korur.
+
+## Sınırlar
+
+- Gerçek AI/STT/TTS çağrısı yoktur. AI paneli betiklidir; AI-D64 kontrolü burada
+  yalnız görsel demodur (gerçek kontrol backend'de, yerel ve ana veriyle).
+- WebGL yoktur. L4 SVG kırılması yalnız Chromium'da çizilir ve yalnız dock/raya uygulanır.
+- CodeXR veya başka ücretli kaynaktan kod kopyalanmamıştır; V25/V30/V58/V60/V63/V64/
+  Friday yalnız ilke olarak (katmanlama, mekânsal pencere, dock, durum orb'u) referanstır.

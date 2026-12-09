@@ -1,0 +1,217 @@
+/*
+ * Göymen Design Lab — deney token'ları (ÖNERİ, karar değildir).
+ *
+ * Dört bağımsız eksen, kök öğe üzerinde data-* nitelikleriyle seçilir:
+ *   data-lab-theme   light | dark | burgundy        renk ailesi
+ *   data-glass       0..4                           L0 opak · L1 soft · L2 premium · L3 spatial · L4 kontrollü liquid
+ *   data-density     compact | standard | comfortable
+ *   data-motion      on | off
+ *   data-perf        quality | economy | rdp         canlı blur · önceden bulanıklaştırılmış arka plan · uzak masaüstü
+ *   data-backdrop    mesh | scene | plain
+ *   data-table       opaque | glass                  yoğun tablo yüzeyi (karşılaştırma için)
+ *
+ * Değerler deney başlangıcıdır. Lab'daki kontrast ve FPS ölçümleri bunları doğrulamak/çürütmek içindir;
+ * hiçbiri "ölçülmüş evrensel kural" değildir. Üretim token'ları (src/ui/tokens.css) değişmez.
+ * Renk değerleri ERP'nin bugünkü token'larından türetildi (vurgu #2a57e3, metin #141920).
+ */
+
+:root {
+  --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+
+  /* hareket — Carbon productive/expressive eğrileri (referans) */
+  --t-fast: 120ms;
+  --t-mid: 220ms;
+  --t-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ease-x: cubic-bezier(0.4, 0.14, 0.3, 1);
+}
+
+/* ───────── Tema: Açık ───────── */
+:root,
+:root[data-lab-theme='light'] {
+  color-scheme: light;
+  --bg: #e9edf4;
+  --ink: #141920;
+  --ink-2: #434b58;
+  --ink-3: #5c6676;
+  --accent: #2a57e3;
+  --accent-ink: #1d44be;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(42, 87, 227, 0.12);
+  --srf: 255 255 255;
+  --srf-solid: #ffffff;
+  --srf-sunken: #f3f5f8;
+  --line: rgba(20, 25, 32, 0.1);
+  --line-strong: rgba(20, 25, 32, 0.18);
+  --g-edge: rgba(255, 255, 255, 0.7);
+  --g-hi: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --ok: #18733f;
+  --ok-dot: #23a15c;
+  --warn: #8f5400;
+  --warn-dot: #df9512;
+  --bad: #be2f27;
+  --bad-dot: #e0463c;
+  --info-dot: #2a57e3;
+  --amb-1: #6f97ff;
+  --amb-2: #b4c6ff;
+  --amb-3: #7fd3e3;
+  --amb-4: #e7d3ff;
+  /* kontrast hesabında "en kötü arka plan" uçları */
+  --bd-light: #f4f7ff;
+  --bd-dark: #6f97ff;
+  --c1: #2a57e3;
+  --c2: #12a3b8;
+  --c3: #e39a12;
+  --c4: #9a5ce6;
+  --c5: #d6455b;
+  --c6: #5b6b80;
+  --sh-1: 0 1px 2px rgba(20, 25, 32, 0.06);
+  --sh-2: 0 6px 18px rgba(16, 24, 48, 0.08);
+  --sh-3: 0 18px 48px rgba(16, 24, 48, 0.16);
+}
+
+/* ───────── Tema: Koyu (grafit) ───────── */
+:root[data-lab-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0c0f14;
+  --ink: #eef1f6;
+  --ink-2: #b9c2cf;
+  --ink-3: #95a0b0;
+  --accent: #7b9cff;
+  --accent-ink: #a9bdff;
+  --on-accent: #0b1020;
+  --accent-soft: rgba(123, 156, 255, 0.16);
+  --srf: 24 29 37;
+  --srf-solid: #181d25;
+  --srf-sunken: #12161d;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --g-edge: rgba(255, 255, 255, 0.12);
+  --g-hi: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ok: #5fd08e;
+  --ok-dot: #3fbf75;
+  --warn: #f0b552;
+  --warn-dot: #e3a02b;
+  --bad: #ff8178;
+  --bad-dot: #f0574d;
+  --info-dot: #7b9cff;
+  --amb-1: #1d3e9a;
+  --amb-2: #0e5b6b;
+  --amb-3: #3b2a77;
+  --amb-4: #151b2c;
+  --bd-light: #2c56c9;
+  --bd-dark: #07090d;
+  --c1: #7b9cff;
+  --c2: #3fc7d8;
+  --c3: #f0b552;
+  --c4: #b98cff;
+  --c5: #ff7a8c;
+  --c6: #8b97a8;
+  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sh-2: 0 8px 22px rgba(0, 0, 0, 0.35);
+  --sh-3: 0 22px 60px rgba(0, 0, 0, 0.55);
+}
+
+/* ───────── Tema: Bordo (sıcak nötr) ───────── */
+:root[data-lab-theme='burgundy'] {
+  color-scheme: light;
+  --bg: #f1e8de;
+  --ink: #2a1d1a;
+  --ink-2: #5a4741;
+  --ink-3: #74615a;
+  --accent: #7a1f33;
+  --accent-ink: #6a1a2c;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(122, 31, 51, 0.12);
+  --srf: 255 251 246;
+  --srf-solid: #fffbf6;
+  --srf-sunken: #f7f0e7;
+  --line: rgba(42, 29, 26, 0.11);
+  --line-strong: rgba(42, 29, 26, 0.2);
+  --g-edge: rgba(255, 255, 255, 0.66);
+  --g-hi: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --ok: #2f6b3a;
+  --ok-dot: #3d9a52;
+  --warn: #8a5300;
+  --warn-dot: #d1931c;
+  --bad: #a3232f;
+  --bad-dot: #cf3b47;
+  --info-dot: #7a1f33;
+  --amb-1: #b9566c;
+  --amb-2: #e6c39e;
+  --amb-3: #8f3249;
+  --amb-4: #f4dccb;
+  --bd-light: #fbf1e8;
+  --bd-dark: #8f3249;
+  --c1: #7a1f33;
+  --c2: #b8743a;
+  --c3: #3f6f8a;
+  --c4: #a8485e;
+  --c5: #5d7a3c;
+  --c6: #7d6a62;
+  --sh-1: 0 1px 2px rgba(42, 29, 26, 0.07);
+  --sh-2: 0 6px 18px rgba(60, 30, 24, 0.1);
+  --sh-3: 0 18px 48px rgba(60, 30, 24, 0.18);
+}
+
+/* ───────── Cam seviyeleri ───────── */
+/* a-*: yüzey opaklığı · b-*: blur · L0 tam opak, blur yok */
+:root,
+:root[data-glass='0'] {
+  --a-nav: 1; --a-card: 1; --a-over: 1;
+  --b-nav: 0px; --b-card: 0px; --b-over: 0px;
+  --sat: 100%;
+  --r-1: 6px; --r-2: 10px; --r-3: 12px;
+  --gap: 14px;
+  --edge: var(--line);
+  --hi: none;
+}
+:root[data-glass='1'] {
+  --a-nav: 0.9; --a-card: 0.94; --a-over: 0.92;
+  --b-nav: 10px; --b-card: 6px; --b-over: 12px;
+  --sat: 130%;
+  --r-1: 8px; --r-2: 12px; --r-3: 14px;
+  --gap: 14px;
+  --edge: var(--line);
+  --hi: var(--g-hi);
+}
+:root[data-glass='2'] {
+  --a-nav: 0.76; --a-card: 0.82; --a-over: 0.82;
+  --b-nav: 16px; --b-card: 10px; --b-over: 18px;
+  --sat: 160%;
+  --r-1: 10px; --r-2: 16px; --r-3: 20px;
+  --gap: 16px;
+  --edge: var(--g-edge);
+  --hi: var(--g-hi);
+}
+:root[data-glass='3'],
+:root[data-glass='4'] {
+  --a-nav: 0.6; --a-card: 0.68; --a-over: 0.74;
+  --b-nav: 26px; --b-card: 16px; --b-over: 26px;
+  --sat: 170%;
+  --r-1: 12px; --r-2: 20px; --r-3: 28px;
+  --gap: 18px;
+  --edge: var(--g-edge);
+  --hi: var(--g-hi);
+}
+
+/* ───────── Yoğunluk ───────── */
+:root,
+:root[data-density='standard'] { --row: 36px; --pad: 16px; --fs: 13.5px; --ctl: 32px; }
+:root[data-density='compact'] { --row: 30px; --pad: 12px; --fs: 12.5px; --ctl: 28px; }
+:root[data-density='comfortable'] { --row: 44px; --pad: 20px; --fs: 14px; --ctl: 36px; }
+
+/* ───────── Hareket kapalı / azaltılmış hareket ───────── */
+:root[data-motion='off'] { --t-fast: 0ms; --t-mid: 0ms; --t-slow: 0ms; }
+
+/* ───────── Performans modları ───────── */
+/* economy: canlı backdrop-filter yok; arka plan bir kez bulanıklaştırılır (V25 / Fluent Mica yaklaşımı) */
+/* rdp: uzak masaüstü / GPU'suz istemci — cam seviyesinden bağımsız opak, gölgesiz, hareketsiz */
+:root[data-perf='rdp'] {
+  --a-nav: 1; --a-card: 1; --a-over: 1;
+  --b-nav: 0px; --b-card: 0px; --b-over: 0px;
+  --sh-2: none; --sh-3: 0 0 0 1px var(--line-strong);
+  --t-fast: 0ms; --t-mid: 0ms; --t-slow: 0ms;
+  --hi: none;
+}

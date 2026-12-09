@@ -1,0 +1,15 @@
+/*
+ * Design Lab fonts: IBM Plex Sans/Mono, the ERP's own files (SIL OFL 1.1), referenced in place.
+ * No copy, no CDN. Served from the repository root (see README) these relative paths resolve to
+ * src/frontend/goymen-erp-web/src/assets/fonts/. tools/build-artifact.sh rewrites them for a bundle.
+ */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-Regular-Latin1.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+2013-2044, U+20AC, U+2212; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-Regular-Latin2.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-017F; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-Medium-Latin1.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+2013-2044, U+20AC, U+2212; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-Medium-Latin2.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-017F; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-SemiBold-Latin1.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+2013-2044, U+20AC, U+2212; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-SemiBold-Latin2.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-017F; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 700; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-Bold-Latin1.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+2013-2044, U+20AC, U+2212; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 700; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexSans-Bold-Latin2.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-017F; }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexMono-Regular-Latin1.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url('../../../src/frontend/goymen-erp-web/src/assets/fonts/IBMPlexMono-Medium-Latin1.woff2') format('woff2'); }
