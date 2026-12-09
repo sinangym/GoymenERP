@@ -13,7 +13,8 @@ public sealed partial class FinanceDbContext
     internal const string AllocationCrossCurrencyCheck =
         "([ItemCurrencyId] IS NULL AND [ItemAmountText] IS NULL AND [ExchangeRateText] IS NULL AND [RateDay] IS NULL) OR "
         + "([ItemCurrencyId] IS NOT NULL AND [ItemCurrencyId] <> '00000000-0000-0000-0000-000000000000' "
-        + "AND [ItemCurrencyId] <> [CurrencyId] AND LEN([ItemAmountText]) > 0 AND LEN([ExchangeRateText]) > 0 "
+        + "AND [ItemCurrencyId] <> [CurrencyId] AND [ItemAmountText] IS NOT NULL AND LEN([ItemAmountText]) > 0 "
+        + "AND [ExchangeRateText] IS NOT NULL AND LEN([ExchangeRateText]) > 0 "
         + "AND [RateDay] IS NOT NULL)";
 
     /// <summary>A release never rewrites the open item side, its rate or its rate day.</summary>
