@@ -236,7 +236,7 @@ describe('what the screen deliberately does not offer', () => {
     expect(screen.queryByLabelText(/Takip politikası/)).toBeNull()
     expect(screen.queryByLabelText(/Şablon/)).toBeNull()
     expect(screen.getByLabelText('Stok birimi (kg)')).toBeTruthy()
-    expect(screen.getByText(/Takip ayarları henüz bu ekrandan değiştirilemez/)).toBeTruthy()
+    expect(screen.getByText(/Takip politikası henüz değiştirilemez/)).toBeTruthy()
   })
 
   it('has no activate action — the contract includes no activation command', async () => {
@@ -245,7 +245,7 @@ describe('what the screen deliberately does not offer', () => {
 
     await formVisible()
     expect(screen.queryByRole('button', { name: /Aktive/i })).toBeNull()
-    expect(screen.getByText(/kartından aktifleştirin/i)).toBeTruthy()
+    expect(screen.getByText(/ürün kartından aktifleştirilmesi gerekir/i)).toBeTruthy()
   })
 
   it('offers no AI draft panel, because no AI capability is published', async () => {

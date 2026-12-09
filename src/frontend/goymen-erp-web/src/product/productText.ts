@@ -249,7 +249,7 @@ export function productFieldPathLabel(path: string): string {
  * would pull an unfinished decision forward rather than complete this one.
  */
 export const PENDING_REFERENCE_NOTE =
-  'Teknik alanlar ürün ailesinden gelir. Takip ayarları henüz bu ekrandan değiştirilemez.'
+  'Teknik alanlar ürün ailesinden gelir. Takip politikası henüz değiştirilemez.'
 
 /**
  * A catalogue the server could not read. Distinct from an empty one: README —
@@ -464,7 +464,7 @@ export const PRODUCT_CREATE_TEXT = {
    * expect the button to do.
    */
   draftNote:
-    'Yeni ürün taslak olarak kaydedilir; kullanıma açmak için kartından aktifleştirin.',
+    'Yeni ürün taslak olarak kaydedilir; kullanıma açılması için ürün kartından aktifleştirilmesi gerekir.',
   /** §7: the code is server-generated and is not declared before the response. */
   codeNote: 'Ürün kodu, seçtiğiniz kod grubuna göre kayıttan sonra verilir.',
   nameLabel: 'Ürün adı',
