@@ -8,6 +8,9 @@
 :root[data-glass='1'] { --a-win: 0.9; --b-win: 14px; --a-in: 0.6; --r-win: 18px; }
 :root[data-glass='2'] { --a-win: 0.72; --b-win: 24px; --a-in: 0.5; --r-win: 26px; }
 :root[data-glass='3'], :root[data-glass='4'] { --a-win: 0.56; --b-win: 34px; --a-in: 0.42; --r-win: 32px; }
+/* A2b kontrast düzeltmesi: bordo temada L3/L4 iç yüzey %42 ile üçüncül metin en kötü durumda 3,70:1 kalıyordu (≥4,5 gerekir).
+   İç yüzey %72 → etkin opaklık %87,7 → 4,65:1. Yalnız bordo + spatial L3/L4'ü etkiler (--a-in yalnız spatial kurallarında okunur). */
+:root[data-lab-theme='burgundy'][data-glass='3'], :root[data-lab-theme='burgundy'][data-glass='4'] { --a-in: 0.72; }
 
 [data-layout='spatial'] .app {
   position: fixed; inset: 18px 18px 18px 18px; height: auto;

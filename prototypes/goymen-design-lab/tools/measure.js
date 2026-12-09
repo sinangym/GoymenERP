@@ -1,7 +1,8 @@
 /* Göymen Design Lab ölçüm betiği.
-   Kullanım (depo kökünden):  python3 -m http.server 8765  &  node prototypes/goymen-design-lab/tools/measure.js <çıktı-klasörü> [--shots]
-   Ölçer: (1) her tema × L0–L4 için en kötü durum kontrastı (sayfa içi WCAG formülü),
-          (2) 10.000 satırlık stok tablosunda programlı kaydırma sırasında kare sayısı (perf modu × cam seviyesi).
+   Kullanım (depo kökünden):  python3 -m http.server 8765  &  node prototypes/goymen-design-lab/tools/measure.js <çıktı-klasörü> [--shots] [--throttle=4,8]
+   Ölçer: (1) her tema × L0–L4 için en kötü durum kontrastı (sayfa içi WCAG formülü; A2b: canlı CSS'ten okunan spatial/klasik opaklıklarla),
+          (2) 10.000 satırlık stok tablosunda programlı kaydırma sırasında kare sayısı (perf modu × cam seviyesi; A2b: balanced eklendi),
+          (3) A2b: yönetici ekranında ana alan kaydırması (dock ve kartlar kayan içerikle birlikte).
    UYARI: başsız (headless) Chromium GPU'suz çalışır; FPS mutlak değil, yalnız modlar arası göreli karşılaştırmadır.
    Gerçek karar için hedef istemcilerde (ince istemci/RDP dahil) aynı sayfa açılıp üstteki sayaç okunmalıdır. */
 const { chromium } = require('playwright');
@@ -27,11 +28,26 @@ const BASE = process.env.LAB_URL || 'http://localhost:8765/prototypes/goymen-des
       const a = GL.spatialAlpha(aw, ai); o.spatial[lv] = { effectiveOpacity: +a.toFixed(3) };
       for (const t of ['light', 'dark', 'burgundy']) o.spatial[lv][t] = +GL.contrastTable(GL.readTheme(t), a).ink3.toFixed(2);
     }
+    /* A2b: canlı CSS'ten okunan değerler (tema × seviye × performans). Temaya özel düzeltmeler (bordo L3 --a-in) burada görünür. */
+    const r = document.documentElement, keep = Object.assign({}, r.dataset), num = k => parseFloat(getComputedStyle(r).getPropertyValue(k));
+    o.spatialLive = {}; o.classicLive = {};
+    for (const perf of ['quality', 'balanced', 'economy']) for (const t of ['light', 'dark', 'burgundy']) for (const g of ['2', '3']) {
+      r.dataset.labTheme = t; r.dataset.glass = g; r.dataset.perf = perf; r.dataset.layout = 'spatial';
+      const aw = num('--a-win'), ai = num('--a-in'), a = GL.spatialAlpha(aw, ai), v = GL.readTheme(t);
+      o.spatialLive[`${perf}/${t}/L${g}`] = { aWin: aw, aIn: ai, effective: +a.toFixed(3), ink3: +GL.contrastTable(v, a).ink3.toFixed(2) };
+      r.dataset.layout = 'classic';
+      const ac = num('--a-card'), an = num('--a-nav');
+      o.classicLive[`${perf}/${t}/L${g}`] = { aCard: ac, aNav: an, ink3Card: +GL.contrastTable(v, ac).ink3.toFixed(2), ink3Nav: +GL.contrastTable(v, an).ink3.toFixed(2) };
+    }
+    Object.assign(r.dataset, keep);
     return o;
   });
+  /* A2b matrisi: Kalite L0 taban çizgisi + dört mod × L2/L3 × iki kompozisyon × iki tablo yüzeyi */
   const runs = [];
-  for (const table of ['opaque', 'glass']) for (const perf of ['quality', 'economy', 'rdp']) for (const glass of ['0', '2', '3']) runs.push({ layout: 'classic', table, perf, glass });
-  for (const table of ['opaque', 'glass']) for (const perf of ['quality', 'economy', 'rdp']) for (const glass of ['0', '2', '3']) runs.push({ layout: 'spatial', table, perf, glass });
+  for (const layout of ['classic', 'spatial']) for (const table of ['opaque', 'glass']) {
+    runs.push({ layout, table, perf: 'quality', glass: '0' });
+    for (const perf of ['quality', 'balanced', 'economy', 'rdp']) for (const glass of ['2', '3']) runs.push({ layout, table, perf, glass });
+  }
   for (const { layout, table, perf, glass } of runs) {
     await p.goto(`${BASE}?theme=light&layout=${layout}&backdrop=scene&glass=${glass}&perf=${perf}&motion=off&table=${table}#stok`); await p.waitForTimeout(300);
     await p.click('[data-n="10000"]'); await p.waitForTimeout(400);
@@ -41,6 +57,34 @@ const BASE = process.env.LAB_URL || 'http://localhost:8765/prototypes/goymen-des
       (function step(t) { frames++; vt.scrollTop += 120; if (t - t0 < 3000) requestAnimationFrame(step); else { po && po.disconnect(); done({ fps: Math.round(frames * 1000 / (t - t0)), longTasks: long, domRows: document.querySelectorAll('.vt-row').length }); } })(t0);
     }));
     res.scroll.push(Object.assign({ layout, table, perf, glass }, r));
+  }
+  /* A2b: yönetici ekranı kaydırması — yüzen dock (g-over) ve kartlar kayan içeriğin üstünde/içinde */
+  res.execScroll = [];
+  for (const layout of ['classic', 'spatial']) for (const perf of ['quality', 'balanced', 'economy', 'rdp']) for (const glass of ['2', '3']) {
+    await p.goto(`${BASE}?theme=light&layout=${layout}&backdrop=scene&glass=${glass}&perf=${perf}&motion=off#yonetici`); await p.waitForTimeout(700);
+    const r = await p.evaluate(() => new Promise(done => {
+      const v = document.getElementById('view'), max = v.scrollHeight - v.clientHeight; let frames = 0, dir = 1; const t0 = performance.now();
+      const dock = document.querySelector('.dock'), dockShown = getComputedStyle(dock).display !== 'none';
+      (function step(t) { frames++; let y = v.scrollTop + 40 * dir; if (y >= max) { y = max; dir = -1; } else if (y <= 0) { y = 0; dir = 1; } v.scrollTop = y; if (t - t0 < 3000) requestAnimationFrame(step); else done({ fps: Math.round(frames * 1000 / (t - t0)), scrollRange: max, dockShown }); })(t0);
+    }));
+    res.execScroll.push(Object.assign({ layout, perf, glass }, r));
+  }
+  /* A2b (isteğe bağlı, --throttle=4,8): CDP ile ana iş parçacığı yavaşlatması. 60 FPS tavanının altına inip modları ayırt etmek için.
+     Yalnız renderer ana iş parçacığını yavaşlatır; raster/compositor yavaşlamaz. Yavaş istemci benzetimi DEĞİLDİR, göreli işarettir. */
+  const thr = (process.argv.find(a => a.startsWith('--throttle=')) || '').slice(11);
+  if (thr) {
+    res.throttled = [];
+    const cdp = await p.context().newCDPSession(p);
+    for (const rate of thr.split(',').map(Number)) {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+      for (const [screen, layout, glass] of [['stok', 'spatial', '2'], ['stok', 'classic', '3'], ['yonetici', 'spatial', '2'], ['yonetici', 'classic', '3']]) for (const perf of ['quality', 'balanced', 'economy', 'rdp']) {
+        await p.goto(`${BASE}?theme=light&layout=${layout}&backdrop=scene&glass=${glass}&perf=${perf}&motion=off&table=opaque#${screen}`); await p.waitForTimeout(1200);
+        if (screen === 'stok') { await p.click('[data-n="10000"]'); await p.waitForTimeout(1000); }
+        const fps = await p.evaluate(scr => new Promise(done => { const el = document.getElementById(scr === 'stok' ? 'vt' : 'view'), max = el.scrollHeight - el.clientHeight; let f = 0, dir = 1; const t0 = performance.now(); (function s(t) { f++; let y = el.scrollTop + (scr === 'stok' ? 120 : 40) * dir; if (y >= max) { y = max; dir = -1; } else if (y <= 0) { y = 0; dir = 1; } el.scrollTop = y; if (t - t0 < 3000) requestAnimationFrame(s); else done(Math.round(f * 1000 / (t - t0))); })(t0); }), screen);
+        res.throttled.push({ cpuThrottle: rate, screen, layout, glass, perf, fps });
+      }
+    }
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   }
   res.pageErrors = errors;
   fs.writeFileSync(path.join(out, 'measurements.json'), JSON.stringify(res, null, 2));

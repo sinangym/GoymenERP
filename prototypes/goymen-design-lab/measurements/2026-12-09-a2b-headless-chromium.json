@@ -1,0 +1,1052 @@
+{
+  "measuredAt": "2026-12-09T23:04:14.167Z",
+  "browser": "158.0.8127.88",
+  "headless": true,
+  "contrast": {
+    "light": {
+      "L0": {
+        "ink": 17.65,
+        "ink2": 8.8,
+        "ink3": 5.81
+      },
+      "L1": {
+        "ink": 16.72,
+        "ink2": 8.34,
+        "ink3": 5.5
+      },
+      "L2": {
+        "ink": 14.97,
+        "ink2": 7.46,
+        "ink3": 4.92
+      },
+      "L3": {
+        "ink": 13.09,
+        "ink2": 6.53,
+        "ink3": 4.3
+      },
+      "L4": {
+        "ink": 13.09,
+        "ink2": 6.53,
+        "ink3": 4.3
+      },
+      "ink3ThresholdOpacity": 0.73
+    },
+    "dark": {
+      "L0": {
+        "ink": 14.94,
+        "ink2": 9.41,
+        "ink3": 6.39
+      },
+      "L1": {
+        "ink": 14.34,
+        "ink2": 9.03,
+        "ink3": 6.13
+      },
+      "L2": {
+        "ink": 13.05,
+        "ink2": 8.22,
+        "ink3": 5.58
+      },
+      "L3": {
+        "ink": 11.5,
+        "ink2": 7.24,
+        "ink3": 4.92
+      },
+      "L4": {
+        "ink": 11.5,
+        "ink2": 7.24,
+        "ink3": 4.92
+      },
+      "ink3ThresholdOpacity": 0.59
+    },
+    "burgundy": {
+      "L0": {
+        "ink": 15.81,
+        "ink2": 8.45,
+        "ink3": 5.66
+      },
+      "L1": {
+        "ink": 14.39,
+        "ink2": 7.69,
+        "ink3": 5.15
+      },
+      "L2": {
+        "ink": 11.8,
+        "ink2": 6.3,
+        "ink3": 4.22
+      },
+      "L3": {
+        "ink": 9.19,
+        "ink2": 4.91,
+        "ink3": 3.29
+      },
+      "L4": {
+        "ink": 9.19,
+        "ink2": 4.91,
+        "ink3": 3.29
+      },
+      "ink3ThresholdOpacity": 0.86
+    },
+    "spatial": {
+      "L0": {
+        "effectiveOpacity": 1,
+        "light": 5.81,
+        "dark": 6.39,
+        "burgundy": 5.66
+      },
+      "L1": {
+        "effectiveOpacity": 0.96,
+        "light": 5.6,
+        "dark": 6.22,
+        "burgundy": 5.32
+      },
+      "L2": {
+        "effectiveOpacity": 0.86,
+        "light": 5.11,
+        "dark": 5.77,
+        "burgundy": 4.52
+      },
+      "L3": {
+        "effectiveOpacity": 0.745,
+        "light": 4.58,
+        "dark": 5.22,
+        "burgundy": 3.7
+      }
+    },
+    "spatialLive": {
+      "quality/light/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 5.11
+      },
+      "quality/light/L3": {
+        "aWin": 0.56,
+        "aIn": 0.42,
+        "effective": 0.745,
+        "ink3": 4.58
+      },
+      "quality/dark/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 5.77
+      },
+      "quality/dark/L3": {
+        "aWin": 0.56,
+        "aIn": 0.42,
+        "effective": 0.745,
+        "ink3": 5.22
+      },
+      "quality/burgundy/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 4.52
+      },
+      "quality/burgundy/L3": {
+        "aWin": 0.56,
+        "aIn": 0.72,
+        "effective": 0.877,
+        "ink3": 4.65
+      },
+      "balanced/light/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 5.11
+      },
+      "balanced/light/L3": {
+        "aWin": 0.56,
+        "aIn": 0.42,
+        "effective": 0.745,
+        "ink3": 4.58
+      },
+      "balanced/dark/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 5.77
+      },
+      "balanced/dark/L3": {
+        "aWin": 0.56,
+        "aIn": 0.42,
+        "effective": 0.745,
+        "ink3": 5.22
+      },
+      "balanced/burgundy/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 4.52
+      },
+      "balanced/burgundy/L3": {
+        "aWin": 0.56,
+        "aIn": 0.72,
+        "effective": 0.877,
+        "ink3": 4.65
+      },
+      "economy/light/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 5.11
+      },
+      "economy/light/L3": {
+        "aWin": 0.56,
+        "aIn": 0.42,
+        "effective": 0.745,
+        "ink3": 4.58
+      },
+      "economy/dark/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 5.77
+      },
+      "economy/dark/L3": {
+        "aWin": 0.56,
+        "aIn": 0.42,
+        "effective": 0.745,
+        "ink3": 5.22
+      },
+      "economy/burgundy/L2": {
+        "aWin": 0.72,
+        "aIn": 0.5,
+        "effective": 0.86,
+        "ink3": 4.52
+      },
+      "economy/burgundy/L3": {
+        "aWin": 0.56,
+        "aIn": 0.72,
+        "effective": 0.877,
+        "ink3": 4.65
+      }
+    },
+    "classicLive": {
+      "quality/light/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 4.92,
+        "ink3Nav": 4.65
+      },
+      "quality/light/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 4.3,
+        "ink3Nav": 3.98
+      },
+      "quality/dark/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 5.58,
+        "ink3Nav": 5.3
+      },
+      "quality/dark/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 4.92,
+        "ink3Nav": 4.55
+      },
+      "quality/burgundy/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 4.22,
+        "ink3Nav": 3.81
+      },
+      "quality/burgundy/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 3.29,
+        "ink3Nav": 2.83
+      },
+      "balanced/light/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 4.92,
+        "ink3Nav": 4.65
+      },
+      "balanced/light/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 4.3,
+        "ink3Nav": 3.98
+      },
+      "balanced/dark/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 5.58,
+        "ink3Nav": 5.3
+      },
+      "balanced/dark/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 4.92,
+        "ink3Nav": 4.55
+      },
+      "balanced/burgundy/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 4.22,
+        "ink3Nav": 3.81
+      },
+      "balanced/burgundy/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 3.29,
+        "ink3Nav": 2.83
+      },
+      "economy/light/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 4.92,
+        "ink3Nav": 4.65
+      },
+      "economy/light/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 4.3,
+        "ink3Nav": 3.98
+      },
+      "economy/dark/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 5.58,
+        "ink3Nav": 5.3
+      },
+      "economy/dark/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 4.92,
+        "ink3Nav": 4.55
+      },
+      "economy/burgundy/L2": {
+        "aCard": 0.82,
+        "aNav": 0.76,
+        "ink3Card": 4.22,
+        "ink3Nav": 3.81
+      },
+      "economy/burgundy/L3": {
+        "aCard": 0.68,
+        "aNav": 0.6,
+        "ink3Card": 3.29,
+        "ink3Nav": 2.83
+      }
+    }
+  },
+  "scroll": [
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "quality",
+      "glass": "0",
+      "fps": 61,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "quality",
+      "glass": "2",
+      "fps": 42,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "quality",
+      "glass": "3",
+      "fps": 41,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "balanced",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "balanced",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "economy",
+      "glass": "2",
+      "fps": 61,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "economy",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "rdp",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "opaque",
+      "perf": "rdp",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "quality",
+      "glass": "0",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "quality",
+      "glass": "2",
+      "fps": 20,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "quality",
+      "glass": "3",
+      "fps": 20,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "balanced",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "balanced",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "economy",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "economy",
+      "glass": "3",
+      "fps": 61,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "rdp",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "classic",
+      "table": "glass",
+      "perf": "rdp",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 28
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "quality",
+      "glass": "0",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "quality",
+      "glass": "2",
+      "fps": 17,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "quality",
+      "glass": "3",
+      "fps": 16,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "balanced",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "balanced",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "economy",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "economy",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "rdp",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "opaque",
+      "perf": "rdp",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "quality",
+      "glass": "0",
+      "fps": 61,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "quality",
+      "glass": "2",
+      "fps": 17,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "quality",
+      "glass": "3",
+      "fps": 16,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "balanced",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "balanced",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "economy",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "economy",
+      "glass": "3",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 29
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "rdp",
+      "glass": "2",
+      "fps": 60,
+      "longTasks": 0,
+      "domRows": 30
+    },
+    {
+      "layout": "spatial",
+      "table": "glass",
+      "perf": "rdp",
+      "glass": "3",
+      "fps": 61,
+      "longTasks": 0,
+      "domRows": 29
+    }
+  ],
+  "execScroll": [
+    {
+      "layout": "classic",
+      "perf": "quality",
+      "glass": "2",
+      "fps": 22,
+      "scrollRange": 569,
+      "dockShown": false
+    },
+    {
+      "layout": "classic",
+      "perf": "quality",
+      "glass": "3",
+      "fps": 19,
+      "scrollRange": 631,
+      "dockShown": true
+    },
+    {
+      "layout": "classic",
+      "perf": "balanced",
+      "glass": "2",
+      "fps": 61,
+      "scrollRange": 569,
+      "dockShown": false
+    },
+    {
+      "layout": "classic",
+      "perf": "balanced",
+      "glass": "3",
+      "fps": 60,
+      "scrollRange": 631,
+      "dockShown": true
+    },
+    {
+      "layout": "classic",
+      "perf": "economy",
+      "glass": "2",
+      "fps": 60,
+      "scrollRange": 569,
+      "dockShown": false
+    },
+    {
+      "layout": "classic",
+      "perf": "economy",
+      "glass": "3",
+      "fps": 60,
+      "scrollRange": 631,
+      "dockShown": true
+    },
+    {
+      "layout": "classic",
+      "perf": "rdp",
+      "glass": "2",
+      "fps": 61,
+      "scrollRange": 569,
+      "dockShown": false
+    },
+    {
+      "layout": "classic",
+      "perf": "rdp",
+      "glass": "3",
+      "fps": 60,
+      "scrollRange": 631,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "quality",
+      "glass": "2",
+      "fps": 15,
+      "scrollRange": 846,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "quality",
+      "glass": "3",
+      "fps": 15,
+      "scrollRange": 856,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "balanced",
+      "glass": "2",
+      "fps": 61,
+      "scrollRange": 846,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "balanced",
+      "glass": "3",
+      "fps": 61,
+      "scrollRange": 856,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "economy",
+      "glass": "2",
+      "fps": 61,
+      "scrollRange": 846,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "economy",
+      "glass": "3",
+      "fps": 61,
+      "scrollRange": 856,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "rdp",
+      "glass": "2",
+      "fps": 60,
+      "scrollRange": 846,
+      "dockShown": true
+    },
+    {
+      "layout": "spatial",
+      "perf": "rdp",
+      "glass": "3",
+      "fps": 60,
+      "scrollRange": 856,
+      "dockShown": true
+    }
+  ],
+  "throttled": [
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "quality",
+      "fps": 15
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "balanced",
+      "fps": 26
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "economy",
+      "fps": 26
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "rdp",
+      "fps": 27
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "quality",
+      "fps": 25
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "balanced",
+      "fps": 26
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "economy",
+      "fps": 27
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "rdp",
+      "fps": 29
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "quality",
+      "fps": 17
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "balanced",
+      "fps": 60
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "economy",
+      "fps": 58
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "rdp",
+      "fps": 60
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "quality",
+      "fps": 19
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "balanced",
+      "fps": 61
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "economy",
+      "fps": 60
+    },
+    {
+      "cpuThrottle": 4,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "rdp",
+      "fps": 60
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "quality",
+      "fps": 11
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "balanced",
+      "fps": 13
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "economy",
+      "fps": 12
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "rdp",
+      "fps": 13
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "quality",
+      "fps": 12
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "balanced",
+      "fps": 13
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "economy",
+      "fps": 12
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "stok",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "rdp",
+      "fps": 13
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "quality",
+      "fps": 18
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "balanced",
+      "fps": 61
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "economy",
+      "fps": 60
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "spatial",
+      "glass": "2",
+      "perf": "rdp",
+      "fps": 61
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "quality",
+      "fps": 20
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "balanced",
+      "fps": 61
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "economy",
+      "fps": 61
+    },
+    {
+      "cpuThrottle": 8,
+      "screen": "yonetici",
+      "layout": "classic",
+      "glass": "3",
+      "perf": "rdp",
+      "fps": 61
+    }
+  ],
+  "pageErrors": []
+}

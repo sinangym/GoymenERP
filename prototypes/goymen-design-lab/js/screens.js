@@ -392,6 +392,9 @@
 
   /* Spatial pencere: iç yüzeyin etkin opaklığı = 1 − (1 − pencere) × (1 − iç yüzey). Değerler spatial.css ile aynı. */
   var SPATIAL = [['L0', 1, 1], ['L1', 0.9, 0.6], ['L2', 0.72, 0.5], ['L3', 0.56, 0.42]];
+  /* Temaya özel iç yüzey opaklığı (spatial.css ile aynı): A2b'de bordo L3/L4 üçüncül metin kontrastı için %72 */
+  var SPATIAL_THEME_IN = { burgundy: { L3: 0.72 } };
+  GL.spatialInner = function (theme, lv, def) { return (SPATIAL_THEME_IN[theme] && SPATIAL_THEME_IN[theme][lv]) || def; };
   GL.spatialAlpha = function (aw, ai) { return 1 - (1 - aw) * (1 - ai); };
   function spatialContrastCard(themes) {
     return '<article class="g-card card" style="grid-column:1/-1;order:3"><div class="card-h"><h3>Spatial pencere — iç yüzey etkin opaklığı ve üçüncül metin alt sınırı</h3><div class="right"><span class="chip">blur yalnız pencerede</span></div></div><div class="scroll"><table class="data"><thead><tr><th>Seviye</th><th class="r">Pencere</th><th class="r">İç yüzey</th><th class="r">Etkin</th>' +
@@ -399,8 +402,8 @@
       SPATIAL.map(function (L) {
         var a = GL.spatialAlpha(L[1], L[2]);
         return '<tr><td>' + L[0] + '</td><td class="r num">%' + Math.round(L[1] * 100) + '</td><td class="r num">%' + Math.round(L[2] * 100) + '</td><td class="r num">%' + Math.round(a * 100) + '</td>' +
-          themes.map(function (t) { var c = GL.contrastTable(GL.readTheme(t[0]), a).ink3; return '<td class="r num ' + (c >= 4.5 ? 'pass' : 'fail') + '">' + c.toFixed(2) + '</td>'; }).join('') + '</tr>';
-      }).join('') + '</tbody></table></div><p class="muted sm">Pencerenin altında bulanık sahne vardır; iç kartlar blur kullanmaz. Hesap yine en kötü durum alt sınırıdır. Deneysel değerlerdir (bağlayıcı değil).</p></article>';
+          themes.map(function (t) { var ai = GL.spatialInner(t[0], L[0], L[2]), at = GL.spatialAlpha(L[1], ai), c = GL.contrastTable(GL.readTheme(t[0]), at).ink3; return '<td class="r num ' + (c >= 4.5 ? 'pass' : 'fail') + '"' + (ai !== L[2] ? ' title="iç yüzey %' + Math.round(ai * 100) + ', etkin %' + Math.round(at * 100) + '"' : '') + '>' + c.toFixed(2) + (ai !== L[2] ? '*' : '') + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div><p class="muted sm">Pencerenin altında bulanık sahne vardır; iç kartlar blur kullanmaz. Hesap yine en kötü durum alt sınırıdır. Deneysel değerlerdir (bağlayıcı değil). * Bordo L3/L4: iç yüzey %72 (A2b kontrast düzeltmesi; önceki %42 ile 3,70:1 idi).</p></article>';
   }
 
   /* ═════════ Üç tema yan yana (aynı ekran, aynı cam seviyesi) ═════════ */

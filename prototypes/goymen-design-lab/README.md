@@ -27,7 +27,7 @@ Lisans/sürüm/güvenlik onayı gerektiren yeni paket eklenmedi.
 | Cam seviyesi | L0 Opak Enterprise · L1 Soft · L2 Premium · L3 Spatial · L4 Kontrollü Liquid | `glass=0..4` |
 | Veri yoğunluğu | Sıkı 30 px · Standart 36 px · Rahat 44 px satır | `density=compact\|standard\|comfortable` |
 | Animasyon | Açık · Kapalı (`prefers-reduced-motion` izlenir) | `motion=on\|off` |
-| Performans | Kalite (canlı `backdrop-filter`) · Ekonomik (önceden bulanıklaştırılmış arka plan, canlı blur yok) · RDP/ince istemci (opak, gölgesiz, hareketsiz) | `perf=quality\|economy\|rdp` |
+| Performans | Kalite (canlı `backdrop-filter`) · Dengeli (A2b: seviyeye ayarlı statik bulanık zemin + yalnız yüzen yüzeylerde 12 px canlı blur) · Ekonomik (önceden bulanıklaştırılmış arka plan, canlı blur yok) · RDP/ince istemci (opak, gölgesiz, hareketsiz) | `perf=quality\|balanced\|economy\|rdp` |
 | Arka plan | Renk ağı · Sahne (zorlu, yoğun) · Düz | `backdrop=mesh\|scene\|plain` |
 | Tablo yüzeyi | Opak · Cam | `table=opaque\|glass` |
 
@@ -116,3 +116,10 @@ Bulgular:
 - **[Ö] Kontrast (spatial iç yüzey, üçüncül metin, en kötü durum, ≥4,5):** L2 etkin opaklık %86 → açık 5,11 · koyu 5,77 · bordo 4,52 (sınırda geçer); L3 %74,5 → açık 4,58 · koyu 5,22 · bordo **3,70 ✗**.
 - **[Ö] Hata düzeltildi:** spatial L0'da `blur(0px) saturate()` hâlâ filtre katmanı oluşturuyordu (ilk koşuda 33 FPS); L0'da filtre kaldırıldı → 61.
 - **[Ön] (bağlayıcı değil, U-3):** Spatial yön sürdürülecekse varsayılan "Ekonomik" (önceden bulanık arka plan) olmalı; canlı blur yalnız statik yüzeylerde (ray/üst çubuk/dock) denenmeli. Karar gerçek istemcide (ince istemci/RDP dahil) aynı sayfanın sayacıyla ve kullanıcı değerlendirmesiyle verilir.
+
+## A2b (9 Aralık 2026) — inceleme hazırlığı ve "Dengeli" mod — ayrıntı `LAB_DEVIR_A2b.md`
+
+- **Görsel fark ölçüldü** (`tools/visual-diff.js`, `measurements/2026-12-09-a2b-visual-diff.json`): 60 durumda Kalite ↔ Ekonomik SSIM 0,967–0,999. Fark çoğunlukla yüzeylerin arasındaki zeminde (Kalite'de keskin, Ekonomik'te 42 px bulanık) ve içerik dock/menü altından geçtiğinde (Ekonomik'te buzlanma yok) toplanıyor.
+- **Yeni `perf=balanced`** (`css/perf-balanced.css`): 60/60 durumda Kalite'ye Ekonomik'ten daha yakın. Başsız ölçümde Ekonomik ile aynı ≈60 FPS (Kalite: stok spatial 16–17, yönetici spatial 15). **Başsız Chromium, GPU yok, tek koşu: yalnız göreli.**
+- **Bordo spatial L3/L4** iç yüzey %72: üçüncül metin 3,70 → 4,65:1.
+- Yeni araçlar: `tools/visual-diff.js`, `tools/media.js` (medya depo dışına yazılır), `tools/smoke.js` (10 ekran × 4 mod × 2 kompozisyon). `tools/measure.js` Dengeli modu, yönetici kaydırmasını ve `--throttle=4,8` seçeneğini içerir.

@@ -1,0 +1,43 @@
+/* Göymen Design Lab — "Dengeli" performans modu (perf=balanced). DENEYSELDİR (A2b, 9 Aralık 2026); karar değildir.
+ *
+ * Amaç: Kalite modunun premium cam görünümüne yaklaşmak, ama yoğun ekranda kare başına blur maliyetini ödememek.
+ * Mevcut quality / economy / rdp modlarının davranışı DEĞİŞMEZ: bütün kurallar [data-perf='balanced'] altında.
+ *
+ * Teknik 1 — "Mica benzeri statik buz": arka plan BİR KEZ, cam seviyesine ayarlı (economy'deki sabit 42 px yerine)
+ *   yarıçapla bulanıklaştırılır. Uzun ömürlü taban yüzeyler (ray, üst çubuk, kart, tablo, spatial pencere) canlı
+ *   backdrop-filter kullanmaz; altlarındaki statik bulanık zemin yarı saydam yüzeyden görünür (grain ve parıltı
+ *   denendi, Kalite'ye benzerliği düşürdüğü için çıkarıldı).
+ * Teknik 2 — "Yalnız geçici/yüzen yüzeyde canlı blur": dock, çekmece, komut paleti, AI paneli, kolon menüsü ve toplu
+ *   işlem çubuğu (.g-over) canlı backdrop-filter'ı daha küçük yarıçapla (12 px) ve düşük doygunlukla korur. Bunlar küçük
+ *   alanlıdır ve çoğu yalnız açıkken çizilir; kaydırılan içerik bunların altından geçtiğinde canlı buzlama görünür kalır.
+ *
+ * Kontrast: yüzey opaklıkları Kalite moduyla aynıdır; en kötü durum kontrast hesabı değişmez.
+ */
+
+/* Statik yarıçap = Kalite modunda o yüzeyin kullandığı yarıçap: klasikte kart blur'u (--b-card), spatial'da pencere blur'u (--b-win).
+   (A2b ayarı: 8–42 px denendi; Kalite'ye en yakın SSIM bu eşleşmeyle elde edildi, bkz. LAB_DEVIR_A2b.md) */
+:root[data-perf='balanced'] { --b-static: var(--b-card); --sat-static: 100%; }
+:root[data-perf='balanced'][data-glass='1'] { --sat-static: 120%; }
+:root[data-perf='balanced'][data-glass='2'] { --sat-static: 130%; }
+:root[data-perf='balanced'][data-glass='3'],
+:root[data-perf='balanced'][data-glass='4'] { --sat-static: 135%; }
+:root[data-perf='balanced'][data-layout='spatial'] { --b-static: var(--b-win); }
+
+/* Teknik 1: tek seferlik, seviyeye ayarlı statik bulanıklık */
+[data-perf='balanced']:not([data-glass='0']) #backdrop { filter: blur(var(--b-static)) saturate(var(--sat-static)); }
+
+/* Taban yüzeylerde canlı blur yok */
+[data-perf='balanced'] .g-nav,
+[data-perf='balanced'] .g-card,
+[data-perf='balanced'] .g-table,
+[data-perf='balanced'][data-layout='spatial'] .app { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Denenip ÇIKARILAN buz ipuçları (A2b, Kalite'ye SSIM benzerliğiyle ölçüldü; ayrıntı LAB_DEVIR_A2b.md):
+   - SVG feTurbulence grain: koyu temada gürültü olarak göründü; ortalama SSIM 0,9903 → 0,978.
+   - Üst kenar parıltısı (beyaz degrade): ortalama SSIM 0,9907 → 0,9876; koyu temada belirgin.
+   Sonuç: en yakın görünüm, Kalite'de olmayan bir doku EKLEMEMEKLE elde ediliyor. */
+
+/* Teknik 2: yüzen/geçici yüzeylerde küçük yarıçaplı canlı blur */
+[data-perf='balanced']:not([data-glass='0']) .g-over {
+  backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%);
+}

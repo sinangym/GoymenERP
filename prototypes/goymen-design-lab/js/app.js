@@ -11,7 +11,7 @@
     glass: ['Cam', [['0', 'L0'], ['1', 'L1'], ['2', 'L2'], ['3', 'L3'], ['4', 'L4']]],
     density: ['Yoğunluk', [['compact', 'Sıkı'], ['standard', 'Standart'], ['comfortable', 'Rahat']]],
     motion: ['Animasyon', [['on', 'Açık'], ['off', 'Kapalı']]],
-    perf: ['Performans', [['quality', 'Kalite'], ['economy', 'Ekonomik'], ['rdp', 'RDP/ince istemci']]],
+    perf: ['Performans', [['quality', 'Kalite'], ['balanced', 'Dengeli'], ['economy', 'Ekonomik'], ['rdp', 'RDP/ince istemci']]],
     backdrop: ['Arka plan', [['mesh', 'Renk ağı'], ['scene', 'Sahne'], ['plain', 'Düz']]],
     table: ['Tablo yüzeyi', [['opaque', 'Opak'], ['glass', 'Cam']]]
   };
