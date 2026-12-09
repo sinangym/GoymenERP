@@ -66,10 +66,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 434 migrations; K3 pending.
 # B5a AddOpeningCountPiecesAndBatchFacts (Down THROW 52552) on top: 435 migrations; K3 pending.
 # tren-3 combined tree (#1242 #1228 #1239 #1240 ...): helper measured 437 migrations.
-# FX-D (+AddCrossCurrencyAllocations) on tren-5: helper measured 440 migrations.
-EXPECTED_MIGRATION_COUNT = 440
+# FX-D (+AddCrossCurrencyAllocations) merged with tren-6 (+AddGivenInstruments): helper measured 441 migrations.
+EXPECTED_MIGRATION_COUNT = 441
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '3a1ff9064ee551a257c0165aa0e0436add07caaa21259ffe5e67fc17571e16b7'
+    'f4053d76dc11497912ef2a7aebe564b13ccaf3fd6eb87b8f0953f9e4e57ab17e'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -134,13 +134,13 @@ EXPECTED_DURABLE_STORE_COUNT = 75
 # YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
 # YOL-D76 revision fix (store edit, same file set): helper measured 2054 risky inputs; K3 pending.
 # tren-3 combined tree: helper measured 2065 risky inputs, 437 migrations.
-# FX-D on tren-5 (cross-currency allocation): helper measured 2076 risky inputs, 440 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2076
+# FX-D merged with tren-6: helper measured 2080 risky inputs, 441 migrations.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2080
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'b23c9c2b6b5a6d9fb279ca4dcb8da13dbab04289be9e2f51e8938cfa2a412470'
+    'cba5d203bf28695b7765eb355631f7bc19e1714120dedaec2847ddbb322a0290'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1924,7 +1924,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventorySupplierReturnExitParticipant.cs": '90c070e8a5178e6bbfbe180a279e8187fde126731121e2b8db7ec1e1f46b90b6',
     # tren-1 wave 5 integration: values from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountService.cs": '9098e79434a64bcecb5be90ba12c280bddc88b90d3c085077d46f0d04664a4cd',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": 'c65b2b4421c0006528b72d9f7df116e6ba43872758babcd6c06a5acefa024f74',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": '7225b90dc7af0de57339b0fc51c4cfc54e80e39eb7b033143f862e1fbab499d0',
     "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs": "9302c2020efbcb759845790276bbf2580de085b8f4067afa7454397a816803fa",
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs": '76ee17103c5f7387c4c9a525b40f26fa7c9d0bdd95ac3a3d309aac1cf54e7731',
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnStore.cs": '81f0ac6181c9a4d8cba4c93efbb97ed7d4f1379a569fe175ca79c7d9bb5dc5f4',
