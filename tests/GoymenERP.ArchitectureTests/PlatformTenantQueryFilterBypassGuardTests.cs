@@ -2582,7 +2582,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // P2-e: registers the open item opening batch service; token counts unchanged (a74056a2 -> e3691d21).
                         // tren-3 combined tree (#1228 #1239 #1240 #1248): re-fingerprinted on the train head (e3691d21 -> fb7d0296).
                         // FX-C (FNS-D158): both allocation services get the Settings TCMB rate source; token counts unchanged (fb7d0296 -> 7c95981e).
-                        "7c95981e0b691c41d4ddbe55ce654990ac9433144a6dd5024ba474ff2b718d1c",
+                        // FX-C: registers the pending completion command service (7c95981e -> 932d830f).
+                        "932d830f5b7e2c8fee57141054866209629ecf0a62a4dd8a4ee2edbfeb8dd2cd",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7040,10 +7041,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
                 // migration) while a line carries a rate.
-                // FX-C: realized exchange difference table; Up creates its immutability trigger (52580), Down refuses (52581) while a
-                // fact exists (forward fix). Both numbers are FX's agreed range (52580-52589), used by no other migration.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209155752_AddRealizedExchangeDifferences.cs"] =
-                    new("d57984a4a72ce91e50699384a25d744f75fe05a73d388cdffcc2e870e3bf725a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
+                // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
+                // used by no other migration.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209171501_AddRealizedExchangeDifferences.cs"] =
+                    new("0cdbdff76a7c01e4bb954b676585e386da630ace6e6183001cf7df4e6b0e0a01", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =
                     new("89bd7e3939e0705db3d5580e2ba6e400f12dcb84ba0e3238be2fb979578d4982", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e: open item opening batch tables and the opening kinds' directions; Down refuses (52548, used by no other

@@ -57,22 +57,59 @@ internal static class FinanceRealizedExchangeDifferences
 
         row.InvoiceRateText = invoiceRateText;
         var settlementRate = await RateAsync(rates, settlementDay, openItem.CurrencyId, cancellationToken);
-        var direction = openItem.Direction == FinanceOpenItemDirectionCodes.Payable
+        if (!TryApply(row, openItem.Direction, settlementRate))
+        {
+            // A missing rate, or a rate whose product does not fit, is recorded as pending, never guessed.
+            row.State = FinanceRealizedExchangeDifferenceStates.RateUnavailable;
+        }
+
+        return row;
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 2026-12-09: the completing fact of a pending recorded fact at the same settlement day's rate, or null
+    /// when that rate is still missing (the fact stays pending).
+    /// </summary>
+    public static FinanceRealizedExchangeDifferenceRow? Complete(FinanceRealizedExchangeDifferenceRow pending,
+        int openItemDirection, decimal? settlementRate, string actor, DateTimeOffset now)
+    {
+        var row = new FinanceRealizedExchangeDifferenceRow
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = pending.CompanyId,
+            SourceKind = pending.SourceKind,
+            AllocationId = pending.AllocationId,
+            EventKind = FinanceRealizedExchangeDifferenceEvents.Completed,
+            ReversesId = pending.Id,
+            OpenItemId = pending.OpenItemId,
+            PartyId = pending.PartyId,
+            CompanyAccountId = pending.CompanyAccountId,
+            CurrencyId = pending.CurrencyId,
+            AmountText = pending.AmountText,
+            InvoiceRateText = pending.InvoiceRateText,
+            SettlementDay = pending.SettlementDay,
+            EconomicDate = pending.EconomicDate,
+            CreatedBy = actor,
+            CreatedAtUtc = now,
+        };
+        return TryApply(row, openItemDirection, settlementRate) ? row : null;
+    }
+
+    /// <summary>Fills the calculated figures from the one calculator; false when a rate or a product is missing.</summary>
+    private static bool TryApply(FinanceRealizedExchangeDifferenceRow row, int openItemDirection, decimal? settlementRate)
+    {
+        var direction = openItemDirection == FinanceOpenItemDirectionCodes.Payable
             ? FinanceOpenItemDirectionV1.Payable
             : FinanceOpenItemDirectionV1.Receivable;
-        var figures = settlementRate is { } rate && TryDecimal(amountText, out var amount)
-            && TryDecimal(invoiceRateText, out var invoiceRate)
-            ? RealizedExchangeDifferenceCalculatorV1.Calculate(direction, amount, invoiceRate, rate)
-            : null;
-        if (settlementRate is null || figures is not { } value)
+        if (settlementRate is not { } rate || row.InvoiceRateText is not { } invoiceRateText
+            || !TryDecimal(row.AmountText, out var amount) || !TryDecimal(invoiceRateText, out var invoiceRate)
+            || RealizedExchangeDifferenceCalculatorV1.Calculate(direction, amount, invoiceRate, rate) is not { } value)
         {
-            // A rate that was found but whose product does not fit is recorded as not calculated too, never guessed.
-            row.State = FinanceRealizedExchangeDifferenceStates.RateUnavailable;
-            return row;
+            return false;
         }
 
         row.State = FinanceRealizedExchangeDifferenceStates.Calculated;
-        row.SettlementRateText = settlementRate.Value.ToString(CultureInfo.InvariantCulture);
+        row.SettlementRateText = rate.ToString(CultureInfo.InvariantCulture);
         row.BaseTryText = Try(value.BaseTry);
         row.SettledTryText = Try(value.SettledTry);
         row.Effect = value.SignedEffect switch
@@ -82,17 +119,24 @@ internal static class FinanceRealizedExchangeDifferences
             _ => FinanceRealizedExchangeDifferenceEffects.Zero,
         };
         row.DifferenceText = Try(Math.Abs(value.SignedEffect));
-        return row;
+        return true;
     }
 
-    /// <summary>The reversing fact of an allocation's recorded fact, or null when the allocation has none.</summary>
+    /// <summary>
+    /// The reversing fact of an allocation's measurement — its completing fact when the pending fact was completed,
+    /// otherwise its recorded fact — or null when the allocation has none.
+    /// </summary>
     public static async Task<FinanceRealizedExchangeDifferenceRow?> ReverseAsync(FinanceDbContext dbContext,
         int sourceKind, Guid allocationId, DateOnly? economicDate, string actor, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var recorded = await dbContext.RealizedExchangeDifferences.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.SourceKind == sourceKind && x.AllocationId == allocationId
-                && x.EventKind == FinanceRealizedExchangeDifferenceEvents.Recorded, cancellationToken);
+        var facts = await dbContext.RealizedExchangeDifferences.AsNoTracking()
+            .Where(x => x.SourceKind == sourceKind && x.AllocationId == allocationId
+                && (x.EventKind == FinanceRealizedExchangeDifferenceEvents.Recorded
+                    || x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed))
+            .ToListAsync(cancellationToken);
+        var recorded = facts.SingleOrDefault(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed)
+            ?? facts.SingleOrDefault(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Recorded);
         if (recorded is null)
         {
             return null;
@@ -125,7 +169,7 @@ internal static class FinanceRealizedExchangeDifferences
         };
     }
 
-    private static async Task<decimal?> RateAsync(IFinanceTryRateSourceV1 rates, DateOnly day, Guid currency,
+    internal static async Task<decimal?> RateAsync(IFinanceTryRateSourceV1 rates, DateOnly day, Guid currency,
         CancellationToken cancellationToken)
     {
         try

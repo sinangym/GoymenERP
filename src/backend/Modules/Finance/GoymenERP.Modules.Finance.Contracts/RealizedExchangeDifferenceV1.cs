@@ -40,3 +40,39 @@ public static class RealizedExchangeDifferenceCalculatorV1
     public static decimal Round(decimal value) =>
         Math.Round(value, PartyTryEquivalentCalculatorV1.TryScale, MidpointRounding.AwayFromZero);
 }
+
+/// <summary>
+/// FX-C (SINAN-CEVAP 2026-12-09 "Eşleşsin, kur gelince tamamlansın"): complete the pending realized exchange differences
+/// whose settlement day is <see cref="SettlementDay"/>, at that same day's TCMB forex selling rate, now that it is in the
+/// Settings rate record. Each pending fact is completed at most once by its own immutable completing fact; nothing is
+/// updated or deleted. Behind the allocation write authority.
+/// </summary>
+public sealed record CompleteRealizedExchangeDifferencesRequestV1(DateOnly SettlementDay);
+
+/// <summary>
+/// The completion's answer: how many pending facts of the day it completed and how many stay pending (the day's rate is
+/// still missing for their currency, or more remain than one command completes).
+/// </summary>
+public sealed record RealizedExchangeCompletionResultV1(
+    CommandOutcome Outcome,
+    DateOnly? SettlementDay,
+    int Completed,
+    int StillPending,
+    bool IsReplay,
+    string OriginalCorrelationId,
+    IReadOnlyList<ValidationIssue> Issues);
+
+public static class RealizedExchangeCompletionRules
+{
+    /// <summary>Technical bound: the pending facts one command completes; the rest stay pending for the next command.</summary>
+    public const int MaximumPerCommand = 500;
+
+    public const string FutureDayCode = "finance_realized_exchange_future_day";
+}
+
+/// <summary>The completion command port (allocation write authority, Idempotency-Key, audit).</summary>
+public interface IFinanceRealizedExchangeCompletionServiceV1
+{
+    Task<RealizedExchangeCompletionResultV1> CompleteAsync(FinanceContext context, CommandMetadata metadata,
+        CompleteRealizedExchangeDifferencesRequestV1 request, CancellationToken cancellationToken);
+}

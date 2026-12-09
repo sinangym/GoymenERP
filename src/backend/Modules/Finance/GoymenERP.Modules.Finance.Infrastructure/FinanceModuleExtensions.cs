@@ -185,6 +185,7 @@ public static class FinanceModuleExtensions
         services.AddScoped<IFinanceAllocationReadService, FinanceAllocationReadService>();
         // F3a / API-20: a recorded payment applied to payable items, behind the same allocation permissions.
         services.AddScoped<IFinancePaymentAllocationService>(CreatePaymentAllocationService);
+        services.AddScoped<IFinanceRealizedExchangeCompletionServiceV1>(CreateRealizedExchangeCompletionService);
         services.AddScoped<IFinancePaymentAllocationReadService, FinancePaymentAllocationReadService>();
         services.AddScoped<IFinanceOpenItemReadServiceV1, FinanceOpenItemReadService>();
         services.AddScoped<IFinanceSalesInvoiceSettlementPortV1, FinanceSalesInvoiceSettlementReaderV1>();
@@ -574,6 +575,20 @@ public static class FinanceModuleExtensions
     {
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
         return new FinanceAllocationService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IAuditEventCollector>(),
+            Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
+    }
+
+    private static FinanceRealizedExchangeCompletionService CreateRealizedExchangeCompletionService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new FinanceRealizedExchangeCompletionService(
             provider.GetRequiredService<FinanceDbContext>(),
             provider.GetRequiredService<ICompanyContext>(),
             provider.GetRequiredService<ICurrentUser>(),

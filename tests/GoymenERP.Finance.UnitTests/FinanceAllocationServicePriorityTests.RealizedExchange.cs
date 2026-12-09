@@ -140,26 +140,89 @@ public sealed partial class FinanceAllocationServicePriorityTests
         Assert.Equal(["CompanyId", "SourceKind", "AllocationId", "EventKind"], unique.Properties.Select(x => x.Name).ToArray());
 
         var migration = new AddRealizedExchangeDifferences();
-        Assert.Contains("THROW 52580", Assert.Single(migration.UpOperations.OfType<SqlOperation>()).Sql);
+        var triggers = migration.UpOperations.OfType<SqlOperation>().Select(x => x.Sql).ToList();
+        Assert.Equal(2, triggers.Count);
+        Assert.Contains("THROW 52580", triggers[0]);
+        Assert.Contains("THROW 52582", triggers[1]);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("THROW 52581", guard);
         Assert.Contains("[finance].[RealizedExchangeDifferences]", guard);
+        Assert.Contains("[finance].[RealizedExchangeCompletionCommands]", guard);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task A_pending_difference_is_completed_once_at_the_same_days_rate_when_it_arrives_and_a_release_reverses_the_completion()
+    {
+        // SINAN-CEVAP 2026-12-09: no rate → the allocation goes through and the fact is pending; the day's rate is
+        // loaded → the completion writes one completing fact at that same day's rate; nothing is updated or deleted.
+        await using var fixture = await FxFixture.StartAsync(false, "1000.00", "34.25", null);
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.CreateAsync("400.00"));
+        var nothingYet = await fixture.CompleteAsync("fx-complete-1", SettlementDay);
+        Assert.Equal((CommandOutcome.Succeeded, 0, 1), (nothingYet.Outcome, nothingYet.Completed, nothingYet.StillPending));
+
+        fixture.Rates.Rate = 35m;
+        var done = await fixture.CompleteAsync("fx-complete-2", SettlementDay);
+        Assert.Equal((CommandOutcome.Succeeded, 1, 0, false), (done.Outcome, done.Completed, done.StillPending, done.IsReplay));
+        var facts = await fixture.Db.RealizedExchangeDifferences.AsNoTracking().OrderBy(x => x.EventKind).ToListAsync();
+        Assert.Equal(2, facts.Count);
+        var (pending, completing) = (facts[0], facts[1]);
+        Assert.Equal((FinanceRealizedExchangeDifferenceStates.RateUnavailable, (string?)null), (pending.State, pending.DifferenceText));
+        Assert.Equal((FinanceRealizedExchangeDifferenceEvents.Completed, pending.Id, FinanceRealizedExchangeDifferenceStates.Calculated),
+            (completing.EventKind, completing.ReversesId, completing.State));
+        // 400 × 34.25 = 13700.00; 400 × 35 = 14000.00; gain 300.00, at the payment day (not the completion day).
+        Assert.Equal(("13700.00", "14000.00", FinanceRealizedExchangeDifferenceEffects.Gain, "300.00", SettlementDay),
+            (completing.BaseTryText, completing.SettledTryText, completing.Effect!.Value, completing.DifferenceText,
+                completing.SettlementDay));
+
+        var replay = await fixture.CompleteAsync("fx-complete-2", SettlementDay);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(1, replay.Completed);
+        Assert.Equal(CommandOutcome.IdempotencyConflict,
+            (await fixture.CompleteAsync("fx-complete-2", SettlementDay.AddDays(-1))).Outcome);
+        Assert.Equal(0, (await fixture.CompleteAsync("fx-complete-3", SettlementDay)).Completed);
+        Assert.Equal(2, await fixture.Db.RealizedExchangeDifferences.CountAsync());
+
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.ReleaseAsync());
+        var reversal = await fixture.Db.RealizedExchangeDifferences.AsNoTracking()
+            .SingleAsync(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Reversed);
+        Assert.Equal((completing.Id, "300.00"), (reversal.ReversesId, reversal.DifferenceText));
+    }
+
+    [Fact]
+    public async Task A_released_pending_difference_is_not_completed_and_a_future_day_or_an_unauthorized_actor_is_refused()
+    {
+        await using var fixture = await FxFixture.StartAsync(true, "1000.00", "34.25", null);
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.CreateAsync("400.00"));
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.ReleaseAsync());
+        fixture.Rates.Rate = 35m;
+        Assert.Equal((CommandOutcome.Succeeded, 0, 0),
+            ((await fixture.CompleteAsync("fx-released", SettlementDay)) is var r ? (r.Outcome, r.Completed, r.StillPending) : default));
+        Assert.Equal(CommandOutcome.ValidationFailed,
+            (await fixture.CompleteAsync("fx-future", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2))).Outcome);
+        Assert.Equal(CommandOutcome.Denied, (await fixture.CompleteAsync("fx-denied", SettlementDay, deny: true)).Outcome);
     }
 
     private sealed class FxRates(decimal? rate) : IFinanceTryRateSourceV1
     {
         public List<(DateOnly Day, Guid Currency)> Asked { get; } = [];
         public Guid TryCurrencyId => TryId;
+        public decimal? Rate { get; set; } = rate;
 
         public Task<FinanceTryRateAnswerV1> ReadAsync(DateOnly rateDay, Guid currencyId, CancellationToken cancellationToken)
         {
             Asked.Add((rateDay, currencyId));
-            return Task.FromResult(rate is { } value
+            return Task.FromResult(Rate is { } value
                 ? new FinanceTryRateAnswerV1(FinanceTryRateOutcomeV1.Resolved, value)
                 : FinanceTryRateAnswerV1.None);
         }
+    }
+
+    private sealed class DenyWrite : IFinancePermissionPort
+    {
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id,
+            CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Denied);
     }
 
     /// <summary>One recorded receipt (or payment) of 1000 dated <see cref="SettlementDay"/> and one open item.</summary>
@@ -274,6 +337,16 @@ public sealed partial class FinanceAllocationServicePriorityTests
             var receipts = new FinanceAllocationService(Db, company, actor, new AllowAll(), new Collector(), envelope,
                 TimeProvider.System, Rates);
             return (await receipts.ReleaseAsync(context, new("fx-release"), request, default)).Outcome;
+        }
+
+        public async Task<RealizedExchangeCompletionResultV1> CompleteAsync(string key, DateOnly day, bool deny = false)
+        {
+            var envelope = new FinanceAuditEnvelope("SENTETIK", [], "test", null, null);
+            var service = new FinanceRealizedExchangeCompletionService(Db, company, actor,
+                deny ? new DenyWrite() : new AllowAll(), new Collector(), envelope, TimeProvider.System, Rates);
+            var result = await service.CompleteAsync(context, new(key), new(day), default);
+            Db.ChangeTracker.Clear();
+            return result;
         }
 
         public ValueTask DisposeAsync() => Db.DisposeAsync();

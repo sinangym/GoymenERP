@@ -62,6 +62,24 @@ internal static class FinanceRealizedExchangeDifferenceEvents
 {
     public const int Recorded = 1;
     public const int Reversed = 2;
+
+    /// <summary>
+    /// SINAN-CEVAP 2026-12-09: completes a pending (rate unavailable) recorded fact at the same settlement day's rate once
+    /// that rate is in the record; <c>ReversesId</c> names the completed pending fact. At most once per allocation.
+    /// </summary>
+    public const int Completed = 3;
+}
+
+/// <summary>The immutable receipt of one completion command (Idempotency-Key replay; ADR-011).</summary>
+internal sealed class FinanceRealizedExchangeCompletionCommandRow : IFinanceTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public string KeyHash { get; set; } = string.Empty;
+    public string PayloadHash { get; set; } = string.Empty;
+    public string ActorId { get; set; } = string.Empty;
+    public string ResultJson { get; set; } = string.Empty;
+    public string CorrelationId { get; set; } = string.Empty;
+    public DateTimeOffset RecordedAtUtc { get; set; }
 }
 
 internal static class FinanceRealizedExchangeDifferenceStates
@@ -88,8 +106,9 @@ internal static class FinanceRealizedExchangeDifferenceEffects
 public sealed partial class FinanceDbContext
 {
     internal const string RealizedExchangeDifferenceCheck =
-        "[SourceKind] IN (1, 2) AND [EventKind] IN (1, 2) AND [State] IN (1, 2, 3)"
-        + " AND (([EventKind] = 1 AND [ReversesId] IS NULL) OR ([EventKind] = 2 AND [ReversesId] IS NOT NULL))"
+        "[SourceKind] IN (1, 2) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3)"
+        + " AND (([EventKind] = 1 AND [ReversesId] IS NULL) OR ([EventKind] IN (2, 3) AND [ReversesId] IS NOT NULL))"
+        + " AND ([EventKind] <> 3 OR [State] = 1)"
         + " AND (([State] = 1 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NOT NULL"
         + " AND [BaseTryText] IS NOT NULL AND [SettledTryText] IS NOT NULL AND [Effect] IN (0, 1, 2) AND [DifferenceText] IS NOT NULL)"
         + " OR ([State] = 2 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NULL AND [Effect] IS NULL AND [DifferenceText] IS NULL)"
@@ -98,6 +117,9 @@ public sealed partial class FinanceDbContext
 
     internal DbSet<FinanceRealizedExchangeDifferenceRow> RealizedExchangeDifferences =>
         Set<FinanceRealizedExchangeDifferenceRow>();
+
+    internal DbSet<FinanceRealizedExchangeCompletionCommandRow> RealizedExchangeCompletionCommands =>
+        Set<FinanceRealizedExchangeCompletionCommandRow>();
 
     private void ConfigureRealizedExchangeDifferences(ModelBuilder model)
     {
@@ -121,11 +143,28 @@ public sealed partial class FinanceDbContext
         row.HasIndex(x => new { x.CompanyId, x.PartyId, x.CompanyAccountId });
         row.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
         row.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+
+        var command = model.Entity<FinanceRealizedExchangeCompletionCommandRow>();
+        command.ToTable("RealizedExchangeCompletionCommands", Schema, table =>
+        {
+            table.HasTrigger("TR_RealizedExchangeCompletionCommands_Immutable");
+            table.HasCheckConstraint("CK_RealizedExchangeCompletionCommands_Receipt",
+                "LEN([KeyHash]) = 64 AND LEN([PayloadHash]) = 64 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND ISJSON([ResultJson]) = 1");
+        });
+        command.HasKey(x => new { x.CompanyId, x.KeyHash });
+        command.Property(x => x.KeyHash).HasMaxLength(64).IsUnicode(false).IsFixedLength();
+        command.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsFixedLength();
+        command.Property(x => x.ActorId).HasMaxLength(128).UseCollation(IdentityCollation);
+        command.Property(x => x.CorrelationId).HasMaxLength(128);
+        command.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
+        command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
     }
 
     private void GuardRealizedExchangeDifferences()
     {
         if (ChangeTracker.Entries<FinanceRealizedExchangeDifferenceRow>()
+            .Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<FinanceRealizedExchangeCompletionCommandRow>()
             .Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Gerçekleşen kur farkı kayıtları değişmezdir; geri alma ters kayıtla yapılır.");
     }
