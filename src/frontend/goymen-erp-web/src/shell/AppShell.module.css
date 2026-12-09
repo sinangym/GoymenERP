@@ -484,13 +484,13 @@
   list-style: none;
   border: 1px solid var(--shell-border);
   border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 6px 20px rgba(15, 31, 61, 0.14);
+  background: var(--goy-ds-color-surface);
+  box-shadow: var(--goy-ds-shadow-1);
 }
 .newMenuItem {
   display: block;
   padding: 8px 14px;
-  color: #1a2233;
+  color: var(--goy-ds-color-text);
   text-decoration: none;
 }
 .newMenuItem:hover,
@@ -529,7 +529,13 @@
 .sidebarCollapsed .topLinkText,
 .sidebarCollapsed .groupList,
 .sidebarCollapsed .navEmpty {
-  display: none;
+  /* Hidden from sight in the narrow rail, still read by assistive technology. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .sidebarCollapsed .brand {
   justify-content: center;

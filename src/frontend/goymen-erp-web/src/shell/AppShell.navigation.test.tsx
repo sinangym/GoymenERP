@@ -266,6 +266,21 @@ describe('Menü dilimi 6c: "+ Yeni" and the narrowed sidebar', () => {
     expect(document.activeElement).toBe(button)
   })
 
+  it('"+ Yeni" items are not tab stops: Tab or Shift+Tab closes the menu and focus returns to the button, never the body', async () => {
+    await mountShell('/', [CAPABILITY.salesDraftsList, CAPABILITY.salesDraftsCreate, CAPABILITY.cariPartiesCreate])
+    await userEvent.click(screen.getByRole('button', { name: NAV_TEXT.newMenuButton }))
+    const menu = screen.getByRole('menu', { name: NAV_TEXT.newMenuLabel })
+    for (const item of within(menu).getAllByRole('menuitem')) expect(item.getAttribute('tabindex')).toBe('-1')
+    const button = screen.getByRole('button', { name: NAV_TEXT.newMenuButton })
+    await userEvent.keyboard('{Tab}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+    await userEvent.click(button)
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
   it('draws no "+ Yeni" without a create capability', async () => {
     await mountShell('/', [CAPABILITY.salesDraftsList])
     expect(screen.queryByRole('button', { name: NAV_TEXT.newMenuButton })).toBeNull()
@@ -277,6 +292,8 @@ describe('Menü dilimi 6c: "+ Yeni" and the narrowed sidebar', () => {
     const widen = screen.getByRole('button', { name: NAV_TEXT.expandSidebar })
     expect(widen.getAttribute('aria-expanded')).toBe('false')
     expect(window.sessionStorage.getItem('goymen.shell.sidebar-collapsed.v1')).toBe('1')
+    // In the narrow rail no group list is shown, so no group announces itself as expanded.
+    for (const group of within(navigation).getAllByRole('button')) expect(group.getAttribute('aria-expanded')).toBe('false')
     // Each group button keeps its name while its label is hidden.
     await userEvent.click(within(navigation).getByRole('button', { name: 'Cari' }))
     expect(screen.getByRole('button', { name: NAV_TEXT.collapseSidebar }).getAttribute('aria-expanded')).toBe('true')

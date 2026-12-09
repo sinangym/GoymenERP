@@ -498,7 +498,7 @@ export function AppShell() {
                   <button
                     type="button"
                     className={styles.groupButton}
-                    aria-expanded={open}
+                    aria-expanded={!collapsed && open}
                     aria-controls={listId}
                     // A name, not hidden text: a browser reads the flex label and an extra span as
                     // separate blocks ("Satış , açık…"). It still begins with the visible label.

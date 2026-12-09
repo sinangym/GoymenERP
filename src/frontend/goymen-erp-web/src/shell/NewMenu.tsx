@@ -14,6 +14,12 @@ export function NewMenu() {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLUListElement>(null)
 
+  // An open menu whose items all went away (the snapshot changed) closes, so it never reopens by itself later.
+  const empty = items.length === 0
+  useEffect(() => {
+    if (empty) setOpen(false)
+  }, [empty])
+
   useEffect(() => {
     if (!open) return
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
@@ -25,7 +31,7 @@ export function NewMenu() {
     return () => document.removeEventListener('pointerdown', onPointer)
   }, [open])
 
-  if (items.length === 0) return null
+  if (empty) return null
 
   const close = (refocus: boolean) => {
     setOpen(false)
@@ -45,7 +51,11 @@ export function NewMenu() {
       event.preventDefault()
       entries[event.key === 'Home' ? 0 : entries.length - 1]?.focus()
     } else if (event.key === 'Tab') {
-      setOpen(false)
+      // The items are not tab stops, and the item that holds focus unmounts when the menu closes: Tab (either way)
+      // closes the menu and hands focus back to the button, so it is never dropped on the page body. The next Tab
+      // moves on from the button.
+      event.preventDefault()
+      close(true)
     }
   }
 
@@ -73,7 +83,7 @@ export function NewMenu() {
         <ul id={menuId} ref={menuRef} role="menu" aria-label={NAV_TEXT.newMenuLabel} className={styles.newMenuList} onKeyDown={onMenuKey}>
           {items.map((item) => (
             <li key={item.capability} role="none">
-              <Link role="menuitem" to={item.path} className={styles.newMenuItem} onClick={() => close(false)}>
+              <Link role="menuitem" tabIndex={-1} to={item.path} className={styles.newMenuItem} onClick={() => close(false)}>
                 {item.label}
               </Link>
             </li>
