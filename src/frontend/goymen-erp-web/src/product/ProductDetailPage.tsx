@@ -20,7 +20,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { REASON_MAX, activateProduct, changeProductLifecycle, fetchProductCard, fetchProductHistory } from './api'
 import type { ActivateProductPayload, ChangeProductLifecyclePayload, ProductLifecycleMove } from './api'
-import { PRODUCT_ROLE, UNIT_ROLE, isComplete, type ProductCard, type ProductMutationResult } from './contract'
+import { PRODUCT_ROLE, UNIT_ROLE, isComplete, productFieldErrorsOf, type ProductCard, type ProductMutationResult } from './contract'
 import {
   COMPLETENESS_LABEL,
   COMPLETENESS_UNKNOWN_LABEL,
@@ -31,6 +31,7 @@ import {
   PRODUCT_HISTORY_TEXT,
   PRODUCT_LIFECYCLE_TEXT,
   ROLE_LABEL,
+  fieldErrorText,
   historyFieldLabel,
   historyOperationLabel,
   historyVersionText,
@@ -351,6 +352,9 @@ function ProductActivationAction({
   useEffect(() => {
     attemptRef.current = attempt
   }, [attempt])
+  // The server's own field messages from a `validation_failed` refusal (e.g. a stock-kept group's card with no family),
+  // in Turkish through `fieldErrorText`. Shown instead of the generic "refresh" advice, which would not help.
+  const [validationMessages, setValidationMessages] = useState<readonly string[]>([])
 
   const unresolved = isOutcomeStillUnknown(attempt)
   useEffect(() => {
@@ -378,6 +382,11 @@ function ProductActivationAction({
       const next = nextState(snapshot, result, previous)
       rememberAttempt(binding, next, false)
       if (result.type === 'http') boundary.report(result.status, securitySnapshot)
+      setValidationMessages(
+        next.phase === 'failed' && next.failure === 'validation' && result.type === 'http'
+          ? [...new Set(productFieldErrorsOf(result.body).map((error) => fieldErrorText(error.code)))]
+          : [],
+      )
       setAttempt(next)
       if (next.phase === 'completed') onActivated(next.result.card)
     },
@@ -471,9 +480,19 @@ function ProductActivationAction({
               : attempt.failure === 'unauthenticated'
                 ? PRODUCT_ACTIVATION_TEXT.unauthenticated
                 : PRODUCT_ACTIVATION_TEXT.failed
+    const showValidation = attempt.failure === 'validation' && validationMessages.length > 0
     content = (
-      <div className={styles.activationError} role="alert">
-        <span>{message}</span>
+      <div className={styles.activationError} role="alert" data-testid="product-activation-failed">
+        {showValidation ? (
+          <>
+            <strong>{PRODUCT_ACTIVATION_TEXT.validationTitle}</strong>
+            <ul data-testid="product-activation-validation">
+              {validationMessages.map((text) => <li key={text}>{text}</li>)}
+            </ul>
+          </>
+        ) : (
+          <span>{message}</span>
+        )}
         <button type="button" className={styles.activateButton} onClick={() => void reloadAfterRefusal()}>
           {PRODUCT_ACTIVATION_TEXT.refresh}
         </button>

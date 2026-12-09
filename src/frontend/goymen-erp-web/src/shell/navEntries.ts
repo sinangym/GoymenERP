@@ -12,10 +12,9 @@ import {
   CAPABILITY_NAV_LABEL,
   NAV_GROUPS,
   NAV_PURPOSE_CAPABILITIES,
-  SETTINGS_CATEGORIES,
+  NAV_HUBS,
   WORK_NAV_LABEL,
   settingsCategoryEntry,
-  settingsCategoryPath,
   type NavEntryId,
   type NavGroup,
   type SettingsCategory,
@@ -34,7 +33,7 @@ const WORK_NAV_ROUTE: Readonly<Record<WorkNavEntry, string>> = {
 const isWorkNavEntry = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_ROUTE
 
 const CATEGORY_BY_ENTRY: ReadonlyMap<NavEntryId, SettingsCategory> =
-  new Map(SETTINGS_CATEGORIES.map((category) => [settingsCategoryEntry(category.id), category]))
+  new Map(NAV_HUBS.map((category) => [settingsCategoryEntry(category.id), category]))
 
 const isCategoryEntry = (entry: NavEntryId): entry is SettingsCategoryNavEntry => CATEGORY_BY_ENTRY.has(entry)
 
@@ -70,7 +69,7 @@ function leafOf(entry: NavEntryId): NavLeaf {
   if (isWorkNavEntry(entry)) return { key: entry, path: WORK_NAV_ROUTE[entry], label: WORK_NAV_LABEL[entry] }
   if (isCategoryEntry(entry)) {
     const category = CATEGORY_BY_ENTRY.get(entry) as SettingsCategory
-    return { key: entry, path: settingsCategoryPath(category.id), label: category.label }
+    return { key: entry, path: category.path, label: category.label }
   }
   // #590: the price list is drawn on its OWN capability, with its own route and heading.
   if (entry === PRICE_LIST_CAPABILITY.list) {

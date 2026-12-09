@@ -1,3 +1,4 @@
+import { FIELD_ERROR_FALLBACK } from './productText'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -649,6 +650,43 @@ describe('activation control', () => {
     expect(JSON.parse(fresh.body ?? '{}')).toEqual({ expectedVersion: '8' })
     expect(fresh.idempotencyKey).toMatch(/^[0-9a-f]{32}$/)
     expect(fresh.idempotencyKey).not.toBe(refused.idempotencyKey)
+  })
+
+  it('a validation refusal shows the server\'s field message (a stock-kept card needs a family), not only "refresh"', async () => {
+    installFetch({
+      capabilities: WITH_ACTIVATION,
+      onActivate: () => json({ code: 'validation_failed', errors: [{ field: 'familyId', code: 'product_family_required_for_activation' }] }, 422),
+    })
+    renderProductApp(PATH)
+    await cardVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Ürünü aktifleştir' }))
+    const list = await screen.findByTestId('product-activation-validation')
+    expect(list.textContent).toContain('Stoklu gruptaki kart, ailesi atanmadan aktif yapılamaz.')
+    const alert = screen.getByTestId('product-activation-failed')
+    expect(alert.textContent).toContain('Aktivasyon uygulanmadı; önce şunları düzeltin:')
+    expect(alert.textContent).not.toContain('Kartı yenileyip yeniden deneyin.')
+  })
+
+  it('an unknown validation code still shows the general field message, never nothing', async () => {
+    installFetch({
+      capabilities: WITH_ACTIVATION,
+      onActivate: () => json({ code: 'validation_failed', errors: [{ field: 'familyId', code: 'sentetik_bilinmeyen_kod' }] }, 422),
+    })
+    renderProductApp(PATH)
+    await cardVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Ürünü aktifleştir' }))
+    const list = await screen.findByTestId('product-activation-validation')
+    expect(list.textContent).toContain(FIELD_ERROR_FALLBACK)
+  })
+
+  it('a validation refusal without field errors keeps the general refusal text', async () => {
+    installFetch({ capabilities: WITH_ACTIVATION, onActivate: () => json({ code: 'validation_failed' }, 422) })
+    renderProductApp(PATH)
+    await cardVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Ürünü aktifleştir' }))
+    const alert = await screen.findByTestId('product-activation-failed')
+    expect(alert.textContent).toContain('Aktivasyon uygulanmadı. Kartı yenileyip yeniden deneyin.')
+    expect(screen.queryByTestId('product-activation-validation')).toBeNull()
   })
 
   it('re-fences the control after a forbidden activation response', async () => {

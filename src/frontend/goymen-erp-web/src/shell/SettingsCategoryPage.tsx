@@ -7,18 +7,21 @@
 import { Link } from 'react-router'
 import { useShellState } from './shellContext'
 import { settingsCategoryLeaves } from './navEntries'
-import { NAV_TEXT, type SettingsCategory } from './navigation'
+import { NAV_GROUPS, NAV_TEXT, settingsCategoryEntry, type SettingsCategory } from './navigation'
 import styles from './SettingsCategoryPage.module.css'
 
 export function SettingsCategoryPage({ category }: { readonly category: SettingsCategory }) {
   const shell = useShellState()
   const leaves = settingsCategoryLeaves(category, shell)
   const headingId = `settings-category-${category.id}`
+  // Menü dilimi 6e: the page names the work area that draws it (Ayarlar, Muhasebe, Finans & Hazine).
+  const parent = NAV_GROUPS.find((group) => group.entries.includes(settingsCategoryEntry(category.id)))?.label
+    ?? NAV_TEXT.settingsCategoryParent
   return (
     <section className={styles.page} aria-labelledby={headingId} data-testid={headingId}>
-      <p className={styles.parent}>{NAV_TEXT.settingsCategoryParent}</p>
+      <p className={styles.parent}>{parent}</p>
       <h1 id={headingId}>{category.label}</h1>
-      <p className={styles.intro}>{NAV_TEXT.settingsCategoryIntro}</p>
+      <p className={styles.intro}>{category.path.startsWith('/ayarlar/') ? NAV_TEXT.settingsCategoryIntro : NAV_TEXT.hubIntro}</p>
       <ul className={styles.list}>
         {leaves.map((leaf) => (
           <li key={leaf.key}>
