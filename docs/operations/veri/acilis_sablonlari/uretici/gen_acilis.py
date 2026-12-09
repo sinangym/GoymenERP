@@ -129,6 +129,7 @@ def sayim_extra(L, r, last):
         f'IF(LEFT(UPPER({loc}),4)="EXT-","Dış depo lokasyonu bu sekmeye yazılmaz (location_external; sistem reddeder); Dis_Depo sekmesine yazın; ","")',
         f'IF(AND(ISNUMBER({pc}),{pc}=0),"pieceCount sıfır olamaz: boş bırakın ya da adedi yazın; ","")',
         f'IF(AND({wb}="Theoretical",{note}=""),"weightBasis Theoretical ise note zorunlu (teorik kg hesabı; sistem reddeder); ","")',
+        f'IF(AND({wb}<>"",NOT(OR(EXACT({wb},"Weighed"),EXACT({wb},"Theoretical")))),"weightBasis büyük/küçük harfiyle tam Weighed ya da Theoretical yazılır (sistem harf duyarlı); ","")',
         f'IF(LEN({note})>500,"note: en çok 500 karakter; ","")',
         f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Dis_Depo!$B$2:$B${last},{L["labelCode"]}{r})>0),"labelCode Dis_Depo sekmesinde de var; ","")',
     ]
@@ -141,6 +142,7 @@ def dis_extra(L, r, last):
         f'IF(AND({loc}<>"",LEFT(UPPER({loc}),4)<>"EXT-"),"Dış depo satırında lokasyon EXT- ile başlar; kendi lokasyonunuzdaki stok Sayim sekmesine yazılır; ","")',
         f'IF(AND(ISNUMBER({pc}),{pc}=0),"pieceCount sıfır olamaz: boş bırakın ya da adedi yazın; ","")',
         f'IF(AND({wb}="Theoretical",{note}=""),"weightBasis Theoretical ise note zorunlu; ","")',
+        f'IF(AND({wb}<>"",NOT(OR(EXACT({wb},"Weighed"),EXACT({wb},"Theoretical")))),"weightBasis büyük/küçük harfiyle tam Weighed ya da Theoretical yazılır; ","")',
         f'IF(LEN({note})>500,"note: en çok 500 karakter; ","")',
         f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Sayim!$D$2:$D${last},{L["labelCode"]}{r})>0),"labelCode Sayim sekmesinde de var; ","")',
     ]
