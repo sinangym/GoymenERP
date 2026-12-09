@@ -127,6 +127,6 @@ noktası var: planlayıcı `IAiModelProviderV1.PlanAsync` (`AiAskService.cs:158`
 - D-12: SDK mı adaptör mü (öneri: ikisi aynı eval ile ölçülsün).
 - D-13: maskeli tutar kapalı kalır.
 - D-14: yerel ses ve AI-D63 yorumu (`19b` §5: STT, TTS ve isim tespiti modelleri birlikte).
-- D-21…D-26 (yeni öneri, `19b` §5): bulut STT/TTS ve AI-D64, planla-ve-göster yerel render, ikinci planlama turu,
+- D-21…D-26 (yeni öneri; numaralar öneridir, `19b` §5): bulut STT/TTS ve AI-D64, planla-ve-göster yerel render, ikinci planlama turu,
   sağlayıcı bölge/saklama, gerçek sesle doğrulama, denetim kaydında soru metni.
 - Karşılaştırma eşiği: Sinan belirler.

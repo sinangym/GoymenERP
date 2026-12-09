@@ -18,7 +18,7 @@ Merge, önerileri bağlayıcı yapmaz.
 |---|---|---|
 | #1267 | Bütünleşik denetim, 00–13 | **Merge edildi**: squash `c224d47`. Review'lar: iki DOCS-REVIEW APPROVE (`bc7fdbd`). Makbuz Issue #1189'da. Lab prototipi merge öncesi ayrı dala taşındı |
 | #1268 | Prompt2 araştırması (`docs/delivery/arastirma/anthropic_ai/`) | İki DOCS-REVIEW APPROVE (`0132e8c`); P2 bulgular bloklamıyor. CSV dosyası tam CI'ı tetikledi; CI bitince merge |
-| #1276 | Prompt1 Premium Glass (`docs/ui/premium-glass/`) | Üç review turu. Düzeltilenler: public depo, bağlayıcı tasarım sistemi, U-6 satın alma ifadesi, satıcı önizleme değerleri, taslak skill önceliği. 4. tur review'lar `9403fbd` üzerinde; CI ve review sonrası merge |
+| #1276 | Prompt1 Premium Glass (`docs/ui/premium-glass/`) | Üç review turu. Düzeltilenler: public depo, bağlayıcı tasarım sistemi, U-6 satın alma ifadesi, satıcı önizleme değerleri, taslak skill önceliği. 4. tur review'larda (`9403fbd`) kalan satıcı ölçüm değerleri `94a2a6a`'da kaldırıldı. Diğer oturumdaki 20:25 UTC "merge etme" talimatı nedeniyle merge Sinan'ın teyidine bağlı |
 | #1269 | 7 skill | **Taslak kalır** (U-9); değerlendirme `16` |
 
 ## 2. Aşamalar

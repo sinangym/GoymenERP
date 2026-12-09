@@ -76,7 +76,7 @@
 | **#1269** skill'ler | `claude/goymen-skills-governance-cicb91` / `70b69d8` | 7 dosya, `.claude/skills/goymen-*` | — | 4 başarılı, 3 koşuyor, başarısız yok | 0. `.claude/**` için iki bağımsız review gerekir |
 
 **PR'larla ilgili notlar:**
-- Dört PR da taslak, çakışmasız ve merge edilmedi.
+- Dört PR da (bu rapor yazıldığında) taslak, çakışmasız ve merge edilmemişti; güncel durum `14` §1.
 - **#1269 ve askıya alma:** dal main'e girmediği için skill'ler yalnız o dalda açılan bir oturumda yüklenir. Hiçbir
   oturumda etkin değiller. Öneri: PR taslak kalsın, D-9 kararına kadar push yapılmasın.
 - **#1267'deki Lab L1** donduruldu (askıya alma). Mevcut hali kanıt olarak kalır. Artifact yayını değişmedi (özel artifact; bağlantısı public depoya yazılmaz).

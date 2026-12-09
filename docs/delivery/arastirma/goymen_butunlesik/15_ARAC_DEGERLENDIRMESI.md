@@ -159,7 +159,7 @@ Reviewer'lar aynı `sha256sum`'ı exact head'de koşar ve PR'a yazar [Ön].
 
 Kaynak: https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design
 İçeriği son değiştiren upstream commit: 41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f (2026-09-03).
-Lisans: Apache License 2.0 (LICENSE.txt). Telif: Anthropic, PBC. Upstream'de NOTICE dosyası yoktur.
+Lisans: Apache License 2.0 (LICENSE.txt; dosyada ayrı telif satırı yoktur). Upstream'de NOTICE dosyası yoktur.
 SKILL.md ve LICENSE.txt değiştirilmemiştir. SHA-256:
 - SKILL.md    d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3
 - LICENSE.txt 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594

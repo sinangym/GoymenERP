@@ -60,7 +60,8 @@ değildir" uyarısını gösteriyor.
   sayfalı liste araçlarından toplam üretmez; toplam soruları `kpi.read.v1`'e gider (§5).
 - **"Yok" sıfır değildir.** Sonuçta `completeness` alanı tam / kısmi / yok değerlerinden birini taşır.
 - **AI-D64.** Tutar veya isim içeren KPI `Confidential` sınıfındadır ve bulut rotasına girmez. AI yalnız
-  Internal KPI'ları alabilir: sayaç, oran, tonaj, tarih.
+  Internal KPI'ları alabilir: sayaç, tonaj, tarih ve tutardan türemeyen oranlar. Tutardan türeyen oran/gün KPI'ları
+  (DSO, marj %, sapma %) için öneri Confidential'dır (`17` S5; karar Sinan'da).
 - **Muhasebe 1. yılda Mikro'da (DEC-INT-001).** M-01 yalnız GöymenERP'deki aktarım kuyruğunu sayar. Defter KPI'ı
   üretilmez.
 
@@ -87,21 +88,21 @@ değildir" uyarısını gösteriyor.
 | Açık sipariş tonajı | EK-26 D-03 | Sales; mevcut open-orders raporu sayfalı ("KPI No 124") → toplama portu | `KPI-D03-OPENORD-T` | D-03 | No 128 | `kpi.read.v1` | Internal |
 | Kantar istisna oranı | EK-26 D-04 | Logistics/kantar toplama portu | `KPI-D04-WB-EXC` | D-04 | No 128 | `kpi.read.v1` | Internal |
 | Hat verimi + kütle dengesi sapması | EK-26 PR-01 | Manufacturing toplama portu (`manufacturing.reports.read`) | `KPI-PR01-EFF`, `KPI-PR01-MASSBAL` | PR-01 | rapor | `kpi.read.v1` | Internal |
-| Vadesi geçmiş alacak (SRC) | EK-26 F-01 | Finance (party-aging ile aynı port, toplu) | `KPI-F01-OVERDUE` | F-01 | `party-aging` (mevcut) | **yalnız yerel AI**; bulut reddi | Confidential |
+| Vadesi geçmiş alacak (SRC) | EK-26 F-01 | Finance (party-aging ile aynı port, toplu) | `KPI-F01-OVERDUE` | F-01 | `party-aging` (mevcut) | bulut reddi; AI-D63 nedeniyle şirket içi model yok, v1'de AI erişimi yok (No 128) | Confidential |
 | Bekleyen/hatalı kayıt (SRC) | EK-26 M-01 | Accounting `GetPostingQueuesAsync` (mevcut; AI aracı `accounting.posting-queues.v1` var) | `KPI-M01-PENDING` | M-01 | rapor | mevcut araç → KPI'ya bağlanır | Internal |
 | Ciro / tahsilat ayrımı | İP-21 (YOL-D71) | Sales fatura + Finance tahsilat toplamaları | tanım bekliyor (D-15) | Yönetim | rapor | Confidential: bulut yok | Confidential |
 | Nakit riski | İP-21 (YOL-D71) | Finance (vade + portföy + hazine) | tanım bekliyor (D-15; FNS-D135 canlı sonrası) | Yönetim | rapor | Confidential | Confidential |
 | Proaktif uyarılar (4 aile) | İP-21 / YOL-D70 | aynı KPI'lar + eşik (OPEN: eşikler tahminle seçilmez) | — | uyarı kartı | e-posta özeti | açıklama | sınıfa göre |
 | Tarihli pozisyon (WP14/P4) | İP-21 | Inventory/Finance `ReadAsOfAsync` (tarihli sahip kanıtı) | — | rapor | rapor | — | sınıfa göre |
 | OTIF | YOL-D29 (rapor var) | mevcut `otif` raporu, KPI olarak toplu | `KPI-OTIF-30D` (öneri) | yönetim | `otif` | `kpi.read.v1` | Internal |
-| DSO / tahsilat gecikmesi | öneri (17 katalog) | party-aging + tahsilat | — (D-15) | finans | rapor | Internal (gün) | Internal |
+| DSO / tahsilat gecikmesi | öneri (17 katalog) | party-aging + tahsilat | — (D-15) | finans | rapor | sınıf açık (`17` S5) | **Confidential önerisi** (`17` S5: tutardan türeyen oran/gün AI-D64 kapsamında kalsın; karar Sinan'da) |
 
 AI araç kataloğu ile ilişki [D/Ç]:
 
 - **Mevcut 33 aracın hepsi kalır.** Bunlar satır ve durum soruları içindir ("şu sipariş nerede?").
 - **Yeni araç `kpi.read.v1`.** Toplam ve oran sorularının tek yoludur. Katalogda `dataClass` alanı KPI'nın
-  `aiDataClass`'ından türetilir. Confidential KPI bulut rotasında `personal_data_detected` / `confidential_blocked`
-  koduyla reddedilir.
+  `aiDataClass`'ından türetilir. Confidential KPI bulut rotasında reddedilir; ret kodu adları (ör. `personal_data_detected`,
+  `confidential_blocked`) **öneridir**, bugün kodda yok [Ön].
 - **Açıklama kalıpları için yeni araç yok.** 17 numaralı uzmanlık kataloğundaki kalıplar ("DSO neden yükseldi"
   gibi) AiKnowledge kaydı olarak eklenir; sayılar yine yalnız `kpi.read.v1`'den gelir.
 

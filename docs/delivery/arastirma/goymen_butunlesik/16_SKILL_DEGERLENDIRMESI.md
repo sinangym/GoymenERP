@@ -121,11 +121,11 @@ diyor → açıklamaya "öneri, CI kapısı değil" eklenmeli (K4).
 |---|---|---|---|
 | UI §9 kırılımları | Skill 1440/1024/390 diyor; UI §9 dört aralık tanımlar (1440+, 1024–1439, **768–1023**, <768). 768–1023 aralığı eksik | skill:15; `UI_DESIGN_SYSTEM.md:106-111` | [D] |
 | axe-core | **Ortamda yok:** frontend ve `tests/e2e` lock dosyalarında, global `/opt/node-tools` altında axe yok. Adım 4 bugün kurulum (yeni bağımlılık) ister → ya "NOT RUN" ya ayrı onay | `grep axe-core package-lock.json`; `ls /opt/node-tools/node_modules` | [D] |
-| Playwright | Global `playwright` var; `playwright install` yasağı doğru. `tests/e2e` 1.62.1 + Node ≥ 24 ister, konteyner Node 22 / tarayıcı 1243 → "tests/e2e düzeneğini kullan" bulutta çalışmayabilir | `15_…:57-69` | [D] (15'ten) |
+| Playwright | Global `playwright` var; `playwright install` yasağı doğru. `tests/e2e` 1.62.1 + Node ≥ 24 ister, konteyner Node 22 / tarayıcı 1243 → "tests/e2e düzeneğini kullan" bulutta çalışmayabilir | `15_…:451-464` | [D] (15'ten) |
 | Ekran görüntüsü gizliliği | Skill "repoya yalnız istenirse"; depo kuralı: CI'da trace/screenshot/video kapalı; 15'in kural taslağı "depoya veya CI artifact'ına konmaz" | skill:14; `tests/e2e/README.md:38`; `15_…:189` | [D] gevşek |
 | Cam kontrastı (adım 5) | Lab'daki `tools/measure.js`'e işaret ediyor (main'de yok); üretimde `src/ui/tokenContrast.test.ts` var | skill:21; `git ls-tree` | [D] |
 | `listFormAudit` | "Yeni baseline girdisi yok" doğru ve mevcut düzenekle uyumlu | `src/ui/listFormAuditBaseline.ts` | [D] |
-| webapp-testing (U-8) | Python yerine Node; uyumlu. 15'in önerdiği "yerel tarayıcı keşfi" bölümü + `ui-recon.mjs` henüz yok (S-5) | `15_…:91-104` | [D] |
+| webapp-testing (U-8) | Python yerine Node; uyumlu. 15'in önerdiği "yerel tarayıcı keşfi" bölümü + `ui-recon.mjs` henüz yok (S-5) | `15_…:476-495` | [D] |
 
 **Bağlayıcı gösterim:** Hayır (açık "ÖNERİ"). **Public repo:** sorun yok. **Bağımlılık sınıfı:** **bağımsız**
 (adım 5 ve 6'daki cam/animasyon ölçümleri koşullu; Lab yolu çıkarılınca tasarım kararına bağlılık kalmaz).
