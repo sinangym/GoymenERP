@@ -290,12 +290,9 @@ export const PRODUCT_LIST_TEXT = {
   columns: {
     code: 'Kod',
     name: 'Ad',
-    classification: 'Sınıf / aile',
-    roles: 'Roller',
-    stockUnit: 'Ana stok birimi',
+    groupFamily: 'Grup / aile',
+    stockUnit: 'Birim',
     lifecycle: 'Durum',
-    completeness: 'Tamlık',
-    updatedAt: 'Son değişiklik',
   },
   /**
    * A next-page failure keeps the rows already on screen. Discarding them would
