@@ -33,7 +33,7 @@ export const LOGIN_RATE_LIMIT_TEXT = {
   isCurrent: 'Yürürlükte',
   isPrevious: 'Önceki sürüm',
   decisionHint:
-    'Karar KIM-D34’teki başlangıç değeri: dakikada 10 deneme, IP adresi + normalleştirilmiş kullanıcı adı başına. ' +
+    'Kararlaştırılan başlangıç değeri: dakikada 10 deneme, IP adresi + normalleştirilmiş kullanıcı adı başına. ' +
     'Bu bilgi yalnız hatırlatmadır; form değeri kendiliğinden doldurmaz.',
   groupWideNote:
     'Bu değer grup genelidir ve ikinci bir onaya gitmez; yetkili kişi kaydettiği anda yayımlanır. Her değişiklik, ' +
