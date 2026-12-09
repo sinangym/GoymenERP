@@ -214,7 +214,7 @@ def pick(sheet, names):
         if row[ni] in names:
             out[row[ni]] = (row[ki], row[li])
     return out
-CARDS = [  # name, sheet, mikro code (each card its own code: KIM-D90 multi-card codes cannot be loaded today), type
+CARDS = [  # name, sheet, mikro code (one code per card in this set; v2 rows carry productCode, so KIM-D90 multi-card codes also load), type
     ("SICAK RULO 3x1500 S235JR", "SAC", "153.01.SRL", "coil"), ("SICAK RULO 2x1250 S235JR", "SAC", "153.01.SRL02", "coil"),
     ("SICAK RULO 5x1500 S355J2+N", "SAC", "153.01.SRL355", "coil"), ("SOĞUK RULO 1x1250 DC01", "SAC", "153.02.SGRL", "coil"),
     ("GALVANİZ RULO 0,5x1000 DX51D Z100", "SAC", "153.03.GLV", "coil"), ("SICAK SAC 3x1500x3000 S235JR", "SAC", "153.04.SSAC", "sheet"),
@@ -262,7 +262,7 @@ for name, sh, mk, typ in CARDS:
             if v not in ("", None): sy.cell(r, col, v)
         used.add((loc, mk)); r += 1; lbl += 1
 # emanet/fason: Sayim sekmesinde sahip cari koduyla ayrı satır (stok değerine girmez; maliyet satırı yok)
-vals = ["SAYIM", "SF-EMN/1", "OSM-H5", f"SAY-{lbl:04d}", "URN-SNT-E001", "153.01.SRL02", "", "R0001", 9500.0, None, "Weighed",
+vals = ["SAYIM", "SF-EMN/1", "OSM-H5", f"SAY-{lbl:04d}", ERP["SICAK RULO 2x1250 S235JR"], "153.01.SRL02", "", "R0001", 9500.0, None, "Weighed",
         customers[0]["codes"]["Customer"], "SENTETIK emanet: fason dilme için müşteri malı", "SICAK RULO 2x1250 S235JR"]
 for col, v in enumerate(vals, start=1):
     if v not in ("", None): sy.cell(r, col, v)
@@ -270,7 +270,7 @@ r += 1; lbl += 1
 # dış depo (ekstre): sistem henüz kabul etmez; hazırlık sekmesi Dis_Depo
 dr = 2
 for loc, name, mk in [("EXT-BASTUG", "SICAK SAC 3x1500x3000 S235JR", "153.04.SSAC"), ("EXT-TOSCELIK", "SICAK RULO 3x1500 S235JR", "153.01.SRL")]:
-    vals = [f"SENTETIK EKS-001/{dr - 1}", f"SAY-{lbl:04d}", loc, ERP.get(name, f"URN-SNT-D{dr - 1:03d}"), mk, "", "", round(random.uniform(15000, 40000), 1), None, "Weighed",
+    vals = [f"SENTETIK EKS-001/{dr - 1}", f"SAY-{lbl:04d}", loc, ERP[name], mk, "", "", round(random.uniform(15000, 40000), 1), None, "Weighed",
             "SENTETIK EKS-001", "SENTETIK: dış depo ekstresi", name]
     for col, v in enumerate(vals, start=1):
         if v not in ("", None): de.cell(dr, col, v)

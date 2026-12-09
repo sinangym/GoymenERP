@@ -63,8 +63,8 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 - Türkçe Excel'in "Farklı kaydet → CSV" çıktısı `;` ayraçlı olur; sistem bu dosyayı reddeder.
 - Stok `Sayim` sekmesinde sistemin reddettiği satırları Kontrol kırmızı gösterir: `EXT-` dış depo
   lokasyonu (`location_external`), boş veya sıfır `quantityKg`, sıfır `pieceCount`, `weightBasis =
-  Theoretical` olup boş `note`, 500 karakteri aşan `note`. ERP'de bulunmayan `productCode` ve belirsiz
-  ya da pasif sahip cari ve müşteri/tedarikçi rolü olmayan sahip (`owner_party_ambiguous`,
+  Theoretical` olup boş `note`, 500 karakteri aşan ya da satır sonu içeren `note`. ERP'de bulunmayan `productCode` ile
+  bulunamayan, belirsiz ya da pasif sahip cari ve müşteri/tedarikçi rolü olmayan sahip (`owner_party_unknown`, `owner_party_ambiguous`,
   `owner_party_inactive`, `owner_party_role_missing`) yüklemede reddedilir;
   Kontrol bunları göremez.
 - `erpUrunKarti` hazırlık kolonudur (S-2 önerilen kart adı, ERP kodu belli olana kadar yardımcı) ve
