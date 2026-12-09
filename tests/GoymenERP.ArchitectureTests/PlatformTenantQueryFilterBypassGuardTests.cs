@@ -388,7 +388,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
                 // YOL-D76 revision fix: +1 later-file limit revision SQL fact, ordinal-sorted (59c5b918 -> 8f66954e).
-                "8f66954e3c88bb4f2f58a4f7c8be27d5b7df907307a7bb2cf38adc97cecd0b39",
+                // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (8f66954e -> 9fba31dd).
+                "9fba31ddd37e3954323ad433304a2ea5b344f59111247a6f33cd39fd6153f2b7",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).

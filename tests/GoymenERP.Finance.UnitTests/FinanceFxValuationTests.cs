@@ -296,6 +296,34 @@ public sealed class FinanceFxValuationTests
             CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
+    [Fact]
+    public async Task An_authority_revoked_during_the_reads_withholds_the_whole_report_after_the_rates_were_read()
+    {
+        await using var run = new Run();
+        await run.SeedAsync(Company, Usd, FinanceOpenItemDirectionCodes.Receivable, "10", "34");
+
+        var rates = new Rates((Usd, 35m));
+        await using var scope = run.Read(Company, new RevokedAfterFirstLedgerRead(), rates);
+        Assert.Equal(new FxValuationResultV1(FxValuationOutcome.Denied, null),
+            await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None));
+        // The rates were read before the second measurement; what was read is not disclosed.
+        Assert.Single(rates.Asked);
+    }
+
+    /// <summary>Allows the first ledger measurement and denies every later one (a grant revoked mid-request).</summary>
+    private sealed class RevokedAfterFirstLedgerRead : IFinancePermissionPort
+    {
+        private int reads;
+
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
+            CancellationToken cancellationToken) => Task.FromResult(action switch
+        {
+            FinanceAction.ReadPartyLedger => Interlocked.Increment(ref reads) == 1 ? PermissionDecision.Allowed : PermissionDecision.Denied,
+            FinanceAction.ReadPartyLedgerAmount => PermissionDecision.Allowed,
+            _ => PermissionDecision.Denied,
+        });
+    }
+
     private static decimal D(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
 
     private sealed class Run : IAsyncDisposable
