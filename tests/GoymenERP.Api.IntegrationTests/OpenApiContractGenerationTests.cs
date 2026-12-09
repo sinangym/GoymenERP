@@ -517,6 +517,9 @@ public sealed partial class OpenApiContractGenerationTests
         new("get", "/api/v1/finance/allocations/{allocationId}", "GetFinanceAllocationV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "404:application/problem+json"),
             ParameterValues: ["path:allocationId:true:type:string;format:uuid"]),
+        new("post", "/api/v1/finance/realized-exchange-differences/completions", "CompleteFinanceRealizedExchangeDifferencesV1",
+            AuthenticatedResponses("409:application/json,application/problem+json", "503:application/problem+json", "200:application/json", "422:application/json", "400:application/problem+json", "415:"),
+            "#/components/schemas/CompleteRealizedExchangeDifferencesRequestV1"),
         new("post", "/api/v1/finance/allocations/{allocationId}/release", "ReleaseFinanceAllocationV1",
             AuthenticatedResponses("409:application/json,application/problem+json", "503:application/problem+json", "200:application/json", "422:application/json", "400:application/problem+json", "415:"),
             "#/components/schemas/ReleaseFinanceAllocationRequest",
@@ -3603,6 +3606,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["RejectSalesRequestV1"] = "ref:SalesRequestResponse",
             ["RejectSalesSubcontractServiceInvoiceV1"] = "ref:SalesSubcontractServiceInvoiceDetailView",
             ["ReleaseFinanceAllocationV1"] = "ref:FinanceAllocationCommandResult",
+            ["CompleteFinanceRealizedExchangeDifferencesV1"] = "ref:RealizedExchangeCompletionResultV1",
             ["ReleaseFinancePartyCollateralV1"] = "ref:PartyCollateralCommandResult",
             ["ReleaseFinancePaymentAllocationV1"] = "ref:FinancePaymentAllocationCommandResult",
             ["ReleaseInventoryFutureAllocationV1"] = "ref:InventoryFutureAllocationViewV1",
@@ -3772,6 +3776,7 @@ public sealed partial class OpenApiContractGenerationTests
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
         "CancelWorkTaskV1",
+        "CompleteFinanceRealizedExchangeDifferencesV1",
         "CompleteWorkTaskV1",
         "CreateWorkTaskV1",
         "GetMyWorkInboxNotificationsV1",
@@ -4630,6 +4635,7 @@ public sealed partial class OpenApiContractGenerationTests
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
         "CancelWorkTaskV1",
+        "CompleteFinanceRealizedExchangeDifferencesV1",
         "CompleteWorkTaskV1",
         "CreateWorkTaskV1",
         "PassivateWorkNoteV1",
@@ -5402,6 +5408,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["RejectSalesRequestV1"] = [200, 409],
             ["RejectSalesSubcontractServiceInvoiceV1"] = [200],
             ["ReleaseFinanceAllocationV1"] = [200, 409, 422],
+            ["CompleteFinanceRealizedExchangeDifferencesV1"] = [200, 409, 422],
             ["ReleaseFinancePartyCollateralV1"] = [200, 409, 422],
             ["ReleaseFinancePaymentAllocationV1"] = [200, 409, 422],
             ["ReleaseInventoryFutureAllocationV1"] = [200, 409, 422],
@@ -5550,6 +5557,7 @@ public sealed partial class OpenApiContractGenerationTests
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
         "CancelWorkTaskV1",
+        "CompleteFinanceRealizedExchangeDifferencesV1",
         "CompleteWorkTaskV1",
         "CreateWorkTaskV1",
         "PassivateWorkNoteV1",
@@ -6539,6 +6547,7 @@ public sealed partial class OpenApiContractGenerationTests
         .. CompletionBusinessMixedProblemResponses,
         .. CompletionOperationsMixedProblemResponses,
 
+        "CompleteFinanceRealizedExchangeDifferencesV1:400",
         "ListAccountingFiscalCorrectionSourcesV1:400",
         "PreviewAccountingFiscalCorrectionV1:400",
         "ProposeAccountingFiscalCorrectionV1:400",

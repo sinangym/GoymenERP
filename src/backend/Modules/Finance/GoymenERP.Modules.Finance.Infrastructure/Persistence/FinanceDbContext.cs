@@ -174,6 +174,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureExpensePayments(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
+        ConfigureRealizedExchangeDifferences(modelBuilder);
         ConfigureCreditAccounts(modelBuilder);
         ConfigureCreditMovements(modelBuilder);
         ConfigureCreditLimits(modelBuilder);
@@ -2361,6 +2362,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     private void ApplyWriteGuards()
     {
         GuardCashExchangeBookValues();
+        GuardRealizedExchangeDifferences();
         GuardDocumentNumbers();
         GuardBankTransactionClaims();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
