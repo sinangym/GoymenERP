@@ -7,6 +7,10 @@ export const INVOICE_LIST_TEXT = {
   heading: 'Satış faturaları',
   /** SAT-D8: the return list opens from here, not from the sidebar. */
   customerReturns: 'Müşteri iadeleri',
+  /** Opens the return form with this invoice already chosen; shown only with the return create capability. */
+  startReturn: 'İade başlat',
+  /** Opens the return list narrowed to this invoice; shown only with the return list capability. */
+  invoiceReturns: 'Bu faturanın iadeleri',
   intro: 'Şirketin satış faturaları, en yeni önce. Sıralama ve tutarlar sunucunundur; bu ekran hesap yapmaz.',
   subject: 'satış faturaları',
   caption: 'Satış faturaları listesi',

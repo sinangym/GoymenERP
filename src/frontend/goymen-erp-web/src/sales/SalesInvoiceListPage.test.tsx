@@ -229,6 +229,41 @@ describe('UI-63 S-09 Satış faturaları', () => {
     expect(router.state.location.search).toBe('')
   })
 
+  it('the opened invoice offers "İade başlat" and its own returns, each only with its own return capability (KLN-D126)', async () => {
+    const user = userEvent.setup()
+    const respond = (call: Parameters<Parameters<typeof installPoolFetch>[0]>[0]) => {
+      if (isList(call)) return json(page([summary()]))
+      if (call.url.endsWith(`/sales/invoices/${INVOICE_ID}`)) return json(invoiceDetail())
+      return notFound(call)
+    }
+    installPoolFetch(respond, [...GRANTED, SALES_CAPABILITY.customerReturnsCreate, SALES_CAPABILITY.customerReturnsList])
+    renderPool(ROUTE)
+    await screen.findByRole('table', { name: T.caption })
+    await user.click(screen.getByRole('button', { name: T.openLabel(INVOICE_NO) }))
+    const detail = await screen.findByTestId('sales-invoices-detail')
+    const start = within(detail).getByTestId('sales-invoices-start-return')
+    expect(start.textContent).toBe('İade başlat')
+    expect(start.getAttribute('href')).toBe(`/satis/iadeler/yeni?fatura=${INVOICE_ID}`)
+    const own = within(detail).getByTestId('sales-invoices-invoice-returns')
+    expect(own.textContent).toBe('Bu faturanın iadeleri')
+    expect(own.getAttribute('href')).toBe(`/satis/iadeler?fatura=${INVOICE_ID}`)
+  })
+
+  it('the opened invoice draws neither return link without the return capabilities', async () => {
+    const user = userEvent.setup()
+    installPoolFetch((call) => {
+      if (isList(call)) return json(page([summary()]))
+      if (call.url.endsWith(`/sales/invoices/${INVOICE_ID}`)) return json(invoiceDetail())
+      return notFound(call)
+    }, GRANTED)
+    renderPool(ROUTE)
+    await screen.findByRole('table', { name: T.caption })
+    await user.click(screen.getByRole('button', { name: T.openLabel(INVOICE_NO) }))
+    const detail = await screen.findByTestId('sales-invoices-detail')
+    expect(within(detail).queryByTestId('sales-invoices-start-return')).toBeNull()
+    expect(within(detail).queryByTestId('sales-invoices-invoice-returns')).toBeNull()
+  })
+
   it('shows the finalize control in the opened detail only with the published sales.invoices.finalize control (Sales shell 1.27)', async () => {
     const user = userEvent.setup()
     const fetch = installPoolFetch((call) => {

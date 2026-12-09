@@ -40,6 +40,7 @@ import { formatBusinessDate, formatInstant } from './format'
 import { isReferenceId } from './wirePrimitives'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
+import { CUSTOMER_RETURN_INVOICE_PARAM } from './customerReturnText'
 import { StateBlock } from '../shell/StateBlock'
 import { Button } from '../ui/Button'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
@@ -108,6 +109,20 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
           <Button type="button" variant="secondary" onClick={() => select(null)}>
             {T.close}
           </Button>
+          {/* KLN-D126: a return is started and seen from its own invoice (reversible placement until the open question
+              on the company-wide list is answered). Each link shows only with its own capability. */}
+          {hasCapability(shell, SALES_CAPABILITY.customerReturnsCreate) ? (
+            <Link className={styles.link} data-testid="sales-invoices-start-return"
+              to={`${SALES_ROUTE.customerReturnCreate}?${CUSTOMER_RETURN_INVOICE_PARAM}=${encodeURIComponent(selectedId)}`}>
+              {T.startReturn}
+            </Link>
+          ) : null}
+          {hasCapability(shell, SALES_CAPABILITY.customerReturnsList) ? (
+            <Link className={styles.link} data-testid="sales-invoices-invoice-returns"
+              to={`${SALES_ROUTE.customerReturns}?${CUSTOMER_RETURN_INVOICE_PARAM}=${encodeURIComponent(selectedId)}`}>
+              {T.invoiceReturns}
+            </Link>
+          ) : null}
         </div>
         <SalesInvoiceFinalizationPanel
           key={`invoice:${namespace}:${shell.routeEntryGeneration}:${selectedId}`}
