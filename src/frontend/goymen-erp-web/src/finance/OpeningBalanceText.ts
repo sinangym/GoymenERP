@@ -26,7 +26,7 @@ export const OPENING_BALANCE_TEXT = {
     'onaylar veya reddeder; öneren kendi önerisini onaylayamaz. Onaylanan açılış tek bir açılış hareketi olarak ' +
     'kaydedilir ve denetim izine yazılır; daha önce onaylanmış bir cari açılışı cari ekstrede görünür, kasa ve banka açılışı sistemin iç ' +
     'defterindeki kasa veya banka bakiyesine dahil edilir (dış banka hesabıyla eşleştirme yapılmaz). Onaylı açılış düzeltilmez: ters kaydı önerilir, başka bir yetkili onaylar ve ' +
-    'ardından yeni öneri girilir. Bakiye tarihi bugünden sonra olamaz; dönem ayarı öneriden sonra değiştiyse karar ' +
+    'ardından yeni öneri girilir (cari için yeni açılış açık kalem dosyasıyla). Bakiye tarihi bugünden sonra olamaz; dönem ayarı öneriden sonra değiştiyse karar ' +
     'verilemez.',
   listCaption: 'Açılış bakiyeleri',
   listEmpty: 'Henüz açılış bakiyesi önerilmedi.',
