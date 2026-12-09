@@ -256,6 +256,33 @@ public sealed class PartyLedgerReadServiceTests
     }
 
     [Fact]
+    public async Task A_party_that_is_both_customer_and_supplier_nets_its_sales_and_purchase_items_into_one_figure_per_currency()
+    {
+        // FNS-D157: one company party account carries both the sales (120) and the purchase (320) codes (KIM-D92), so the
+        // customer invoices (receivable) and the supplier invoices (payable) of the same firm meet in one net per currency.
+        await using var run = new Run();
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "5000", "5000");
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "1250.40", "1250.40");
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Payable, "7000", "7000");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Receivable, "300", "300");
+        await run.SeedAsync(Company, Party, Account, Usd, FinanceOpenItemDirectionCodes.Payable, "100", "100");
+
+        await using var scope = run.Read(Company, rates: new Rates((Usd, 35m)));
+        var account = Assert.Single((await scope.Service.ListAuthorizedAsync(scope.Context, CancellationToken.None))
+            .List!.Accounts);
+
+        // TRY: 6250.40 receivable − 7000 payable = one credit net 749.60 (we owe). USD: 300 − 100 = one debit net 200.
+        var lira = Assert.Single(account.Currencies, currency => currency.CurrencyId == Try);
+        Assert.Equal((2, 1), (lira.ReceivableCount, lira.PayableCount));
+        Assert.Equal(new PartyAccountNetV1(PartyLedgerBalanceSide.Credit, new MoneyText("749.60", Try)), lira.Net);
+        Assert.Equal(new PartyAccountNetV1(PartyLedgerBalanceSide.Debit, new MoneyText("200", Usd)),
+            Assert.Single(account.Currencies, currency => currency.CurrencyId == Usd).Net);
+        // TL total: −749.60 + 200 × 35 = debit 6250.40.
+        Assert.Equal(new PartyTryEquivalentV1(PartyTryEquivalentState.Calculated, FixedClock.BusinessDay,
+            PartyLedgerBalanceSide.Debit, new MoneyText("6250.40", Try)), account.TryEquivalent);
+    }
+
+    [Fact]
     public async Task The_list_try_total_is_unavailable_without_the_days_rate_and_the_balances_stay()
     {
         await using var run = new Run();
