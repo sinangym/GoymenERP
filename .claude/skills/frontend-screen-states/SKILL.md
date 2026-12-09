@@ -5,6 +5,8 @@ description: Use when building or reviewing a React screen, API client, contract
 
 # Frontend screen states, decoders and tests
 
+Human guide (same rules, narrative form): [`docs/engineering/frontend-screens.md`](../../../docs/engineering/frontend-screens.md). Keep both in sync when a rule changes.
+
 AGENTS.md PR gate: "Error/empty/loading/conflict UI durumları"; ban on re-implementing price/formula/tolerance in
 the screen. Canonical module: `src/frontend/goymen-erp-web/src/purchasing/` (list `PurchaseRequestListPage.tsx`,
 detail `PurchaseRequestDetailPage.tsx`, decoder `contract.ts`, command client `requestSubmissionApi.ts`, pending key

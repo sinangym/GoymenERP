@@ -22,6 +22,7 @@ import {
   refusal,
   rejected,
   succeeded,
+  partyDisplay,
 } from './creditLimitFixtures'
 
 // SENTETIK decoder evidence (NOT_ENV): exact keys, fail closed, no default.
@@ -119,6 +120,19 @@ describe('credit limit list and history decoders', () => {
     expect(decodeCreditLimitListPage({ companyId: CL_COMPANY, items: [account()] }, CL_COMPANY).ok).toBe(false)
     expect(decodeCreditLimitListPage(listPage([account()], CL_OTHER_COMPANY), CL_COMPANY).ok).toBe(false)
     expect(decodeCreditLimitListPage({ ...listPage([]), nextCursor: null }, CL_COMPANY).ok).toBe(false)
+  })
+
+  it('UX-04: keeps the party display by account, accepts null and refuses a display that is not exact', () => {
+    const shown = decodeCreditLimitListPage(listPage([account()], CL_COMPANY, partyDisplay({ tradeName: 'SENTETIK ALFA' })), CL_COMPANY)
+    expect(shown.ok && shown.value.partyDisplays[CL_ACCOUNT]).toEqual(
+      { code: 'CAR-000101', legalName: 'SENTETIK ALFA TICARET', tradeName: 'SENTETIK ALFA' })
+    const hidden = decodeCreditLimitListPage(listPage([account()]), CL_COMPANY)
+    expect(hidden.ok && hidden.value.partyDisplays).toEqual({})
+    expect(decodeCreditLimitListPage({ companyId: CL_COMPANY, items: [{ account: account() }] }, CL_COMPANY).ok).toBe(false)
+    for (const bad of [partyDisplay({ code: '' }), partyDisplay({ legalName: 7 }), partyDisplay({ tradeName: 1 }),
+      { ...partyDisplay(), partyId: CL_ACCOUNT }, { code: 'CAR-000101', legalName: 'SENTETIK' }]) {
+      expect(decodeCreditLimitListPage(listPage([account()], CL_COMPANY, bad), CL_COMPANY).ok).toBe(false)
+    }
   })
 
   it('decodes a history and refuses two approved records or a record of another account', () => {

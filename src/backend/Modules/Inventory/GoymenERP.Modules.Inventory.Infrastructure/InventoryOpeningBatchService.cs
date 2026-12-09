@@ -36,7 +36,8 @@ public sealed class InventoryOpeningBatchService(
     IInventoryProductStockPort products,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
-    IErpAuthorityRevalidationService authority) : IInventoryOpeningBatchServiceV1
+    IErpAuthorityRevalidationService authority,
+    IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null) : IInventoryOpeningBatchServiceV1
 {
     private const int CodeMaximumLength = 64;
     private const int SourceIdMaximumLength = 128;
@@ -183,7 +184,8 @@ public sealed class InventoryOpeningBatchService(
     /// <summary>
     /// The approval's re-validation of the stored lines: each location through the core's location port, each product at the
     /// stored card version through the core's stock eligibility port on the counted-on date, and each label code against the
-    /// company's labels. A refused line is an issue; an unavailable owner is 503 (the core's own answer).
+    /// company's labels, and each owner account through the core's owner port with the core's rule. A refused line is an issue;
+    /// an unavailable owner is 503 (the core's own answer).
     /// </summary>
     private Task<IReadOnlyList<InventoryOpeningBatchIssueV1>> RevalidateAsync(Scope scope, InventoryOpeningBatchViewV1 view,
         IReadOnlyList<InventoryOpeningBatchLineRow> lines, CancellationToken cancellationToken) =>
@@ -232,8 +234,39 @@ public sealed class InventoryOpeningBatchService(
 
             await RequireStillAsync(scope, cancellationToken);
             if (!answer.IsEligible)
-                issues.AddRange(product.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "productLegacyCode",
+                issues.AddRange(product.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "productCode",
                     InventoryOpeningBatchCodesV1.ProductNotEligible)));
+        }
+
+        // Review B P1-1: each owner account through the core's own owner port, with the core's rule (the account exists in this
+        // company, card and account active, customer or supplier role), so a line the core would refuse is a blocked line here too.
+        foreach (var owner in lines.Where(line => line.OwnerPartyId is not null)
+                     .GroupBy(line => (PartyId: line.OwnerPartyId!.Value, AccountId: line.OwnerCompanyAccountId!.Value)))
+        {
+            if (ownerAccounts is null) throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.OwnerAccountUnavailable);
+            InventoryOpeningOwnerAccountAnswerV1 answer;
+            try
+            {
+                answer = await ownerAccounts.GetAuthorizedAsync(owner.Key.PartyId, owner.Key.AccountId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                await RequireStillAsync(scope, cancellationToken);
+                throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.OwnerAccountUnavailable, innerException: exception);
+            }
+
+            await RequireStillAsync(scope, cancellationToken);
+            if (answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Denied)
+                throw new InventoryOpeningBatchException(403, InventoryOpeningCodesV1.Forbidden);
+            if (answer.Outcome is not (InventoryOpeningOwnerAccountOutcomeV1.Found or InventoryOpeningOwnerAccountOutcomeV1.NotFound))
+                throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.OwnerAccountUnavailable);
+            var account = answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Found ? answer.Account : null;
+            var code = account is null || account.PartyId != owner.Key.PartyId || account.CompanyPartyAccountId != owner.Key.AccountId
+                    || account.CompanyId != scope.CompanyId ? InventoryOpeningBatchCodesV1.OwnerUnknown
+                : !account.PartyIsActive || !account.AccountIsActive ? InventoryOpeningBatchCodesV1.OwnerInactive
+                : !(account.HasCustomerRole || account.HasSupplierRole) ? InventoryOpeningBatchCodesV1.OwnerRoleMissing
+                : null;
+            if (code is not null) issues.AddRange(owner.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "ownerPartyCode", code)));
         }
 
         var taken = await store.ReadTakenLabelCodesAsync([.. lines.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase)],
@@ -293,12 +326,19 @@ public sealed class InventoryOpeningBatchService(
             {
                 var location = await store.ReadOpeningBatchCountLinesAsync(view.BatchId, countId, cancellationToken);
                 if (location.Count == 0) break;
+                // YOL-D82: a count of stock the company does not own is recorded under that owner (the custodian stays the
+                // company); the core validates the owner's account and keeps it out of the stock value.
+                var owner = location[0];
+                var position = owner.OwnerPartyId is { } partyId
+                    ? new OpeningCountPositionContextV1(InventoryOpeningPartyKindV1.Counterparty, partyId, owner.OwnerCompanyAccountId,
+                        InventoryOpeningPartyKindV1.Company, owner.CompanyId)
+                    : null;
                 var request = new OpeningCountRequestV1(countId, location[0].LocationId, view.CountedOn,
                     Truncate($"{view.FileName} · {view.BatchId:N}", 200),
                     [.. location.Select(line => new OpeningCountLineRequestV1(
                         Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
                         line.CoilNumber, line.ProductId, line.ProductVersion,
-                        line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)))]);
+                        line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture), line.PieceCount))], position);
                 int[] numbers = [.. location.Select(line => line.LineNumber)];
                 try
                 {
@@ -359,27 +399,64 @@ public sealed class InventoryOpeningBatchService(
             }
 
             string Cell(int column) => cells[column].Trim();
-            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), Null(Cell(5)), Null(Cell(6)), null);
+            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), Null(Cell(5)), Null(Cell(6)),
+                Null(Cell(7)), null, null, false, Null(Cell(11)), Null(Cell(12)));
             Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
             Require(line.SourceId, "sourceId", SourceIdMaximumLength);
             Require(line.LocationCode, "locationCode", CodeMaximumLength);
             Require(line.LabelCode, "labelCode", CodeMaximumLength);
-            Require(line.ProductLegacyCode, "productLegacyCode", CodeMaximumLength);
-            if (line.HeatNumber?.Length > CodeMaximumLength) issues.Add(new(lineNumber, "heatNumber", InventoryOpeningBatchCodesV1.TooLong));
-            if (line.CoilNumber?.Length > CodeMaximumLength) issues.Add(new(lineNumber, "coilNumber", InventoryOpeningBatchCodesV1.TooLong));
-            if (Cell(8).Length > 0) issues.Add(new(lineNumber, "baseQuantity", InventoryOpeningBatchCodesV1.BaseUnitNotSupported));
-            if (Cell(9).Length > 0) issues.Add(new(lineNumber, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerNotSupported));
-            if (decimal.TryParse(Cell(7), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg)
-                && kg > 0 && kg <= MaximumKg && decimal.Round(kg, KilogramScale) == kg && Cell(7).Length <= 22)
+            // KIM-D90: the label names its ERP card; the Mikro stock code is only compared (and reconciled) by.
+            Require(line.ProductCode, "productCode", CodeMaximumLength);
+            // KIM-D100 / YOL-D80: the opening cost and the Mikro kg reconciliation are by Mikro code, so every label carries one.
+            Require(line.MikroStockCode ?? "", "mikroStockCode", CodeMaximumLength);
+            Optional(line.HeatNumber, "heatNumber", CodeMaximumLength);
+            Optional(line.CoilNumber, "coilNumber", CodeMaximumLength);
+            Optional(line.OwnerPartyCode, "ownerPartyCode", CodeMaximumLength);
+            Optional(line.Note, "note", InventoryOpeningBatchFormatV1.NoteMaximumLength);
+            if (decimal.TryParse(Cell(8), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg)
+                && kg > 0 && kg <= MaximumKg && decimal.Round(kg, KilogramScale) == kg && Cell(8).Length <= 22)
                 line = line with { QuantityKg = kg };
             else
                 issues.Add(new(lineNumber, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid));
+            // KIM-D128: a long product's label counts its pieces (a positive whole number); empty = not counted in pieces.
+            if (Cell(9).Length > 0)
+            {
+                if (Cell(9).Length <= 9 && Cell(9).All(char.IsAsciiDigit) && int.TryParse(Cell(9), NumberStyles.None,
+                        CultureInfo.InvariantCulture, out var pieces) && pieces > 0)
+                    line = line with { PieceCount = pieces };
+                else
+                    issues.Add(new(lineNumber, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountInvalid));
+            }
+
+            // YOL-D82: an unweighed label carries its theoretical kilograms and a note saying so.
+            switch (Cell(10))
+            {
+                case InventoryOpeningBatchFormatV1.WeightBasisWeighed:
+                    break;
+                case InventoryOpeningBatchFormatV1.WeightBasisTheoretical:
+                    line = line with { TheoreticalWeight = true };
+                    if (line.Note is null) issues.Add(new(lineNumber, "note", InventoryOpeningBatchCodesV1.NoteRequired));
+                    break;
+                case "":
+                    issues.Add(new(lineNumber, "weightBasis", InventoryOpeningBatchCodesV1.Required));
+                    break;
+                default:
+                    issues.Add(new(lineNumber, "weightBasis", InventoryOpeningBatchCodesV1.ValueInvalid));
+                    break;
+            }
+
             parsed.Add(line);
 
             void Require(string value, string field, int maximum)
             {
                 if (value.Length == 0) issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.Required));
                 else if (value.Length > maximum || value.Any(char.IsControl)) issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.TooLong));
+            }
+
+            void Optional(string? value, string field, int maximum)
+            {
+                if (value is not null && (value.Length > maximum || value.Any(char.IsControl)))
+                    issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.TooLong));
             }
         }
 
@@ -420,10 +497,17 @@ public sealed class InventoryOpeningBatchService(
         var locations = (locationCodes.Length == 0 ? [] : await codes.ResolveLocationsAsync(scope.CompanyId, locationCodes, cancellationToken))
             .ToDictionary(row => row.Code, StringComparer.OrdinalIgnoreCase);
         await RequireStillAsync(scope, cancellationToken);
-        var productCodes = parsed.Select(line => line.ProductLegacyCode).Where(code => code.Length is > 0 and <= CodeMaximumLength)
+        var productCodes = parsed.Select(line => line.ProductCode).Where(code => code.Length is > 0 and <= CodeMaximumLength)
             .Distinct(StringComparer.Ordinal).ToArray();
         var cards = (productCodes.Length == 0 ? [] : await codes.ResolveProductsAsync(productCodes, cancellationToken))
-            .ToDictionary(row => row.LegacyCode, StringComparer.Ordinal);
+            .ToDictionary(row => row.ProductCode, StringComparer.Ordinal);
+        await RequireStillAsync(scope, cancellationToken);
+        // YOL-D82: stock the company does not own names its owner; each code must name exactly one active Cari account.
+        var ownerCodes = parsed.Select(line => line.OwnerPartyCode).OfType<string>().Where(code => code.Length <= CodeMaximumLength
+            && !code.Any(char.IsControl)).Distinct(StringComparer.Ordinal).ToArray();
+        var owners = (ownerCodes.Length == 0 ? [] : await codes.ResolveOwnersAsync(ownerCodes, cancellationToken))
+            .GroupBy(row => row.Code, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.DistinctBy(row => row.CompanyAccountId).ToArray(), StringComparer.Ordinal);
         await RequireStillAsync(scope, cancellationToken);
         var eligibility = new Dictionary<Guid, bool>();
         foreach (var card in cards.Values)
@@ -436,20 +520,40 @@ public sealed class InventoryOpeningBatchService(
         foreach (var line in parsed)
         {
             locations.TryGetValue(line.LocationCode, out var location);
-            cards.TryGetValue(line.ProductLegacyCode, out var card);
+            cards.TryGetValue(line.ProductCode, out var card);
             if (line.LocationCode.Length > 0 && location is null) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationUnknown));
             else if (location is { IsActive: false }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive));
             else if (location is { IsExternal: true }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationExternal));
-            if (line.ProductLegacyCode.Length > 0 && card is null) issues.Add(new(line.LineNumber, "productLegacyCode", InventoryOpeningBatchCodesV1.ProductUnknown));
-            else if (card is not null && !eligibility[card.ProductId]) issues.Add(new(line.LineNumber, "productLegacyCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
-            if (location is null || card is null || line.QuantityKg is not { } quantity) continue;
+            if (line.ProductCode.Length > 0 && card is null) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductUnknown));
+            else if (card is not null && !eligibility[card.ProductId]) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
+            InventoryOpeningOwnerCodeV1? owner = null;
+            if (line.OwnerPartyCode is { } ownerCode && ownerCode.Length <= CodeMaximumLength && !ownerCode.Any(char.IsControl))
+            {
+                var matches = owners.TryGetValue(ownerCode, out var found) ? found : [];
+                var code = matches.Length == 0 ? InventoryOpeningBatchCodesV1.OwnerUnknown
+                    : matches.Length > 1 ? InventoryOpeningBatchCodesV1.OwnerAmbiguous
+                    : !matches[0].IsActive ? InventoryOpeningBatchCodesV1.OwnerInactive
+                    // Review A P2-1 / SINAN-CEVAP 7547327950: the core refuses an owner that is neither a customer nor a supplier.
+                    : !(matches[0].HasCustomerRole || matches[0].HasSupplierRole) ? InventoryOpeningBatchCodesV1.OwnerRoleMissing
+                    : null;
+                if (code is null) owner = matches[0];
+                else issues.Add(new(line.LineNumber, "ownerPartyCode", code));
+            }
+
+            if (location is null || card is null || line.QuantityKg is not { } quantity
+                || line.OwnerPartyCode is not null && owner is null) continue;
             lines.Add(new InventoryOpeningBatchLineRow
             {
                 CompanyId = scope.CompanyId, BatchId = batchId, LineNumber = line.LineNumber, SourceSystem = line.SourceSystem,
-                SourceId = line.SourceId, LocationId = location.LocationId, CountId = Derive(batchId, "count", location.LocationId),
+                SourceId = line.SourceId, LocationId = location.LocationId,
+                // One count per location and owner: the company's stock keeps its historical count id per location.
+                CountId = owner is null ? Derive(batchId, "count", location.LocationId)
+                    : Derive(batchId, "count", $"{location.LocationId:N}|{owner.CompanyAccountId:N}"),
                 LabelId = Derive(batchId, "label", line.LineNumber), LabelCode = line.LabelCode,
                 LotId = Derive(batchId, "lot", line.LineNumber), HeatNumber = line.HeatNumber, CoilNumber = line.CoilNumber,
                 ProductId = card.ProductId, ProductVersion = card.ProductVersion, QuantityKg = quantity,
+                MikroStockCode = line.MikroStockCode, PieceCount = line.PieceCount, TheoreticalWeight = line.TheoreticalWeight,
+                OwnerPartyId = owner?.PartyId, OwnerCompanyAccountId = owner?.CompanyAccountId, Note = line.Note,
             });
         }
 
@@ -578,7 +682,8 @@ public sealed class InventoryOpeningBatchService(
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes, string Permission);
 
     private sealed record ParsedLine(int LineNumber, string SourceSystem, string SourceId, string LocationCode, string LabelCode,
-        string ProductLegacyCode, string? HeatNumber, string? CoilNumber, decimal? QuantityKg);
+        string ProductCode, string? MikroStockCode, string? HeatNumber, string? CoilNumber, decimal? QuantityKg, int? PieceCount,
+        bool TheoreticalWeight, string? OwnerPartyCode, string? Note);
 
     private sealed record Analysis(Guid BatchId, InventoryOpeningBatchPreviewV1 Preview, IReadOnlyList<InventoryOpeningBatchLineRow> Lines,
         decimal TotalKg);

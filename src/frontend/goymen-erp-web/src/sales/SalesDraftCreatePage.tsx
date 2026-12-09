@@ -57,6 +57,7 @@ import {
   addSlice,
   browserIds,
   emptyOrderDraftForm,
+  istanbulToday,
   formFieldForServerPath,
   isOrderDraftPristine,
   lineFieldId,
@@ -94,6 +95,7 @@ import { hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useCompanyDirectory } from '../shell/useShellOrchestrator'
 import { Button } from '../ui/Button'
+import { HelpTip } from '../ui/HelpTip'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { SalesDueTermsEditor } from './SalesDueTermsEditor'
@@ -171,9 +173,13 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   const documentDraft = decodeDocumentDraftHandoff(location.state?.[AI_DOCUMENT_DRAFT_STATE_KEY], draftContext, 'sales.drafts.create')
 
   const [recalled] = useState(() => recallDraftAttempt(binding))
+  // The order date starts as today (Europe/Istanbul); a form left at that start value is still untouched.
+  const [startDate] = useState(() => istanbulToday())
   const [values, setValues] = useState<OrderDraftFormValues>(() =>
-    recalled === null ? emptyOrderDraftForm(browserIds()) : withDeliveryMembers(recalled.values),
+    recalled === null ? emptyOrderDraftForm(browserIds(), startDate) : withDeliveryMembers(recalled.values),
   )
+  // Blank or still the starting day: a document's verified date may take its place, a person's own choice is kept.
+  const dateUntouched = values.businessDate === '' || values.businessDate === startDate
   const [attempt, setAttempt] = useState<DraftAttempt>(recalled?.attempt ?? { phase: 'idle' })
   const [errors, setErrors] = useState<OrderDraftErrors>({})
   const [serverMessages, setServerMessages] = useState<readonly string[]>([])
@@ -328,7 +334,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   }, [])
 
   const unresolved =
-    isOutcomeStillUnknown(attempt) || (attempt.phase !== 'completed' && !isOrderDraftPristine(values))
+    isOutcomeStillUnknown(attempt) || (attempt.phase !== 'completed'
+      && !isOrderDraftPristine(values.businessDate === startDate ? { ...values, businessDate: '' } : values))
   useEffect(() => {
     dispatch({ type: unresolved ? 'DIRTY_SET' : 'DIRTY_CLEAR', scope: SALES_CREATE_DIRTY_SCOPE })
   }, [unresolved, dispatch])
@@ -500,8 +507,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
       {documentDraft === null ? null : <section aria-label={DOCUMENT.heading}>
         <h2>{DOCUMENT.heading}</h2><p>{DOCUMENT.notice}</p>
         <p>{DOCUMENT.source}: {documentDraft.source.sha256}</p>
-        <Button type="button" disabled={attempt.phase !== 'idle' || values.businessDate !== '' || verifiedDocumentDate(documentDraft) === null}
-          onClick={() => { if (attempt.phase === 'idle' && values.businessDate === '') setValues(current => ({ ...current, businessDate: verifiedDocumentDate(documentDraft) ?? '' })) }}>{DOCUMENT.date}</Button>
+        <Button type="button" disabled={attempt.phase !== 'idle' || !dateUntouched || verifiedDocumentDate(documentDraft) === null}
+          onClick={() => { if (attempt.phase === 'idle' && dateUntouched) setValues(current => ({ ...current, businessDate: verifiedDocumentDate(documentDraft) ?? '' })) }}>{DOCUMENT.date}</Button>
         <Button type="button" disabled={attempt.phase !== 'idle' || sourceOptions === null}
           onClick={() => {
             if (attempt.phase !== 'idle' || sourceOptions === null) return
@@ -572,7 +579,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
             <section className={styles.section} aria-labelledby="sales-create-customer">
               <h2 id="sales-create-customer">{PAGE.sections.customer}</h2>
               <div className={styles.customerRow}>
-              <Field id="sales-customer-search" label={T.references.accountSearch} help={T.references.accountSearchHint}>
+              <Field id="sales-customer-search" label={T.references.accountSearch} help={T.references.accountSearchHint}
+                helpTipSubject={T.references.accountSearch}>
                 {(control) => (
                   <div className={styles.searchRow}>
                     <input
@@ -831,7 +839,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                 locked={values.lines.some((line) => line.productId !== '')}
                 onChange={(checked) => setValues((v) => ({ ...v, subcontractService: checked }))}
               />
-              <Field id="sales-product-search" label={T.references.productSearch} help={T.references.productSearchHint}>
+              <Field id="sales-product-search" label={T.references.productSearch} help={T.references.productSearchHint}
+                helpTipSubject={T.references.productSearch}>
                 {(control) => (
                   <div className={styles.searchRow}>
                     <input
@@ -972,8 +981,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
             <p className={styles.badges}>
               <PriceBadge priceWrite={priceWrite} lines={values.lines} />
               <StatusIndicator>{T.summary.notApproved}</StatusIndicator>
+              <HelpTip subject={T.summary.heading}>{T.summary.noEffects}</HelpTip>
             </p>
-            <p className={styles.muted}>{T.summary.noEffects}</p>
           </section>
 
           {options === null ? null : (
@@ -1004,6 +1013,7 @@ function SubcontractToggle({
   readonly onChange: (checked: boolean) => void
 }) {
   const helpId = 'sales-create-subcontract-help'
+  const stateId = 'sales-create-subcontract-state'
   return (
     <div className={styles.readStatus} data-testid="sales-create-subcontract">
       <label>
@@ -1011,14 +1021,14 @@ function SubcontractToggle({
           type="checkbox"
           checked={checked}
           disabled={locked}
-          aria-describedby={helpId}
+          aria-describedby={`${helpId} ${stateId}`}
           onChange={(event) => onChange(event.target.checked)}
           data-testid="sales-create-subcontract-toggle"
         />
         <span>{T.subcontract.toggle}</span>
       </label>
-      <p id={helpId}>
-        {T.subcontract.help}
+      <HelpTip subject={T.subcontract.toggle} id={helpId}>{T.subcontract.help}</HelpTip>
+      <p id={stateId}>
         {locked ? <span data-testid="sales-create-subcontract-locked"> {T.subcontract.lockedByLines}</span> : null}
         {checked ? <span data-testid="sales-create-subcontract-picker"> {T.subcontract.pickerNote}</span> : null}
       </p>
@@ -1357,13 +1367,16 @@ function LinePrice({
 }) {
   const id = (field: Parameters<typeof lineFieldId>[1]) => lineFieldId(line.lineId, field)
   const helpId = `${line.lineId}-price-help`
+  const nameId = `${line.lineId}-price-name`
+  const freeId = `${line.lineId}-price-free`
   return (
-    <fieldset className={styles.price} aria-describedby={helpId} data-testid={`sales-line-editor-${index + 1}-price`}>
-      <legend>{T.pricing.legend}</legend>
-      <p id={helpId} className={styles.readStatus}>
-        {T.pricing.help} {T.pricing.referenceLater}
-        {subcontract ? <span data-testid={`sales-line-editor-${index + 1}-subcontract-price`}> {T.pricing.subcontractFree}</span> : null}
-      </p>
+    <fieldset className={styles.price} aria-labelledby={nameId} aria-describedby={subcontract ? `${helpId} ${freeId}` : helpId}
+      data-testid={`sales-line-editor-${index + 1}-price`}>
+      <legend>
+        <span id={nameId}>{T.pricing.legend}</span>{' '}
+        <HelpTip subject={T.pricing.legend} id={helpId}>{T.pricing.help} {T.pricing.referenceLater}</HelpTip>
+      </legend>
+      {subcontract ? <p id={freeId} className={styles.readStatus} data-testid={`sales-line-editor-${index + 1}-subcontract-price`}>{T.pricing.subcontractFree}</p> : null}
       <div className={styles.priceFields}>
         <Field id={id('unitPrice')} label={T.field.unitPrice} error={errors[id('unitPrice')]}>
           {(control) => (

@@ -54,6 +54,24 @@ internal sealed class InventoryOpeningBatchLineRow : IInventoryTenantRow
     public string ProductVersion { get; set; } = string.Empty;
     public decimal QuantityKg { get; set; }
 
+    /// <summary>KIM-D90/KIM-D100 (B5): the file's Mikro stock code, the Mikro reconciliation and opening-cost key; never a card.</summary>
+    public string? MikroStockCode { get; set; }
+
+    /// <summary>KIM-D128 (B5): the counted pieces of a long product's label; null = not counted in pieces.</summary>
+    public int? PieceCount { get; set; }
+
+    /// <summary>YOL-D82 (B5): the kilograms are theoretical (the label was not weighed); <see cref="Note"/> says so.</summary>
+    public bool TheoreticalWeight { get; set; }
+
+    /// <summary>YOL-D82 (B5): the owner of stock the company does not own (tolling/consignment); null = the company.</summary>
+    public Guid? OwnerPartyId { get; set; }
+
+    /// <summary>The owner's account in this company; present exactly when <see cref="OwnerPartyId"/> is.</summary>
+    public Guid? OwnerCompanyAccountId { get; set; }
+
+    /// <summary>YOL-D82 (B5): the counter's note (theoretical weight, an external statement difference, …).</summary>
+    public string? Note { get; set; }
+
     /// <summary>
     /// Set when the batch is rejected, or when an approver excludes the pending line from an approved batch with a reason
     /// (YOL-D55): the line no longer holds its source record or label code, so the corrected file can carry the same source
@@ -69,6 +87,19 @@ public sealed partial class InventoryDbContext
         + "AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) "
         + "OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy])) "
         + "AND ([ApplyFailureCode] IS NULL OR [Status] = 2)";
+
+    /// <summary>
+    /// B5: pieces are positive; the owner's party and account come together and are never empty; an unweighed label carries
+    /// its note (YOL-D82); texts are never blank.
+    /// </summary>
+    internal const string OpeningBatchLineCountFactsCheck =
+        "([PieceCount] IS NULL OR [PieceCount] > 0) "
+        + "AND (([OwnerPartyId] IS NULL AND [OwnerCompanyAccountId] IS NULL) "
+        + "OR ([OwnerPartyId] IS NOT NULL AND [OwnerCompanyAccountId] IS NOT NULL "
+        + "AND [OwnerPartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [OwnerCompanyAccountId] <> '00000000-0000-0000-0000-000000000000')) "
+        + "AND ([TheoreticalWeight] = 0 OR LEN([Note]) > 0) "
+        + "AND ([Note] IS NULL OR LEN([Note]) > 0) AND ([MikroStockCode] IS NULL OR LEN([MikroStockCode]) > 0)";
 
     internal DbSet<InventoryOpeningBatchRow> OpeningBatches => Set<InventoryOpeningBatchRow>();
     internal DbSet<InventoryOpeningBatchLineRow> OpeningBatchLines => Set<InventoryOpeningBatchLineRow>();
@@ -109,6 +140,7 @@ public sealed partial class InventoryDbContext
                 + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [QuantityKg] > 0");
             table.HasCheckConstraint("CK_OpeningBatchLines_Text",
                 "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([LabelCode]) > 0 AND LEN([ProductVersion]) > 0");
+            table.HasCheckConstraint("CK_OpeningBatchLines_CountFacts", OpeningBatchLineCountFactsCheck);
         });
         line.HasKey(x => new { x.CompanyId, x.BatchId, x.LineNumber });
         line.Property(x => x.SourceSystem).HasMaxLength(32).IsUnicode(false).UseCollation("Latin1_General_100_BIN2").IsRequired();
@@ -118,6 +150,8 @@ public sealed partial class InventoryDbContext
         line.Property(x => x.CoilNumber).HasMaxLength(64);
         line.Property(x => x.ProductVersion).HasMaxLength(32).IsUnicode(false).IsRequired();
         line.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        line.Property(x => x.MikroStockCode).HasMaxLength(64);
+        line.Property(x => x.Note).HasMaxLength(500);
         // DEC-MIG-001: a source record enters a company once, whichever waiting or approved batch carries it; a rejected
         // batch's lines are released so the corrected file can carry the same identities. A label code is held the same way.
         line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique().HasFilter("[Released] = 0")
