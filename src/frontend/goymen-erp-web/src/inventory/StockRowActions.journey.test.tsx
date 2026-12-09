@@ -52,7 +52,7 @@ vi.mock('./LabelAllocationPanel', () => ({
   LabelAllocationPanel: ({ startRelease }: { readonly startRelease?: boolean }) =>
     <section aria-label="Satış tahsisleri" data-start-release={String(startRelease === true)}><h2>Satış tahsisleri</h2></section>,
 }))
-vi.mock('./StockCountPanel', () => ({ StockCountPanel: () => <section aria-label="Sayım ve fark (ST-05)"><h2>Sayım ve fark (ST-05)</h2></section> }))
+vi.mock('./StockCountPanel', () => ({ StockCountPanel: () => <section aria-label="Sayım ve fark"><h2>Sayım ve fark</h2></section> }))
 vi.mock('./StockScrapPanel', () => ({ StockScrapPanel: () => <section aria-label="Hurda / fire çıkışı"><h2>Hurda / fire çıkışı</h2></section> }))
 vi.mock('./LabelTransformationPanel', () => ({ LabelTransformationPanel: () => <section aria-label="Bölme / birleştirme"><h2>Bölme / birleştirme</h2></section> }))
 vi.mock('../shell/shellContext', () => ({
@@ -264,7 +264,7 @@ describe('AT-063 ST-01 row actions', () => {
     const target = document.getElementById('islem-sayim')
     expect(target).not.toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(target))
-    expect(within(target!).getByRole('heading', { name: 'Sayım ve fark (ST-05)' })).toBeTruthy()
+    expect(within(target!).getByRole('heading', { name: 'Sayım ve fark' })).toBeTruthy()
 
     await user.click(screen.getByRole('link', { name: '← Stok pozisyonlarına dön' }))
     await screen.findByText('LBL-1')

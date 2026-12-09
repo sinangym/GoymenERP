@@ -581,7 +581,7 @@ export interface NavHub {
 export type SettingsCategory = NavHub
 
 export const settingsCategoryPath = (id: SettingsCategoryId) => `/ayarlar/kategori/${id}`
-export const settingsCategoryEntry = (id: NavHubId): SettingsCategoryNavEntry => `hub.${id}`
+export const hubEntry = (id: NavHubId): SettingsCategoryNavEntry => `hub.${id}`
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
@@ -864,7 +864,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
      * purchasing and warehouse, manufacturing, finance; Sistem Yönetimi: workflow and system). The setup category stays last (NAV-OPENING-01): an
      * actor holding only the opening-stock capability sees Ayarlar with just that category, and no admin gate.
      */
-    entries: SETTINGS_CATEGORIES.map((category) => settingsCategoryEntry(category.id)),
+    entries: SETTINGS_CATEGORIES.map((category) => hubEntry(category.id)),
   },
 ]
 
@@ -912,5 +912,5 @@ export const SETTINGS_SCREENS: readonly CapabilityId[] = SETTINGS_CATEGORIES.fla
 
 /** Menü dilimi 6d: a group's entries with every Ayarlar category replaced by its screens — where each screen is placed. */
 export function placedEntries(group: NavGroup): readonly NavEntryId[] {
-  return group.entries.flatMap<NavEntryId>((entry) => NAV_HUBS.find((hub) => settingsCategoryEntry(hub.id) === entry)?.entries ?? [entry])
+  return group.entries.flatMap<NavEntryId>((entry) => NAV_HUBS.find((hub) => hubEntry(hub.id) === entry)?.entries ?? [entry])
 }

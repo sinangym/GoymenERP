@@ -12,6 +12,7 @@ import type { StockMeasure, StockMeasureFilter, StockMeasureInputProblem } from 
 
 export const STOCK_TEXT = {
   heading: 'Stok / Malzeme Pozisyonu',
+  relatedLinks: 'İlgili stok ekranları',
   searchLabel: 'Etiket kodu',
   searchButton: 'Ara',
   searchTooLong: 'Etiket kodu en çok 64 karakter olabilir.',

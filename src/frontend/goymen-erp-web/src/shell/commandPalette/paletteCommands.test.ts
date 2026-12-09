@@ -17,7 +17,7 @@ import {
   type PaletteCommand,
 } from './paletteCommands'
 import { PALETTE_CREATE_LABEL, PALETTE_TEXT } from './paletteText'
-import { CAPABILITY_NAV_LABEL } from '../navigation'
+import { CAPABILITY_NAV_LABEL, WORK_AREA_HUBS } from '../navigation'
 
 // SENTETIK: synthetic company and capability snapshots only.
 const COMPANY = 'aaaaaaaa-0000-0000-0000-00000000000a'
@@ -99,6 +99,21 @@ describe('grantedCommands', () => {
     expect(queues?.label).toBe(CAPABILITY_NAV_LABEL['accounting.posting-queues'])
     expect(screens.some((command) => command.path === CAPABILITY_ROUTE['accounting.source-vouchers.list'])).toBe(false)
     expect(new Set(screens.map((command) => command.id)).size).toBe(screens.length)
+  })
+
+  it('offers every work-area hub screen on its own grant, under its hub, and no sibling', () => {
+    const hubScreens = WORK_AREA_HUBS.flatMap((hub) => hub.entries.map((entry) => ({ hub, entry })))
+    expect(hubScreens.length).toBeGreaterThan(0)
+    for (const { hub, entry } of hubScreens) {
+      const screens = grantedCommands(bound([entry]), PALETTE_CREATE_LABEL).filter((command) => command.kind === 'screen')
+      const offered = screens.filter((command) => command.id === `screen:${entry}`)
+      expect(offered, entry).toHaveLength(1)
+      expect(offered[0].context.endsWith(` › ${hub.label}`), entry).toBe(true)
+      for (const other of hubScreens) {
+        if (other.entry === entry) continue
+        expect(screens.some((command) => command.id === `screen:${other.entry}`), `${entry} → ${other.entry}`).toBe(false)
+      }
+    }
   })
 
   it('offers a create screen only for its own granted create capability', () => {
