@@ -1154,3 +1154,13 @@ opens (or answers) the line's one pending request in the shipper's name and the 
 over-delivery approval fact covering it in the same save; the next shipment attempt then passes. No new permission is registered.
 Both kinds are Work inbox sources (`sales.quote-conversion-request.v1`, `sales.over-delivery-request.v1`).
 `20261123075846_AddSalesApprovalRequests`: pure DDL; Down refuses with **THROW 52130** while a request or attempt exists (forward fix).
+
+### Service (HZM) lines without a stock unit (B2c-1)
+
+SINAN-CEVAP 2026-12-09 on Issue #1189 (comment 7560369948; KIM-D108, KIM-D125): a service (HZM) product has no stock unit.
+`ProductSalesSnapshotV1.StockUnit` is null exactly for such a card; the Sales product snapshot keeps that null, the draft,
+quote and request lines store no stock-unit binding (the four columns are all set or all null, `CK_*Lines_StockUnit`) and
+the line moves no stock. Every other line is unchanged. The order unit still passes the SAT-D443 gate (kilogram or the
+standard piece), so a service card is sold in `adet` at this base; `sefer`, `saat` and `ton` order lines are not opened here.
+`20261209175541_AllowServiceLineWithoutStockUnit`: Down refuses with **THROW 52553** while any line has no stock unit
+(forward fix); a store of only stocked lines rolls back freely.

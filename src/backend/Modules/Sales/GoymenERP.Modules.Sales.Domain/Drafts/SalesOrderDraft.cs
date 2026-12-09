@@ -535,7 +535,7 @@ public sealed partial class SalesOrderDraft
             }
 
             var priceUnit = commercial.PriceUnitId!.Value;
-            if (priceUnit != product.StockUnit.UnitId && priceUnit != product.SalesUnit.UnitId && priceUnit != product.OrderUnit.UnitId)
+            if (priceUnit != product.StockUnit?.UnitId && priceUnit != product.SalesUnit.UnitId && priceUnit != product.OrderUnit.UnitId)
             {
                 throw new SalesRuleException(SalesRuleCodes.PriceUnitUnsupported,
                     "Fiyat birimi, ürün sahibinin stok, satış ya da sipariş birimlerinden biri olmalıdır; Sales birim uydurmaz.", lineId);
@@ -1853,7 +1853,7 @@ public sealed partial class SalesOrderDraft
     {
         if (product.ProductId == Guid.Empty || string.IsNullOrWhiteSpace(product.ProductVersion)
             || string.IsNullOrWhiteSpace(product.Code) || string.IsNullOrWhiteSpace(product.Name)
-            || product.StockUnit is null || product.SalesUnit is null || product.OrderUnit is null)
+            || product.SalesUnit is null || product.OrderUnit is null)
         {
             throw new ArgumentException("Ürün snapshot'ı eksik.", nameof(product));
         }
@@ -1894,9 +1894,11 @@ public sealed partial class SalesOrderDraft
             throw new ArgumentException("Birim profili snapshot'ının uygulanan ölçeği min(profil, Ö2) ile uyuşmuyor.", nameof(orderUnit));
         }
 
+        // A service (HZM) line has no stock unit binding (SINAN-CEVAP 2026-12-09 on Issue #1189; KIM-D108): only the
+        // bindings the owner named are checked.
         foreach (var binding in new[] { product.StockUnit, product.SalesUnit, product.OrderUnit })
         {
-            if (binding.CompanyId != companyId)
+            if (binding is not null && binding.CompanyId != companyId)
             {
                 throw new SalesRuleException(SalesRuleCodes.SnapshotCompanyMismatch, "Ürün birim bağı başka şirketin.");
             }

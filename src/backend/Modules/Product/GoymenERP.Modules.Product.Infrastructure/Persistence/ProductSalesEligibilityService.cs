@@ -104,6 +104,12 @@ public sealed class ProductSalesEligibilityService(ICompanyContext companyContex
         var local = ProductSalesPreconditions.Check(card, selection);
         if (local.Count > 0) return new(null, local);
 
+        // SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D67, KIM-D108, KIM-D125): a service (HZM) card has no stock
+        // unit and no family; it is sellable by its code group, so the family policy is not asked, its sales unit
+        // must be one of the service trade units and the snapshot carries no stock unit.
+        if (ProductServiceCodeGroupV1.IsService(card.Product.GroupId))
+            return await ServiceAsync(scope, card, selection, cancellationToken);
+
         // Preconditions guarantee both bindings are present and non-empty.
         var stockUnitId = card.References.Units!.Stock!.Value;
         var salesUnitId = card.References.Units.Sales!.Value;
@@ -130,6 +136,27 @@ public sealed class ProductSalesEligibilityService(ICompanyContext companyContex
         var salesReference = Reference(sales.Profile);
         return new(new ProductSalesSnapshotV1(card.Product.Id, card.Product.Version, card.Product.Code,
             card.Product.Name, Reference(stock.Profile), salesReference, salesReference, selection.EffectiveOn), []);
+    }
+
+    /// <summary>
+    /// The service-card path: the preconditions already refused a stored stock unit or family. Only the sales unit's
+    /// Settings profile is read (not kilogram), behind the same fence; the snapshot's stock unit is null.
+    /// </summary>
+    private async Task<ProductSalesEligibilityV1> ServiceAsync(ProductSalesReadScope scope, ProductCardView card,
+        ProductSalesSelectionV1 selection, CancellationToken cancellationToken)
+    {
+        var salesUnitId = card.References.Units!.Sales!.Value;
+        if (!ProductServiceTradeUnitsV1.UnitIds.Contains(salesUnitId)) return Rejected("references.units.sales", "invalid_reference");
+        if (selection.OrderUnitId != salesUnitId) return Rejected("orderUnitId", UnsupportedOrderUnitCode);
+
+        var sales = await FencedAsync(scope,
+            () => unitProfiles.ReadAsync(salesUnitId, selection.EffectiveOn, requiresKilogram: false, cancellationToken),
+            cancellationToken);
+        if (!sales.IsUsable) return Rejected("references.units.sales", "invalid_reference");
+
+        var salesReference = Reference(sales.Profile);
+        return new(new ProductSalesSnapshotV1(card.Product.Id, card.Product.Version, card.Product.Code,
+            card.Product.Name, null, salesReference, salesReference, selection.EffectiveOn), []);
     }
 
     /// <summary>

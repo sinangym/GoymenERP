@@ -2133,7 +2133,8 @@ public sealed partial class SalesDraftServiceTests
             if (Fault == "field-errors") return Task.FromResult(new ProductSalesEligibilityV1(null, [new("productId", ProductApiV1.LifecycleConflict)]));
             var unit = new ProductSalesUnitProfileV1(Company, Fault == "other-unit" ? Guid.NewGuid() : selection.OrderUnitId, KgProfile, "4");
             return Task.FromResult(new ProductSalesEligibilityV1(
-                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", unit, unit, unit, selection.EffectiveOn), []));
+                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", Fault == "service" ? null : unit, unit, unit,
+                    selection.EffectiveOn), []));
         }
     }
 

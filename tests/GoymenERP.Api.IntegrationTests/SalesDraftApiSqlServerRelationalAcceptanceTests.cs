@@ -482,6 +482,7 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
     private static readonly Guid FixedAddress = Guid.Parse("5e11e000-0000-4000-8000-00000000000c");
     private static readonly Guid FixedContact = Guid.Parse("5e11e000-0000-4000-8000-00000000000d");
     private static readonly Guid FixedInactiveAddress = Guid.Parse("5e11e000-0000-4000-8000-00000000000e");
+    private static readonly Guid ServiceProduct = Guid.Parse("5e11e000-0000-4000-8000-00000000000f");
     private const string FixedAddressVersion = "5";
     private const string FixedContactVersion = "2";
 
@@ -581,8 +582,10 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
             }
 
             var unit = new ProductSalesUnitProfileV1(companyContext.CompanyId, selection.OrderUnitId, KgProfile, "4");
+            // B2c-1: a service (HZM) card is answered with no stock unit (SINAN-CEVAP 2026-12-09, #1189 7560369948).
             return new ProductSalesEligibilityV1(
-                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", unit, unit, unit, selection.EffectiveOn), []);
+                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant",
+                    selection.ProductId == ServiceProduct ? null : unit, unit, unit, selection.EffectiveOn), []);
         }
     }
 
