@@ -358,6 +358,8 @@ export const PRODUCT_ACTIVATION_TEXT = {
   forbidden: 'Bu ürünü aktifleştirme yetkiniz yok.',
   unauthenticated: 'Oturum sonlandı; aktivasyon uygulanmadı.',
   failed: 'Aktivasyon uygulanmadı. Kartı yenileyip yeniden deneyin.',
+  /** Heads the server's field messages when activation was refused for missing or invalid data. */
+  validationTitle: 'Aktivasyon uygulanmadı; önce şunları düzeltin:',
   unknownTitle: 'Aktivasyon sonucu doğrulanamadı',
   unknownDetail:
     'İşlem uygulanmış olabilir. Aynı işlem anahtarıyla tekrar deneyerek sonucu güvenle doğrulayın.',
