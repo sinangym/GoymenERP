@@ -14,7 +14,7 @@ import errorReplayRaw from './examples/error-replay.json?raw'
 import { resetPendingDrafts } from './pendingDrafts'
 import { unavailableReferenceSource, type UseContactInformation, type UseCurrencyOptions, type UseReferenceOptions } from './referenceSource'
 import { SALES_CAPABILITY, SALES_PRICE_WRITE_CAPABILITY } from './capabilities'
-import { ORDER_FIELD } from './orderDraftForm'
+import { ORDER_FIELD, istanbulToday } from './orderDraftForm'
 import { AI_DOCUMENT_DRAFT_STATE_KEY } from '../ai/documentDraftContract'
 import { DOCUMENT_DRAFT_OWNER_TEXT as DOCUMENT } from '../ai/documentDraftOwnerText'
 import { draftBody, draftField } from '../test/aiDocumentDraftFixture'
@@ -101,6 +101,18 @@ const switchedTo = (companyId: string) =>
   })
 
 describe('mounting', () => {
+  it('a new order starts with today (Europe/Istanbul) as its date and the guidance in help bubbles', async () => {
+    installFetch()
+    renderSalesApp(PATH)
+    await formVisible()
+    expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
+    const help = screen.getByText(T.references.accountSearchHint)
+    expect(help.hidden).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: `Yardım: ${T.references.accountSearch}` }))
+    expect(help.hidden).toBe(false)
+    expect(screen.getByText(T.summary.noEffects).hidden).toBe(true)
+  })
+
   it('mounts nothing and calls nothing without the create capability', async () => {
     const fetch = installFetch({ capabilities: [SALES_CAPABILITY.draftsList] })
     renderSalesApp(PATH)
@@ -559,8 +571,10 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     expect(screen.queryByLabelText(T.field.product)).toBeNull()
     expect(screen.getByLabelText(T.field.customer)).toBeTruthy()
 
+    // The date starts as today; with no date the currencies are not read yet.
+    fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '' } })
     const currency = screen.getByTestId('sales-currency-select') as HTMLSelectElement
-    expect(currency.disabled).toBe(true)
+    await waitFor(() => expect(currency.disabled).toBe(true))
     expect(screen.getByTestId('sales-currency-status').textContent).toBe(T.references.currencyIdle)
 
     fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })

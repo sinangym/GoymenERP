@@ -72,7 +72,7 @@ export const RISK_CHECK_TEXT = {
     IncludingTax: 'KDV dahil',
     ExcludingTax: 'KDV hariç',
   } satisfies Record<RiskTaxBasis, string>,
-  collateralNote: 'Teminat yalnız gösterilir; brüt riske ve karara girmez (net risk politikası açık, OPEN-010).',
+  collateralNote: 'Teminat yalnız gösterilir; brüt riske ve karara girmez (net risk politikası henüz belirlenmedi).',
   reasonsHeading: 'Karar verilemeyen gerekçeler',
   reasonComponent: {
     OpenReceivables: 'Açık alacak',

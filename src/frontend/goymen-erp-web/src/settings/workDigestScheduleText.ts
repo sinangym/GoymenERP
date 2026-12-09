@@ -1,11 +1,11 @@
 /** YOL-D25 "Günlük özet saatleri" section of AY-OS-01 — Turkish user texts. */
 export const WORK_DIGEST_SCHEDULE_TEXT = {
   heading: 'Günlük özet saatleri',
-  intro: '"Özet" sınıfı iş kutusu bildirimleri iş günlerinde (hafta sonu ve kayıtlı resmî tatil/arife hariç) şirket saat diliminde bu saatlerde toplanır. Değer kaydedilmemişse karar varsayılanı (YOL-D25: 09:00, 13:00, 17:00) geçerlidir.',
+  intro: '"Özet" sınıfı iş kutusu bildirimleri iş günlerinde (hafta sonu ve kayıtlı resmî tatil/arife hariç) şirket saat diliminde bu saatlerde toplanır. Değer kaydedilmemişse varsayılan saatler (09:00, 13:00, 17:00) geçerlidir.',
   subject: 'Günlük özet saatleri',
   slot: { morning: 'Sabah özeti', midday: 'Öğle özeti', evening: 'Akşam özeti' },
   current: 'Geçerli saat',
-  decidedDefault: 'karar varsayılanı (YOL-D25), sürüm 0',
+  decidedDefault: 'varsayılan değer',
   history: (slot: string) => `${slot} — değişiklik geçmişi`,
   empty: 'Henüz sürüm kaydedilmedi; karar varsayılanı geçerli.',
   version: 'Sürüm',

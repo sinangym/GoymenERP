@@ -9,6 +9,7 @@
  */
 
 import { useId, type ReactNode } from 'react'
+import { HelpTip } from './HelpTip'
 import styles from './primitives.module.css'
 
 export type FieldControlProps = {
@@ -24,6 +25,7 @@ export function Field({
   id,
   describedBy,
   className,
+  helpTipSubject,
   children,
 }: {
   readonly label: ReactNode
@@ -34,6 +36,11 @@ export function Field({
   /** Ids the caller already points the control at; kept ahead of help and error. */
   readonly describedBy?: string
   readonly className?: string
+  /**
+   * Shows `help` in a HelpTip bubble beside the label instead of a paragraph under the control; the value is the
+   * bubble button's subject ("Yardım: <subject>"). The control is still described by the help.
+   */
+  readonly helpTipSubject?: string
   readonly children: (control: FieldControlProps) => ReactNode
 }) {
   const generated = useId()
@@ -50,11 +57,22 @@ export function Field({
   }
   return (
     <div className={[styles.field, className].filter(Boolean).join(' ')}>
-      <label className={styles.label} htmlFor={controlId}>
-        {label}
-      </label>
+      {hasHelp && helpTipSubject !== undefined ? (
+        <span className={styles.labelRow}>
+          <label className={styles.label} htmlFor={controlId}>
+            {label}
+          </label>
+          <HelpTip subject={helpTipSubject} id={helpId}>
+            {help}
+          </HelpTip>
+        </span>
+      ) : (
+        <label className={styles.label} htmlFor={controlId}>
+          {label}
+        </label>
+      )}
       {children(control)}
-      {hasHelp ? (
+      {hasHelp && helpTipSubject === undefined ? (
         <p className={styles.help} id={helpId}>
           {help}
         </p>
