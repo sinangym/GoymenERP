@@ -20,13 +20,15 @@
  * page, and an empty list opens nothing: with no row the disclosure is unknown, and the company has no invoice to show.
  */
 
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { fetchSalesInvoicePage } from './invoiceListApi'
 import type { SalesInvoiceSummary } from './invoiceListContract'
 import { INVOICE_LIST_TEXT } from './invoiceListText'
 import { INVOICE_STATE_TEXT } from './invoiceText'
 import { SalesInvoiceFinalizationPanel } from './SalesInvoiceFinalization'
 import {
+  SALES_CAPABILITY,
+  SALES_ROUTE,
   SALES_INVOICE_APPROVE_CAPABILITY,
   SALES_INVOICE_FINALIZE_CAPABILITY,
   SALES_INVOICE_MATCH_CAPABILITY,
@@ -81,6 +83,11 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
         <h1 id="sales-invoices-heading" className={styles.title}>
           {T.heading}
         </h1>
+        {hasCapability(shell, SALES_CAPABILITY.customerReturnsList) ? (
+          <Link className={styles.link} to={SALES_ROUTE.customerReturns} data-testid="sales-invoices-customer-returns">
+            {T.customerReturns}
+          </Link>
+        ) : null}
       </div>
       <p className={styles.muted}>{T.intro}</p>
     </header>

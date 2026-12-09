@@ -57,6 +57,23 @@ describe('UI-63 route gate (Sales shell 1.19)', () => {
   })
 })
 
+describe('SAT-D8: the customer return list opens from the invoice list, not from the sidebar', () => {
+  it('links the return list only for an actor holding its own read', async () => {
+    installPoolFetch((call) => (isList(call) ? json(page([summary()])) : notFound(call)), [...GRANTED, SALES_CAPABILITY.customerReturnsList])
+    renderPool(ROUTE)
+    const link = await screen.findByTestId('sales-invoices-customer-returns')
+    expect(link.getAttribute('href')).toBe('/satis/iadeler')
+    expect(link.textContent).toBe('Müşteri iadeleri')
+  })
+
+  it('draws no link without the return read', async () => {
+    installPoolFetch((call) => (isList(call) ? json(page([summary()])) : notFound(call)), GRANTED)
+    renderPool(ROUTE)
+    await screen.findByRole('heading', { name: 'Satış faturaları' })
+    expect(screen.queryByTestId('sales-invoices-customer-returns')).toBeNull()
+  })
+})
+
 describe('UI-63 S-09 Satış faturaları', () => {
   it('lists the invoices through one company-bound read of the server page, amounts as the server wrote them', async () => {
     const second = summary({
