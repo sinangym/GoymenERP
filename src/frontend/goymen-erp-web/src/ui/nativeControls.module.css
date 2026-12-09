@@ -1,8 +1,11 @@
 /*
  * UX-03 — a tokenized base look for NATIVE form controls that carry no class of their own (a plain <select>,
  * <input>, <textarea> or <button> written straight into a screen). The shell puts `.nativeBase` on its main
- * content area. Every selector is `.nativeBase :where(...:not([class]))`: specificity stays one class, and a
- * control that has any class (ui/Button, a module class) is never touched. Every value is a --goy-ds-* token.
+ * content area. Every selector is `.nativeBase` followed only by `:where(...)` groups — the element list, the
+ * class-less test AND the state (:hover, :focus-visible, :disabled) all sit inside `:where`, so every rule weighs
+ * exactly one class. A module rule such as `.field select[aria-invalid='true']` therefore always wins, and a control
+ * that has any class (ui/Button, a module class) is never touched. Checkbox, radio, file, range, colour and hidden
+ * inputs are left alone in every rule. Every value is a --goy-ds-* token.
  */
 
 .nativeBase :where(
@@ -25,7 +28,12 @@
 .nativeBase :where(textarea):where(:not([class])) {
   padding: var(--goy-ds-space-1) var(--goy-ds-space-2);
 }
-.nativeBase :where(select, textarea, input):where(:not([class])):hover:not(:disabled) {
+.nativeBase :where(
+    select,
+    textarea,
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'],
+      [type='button'], [type='submit'], [type='reset'], [type='image'])
+  ):where(:not([class]):hover:not(:disabled)) {
   border-color: var(--goy-ds-color-border-hover);
 }
 
@@ -46,16 +54,28 @@
   font-weight: var(--goy-ds-font-weight-medium);
   cursor: pointer;
 }
-.nativeBase :where(button, input[type='button'], input[type='submit'], input[type='reset']):where(:not([class])):hover:not(:disabled) {
+.nativeBase :where(button, input[type='button'], input[type='submit'], input[type='reset']):where(:not([class]):hover:not(:disabled)) {
   background: var(--goy-ds-color-surface-muted);
   border-color: var(--goy-ds-color-border-hover);
 }
 
-.nativeBase :where(select, textarea, input, button):where(:not([class])):focus-visible {
+.nativeBase :where(
+    select,
+    textarea,
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'],
+      [type='button'], [type='submit'], [type='reset'], [type='image']),
+    button, input[type='button'], input[type='submit'], input[type='reset']
+  ):where(:not([class]):focus-visible) {
   outline: 2px solid var(--goy-ds-color-accent);
   outline-offset: 2px;
 }
-.nativeBase :where(select, textarea, input, button):where(:not([class])):disabled {
+.nativeBase :where(
+    select,
+    textarea,
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden'],
+      [type='button'], [type='submit'], [type='reset'], [type='image']),
+    button, input[type='button'], input[type='submit'], input[type='reset']
+  ):where(:not([class]):disabled) {
   opacity: 0.5;
   cursor: not-allowed;
 }

@@ -113,6 +113,25 @@ describe('mounting', () => {
     expect(screen.getByText(T.summary.noEffects).hidden).toBe(true)
   })
 
+  it('help bubbles in a legend stay out of the group name and describe the group instead', async () => {
+    installFetch({ capabilities: [...ALL_SALES, SALES_PRICE_WRITE_CAPABILITY] })
+    renderSalesApp(PATH)
+    await fillExample()
+    const describedText = (element: HTMLElement) =>
+      (element.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+    const groups: ReadonlyArray<readonly [string, string]> = [
+      [T.pricing.legend, T.pricing.help],
+      [H.dueTerms, H.dueTermsHint],
+      [ORDER_TAX_TEXT.buyerSituationLabel, ORDER_TAX_TEXT.buyerSituationHint],
+    ]
+    for (const [name, hint] of groups) {
+      const group = screen.getAllByRole('group', { name })[0]
+      expect(group.getAttribute('aria-labelledby'), name).not.toBeNull()
+      expect(describedText(group), name).toContain(hint)
+    }
+    expect(screen.queryAllByRole('group', { name: /Yardım:/ })).toHaveLength(0)
+  })
+
   it('mounts nothing and calls nothing without the create capability', async () => {
     const fetch = installFetch({ capabilities: [SALES_CAPABILITY.draftsList] })
     renderSalesApp(PATH)
