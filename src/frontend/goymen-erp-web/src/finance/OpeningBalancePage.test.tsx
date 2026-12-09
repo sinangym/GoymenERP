@@ -423,3 +423,39 @@ describe('OpeningBalancePage proposal', () => {
     expect(await screen.findByText(openingBalanceIssueText('opening_balance_exists'))).not.toBeNull()
   })
 })
+
+describe('OpeningBalancePage open item opening file (P2-e)', () => {
+  const panel = () => root().querySelector('[data-panel="open-item-opening"]')
+
+  it('offers the file under the propose answer only while the period is open', async () => {
+    const calls = serve({})
+    renderPage(true, false)
+    await row(proposed().id)
+    expect(panel()).not.toBeNull()
+    expect(panel()?.querySelector('[data-part="upload"]')).not.toBeNull()
+    expect(panel()?.querySelector('[data-part="approvals"]')).toBeNull()
+    expect(calls.some((call) => call.url.includes('/open-item-opening-batches'))).toBe(false)
+  })
+
+  it('reads the approver queue under the approve answer', async () => {
+    const calls = serve({ list: (call) => call.url.endsWith('/open-item-opening-batches/review-queue')
+      ? jsonResponse({ items: [] }) : jsonResponse(listPage([proposed()])) })
+    renderPage(false, true)
+    await row(proposed().id)
+    await waitFor(() => expect(panel()?.querySelector('[data-part="approvals"]')).not.toBeNull())
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith('/open-item-opening-batches/review-queue'))).toBe(true))
+    expect(panel()?.querySelector('[data-part="upload"]')).toBeNull()
+  })
+
+  it('is not offered to a reader or while the period is closed', async () => {
+    serve({})
+    renderPage()
+    await row(proposed().id)
+    expect(panel()).toBeNull()
+    cleanup()
+    serve({ period: () => jsonResponse(period('Closed')) })
+    renderPage(true, true)
+    await screen.findByText(OPENING_PERIOD_NOTICE.Closed)
+    expect(panel()).toBeNull()
+  })
+})

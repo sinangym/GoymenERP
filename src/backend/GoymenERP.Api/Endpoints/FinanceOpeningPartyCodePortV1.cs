@@ -37,10 +37,20 @@ public sealed class FinanceOpeningPartyCodePortV1(ICounterpartyOpeningPartyCodeR
                     innerException: exception);
             }
 
-            answers.AddRange(resolved.Select(answer => new FinanceOpeningPartyCodeV1(answer.Code,
-                answer.MatchedBy == CounterpartyOpeningPartyCodeV1.MatchedBySalesIntegrationCode, answer.PartyId,
-                answer.PartyCode, answer.LegalName, answer.PartyIsActive, answer.CompanyAccountId, answer.AccountIsActive,
-                answer.Roles.Contains(CounterpartyOpeningPartyCodeV1.CustomerRole, StringComparer.Ordinal))));
+            foreach (var answer in resolved)
+            {
+                var match = answer.MatchedBy switch
+                {
+                    CounterpartyOpeningPartyCodeV1.MatchedByPartyCode => FinanceOpeningPartyCodeMatchV1.PartyCode,
+                    CounterpartyOpeningPartyCodeV1.MatchedBySalesIntegrationCode => FinanceOpeningPartyCodeMatchV1.SalesCode,
+                    CounterpartyOpeningPartyCodeV1.MatchedByPurchaseIntegrationCode => FinanceOpeningPartyCodeMatchV1.PurchaseCode,
+                    _ => throw new FinanceCreditLimitOpeningBatchException(503, FinanceCreditLimitOpeningBatchCodesV1.OwnerUnavailable),
+                };
+                answers.Add(new FinanceOpeningPartyCodeV1(answer.Code, match, answer.PartyId, answer.PartyCode, answer.LegalName,
+                    answer.PartyIsActive, answer.CompanyAccountId, answer.AccountIsActive,
+                    answer.Roles.Contains(CounterpartyOpeningPartyCodeV1.CustomerRole, StringComparer.Ordinal),
+                    answer.Roles.Contains(CounterpartyOpeningPartyCodeV1.SupplierRole, StringComparer.Ordinal)));
+            }
         }
 
         return answers;

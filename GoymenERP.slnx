@@ -71,6 +71,7 @@
   <Folder Name="/src/backend/Modules/Product/">
     <Project Path="src/backend/Modules/Product/GoymenERP.Modules.Product.Application/GoymenERP.Modules.Product.Application.csproj" />
     <Project Path="src/backend/Modules/Product/GoymenERP.Modules.Product.Domain/GoymenERP.Modules.Product.Domain.csproj" />
+    <Project Path="src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/GoymenERP.Modules.Product.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/backend/Modules/Purchasing/">
     <Project Path="src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/GoymenERP.Modules.Purchasing.Application.csproj" />

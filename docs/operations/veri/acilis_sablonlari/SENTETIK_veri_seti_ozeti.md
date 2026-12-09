@@ -2,19 +2,19 @@
 
 Bu dosyalardaki bütün firmalar, kimlikler, bakiyeler ve stoklar **uydurmadır**. Her firma adı "SENTETIK" ile başlar. VKN, TCKN ve IBAN numaraları 9 ile başlar; kontrol haneleri geçerlidir (sistem geçerli kontrol hanesi ister). 9 ile başlayan aralık ayrılmış bir test aralığı değildir; gerçek bir mükellefle rakam çakışması olasılığı düşük ama sıfır değildir, adlar SENTETIK olduğu için bağlantı kurulamaz. IBAN banka kodları 99001/99002 hiçbir bankaya ait değildir. Telefonlar `+90 000 000 00 NN` biçimindedir ve gerçek bir hatla çakışmaz; e-postalar `.invalid` alan adındadır. Gerçek kullanıma geçerken bu veriler silinir ve gerçek dökümler girilir (Sinan, 6 Aralık 2026; karar kaydı bekliyor).
 
-**Bugün yüklenebilenler:** cari (`counterparties`) ve stok `Sayim` sekmesi (CSV'ye dönüştürülerek). Finans, kredi limiti, stok `Maliyet` ve `Dis_Depo_Emanet` bugün yüklenmez; Kontrol sonuçları şablon kurallarına göredir.
+**Bugün yüklenebilenler (CSV'ye dönüştürülerek):** cari (`counterparties`), stok `Sayim`, finans `Acik_Alacak` ve `Acik_Borc`, kredi limiti `Limitler`. Çek/senet, banka/kasa ve kredi sekmeleri bugün yüklenmez; Kontrol sonuçları şablon kurallarına göredir.
 
 | Dosya | İçerik | Kontrol sonucu |
 |---|---|---|
 | `SENTETIK_Acilis_cari_GDC.xlsx` | 30 firma, 33 satır: 18 müşteri, 7 tedarikçi, hem müşteri hem tedarikçi 3 firma (ikişer satır, aynı VKN), 1 gerçek kişi (TCKN), 1 yurt dışı (DE). Hepsinde fatura adresi, telefon ve e-posta var. | Hata 0; 6 turuncu satır (aynı VKN tek cariye bağlanır; sonraki 3 satırda ayrıca adres teslimat olur, telefon/e-posta alınmaz) |
 | `SENTETIK_Acilis_cari_HATALI_test.xlsx` | Kontrolü denemek için bilerek hatalı 8 satır. | 8 satırın 8'i kırmızı (hata ile birlikte uyarı taşıyan satır da kırmızı) |
-| `SENTETIK_Acilis_finans_GDC.xlsx` | Ayrıntısı aşağıda. Bugün yüklenmez (dosya türleri yapılıyor). | Hata 0 |
-| `SENTETIK_Acilis_kredi_limiti_GDC.xlsx` | Bugün yüklenmez (dosya türü yapılıyor). 23 müşteri: 6 vadeli müşteride TL limit, 1 yurt dışı müşteride EUR limit, kalan 16 müşteride 0 = limit tanımsız (peşinler dahil; kayıt yazılmaz). | Hata 0; 16 turuncu bilgi (0 = limit tanımsız, kayıt yazılmaz) |
+| `SENTETIK_Acilis_finans_GDC.xlsx` | Ayrıntısı aşağıda. `Acik_Alacak` ve `Acik_Borc` bugün yüklenebilir; öteki sekmeler hazırlık içindir. | Hata 0 |
+| `SENTETIK_Acilis_kredi_limiti_GDC.xlsx` | Bugün yüklenebilir (`Limitler`). 23 müşteri: 6 vadeli müşteride TL limit, 1 yurt dışı müşteride EUR limit, kalan 16 müşteride 0 = limit tanımsız (peşinler dahil; kayıt yazılmaz). | Hata 0; 16 turuncu bilgi (0 = limit tanımsız, kayıt yazılmaz) |
 | `SENTETIK_Acilis_stok_sayim_maliyet_GDC.xlsx` | Ayrıntısı aşağıda. | Sayim, Dis_Depo_Emanet ve Maliyet'te hata 0 |
 | `SENTETIK_S-3_mikro_hesap_esleme_GDC.xlsx` | Uydurma hesap planı (Tekdüzen ana hesaplar + SENTETIK alt hesaplar), fatura/SMM eşleme satırları, 20 gider kalemi × 7 bölüm 7/A tablosu, leasing ve diğer hesaplar. | Hata 0; 1 uyarı (satışta tevkifat karşı hesabı karar bekliyor) |
 
 **Finans dosyası:**
-- 47 açık alacak satırı: TRY, USD ve EUR faturalar; kısmi ödenmiş olanlar ve 2 müşteri avansı dahil.
+- 47 açık alacak satırı: TRY, USD ve EUR faturalar; kısmi ödenmiş olanlar ve 2 müşteri avansı dahil. Dövizli satırlarda SENTETIK fatura kuru ve TL karşılığı (kalan × kur, kuruşa yarım yukarı; YOL-D103, YOL-D105, FNS-D164) yazılıdır.
 - 16 açık borç satırı: 1 tedarikçi avansı dahil.
 - 8 çek/senet: 5 alınan, 3 verilen.
 - 5 banka/kasa hesabı ve bakiyeleri: 2 SENTETIK banka (TRY, USD, EUR hesaplarıyla) ve 1 kasa.
