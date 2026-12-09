@@ -12,9 +12,14 @@ import {
   CAPABILITY_NAV_LABEL,
   NAV_GROUPS,
   NAV_PURPOSE_CAPABILITIES,
+  SETTINGS_CATEGORIES,
   WORK_NAV_LABEL,
+  settingsCategoryEntry,
+  settingsCategoryPath,
   type NavEntryId,
   type NavGroup,
+  type SettingsCategory,
+  type SettingsCategoryNavEntry,
   type WorkNavEntry,
 } from './navigation'
 import { WORK_MY_TASKS_CAPABILITIES, WORK_NAV_PATH, WORK_QUEUE_CAPABILITIES } from '../work/workNav'
@@ -27,6 +32,25 @@ const WORK_NAV_ROUTE: Readonly<Record<WorkNavEntry, string>> = {
 }
 
 const isWorkNavEntry = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_ROUTE
+
+const CATEGORY_BY_ENTRY: ReadonlyMap<NavEntryId, SettingsCategory> =
+  new Map(SETTINGS_CATEGORIES.map((category) => [settingsCategoryEntry(category.id), category]))
+
+const isCategoryEntry = (entry: NavEntryId): entry is SettingsCategoryNavEntry => CATEGORY_BY_ENTRY.has(entry)
+
+/** A capability entry is granted when one of its purposes is (`NAV_PURPOSE_CAPABILITIES`, else the entry itself). */
+function capabilityEntryGranted(entry: NavEntryId, state: ShellState): boolean {
+  const purposes = NAV_PURPOSE_CAPABILITIES[entry] ?? [entry]
+  return purposes.some((purpose) => hasCapability(state, purpose))
+}
+
+/**
+ * Menü dilimi 6d: an Ayarlar category's granted screens, in its order — what its page lists and the palette offers.
+ * Empty when none is granted; the category is then not drawn and its page shows the neutral not-found block.
+ */
+export function settingsCategoryLeaves(category: SettingsCategory, state: ShellState): NavLeaf[] {
+  return category.entries.filter((entry) => capabilityEntryGranted(entry, state)).map((entry) => leafOf(entry))
+}
 
 /**
  * A Work page is drawn exactly when its route would open: the inbox and the tasks by their route gates' own capability
@@ -44,6 +68,10 @@ function workEntryGranted(entry: WorkNavEntry, state: ShellState): boolean {
 
 function leafOf(entry: NavEntryId): NavLeaf {
   if (isWorkNavEntry(entry)) return { key: entry, path: WORK_NAV_ROUTE[entry], label: WORK_NAV_LABEL[entry] }
+  if (isCategoryEntry(entry)) {
+    const category = CATEGORY_BY_ENTRY.get(entry) as SettingsCategory
+    return { key: entry, path: settingsCategoryPath(category.id), label: category.label }
+  }
   // #590: the price list is drawn on its OWN capability, with its own route and heading.
   if (entry === PRICE_LIST_CAPABILITY.list) {
     return { key: entry, path: PRICE_LIST_ROUTE.list, label: PRICE_LIST_TEXT.listHeading }
@@ -63,13 +91,18 @@ function grantedLeaves(group: NavGroup, state: ShellState): NavLeaf[] {
   for (const entry of group.entries) {
     const declared = group.subheadings?.[entry]
     if (declared !== undefined) pending = declared
+    let childPaths: readonly string[] | undefined
     if (isWorkNavEntry(entry)) {
       if (!workEntryGranted(entry, state)) continue
-    } else {
-      const purposes = NAV_PURPOSE_CAPABILITIES[entry] ?? [entry]
-      if (!purposes.some((purpose) => hasCapability(state, purpose))) continue
+    } else if (isCategoryEntry(entry)) {
+      const children = settingsCategoryLeaves(CATEGORY_BY_ENTRY.get(entry) as SettingsCategory, state)
+      if (children.length === 0) continue
+      // The category owns its screens' pages for the active-group rule (they are not sidebar entries any more).
+      childPaths = children.map((child) => child.path)
+    } else if (!capabilityEntryGranted(entry, state)) {
+      continue
     }
-    leaves.push({ ...leafOf(entry), subheading: pending })
+    leaves.push({ ...leafOf(entry), subheading: pending, ...(childPaths ? { childPaths } : {}) })
     pending = undefined
   }
   return leaves.every((leaf) => UNGATED_ENTRIES.has(leaf.key)) ? [] : leaves
