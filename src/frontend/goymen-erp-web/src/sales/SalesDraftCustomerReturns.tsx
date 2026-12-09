@@ -10,7 +10,8 @@
 import { useId, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchDraftCustomerReturns } from './api'
-import { SALES_CAPABILITY } from './capabilities'
+import { Link } from 'react-router'
+import { SALES_CAPABILITY, SALES_ROUTE } from './capabilities'
 import { isNonZeroDecimalText, type DraftDetail } from './contract'
 import { ORDER_DETAIL_TEXT } from './salesText'
 import { orderUnitCodes } from './unitNames'
@@ -100,6 +101,9 @@ export function SalesDraftCustomerReturns({ detail }: { readonly detail: DraftDe
   return (
     <section className={styles.section} aria-labelledby={headingId} aria-busy={outcome === undefined} data-testid="sales-customer-returns">
       <h2 id={headingId}>{T.heading}</h2>
+      {hasCapability(shell, SALES_CAPABILITY.customerReturnsList) ? (
+        <p><Link to={SALES_ROUTE.customerReturns} data-testid="sales-customer-returns-all">{T.allReturns}</Link></p>
+      ) : null}
       <p className={styles.muted}>{T.note}</p>
       {body}
     </section>

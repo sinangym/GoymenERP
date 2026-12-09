@@ -165,7 +165,6 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     const settingsEntries = NAV_GROUPS.find((group) => group.id === 'settings')?.entries ?? []
     const workEntries = NAV_GROUPS.find((group) => group.id === 'work')?.entries ?? []
     // Menü dilimi 6a: the upcoming legal deadlines are daily work, drawn in Çalışma Merkezi; the rest stay in Ayarlar.
-    const entries = settingsEntries
     for (const [shellId, settingsId] of pairs) {
       expect(shellId).toBe(settingsId)
       expect(CAPABILITY_ROUTE[shellId]).toBe(SETTINGS_ROUTE[settingsId])
@@ -176,18 +175,19 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       expect([...settingsEntries, ...workEntries].filter((item) => item === shellId)).toHaveLength(1)
     }
     // Units come before rates inside Ana Veriler; the sign-in limit is a Sistem Yönetimi entry; opening stock stays last.
-    expect(entries.indexOf(CAPABILITY.settingsUnitConversionPolicy)).toBeLessThan(
-      entries.indexOf(CAPABILITY.settingsExchangeRates),
+    expect(settingsEntries.indexOf(CAPABILITY.settingsUnitConversionPolicy)).toBeLessThan(
+      settingsEntries.indexOf(CAPABILITY.settingsExchangeRates),
     )
-    expect(entries.indexOf(CAPABILITY.settingsUnitProfiles)).toBeGreaterThan(
-      entries.indexOf(CAPABILITY.settingsUnitConversionPolicy),
+    expect(settingsEntries.indexOf(CAPABILITY.settingsUnitProfiles)).toBeGreaterThan(
+      settingsEntries.indexOf(CAPABILITY.settingsUnitConversionPolicy),
     )
-    expect(entries.indexOf(CAPABILITY.settingsUnitProfiles)).toBeLessThan(entries.indexOf(CAPABILITY.settingsExchangeRates))
-    expect(entries.indexOf(CAPABILITY.settingsLoginRateLimit)).toBeGreaterThan(
-      entries.indexOf(CAPABILITY.identityAssignmentsList),
+    expect(settingsEntries.indexOf(CAPABILITY.settingsUnitProfiles)).toBeLessThan(settingsEntries.indexOf(CAPABILITY.settingsExchangeRates))
+    expect(settingsEntries.indexOf(CAPABILITY.settingsLoginRateLimit)).toBeGreaterThan(
+      settingsEntries.indexOf(CAPABILITY.identityAssignmentsList),
     )
-    expect(entries.slice(-4)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
-      'cari.opening-batches.prepare', 'cari.opening-batches.approve'])
+    // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
+    expect(settingsEntries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
+      'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])
     expect(SETTINGS_CAPABILITY.loginRateLimit).toBe('settings.login-rate-limit.manage')
     expect(SETTINGS_CAPABILITY.unitConversionPolicy).toBe('settings.unit-conversion-policies.manage')
     expect(SETTINGS_CAPABILITY.unitProfiles).toBe('settings.unit-profiles.manage')
@@ -203,8 +203,9 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(entries.filter((item) => item === shellId)).toHaveLength(1)
     expect(entries.indexOf(shellId)).toBe(entries.indexOf('organization.work-centers.list') + 1)
     expect(entries.indexOf(shellId)).toBeLessThan(entries.indexOf(CAPABILITY.identityAssignmentsList))
-    expect(entries.slice(-4)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
-      'cari.opening-batches.prepare', 'cari.opening-batches.approve'])
+    // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
+    expect(entries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
+      'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])
     expect(SETTINGS_CAPABILITY.workCenterCapacity).toBe('settings.work-center-capacities.manage')
   })
 
@@ -223,8 +224,9 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       expect(entries.indexOf(shellId)).toBeGreaterThan(entries.indexOf(CAPABILITY.settingsUnitProfiles))
       expect(entries.indexOf(shellId)).toBeLessThan(entries.indexOf(CAPABILITY.settingsExchangeRates))
     }
-    expect(entries.slice(-4)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
-      'cari.opening-batches.prepare', 'cari.opening-batches.approve'])
+    // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
+    expect(entries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
+      'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])
     expect(SETTINGS_CAPABILITY.purchasingReferenceLists).toBe('settings.reference-lists.manage')
     expect(SETTINGS_CAPABILITY.productionReferenceLists).toBe('settings.production-reference-lists.manage')
   })

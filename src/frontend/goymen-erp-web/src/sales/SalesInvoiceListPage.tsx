@@ -20,13 +20,15 @@
  * page, and an empty list opens nothing: with no row the disclosure is unknown, and the company has no invoice to show.
  */
 
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { fetchSalesInvoicePage } from './invoiceListApi'
 import type { SalesInvoiceSummary } from './invoiceListContract'
 import { INVOICE_LIST_TEXT } from './invoiceListText'
 import { INVOICE_STATE_TEXT } from './invoiceText'
 import { SalesInvoiceFinalizationPanel } from './SalesInvoiceFinalization'
 import {
+  SALES_CAPABILITY,
+  SALES_ROUTE,
   SALES_INVOICE_APPROVE_CAPABILITY,
   SALES_INVOICE_FINALIZE_CAPABILITY,
   SALES_INVOICE_MATCH_CAPABILITY,
@@ -38,6 +40,7 @@ import { formatBusinessDate, formatInstant } from './format'
 import { isReferenceId } from './wirePrimitives'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
+import { CUSTOMER_RETURN_INVOICE_PARAM } from './customerReturnText'
 import { StateBlock } from '../shell/StateBlock'
 import { Button } from '../ui/Button'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
@@ -81,6 +84,11 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
         <h1 id="sales-invoices-heading" className={styles.title}>
           {T.heading}
         </h1>
+        {hasCapability(shell, SALES_CAPABILITY.customerReturnsList) ? (
+          <Link className={styles.link} to={SALES_ROUTE.customerReturns} data-testid="sales-invoices-customer-returns">
+            {T.customerReturns}
+          </Link>
+        ) : null}
       </div>
       <p className={styles.muted}>{T.intro}</p>
     </header>
@@ -101,6 +109,20 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
           <Button type="button" variant="secondary" onClick={() => select(null)}>
             {T.close}
           </Button>
+          {/* KLN-D126: a return is started and seen from its own invoice (reversible placement until the open question
+              on the company-wide list is answered). Each link shows only with its own capability. */}
+          {hasCapability(shell, SALES_CAPABILITY.customerReturnsCreate) ? (
+            <Link className={styles.link} data-testid="sales-invoices-start-return"
+              to={`${SALES_ROUTE.customerReturnCreate}?${CUSTOMER_RETURN_INVOICE_PARAM}=${encodeURIComponent(selectedId)}`}>
+              {T.startReturn}
+            </Link>
+          ) : null}
+          {hasCapability(shell, SALES_CAPABILITY.customerReturnsList) ? (
+            <Link className={styles.link} data-testid="sales-invoices-invoice-returns"
+              to={`${SALES_ROUTE.customerReturns}?${CUSTOMER_RETURN_INVOICE_PARAM}=${encodeURIComponent(selectedId)}`}>
+              {T.invoiceReturns}
+            </Link>
+          ) : null}
         </div>
         <SalesInvoiceFinalizationPanel
           key={`invoice:${namespace}:${shell.routeEntryGeneration}:${selectedId}`}

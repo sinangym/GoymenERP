@@ -1,9 +1,11 @@
+using System.Globalization;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GoymenERP.Api.Endpoints;
 
@@ -15,6 +17,7 @@ public static class FinanceOpenItemReadEndpoints
 {
     public const string Path = "/api/v1/finance/open-items";
     public const string PartyAccountsPath = "/api/v1/finance/party-accounts";
+    public const string FxValuationPath = "/api/v1/finance/fx-valuation";
     private const int MaximumCursorLength = 8192;
 
     public static IEndpointRouteBuilder MapFinanceOpenItemReadEndpoints(this IEndpointRouteBuilder endpoints)
@@ -62,7 +65,60 @@ public static class FinanceOpenItemReadEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
         MapPartyAccountEndpoints(endpoints);
+        MapFxValuationEndpoint(endpoints);
         return endpoints;
+    }
+
+    /// <summary>
+    /// FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report of the company's open foreign-currency
+    /// items — today's ("anlık", no <c>rateDay</c>) or a past day's (<c>rateDay=yyyy-MM-dd</c>, recomputed on request).
+    /// A report only: nothing is written or posted. Authenticated and company-bound here; the
+    /// party ledger's two authorities are measured by the service.
+    /// </summary>
+    private static void MapFxValuationEndpoint(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGroup(FxValuationPath)
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .MapGet("", async ([FromQuery] string? rateDay, HttpContext http, IFinanceFxValuationServiceV1 service,
+                ICompanyContext company, ICurrentUser actor, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                PrivateNoStore(http);
+                DateOnly? day = null;
+                if (http.Request.Query.Any(pair => pair.Key != "rateDay" || pair.Value.Count != 1))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (rateDay is not null)
+                {
+                    if (!DateOnly.TryParseExact(rateDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
+                            out var parsed) || parsed == default)
+                        return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                    day = parsed;
+                }
+
+                var result = await service.ValueAuthorizedAsync(Context(company, actor, correlation), day,
+                    cancellationToken);
+                return result.Outcome switch
+                {
+                    FxValuationOutcome.Found when result.Report is not null =>
+                        Results.Json(result.Report, FinanceJson.CreateOptions()),
+                    FxValuationOutcome.Denied => Results.Problem(statusCode: StatusCodes.Status403Forbidden),
+                    FxValuationOutcome.Unavailable =>
+                        Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable),
+                    FxValuationOutcome.TooManyOpenItems => Unprocessable(FxValuationRules.TooManyOpenItemsCode),
+                    FxValuationOutcome.Invalid => Unprocessable(FxValuationRules.FutureDayCode),
+                    _ => throw new InvalidOperationException(
+                        "FX valuation returned an invalid outcome/resource combination."),
+                };
+            })
+            .WithName("GetFinanceFxValuationV1")
+            .Produces<FxValuationReportV1>()
+            .ProducesErpBadRequest()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnprocessableEntity(FxValuationRules.FutureDayCode, FxValuationRules.TooManyOpenItemsCode)
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
     }
 
     /// <summary>
