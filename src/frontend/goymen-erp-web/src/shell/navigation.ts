@@ -301,9 +301,10 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'sales.invoices.official-cancellation': 'Resmî fatura iptal kaydı',
   'sales.reports.view': 'Satış raporları',
   /**
-   * SAT-D8 (Sinan 8 Dec 2026, #1189 SINAN-CEVAP 7531741765: "Müşteri iadeleri ayrı menü girişi olmaz"): the return
-   * list has no sidebar entry. It is opened from the Satış faturaları list (a return is recorded against an invoice)
-   * and from the order's return view; both links are pinned in `SalesCustomerReturnPages.test.tsx`.
+   * KLN-D126 (applies SAT-D8; Sinan 8 Dec 2026, #1189 SINAN-CEVAP 7531741765: "Müşteri iadeleri ayrı menü girişi
+   * olmaz"): the return list has no sidebar entry. It is opened from the Satış faturaları list (a return is recorded
+   * against an invoice) and from the order's return view; the links are pinned in `sales/SalesInvoiceListPage.test.tsx`
+   * and `sales/SalesDraftCustomerReturns.test.tsx`.
    */
   'sales.customer-returns.list': '',
   // UI-70b: create and detail are reached from the return list, never from the sidebar.
@@ -792,4 +793,10 @@ export const NAV_TEXT = {
   closeDrawer: 'Menüyü kapat',
   /** Read after a group's name when the open page is one of its entries or below one of them. */
   activeGroupHint: ', açık sayfa bu grupta',
+  /** Menü dilimi 6c (Sinan 8 Dec 2026): the toolbar's "+ Yeni" menu of the granted create screens. */
+  newMenuButton: '+ Yeni',
+  newMenuLabel: 'Yeni kayıt',
+  /** Menü dilimi 6c: the desktop sidebar can be narrowed to its icons and widened again. */
+  collapseSidebar: 'Menüyü daralt',
+  expandSidebar: 'Menüyü genişlet',
 } as const
