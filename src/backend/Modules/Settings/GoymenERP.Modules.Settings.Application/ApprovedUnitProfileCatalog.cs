@@ -149,8 +149,49 @@ public sealed class ApprovedUnitProfileCatalog
         ProfileId = Guid.Parse("5ba81ac9-9bea-587b-afbd-d407f541fdc1"),
     };
 
+    /// <summary>KIM-D125 / SINAN-CEVAP 2026-12-09: a trip count is a whole number, so the sefer profile carries no decimals.</summary>
+    public const int TripScale = 0;
+
+    /// <summary>
+    /// GDC sefer (trip), version 1. SINAN-CEVAP 2026-12-09 on Issue #1189 ("'Sefer' birimi: Evet, eklensin": tam sayı,
+    /// kg dönüşümü yok, şirket birim profilinde açık; KIM-D67, KIM-D108, KIM-D125). Scale 0 (<see cref="TripScale"/>);
+    /// not kilogram, and the physical-unit semantics give it no kilogram factor. Profile id: UUIDv5 name
+    /// "unit-profile:10000000-0000-0000-0000-000000000001:trip:v1".
+    /// Uygulama ayrıntısı (geri alınabilir): the profile is opened for GDC, GSP and GIN alike (as the piece profile)
+    /// and effective from the answer's date with no end; the decision says "şirket birim profilinde açık" without
+    /// naming companies or a date.
+    /// </summary>
+    public static readonly ApprovedUnitProfileEntry GdcTripV1 = new(
+        GdcCompanyId,
+        SettingsUnitIdentitiesV1.Trip,
+        UnitCode: "sefer",
+        DimensionCode: "count",
+        IsKilogram: false,
+        ProfileId: Guid.Parse("78f03f9e-2b7e-5422-87c8-c52486299a9b"),
+        Version: 1,
+        Scale: TripScale,
+        IsActive: true,
+        EffectiveFrom: new DateOnly(2026, 12, 9),
+        EffectiveThrough: null,
+        Source: "SINAN-CEVAP 2026-12-09 (Issue #1189; KIM-D67, KIM-D108, KIM-D125)");
+
+    /// <summary>GSP sefer, version 1: as <see cref="GdcTripV1"/>. UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000002:trip:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GspTripV1 = GdcTripV1 with
+    {
+        CompanyId = GspCompanyId,
+        ProfileId = Guid.Parse("ced15539-e6b0-5b34-8c1a-0e06338f18ab"),
+    };
+
+    /// <summary>GIN sefer, version 1: as <see cref="GdcTripV1"/>; GIN stays invoice-closed (DEC-ORG-005).
+    /// UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000003:trip:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GinTripV1 = GdcTripV1 with
+    {
+        CompanyId = GinCompanyId,
+        ProfileId = Guid.Parse("135e7965-ed1b-5aa4-b4c5-7e787f240ce8"),
+    };
+
     public static ApprovedUnitProfileCatalog Approved { get; } = new(
-        [GdcKilogramV1, GspKilogramV1, GinKilogramV1, GdcPieceV1, GspPieceV1, GinPieceV1]);
+        [GdcKilogramV1, GspKilogramV1, GinKilogramV1, GdcPieceV1, GspPieceV1, GinPieceV1, GdcTripV1, GspTripV1, GinTripV1]);
 
     private readonly IReadOnlyDictionary<(Guid CompanyId, Guid UnitId), ApprovedUnitProfileEntry[]> _versions;
     private readonly IReadOnlySet<Guid> _companies;

@@ -21,9 +21,11 @@ namespace GoymenERP.Modules.Product.Application;
 /// Lifecycle, the sellable role, the Settings profiles and the authority fences are the eligibility
 /// read's; a positive result needs all of them together.
 /// <para>
-/// Fail-closed: no released definition, or a card of a family it does not hold, is 503
-/// <c>product_family_policy_unavailable</c> — never "no errors". A malformed release is 503
-/// <c>product_family_policy_invalid</c>.
+/// Fail-closed: a card with no family is the field error <c>familyId</c> <c>required</c>, and a card of a
+/// family the release does not hold, or whose rule set is not an accepted operational one, is
+/// <c>familyId</c> <c>family_rule_set_unavailable</c> — never "no errors", but an answer about THIS card,
+/// so a list or batch reading many cards keeps the others' answers. No released definition at all is 503
+/// <c>product_family_policy_unavailable</c>; a malformed release is 503 <c>product_family_policy_invalid</c>.
 /// </para>
 /// </summary>
 public sealed class ProductFamilyRequirementPolicyV2(IProductFamilyDefinitionSourceV2 source)

@@ -341,6 +341,92 @@ public sealed class ProductStockDisplayReferenceTests
     }
 
     [Fact]
+    public async Task A_card_without_a_family_or_outside_the_release_is_refused_alone_and_the_rest_of_the_batch_keeps_its_answer()
+    {
+        var noFamilyId = Guid.Parse("c6300000-0000-4000-8000-000000000303");
+        var world = new World([
+            Record(noFamilyId, 2, "P-90", "SENTETIK ailesiz kart", 1m, 10m, noFamily: true),
+            Record(SecondId, 4, "P-91", "SENTETIK yabanci aile", 1m, 10m,
+                family: Guid.Parse("c6100000-0000-4000-8000-0000000003ff")),
+            Record(FirstId, 7, "P-1", "Galvaniz bant", 1.25m, 1250m),
+        ]);
+
+        var result = await world.Service().ReadAsync(new([
+            new(noFamilyId, "2"), new(SecondId, "4"), new(FirstId, "7"),
+        ]));
+        var v2 = await ((IProductStockDisplayReferencesV2)world.Service()).ReadAsync(new([
+            new(noFamilyId, "2"), new(SecondId, "4"), new(FirstId, "7"),
+        ]));
+
+        Assert.Collection(result.Items,
+            item => AssertFamilyRefused(item.Identity, item.Technical, item.Errors, "P-90",
+                ProductFamilyPolicyCodesV1.Required),
+            item => AssertFamilyRefused(item.Identity, item.Technical, item.Errors, "P-91",
+                ProductFamilyPolicyCodesV1.RuleSetUnavailable),
+            item => AssertResult(item, FirstId, "7", "P-1", "Galvaniz bant", 1.25m, 1250m));
+        Assert.Collection(v2.Items,
+            item => AssertFamilyRefused(item.Identity, item.Technical, item.Errors, "P-90",
+                ProductFamilyPolicyCodesV1.Required),
+            item => AssertFamilyRefused(item.Identity, item.Technical, item.Errors, "P-91",
+                ProductFamilyPolicyCodesV1.RuleSetUnavailable),
+            item => Assert.Equal((1.25m, 1250m), (item.Technical!.ThicknessMm, item.Technical.WidthMm)));
+        Assert.Equal(2, world.Records.Reads);
+        Assert.Equal(2, world.Definitions.Reads);
+    }
+
+    [Fact]
+    public async Task Technical_match_and_similarity_skip_only_the_family_less_card_and_answer_the_others()
+    {
+        var world = new World([
+            Record(SecondId, 4, "P-90", "SENTETIK ailesiz kart", 1.25m, 1250m, noFamily: true),
+            Record(FirstId, 7, "P-1", "Galvaniz bant", 1.25m, 1250m),
+        ]);
+        var selections = new ProductStockTechnicalMatchSelectionV1[] { new(SecondId, "4"), new(FirstId, "7") };
+
+        var matches = await world.Service().MatchAsync(new(selections, null, null, null, null, null, null, null));
+        var similarity = await world.Service().ReadSimilarityAsync(new(selections));
+
+        Assert.Equal(new ProductStockTechnicalMatchSelectionV1(FirstId, "7"), Assert.Single(matches.Matches));
+        Assert.Collection(similarity.Items,
+            item =>
+            {
+                Assert.Equal("P-90", item.Identity!.Code);
+                Assert.Null(item.SimilarityKey);
+                Assert.Equal(((decimal?)null, (decimal?)null), (item.ThicknessMm, item.WidthMm));
+            },
+            item =>
+            {
+                Assert.Equal("P-1", item.Identity!.Code);
+                Assert.NotNull(item.SimilarityKey);
+                Assert.Equal(((decimal?)1.25m, (decimal?)1250m), (item.ThicknessMm, item.WidthMm));
+            });
+    }
+
+    [Fact]
+    public async Task Without_a_released_definition_a_batch_with_a_family_less_card_is_still_503_as_a_whole()
+    {
+        var world = new World([
+            Record(SecondId, 4, "P-90", "SENTETIK ailesiz kart", 1m, 10m, noFamily: true),
+            Record(FirstId, 7, "P-1", "Galvaniz bant", 1.25m, 1250m),
+        ]);
+        var service = new ProductStockDisplayReferenceService(world.Company, world.User, world.Authorization,
+            world.Records, new UnavailableProductFamilyDefinitionSourceV2());
+
+        var error = await Assert.ThrowsAsync<ProductOperationException>(() =>
+            service.ReadAsync(new([new(SecondId, "4"), new(FirstId, "7")])));
+
+        Assert.Equal((503, UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode), (error.StatusCode, error.Code));
+    }
+
+    private static void AssertFamilyRefused(ProductStockDisplayIdentityV1? identity, object? technical,
+        IReadOnlyList<ProductFieldError> errors, string code, string errorCode)
+    {
+        Assert.Equal(code, identity!.Code);
+        Assert.Null(technical);
+        Assert.Equal(new ProductFieldError("familyId", errorCode), Assert.Single(errors));
+    }
+
+    [Fact]
     public async Task Synthetic_release_is_unavailable_for_the_whole_batch()
     {
         var world = new World([Record(FirstId, 7, "P-1", "Galvaniz bant", 1m, 10m)],
@@ -576,7 +662,7 @@ public sealed class ProductStockDisplayReferenceTests
 
     private static ProductStoredRecord Record(Guid id, long version, string code, string name,
         decimal thickness, decimal? width, string quality = "DX51D", string templateVersion = "7",
-        decimal? length = null)
+        decimal? length = null, bool noFamily = false, Guid? family = null)
     {
         var attributes = new Dictionary<string, JsonElement>
         {
@@ -587,7 +673,7 @@ public sealed class ProductStockDisplayReferenceTests
         if (width.HasValue) attributes["widthMm"] = JsonSerializer.SerializeToElement(width.Value);
         if (length.HasValue) attributes["lengthMm"] = JsonSerializer.SerializeToElement(length.Value);
         var references = new ProductReferences(TemplateId, templateVersion, attributes);
-        return new(id, code, name, Guid.NewGuid(), null, FamilyId,
+        return new(id, code, name, Guid.NewGuid(), null, noFamily ? null : family ?? FamilyId,
             new(null, 0), new(true, 1), new(null, 0), new(null, 0), 1, version,
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
             JsonSerializer.Serialize(references, new JsonSerializerOptions(JsonSerializerDefaults.Web)));

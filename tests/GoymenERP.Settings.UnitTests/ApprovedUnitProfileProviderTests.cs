@@ -70,21 +70,43 @@ public sealed class ApprovedUnitProfileProviderTests
     }
 
     [Fact]
+    public async Task Sefer_is_a_whole_number_profile_of_every_company_with_no_kilogram_conversion()
+    {
+        // SINAN-CEVAP 2026-12-09 (Issue #1189): tam sayı, kg dönüşümü yok, şirket birim profilinde açık.
+        foreach (var company in new[] { Gdc, Gsp, ApprovedUnitProfileCatalog.GinCompanyId })
+        {
+            var profile = ApprovedUnitProfileCatalog.Approved.VersionFor(company, SettingsUnitIdentitiesV1.Trip, new DateOnly(2026, 12, 10));
+            Assert.NotNull(profile);
+            Assert.Equal((0, false, true, "count"), (profile!.Scale, profile.IsKilogram, profile.IsActive, profile.DimensionCode));
+        }
+
+        var semantics = await new ApprovedSettingsPhysicalUnitSemanticsV1(new ApprovedSettingsUnitIdentityCatalog())
+            .ReadAsync(SettingsUnitIdentitiesV1.Trip);
+        Assert.Equal(SettingsPhysicalUnitStatusV1.Unavailable, semantics.Status);
+        Assert.Null(semantics.KgPerUnit);
+    }
+
+    [Fact]
     public void The_approved_catalog_holds_exactly_the_approved_profiles()
     {
         // No fixture or example rides along with the approved data: GDC kg (Ö1/Ö2), GSP/GIN kg (SAT-D18) and the piece
         // profile of every company (SAT-D434/KLN-D119, AK-1), one per company and unit. Metre and tonne have no profile.
         var entries = ApprovedUnitProfileCatalog.Approved.Entries;
-        Assert.Equal(6, entries.Count);
+        Assert.Equal(9, entries.Count);
         Assert.Contains(ApprovedUnitProfileCatalog.GdcKilogramV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GspKilogramV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GinKilogramV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GdcPieceV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GspPieceV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GinPieceV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GdcTripV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GspTripV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GinTripV1, entries);
         Assert.All(entries, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Source)));
         Assert.Equal(3, entries.Count(entry => entry.UnitId == Kg));
         Assert.Equal(3, entries.Count(entry => entry.UnitId == Piece));
+        Assert.All(entries.Where(entry => entry.UnitId == SettingsUnitIdentitiesV1.Trip),
+            entry => Assert.Equal((0, false, "sefer"), (entry.Scale, entry.IsKilogram, entry.UnitCode)));
         Assert.DoesNotContain(entries, entry => entry.UnitId == SettingsUnitIdentitiesV1.Metre
             || entry.UnitId == SettingsUnitIdentitiesV1.Tonne);
     }
