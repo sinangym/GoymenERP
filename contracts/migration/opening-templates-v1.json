@@ -214,31 +214,37 @@
           "name": "sourceSystem",
           "type": "code",
           "required": true,
-          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+          "description": "Kaynak sistem: fiziksel sayım satırında SAYIM (YOL-D82); MIKRO, STOKERP veya Sinan onaylı başka bir kod."
         },
         {
           "name": "sourceId",
           "type": "text",
           "required": true,
-          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001). Sayımda sayım fişi no + satır no."
         },
         {
           "name": "locationCode",
           "type": "code",
           "required": true,
-          "description": "Lokasyon kodu."
+          "description": "Lokasyon kodu. Dış depo lokasyonu henüz reddedilir (B5b)."
         },
         {
           "name": "labelCode",
           "type": "code",
           "required": true,
-          "description": "Etiket kodu (benzersiz)."
+          "description": "Etiket kodu (benzersiz). Etiketi olmayan stokta geçici etiket kodu (YOL-D82)."
         },
         {
-          "name": "productLegacyCode",
+          "name": "productCode",
           "type": "code",
           "required": true,
-          "description": "Ürünün eski kodu."
+          "description": "ERP ürün kodu; etiket ERP kartıyla yazılır (KIM-D90)."
+        },
+        {
+          "name": "mikroStockCode",
+          "type": "code",
+          "required": false,
+          "description": "Mikro stok kodu; yalnız karşılaştırma ve Mikro mutabakat anahtarı, karta çözülmez (KIM-D90)."
         },
         {
           "name": "heatNumber",
@@ -255,37 +261,52 @@
         {
           "name": "quantityKg",
           "type": "decimal(18,3)",
-          "required": false,
-          "description": "Kg ile izlenen üründe miktar."
+          "required": true,
+          "description": "Kg miktarı (en çok 3 ondalık). Tartılmadıysa teorik kg (theoreticalWeight = E)."
         },
         {
-          "name": "baseQuantity",
-          "type": "decimal",
+          "name": "pieceCount",
+          "type": "integer",
           "required": false,
-          "description": "Temel birimle izlenen üründe miktar (adet, metre)."
+          "description": "Uzun üründe etiketteki adet, pozitif tam sayı (KIM-D128); boş = adetle izlenmiyor."
+        },
+        {
+          "name": "theoreticalWeight",
+          "type": "enum:E|H",
+          "required": false,
+          "description": "E: etiket tartılmadı, kg teoriktir ve note zorunludur; H veya boş: tartıldı (YOL-D82)."
         },
         {
           "name": "ownerPartyCode",
           "type": "code",
           "required": false,
-          "description": "Müşteri malı ise sahibin cari kodu."
+          "description": "Şirkete ait olmayan (fason/emanet) stokta sahibin ERP cari kodu veya Mikro kodu; stok değerine girmez (YOL-D82)."
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "required": false,
+          "description": "Sayım notu (en çok 500 karakter); teorik kg veya ekstre farkı notu."
         }
       ],
       "reconciliation": {
         "key": [
           "locationCode",
-          "productLegacyCode"
+          "mikroStockCode"
         ],
         "measures": [
           "labels",
           "kg",
-          "baseQuantity"
+          "pieces"
         ]
       },
       "decisions": [
         "DEC-STK-007",
+        "KIM-D90",
+        "KIM-D128",
         "YOL-D51",
-        "YOL-D54"
+        "YOL-D54",
+        "YOL-D82"
       ]
     },
     {

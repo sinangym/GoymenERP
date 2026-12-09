@@ -174,7 +174,8 @@ public sealed record OpeningCountLineRequestV1(
     string? CoilNumber,
     [property: JsonRequired] Guid ProductId,
     [property: JsonRequired] string ProductVersion,
-    [property: JsonRequired] string QuantityKg);
+    [property: JsonRequired] string QuantityKg,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 /// <summary>A stored opening count as read back.</summary>
 public sealed record OpeningCountViewV1(
@@ -193,7 +194,8 @@ public sealed record OpeningCountLineViewV1(
     string? HeatNumber,
     string? CoilNumber,
     Guid ProductId,
-    string QuantityKg);
+    string QuantityKg,
+    int? PieceCount = null);
 
 /// <summary>A successful record: the count, whether it was a replay, and the correlation of its first recording.</summary>
 public sealed record OpeningCountResultV1(OpeningCountViewV1 Count, bool IsReplay, string OriginalCorrelationId);
@@ -236,6 +238,9 @@ public static class InventoryOpeningCodesV1
     public const string NotFound = "not_found";
     public const string ProductVersionInvalid = "product_version_invalid";
     public const string QuantityInvalid = "quantity_invalid";
+
+    /// <summary>KIM-D128 (B5): a counted piece number that is not a positive whole number.</summary>
+    public const string PieceCountInvalid = "piece_count_invalid";
     public const string IdempotencyKeyInvalid = "idempotency_key_invalid";
 
     /// <summary>

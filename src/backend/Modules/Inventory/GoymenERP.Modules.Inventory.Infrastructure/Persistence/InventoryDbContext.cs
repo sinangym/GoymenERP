@@ -936,6 +936,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         {
             table.HasCheckConstraint("CK_OpeningCountLines_LineNumber", "[LineNumber] >= 1");
             table.HasCheckConstraint("CK_OpeningCountLines_Quantity", "[QuantityKg] > 0");
+            // KIM-D128 (B5): a counted piece number is positive; null = the label does not track pieces.
+            table.HasCheckConstraint("CK_OpeningCountLines_Pieces", "[PieceCount] IS NULL OR [PieceCount] > 0");
         });
         line.HasKey(x => new { x.CompanyId, x.CountId, x.LineNumber });
         line.Property(x => x.QuantityKg).HasPrecision(18, 3);

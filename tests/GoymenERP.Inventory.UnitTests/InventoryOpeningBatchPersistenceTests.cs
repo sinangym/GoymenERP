@@ -16,6 +16,31 @@ namespace GoymenERP.Inventory.UnitTests;
 public sealed class InventoryOpeningBatchPersistenceTests
 {
     [Fact]
+    public void B5_count_facts_are_nullable_bound_by_one_check_and_their_migration_Down_refuses_while_a_line_carries_them()
+    {
+        using var db = Context();
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var line = model.FindEntityType(typeof(InventoryOpeningBatchLineRow))!;
+        foreach (var name in new[] { "MikroStockCode", "PieceCount", "OwnerPartyId", "OwnerCompanyAccountId", "Note" })
+            Assert.True(line.FindProperty(name)!.IsNullable, name);
+        Assert.False(line.FindProperty("TheoreticalWeight")!.IsNullable);
+        var facts = Assert.Single(line.GetCheckConstraints(), check => check.Name == "CK_OpeningBatchLines_CountFacts");
+        Assert.Equal(InventoryDbContext.OpeningBatchLineCountFactsCheck, facts.Sql);
+        Assert.Contains("[TheoreticalWeight] = 0 OR LEN([Note]) > 0", facts.Sql, StringComparison.Ordinal);
+        var countLine = model.FindEntityType(typeof(OpeningCountLineRow))!;
+        Assert.True(countLine.FindProperty("PieceCount")!.IsNullable);
+        Assert.Equal("[PieceCount] IS NULL OR [PieceCount] > 0",
+            Assert.Single(countLine.GetCheckConstraints(), check => check.Name == "CK_OpeningCountLines_Pieces").Sql);
+
+        var migration = new AddOpeningCountPiecesAndBatchFacts();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52552", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[inventory].[OpeningCountLines]", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+    }
+
+    [Fact]
     public void Opening_batches_are_company_scoped_source_unique_and_their_Down_is_a_forward_fix()
     {
         using var db = Context();
