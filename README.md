@@ -42,25 +42,40 @@ Her modülün kendi README'si vardır (`src/backend/Modules/<Modül>/README.md`)
 
 ## Docker ile yerel çalıştırma
 
-1. `.env.example` dosyasını `.env` adıyla kopyalayın.
-2. `MSSQL_SA_PASSWORD` değerini uzun ve rastgele bir geliştirme parolasıyla değiştirin.
-3. Depo kökünde çalıştırın:
+Tek komut (Docker ve Docker Compose v2 gerekir):
 
 ```bash
-docker compose --env-file .env -f infra/docker-compose.yml up --build
+tools/dev.sh            # Windows: pwsh tools/dev.ps1
+tools/dev.sh --down     # durdurur; veritabanı volume'u korunur
 ```
+
+Script sırasıyla:
+
+1. `.env` yoksa `.env.example`'dan oluşturur. SA parolası, yerel cursor imza anahtarları ve sentetik Ürün issuer
+   kimlikleri eksik veya `CHANGE_ME` ise rastgele üretir; mevcut değerlere dokunmaz. `.env` git'e girmez.
+2. SQL Server'ı başlatır ve sağlıklı olmasını bekler.
+3. **Yalnız bu yerel compose SQL Server'ında** `GoymenErp` veritabanını oluşturur ve `READ_COMMITTED_SNAPSHOT`'ı açar.
+4. API ve web'i `infra/docker-compose.yml` + `infra/docker-compose.dev.yml` ile başlatır, `/health/live` yanıt
+   verene kadar bekler.
 
 - Web: `http://localhost:5173`
 - API: `http://localhost:5080`
 - Canlılık: `http://localhost:5080/health/live`
 
+`infra/docker-compose.dev.yml` anahtarları Development API'ye geçirir ve yalnız yerel veritabanında rolü, ataması ve
+grant'i olmayan sentetik bir Ürün issuer kullanıcısı tohumlar; kimse onunla giriş yapamaz. Backend kodunda varsayılan
+anahtar yoktur; Production anahtarsız açılmaz (fail-closed).
+
 Development ortamında API, başlarken modüllerin migration'larını ve geliştirme seed verisini uygular. Parola veya
 gerçek secret depoya yazılmaz.
+
+**Elle çalıştırma:** script olmadan `docker compose --env-file .env -f infra/docker-compose.yml up --build` de
+çalışır; ancak aşağıdaki noktaları (RCSI, anahtarlar) kendiniz karşılamanız gerekir.
 
 ### Bilinen yerel kurulum noktaları
 
 - **RCSI.** Uygulama veritabanında SQL Server `READ_COMMITTED_SNAPSHOT` açık olmalıdır; kapalıysa API başlarken
-  durur (nedeni: `ARCHITECTURE.md` §6). Compose dosyası bunu açmaz. Yalnız yerel geliştirme veritabanında:
+  durur (nedeni: `ARCHITECTURE.md` §6). `infra/docker-compose.yml` bunu açmaz (`tools/dev.sh` açar). Elle, yalnız yerel geliştirme veritabanında:
   `ALTER DATABASE [GoymenErp] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;`. Canlı ortam için
   [`SQL_SERVER_RCSI_READINESS_RUNBOOK.md`](docs/operations/SQL_SERVER_RCSI_READINESS_RUNBOOK.md).
 - **Stok pozisyonu sayfalama anahtarı.** `Inventory:StockPositionCursorSigningKeyBase64` (en az 32 bayt, base64)
@@ -75,7 +90,8 @@ gerçek secret depoya yazılmaz.
 
 `infra/docker-compose.yml`, API konteynerine yalnız `ASPNETCORE_ENVIRONMENT`, `DB_PROVIDER` ve
 `DB_CONNECTION_STRING` geçirir; `--env-file .env` yalnız compose dosyasındaki `${…}` değişkenlerini doldurur. Bu
-yüzden yukarıdaki anahtarlar `.env`'e yazılarak konteynere ulaşmaz. Native çalıştırmada ortam değişkeni olarak
+yüzden yukarıdaki anahtarlar `.env`'e yazılarak tek başına konteynere ulaşmaz; `tools/dev.sh` bunları
+`infra/docker-compose.dev.yml` üzerinden geçirir. Native çalıştırmada ortam değişkeni olarak
 (`Inventory__StockPositionCursorSigningKeyBase64` biçiminde, `:` yerine `__`) verilirler.
 
 ## Native geliştirme
