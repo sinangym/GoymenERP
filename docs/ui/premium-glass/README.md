@@ -1,6 +1,6 @@
 # Göymen Premium Glass & Data Intelligence Design System — araştırma paketi
 
-> **Araştırma ve planlama paketi — karar değildir.** Bağlayıcı kaynaklar `docs/decisions/**`, `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` ve Issue #1189'dur. Bu klasör hiçbir iş kuralını, rolü, veri modelini, ürün kartı veya etiket kararını değiştirmez; ERP koduna dokunmaz.
+> **Araştırma ve planlama paketi — karar değildir.** Bağlayıcı kaynaklar `docs/decisions/**`, `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` ve Issue #1189'dur. Bu klasör hiçbir iş kuralını, rolü, veri modelini, ürün kartı veya etiket kararını değiştirmez; ERP koduna dokunmaz. **Bağlayıcı tasarım sistemi bugün `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css`'tir ve öyle kalır**; bu paket onun yerine geçmez, yalnız Design Lab ölçümü ve kullanıcı onayından sonra ayrı bir UI kararına girdi olur (9 Aralık 2026, U-2/U-3: cam değerleri deneyseldir).
 > Başlangıç: 9 Aralık 2026 · Dal: `claude/goymen-premium-glass-design-0fnbu7` · Taban: `main@e84972a`.
 
 ## Okuma sırası

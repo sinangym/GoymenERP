@@ -1,6 +1,6 @@
 ---
 name: goymen-premium-glass
-description: Göymen ERP binding design brief (Premium Glass & Data Intelligence). Use for ANY UI, CSS, layout, colour, typography, spacing, elevation, glass/blur, motion or visual-review work in src/frontend/goymen-erp-web — new screens, restyling, shell, dock, sidebar, command palette, design-system components, themes. Overrides generic frontend-design choices wherever it pins a value.
+description: DRAFT, not binding — Göymen ERP Premium Glass & Data Intelligence research brief (experimental values; binding design system stays docs/ui/UI_DESIGN_SYSTEM.md + tokens.css). Use for ANY UI, CSS, layout, colour, typography, spacing, elevation, glass/blur, motion or visual-review work in src/frontend/goymen-erp-web — new screens, restyling, shell, dock, sidebar, command palette, design-system components, themes. Overrides generic frontend-design choices wherever it pins a value.
 license: Proprietary. Internal to the repository.
 paths:
   - "src/frontend/goymen-erp-web/src/**/*.css"
@@ -8,12 +8,14 @@ paths:
   - "src/frontend/goymen-erp-web/src/shell/**"
 ---
 
-# Göymen Premium Glass — binding brief
+# Göymen Premium Glass — draft research brief (NOT binding)
+
+> Binding design system: `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css`. Values below are experimental (9 Dec 2026, U-3) until Design Lab measurement and user approval.
 
 ## 0. Precedence (read first)
 1. This skill is the design brief for every UI change in this repo. `frontend-design` applies only where this brief leaves an axis free ("the brief's own words always win").
 2. Business rules, permissions, CompanyId, decoders and states are never changed for a visual reason. Decisions: `docs/decisions/**` > this brief.
-3. Source of truth for values: `src/frontend/goymen-erp-web/src/ui/tokens.css` (+ `src/ui/themes/*.css` once approved) and `docs/ui/premium-glass/05_TASARIM_SISTEMI.md`. Read them before editing. Do not copy values into this skill.
+3. Binding source today: `docs/ui/UI_DESIGN_SYSTEM.md` + `src/frontend/goymen-erp-web/src/ui/tokens.css`. Experimental proposals (not binding): `docs/ui/premium-glass/05_TASARIM_SISTEMI.md` (+ `src/ui/themes/*.css` only after a separate approved UI decision). Read them before editing. Do not copy values into this skill.
 4. "Take aesthetic risk" is allowed only on user-approved showcase surfaces (executive dashboard, Creative Cinematic). Standard list/form/detail screens follow the Enterprise Glass profile.
 
 ## 1. Hard rules

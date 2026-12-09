@@ -165,7 +165,7 @@ This answers an earlier open question: Topmate purchases are covered.
 > "Publish the source code where others can get it: a public code repository (such as a public GitHub repo), a marketplace (…), a file-sharing site, a forum, a chat group or a social network."
 > "Share your download links, zip files, or Topmate or membership access with anyone else."
 
-**Private GitHub repo:** not mentioned explicitly. [I] A private company repo, accessible only to the company's employees and contractors, is consistent with §2 + §4 (only *public* repos are named). **Important for this project:** if the ERP repository is public, or ever becomes public, purchased code cannot be committed to it. (I didn't check this repo's visibility.)
+**Private GitHub repo:** not mentioned explicitly. *(Correction 9 Dec 2026: `sinangym/GoymenERP` is **public** — `gh api` `visibility: public`. Licence §4 forbids public repos, so purchased code must never enter this repository.)* [I] A private company repo, accessible only to the company's employees and contractors, is consistent with §2 + §4 (only *public* repos are named). **Important for this project:** if the ERP repository is public, or ever becomes public, purchased code cannot be committed to it. (I didn't check this repo's visibility.)
 
 **AI training, fine-tuning, model testing, §4:**
 > "Use the Product to train, fine-tune or test an AI or machine-learning model, or put it in a dataset for that."

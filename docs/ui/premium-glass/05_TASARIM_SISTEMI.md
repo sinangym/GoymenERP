@@ -1,6 +1,6 @@
 # 05 — Göymen Premium Glass & Data Intelligence Design System (taslak standart)
 
-> **Araştırma/öneri belgesi — karar değildir.** Buradaki değerler Göymen için **özgün öneri**dir; CodeXR veya başka bir ürünün kaynak kodundan alınmamıştır. Kaynak gösterilen ilkeler `03_REFERANS_KUTUPHANESI.md`'de doğrulanmıştır. Nihai marka renkleri şirket kimliği incelenmeden kesinleşmez (§5, `OPEN-*` adayı).
+> **Araştırma/öneri belgesi — karar değildir.** Bağlayıcı tasarım sistemi `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` olarak kalır; aşağıdaki değerler deneysel standarttır (U-3) ve ancak Lab ölçümü + kullanıcı onayıyla ayrı UI kararına dönüşebilir. Buradaki değerler Göymen için **özgün öneri**dir; CodeXR veya başka bir ürünün kaynak kodundan alınmamıştır. Kaynak gösterilen ilkeler `03_REFERANS_KUTUPHANESI.md`'de doğrulanmıştır. Nihai marka renkleri şirket kimliği incelenmeden kesinleşmez (§5, `OPEN-*` adayı).
 
 ## 1. Tasarım prensipleri
 
