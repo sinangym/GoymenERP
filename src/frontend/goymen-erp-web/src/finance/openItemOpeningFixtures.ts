@@ -46,7 +46,8 @@ export function openItemLine(overrides: Record<string, unknown> = {}): Record<st
     lineNumber: 2, sourceSystem: 'MIKRO', sourceId: 'SENTETIK-F-0001', partyCodeAsWritten: '120.01.SNT001',
     partyCode: 'CAR-000101', legalName: 'SENTETIK ALFA TICARET', partyId: OIO_PARTY, companyAccountId: OIO_ACCOUNT,
     itemKind: 'Fatura', documentNumber: 'SNT2026000001', documentDate: '2026-10-15', dueOn: '2026-12-15', currencyCode: 'TRY',
-    originalAmount: '2000.00', outstandingAmount: '1250.75', openItemId: OIO_OPEN_ITEM, state: 'Pending', warnings: [],
+    originalAmount: '2000.00', outstandingAmount: '1250.75', exchangeRate: null, functionalAmount: null,
+    mikroFunctionalAmount: null, openItemId: OIO_OPEN_ITEM, state: 'Pending', warnings: [],
     ...overrides,
   }
 }

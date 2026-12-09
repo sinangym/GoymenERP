@@ -58,6 +58,19 @@ internal sealed class FinanceOpenItemOpeningBatchLineRow : IFinanceTenantRow
     public string CurrencyCode { get; set; } = string.Empty;
     public string OriginalAmountText { get; set; } = string.Empty;
     public string OutstandingAmountText { get; set; } = string.Empty;
+
+    /// <summary>
+    /// YOL-D103: a foreign-currency item's own invoice rate as written; null for a TL item. The three exchange facts are
+    /// present together or not at all (<c>CK_OpenItemOpeningBatchLines_Exchange</c>).
+    /// </summary>
+    public string? ExchangeRateText { get; set; }
+
+    /// <summary>YOL-D105, FNS-D164: the TL value the ERP computed (open amount x rate, kurus, half up); recorded on the open item.</summary>
+    public string? FunctionalAmountText { get; set; }
+
+    /// <summary>YOL-D105: the file's Mikro TL value, kept for comparison only (a difference is a warning, never the value used).</summary>
+    public string? MikroFunctionalAmountText { get; set; }
+
     public string Warnings { get; set; } = string.Empty;
     public Guid OpenItemId { get; set; }
 
@@ -100,6 +113,13 @@ public sealed partial class FinanceDbContext
         + "AND LEN([OriginalAmountText]) > 0 AND [OriginalAmountText] NOT LIKE '%[^0-9.]%' AND [OriginalAmountText] LIKE '%[1-9]%' "
         + "AND LEN([OutstandingAmountText]) > 0 AND [OutstandingAmountText] NOT LIKE '%[^0-9.]%' AND [OutstandingAmountText] LIKE '%[1-9]%'";
 
+    internal const string OpenItemOpeningLineExchangeCheck =
+        "([ExchangeRateText] IS NULL AND [FunctionalAmountText] IS NULL AND [MikroFunctionalAmountText] IS NULL) OR "
+        + "([ExchangeRateText] IS NOT NULL AND [FunctionalAmountText] IS NOT NULL AND [MikroFunctionalAmountText] IS NOT NULL "
+        + "AND LEN([ExchangeRateText]) > 0 AND [ExchangeRateText] NOT LIKE '%[^0-9.]%' AND [ExchangeRateText] LIKE '%[1-9]%' "
+        + "AND LEN([FunctionalAmountText]) > 0 AND [FunctionalAmountText] NOT LIKE '%[^0-9.]%' "
+        + "AND LEN([MikroFunctionalAmountText]) > 0 AND [MikroFunctionalAmountText] NOT LIKE '%[^0-9.]%')";
+
     internal DbSet<FinanceOpenItemOpeningBatchRow> OpenItemOpeningBatches => Set<FinanceOpenItemOpeningBatchRow>();
     internal DbSet<FinanceOpenItemOpeningBatchLineRow> OpenItemOpeningBatchLines => Set<FinanceOpenItemOpeningBatchLineRow>();
     internal DbSet<FinanceOpenItemOpeningBatchCommandRow> OpenItemOpeningBatchCommands => Set<FinanceOpenItemOpeningBatchCommandRow>();
@@ -133,7 +153,10 @@ public sealed partial class FinanceDbContext
 
         var line = model.Entity<FinanceOpenItemOpeningBatchLineRow>();
         line.ToTable("OpenItemOpeningBatchLines", Schema, table =>
-            table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Facts", OpenItemOpeningLineCheck));
+        {
+            table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Facts", OpenItemOpeningLineCheck);
+            table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Exchange", OpenItemOpeningLineExchangeCheck);
+        });
         line.HasKey(x => new { x.CompanyId, x.BatchId, x.LineNumber });
         line.Property(x => x.SourceSystem).HasMaxLength(32).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
         line.Property(x => x.SourceId).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
@@ -148,6 +171,10 @@ public sealed partial class FinanceDbContext
         line.Property(x => x.CurrencyCode).HasMaxLength(16).IsRequired();
         line.Property(x => x.OriginalAmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
         line.Property(x => x.OutstandingAmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
+        line.Property(x => x.ExchangeRateText).HasMaxLength(FinanceOpenItemExchange.RateMaximumLength).IsUnicode(false)
+            .UseCollation(IdentityCollation);
+        line.Property(x => x.FunctionalAmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation);
+        line.Property(x => x.MikroFunctionalAmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation);
         line.Property(x => x.Warnings).HasMaxLength(200).IsUnicode(false).IsRequired();
         // DEC-MIG-001: a source record enters a company once; a Cari's document of one item kind likewise. A rejected
         // batch's (or an excluded line's) released lines hold neither, so a corrected file can carry them again.

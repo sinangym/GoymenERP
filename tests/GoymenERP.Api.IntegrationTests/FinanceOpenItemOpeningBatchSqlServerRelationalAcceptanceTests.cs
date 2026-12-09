@@ -30,10 +30,11 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
     private const string SecondApprover = "SENTETIK-onaylayan-2";
     private const int DownGuardNumber = 52548;
     private const string Header =
-        "sourceSystem,sourceId,partyCode,kalemTuru,documentNumber,documentDate,dueOn,currencyCode,originalAmount,outstandingAmount";
+        "sourceSystem,sourceId,partyCode,kalemTuru,documentNumber,documentDate,dueOn,currencyCode,originalAmount,outstandingAmount,faturaKuru,tlKarsiligi";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
-    private static readonly Guid Try = Guid.Parse("7a1e3d4c-5b6a-4798-8a1b-2c3d4e5f6c01");
+    // YOL-D105: a TL item is known by the Settings TL identity, so the fake candidates answer TRY with it.
+    private static readonly Guid Try = SettingsCurrencyIdentitiesV1.TurkishLira;
     private static readonly Guid Eur = Guid.Parse("7a1e3d4c-5b6a-4798-8a1b-2c3d4e5f6c02");
 
     [SqlServerFact]
@@ -47,12 +48,15 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         await using (var scope = run.Open(CompanyA, Preparer))
         {
             var refused = Csv(
-                "MIKRO,R-1,320.01.SNT202,Fatura,F-1,2026-11-01,,TRY,10,10",
-                "MIKRO,R-2,120.01.SNT203,Fatura,F-2,2026-11-01,,TRY,10,10",
-                "MIKRO,R-3,120.01.SNT201,Iade,F-3,2026-11-01,,TRY,10,10",
-                "MIKRO,R-4,120.01.SNT201,Fatura,F-4,2026-13-01,,GBP,10,20",
-                "MIKRO,R-4,120.01.SNT201,Fatura,F-5,2026-11-01,,TRY,-1,0",
-                "MIKRO,R-6,CAR-000202,Fatura,F-6,2026-11-01,,TRY,10,10");
+                "MIKRO,R-1,320.01.SNT202,Fatura,F-1,2026-11-01,,TRY,10,10,,",
+                "MIKRO,R-2,120.01.SNT203,Fatura,F-2,2026-11-01,,TRY,10,10,,",
+                "MIKRO,R-3,120.01.SNT201,Iade,F-3,2026-11-01,,TRY,10,10,,",
+                "MIKRO,R-4,120.01.SNT201,Fatura,F-4,2026-13-01,,GBP,10,20,,",
+                "MIKRO,R-4,120.01.SNT201,Fatura,F-5,2026-11-01,,TRY,-1,0,,",
+                "MIKRO,R-6,CAR-000202,Fatura,F-6,2026-11-01,,TRY,10,10,,",
+                "MIKRO,R-7,120.01.SNT201,Fatura,F-7,2026-11-01,,TRY,10,10,1.5,15",
+                "MIKRO,R-8,120.01.SNT201,Fatura,F-8,2026-11-01,,EUR,10,10,,350",
+                "MIKRO,R-9,120.01.SNT201,Fatura,F-9,2026-11-01,,EUR,10,10,abc,1e3");
             var bad = await scope.Service.PreviewAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-hatali.csv", refused,
                 default);
             Assert.Equal([
@@ -65,7 +69,13 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
                     (6, "originalAmount", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid),
                     (6, "outstandingAmount", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid),
                     (6, "sourceId", FinanceOpenItemOpeningBatchCodesV1.Duplicate),
-                    (7, "partyCode", FinanceOpenItemOpeningBatchCodesV1.PartyRoleMissing)],
+                    (7, "partyCode", FinanceOpenItemOpeningBatchCodesV1.PartyRoleMissing),
+                    // YOL-D103/YOL-D105: a TL item carries no rate or TL value, a foreign-currency item needs both, in exact form.
+                    (8, "faturaKuru", FinanceOpenItemOpeningBatchCodesV1.LiraValueNotAllowed),
+                    (8, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.LiraValueNotAllowed),
+                    (9, "faturaKuru", FinanceOpenItemOpeningBatchCodesV1.Required),
+                    (10, "faturaKuru", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid),
+                    (10, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid)],
                 bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal(422, (await Assert.ThrowsAsync<FinanceOpenItemOpeningBatchException>(() => scope.Service.SubmitAsync(
                 FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-hatali.csv", refused, bad.ContentSha256, scope.Context,
@@ -75,44 +85,49 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         }
 
         var receivables = Csv(
-            "MIKRO,A-1,120.01.SNT201,Fatura,SNT-F-001,2026-11-20,2027-01-15,TRY,1000.00,400.25",
-            "MIKRO,A-2,CAR-000201,Fatura,SNT-F-002,2026-12-10,2027-02-10,EUR,500,500",
-            "MIKRO,A-3,120.01.SNT201,Avans,SNT-AV-001,2026-12-01,,TRY,300,300");
+            "MIKRO,A-1,120.01.SNT201,Fatura,SNT-F-001,2026-11-20,2027-01-15,TRY,1000.00,400.25,,",
+            "MIKRO,A-2,CAR-000201,Fatura,SNT-F-002,2026-12-10,2027-02-10,EUR,500,500,35.1234,17561.69",
+            "MIKRO,A-3,120.01.SNT201,Avans,SNT-AV-001,2026-12-01,,TRY,300,300,,");
         var receipts = await run.SubmitAndApproveAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, receivables, "a",
             preview =>
             {
                 Assert.Empty(preview.Issues);
                 Assert.Equal([("Avans", "TRY", 1, "300"), ("Fatura", "EUR", 1, "500"), ("Fatura", "TRY", 1, "400.25")],
                     preview.Totals.Select(total => (total.ItemKind, total.CurrencyCode, total.Lines, total.TotalOutstanding)));
-                Assert.Equal([(2, FinanceOpenItemOpeningBatchCodesV1.MatchedBySalesCode), (4, FinanceOpenItemOpeningBatchCodesV1.MatchedBySalesCode)],
+                // YOL-D105, FNS-D164: 500 x 35.1234 = 17561.70 is the ERP's TL value; Mikro's 17561.69 only warns.
+                Assert.Equal([(2, FinanceOpenItemOpeningBatchCodesV1.MatchedBySalesCode),
+                        (3, FinanceOpenItemOpeningBatchCodesV1.FunctionalAmountDiffers), (4, FinanceOpenItemOpeningBatchCodesV1.MatchedBySalesCode)],
                     preview.Warnings.Select(warning => (warning.LineNumber, warning.Code)));
             });
         Assert.Equal((FinanceOpenItemOpeningBatchStatusesV1.Approved, 3, 3), (receipts.Batch.Status, receipts.AppliedLines, receipts.TotalLines));
 
         var payables = Csv(
-            "MIKRO,B-1,320.01.SNT202,Fatura,SNT-AF-001,2026-10-05,2026-12-05,TRY,800,800",
-            "MIKRO,B-2,CAR-000202,Avans,SNT-VA-001,2026-12-20,2027-01-01,TRY,200,200");
+            "MIKRO,B-1,320.01.SNT202,Fatura,SNT-AF-001,2026-10-05,2026-12-05,TRY,800,800,,",
+            "MIKRO,B-2,CAR-000202,Avans,SNT-VA-001,2026-12-20,2027-01-01,TRY,200,200,,");
         var paid = await run.SubmitAndApproveAsync(FinanceOpenItemOpeningBatchFormatV1.PayablesKind, payables, "b",
             preview => Assert.Equal([(2, FinanceOpenItemOpeningBatchCodesV1.MatchedByPurchaseCode), (3, FinanceOpenItemOpeningBatchCodesV1.DueOnAdvance)],
                 preview.Warnings.Select(warning => (warning.LineNumber, warning.Code))));
         Assert.Equal((2, 2), (paid.AppliedLines, paid.TotalLines));
 
         // One open item per line under one admission receipt per batch: the direction fixed by the template and the item kind,
-        // the document date as the economic date, the line's own currency and exact text, no exchange rate (Sinan, 6 Aralık); the
-        // item starts at the open amount, the document's amount stays on the line and in the audit event.
+        // the document date as the economic date, the line's own currency and exact text; a foreign-currency item keeps its own
+        // invoice rate and the ERP's TL value (YOL-D103, YOL-D105), a TL item neither; the item starts at the open amount, the
+        // document's amount stays on the line and in the audit event.
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItemSourceBatches WHERE SourceKind = N'opening.open-item-batch.v1'"));
         Assert.Equal(
-            "opening.customer-advance.v1|2|TRY|300|300|2026-12-01|;"
-            + "opening.payable-invoice.v1|2|TRY|800|800|2026-10-05|2026-12-05;"
-            + "opening.receivable-invoice.v1|1|EUR|500|500|2026-12-10|2027-02-10;"
-            + "opening.receivable-invoice.v1|1|TRY|400.25|400.25|2026-11-20|2027-01-15;"
-            + "opening.supplier-advance.v1|1|TRY|200|200|2026-12-20|2027-01-01",
+            "opening.customer-advance.v1|2|TRY|300|300|2026-12-01||||;"
+            + "opening.payable-invoice.v1|2|TRY|800|800|2026-10-05|2026-12-05|||;"
+            + "opening.receivable-invoice.v1|1|EUR|500|500|2026-12-10|2027-02-10|35.1234|17561.70|17561.69;"
+            + "opening.receivable-invoice.v1|1|TRY|400.25|400.25|2026-11-20|2027-01-15|||;"
+            + "opening.supplier-advance.v1|1|TRY|200|200|2026-12-20|2027-01-01|||",
             await run.ScalarAsync<string>("""
                 SELECT STRING_AGG(CONCAT(i.SourceKind, '|', i.Direction, '|', IIF(i.CurrencyId = @eur, 'EUR', 'TRY'), '|',
                     i.OriginalAmountText, '|', i.OutstandingAmountText, '|', CONVERT(char(10), i.EconomicDate, 23), '|',
-                    CONVERT(char(10), i.DueOn, 23)), ';') WITHIN GROUP (ORDER BY i.SourceKind, IIF(i.CurrencyId = @eur, 0, 1))
+                    CONVERT(char(10), i.DueOn, 23), '|', i.ExchangeRateText, '|', i.FunctionalAmountText, '|', l.MikroFunctionalAmountText COLLATE DATABASE_DEFAULT),
+                    ';') WITHIN GROUP (ORDER BY i.SourceKind, IIF(i.CurrencyId = @eur, 0, 1))
                 FROM finance.OpenItems i JOIN finance.OpenItemOpeningBatches b ON b.Id = i.SourceId AND b.ReceiptId = i.SourceBatchId
-                WHERE i.Status = 1 AND i.ExchangeRateText IS NULL AND i.CreatedBy = N'SENTETIK-onaylayan'
+                JOIN finance.OpenItemOpeningBatchLines l ON l.CompanyId = i.CompanyId AND l.OpenItemId = i.Id
+                WHERE i.Status = 1 AND i.CreatedBy = N'SENTETIK-onaylayan'
                 """, ("@eur", Eur)));
         Assert.Equal(5, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.open-item.opening-batch-applied.v1' "
@@ -126,7 +141,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         await using (var scope = run.Open(CompanyA, Preparer))
         {
             var again = await scope.Service.PreviewAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-tekrar.csv",
-                Csv("MIKRO,A-1,120.01.SNT201,Fatura,SNT-F-009,2026-11-20,,TRY,1,1", "MIKRO,A-9,CAR-000201,Fatura,SNT-F-002,2026-12-10,,EUR,1,1"),
+                Csv("MIKRO,A-1,120.01.SNT201,Fatura,SNT-F-009,2026-11-20,,TRY,1,1,,", "MIKRO,A-9,CAR-000201,Fatura,SNT-F-002,2026-12-10,,EUR,1,1,2,2"),
                 default);
             Assert.Equal([(2, "sourceId", FinanceOpenItemOpeningBatchCodesV1.SourceLoaded),
                     (3, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.DocumentInOpenBatch)],
@@ -161,13 +176,13 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         var b = run.Party("CAR-000212", "SENTETIK EPSILON", salesCode: "120.01.SNT212", isCustomer: true);
         var c = run.Party("CAR-000213", "SENTETIK ZETA", salesCode: "120.01.SNT213", isCustomer: true);
         await run.SeedPartyOpeningBalanceAsync(c, Try);
-        var file = Csv("MIKRO,D-1,120.01.SNT211,Fatura,SNT-F-1,2026-12-01,,TRY,700,700", "MIKRO,D-2,120.01.SNT212,Fatura,SNT-F-2,2026-12-01,,TRY,800,800");
+        var file = Csv("MIKRO,D-1,120.01.SNT211,Fatura,SNT-F-1,2026-12-01,,TRY,700,700,,", "MIKRO,D-2,120.01.SNT212,Fatura,SNT-F-2,2026-12-01,,TRY,800,800,,");
 
         await using (var scope = run.Open(CompanyA, Preparer))
         {
             // FNS-D23: the single-amount opening and the open items are never both recorded for an account and currency.
             var both = await scope.Service.PreviewAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-cift.csv",
-                Csv("MIKRO,D-3,120.01.SNT213,Fatura,SNT-F-3,2026-12-01,,TRY,1,1", "MIKRO,D-4,120.01.SNT213,Fatura,SNT-F-4,2026-12-01,,EUR,1,1"),
+                Csv("MIKRO,D-3,120.01.SNT213,Fatura,SNT-F-3,2026-12-01,,TRY,1,1,,", "MIKRO,D-4,120.01.SNT213,Fatura,SNT-F-4,2026-12-01,,EUR,1,1,2,2"),
                 default);
             Assert.Equal([(2, "partyCode", FinanceOpenItemOpeningBatchCodesV1.PartyOpeningBalanceExists)],
                 both.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
@@ -233,6 +248,30 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
     }
 
     [SqlServerFact]
+    public async Task The_line_exchange_migrations_Down_passes_with_only_lira_lines_and_refuses_while_a_line_carries_an_invoice_rate()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddOpenItemOpeningLineExchange().DownOperations[0]).Sql;
+        run.Party("CAR-000231", "SENTETIK TETA", purchaseCode: "320.01.SNT231", isSupplier: true);
+        await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.PayablesKind,
+            Csv("MIKRO,X-1,320.01.SNT231,Fatura,SNT-AF-31,2026-12-15,,TRY,50,50,,"), "x1");
+        await run.ExecuteAsync(guard);
+
+        await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.PayablesKind,
+            Csv("MIKRO,X-2,320.01.SNT231,Fatura,SNT-AF-32,2026-12-15,,EUR,10.5,10.5,36.105,379.10"), "x2");
+        Assert.Equal("36.105|379.10|379.10", await run.ScalarAsync<string>(
+            "SELECT CONCAT(ExchangeRateText, '|', FunctionalAmountText, '|', MikroFunctionalAmountText) FROM finance.OpenItemOpeningBatchLines "
+            + "WHERE SourceId = N'X-2'"));
+        // A half-filled exchange row is refused by the database too (CK_OpenItemOpeningBatchLines_Exchange).
+        await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.OpenItemOpeningBatchLines SET MikroFunctionalAmountText = NULL WHERE SourceId = N'X-2'"));
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52551, refused.Number);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpenItemOpeningBatchLines WHERE ExchangeRateText = '36.105'"));
+    }
+
+    [SqlServerFact]
     public async Task Open_item_opening_batch_rejection_releases_lines_other_company_sees_nothing_and_Down_refuses_while_a_batch_exists()
     {
         await using var run = await Run.StartAsync();
@@ -240,7 +279,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         await run.ExecuteAsync(guard);
 
         run.Party("CAR-000221", "SENTETIK ETA", purchaseCode: "320.01.SNT221", isSupplier: true);
-        var file = Csv("MIKRO,E-1,320.01.SNT221,FazlaOdeme,SNT-OD-1,2026-12-15,,TRY,50,50");
+        var file = Csv("MIKRO,E-1,320.01.SNT221,FazlaOdeme,SNT-OD-1,2026-12-15,,TRY,50,50,,");
         var submitted = await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.PayablesKind, file, "s");
 
         await using (var scope = run.Open(CompanyB, Approver))
@@ -289,9 +328,9 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         // Review A/B P1: a submitted batch line already holds account C in TRY, so the single-amount party opening is refused,
         // in TRY only; after the approval the recorded opening open item holds it.
         var submitted = await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind,
-            Csv("MIKRO,R-1,120.01.SNT221,Fatura,SNT-F-21,2026-11-01,,TRY,900,900",
-                "MIKRO,R-2,120.01.SNT223,Avans,SNT-A-23,2026-11-02,,TRY,1000,1000",
-                "MIKRO,R-3,120.01.SNT223,Fatura,SNT-F-23,2026-11-03,,TRY,250.75,250.75"), "race");
+            Csv("MIKRO,R-1,120.01.SNT221,Fatura,SNT-F-21,2026-11-01,,TRY,900,900,,",
+                "MIKRO,R-2,120.01.SNT223,Avans,SNT-A-23,2026-11-02,,TRY,1000,1000,,",
+                "MIKRO,R-3,120.01.SNT223,Fatura,SNT-F-23,2026-11-03,,TRY,250.75,250.75,,"), "race");
         Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ProposePartyOpeningAsync(c, Try, "c-try-1"));
         Assert.Null(await run.ProposePartyOpeningAsync(c, Eur, "c-eur"));
 
@@ -335,7 +374,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         // submit, as if both checks passed). Neither side records: the balance's approval refuses on the live line, and the
         // batch's approval stops the line on the proposed balance.
         var dBatch = await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind,
-            Csv("MIKRO,R-4,120.01.SNT222,Fatura,SNT-F-22,2026-11-04,,TRY,60,60"), "d");
+            Csv("MIKRO,R-4,120.01.SNT222,Fatura,SNT-F-22,2026-11-04,,TRY,60,60,,"), "d");
         await run.SeedPartyOpeningBalanceAsync(d, Try);
         Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ApprovePartyOpeningAsync(d, Try));
         Assert.Equal(1, await run.ScalarAsync<int>(

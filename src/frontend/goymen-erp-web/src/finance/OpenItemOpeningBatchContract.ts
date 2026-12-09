@@ -79,6 +79,12 @@ export interface OpenItemOpeningLine {
   readonly currencyCode: string
   readonly originalAmount: string
   readonly outstandingAmount: string
+  /** YOL-D103: the item's own invoice rate; null for a TL item. */
+  readonly exchangeRate: string | null
+  /** YOL-D105, FNS-D164: the TL value the server computed; the screen never computes it. */
+  readonly functionalAmount: string | null
+  /** YOL-D105: Mikro's TL value from the file, for comparison only. */
+  readonly mikroFunctionalAmount: string | null
   readonly openItemId: string
   readonly state: OpenItemOpeningLineState
   readonly warnings: readonly string[]
@@ -147,8 +153,8 @@ const VIEW_FIELDS = [
 ] as const
 const LINE_FIELDS = [
   'lineNumber', 'sourceSystem', 'sourceId', 'partyCodeAsWritten', 'partyCode', 'legalName', 'partyId', 'companyAccountId',
-  'itemKind', 'documentNumber', 'documentDate', 'dueOn', 'currencyCode', 'originalAmount', 'outstandingAmount', 'openItemId',
-  'state', 'warnings',
+  'itemKind', 'documentNumber', 'documentDate', 'dueOn', 'currencyCode', 'originalAmount', 'outstandingAmount', 'exchangeRate',
+  'functionalAmount', 'mikroFunctionalAmount', 'openItemId', 'state', 'warnings',
 ] as const
 const PENDING_LINE_FIELDS = [
   'lineNumber', 'sourceSystem', 'sourceId', 'partyCode', 'legalName', 'itemKind', 'documentNumber', 'currencyCode',
@@ -291,6 +297,9 @@ function line(value: unknown): OpenItemOpeningLine | null {
     !date(source.documentDate) || (source.dueOn !== null && !date(source.dueOn)) || !text(source.currencyCode) ||
     !decimal(source.originalAmount) || !decimal(source.outstandingAmount) || !guid(source.openItemId) ||
     !oneOf(source.state, STATES)) return null
+  // The three exchange facts come together (a foreign-currency item) or not at all (a TL item).
+  const exchange = [source.exchangeRate, source.functionalAmount, source.mikroFunctionalAmount]
+  if (!(exchange.every((value) => value === null) || exchange.every(decimal))) return null
   const warnings = list(source.warnings, (code) => text(code) ? code : null)
   if (warnings === null) return null
   return {
@@ -299,6 +308,8 @@ function line(value: unknown): OpenItemOpeningLine | null {
     partyId: source.partyId, companyAccountId: source.companyAccountId, itemKind: source.itemKind,
     documentNumber: source.documentNumber, documentDate: source.documentDate, dueOn: source.dueOn as string | null,
     currencyCode: source.currencyCode, originalAmount: source.originalAmount, outstandingAmount: source.outstandingAmount,
+    exchangeRate: source.exchangeRate as string | null, functionalAmount: source.functionalAmount as string | null,
+    mikroFunctionalAmount: source.mikroFunctionalAmount as string | null,
     openItemId: source.openItemId, state: source.state, warnings,
   }
 }

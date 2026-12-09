@@ -392,7 +392,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-e review A/B P1: +1 once-from-either-side / approver race SQL fact, ordinal-sorted (4c3b93ed -> ab4996c6).
                 // YOL-D76 revision fix: +1 later-file limit revision SQL fact, ordinal-sorted (59c5b918 -> 8f66954e).
                 // Merged with the YOL-D76 revision fix (main e4fb54ad): union of both sides' facts, ordinal-sorted.
-                "6253857f0709edc575d56675e61c57dfdc0e8259f6a81270bc34822f46b979cd",
+                // Re-fingerprinted for P2-e2a: +1 line-exchange Down guard fact, ordinal-sorted (6253857f… -> 07074d79…).
+                "07074d795ab03f39742a69a9487cdf06bd30c01de4d113e86a0831cc7f668b9d",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2730,9 +2731,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-e: the open item opening batch store classifies 2601/2627 unique races (a source record or document
                 // another live batch holds, an open item already recorded, a same-key winner) only; no raw SQL, no
                 // query-filter bypass. K3 review pending.
+                // Re-fingerprinted for P2-e2a (YOL-D103/YOL-D105): the open item takes the line's rate and ERP TL value, the
+                // lines page and the audit event carry them; same SqlClient count.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs"] =
                     new(
-                        "af03b229fe62b0fc6bdf3026d365b172dd44851943aa87763a179ab70bdf41ab",
+                        "529a4df616c340dd443b46dc48efdecb903f388002df5a18651fdaaf4201c61d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7020,6 +7023,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
+                // migration) while a line carries a rate.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =
+                    new("89bd7e3939e0705db3d5580e2ba6e400f12dcb84ba0e3238be2fb979578d4982", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e: open item opening batch tables and the opening kinds' directions; Down refuses (52548, used by no other
                 // migration) while a batch or an opening open item exists.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206221031_AddOpenItemOpeningBatches.cs"] =

@@ -84,6 +84,15 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
       { itemKind: 'Fatura', currencyCode: 'TRY', lines: 1, totalOutstanding: '2' },
     ] }))).toBeNull()
     expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ outstandingAmount: 1250.75 })]))).toBeNull()
+    // YOL-D103/YOL-D105: the three exchange facts come together as exact text, or all null.
+    const foreign = decodeOpenItemOpeningLines(openItemLines([openItemLine({ currencyCode: 'EUR', exchangeRate: '35.1234',
+      functionalAmount: '43930.59', mikroFunctionalAmount: '43930.60' })]))
+    expect(foreign?.items[0].functionalAmount).toBe('43930.59')
+    expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ exchangeRate: '35.1234' })]))).toBeNull()
+    expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ exchangeRate: '35.1234', functionalAmount: 43930.59,
+      mikroFunctionalAmount: '43930.60' })]))).toBeNull()
+    const { exchangeRate: _rate, ...withoutRate } = openItemLine()
+    expect(decodeOpenItemOpeningLines(openItemLines([withoutRate]))).toBeNull()
     expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ documentDate: '2026-02-30' })]))).toBeNull()
     expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ dueOn: '15.12.2026' })]))).toBeNull()
     expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ itemKind: 'Fazla ödeme' })]))).toBeNull()
@@ -162,6 +171,7 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
       'party_ambiguous', 'party_inactive', 'account_inactive', 'party_role_missing', 'currency_unknown', 'currency_ambiguous',
       'document_duplicate_in_file', 'document_in_open_batch', 'party_opening_balance_exists', 'line_not_pending',
       'line_not_blocked', 'due_before_document', 'matched_by_sales_code', 'matched_by_purchase_code', 'due_on_advance',
+      'lira_value_not_allowed', 'functional_amount_differs',
     ]
     expect(backendCodes.filter((code) => !OPEN_ITEM_OPENING_MAPPED_CODES.includes(code))).toEqual([])
   })

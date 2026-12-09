@@ -286,6 +286,9 @@ public sealed partial class FinanceOpenItemOpeningBatchService
                     // Mikro, and the item's own history (outstanding = initial - allocations) holds from here. The document's
                     // amount is kept on the batch line and in the audit event.
                     OriginalAmountText = line.OutstandingAmountText, OutstandingAmountText = line.OutstandingAmountText,
+                    // YOL-D103/YOL-D105: a foreign-currency item keeps its own invoice rate and the TL value the ERP computed
+                    // from it at submission; a TL item carries neither (CK_OpenItems_Exchange).
+                    ExchangeRateText = line.ExchangeRateText, FunctionalAmountText = line.FunctionalAmountText,
                     EconomicDate = line.DocumentDate, DueOn = line.DueOn, Status = FinanceOpenItemStatuses.Open, Version = 1,
                     CreatedBy = scope.ActorId, CreatedAtUtc = now, UpdatedBy = scope.ActorId, UpdatedAtUtc = now,
                 };
@@ -296,14 +299,14 @@ public sealed partial class FinanceOpenItemOpeningBatchService
                     rule = "YOL-D52", approvedBy = batch.DecidedBy, appliedBy = scope.ActorId, preparedBy = batch.SubmittedBy, batchId,
                     lineNumber, sourceSystem = line.SourceSystem, sourceId = line.SourceId, partyCodeAsWritten = line.PartyCodeAsWritten,
                     itemKind = line.ItemKind, documentNumber = line.DocumentNumber, documentAmount = line.OriginalAmountText,
-                    contentSha256 = batch.ContentSha256,
+                    mikroFunctionalAmount = line.MikroFunctionalAmountText, contentSha256 = batch.ContentSha256,
                 }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 var after = JsonSerializer.Serialize(new
                 {
                     id = item.Id, sourceKind = item.SourceKind, direction = item.Direction, partyId = item.PartyId,
                     companyAccountId = item.CompanyAccountId, currencyId = item.CurrencyId, original = item.OriginalAmountText,
-                    outstanding = item.OutstandingAmountText, economicDate = item.EconomicDate, dueOn = item.DueOn,
-                    receiptId, version = item.Version,
+                    outstanding = item.OutstandingAmountText, exchangeRate = item.ExchangeRateText,
+                    functionalAmount = item.FunctionalAmountText, economicDate = item.EconomicDate, dueOn = item.DueOn, receiptId, version = item.Version,
                 }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 Audit(scope, context, metadata, OpenItemEntityType, item.Id, "finance.open-item.opening-batch-applied.v1", "Create",
                     null, item.Version, "{}", after, approval,
@@ -422,7 +425,8 @@ public sealed partial class FinanceOpenItemOpeningBatchService
             entry.Line.LineNumber, entry.Line.SourceSystem, entry.Line.SourceId, entry.Line.PartyCodeAsWritten, entry.Line.PartyCode,
             entry.Line.LegalName, entry.Line.PartyId, entry.Line.CompanyAccountId, entry.Line.ItemKind, entry.Line.DocumentNumber,
             entry.Line.DocumentDate, entry.Line.DueOn, entry.Line.CurrencyCode, entry.Line.OriginalAmountText,
-            entry.Line.OutstandingAmountText, entry.Line.OpenItemId,
+            entry.Line.OutstandingAmountText, entry.Line.ExchangeRateText, entry.Line.FunctionalAmountText,
+            entry.Line.MikroFunctionalAmountText, entry.Line.OpenItemId,
             entry.Applied ? FinanceOpenItemOpeningLineStatesV1.Applied
                 : entry.Line.Released && row.Status == BatchApproved ? FinanceOpenItemOpeningLineStatesV1.Excluded
                 : entry.Line.Released ? FinanceOpenItemOpeningLineStatesV1.Released

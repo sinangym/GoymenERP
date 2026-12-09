@@ -61,7 +61,7 @@ function renderPanel(canPrepare: boolean, canApprove: boolean) {
 async function chooseFile() {
   const input = screen.getByLabelText(T.fileLabel) as HTMLInputElement
   await userEvent.upload(input, new File([
-    'sourceSystem,sourceId,partyCode,kalemTuru,documentNumber,documentDate,dueOn,currencyCode,originalAmount,outstandingAmount\n',
+    'sourceSystem,sourceId,partyCode,kalemTuru,documentNumber,documentDate,dueOn,currencyCode,originalAmount,outstandingAmount,faturaKuru,tlKarsiligi\n',
   ], 'SENTETIK-acik-alacak.csv', { type: 'text/csv' }))
 }
 
@@ -142,7 +142,7 @@ describe('açık kalem açılış dosyası paneli', () => {
     renderPanel(true, false)
     await chooseFile()
     await userEvent.click(screen.getByRole('button', { name: T.previewAction }))
-    expect(await screen.findByText('Başlık satırı şablonla birebir aynı değil (10 kolon).')).toBeTruthy()
+    expect(await screen.findByText('Başlık satırı şablonla birebir aynı değil (12 kolon).')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: T.previewAction }))
     await userEvent.click(await screen.findByRole('button', { name: T.submitAction }))
     expect(await screen.findByText(T.unknownOutcome)).toBeTruthy()
@@ -246,6 +246,20 @@ describe('açık kalem açılış dosyası paneli', () => {
     expect(await screen.findByText(T.approvedResult(2, 2))).toBeTruthy()
     const decision = calls.find((call) => call.url.endsWith('/decision'))!
     expect(decision.body).toEqual({ approve: true, expectedVersion: 1, contentSha256: OIO_SHA, reason: null })
+  })
+
+  it('shows a foreign-currency line with its own rate and the server\'s TL value beside Mikro\'s, without computing it', async () => {
+    serve(approverRoutes(openItemView(), (call) => call.url.includes('/review/lines')
+      ? oioJson(openItemLines([openItemLine({ currencyCode: 'EUR', exchangeRate: '35.1234', functionalAmount: '43930.59',
+        mikroFunctionalAmount: '43930.60', warnings: ['functional_amount_differs'] })])) : null))
+    renderPanel(false, true)
+    await userEvent.click(await screen.findByRole('button', { name: T.reviewAction }))
+    const lines = await screen.findByRole('table', { name: T.linesTitle })
+    expect(within(lines).getByText('1250.75 EUR')).toBeTruthy()
+    expect(within(lines).getByText('35.1234')).toBeTruthy()
+    expect(within(lines).getByText('43930.59 TRY')).toBeTruthy()
+    expect(within(lines).getByText('43930.60 TRY')).toBeTruthy()
+    expect(within(lines).getByText(/Mikro TL karşılığı ERP hesabından farklı/)).toBeTruthy()
   })
 
   it('rejects with the reason written and shows a replayed decision as the first answer', async () => {

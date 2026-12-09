@@ -489,6 +489,18 @@
           "type": "decimal",
           "required": true,
           "description": "Açılış tarihindeki açık tutar."
+        },
+        {
+          "name": "faturaKuru",
+          "type": "decimal",
+          "required": false,
+          "description": "Kalemin kendi fatura kuru. Dövizli kalemde zorunlu, TL kalemde boş (YOL-D103)."
+        },
+        {
+          "name": "tlKarsiligi",
+          "type": "decimal",
+          "required": false,
+          "description": "Mikro'daki TL karşılığı; yalnız karşılaştırma için. Dövizli kalemde zorunlu, TL kalemde boş. TL değerini ERP hesaplar: açık tutar × fatura kuru, kuruşa yarım yukarı (YOL-D105, FNS-D164); farklıysa uyarı verilir."
         }
       ],
       "reconciliation": {
@@ -504,8 +516,11 @@
       },
       "decisions": [
         "FNS-D84",
+        "FNS-D164",
         "YOL-D52",
-        "YOL-D81"
+        "YOL-D81",
+        "YOL-D103",
+        "YOL-D105"
       ]
     },
     {
@@ -572,6 +587,18 @@
           "type": "decimal",
           "required": true,
           "description": "Açılış tarihindeki açık tutar."
+        },
+        {
+          "name": "faturaKuru",
+          "type": "decimal",
+          "required": false,
+          "description": "Kalemin kendi fatura kuru. Dövizli kalemde zorunlu, TL kalemde boş (YOL-D103)."
+        },
+        {
+          "name": "tlKarsiligi",
+          "type": "decimal",
+          "required": false,
+          "description": "Mikro'daki TL karşılığı; yalnız karşılaştırma için. Dövizli kalemde zorunlu, TL kalemde boş. TL değerini ERP hesaplar: açık tutar × fatura kuru, kuruşa yarım yukarı (YOL-D105, FNS-D164); farklıysa uyarı verilir."
         }
       ],
       "reconciliation": {
@@ -586,8 +613,11 @@
         ]
       },
       "decisions": [
+        "FNS-D164",
         "YOL-D52",
-        "YOL-D81"
+        "YOL-D81",
+        "YOL-D103",
+        "YOL-D105"
       ]
     },
     {

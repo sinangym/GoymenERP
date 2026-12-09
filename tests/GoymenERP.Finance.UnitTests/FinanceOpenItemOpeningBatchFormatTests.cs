@@ -117,6 +117,50 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
     }
 
+    [Theory]
+    [InlineData("1000", "35.1234", "35123.40")]
+    [InlineData("123.45", "1.005", "124.07")] // 124.06725: half up at the third decimal
+    [InlineData("0.01", "0.5", "0.01")] // 0.005 is rounded up (FNS-D164: ,005 and above up)
+    [InlineData("0.01", "0.4999", "0.00")]
+    [InlineData("2.5", "2", "5.00")]
+    [InlineData("100.10", "34.5678912345", "3460.25")] // 3460.24591257345
+    public void The_TL_value_is_the_open_amount_times_the_items_own_rate_rounded_to_kurus_half_up(string amount, string rate,
+        string expected)
+    {
+        Assert.Equal(expected, FinanceFunctionalAmountCalculator.TlValue(amount, rate));
+    }
+
+    [Fact]
+    public void The_TL_value_is_exact_beyond_decimal_range_and_refuses_text_that_is_not_an_exact_positive_amount()
+    {
+        Assert.Equal("792281625142643375935439503350.00", FinanceFunctionalAmountCalculator.TlValue("79228162514264337593543950335", "10"));
+        foreach (var (amount, rate) in new[] { ("0", "1"), ("1", "0"), ("-1", "2"), ("1,5", "2"), ("1", ""), ("1.", "2"), (" 1", "2") })
+            Assert.Null(FinanceFunctionalAmountCalculator.TlValue(amount, rate));
+    }
+
+    [Fact]
+    public void A_lines_three_exchange_facts_are_nullable_text_bound_together_and_the_migrations_Down_refuses_while_a_line_has_a_rate()
+    {
+        using var context = Context();
+        var line = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(FinanceOpenItemOpeningBatchLineRow))!;
+        foreach (var name in new[] { nameof(FinanceOpenItemOpeningBatchLineRow.ExchangeRateText),
+                     nameof(FinanceOpenItemOpeningBatchLineRow.FunctionalAmountText), nameof(FinanceOpenItemOpeningBatchLineRow.MikroFunctionalAmountText) })
+        {
+            var property = line.FindProperty(name)!;
+            Assert.True(property.IsNullable);
+            Assert.Equal(typeof(string), property.ClrType);
+        }
+
+        Assert.Equal(FinanceDbContext.OpenItemOpeningLineExchangeCheck,
+            Assert.Single(line.GetCheckConstraints(), check => check.Name == "CK_OpenItemOpeningBatchLines_Exchange").Sql);
+        var migration = new AddOpenItemOpeningLineExchange();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52551", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[ExchangeRateText] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+    }
+
     private static FinanceDbContext Context()
     {
         var company = new CompanyContext();
