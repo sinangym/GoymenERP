@@ -301,9 +301,10 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'sales.invoices.official-cancellation': 'Resmî fatura iptal kaydı',
   'sales.reports.view': 'Satış raporları',
   /**
-   * SAT-D8 (Sinan 8 Dec 2026, #1189 SINAN-CEVAP 7531741765: "Müşteri iadeleri ayrı menü girişi olmaz"): the return
-   * list has no sidebar entry. It is opened from the Satış faturaları list (a return is recorded against an invoice)
-   * and from the order's return view; both links are pinned in `SalesCustomerReturnPages.test.tsx`.
+   * KLN-D126 (applies SAT-D8; Sinan 8 Dec 2026, #1189 SINAN-CEVAP 7531741765: "Müşteri iadeleri ayrı menü girişi
+   * olmaz"): the return list has no sidebar entry. It is opened from the Satış faturaları list (a return is recorded
+   * against an invoice) and from the order's return view; the links are pinned in `sales/SalesInvoiceListPage.test.tsx`
+   * and `sales/SalesDraftCustomerReturns.test.tsx`.
    */
   'sales.customer-returns.list': '',
   // UI-70b: create and detail are reached from the return list, never from the sidebar.

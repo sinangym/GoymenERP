@@ -253,7 +253,7 @@ describe('Menü dilimi 6c: "+ Yeni" and the narrowed sidebar', () => {
     await userEvent.click(button)
     const menu = screen.getByRole('menu', { name: NAV_TEXT.newMenuLabel })
     const items = within(menu).getAllByRole('menuitem').map((item) => [item.textContent, item.getAttribute('href')])
-    // SAT-D8: no customer return entry, even with its create capability.
+    // KLN-D126: no customer return entry, even with its create capability.
     expect(items).toEqual([
       ['Yeni cari kart', CAPABILITY_ROUTE[CAPABILITY.cariPartiesCreate]],
       ['Yeni satış siparişi taslağı', CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate]],
