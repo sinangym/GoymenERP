@@ -33,7 +33,6 @@ import { formatDecimalTextTr, parseAmountInput } from './decimalText'
 import type {
   OpeningBalanceCommandResult,
   OpeningBalanceCurrencyCandidates,
-  OpeningBalanceDirection,
   OpeningBalanceTargetKind,
   OpeningBalanceView,
 } from './OpeningBalanceContract'
@@ -43,7 +42,7 @@ import {
   type OpeningBalanceAttempt,
   type OpeningBalanceAttemptBinding,
 } from './OpeningBalanceCommand'
-import { OpenItemOpeningBatchPanel } from './OpenItemOpeningBatchPanel'
+import { OPEN_ITEM_OPENING_PANEL_ID, OpenItemOpeningBatchPanel } from './OpenItemOpeningBatchPanel'
 import {
   fetchOpeningBalanceCurrencyCandidates,
   fetchOpeningBalances,
@@ -72,8 +71,11 @@ export interface OpeningBalancePageProps {
   readonly canApprove: boolean
 }
 
-const TARGET_KINDS: readonly OpeningBalanceTargetKind[] = ['CashAccount', 'BankAccount', 'PartyAccount']
-const DIRECTIONS: readonly OpeningBalanceDirection[] = ['Debit', 'Credit']
+// A new party (cari) opening is not proposed here any more: the server refuses it with
+// `opening_balance_party_target_closed` and party openings go through the open-item opening file below. Recorded
+// party openings stay readable in the list (their target kind is still decoded).
+type ProposableTargetKind = Exclude<OpeningBalanceTargetKind, 'PartyAccount'>
+const TARGET_KINDS: readonly ProposableTargetKind[] = ['CashAccount', 'BankAccount']
 
 function useBinding() {
   const shell = useShellState()
@@ -494,15 +496,13 @@ function ReasonForm({ binding, scope, item, operation, onClose }: {
 interface FormErrors {
   readonly targetKind: string | null
   readonly targetId: string | null
-  readonly partyId: string | null
-  readonly direction: string | null
   readonly currency: string | null
   readonly amount: string | null
   readonly asOfDate: string | null
 }
 
 const NO_ERRORS: FormErrors = {
-  targetKind: null, targetId: null, partyId: null, direction: null, currency: null, amount: null, asOfDate: null,
+  targetKind: null, targetId: null, currency: null, amount: null, asOfDate: null,
 }
 
 function ProposeForm({ binding, scope, currencies, onRetryCurrencies }: {
@@ -513,29 +513,23 @@ function ProposeForm({ binding, scope, currencies, onRetryCurrencies }: {
 }) {
   const attempt = useOpeningBalanceAttempt(binding, 'propose', PROPOSAL_TARGET, useSettled(scope))
   const reload = useReload(scope)
-  const [targetKind, setTargetKind] = useState<OpeningBalanceTargetKind | ''>('')
+  const [targetKind, setTargetKind] = useState<ProposableTargetKind | ''>('')
   const [targetId, setTargetId] = useState('')
-  const [partyId, setPartyId] = useState('')
-  const [direction, setDirection] = useState<OpeningBalanceDirection | ''>('')
   const [currencyId, setCurrencyId] = useState('')
   const [amount, setAmount] = useState('')
   const [asOfDate, setAsOfDate] = useState('')
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS)
   const [blocked, setBlocked] = useState(false)
   const base = 'opening-balance-propose'
-  const party = targetKind === 'PartyAccount'
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBlocked(false)
     const target = targetId.trim().toLowerCase()
-    const partyValue = partyId.trim().toLowerCase()
     const parsed = parseAmountInput(amount)
     const next: FormErrors = {
       targetKind: targetKind === '' ? T.targetKindRequired : null,
       targetId: isBoundUuid(target) ? null : T.identityInvalid,
-      partyId: party && !isBoundUuid(partyValue) ? T.identityInvalid : null,
-      direction: party && direction === '' ? T.directionRequired : null,
       currency: currencyId.length === 0 ? T.currencyRequired : null,
       amount: parsed.ok ? null : T.amountError[parsed.error],
       asOfDate: isDateOnly(asOfDate) ? null : T.asOfDateRequired,
@@ -547,9 +541,9 @@ function ProposeForm({ binding, scope, currencies, onRetryCurrencies }: {
       body: {
         targetKind,
         targetId: target,
-        partyId: party ? partyValue : null,
+        partyId: null,
         currencyId,
-        direction: party && direction !== '' ? direction : null,
+        direction: null,
         amount: parsed.wire,
         asOfDate,
       },
@@ -567,10 +561,14 @@ function ProposeForm({ binding, scope, currencies, onRetryCurrencies }: {
   return <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate
     aria-labelledby={`${base}-heading`} data-form="propose">
     <h2 id={`${base}-heading`}>{T.proposeHeading}</h2>
+    <p className={styles.hint} data-testid="opening-balance-party-moved">
+      {/* The form is drawn only with a verified context and the propose answer, exactly when the file panel is. */}
+      {T.partyMoved} <a href={`#${OPEN_ITEM_OPENING_PANEL_ID}`}>{T.partyMovedLink}</a>
+    </p>
     <div className={styles.field}>
       <label htmlFor={`${base}-kind`}>{T.targetKind}</label>
       <select id={`${base}-kind`} value={targetKind}
-        onChange={(event) => setTargetKind(event.target.value as OpeningBalanceTargetKind | '')}
+        onChange={(event) => setTargetKind(event.target.value as ProposableTargetKind | '')}
         aria-invalid={errors.targetKind !== null} aria-describedby={described('kind', errors.targetKind)}>
         <option value="">{T.targetKindPlaceholder}</option>
         {TARGET_KINDS.map((kind) => <option key={kind} value={kind}>{OPENING_BALANCE_TARGET[kind]}</option>)}
@@ -584,27 +582,6 @@ function ProposeForm({ binding, scope, currencies, onRetryCurrencies }: {
         aria-describedby={described('target', errors.targetId)} />
       {fieldError('target', errors.targetId)}
     </div>
-    {party
-      ? <>
-          <div className={styles.field}>
-            <label htmlFor={`${base}-party`}>{T.partyId}</label>
-            <input id={`${base}-party`} type="text" autoComplete="off" value={partyId}
-              onChange={(event) => setPartyId(event.target.value)} aria-invalid={errors.partyId !== null}
-              aria-describedby={described('party', errors.partyId)} />
-            {fieldError('party', errors.partyId)}
-          </div>
-          <div className={styles.field}>
-            <label htmlFor={`${base}-direction`}>{T.direction}</label>
-            <select id={`${base}-direction`} value={direction}
-              onChange={(event) => setDirection(event.target.value as OpeningBalanceDirection | '')}
-              aria-invalid={errors.direction !== null} aria-describedby={described('direction', errors.direction)}>
-              <option value="">{T.directionPlaceholder}</option>
-              {DIRECTIONS.map((value) => <option key={value} value={value}>{OPENING_BALANCE_DIRECTION[value]}</option>)}
-            </select>
-            {fieldError('direction', errors.direction)}
-          </div>
-        </>
-      : null}
     {currencies?.type !== 'ok-single'
       ? <StateBlock state={(currencies === undefined ? { kind: 'initial-loading' } : classifyOutcome(currencies)) as
           RemoteViewState<unknown>} subject={T.currencySubject} onRetry={onRetryCurrencies} />
