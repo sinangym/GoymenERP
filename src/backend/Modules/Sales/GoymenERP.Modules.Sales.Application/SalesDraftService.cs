@@ -1719,7 +1719,10 @@ public sealed partial class SalesDraftService(
         if (snapshot.ProductId != productId || snapshot.EffectiveOn != businessDate
             || string.IsNullOrWhiteSpace(snapshot.ProductVersion) || string.IsNullOrWhiteSpace(snapshot.Code)
             || string.IsNullOrWhiteSpace(snapshot.Name)
-            || new[] { snapshot.StockUnit, snapshot.SalesUnit, snapshot.OrderUnit }.Any(unit =>
+            // A service (HZM) product has no stock unit (SINAN-CEVAP 2026-12-09 on Issue #1189; KIM-D108): the owner's null
+            // is kept as null and the line moves no stock; a stock unit the owner did name must be complete.
+            || (snapshot.StockUnit is not null ? [snapshot.StockUnit, snapshot.SalesUnit, snapshot.OrderUnit]
+                : new[] { snapshot.SalesUnit, snapshot.OrderUnit }).Any(unit =>
                 unit is null || unit.CompanyId != scope.CompanyId || unit.UnitId == Guid.Empty || unit.ProfileId == Guid.Empty
                 || string.IsNullOrWhiteSpace(unit.Version)))
         {
@@ -1751,17 +1754,25 @@ public sealed partial class SalesDraftService(
         }
 
         // SAT-D443: only kilogram and the standard piece unit are sold in this train; metre (or any other dimension) is refused,
-        // never counted as pieces.
-        if (!SalesOrderUnitPolicy.IsApproved(profile))
+        // never counted as pieces. A service (HZM) line is entered in the card's own sales unit among ton, sefer, saat and adet
+        // (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876); the owner's order unit must then be that sales unit.
+        var service = snapshot.StockUnit is null;
+        if (service && (snapshot.SalesUnit.UnitId != snapshot.OrderUnit.UnitId || snapshot.SalesUnit.ProfileId != snapshot.OrderUnit.ProfileId
+            || !string.Equals(snapshot.SalesUnit.Version, snapshot.OrderUnit.Version, StringComparison.Ordinal)))
+        {
+            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
+        }
+
+        if (!SalesOrderUnitPolicy.IsApproved(profile, service))
         {
             throw new SalesDraftServiceException(422, "unsupported_unit", [new(unitField, "unsupported_unit")]);
         }
 
         var product = new ProductSnapshot(snapshot.ProductId, snapshot.ProductVersion, snapshot.Code, snapshot.Name, snapshot.EffectiveOn,
-            Binding(snapshot.StockUnit), Binding(snapshot.SalesUnit), Binding(snapshot.OrderUnit));
+            snapshot.StockUnit is null ? null : Binding(snapshot.StockUnit), Binding(snapshot.SalesUnit), Binding(snapshot.OrderUnit));
         var orderUnit = new UnitProfileSnapshot(profile.CompanyId, profile.UnitId, profile.UnitCode, profile.DimensionCode,
             profile.Profile.ProfileId, profile.Profile.Version.ToString(CultureInfo.InvariantCulture), profile.IsKilogram,
-            profile.Scale, Math.Min(profile.Scale, Quantity.AllowedScale(profile.IsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece)),
+            profile.Scale, Math.Min(profile.Scale, Quantity.AllowedScale(SalesOrderDraft.QuantityUnitOf(profile.IsKilogram, profile.DimensionCode))),
             profile.IsActive, profile.EffectiveFrom, profile.EffectiveThrough);
         return (product, orderUnit);
     }
@@ -1790,7 +1801,7 @@ public sealed partial class SalesDraftService(
             }
 
             var priceUnit = line.PriceUnitId!.Value;
-            if (priceUnit != product.StockUnit.UnitId && priceUnit != product.SalesUnit.UnitId && priceUnit != product.OrderUnit.UnitId)
+            if (priceUnit != product.StockUnit?.UnitId && priceUnit != product.SalesUnit.UnitId && priceUnit != product.OrderUnit.UnitId)
             {
                 throw new SalesDraftServiceException(422, "validation_failed", [new($"lines[{index}].priceUnitId", SalesRuleCodes.PriceUnitUnsupported)]);
             }

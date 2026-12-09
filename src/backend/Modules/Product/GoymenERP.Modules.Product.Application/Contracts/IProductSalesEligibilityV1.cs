@@ -74,8 +74,11 @@ public sealed record ProductSalesSelectionV1(Guid ProductId, string ExpectedProd
 public sealed record ProductSalesEligibilityV1(ProductSalesSnapshotV1? Snapshot,
     IReadOnlyList<ProductFieldError> Errors);
 
+/// <summary><see cref="StockUnit"/> is null exactly for a service (HZM) card, which has no stock unit (SINAN-CEVAP
+/// 2026-12-09 on Issue #1189, comment 7560369948; KIM-D108): a consumer records no stock effect for such a line and
+/// never treats the missing binding as kilogram. Every other card carries its kilogram stock unit as before.</summary>
 public sealed record ProductSalesSnapshotV1(Guid ProductId, string ProductVersion, string Code,
-    string Name, ProductSalesUnitProfileV1 StockUnit, ProductSalesUnitProfileV1 SalesUnit,
+    string Name, ProductSalesUnitProfileV1? StockUnit, ProductSalesUnitProfileV1 SalesUnit,
     ProductSalesUnitProfileV1 OrderUnit, DateOnly EffectiveOn);
 
 /// <summary>Reference to the Settings-owned profile; not a copied unit catalogue.</summary>

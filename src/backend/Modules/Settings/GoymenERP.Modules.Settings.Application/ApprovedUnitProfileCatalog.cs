@@ -190,8 +190,93 @@ public sealed class ApprovedUnitProfileCatalog
         ProfileId = Guid.Parse("135e7965-ed1b-5aa4-b4c5-7e787f240ce8"),
     };
 
+    /// <summary>SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876): an hour (saat) carries two decimals.</summary>
+    public const int HourScale = 2;
+
+    /// <summary>
+    /// SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876): a tonne (ton) carries three decimals, i.e. kilogram precision
+    /// (0.001 t = 1 kg under the unchanged Master §28.1 factor of 1000 kg per tonne in
+    /// <see cref="ApprovedSettingsPhysicalUnitSemanticsV1"/>).
+    /// </summary>
+    public const int TonneScale = 3;
+
+    /// <summary>
+    /// GDC saat (hour), version 1. SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876, continuing 7560369948; KIM-D67,
+    /// KIM-D108, KIM-D125): 'saat' is opened in the unit profiles of all three companies with two decimals
+    /// (<see cref="HourScale"/>), the same way as sefer. The identity is the existing standard <c>saat</c>/<c>time</c>
+    /// (<see cref="SettingsUnitIdentitiesV1.Hour"/>); not kilogram, no time or billing conversion is implied, and Product
+    /// never treats it as physical stock. Profile id: UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000001:hour:v1".
+    /// Uygulama ayrıntısı (geri alınabilir): effective from the answer's date with no end.
+    /// </summary>
+    public static readonly ApprovedUnitProfileEntry GdcHourV1 = new(
+        GdcCompanyId,
+        SettingsUnitIdentitiesV1.Hour,
+        UnitCode: "saat",
+        DimensionCode: "time",
+        IsKilogram: false,
+        ProfileId: Guid.Parse("3ce536a1-f870-568b-a59b-2f468fa80c2f"),
+        Version: 1,
+        Scale: HourScale,
+        IsActive: true,
+        EffectiveFrom: new DateOnly(2026, 12, 9),
+        EffectiveThrough: null,
+        Source: "SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876; KIM-D67, KIM-D108, KIM-D125)");
+
+    /// <summary>GSP saat, version 1: as <see cref="GdcHourV1"/>. UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000002:hour:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GspHourV1 = GdcHourV1 with
+    {
+        CompanyId = GspCompanyId,
+        ProfileId = Guid.Parse("2a799200-f9bc-5b80-9011-c4239e2daa26"),
+    };
+
+    /// <summary>GIN saat, version 1: as <see cref="GdcHourV1"/>; GIN stays invoice-closed (DEC-ORG-005).
+    /// UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000003:hour:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GinHourV1 = GdcHourV1 with
+    {
+        CompanyId = GinCompanyId,
+        ProfileId = Guid.Parse("2615bf75-fb76-5250-8d09-f839ed21478a"),
+    };
+
+    /// <summary>
+    /// GDC ton (tonne), version 1. SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876; KIM-D67, KIM-D108, KIM-D125): 'ton'
+    /// is opened in the unit profiles of all three companies with three decimals (<see cref="TonneScale"/>, kilogram
+    /// precision). The identity is the existing standard <c>t</c>/<c>weight</c> (<see cref="SettingsUnitIdentitiesV1.Tonne"/>,
+    /// Master §28.1); it is not the kilogram unit itself, and its kilogram factor (1000) stays in the physical-unit semantics,
+    /// unchanged. Profile id: UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000001:tonne:v1".
+    /// Uygulama ayrıntısı (geri alınabilir): effective from the answer's date with no end.
+    /// </summary>
+    public static readonly ApprovedUnitProfileEntry GdcTonneV1 = new(
+        GdcCompanyId,
+        SettingsUnitIdentitiesV1.Tonne,
+        UnitCode: "t",
+        DimensionCode: "weight",
+        IsKilogram: false,
+        ProfileId: Guid.Parse("1b58f077-e4a8-5140-9198-9f06cc2ddd4e"),
+        Version: 1,
+        Scale: TonneScale,
+        IsActive: true,
+        EffectiveFrom: new DateOnly(2026, 12, 9),
+        EffectiveThrough: null,
+        Source: "SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876; KIM-D67, KIM-D108, KIM-D125); identity Master §28.1");
+
+    /// <summary>GSP ton, version 1: as <see cref="GdcTonneV1"/>. UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000002:tonne:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GspTonneV1 = GdcTonneV1 with
+    {
+        CompanyId = GspCompanyId,
+        ProfileId = Guid.Parse("9383fccf-8395-5cde-bbb2-f1ff49a1da80"),
+    };
+
+    /// <summary>GIN ton, version 1: as <see cref="GdcTonneV1"/>; GIN stays invoice-closed (DEC-ORG-005).
+    /// UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000003:tonne:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GinTonneV1 = GdcTonneV1 with
+    {
+        CompanyId = GinCompanyId,
+        ProfileId = Guid.Parse("e108fbff-566a-526a-85bd-f7648135ddba"),
+    };
+
     public static ApprovedUnitProfileCatalog Approved { get; } = new(
-        [GdcKilogramV1, GspKilogramV1, GinKilogramV1, GdcPieceV1, GspPieceV1, GinPieceV1, GdcTripV1, GspTripV1, GinTripV1]);
+        [GdcKilogramV1, GspKilogramV1, GinKilogramV1, GdcPieceV1, GspPieceV1, GinPieceV1, GdcTripV1, GspTripV1, GinTripV1,
+            GdcHourV1, GspHourV1, GinHourV1, GdcTonneV1, GspTonneV1, GinTonneV1]);
 
     private readonly IReadOnlyDictionary<(Guid CompanyId, Guid UnitId), ApprovedUnitProfileEntry[]> _versions;
     private readonly IReadOnlySet<Guid> _companies;

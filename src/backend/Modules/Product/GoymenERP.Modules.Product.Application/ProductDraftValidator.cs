@@ -41,7 +41,15 @@ public sealed class ProductDraftValidator(IProductReferenceCatalog catalog)
             errors.Add(new("classification", "invalid_reference"));
         }
 
-        await ValidateReferencesAsync(request.FamilyId, references, errors, cancellationToken);
+        // SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D108): an HZM (service) card has no family; its rules come
+        // from the code group.
+        var service = ProductServiceCodeGroupV1.IsService(group.Id);
+        if (service && request.FamilyId is not null)
+        {
+            errors.Add(new("familyId", "invalid_reference"));
+        }
+
+        await ValidateReferencesAsync(request.FamilyId, references, service, errors, cancellationToken);
         ThrowIfInvalid(errors);
         return new(name, group, request.ClassId, request.FamilyId, roles, references);
     }
@@ -137,17 +145,22 @@ public sealed class ProductDraftValidator(IProductReferenceCatalog catalog)
         foreach (var (field, id) in Units(references.Units)) { RequireOptionalId(id, field, errors); }
     }
 
-    private async Task ValidateReferencesAsync(Guid? familyId, ProductReferences references, List<ProductFieldError> errors,
-        CancellationToken cancellationToken)
+    private async Task ValidateReferencesAsync(Guid? familyId, ProductReferences references, bool service,
+        List<ProductFieldError> errors, CancellationToken cancellationToken)
     {
         foreach (var (field, id) in Units(references.Units))
         {
             // U-08 minimal (PRD-UNIT-1): stock, purchase and sales roles are open; the others are refused
-            // without asking the catalogue until their own decision.
+            // without asking the catalogue until their own decision. SINAN-CEVAP 2026-12-09 (#1189 7560369948;
+            // KIM-D125): a service (HZM) card has no stock unit, and its sales and purchase units are among ton,
+            // sefer, saat and adet. Uygulama ayrıntısı (geri alınabilir): both refusals reuse the existing
+            // `invalid_reference` code on the unit's own field.
             if (id.HasValue && (!OpenUnitRoles.Contains(field)
                 || !(field == "references.units.stock"
-                    ? await catalog.IsStockUnitValidAsync(id.Value, familyId, cancellationToken)
-                    : await catalog.IsUnitValidAsync(id.Value, requiresKilogram: false, cancellationToken))))
+                    ? !service && await catalog.IsStockUnitValidAsync(id.Value, familyId, cancellationToken)
+                    : service
+                        ? await catalog.IsServiceTradeUnitValidAsync(id.Value, cancellationToken)
+                        : await catalog.IsUnitValidAsync(id.Value, requiresKilogram: false, cancellationToken))))
             {
                 errors.Add(new(field, "invalid_reference"));
             }

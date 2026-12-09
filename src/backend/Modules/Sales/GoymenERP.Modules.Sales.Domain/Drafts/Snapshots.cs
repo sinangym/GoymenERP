@@ -11,6 +11,8 @@ public sealed record UnitBindingSnapshot(Guid CompanyId, Guid UnitId, Guid Profi
 /// What the Product owner answered for one selection (#257 CONTRACT_V1 "persist owner snapshot …
 /// all StockUnit/SalesUnit/OrderUnit bindings"): retained with the line inside the same
 /// consistency boundary. It authorizes nothing and is never rebuilt from Draft/Sellable/Complete.
+/// <see cref="StockUnit"/> is null exactly for a service (HZM) product, which has no stock unit (SINAN-CEVAP 2026-12-09
+/// on Issue #1189, comment 7560369948; KIM-D108): such a line moves no stock.
 /// </summary>
 public sealed record ProductSnapshot(
     Guid ProductId,
@@ -18,7 +20,7 @@ public sealed record ProductSnapshot(
     string Code,
     string Name,
     DateOnly EffectiveOn,
-    UnitBindingSnapshot StockUnit,
+    UnitBindingSnapshot? StockUnit,
     UnitBindingSnapshot SalesUnit,
     UnitBindingSnapshot OrderUnit);
 
