@@ -86,13 +86,49 @@ public sealed class ApprovedUnitProfileProviderTests
         Assert.Null(semantics.KgPerUnit);
     }
 
+    [Theory]
+    [InlineData("10000000-0000-0000-0000-000000000001", "3ce536a1-f870-568b-a59b-2f468fa80c2f", "1b58f077-e4a8-5140-9198-9f06cc2ddd4e")] // GDC
+    [InlineData("10000000-0000-0000-0000-000000000002", "2a799200-f9bc-5b80-9011-c4239e2daa26", "9383fccf-8395-5cde-bbb2-f1ff49a1da80")] // GSP
+    [InlineData("10000000-0000-0000-0000-000000000003", "2615bf75-fb76-5250-8d09-f839ed21478a", "e108fbff-566a-526a-85bd-f7648135ddba")] // GIN
+    public async Task Saat_has_two_decimals_and_ton_three_with_the_unchanged_kilogram_factor_in_every_company(
+        string company, string hourProfileId, string tonneProfileId)
+    {
+        // SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876): saat 2 ondalık, ton 3 ondalık (kg hassasiyeti), üç şirkette.
+        var companyId = Guid.Parse(company);
+        var decision = new DateOnly(2026, 12, 9);
+        var hour = await Provider(companyId).GetUnitProfileAsync(SettingsUnitIdentitiesV1.Hour, decision);
+        var tonne = await Provider(companyId).GetUnitProfileAsync(SettingsUnitIdentitiesV1.Tonne, decision);
+        Assert.Equal((Guid.Parse(hourProfileId), 2, false, "saat", "time"),
+            (hour.Profile.ProfileId, hour.Scale, hour.IsKilogram, hour.UnitCode, hour.DimensionCode));
+        Assert.Equal((Guid.Parse(tonneProfileId), 3, false, "t", "weight"),
+            (tonne.Profile.ProfileId, tonne.Scale, tonne.IsKilogram, tonne.UnitCode, tonne.DimensionCode));
+        Assert.Equal((decision, (DateOnly?)null, true), (hour.EffectiveFrom, hour.EffectiveThrough, hour.IsActive));
+        Assert.Equal((decision, (DateOnly?)null, true), (tonne.EffectiveFrom, tonne.EffectiveThrough, tonne.IsActive));
+        foreach (var unit in new[] { SettingsUnitIdentitiesV1.Hour, SettingsUnitIdentitiesV1.Tonne })
+        {
+            // Before the decision the real window comes back, so a consumer's date check refuses it.
+            var before = await Provider(companyId).GetUnitProfileAsync(unit, decision.AddDays(-1));
+            Assert.Equal(decision, before.EffectiveFrom);
+        }
+
+        var semantics = new ApprovedSettingsPhysicalUnitSemanticsV1(new ApprovedSettingsUnitIdentityCatalog());
+        var tonneMeaning = await semantics.ReadAsync(SettingsUnitIdentitiesV1.Tonne);
+        Assert.Equal((SettingsPhysicalUnitStatusV1.Found, SettingsPhysicalUnitKindV1.Tonne, 1000m),
+            (tonneMeaning.Status, tonneMeaning.Kind, tonneMeaning.KgPerUnit));
+        // Three decimals of a tonne are exactly one kilogram: the profile scale and the kilogram factor agree.
+        Assert.Equal(1m, 1000m / (decimal)Math.Pow(10, ApprovedUnitProfileCatalog.TonneScale));
+        var hourMeaning = await semantics.ReadAsync(SettingsUnitIdentitiesV1.Hour);
+        Assert.Equal((SettingsPhysicalUnitStatusV1.Unavailable, (decimal?)null), (hourMeaning.Status, hourMeaning.KgPerUnit));
+    }
+
     [Fact]
     public void The_approved_catalog_holds_exactly_the_approved_profiles()
     {
         // No fixture or example rides along with the approved data: GDC kg (Ö1/Ö2), GSP/GIN kg (SAT-D18) and the piece
-        // profile of every company (SAT-D434/KLN-D119, AK-1), one per company and unit. Metre and tonne have no profile.
+        // profile of every company (SAT-D434/KLN-D119, AK-1), one per company and unit; sefer, saat and ton of every company
+        // (SINAN-CEVAP 2026-12-09, #1189). Metre has no profile.
         var entries = ApprovedUnitProfileCatalog.Approved.Entries;
-        Assert.Equal(9, entries.Count);
+        Assert.Equal(15, entries.Count);
         Assert.Contains(ApprovedUnitProfileCatalog.GdcKilogramV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GspKilogramV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GinKilogramV1, entries);
@@ -102,13 +138,22 @@ public sealed class ApprovedUnitProfileProviderTests
         Assert.Contains(ApprovedUnitProfileCatalog.GdcTripV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GspTripV1, entries);
         Assert.Contains(ApprovedUnitProfileCatalog.GinTripV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GdcHourV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GspHourV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GinHourV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GdcTonneV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GspTonneV1, entries);
+        Assert.Contains(ApprovedUnitProfileCatalog.GinTonneV1, entries);
         Assert.All(entries, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Source)));
         Assert.Equal(3, entries.Count(entry => entry.UnitId == Kg));
         Assert.Equal(3, entries.Count(entry => entry.UnitId == Piece));
         Assert.All(entries.Where(entry => entry.UnitId == SettingsUnitIdentitiesV1.Trip),
             entry => Assert.Equal((0, false, "sefer"), (entry.Scale, entry.IsKilogram, entry.UnitCode)));
-        Assert.DoesNotContain(entries, entry => entry.UnitId == SettingsUnitIdentitiesV1.Metre
-            || entry.UnitId == SettingsUnitIdentitiesV1.Tonne);
+        Assert.All(entries.Where(entry => entry.UnitId == SettingsUnitIdentitiesV1.Hour),
+            entry => Assert.Equal((2, false, "saat", "time"), (entry.Scale, entry.IsKilogram, entry.UnitCode, entry.DimensionCode)));
+        Assert.All(entries.Where(entry => entry.UnitId == SettingsUnitIdentitiesV1.Tonne),
+            entry => Assert.Equal((3, false, "t", "weight"), (entry.Scale, entry.IsKilogram, entry.UnitCode, entry.DimensionCode)));
+        Assert.DoesNotContain(entries, entry => entry.UnitId == SettingsUnitIdentitiesV1.Metre);
     }
 
     [Theory]
@@ -155,7 +200,7 @@ public sealed class ApprovedUnitProfileProviderTests
             var cases = new TheoryData<string, string>();
             foreach (var company in new[] { Gdc, Gsp, ApprovedUnitProfileCatalog.GinCompanyId })
             foreach (var unit in new[] { SettingsUnitIdentitiesV1.Litre, SettingsUnitIdentitiesV1.Kit, SettingsUnitIdentitiesV1.Set,
-                         SettingsUnitIdentitiesV1.Hour, SettingsUnitIdentitiesV1.Day, SettingsUnitIdentitiesV1.Service })
+                         SettingsUnitIdentitiesV1.Day, SettingsUnitIdentitiesV1.Service })
                 cases.Add(company.ToString("D"), unit.ToString("D"));
             return cases;
         }

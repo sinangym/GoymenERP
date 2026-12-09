@@ -4,6 +4,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Organization.Application.Contracts;
+using GoymenERP.Modules.Product.Application;
 using GoymenERP.Modules.Product.Application.Contracts;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -85,6 +86,20 @@ public sealed class InventoryOpeningHostPortTests
                 new InventoryFieldIssueV1("references.units.stock", "invalid_reference"),
             ],
             answer.Issues);
+    }
+
+    [Fact]
+    public async Task A_family_less_card_is_a_field_issue_of_its_own_line_and_not_an_unavailable_owner()
+    {
+        // B2a pin (#1260 review A P3-2): Product's stock eligibility answers a family-less card with its own
+        // familyId error (ProductFamilyLessCandidateTests); the opening batch keeps it as that line's issue, never 503.
+        var eligibility = new Eligibility(new ProductStockEligibilityV1(null,
+            [new ProductFieldError(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.Required)]));
+
+        var answer = await new ProductInventoryStockPort(eligibility).EvaluateAsync(Product, "4", CountedOn, default);
+
+        Assert.False(answer.IsEligible);
+        Assert.Equal([new InventoryFieldIssueV1("familyId", "required")], answer.Issues);
     }
 
     [Theory]

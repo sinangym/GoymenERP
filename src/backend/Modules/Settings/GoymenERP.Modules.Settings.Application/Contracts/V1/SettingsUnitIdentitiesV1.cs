@@ -15,7 +15,7 @@ public static class SettingsUnitIdentitiesV1
 {
     /// <summary>Kilogram; existing approved company profiles are unchanged.</summary>
     public static readonly Guid Kilogram = Guid.Parse("c5ef643e-a6e8-51f3-89f2-8e68b00cb983");
-    /// <summary>Metric tonne (Master §28.1). UUIDv5 name "unit:tonne"; identity only, no company profile.</summary>
+    /// <summary>Metric tonne (Master §28.1). UUIDv5 name "unit:tonne"; company profiles since SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876; scale 3).</summary>
     public static readonly Guid Tonne = Guid.Parse("ab3cea5c-850e-515f-8de5-16f192ad7771");
     /// <summary>Metre (ALS-D43/D51). UUIDv5 name "unit:metre"; identity only, no company profile.</summary>
     public static readonly Guid Metre = Guid.Parse("564b68b4-02a8-5e72-af2a-4f5cb9b91702");
@@ -29,7 +29,7 @@ public static class SettingsUnitIdentitiesV1
     public static readonly Guid Kit = Guid.Parse("c6ff7aab-f645-50df-ad31-dbd2fb30fbc5");
     /// <summary>Set. UUIDv5 name "unit:set"; its content is not inferred.</summary>
     public static readonly Guid Set = Guid.Parse("7bb486df-a533-5f54-b5fa-a86277488bc9");
-    /// <summary>Hour. UUIDv5 name "unit:hour"; no billing or time conversion rule is implied.</summary>
+    /// <summary>Hour. UUIDv5 name "unit:hour"; no billing or time conversion rule is implied; company profiles since SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876; scale 2).</summary>
     public static readonly Guid Hour = Guid.Parse("addb2ea5-bf3f-519b-98d4-7e5e568f7aaf");
     /// <summary>Day. UUIDv5 name "unit:day"; no working-day, shift or hour conversion is implied.</summary>
     public static readonly Guid Day = Guid.Parse("ac628f64-616f-5099-a22a-43620e571e63");
