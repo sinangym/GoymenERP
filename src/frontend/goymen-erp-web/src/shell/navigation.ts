@@ -796,8 +796,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Ayarlar',
     /**
      * Menü dilimi 6d: only the ten categories are drawn (`SETTINGS_CATEGORIES`); each opens a category page listing
-     * its granted screens. KLN-D2's two sections live on as the categories (Ana Veriler: company, units, tax, rules,
-     * manufacturing, finance; Sistem Yönetimi: workflow and system). The setup category stays last (NAV-OPENING-01): an
+     * its granted screens. KLN-D2's two sections live on as the categories (Ana Veriler: company, units, tax, sales rules,
+     * purchasing and warehouse, manufacturing, finance; Sistem Yönetimi: workflow and system). The setup category stays last (NAV-OPENING-01): an
      * actor holding only the opening-stock capability sees Ayarlar with just that category, and no admin gate.
      */
     entries: SETTINGS_CATEGORIES.map((category) => settingsCategoryEntry(category.id)),

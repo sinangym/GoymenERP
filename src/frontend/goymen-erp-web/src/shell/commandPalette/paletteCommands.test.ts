@@ -17,6 +17,7 @@ import {
   type PaletteCommand,
 } from './paletteCommands'
 import { PALETTE_CREATE_LABEL, PALETTE_TEXT } from './paletteText'
+import { CAPABILITY_NAV_LABEL } from '../navigation'
 
 // SENTETIK: synthetic company and capability snapshots only.
 const COMPANY = 'aaaaaaaa-0000-0000-0000-00000000000a'
@@ -65,7 +66,8 @@ describe('grantedCommands', () => {
   })
 
   it('offers exactly the sidebar entries as screens, in the sidebar order', () => {
-    // The palette must never offer a screen the sidebar hides, nor drop one it draws: compare id, path and label.
+    // Outside Ayarlar the palette offers exactly the sidebar's leaves: never a screen the sidebar hides, nor drop one it
+    // draws (id, path and label). Ayarlar categories add their granted screens on top (next test).
     const state = bound([CAPABILITY.salesDraftsList, CAPABILITY.cariPartiesList, CAPABILITY.productItemsDetail])
     const expected = drawnGroups(state).flatMap((group) => group.leaves.map((leaf) => `screen:${leaf.key}|${leaf.path}|${leaf.label}`))
     const screens = grantedCommands(state, PALETTE_CREATE_LABEL)
@@ -73,6 +75,19 @@ describe('grantedCommands', () => {
       .map((command) => `${command.id}|${command.path}|${command.label}`)
     expect(screens).toEqual(expected)
     expect(screens).toHaveLength(2)
+  })
+
+  it('offers the granted screens of an Ayarlar category with the context "Ayarlar › <kategori>", never an ungranted sibling', () => {
+    const state = bound([CAPABILITY.settingsTaxMaster])
+    const screens = grantedCommands(state, PALETTE_CREATE_LABEL).filter((command) => command.kind === 'screen')
+    const tax = screens.find((command) => command.path === CAPABILITY_ROUTE[CAPABILITY.settingsTaxMaster])
+    expect(tax?.context).toBe('Ayarlar › Vergi')
+    expect(tax?.label).toBe(CAPABILITY_NAV_LABEL[CAPABILITY.settingsTaxMaster])
+    // Its siblings in the Vergi category are not granted, so they are not offered.
+    for (const sibling of ['settings.sales-subcontract-tax-default.manage', 'settings.purchasing-subcontract-tax-default.manage'] as const) {
+      expect(screens.some((command) => command.path === CAPABILITY_ROUTE[sibling])).toBe(false)
+    }
+    expect(new Set(screens.map((command) => command.id)).size).toBe(screens.length)
   })
 
   it('offers a create screen only for its own granted create capability', () => {

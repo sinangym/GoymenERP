@@ -328,6 +328,19 @@ describe('Menü dilimi 6a: Çalışma Merkezi', () => {
     ])
   })
 
+  it('a subheading is a plain list item, never a link, button or tab stop, and is drawn only with a granted entry of its section', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.financeOfficialInvoicesApprove])
+    const subheading = within(navigation).getByText('Modül onay listeleri')
+    expect(subheading.tagName).toBe('LI')
+    expect(subheading.querySelector('a, button, [tabindex]')).toBeNull()
+    expect(subheading.getAttribute('tabindex')).toBeNull()
+    expect(subheading.closest('a, button')).toBeNull()
+    cleanup()
+    // Only Onaylarım granted: the "Modül onay listeleri" section has no granted entry, so its subheading is not drawn.
+    const only = await renderShell('/', ['logistics.plan-excess.work-decision'])
+    expect(within(only).queryByText('Modül onay listeleri')).toBeNull()
+  })
+
   it('draws a module approval list under Onaylarım, not in its module', async () => {
     const navigation = await renderShell('/', [CAPABILITY.financeOfficialInvoicesApprove])
     const work = within(navigation).getByRole('button', { name: 'Çalışma Merkezi' })
@@ -944,7 +957,7 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     const stock = groupButton(navigation, 'Stok & Lojistik').parentElement!.querySelector('ul')!
     expect([...stock.children].map((item) => item.textContent)).toEqual([CAPABILITY_NAV_LABEL[POSITIONS]])
   })
-  it('keeps every category page path distinct and static, and the palette offers the granted screens of a category', () => {
+  it('keeps every category page path distinct and static', () => {
     const paths = SETTINGS_CATEGORIES.map((category) => settingsCategoryPath(category.id))
     expect(new Set(paths).size).toBe(SETTINGS_CATEGORIES.length)
     for (const path of paths) expect(path).toMatch(/^\/ayarlar\/kategori\/[a-z-]+$/)
