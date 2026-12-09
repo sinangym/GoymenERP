@@ -52,6 +52,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     public const string CreditLimitSource = "finance.party-credit-limit";
     public const string CollateralSource = "finance.party-collateral";
     public const string BalanceDeductionsSource = "finance.balance-deductions";
+    public const string DocumentaryRiskSource = "finance.customer-instruments";
 
     /// <summary>The stable reason codes of this owner's figures.</summary>
     public const string CreditLimitNotSet = "finance_credit_limit_not_set";
@@ -79,13 +80,17 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         var deductions = unidentified
             ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, BalanceDeductionsSource, [], null, CustomerUnidentified)
             : await BalanceDeductionsAsync(companyId, partyId, companyAccountId, cancellationToken);
+        var documentary = unidentified
+            ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, DocumentaryRiskSource, [], null, CustomerUnidentified)
+            : await DocumentaryRiskAsync(companyId, partyId, companyAccountId, cancellationToken);
         var creditLimit = partyId == Guid.Empty || companyAccountId == Guid.Empty
             ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, CreditLimitSource, [], null, CustomerUnidentified)
             : await CreditLimitAsync(companyId, partyId, companyAccountId, cancellationToken);
         var collateral = partyId == Guid.Empty || companyAccountId == Guid.Empty
             ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, CollateralSource, [], null, CustomerUnidentified)
             : await CollateralAsync(companyId, partyId, companyAccountId, cancellationToken);
-        return new SalesPartyRiskReadAnswerV1(companyId, partyId, companyAccountId, receivables, creditLimit, collateral, deductions);
+        return new SalesPartyRiskReadAnswerV1(companyId, partyId, companyAccountId, receivables, creditLimit, collateral, deductions,
+            documentary);
     }
 
     /// <summary>
@@ -301,6 +306,35 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         }
 
         return Figure(sums, BalanceDeductionsSource, OpenItemUnreadable);
+    }
+
+    /// <summary>
+    /// SAT-D492 with SINAN-CEVAP 7545199574 §3 (FNS-D31 (2), DEC-FIN-016): per currency, the customer's received cheques and notes
+    /// not yet collected — in the portfolio or at the bank for collection. Their receivable stays open until collection, so Sales
+    /// takes this amount out of the balance component and adds it back after the zero floor as documentary risk (never netted with
+    /// supplier debt). A bounced, protested or returned instrument is not counted: its debt is the open receivable again. A row
+    /// Finance cannot read → Unavailable. P2-f's opening instruments (whose opening receivable the instrument closes, Mikro's way)
+    /// must NOT be counted here when they arrive: their receivable is not open, so nothing is to be taken out of the balance.
+    /// </summary>
+    internal async Task<SalesPartyRiskFigureV1> DocumentaryRiskAsync(Guid companyId, Guid partyId, Guid companyAccountId,
+        CancellationToken cancellationToken)
+    {
+        const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+        const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
+        var rows = await dbContext.CustomerInstruments.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
+                && (row.Status == inPortfolio || row.Status == atBank))
+            .Select(row => new { row.CurrencyId, row.AmountText })
+            .ToListAsync(cancellationToken);
+        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        foreach (var row in rows)
+        {
+            if (row.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(row.AmountText, out var amount))
+                return Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
+            sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(amount) : amount;
+        }
+
+        return Figure(sums, DocumentaryRiskSource, OpenItemUnreadable);
     }
 
     /// <summary>Exact per-currency sums as an available figure (taxes included), or Unavailable when one does not fit a decimal.</summary>

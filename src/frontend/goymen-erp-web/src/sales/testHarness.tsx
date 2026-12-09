@@ -797,6 +797,7 @@ export function riskCheckOf(detail: unknown): Response {
       figure('ApprovedUnshippedRemainder', 'sales.approved-order-remainders', 'Available', null),
       figure('InvoicedAwaitingFinance', 'sales.finalized-invoices', 'Unavailable', 'shipment_provider_unavailable'),
       figure('BalanceDeductions', 'finance.balance-deductions', 'Available', null),
+      figure('DocumentaryRisk', 'finance.customer-instruments', 'Available', null),
     ],
     thisOrder: figure('ThisOrder', 'sales.this-order', 'Available', null),
     creditLimit: figure('CreditLimit', 'finance.party-credit-limit', 'NoSource', 'finance_credit_limit_not_set'),

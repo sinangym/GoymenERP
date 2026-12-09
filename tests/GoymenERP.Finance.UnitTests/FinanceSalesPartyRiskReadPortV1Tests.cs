@@ -136,6 +136,43 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
     }
 
     [Fact]
+    public async Task Uncollected_cheques_and_notes_are_the_documentary_risk_and_collected_or_returned_ones_are_not()
+    {
+        CustomerInstrumentRow Instrument(CustomerInstrumentStatus status, string amount, Guid? currency = null, Guid? party = null,
+            Guid? company = null) => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = company ?? Company, Version = 1, Kind = 1, Status = (int)status, PartyId = party ?? Party,
+            CompanyAccountId = Account, SerialNumber = "SENTETIK-" + Guid.NewGuid().ToString("N")[..8], Drawer = "SENTETIK",
+            BankName = "SENTETIK BANKA", DueOn = new DateOnly(2027, 1, 15), ReceivedOn = new DateOnly(2026, 12, 1),
+            CurrencyId = currency ?? Try, AmountText = amount, ProfileId = "SENTETIK-profile", ProfileVersion = "1",
+            StatusChangedOn = new DateOnly(2026, 12, 1), ReceivedBy = "SENTETIK", UpdatedBy = "SENTETIK",
+            TreasuryAccountId = status is CustomerInstrumentStatus.AtBankForCollection or CustomerInstrumentStatus.Collected
+                ? Guid.NewGuid() : null,
+            CollectionSourceId = status == CustomerInstrumentStatus.Collected ? Guid.NewGuid() : null,
+        };
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00")], payments: [], instruments:
+        [
+            Instrument(CustomerInstrumentStatus.InPortfolio, "30.00"),
+            Instrument(CustomerInstrumentStatus.AtBankForCollection, "10.00"),
+            Instrument(CustomerInstrumentStatus.InPortfolio, "5.00", currency: Usd),
+            // Collected (its money is a payment), bounced and returned (the debt is the open receivable again): not counted.
+            Instrument(CustomerInstrumentStatus.Collected, "999.00"),
+            Instrument(CustomerInstrumentStatus.Bounced, "999.00"),
+            Instrument(CustomerInstrumentStatus.ReturnedToCustomer, "999.00"),
+            // Another customer's and another company's instruments never reach this one.
+            Instrument(CustomerInstrumentStatus.InPortfolio, "999.00", party: Guid.NewGuid()),
+            Instrument(CustomerInstrumentStatus.InPortfolio, "999.00", company: OtherCompany),
+        ]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        Assert.Equal(FinanceSalesPartyRiskReadPortV1.DocumentaryRiskSource, answer.DocumentaryRisk!.Source);
+        AssertAmounts(answer.DocumentaryRisk, new(Try, 40m), new(Usd, 5m));
+        // The receivable stays gross; Sales takes the covered part out of the balance.
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 100m)], answer.OpenReceivables.Amounts);
+    }
+
+    [Fact]
     public async Task A_supplier_payment_linked_to_a_supplier_invoice_is_never_deducted_twice()
     {
         // Review A P1-2 (SAT-D492): a customer advance of 1000 and a supplier invoice of 1000 paid in full by an outgoing
@@ -724,7 +761,8 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             FinanceSourceAllocationStateRow[]? states = null, ReversalProposalRow[]? reversals = null,
             OutgoingMoneyEventRow[]? outgoing = null, OutgoingMoneyEventReversalRow[]? paymentReversals = null,
             PartyCreditLimitRow[]? limits = null, PartyCollateralRow[]? collaterals = null,
-            FinancePartyBalanceAssignmentRow[]? assignments = null, FinancePaymentAllocationStateRow[]? paymentStates = null)
+            FinancePartyBalanceAssignmentRow[]? assignments = null, FinancePaymentAllocationStateRow[]? paymentStates = null,
+            CustomerInstrumentRow[]? instruments = null)
         {
             var run = new Run();
             var companies = rows.Select(row => row.CompanyId).Concat(payments.Select(row => row.CompanyId))
@@ -745,6 +783,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
                 db.PartyCollaterals.AddRange((collaterals ?? []).Where(row => row.CompanyId == company));
                 db.PartyBalanceAssignments.AddRange((assignments ?? []).Where(row => row.CompanyId == company));
                 db.PaymentAllocationStates.AddRange((paymentStates ?? []).Where(row => row.CompanyId == company));
+                db.CustomerInstruments.AddRange((instruments ?? []).Where(row => row.CompanyId == company));
                 await db.SaveChangesAsync();
             }
 

@@ -58,6 +58,12 @@ public static class SalesDraftRiskFigureKindsV1
     /// </summary>
     public const string BalanceDeductions = "BalanceDeductions";
 
+    /// <summary>
+    /// SAT-D492 with SINAN-CEVAP 7545199574 §3: the customer's uncollected cheques and notes. A displayed row: the totals already
+    /// hold them, added after the balance's zero floor (their receivable is out of the balance).
+    /// </summary>
+    public const string DocumentaryRisk = "DocumentaryRisk";
+
     public const string CreditLimit = "CreditLimit";
     public const string Collateral = "Collateral";
 
@@ -166,7 +172,8 @@ public static class SalesDraftRiskReasonCodesV1
 /// <item><c>components</c>: the three stages in that order (open receivables, shipped-not-invoiced, approved-unshipped remainder),
 /// then the SAT-D311 sub-row <c>InvoicedAwaitingFinance</c> — a part of shipped-not-invoiced shown on its own, never added again —
 /// and the SAT-D492 row <c>BalanceDeductions</c> — what the balance nets off the open receivables (the open receivables stage in
-/// the totals is the netted balance in TL, floored at zero, not the gross receivables shown); <c>thisOrder</c>; <c>creditLimit</c>; <c>collateral</c> — shown
+/// the totals is the netted balance in TL, floored at zero, not the gross receivables shown) — and <c>DocumentaryRisk</c>
+/// (uncollected cheques/notes, out of the balance and added after its floor); <c>thisOrder</c>; <c>creditLimit</c>; <c>collateral</c> — shown
 /// only, never part of the gross risk (net-risk policy, OPEN-010 open).</item>
 /// <item><c>amountDisclosure</c>: <c>Withheld</c> without the price read — every amount is then null; the states, sources,
 /// reasons, currencies and the result stay.</item>

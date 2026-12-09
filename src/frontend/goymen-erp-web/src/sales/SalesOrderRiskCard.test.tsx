@@ -51,6 +51,7 @@ function over(): Body {
     available('ApprovedUnshippedRemainder', 'sales.approved-order-remainders', null),
     available('InvoicedAwaitingFinance', 'sales.finalized-invoices', null),
     available('BalanceDeductions', 'finance.balance-deductions', '1500.00'),
+    available('DocumentaryRisk', 'finance.customer-instruments', null),
   ]
   body.thisOrder = available('ThisOrder', 'sales.this-order', '4500.00')
   body.creditLimit = available('CreditLimit', 'finance.party-credit-limit', '10000.00')

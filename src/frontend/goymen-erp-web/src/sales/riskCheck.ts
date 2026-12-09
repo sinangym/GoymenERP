@@ -11,7 +11,8 @@
  *  - `components` are the three stages of the gross risk, in that order, then the SAT-D311 "invoiced, awaiting Finance"
  *    sub-row — a part of "shipped but not invoiced" shown on its own, never a fourth stage nor added to it here — and the
  *    SAT-D492 `BalanceDeductions` row (what the server netted off the open receivables in TL, floored at zero; shown, never
- *    subtracted here); `thisOrder`,
+ *    subtracted here) and `DocumentaryRisk` (uncollected cheques/notes the server added after the balance's floor);
+ *    `thisOrder`,
  *    `creditLimit` and `collateral` carry their own kind;
  *  - a figure that is not `Available` has no tax basis and no amounts and names its reason; an `Available` one has no reason;
  *  - `Within` / `Over` carry no reason (the decision answered); `Unavailable` is fail-closed and lists why;
@@ -43,6 +44,7 @@ export const RISK_FIGURE_KIND = {
   approvedUnshippedRemainder: 'ApprovedUnshippedRemainder',
   invoicedAwaitingFinance: 'InvoicedAwaitingFinance',
   balanceDeductions: 'BalanceDeductions',
+  documentaryRisk: 'DocumentaryRisk',
   thisOrder: 'ThisOrder',
   creditLimit: 'CreditLimit',
   collateral: 'Collateral',
@@ -59,6 +61,7 @@ export const RISK_COMPONENT_KINDS = [
   RISK_FIGURE_KIND.approvedUnshippedRemainder,
   RISK_FIGURE_KIND.invoicedAwaitingFinance,
   RISK_FIGURE_KIND.balanceDeductions,
+  RISK_FIGURE_KIND.documentaryRisk,
 ] as const
 
 /** `SalesRiskTaxBasis` as the wire spells it. */

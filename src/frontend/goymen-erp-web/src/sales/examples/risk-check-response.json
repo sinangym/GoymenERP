@@ -55,6 +55,14 @@
       "taxBasis": "IncludingTax",
       "amounts": [],
       "reasonCode": null
+    },
+    {
+      "kind": "DocumentaryRisk",
+      "source": "finance.customer-instruments",
+      "state": "Available",
+      "taxBasis": "IncludingTax",
+      "amounts": [],
+      "reasonCode": null
     }
   ],
   "thisOrder": {

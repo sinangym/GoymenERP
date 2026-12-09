@@ -115,6 +115,8 @@ public sealed partial class SalesRiskCheckSqlServerRelationalAcceptanceTests
                 ("InvoicedAwaitingFinance", "sales.finalized-invoices", "Unavailable", null, null, "vat_inclusive_amount_unavailable"),
                 // SAT-D492: Finance answers the deductions on their own (none here: no payment, advance or supplier invoice).
                 ("BalanceDeductions", "finance.balance-deductions", "Available", "IncludingTax", "", null),
+                // SINAN-CEVAP 7545199574 §3: no uncollected cheque or note.
+                ("DocumentaryRisk", "finance.customer-instruments", "Available", "IncludingTax", "", null),
             ],
             check.GetProperty("components").EnumerateArray().Select(Figure));
         // SAT-D48: the checked order is approved — already in the remainder, it adds nothing.

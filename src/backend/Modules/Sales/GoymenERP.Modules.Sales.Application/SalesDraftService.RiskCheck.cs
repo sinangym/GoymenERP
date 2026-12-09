@@ -145,6 +145,9 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
                 // An owner that does not separate it answers receivables already net: a recorded nothing further to deduct.
                 Figure(SalesDraftRiskFigureKindsV1.BalanceDeductions, party.BalanceDeductionsSource ?? party.OpenReceivablesSource,
                     party.BalanceDeductions ?? SalesRiskInput.Available([], null)),
+                // SINAN-CEVAP 7545199574 §3: uncollected cheques/notes, out of the balance and added after its floor.
+                Figure(SalesDraftRiskFigureKindsV1.DocumentaryRisk, party.DocumentaryRiskSource ?? party.OpenReceivablesSource,
+                    party.DocumentaryRisk ?? SalesRiskInput.Available([], null)),
             ],
             Figure(SalesDraftRiskFigureKindsV1.ThisOrder, SalesDraftRiskSourcesV1.ThisOrder, thisOrder),
             Figure(SalesDraftRiskFigureKindsV1.CreditLimit, party.CreditLimitSource, party.CreditLimit),
@@ -200,10 +203,10 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             ? await RiskCurrencyAsync(scope, permission, draft, limitAmount.CurrencyId, cancellationToken)
             : null;
         var rates = await RiskExchangeRatesAsync(scope, permission, limitCurrency,
-            [party.OpenReceivables, party.BalanceDeductions ?? SalesRiskInput.Available([], null), shippedNotInvoiced, remainder,
-                thisOrder], cancellationToken);
+            [party.OpenReceivables, party.BalanceDeductions ?? SalesRiskInput.Available([], null),
+                party.DocumentaryRisk ?? SalesRiskInput.Available([], null), shippedNotInvoiced, remainder, thisOrder], cancellationToken);
         var evaluation = SalesCustomerRiskCalculator.Evaluate(local, limitCurrency, party.OpenReceivables, shippedNotInvoiced,
-            remainder, thisOrder, party.CreditLimit, rates, party.BalanceDeductions);
+            remainder, thisOrder, party.CreditLimit, rates, party.BalanceDeductions, party.DocumentaryRisk);
         return (party, remainder, shippedNotInvoiced, awaitingFinance, thisOrder, local, limitCurrency, evaluation);
     }
 
@@ -309,13 +312,15 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
         SalesRiskInput OpenReceivables, string OpenReceivablesSource,
         SalesRiskInput CreditLimit, string CreditLimitSource,
         SalesRiskInput Collateral, string CollateralSource, IReadOnlyList<SalesPartyRiskPolicyProofV1>? CollateralPolicyProofs = null,
-        SalesRiskInput? BalanceDeductions = null, string? BalanceDeductionsSource = null);
+        SalesRiskInput? BalanceDeductions = null, string? BalanceDeductionsSource = null,
+        SalesRiskInput? DocumentaryRisk = null, string? DocumentaryRiskSource = null);
 
     private static PartyRiskInputs PartyRiskUnavailable(string reasonCode)
     {
         var unavailable = SalesRiskInput.Unavailable(reasonCode);
         const string source = SalesDraftRiskSourcesV1.PartyRiskOwner;
-        return new PartyRiskInputs(unavailable, source, unavailable, source, unavailable, source, null, unavailable, source);
+        return new PartyRiskInputs(unavailable, source, unavailable, source, unavailable, source, null, unavailable, source,
+            unavailable, source);
     }
 
     private async Task<PartyRiskInputs> PartyRiskAsync(Scope scope, string? permission, SalesOrderDraft draft, CancellationToken cancellationToken)
@@ -365,8 +370,20 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             deductions = read;
         }
 
+        SalesRiskInput? documentary = null;
+        if (answer.DocumentaryRisk is { } instruments)
+        {
+            if (!TryInput(instruments, out var read) || instruments.PolicyProofs is not null)
+            {
+                return PartyRiskUnavailable(SalesDraftRiskReasonCodesV1.PartyRiskAnswerInvalid);
+            }
+
+            documentary = read;
+        }
+
         return new PartyRiskInputs(receivables, answer.OpenReceivables.Source, limit, answer.CreditLimit.Source,
-            collateral, answer.Collateral.Source, answer.Collateral.PolicyProofs, deductions, answer.BalanceDeductions?.Source);
+            collateral, answer.Collateral.Source, answer.Collateral.PolicyProofs, deductions, answer.BalanceDeductions?.Source,
+            documentary, answer.DocumentaryRisk?.Source);
     }
 
     private static bool ValidPolicyProofs(SalesPartyRiskFigureV1 figure, Guid companyId)

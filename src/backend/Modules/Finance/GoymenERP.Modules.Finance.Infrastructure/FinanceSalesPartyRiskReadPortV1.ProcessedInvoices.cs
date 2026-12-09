@@ -28,6 +28,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1
         {
             SalesPartyRiskFigureV1 receivables;
             SalesPartyRiskFigureV1 deductions;
+            SalesPartyRiskFigureV1 documentary;
             IReadOnlyList<Guid>? processed;
             // SERIALIZABLE is supported without a database setting/migration. The existing V1 query/calculation and the
             // membership proof observe one owner snapshot; no second settlement read or revaluation is performed.
@@ -37,6 +38,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1
                 // SAT-D492: the gross receivables and their deductions in the same snapshot as the processed set.
                 receivables = await OpenReceivablesAsync(companyId, partyId, accountId, cancellationToken, netPayments: false); Fence();
                 deductions = await BalanceDeductionsAsync(companyId, partyId, accountId, cancellationToken); Fence();
+                documentary = await DocumentaryRiskAsync(companyId, partyId, accountId, cancellationToken); Fence();
                 processed = await ProcessedInvoicesAsync(companyId, query!, cancellationToken); Fence();
                 await snapshot.CommitAsync(cancellationToken); Fence();
             }
@@ -45,7 +47,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1
             var available = processed is not null && receivables.State == SalesPartyRiskFigureStateV1.Available;
             return new(companyId, partyId, accountId, receivables, credit, collateral,
                 new(available ? SalesPartyRiskProcessedSetStateV2.Available : SalesPartyRiskProcessedSetStateV2.Unavailable,
-                    OpenItemsSource, available ? processed! : [], available ? null : ProcessedInvoiceUnreadable), deductions);
+                    OpenItemsSource, available ? processed! : [], available ? null : ProcessedInvoiceUnreadable), deductions, documentary);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return Failure(); }

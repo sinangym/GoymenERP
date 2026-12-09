@@ -45,6 +45,12 @@ public enum SalesPartyRiskFigureStateV1
 /// (<c>SalesCustomerRiskCalculator</c>). Null: an owner that does not separate them (its receivables are already net per
 /// currency, the pre-SAT-D492 shape).
 /// </para>
+/// <para>
+/// <paramref name="DocumentaryRisk"/> (SAT-D492 with SINAN-CEVAP 7545199574 §3, FNS-D31 (2)): the customer's received cheques
+/// and notes not yet collected (in the portfolio or at the bank), per currency. The receivable they cover is taken out of the
+/// balance component (never netted with supplier debt or advances) and the instruments are added after the zero floor as
+/// documentary risk. Null: an owner that does not answer it (nothing is moved out of the balance).
+/// </para>
 /// </summary>
 public sealed record SalesPartyRiskReadAnswerV1(
     Guid CompanyId,
@@ -53,7 +59,8 @@ public sealed record SalesPartyRiskReadAnswerV1(
     SalesPartyRiskFigureV1 OpenReceivables,
     SalesPartyRiskFigureV1 CreditLimit,
     SalesPartyRiskFigureV1 Collateral,
-    SalesPartyRiskFigureV1? BalanceDeductions = null);
+    SalesPartyRiskFigureV1? BalanceDeductions = null,
+    SalesPartyRiskFigureV1? DocumentaryRisk = null);
 
 /// <summary>
 /// One figure: its state, the owner's stable source name, the amounts per currency (exact, never converted or rounded), whether

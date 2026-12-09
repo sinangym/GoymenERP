@@ -73,6 +73,12 @@ public static class SalesRiskComponents
     /// advances/overpayments and open supplier invoices. Netted with <see cref="OpenReceivables"/> into one balance, never added.
     /// </summary>
     public const string BalanceDeductions = "BalanceDeductions";
+
+    /// <summary>
+    /// SAT-D492 with SINAN-CEVAP 7545199574 §3 (FNS-D31 (2)): received cheques and notes not yet collected. The receivable they
+    /// cover leaves the balance (never netted with supplier debt) and they are added after the zero floor as documentary risk.
+    /// </summary>
+    public const string DocumentaryRisk = "DocumentaryRisk";
     public const string ShippedNotInvoiced = "ShippedNotInvoiced";
     public const string ApprovedUnshippedRemainder = "ApprovedUnshippedRemainder";
     public const string CreditLimit = "CreditLimit";
@@ -216,7 +222,8 @@ public static class SalesCustomerRiskCalculator
         SalesRiskInput thisOrder,
         SalesRiskInput creditLimit,
         SalesRiskExchangeRates? exchangeRates = null,
-        SalesRiskInput? balanceDeductions = null)
+        SalesRiskInput? balanceDeductions = null,
+        SalesRiskInput? documentaryRisk = null)
     {
         var rates = exchangeRates ?? SalesRiskExchangeRates.None;
         ArgumentNullException.ThrowIfNull(openReceivables);
@@ -277,6 +284,20 @@ public static class SalesCustomerRiskCalculator
             }
         }
 
+        // SINAN-CEVAP 7545199574 §3: uncollected instruments, checked like the deductions; they only take effect with them.
+        var documentaryReady = documentaryRisk is null;
+        if (documentaryRisk is not null && Answered(SalesRiskComponents.DocumentaryRisk, documentaryRisk, reasons))
+        {
+            if (documentaryRisk.Amounts.Any(amount => amount is null || amount.Amount < 0m))
+            {
+                reasons.Add(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, SalesRiskReasonCodes.AmountInvalid));
+            }
+            else
+            {
+                documentaryReady = true;
+            }
+        }
+
         var basesAgree = exposures.Append(thisPart)
             .Where(part => answered.Contains(part.Component))
             .Select(part => part.Input.TaxBasis)
@@ -300,7 +321,9 @@ public static class SalesCustomerRiskCalculator
                 }
 
                 var sum = component == SalesRiskComponents.OpenReceivables && balanceDeductions is not null
-                    ? deductionsReady ? Balance(input, balanceDeductions, target, local, totalReasons, rates) : null
+                    ? deductionsReady && documentaryReady
+                        ? BalanceWithDocumentary(input, balanceDeductions, documentaryRisk, target, local, totalReasons, rates)
+                        : null
                     : Sum(component, input, target.CurrencyId, target.Scale, totalReasons, rates);
                 if (sum is { } made)
                 {
@@ -379,6 +402,38 @@ public static class SalesCustomerRiskCalculator
     /// target currency when every amount is already in it; otherwise each amount is converted to TL (rounded on its own,
     /// SAT-D207), the TL net is floored, and the floored TL amount is converted once to the target (SAT-D200/D203/D206).
     /// </summary>
+    /// <summary>
+    /// SINAN-CEVAP 7545199574 §3: the receivable an uncollected instrument covers leaves the balance (it is taken out with the
+    /// deductions), the balance is floored, and the instruments are added back after the floor as documentary risk — e.g. 100
+    /// receivable of which 40 by cheque, 80 supplier debt: balance 60 − 80 → 0, risk 0 + 40 = 40.
+    /// </summary>
+    private static Money? BalanceWithDocumentary(SalesRiskInput receivables, SalesRiskInput deductions, SalesRiskInput? documentary,
+        SalesRiskCurrency target, SalesRiskCurrency? local, List<SalesRiskReason> reasons, SalesRiskExchangeRates rates)
+    {
+        if (documentary is null || documentary.Amounts.Count == 0)
+        {
+            return Balance(receivables, deductions, target, local, reasons, rates);
+        }
+
+        var outOfBalance = SalesRiskInput.Available([.. deductions.Amounts, .. documentary.Amounts], deductions.TaxBasis);
+        var balance = Balance(receivables, outOfBalance, target, local, reasons, rates);
+        var instruments = Sum(SalesRiskComponents.DocumentaryRisk, documentary, target.CurrencyId, target.Scale, reasons, rates);
+        if (balance is not { } floored || instruments is not { } added)
+        {
+            return null;
+        }
+
+        try
+        {
+            return floored.Add(added);
+        }
+        catch (OverflowException)
+        {
+            reasons.Add(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, SalesRiskReasonCodes.AmountInvalid));
+            return null;
+        }
+    }
+
     private static Money? Balance(SalesRiskInput receivables, SalesRiskInput deductions, SalesRiskCurrency target,
         SalesRiskCurrency? local, List<SalesRiskReason> reasons, SalesRiskExchangeRates rates)
     {

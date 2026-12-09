@@ -86,6 +86,24 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_6_an_uncollected_cheque_is_never_netted_and_is_added_after_the_floor()
+    {
+        // SINAN-CEVAP 7545199574 §3: 100 receivable of which 40 is covered by an uncollected cheque, 80 supplier debt:
+        // balance 60 − 80 = −20 → 0; documentary risk 40 added after the floor → 40 (not 20, and not 100 − 80 = 20).
+        var evaluation = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(40m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m));
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (evaluation.Outcome, evaluation.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Without supplier debt the cheque is counted once: 60 + 40 = 100.
+        Assert.Equal(100m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(40m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // An unreadable instrument figure is unavailable, never zero.
+        var broken = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: SalesRiskInput.Unavailable("finance_open_item_unreadable"));
+        Assert.Equal(SalesRiskOutcome.Unavailable, broken.Outcome);
+        Assert.Contains(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, "finance_open_item_unreadable"), broken.Reasons);
+    }
+
+    [Fact]
     public void Golden_5_a_foreign_limit_never_rounds_the_intermediate_TL_values()
     {
         // Review A P1-1 (SAT-D206): USD limit at 40, EUR at 40.0199. 10 EUR = 400.199 TL exactly → 10.004975 USD → 10.00 USD,
