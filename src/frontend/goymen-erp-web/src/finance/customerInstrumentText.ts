@@ -88,7 +88,7 @@ export const COLLECTED_NOTICE =
 /** The parts of DEC-FIN-016 this release does not do, each with the blocker that holds it. */
 export const NOT_YET = [
   'Ciro (tedarikçiye) — müşteri alacağının hangi anda kapanacağı ve tedarikçi tarafı kararı bekleniyor.',
-  'Bankaya teminat — teminat/risk politikası (OPEN-010) bekleniyor.',
+  'Bankaya teminat — teminat/risk politikası bekleniyor.',
   'Tahsil sonrası ters akış (tahsil edilmiş çekin iadesi) — karar bekleniyor; tahsilat kaydı ters kayda kapalıdır.',
   'Muhasebe fişi — hesap planı ve fiş onayı kararları bekleniyor.',
 ] as const
@@ -156,8 +156,7 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
 export const RISK_TITLE = 'Çek/senet riski'
 export const RISK_NOTICE =
   'Müşteri borcu çek/senet tahsil edildiğinde kapanır; risk durumu ayrıca izlenir. Tablo seçilen günün resmidir: o güne '
-  + 'kadar alınmış çek/senetler, o gün geçerli durumlarıyla. Yalnız olgular gösterilir: limit veya uyarı eşiği yoktur '
-  + '(OPEN-010).'
+  + 'kadar alınmış çek/senetler, o gün geçerli durumlarıyla. Yalnız olgular gösterilir: limit veya uyarı eşiği yoktur.'
 export const RISK_AS_OF = 'Tarih itibarıyla'
 export const RISK_EMPTY = 'Çek/senet riski yok.'
 export const RISK_UNAVAILABLE = 'Çek/senet riski şu anda alınamıyor.'
