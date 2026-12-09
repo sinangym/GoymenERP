@@ -18,6 +18,8 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// <c>productId</c> <c>invalid_reference</c> / <c>lifecycle_conflict</c>;
 /// <c>expectedProductVersion</c> <c>version_conflict</c> / <c>invalid_version</c>;
 /// <c>references.units.stock</c> <c>invalid_reference</c>;
+/// <c>familyId</c> <c>required</c> (the card has no family) / <c>family_rule_set_unavailable</c> (the card's family
+/// is not in the accepted release);
 /// <c>references.templateId</c> <c>required</c> / <c>family_template_mismatch</c>;
 /// <c>references.attributes.&lt;key&gt;</c> with the family codes of
 /// <see cref="ProductFamilyPolicyCodesV1"/> (e.g. <c>required</c>, <c>family_invalid_value</c>,
@@ -28,8 +30,7 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// <item><b><c>ProductOperationException</c> 403</b> <c>product_access_denied</c>: no identity, no company
 /// access, no fresh <c>product.operational-selection.read</c>, or the company/actor changed during a read.</item>
 /// <item><b><c>ProductOperationException</c> 503</b>: <c>product_runtime_unconfigured</c> (runtime or an owner
-/// prerequisite absent), <c>product_family_policy_unavailable</c> (the card's family is not in the accepted
-/// release), <c>product_family_policy_invalid</c> (malformed release),
+/// prerequisite absent), <c>product_family_policy_unavailable</c> (no accepted release at all), <c>product_family_policy_invalid</c> (malformed release),
 /// <c>product_manufacturing_technical_snapshot_unavailable</c> (synthetic/test provenance), and
 /// <c>product_manufacturing_measure_undefined</c> (the released template does not name exactly one
 /// millimetre field for thickness or width).</item>

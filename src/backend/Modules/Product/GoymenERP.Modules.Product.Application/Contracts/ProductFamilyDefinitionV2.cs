@@ -174,4 +174,13 @@ public static class ProductFamilyPolicyCodesV1
 
     /// <summary>The card is not bound to its family's template, or to another version of it.</summary>
     public const string TemplateMismatch = "family_template_mismatch";
+
+    /// <summary>
+    /// On <c>familyId</c>: the card names a family that no accepted rule set of the released definition covers
+    /// for this operation (a family outside the release, or one whose rule set this read does not accept).
+    /// A per-card answer: the card is refused, the rest of a batch keeps its own answers. A card with no family
+    /// at all is <see cref="Required"/> on the same field. No released definition at all stays 503
+    /// <c>product_family_policy_unavailable</c>.
+    /// </summary>
+    public const string RuleSetUnavailable = "family_rule_set_unavailable";
 }

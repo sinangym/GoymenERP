@@ -298,7 +298,7 @@ Order and outcomes:
 | Product missing / empty id | error `productId invalid_reference` |
 | Draft or Inactive, unknown/false sellable, stale version, missing stock/sales unit | `ProductSalesPreconditions` errors |
 | Order unit is not the Product's own sales unit | error `orderUnitId unsupported_order_unit` |
-| Family-required rules | `IProductFamilyRequirementPolicyV1`. GDC band/coil (`ProductFamilyRequirementPolicyV2`, PRD-FAM-1) returns its field errors; a card of any other family, or missing authorised data, is 503 `product_family_policy_unavailable`; a null answer or a malformed definition is 503 `product_family_policy_invalid` |
+| Family-required rules | `IProductFamilyRequirementPolicyV1`. GDC band/coil (`ProductFamilyRequirementPolicyV2`, PRD-FAM-1) returns its field errors; a card with no family is `familyId required` and a card of a family no accepted rule set covers is `familyId family_rule_set_unavailable` (per card: a batch or list keeps the other cards' answers); no released definition at all is 503 `product_family_policy_unavailable`; a null answer or a malformed definition is 503 `product_family_policy_invalid` |
 | Stock/sales unit profile inactive, not effective on the date, or stock not kilogram | error `references.units.stock` / `references.units.sales` `invalid_reference` |
 | Settings provider failure | `SettingsPrerequisiteException` with the provider's code (`settings_access_denied`, `settings_provider_unavailable`, …); `settings_profile_invalid` only for malformed, foreign or self-contradictory profile data |
 | All pass | `ProductSalesSnapshotV1` with the owner's exact profile ids/versions; order unit = sales unit |
@@ -443,8 +443,11 @@ accepted; `ProductFamilyRequirementPolicyV2` encodes it exactly over the release
 - The card must be bound to its family's template version (`references.templateId` missing →
   `required`, another template or version → `family_template_mismatch`); an attribute the template
   does not have is `family_field_unknown`.
-- A card of another family, or with no family, is 503 `product_family_policy_unavailable`, never
-  "no errors". A malformed release (a family in no or two templates, a missing or optional role
+- A card with no family is the field error `familyId` `required`; a card of a family the release does not
+  hold, or whose rule set the read does not accept, is `familyId` `family_rule_set_unavailable`. Never "no
+  errors", but an answer about that card only: a stock-display, matcher, similarity, candidate or opening
+  batch refuses (or skips) that card and keeps every other card's answer, instead of failing the whole
+  response. No released definition at all is still 503 `product_family_policy_unavailable`. A malformed release (a family in no or two templates, a missing or optional role
   field, no or two explicit "none" values, a candidate "none", an unknown dictionary, a condition
   on an unknown or unapproved code, a parent code that does not exist, a non-positive mass,
   duplicate codes, blank sources) is 503 `product_family_policy_invalid` as a whole.

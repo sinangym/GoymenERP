@@ -387,12 +387,17 @@ public sealed class ProductFamilyRequirementPolicyV2Tests
     [Fact]
     public async Task A_card_of_another_family_or_no_family_is_never_passed()
     {
-        // No accepted rule set covers it: unavailable, never an empty error list.
-        foreach (Guid? family in new Guid?[] { Guid.Parse("00000000-0000-0000-0000-00000000000f"), null })
+        // No accepted rule set covers it: this card's field error, never an empty error list and never a
+        // 503 that would take a whole batch down with it.
+        foreach (var (family, code) in new (Guid?, string)[]
+                 {
+                     (Guid.Parse("00000000-0000-0000-0000-00000000000f"), ProductFamilyPolicyCodesV1.RuleSetUnavailable),
+                     (null, ProductFamilyPolicyCodesV1.Required),
+                 })
         {
-            var error = await Assert.ThrowsAsync<ProductOperationException>(
-                () => Policy().ValidateAsync(Card(ValidAttributes(), family: family, useFamily: true), default));
-            Assert.Equal((503, UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode), (error.StatusCode, error.Code));
+            var errors = await Policy().ValidateAsync(Card(ValidAttributes(), family: family, useFamily: true), default);
+            Assert.Contains(errors, error => error is { Field: "familyId" } && error.Code == code);
+            Assert.DoesNotContain(errors, error => error.Field.StartsWith("references.attributes", StringComparison.Ordinal));
         }
     }
 
