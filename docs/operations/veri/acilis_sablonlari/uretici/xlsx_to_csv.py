@@ -10,7 +10,7 @@ Kullanım:
 - --hazirlik-haric: hazırlık kolonları (kahverengi başlık) ve "Kontrol" kolonu yazılmaz.
   Stok, finans ve limit dosyalarında kullanılır; cari dosyasının ilk sayfasında bu kolonlar yoktur.
 - Formül içeren bir hücre yazılacak kolondaysa dönüştürme durur: CSV'ye formül değil değer girer.
-- Bugün yüklenen iki sayfada başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
+- Bugün yüklenen sayfalarda başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
   counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon) ve Sayim (InventoryOpeningBatchFormatV1, 10 kolon).
 - Hazırlık sekmeleri (Dis_Depo_Emanet, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
 
