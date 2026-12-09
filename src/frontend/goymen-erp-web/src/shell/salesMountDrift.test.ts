@@ -119,14 +119,16 @@ describe('shell ↔ Sales lane capability ids', () => {
     expect(matchPath(CAPABILITY_ROUTE[CAPABILITY.salesDraftsDetail], SALES_ROUTE.invoices)).toBeNull()
   })
 
-  it('mounts UI-70b S-10 customer returns on the lane ids and routes; only the list is in the menu', () => {
+  it('mounts UI-70b S-10 customer returns on the lane ids and routes; none is in the menu (SAT-D8)', () => {
     expect(CAPABILITY.salesCustomerReturnsList).toBe(SALES_CAPABILITY.customerReturnsList)
     expect(CAPABILITY.salesCustomerReturnsCreate).toBe(SALES_CAPABILITY.customerReturnsCreate)
     expect(CAPABILITY.salesCustomerReturnsDetail).toBe(SALES_CAPABILITY.customerReturnsDetail)
     expect(CAPABILITY_ROUTE[CAPABILITY.salesCustomerReturnsList]).toBe(SALES_ROUTE.customerReturns)
     expect(CAPABILITY_ROUTE[CAPABILITY.salesCustomerReturnsCreate]).toBe(SALES_ROUTE.customerReturnCreate)
     expect(CAPABILITY_ROUTE[CAPABILITY.salesCustomerReturnsDetail]).toBe(SALES_ROUTE.customerReturnDetail)
-    expect(NAV_CAPABILITIES).toContain(CAPABILITY.salesCustomerReturnsList)
+    // SAT-D8 (Sinan 8 Dec 2026): no separate menu entry; the list opens from the invoice list and the order.
+    expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesCustomerReturnsList)
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesCustomerReturnsList]).toBe('')
     expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesCustomerReturnsCreate)
     expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesCustomerReturnsDetail)
     // No return route is read as a draft id (the router table puts the static `yeni` before `:returnId`).

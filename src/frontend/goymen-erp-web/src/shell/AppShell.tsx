@@ -34,6 +34,7 @@ import { NAV_CAPABILITIES, NAV_HOME, NAV_TEXT, type NavGroupId } from './navigat
 import { activeGroupOf } from './activeGroup'
 import { drawnGroups } from './navEntries'
 import { CommandPalette } from './commandPalette/CommandPalette'
+import { NewMenu } from './NewMenu'
 import { PALETTE_TEXT } from './commandPalette/paletteText'
 import { browserStorage } from './commandPalette/recentScreens'
 import { useRecentScreenTracker } from './commandPalette/useRecentScreens'
@@ -46,6 +47,24 @@ export { NAV_CAPABILITIES }
 /** Below this width the sidebar is a drawer: the width at which the shell already stopped being two columns. */
 const COMPACT_VIEWPORT = '(max-width: 767px)'
 const SIDEBAR_ID = 'shell-sidebar'
+
+/** Menü dilimi 6c: the narrowed-sidebar choice, per browser session; storage refusal simply means "not narrowed". */
+const SIDEBAR_COLLAPSED_KEY = 'goymen.shell.sidebar-collapsed.v1'
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.sessionStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function writeSidebarCollapsed(value: boolean): void {
+  try {
+    if (value) window.sessionStorage.setItem(SIDEBAR_COLLAPSED_KEY, '1')
+    else window.sessionStorage.removeItem(SIDEBAR_COLLAPSED_KEY)
+  } catch {
+    // The choice only lasts for this render then.
+  }
+}
 
 function subscribeCompact(onChange: () => void): () => void {
   if (typeof window.matchMedia !== 'function') return () => {}
@@ -221,6 +240,14 @@ export function AppShell() {
   if (drawerPath !== null && (drawerPath !== pathname || !compact || gate !== null)) setDrawerPath(null)
   const drawerOpen = drawerPath !== null
 
+  // Menü dilimi 6c: the desktop sidebar can be narrowed to its icons; the choice lasts for this browser session only.
+  const [collapsedChoice, setCollapsedChoice] = useState(readSidebarCollapsed)
+  const collapsed = collapsedChoice && !compact
+  const setCollapsed = (next: boolean) => {
+    setCollapsedChoice(next)
+    writeSidebarCollapsed(next)
+  }
+
   // Focus lands somewhere safe when the dirty-switch dialog closes (ERP-000K
   // §13.8): back on the company picker when the user stays, on the main region
   // when the switch proceeds and the picker is disabled for its duration.
@@ -379,6 +406,12 @@ export function AppShell() {
   const featuresClosed = capabilityFailClosed(state)
 
   const toggleGroup = (id: NavGroupId) => {
+    // A narrowed sidebar shows no entries: choosing a group widens it with that group open.
+    if (collapsed) {
+      setCollapsed(false)
+      setToggled({ path: pathname, open: [id] })
+      return
+    }
     // Opening a group closes the others, as in UX v1.2; closing one leaves the rest as they are.
     const open = expanded.includes(id) ? expanded.filter((group) => group !== id) : [id]
     setToggled({ path: pathname, open })
@@ -397,7 +430,7 @@ export function AppShell() {
   const linkClass = ({ isActive }: { isActive: boolean }) => (isActive ? styles.navLinkActive : styles.navLink)
 
   return (
-    <div className={styles.shell}>
+    <div className={collapsed ? `${styles.shell} ${styles.shellCollapsed}` : styles.shell}>
       <a className={styles.skipLink} href="#main-content" inert={drawerOpen || paletteOpen}>
         Ana içeriğe geç
       </a>
@@ -405,7 +438,7 @@ export function AppShell() {
       <div
         id={SIDEBAR_ID}
         ref={sidebarRef}
-        className={drawerOpen ? `${styles.sidebar} ${styles.drawer}` : styles.sidebar}
+        className={drawerOpen ? `${styles.sidebar} ${styles.drawer}` : collapsed ? `${styles.sidebar} ${styles.sidebarCollapsed}` : styles.sidebar}
         hidden={compact && !drawerOpen}
         role={drawerOpen ? 'dialog' : undefined}
         aria-modal={drawerOpen ? true : undefined}
@@ -413,7 +446,20 @@ export function AppShell() {
         inert={paletteOpen || undefined}
       >
         <div className={styles.brand}>
-          <span>Göymen ERP</span>
+          <span className={styles.brandName}>Göymen ERP</span>
+          {!compact ? (
+            <button
+              type="button"
+              className={styles.collapseButton}
+              aria-label={collapsed ? NAV_TEXT.expandSidebar : NAV_TEXT.collapseSidebar}
+              aria-expanded={!collapsed}
+              aria-controls={SIDEBAR_ID}
+              onClick={() => setCollapsed(!collapsed)}
+              data-testid="shell-sidebar-collapse"
+            >
+              <Icon name="menu" />
+            </button>
+          ) : null}
           {drawerOpen ? (
             <button
               type="button"
@@ -434,9 +480,10 @@ export function AppShell() {
                 end
                 className={({ isActive }) => (isActive ? styles.topLinkActive : styles.topLink)}
                 onClick={chooseEntry}
+                aria-label={collapsed ? NAV_HOME.label : undefined}
               >
                 <Icon name="home" />
-                <span>{NAV_HOME.label}</span>
+                <span className={styles.topLinkText}>{NAV_HOME.label}</span>
               </NavLink>
             </li>
             {/* DEC-GOV-007 / ERP-000K §8.1: an entry appears only when the server granted
@@ -451,11 +498,12 @@ export function AppShell() {
                   <button
                     type="button"
                     className={styles.groupButton}
-                    aria-expanded={open}
+                    aria-expanded={!collapsed && open}
                     aria-controls={listId}
                     // A name, not hidden text: a browser reads the flex label and an extra span as
                     // separate blocks ("Satış , açık…"). It still begins with the visible label.
-                    aria-label={active ? `${group.label}${NAV_TEXT.activeGroupHint}` : undefined}
+                    aria-label={active ? `${group.label}${NAV_TEXT.activeGroupHint}` : collapsed ? group.label : undefined}
+                    title={collapsed ? group.label : undefined}
                     onClick={() => toggleGroup(group.id)}
                   >
                     <Icon name={group.id} />
@@ -564,6 +612,8 @@ export function AppShell() {
             {PALETTE_TEXT.open}
             <kbd className={styles.paletteShortcut} aria-hidden="true">{PALETTE_TEXT.shortcutHint}</kbd>
           </button>
+          {/* Menü dilimi 6c: "+ Yeni" offers the palette's create screens the actor may open. */}
+          <NewMenu />
           {identity && <CompanySetupLink key={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} binding={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} />}
 
           {/* Plan AI-5: the AI panel toggle is on every page; the panel itself is honest about AI being off. */}

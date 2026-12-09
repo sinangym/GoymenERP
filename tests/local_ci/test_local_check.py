@@ -51,28 +51,32 @@ class LocalCheckTests(unittest.TestCase):
 
     def test_frontend_retains_every_canonical_run(self):
         steps = module.selected_steps(ROOT, "frontend")
-        self.assertEqual(["npm ci", "npm audit --audit-level=high", "npm run lint",
-                          "npm test -- --maxWorkers=1", "npm run build"], [item["run"] for item in steps])
+        self.assertEqual(["npm ci", "npm audit --audit-level=high", "npm run lint", "npm run build",
+                          "npm test -- --maxWorkers=1 --no-file-parallelism"], [item["run"] for item in steps])
+        self.assertTrue(all(item["working-directory"] == "src/frontend/goymen-erp-web" for item in steps))
 
     def test_frontend_node_setup_avoids_hosted_cache_in_both_workflows(self):
-        frontend_jobs = []
+        jobs_by_workflow = []
         for relative in (".github/workflows/ci.yml",
                          ".github/workflows/local-ci-bootstrap.yml.disabled"):
             with self.subTest(workflow=relative):
-                frontend = module.workflow(ROOT, relative)["jobs"]["frontend"]
-                frontend_jobs.append(frontend)
-                setup = [step for step in frontend["steps"]
-                         if step.get("uses", "").startswith("actions/setup-node@")]
-                self.assertEqual(1, len(setup))
-                self.assertEqual(24, setup[0]["with"]["node-version"])
-                self.assertNotIn("cache", setup[0]["with"])
-                self.assertNotIn("cache-dependency-path", setup[0]["with"])
+                jobs = module.workflow(ROOT, relative)["jobs"]
+                selected = {name: jobs[name] for name in ("frontend-static", "frontend-test", "frontend")}
+                jobs_by_workflow.append(selected)
+                for name in ("frontend-static", "frontend-test"):
+                    setup = [step for step in selected[name]["steps"]
+                             if step.get("uses", "").startswith("actions/setup-node@")]
+                    self.assertEqual(1, len(setup))
+                    self.assertEqual(24, setup[0]["with"]["node-version"])
+                    self.assertNotIn("cache", setup[0]["with"])
+                    self.assertNotIn("cache-dependency-path", setup[0]["with"])
                 self.assertEqual(
-                    ["npm ci", "npm audit --audit-level=high", "npm run lint",
-                     "npm test", "npm run build"],
-                    [step["run"] for step in frontend["steps"] if "run" in step],
+                    ["npm ci", "npm audit --audit-level=high", "npm run lint", "npm run build"],
+                    [step["run"] for step in selected["frontend-static"]["steps"]
+                     if "run" in step and step.get("id") != "count"],
                 )
-        self.assertEqual(frontend_jobs[0], frontend_jobs[1])
+                self.assertEqual({"frontend-static", "frontend-test"}, set(selected["frontend"]["needs"]))
+        self.assertEqual(jobs_by_workflow[0], jobs_by_workflow[1])
         self.assertFalse((ROOT / ".github/workflows/local-ci-bootstrap.yml").exists())
 
     def test_catalog_retains_negative_tests_and_golden_validation(self):
