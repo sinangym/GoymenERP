@@ -5,6 +5,8 @@ description: Use when a slice needs a NEW permission name (e.g. purchasing.reque
 
 # Permission + shell capability registration
 
+Human guide (same rules, narrative form): [`docs/engineering/permissions.md`](../../../docs/engineering/permissions.md). Keep both in sync when a rule changes.
+
 `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` (12 commits) and
 `src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs` (7 commits) change in most feature slices
 since 2026-10-20. Canonical example: #907 `06c34c0` (`purchasing.requests.withdraw`).

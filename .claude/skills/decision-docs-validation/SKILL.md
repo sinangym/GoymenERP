@@ -5,6 +5,8 @@ description: Use when writing or changing anything under docs/decisions/ (a new 
 
 # Decision docs and their validators
 
+Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when a rule changes.
+
 AGENTS.md (22 Oct rule): for candidates that change `docs/decisions/**`, `docs/backlog/**` or `.github/**`, run
 the light checks locally before merge and write **command, exit code and source commit** into the PR. Renew the
 evidence whenever the source changes. The registry hash is updated **only** from the output of

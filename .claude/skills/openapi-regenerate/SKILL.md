@@ -5,6 +5,8 @@ description: Use when a PR adds or changes an HTTP endpoint, request/response DT
 
 # OpenAPI regenerate
 
+Human guide (same rules, narrative form): [`docs/engineering/generated-files-and-pins.md`](../../../docs/engineering/generated-files-and-pins.md). Keep both in sync when a rule changes.
+
 `contracts/openapi/goymen-erp-v1.json` and `OpenApiContractGenerationTests.cs` were each changed by 18 commits on
 main since 2026-10-20. The document is generated at build time; the baseline must equal it **byte for byte**.
 

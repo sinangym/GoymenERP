@@ -5,6 +5,8 @@ description: Use when writing an independent review, a REVIEW-READY / DELTA-OK s
 
 # Review signatures, merge gates and #66 receipts
 
+Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when a rule changes.
+
 Sources: `AGENTS.md`, `docs/governance/GOYMEN_ERP_HIZLI_TESLIM_v4.md` §1/§3,
 `docs/decisions/SINAN_KARARLARI_2026-10-21.md` (row 3), `docs/decisions/SINAN_KARARLARI_2026-10-25_MERGE_YETKISI.md`
 (M1/M2, ASSUMPTION-MERGE-1 confirmed by SAT-D13), `docs/decisions/SINAN_KARARLARI_2026-10-26_PUBLIC_CI.md`.
