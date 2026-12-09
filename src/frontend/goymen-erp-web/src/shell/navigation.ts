@@ -621,6 +621,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     subheadings: {
       'finance.official-sales-invoices.approve': 'Modül onay listeleri',
       'work.nav.tasks': 'Görevler ve bildirimler',
+      'settings.legal-deadlines.read': 'Süreler ve kurallar',
     },
   },
   {
