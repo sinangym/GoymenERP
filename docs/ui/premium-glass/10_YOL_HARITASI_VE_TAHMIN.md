@@ -16,7 +16,7 @@
 | Faz | Zaman | İş | ERP koduna etkisi |
 |---|---|---|---|
 | **F0 — Araştırma** | 9 Ara (bu belge) | Rapor, standartlar, skill taslakları | Yok (yalnız `docs/ui/premium-glass/`) |
-| **F1 — Lab L1** | Onaydan sonra; frontend şeridi canlı işleriyle çakışmıyorsa Aralık, aksi hâlde 18 Ocak sonrası | P1 Enterprise Glass kabuk + yoğun tablo, P2 yönetici ekranı, P3 tema/cam karşılaştırması (sentetik veri) | Yok (ayrı paket) |
+| **F1 — Lab L1** | Onaydan sonra; frontend şeridi canlı işleriyle çakışmıyorsa Aralık, aksi hâlde 18 Ocak sonrası (U-4: yalıtılmış Lab için 16 Ocak beklenmez) | P1 Enterprise Glass kabuk + yoğun tablo, P2 yönetici ekranı, P3 tema/cam karşılaştırması (sentetik veri) | Yok (ayrı paket) |
 | **F2 — Ön koşullar** | 18 Ocak – Şubat başı (destek nöbeti sonrası) | Rota bazlı kod bölme; token genişletmesi + `src/ui/themes/*` + koruma testleri; DS-01 hex baseline; skills'in `.claude/` altına alınması | Düşük risk, davranış değişmez |
 | **F3 — Enterprise Glass kabuk** | Şubat | Sidebar/araç çubuğu/komut paleti/modal/toast/HelpTip/StateBlock cam görünümü; "Cam efekti" tercihi; lucide | Yalnız görsel; tüm ekranlar etkilenir |
 | **F4 — Form/tablo çekirdeği** | Şubat–Mart | DS-02 (React Aria temelli form kontrolleri), DS-03 PageHeader/FilterBar/EmptyState, DS-05 Tabs/Drawer, DS-07 DataTable + TanStack | Orta; modül modül geçiş |

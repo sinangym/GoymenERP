@@ -21,12 +21,12 @@
 |---|---|---|---|
 | **Admin Dashboard V25 — Northwind** | ✓ [V] | Fotoğraflı oda arka planı üstünde tek **mekânsal cam pencere**, solda yüzen dikey ray, altta sayfa sekmeleri + "+" eylemi; 13 sayfa (Overview, Pipeline, Contacts, Tasks, Reports, Inbox, Automations, Calendar, Messages, Invoices, Team, Settings, Insights) | Source code 2.0 |
 | Admin Dashboard V30 — Cove | ✓ | ‹değer yayımlanmadı› paneller, asimetrik yarıçaplarla kavisli tek pencere, Safari tarzı araç çubuğu, gerçek tablolar | 2.0 |
-| Glassy Dashboard V31 — Refract | ✓ | **WebGL2**, iki tam ekran canvas, CSS `backdrop-filter` yok → kırılma shader ile | **Paket dışı** (tekil veya Membership) |
+| Glassy Dashboard V31 — Refract | ✓ | **WebGL2**, tam ekran canvas katmanları, CSS `backdrop-filter` yok → kırılma shader ile | **Paket dışı** (tekil veya Membership) |
 | Dashboard V60 — Claret | ✓ | Bordo buzlu cam, slot makinesi sayaçları, ⌘K paleti | **Paket dışı** |
 | Dashboard V63 | ✓ | Açık, sıcak cam; odometre sayaçları, CSV dışa aktarma | 2.0 |
 | Dashboard V64 — Spectra | ✓ | Cam **değil**, düz; çalışan koyu mod, renk paleti menüsü | 2.0 |
 | Glassy Dashboard V58 | ✓ | Açık sıcak cam, ⌘K, geri al | 2.0 |
-| AI Sidebar — Friday | ✓ | ⌘J ile sohbet; "Kaç fatura vadesi geçti?" → "3 invoices are overdue." — dış AI isteği yok, **cevaplar betikli** | 2.0 |
+| AI Sidebar — Friday | ✓ | ⌘J ile sohbet; "Kaç fatura vadesi geçti?" → kısa, betikli bir sayı cümlesi — dış AI isteği yok, **cevaplar betikli** | 2.0 |
 | Glassy V57, V42, V30, V24; Glassy CRM; AI Admin "Sage"; AI Dashboard v5/v2 | ✓ [V/S] | — | V57 ve AI v5 paket dışı |
 | Glassy Sidebar (v5/v10/v20), Glassy Navigation Tabs (v5–v20), Glassy Navbar (+v2), Animated Apple Dock, Glassy Menu Navigation, Glassy Buttons | ✓ | — | çoğu 1.0/2.0; Sidebar v20 paket dışı |
 | "Glassy Kit UI" | "Liquid Glass Kit" adıyla | — | — |
@@ -43,11 +43,11 @@
 | Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine ‹değer yayımlanmadı›** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
 | Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift ince iç vurgu + ‹değer yayımlanmadı› gölge. |
 | İç kartlar | `backdrop-filter` **yok**; düşük opaklıklı dolgu, büyük yarıçap (kesin değerler yayımlanmadı). → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
-| Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Tek canvas: canlı "reps online" paneli. |
+| Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Canvas yalnız canlı "reps online" panelinde. |
 | Sayaçlar | Yüklemede kısa bir sayaç yuvarlanması (kesin süre/değer yayımlanmadı). |
-| Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline: Lead/Qualified 3/3 → 2/4). Klavye alternatifi gözlenmedi. |
+| Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline sütunları arasında kart taşınıyor). Klavye alternatifi gözlenmedi. |
 | Global arama / komut paleti | ⌘K ve Ctrl+K **çalışmıyor**. "Ask Nova" kayıt araması: "Acme" → anlaşma, kişi, görev, fatura, toplantı; soru → "Nothing matches". |
-| Tema | 5 renkli vurgu seçici (koyu/açık tema değil). |
+| Tema | Birkaç renkli vurgu seçici (koyu/açık tema değil). |
 | Tablolar | `<table>` değil, `div` ızgaraları (ekran okuyucu tablo semantiği yok). |
 | Erişilebilirlik | Klavye odağında görünür beyaz kontur var; `prefers-reduced-motion` kısmen: döngüler duruyor, giriş animasyonları sürüyor. |
 | Responsive (390 px) | Ray üstte simge çubuğuna dönüşüyor, kartlar tek kolon. |
@@ -103,5 +103,3 @@ Amaç **referans incelemesi** ise: **Source code 2.0** (V25, V30, V58, V63, V64,
 **Hayır, zorunlu değil.** Gözlenen teknikler standart CSS (blur, saturate, yarı saydam dolgu, çok katmanlı gölge/iç vurgu) ve SVG grafiklerdir; açık kaynak yığınla (`08` §4) aynı kalite özgün olarak elde edilebilir. Paketin katkısı: kesin oranlar, mikro etkileşim zamanlamaları ve sayfa kompozisyonlarını kaynak koddan okuyabilmek. U-6 ile satın alma yapılmayacak; satın alınan kod public depoya hiçbir koşulda taşınamaz.
 
 **Yalnız U-6 ileride değişirse değerlendirilecekler (bugün sınıf D, `08` ile aynı):** dock/ray etkileşim zamanlaması, sayaç eğrisi, gauge SVG yapısı, kart katman reçetesi — her biri satın alınan kaynak **kopyalanmadan**, yalnız genel prensipten Göymen token'larına, React Aria erişilebilirliğine ve `src/ui` desenine göre **özgün olarak yeniden yazılarak**; satın alınan kod veya türevi bu public depoya girmez; asla `div` tablo veya betikli AI olarak değil.
-
-> **Güncelleme (9 Aralık 2026, Sinan — bütünleşik oturumda U-6):** CodeXR şimdilik satın alınmayacak; ücretli kaynak kopyalanmayacak; V25 ve diğer referanslardan öğrenilen genel prensiplerle özgün Göymen bileşenleri yapılacak. Bu bölümdeki paket önerileri bu karara göre okunmalıdır.

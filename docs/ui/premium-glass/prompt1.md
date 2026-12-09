@@ -239,12 +239,12 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 |---|---|---|---|
 | **Admin Dashboard V25 — Northwind** | ✓ [V] | Fotoğraflı oda arka planı üstünde tek **mekânsal cam pencere**, solda yüzen dikey ray, altta sayfa sekmeleri + "+" eylemi; 13 sayfa (Overview, Pipeline, Contacts, Tasks, Reports, Inbox, Automations, Calendar, Messages, Invoices, Team, Settings, Insights) | Source code 2.0 |
 | Admin Dashboard V30 — Cove | ✓ | ‹değer yayımlanmadı› paneller, asimetrik yarıçaplarla kavisli tek pencere, Safari tarzı araç çubuğu, gerçek tablolar | 2.0 |
-| Glassy Dashboard V31 — Refract | ✓ | **WebGL2**, iki tam ekran canvas, CSS `backdrop-filter` yok → kırılma shader ile | **Paket dışı** (tekil veya Membership) |
+| Glassy Dashboard V31 — Refract | ✓ | **WebGL2**, tam ekran canvas katmanları, CSS `backdrop-filter` yok → kırılma shader ile | **Paket dışı** (tekil veya Membership) |
 | Dashboard V60 — Claret | ✓ | Bordo buzlu cam, slot makinesi sayaçları, ⌘K paleti | **Paket dışı** |
 | Dashboard V63 | ✓ | Açık, sıcak cam; odometre sayaçları, CSV dışa aktarma | 2.0 |
 | Dashboard V64 — Spectra | ✓ | Cam **değil**, düz; çalışan koyu mod, renk paleti menüsü | 2.0 |
 | Glassy Dashboard V58 | ✓ | Açık sıcak cam, ⌘K, geri al | 2.0 |
-| AI Sidebar — Friday | ✓ | ⌘J ile sohbet; "Kaç fatura vadesi geçti?" → "3 invoices are overdue." — dış AI isteği yok, **cevaplar betikli** | 2.0 |
+| AI Sidebar — Friday | ✓ | ⌘J ile sohbet; "Kaç fatura vadesi geçti?" → kısa, betikli bir sayı cümlesi — dış AI isteği yok, **cevaplar betikli** | 2.0 |
 | Glassy V57, V42, V30, V24; Glassy CRM; AI Admin "Sage"; AI Dashboard v5/v2 | ✓ [V/S] | — | V57 ve AI v5 paket dışı |
 | Glassy Sidebar (v5/v10/v20), Glassy Navigation Tabs (v5–v20), Glassy Navbar (+v2), Animated Apple Dock, Glassy Menu Navigation, Glassy Buttons | ✓ | — | çoğu 1.0/2.0; Sidebar v20 paket dışı |
 | "Glassy Kit UI" | "Liquid Glass Kit" adıyla | — | — |
@@ -261,11 +261,11 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 | Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine ‹değer yayımlanmadı›** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
 | Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift ince iç vurgu + ‹değer yayımlanmadı› gölge. |
 | İç kartlar | `backdrop-filter` **yok**; düşük opaklıklı dolgu, büyük yarıçap (kesin değerler yayımlanmadı). → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
-| Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Tek canvas: canlı "reps online" paneli. |
+| Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Canvas yalnız canlı "reps online" panelinde. |
 | Sayaçlar | Yüklemede kısa bir sayaç yuvarlanması (kesin süre/değer yayımlanmadı). |
-| Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline: Lead/Qualified 3/3 → 2/4). Klavye alternatifi gözlenmedi. |
+| Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline sütunları arasında kart taşınıyor). Klavye alternatifi gözlenmedi. |
 | Global arama / komut paleti | ⌘K ve Ctrl+K **çalışmıyor**. "Ask Nova" kayıt araması: "Acme" → anlaşma, kişi, görev, fatura, toplantı; soru → "Nothing matches". |
-| Tema | 5 renkli vurgu seçici (koyu/açık tema değil). |
+| Tema | Birkaç renkli vurgu seçici (koyu/açık tema değil). |
 | Tablolar | `<table>` değil, `div` ızgaraları (ekran okuyucu tablo semantiği yok). |
 | Erişilebilirlik | Klavye odağında görünür beyaz kontur var; `prefers-reduced-motion` kısmen: döngüler duruyor, giriş animasyonları sürüyor. |
 | Responsive (390 px) | Ray üstte simge çubuğuna dönüşüyor, kartlar tek kolon. |
@@ -973,11 +973,13 @@ Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB
 ### 6. Açık sorular (karar adayları)
 
 - **OPEN-UI-CSP-01:** CSP politikası ve nonce mekanizması (nginx statik `index.html`).
-- **Karara bağlananlar:** React 19.3 yükseltmesi (U-7: canlıdan sonra, ön koşul değil); grafik kütüphanesi (U-5: yalnız Lab'de karşılaştırılır). **NEEDS-SINAN:** tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
+- **Karara bağlananlar (9 Aralık 2026 U-etiketleri; karar sicilinde değil):** React 19.3 yükseltmesi (U-7: canlıdan sonra, ön koşul değil); grafik kütüphanesi (U-5: yalnız Lab'de karşılaştırılır). **NEEDS-SINAN:** tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
 
 ---
 
 ## Bölüm 09 — UI Design Lab ve kalite denetimi planı
+
+> **U-4 (9 Aralık 2026; karar sicilinde değil) bu planın önüne geçer:** Lab tam yalıtılmış olur, `src/**` altına girmez ve ERP `src/ui` dosyalarını okumaz (konum `prototypes/goymen-design-lab/` ya da ayrı dal), yalnız sentetik veri kullanır ve U-4'teki 8 ekranla sınırlıdır. Aşağıdaki konum, göreli token yolları ve P1–P8 listesi U-4'ten önceki öneridir; çelişkide U-4 geçerlidir.
 
 ### 1. Lab'ın yeri ve sınırları
 
@@ -1056,7 +1058,7 @@ Sonra (Faz L2, kararlara bağlı): P4 finans panosu, P5 üretim panosu, P6 AI Si
 | Faz | Zaman | İş | ERP koduna etkisi |
 |---|---|---|---|
 | **F0 — Araştırma** | 9 Ara (bu belge) | Rapor, standartlar, skill taslakları | Yok (yalnız `docs/ui/premium-glass/`) |
-| **F1 — Lab L1** | Onaydan sonra; frontend şeridi canlı işleriyle çakışmıyorsa Aralık, aksi hâlde 18 Ocak sonrası | P1 Enterprise Glass kabuk + yoğun tablo, P2 yönetici ekranı, P3 tema/cam karşılaştırması (sentetik veri) | Yok (ayrı paket) |
+| **F1 — Lab L1** | Onaydan sonra; frontend şeridi canlı işleriyle çakışmıyorsa Aralık, aksi hâlde 18 Ocak sonrası (U-4: yalıtılmış Lab için 16 Ocak beklenmez) | P1 Enterprise Glass kabuk + yoğun tablo, P2 yönetici ekranı, P3 tema/cam karşılaştırması (sentetik veri) | Yok (ayrı paket) |
 | **F2 — Ön koşullar** | 18 Ocak – Şubat başı (destek nöbeti sonrası) | Rota bazlı kod bölme; token genişletmesi + `src/ui/themes/*` + koruma testleri; DS-01 hex baseline; skills'in `.claude/` altına alınması | Düşük risk, davranış değişmez |
 | **F3 — Enterprise Glass kabuk** | Şubat | Sidebar/araç çubuğu/komut paleti/modal/toast/HelpTip/StateBlock cam görünümü; "Cam efekti" tercihi; lucide | Yalnız görsel; tüm ekranlar etkilenir |
 | **F4 — Form/tablo çekirdeği** | Şubat–Mart | DS-02 (React Aria temelli form kontrolleri), DS-03 PageHeader/FilterBar/EmptyState, DS-05 Tabs/Drawer, DS-07 DataTable + TanStack | Orta; modül modül geçiş |
@@ -1171,7 +1173,9 @@ license: Proprietary. Internal to the repository.
 
 # Göymen Data Intelligence
 
-## Hard rules
+> Binding design system: `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` always win over this draft.
+
+## Proposed rules (draft)
 1. A number is shown only if a server endpoint computes it for this user/company (KLN-D127, ERP-000K §11). Never sum paged list responses in the browser to make a KPI.
 2. Before building a card, fill the KPI row: source endpoint (verified in `src/backend/GoymenERP.Api/Endpoints/**`), permission/capability, unit, currency rule, refresh, drill-down target, empty/forbidden/stale states, `FormulaId` (EK-26 KPIs). Catalogue: `docs/ui/premium-glass/07_DATA_INTELLIGENCE.md`.
 3. EK-26 KPIs are "aktivasyon yok" until decided; work-card counts (KLN-D127) are not KPIs.
@@ -1194,6 +1198,8 @@ license: Proprietary. Internal to the repository.
 ---
 
 # Göymen UI quality gate
+
+> Binding design system: `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` always win over this draft.
 
 1. Use the preinstalled Node Playwright (`require('playwright')`, Chromium in /opt/pw-browsers). Do not `playwright install`. Mock API in the browser with `page.route` + synthetic data, or use an existing `tests/e2e` T-lane harness. Screenshots for your own review at deviceScaleFactor 1; keep them out of the repo unless asked.
 2. Viewports: 1440×900, 1024×768, 390×844 (+1600×900 where e2e contracts use it).

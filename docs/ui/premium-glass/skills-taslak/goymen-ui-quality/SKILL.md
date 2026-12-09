@@ -6,6 +6,8 @@ license: Proprietary. Internal to the repository.
 
 # Göymen UI quality gate
 
+> Binding design system: `docs/ui/UI_DESIGN_SYSTEM.md` + `tokens.css` always win over this draft.
+
 1. Use the preinstalled Node Playwright (`require('playwright')`, Chromium in /opt/pw-browsers). Do not `playwright install`. Mock API in the browser with `page.route` + synthetic data, or use an existing `tests/e2e` T-lane harness. Screenshots for your own review at deviceScaleFactor 1; keep them out of the repo unless asked.
 2. Viewports: 1440×900, 1024×768, 390×844 (+1600×900 where e2e contracts use it).
 3. Emulate: `reducedMotion: 'reduce'`, `forcedColors: 'active'`, `colorScheme: 'dark'`; and the app's "Cam efekti: Kapalı" setting. Each must remain fully usable and legible.

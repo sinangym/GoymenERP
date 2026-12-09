@@ -13,7 +13,7 @@
 | `03_REFERANS_KUTUPHANESI.md` | Global referanslar, kurumsal cam kuralları R1–R13, en uygun 15 referans |
 | `04_ANTHROPIC_ARACLARI_VE_SKILLS.md` | Anthropic Skills/plugin değerlendirmesi, Göymen skill planı, dosya yerleşimi |
 | `05_TASARIM_SISTEMI.md` | Prensipler, profiller, cam seviyeleri L0–L4, token mimarisi, renk, tipografi, erişilebilirlik, hareket, responsive, performans, kaçınılacaklar |
-| `06_BILESEN_STANDARTLARI.md` | 28 bileşen: bugünkü durum, hedef, cam seviyesi, yedi durum modeli |
+| `06_BILESEN_STANDARTLARI.md` | 27 bileşen: bugünkü durum, hedef, cam seviyesi, yedi durum modeli |
 | `07_DATA_INTELLIGENCE.md` | KPI kataloğu: gerçek uç nokta / kısmi / yok, yetki, birim, drill-down |
 | `08_YENIDEN_KULLANIM_MATRISI.md` | Kütüphane ve araçların A–E sınıflandırması, asgari yığın |
 | `09_DESIGN_LAB_VE_KALITE.md` | Lab yeri ve sınırları, prototip sırası, ölçüm planı, UI kalite kontrol listesi |

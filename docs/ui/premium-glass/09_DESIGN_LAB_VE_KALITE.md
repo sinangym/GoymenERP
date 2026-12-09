@@ -2,6 +2,8 @@
 
 > **Plan belgesi — karar değildir.** Lab, kullanıcı onayından sonra kurulur. Canlı ERP'ye bağlanmaz, gerçek şirket verisi kullanmaz.
 
+> **U-4 (9 Aralık 2026; karar sicilinde değil) bu planın önüne geçer:** Lab tam yalıtılmış olur, `src/**` altına girmez ve ERP `src/ui` dosyalarını okumaz (konum `prototypes/goymen-design-lab/` ya da ayrı dal), yalnız sentetik veri kullanır ve U-4'teki 8 ekranla sınırlıdır. Aşağıdaki konum, göreli token yolları ve P1–P8 listesi U-4'ten önceki öneridir; çelişkide U-4 geçerlidir.
+
 ## 1. Lab'ın yeri ve sınırları
 
 | Konu | Öneri |

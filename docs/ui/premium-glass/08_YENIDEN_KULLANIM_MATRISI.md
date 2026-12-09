@@ -84,4 +84,4 @@ Toplam: 6 çalışma zamanı bağımlılığı; kabuğun ilk yüklemesine ~90 KB
 ## 6. Açık sorular (karar adayları)
 
 - **OPEN-UI-CSP-01:** CSP politikası ve nonce mekanizması (nginx statik `index.html`).
-- **Karara bağlananlar:** React 19.3 yükseltmesi (U-7: canlıdan sonra, ön koşul değil); grafik kütüphanesi (U-5: yalnız Lab'de karşılaştırılır). **NEEDS-SINAN:** tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.
+- **Karara bağlananlar (9 Aralık 2026 U-etiketleri; karar sicilinde değil):** React 19.3 yükseltmesi (U-7: canlıdan sonra, ön koşul değil); grafik kütüphanesi (U-5: yalnız Lab'de karşılaştırılır). **NEEDS-SINAN:** tablo için elektronik tablo düzeyi ızgara (AG Grid Enterprise satın alma) gerekip gerekmediği.

@@ -102,7 +102,7 @@ What the vendor says:
 | "The components work with Next.js, Vite and any other React setup that uses Tailwind CSS" | homepage FAQ |
 | "Most components are plain HTML and CSS, so they add almost no JavaScript" | homepage FAQ |
 | "Every component is a React project you can run on its own" (`npm install` / `npm run dev`); you get "source, styles, assets and package.json" | `/source-code` |
-| Dependency counts "read from their package.json": **React 153, Vite 153, Framer Motion 64, Lucide icons 43, GSAP 5, Tailwind CSS 4, Lottie 3, Drei 2, React Three Fiber 2, Three.js 2, canvas-confetti 2, Motion 2, React Icons 1, Phosphor icons 1, D3 1, TopoJSON 1, Flubber 1** | `/source-code` |
+| Dependency counts "read from their package.json": most templates use **React, Vite, Framer Motion and Lucide icons**; a few use GSAP, Tailwind CSS, Lottie, Three.js / React Three Fiber, D3 or other small libraries (exact counts withheld under U-6) | `/source-code` |
 | Totals: "source files 3,387", "lines of code 812,138" | `/source-code` |
 | Topmate listings: "Made with react and css" | [S] |
 
@@ -230,7 +230,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 | Messages | chat list |
 | Invoices | KPI tiles; filter tabs; table-like list (INVOICE / CLIENT / DUE / STATUS / AMOUNT) |
 | Team | rep cards with quota bars |
-| Settings | profile form; **accent colour picker (5 swatches)** with live preview; notification toggles; integrations connect/disconnect; "Reset the demo" |
+| Settings | profile form; **accent colour picker (a few swatches)** with live preview; notification toggles; integrations connect/disconnect; "Reset the demo" |
 | Insights | revenue vs forecast line chart; churn-risk notices |
 | Pipeline | 4 KPI tiles; 5-column kanban (Lead / Qualified / Proposal / Negotiation / Won) |
 | Contacts | segment tabs; table-like list |
@@ -259,7 +259,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 
 **Refraction / reflection / ambient light**
 - No WebGL in V25.
-- The overview has a single small 2D canvas in the LIVE reps panel (glowing moving dots).
+- The overview uses a small 2D canvas only in the LIVE reps panel (glowing moving dots).
 - Highlights are inset (value withheld) top lines. Coloured cards cast tinted glows.
 
 **Charts**
@@ -272,7 +272,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 - Several Web Animations run at load and few once idle (counts withheld).
 
 **Drag and drop**
-- Pointer-dragging the first Lead card into Qualified changed the column counts from Lead 3 / Qualified 3 to **2 / 4**.
+- Pointer-dragging a Lead card into Qualified moved it and updated both column counts.
 - No `draggable="true"` attributes exist. [I] Pointer-event-based DnD (it could be Framer Motion or custom code).
 
 **Global search / command palette**
@@ -287,7 +287,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 - Create popover (`role=dialog`). No side drawers seen in V25.
 
 **Tables**
-- Invoices and Contacts are **div grids**: 0 `<table>` elements in V25.
+- Invoices and Contacts are **div grids**, not `<table>` elements.
 
 **Theme**
 - Accent-colour switch (5 colours) in Settings. No light/dark switch was found in V25.
@@ -327,13 +327,13 @@ Glass notes below are qualitative; computed values are withheld (licence §4 per
 - Description [V]: curved visionOS window; "the window can be dragged, minimised or put in focus mode".
 - Glass: sidebar NAV and MAIN panels at (value withheld) with transparent fill, a double inset highlight and a two-layer deep shadow. Asymmetric radii form one curved window (left panel rounded on the outer side, main panel on the other).
 - Safari-style toolbar: Back / Forward / Reload / "Copy link to this page", a fake URL "cove.app/overview", "Focus: hide sidebar…".
-- **2 real `<table>`** elements.
+- Some views use real `<table>` elements.
 - ⌘K focuses "Search deals, people, companies" (inline, not a dialog).
 - Focus outline (value withheld).
 - Mobile: fits the viewport and scrolls internally.
 
 **V31 Refract** (`glassy-dashboard-v31_*`)
-- **WebGL confirmed:** the page requested a `webgl2` context, with two full-viewport canvases.
+- **WebGL confirmed:** the page requested a `webgl2` context and draws on full-viewport canvas layers.
 - **No CSS `backdrop-filter` at all.** The glass and refraction are shader-rendered: visible chromatic fringing and lens distortion at card edges in the screenshot.
 - ⌘K opens a dialog "Search deals, people, pages, actions…". Focus outline (value withheld) visible.
 - Mobile: single column, long page.
@@ -370,7 +370,7 @@ Glass notes below are qualitative; computed values are withheld (licence §4 per
 **AI Sidebar Friday** (`ai-sidebar_*`)
 - Burgundy glass sidebar panels: (value withheld); chips (value withheld).
 - **⌘J** focuses "Ask Friday anything…" in a separate glass chat panel. ⌘K opens a palette dialog ("Search pages and actions…").
-- Asked "How many invoices are overdue?", Friday answered **"3 invoices are overdue."** with an "Open Invoices" action button.
+- Asked "How many invoices are overdue?", Friday answered with a short scripted count sentence and an "Open Invoices" action button.
 - **No external API/LLM request was observed.** The only non-codexrui requests were Google Tag Manager and randomuser.me portraits. [I] The answers are scripted locally over demo data. For the ERP, any real assistant must call the schema'd backend tools (AGENTS.md: AI never gets DB / raw SQL).
 - Mobile: a full-screen command list.
 
