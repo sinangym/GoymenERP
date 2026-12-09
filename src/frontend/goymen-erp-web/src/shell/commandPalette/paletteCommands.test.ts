@@ -90,6 +90,17 @@ describe('grantedCommands', () => {
     expect(new Set(screens.map((command) => command.id)).size).toBe(screens.length)
   })
 
+  it('offers the granted screens behind a work-area hub with the context "<alan> › <hub>", never an ungranted sibling', () => {
+    const state = bound(['accounting.posting-queues'])
+    const screens = grantedCommands(state, PALETTE_CREATE_LABEL).filter((command) => command.kind === 'screen')
+    const queues = screens.find((command) => command.path === CAPABILITY_ROUTE['accounting.posting-queues'])
+    expect(queues?.id).toBe('screen:accounting.posting-queues')
+    expect(queues?.context).toBe('Muhasebe › Kontrol')
+    expect(queues?.label).toBe(CAPABILITY_NAV_LABEL['accounting.posting-queues'])
+    expect(screens.some((command) => command.path === CAPABILITY_ROUTE['accounting.source-vouchers.list'])).toBe(false)
+    expect(new Set(screens.map((command) => command.id)).size).toBe(screens.length)
+  })
+
   it('offers a create screen only for its own granted create capability', () => {
     const state = bound([CAPABILITY.cariPartiesList, CAPABILITY.salesDraftsCreate])
     const creates = grantedCommands(state, PALETTE_CREATE_LABEL).filter((command) => command.kind === 'create')

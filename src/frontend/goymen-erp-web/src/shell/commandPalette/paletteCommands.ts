@@ -2,7 +2,8 @@
  * W1-B (DALGA_PLANI_v2 1.3) — what the command palette may offer, derived ONLY from the committed server capability
  * snapshot. Nothing here grants, hides or routes anything on its own:
  *
- * - screens: exactly the sidebar's granted entries (`drawnGroups`, the same function the sidebar draws from);
+ * - screens: exactly the sidebar's granted entries (`drawnGroups`, the same function the sidebar draws from), plus the
+ *   granted screens behind each drawn hub (an Ayarlar category or a work-area hub such as Muhasebe › Kontrol);
  * - create screens: a fixed list of context-free "Yeni …" routes, each offered only while the snapshot carries the very
  *   capability its route gate (`CapabilityRoute`) checks — so the palette can never open a screen the gate would refuse;
  * - the global search: offered only where the toolbar search box itself is (a searchable owner list is granted).
@@ -18,7 +19,7 @@
 import { capabilityFailClosed, hasCapability, type ShellState } from '../shellState'
 import { CAPABILITY, CAPABILITY_ROUTE, type CapabilityId } from '../capabilities'
 import { drawnGroups, settingsCategoryLeaves } from '../navEntries'
-import { SETTINGS_CATEGORIES, settingsCategoryEntry } from '../navigation'
+import { NAV_HUBS, settingsCategoryEntry } from '../navigation'
 import { SEARCHABLE_LIST_CAPABILITIES, searchPath } from '../../search/searchCapabilities'
 import { normalizeTerm } from '../../search/searchContract'
 
@@ -67,14 +68,14 @@ export function grantedCommands(state: ShellState, createLabel: Readonly<Record<
       if (seen.has(id) || leaf.label === '') continue
       seen.add(id)
       commands.push({ id, kind: 'screen', label: leaf.label, context: group.label, path: leaf.path })
-      // Menü dilimi 6d: an Ayarlar category's granted screens stay one search away ("Ayarlar › <kategori>").
-      const category = SETTINGS_CATEGORIES.find((candidate) => settingsCategoryEntry(candidate.id) === leaf.key)
-      if (category === undefined) continue
-      for (const child of settingsCategoryLeaves(category, state)) {
+      // Menü dilimi 6d/6e: a hub's granted screens stay one search away ("Ayarlar › <kategori>", "Muhasebe › Kontrol").
+      const hub = NAV_HUBS.find((candidate) => settingsCategoryEntry(candidate.id) === leaf.key)
+      if (hub === undefined) continue
+      for (const child of settingsCategoryLeaves(hub, state)) {
         const childId = `screen:${child.key}`
         if (seen.has(childId) || child.label === '') continue
         seen.add(childId)
-        commands.push({ id: childId, kind: 'screen', label: child.label, context: `${group.label} › ${category.label}`, path: child.path })
+        commands.push({ id: childId, kind: 'screen', label: child.label, context: `${group.label} › ${hub.label}`, path: child.path })
       }
     }
   }

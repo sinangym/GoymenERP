@@ -23,6 +23,7 @@ describe('shell ↔ audit log contract (UI-K02, KLN-D2)', () => {
     expect(SETTINGS_CATEGORIES.find((category) => category.id === 'system')).toEqual({
       id: 'system',
       label: 'Sistem yönetimi',
+      path: '/ayarlar/kategori/system',
       entries: [CAPABILITY.identityAssignmentsList, CAPABILITY.identityUsersManage, CAPABILITY.identityAuditList,
         CAPABILITY.settingsLoginRateLimit],
     })

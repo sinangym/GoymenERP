@@ -557,21 +557,36 @@ export type SettingsCategoryId =
   | 'system'
   | 'setup'
 
-export type SettingsCategoryNavEntry = `settings.category.${SettingsCategoryId}`
+/**
+ * Menü dilimi 6e (UX report §2.2 "[birleştir]"): a work area's related screens drawn as ONE entry that opens a page of
+ * them — Muhasebe's cost corrections, control and account definitions, Finans' period operations. Same rule as an
+ * Ayarlar category: drawn only with a granted screen, every screen behind its own gate, nothing else changes.
+ */
+export type WorkAreaHubId = 'cost-corrections' | 'accounting-control' | 'account-definitions' | 'period-operations'
 
-export interface SettingsCategory {
-  readonly id: SettingsCategoryId
+export type NavHubId = SettingsCategoryId | WorkAreaHubId
+
+export type SettingsCategoryNavEntry = `hub.${NavHubId}`
+
+export interface NavHub {
+  readonly id: NavHubId
   readonly label: string
-  /** The screens of the category, in drawn order; each a `NAV_CAPABILITIES` entry. */
+  /** The hub page's own static route. */
+  readonly path: string
+  /** The screens of the hub, in drawn order; each a `NAV_CAPABILITIES` entry. */
   readonly entries: readonly CapabilityId[]
 }
 
+/** An Ayarlar category is a hub whose page lives under `/ayarlar/kategori/`. */
+export type SettingsCategory = NavHub
+
 export const settingsCategoryPath = (id: SettingsCategoryId) => `/ayarlar/kategori/${id}`
-export const settingsCategoryEntry = (id: SettingsCategoryId): SettingsCategoryNavEntry => `settings.category.${id}`
+export const settingsCategoryEntry = (id: NavHubId): SettingsCategoryNavEntry => `hub.${id}`
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'company',
+    path: settingsCategoryPath('company'),
     label: 'Şirket ve organizasyon',
     entries: [
       'organization.sites.list',
@@ -588,53 +603,96 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   },
   {
     id: 'units',
+    path: settingsCategoryPath('units'),
     label: 'Birim, para ve kur',
     // KLN-D2 order kept: units before rates (F-004, KIM-D37; F-029 S1/S2; F-025 / B-11).
     entries: ['settings.unit-conversion-policies.manage', 'settings.unit-profiles.manage', 'settings.money-profiles.manage', 'settings.exchange-rates.read'],
   },
   {
     id: 'tax',
+    path: settingsCategoryPath('tax'),
     label: 'Vergi',
     entries: ['settings.tax-master.manage', 'settings.sales-subcontract-tax-default.manage', 'settings.purchasing-subcontract-tax-default.manage'],
   },
   {
     id: 'sales-rules',
+    path: settingsCategoryPath('sales-rules'),
     label: 'Satış kuralları',
     entries: ['settings.sales-discount-limits.manage', 'settings.sales-contract-discount-limit.manage', 'settings.sales-delivery-tolerances.manage', 'settings.sales-approval-thresholds.manage'],
   },
   {
     id: 'purchasing-warehouse',
+    path: settingsCategoryPath('purchasing-warehouse'),
     label: 'Satın alma ve depo',
     // API-98 (KIM-D49): the company reference lists are the expense and service types.
     entries: ['settings.purchase-invoice-variance-policies.manage', 'settings.warehouse-transfer-scale.manage', 'settings.reference-lists.manage'],
   },
   {
     id: 'manufacturing',
+    path: settingsCategoryPath('manufacturing'),
     label: 'Üretim',
     // B-14 (KIM-D51): the production reference lists are the paint colours and scrap types.
     entries: ['settings.manufacturing-parameter-profiles.read', 'settings.manufacturing-tolerance-profiles.read', 'settings.manufacturing-scrap-cost.manage', 'settings.production-reference-lists.manage'],
   },
   {
     id: 'finance',
+    path: settingsCategoryPath('finance'),
     label: 'Finans',
     entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage'],
   },
   {
     id: 'workflow-ai',
+    path: settingsCategoryPath('workflow-ai'),
     label: 'İş akışı ve yapay zekâ',
     entries: ['settings.work-approval-duration.manage', 'settings.notification-retention.manage', 'settings.legal-deadline-calendar.manage', 'settings.ai-gateway.manage'],
   },
   {
     id: 'system',
+    path: settingsCategoryPath('system'),
     label: 'Sistem yönetimi',
     // KLN-D2: users, roles, audit log; KIM-D34: the group-wide sign-in attempt limit.
     entries: ['identity.assignments.list', 'identity.users.manage', 'identity.audit.list', 'settings.login-rate-limit.manage'],
   },
   {
     id: 'setup',
+    path: settingsCategoryPath('setup'),
     label: 'İlk kurulum ve veri aktarımı',
     // NAV-OPENING-01, P2-b/P2-c (YOL-D51), menü dilimi 6b: opening stock, the Cari opening file, the opening balances.
     entries: ['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'],
+  },
+]
+
+export const WORK_AREA_HUBS: readonly NavHub[] = [
+  {
+    id: 'period-operations',
+    label: 'Dönem işlemleri',
+    path: '/finans/donem-islemleri',
+    entries: ['finance.cash-exchange-book-values.prepare', 'finance.party-balance-transfers.record'],
+  },
+  {
+    id: 'accounting-control',
+    label: 'Kontrol',
+    path: '/muhasebe/kontroller',
+    entries: ['accounting.posting-queues', 'accounting.source-vouchers.list'],
+  },
+  {
+    id: 'cost-corrections',
+    label: 'Maliyet düzeltmeleri',
+    path: '/muhasebe/maliyet-duzeltmeleri',
+    // Each correction's approvals are in Çalışma Merkezi › Onaylarım (menü dilimi 6a).
+    entries: [
+      'accounting.invoiced-shipment-costs.prepare',
+      'accounting.invoiced-shipment-costs.reverse',
+      'accounting.purchase-cost-differences.prepare',
+      'accounting.manufacturing-cost-differences.prepare',
+      'accounting.invoice-line-cogs.prepare',
+    ],
+  },
+  {
+    id: 'account-definitions',
+    label: 'Hesap tanımları',
+    path: '/muhasebe/hesap-tanimlari',
+    entries: ['accounting.fiscal-classifications.manage', 'accounting.posting-mappings.read'],
   },
 ]
 
@@ -771,28 +829,31 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Finans & Hazine',
     entries: [
       'finance.credits.workspace',
-      'finance.party-balance-transfers.record',
       'finance.bank-statements.read',
       'finance.official-sales-invoices.record',
       'finance.receipts.list',
       'finance.manual-bank-payments.list',
       'finance.expense-payments.workspace',
       'finance.cash-transfers.workspace',
-      'finance.cash-exchange-book-values.prepare',
       'finance.bank-accounts.list',
       'finance.customer-instruments.list',
       'finance.given-instruments.list',
       'finance.open-items.list',
       'finance.allocations.list',
       'finance.official-invoice-import.upload',
+      // Menü dilimi 6e: the foreign currency book value and the Cari balance transfer are one "Dönem işlemleri" entry.
+      'hub.period-operations',
     ],
   },
   {
     id: 'accounting',
     label: 'Muhasebe',
-    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.fiscal-classifications.manage', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.reverse', 'accounting.purchase-cost-differences.prepare', 'finance.party-ledger.accounting',
-      'accounting.manufacturing-cost-differences.prepare',
-      'accounting.invoice-line-cogs.prepare'],
+    /**
+     * Menü dilimi 6e (UX report §2.2): Fişler · Dönemler · Kontrol · Maliyet düzeltmeleri · Cari hesaplar (KLN-D3) ·
+     * Hesap tanımları. The three hubs open pages of their screens; every screen and capability is unchanged.
+     */
+    entries: ['accounting.journals.list', 'accounting.periods.list', 'hub.accounting-control', 'hub.cost-corrections',
+      'finance.party-ledger.accounting', 'hub.account-definitions'],
   },
   {
     id: 'settings',
@@ -839,12 +900,17 @@ export const NAV_TEXT = {
   /** Menü dilimi 6d: an Ayarlar category page. */
   settingsCategoryIntro: 'Bu kategorideki ayar ekranları. Yalnız yetkiniz olan ekranlar listelenir.',
   settingsCategoryParent: 'Ayarlar',
+  /** Menü dilimi 6e: a work-area hub page (Kontrol, Maliyet düzeltmeleri, Hesap tanımları, Dönem işlemleri). */
+  hubIntro: 'Bu bölümdeki ekranlar. Yalnız yetkiniz olan ekranlar listelenir.',
 } as const
+
+/** Every hub, Ayarlar categories first. */
+export const NAV_HUBS: readonly NavHub[] = [...SETTINGS_CATEGORIES, ...WORK_AREA_HUBS]
 
 /** Menü dilimi 6d: every Ayarlar screen, category by category, in drawn order (the categories' own order). */
 export const SETTINGS_SCREENS: readonly CapabilityId[] = SETTINGS_CATEGORIES.flatMap((category) => category.entries)
 
 /** Menü dilimi 6d: a group's entries with every Ayarlar category replaced by its screens — where each screen is placed. */
 export function placedEntries(group: NavGroup): readonly NavEntryId[] {
-  return group.entries.flatMap<NavEntryId>((entry) => SETTINGS_CATEGORIES.find((category) => settingsCategoryEntry(category.id) === entry)?.entries ?? [entry])
+  return group.entries.flatMap<NavEntryId>((entry) => NAV_HUBS.find((hub) => settingsCategoryEntry(hub.id) === entry)?.entries ?? [entry])
 }
