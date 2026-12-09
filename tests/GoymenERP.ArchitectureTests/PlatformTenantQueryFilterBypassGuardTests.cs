@@ -448,7 +448,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
                 // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
-                "28a7a4ab8f61349d76b6be3c9e5a6e35ee6c06c3f12bac611fb1514cb3dd85fd",
+                // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
+                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -2434,9 +2435,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // catch filter, as the other module stores do. No connection, command or raw SQL.
                 // Customer-owned opening adds only the reviewed owner-account validation branch; SqlClient count stays 1.
                 // P2-b (YOL-D51): the approved-batch entry reuses the same core under the approve permission; SqlClient count stays 1 (fd384d4c -> e3c412ec).
+                // B5 review fixes: the owner may be a customer or a supplier (SINAN-CEVAP 7547327950); SqlClient count stays 1 (a3eaf9b4 -> ca795e60).
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs"] =
                     new(
-                        "a3eaf9b48290fec5993d5fe014787c41f901729ed5280803552bc3f5ae9021cc",
+                        "ca795e60b1f96876e19951c26d81b578611ab4874a0dbef879b8470036a631b0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
