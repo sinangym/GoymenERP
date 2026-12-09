@@ -5,6 +5,8 @@ description: Use when writing or changing anything under docs/decisions/ (a new 
 
 # Decision docs and their validators
 
+Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when a rule changes.
+
 AGENTS.md (22 Oct rule): for candidates that change `docs/decisions/**`, `docs/backlog/**` or `.github/**`, run
 the light checks locally before merge and write **command, exit code and source commit** into the PR. Renew the
 evidence whenever the source changes. The registry hash is updated **only** from the output of
@@ -21,7 +23,7 @@ Name: `docs/decisions/SINAN_KARARLARI_<YYYY-MM-DD>[_<ALAN>][_EK<n>].md` (e.g. `�
 Structure (copy EK37):
 1. `# Sinan Kararları — <date> (<topics>)`
 2. Intro: "Bu belge önceki karar dosyalarını silmez; <ids> ekler." + which earlier ids stay valid.
-3. `**Kaynak:**` who answered, when, where (session id or #66 comment link); free-text answers quoted verbatim;
+3. `**Kaynak:**` who answered, when, where (session id or Issue #1189 / older #66 comment link); free-text answers quoted verbatim;
    "(Önerilen)" marks are the asker's; every option is listed **with its description**.
 4. `## Soru ve cevaplar` table: `# | Soru | Cevap | Seçilen seçeneğin açıklaması` (unchosen options in the cell).
 5. `## Kararlar` table: `No | Konu | Karar | Etkilenen yer`. Mark reversible implementation details as

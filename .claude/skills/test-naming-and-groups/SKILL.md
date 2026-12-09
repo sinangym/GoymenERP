@@ -5,6 +5,8 @@ description: Use when adding or renaming any backend xUnit test (class or method
 
 # Backend test naming, groups and relational inventory
 
+Human guide (same rules, narrative form): [`docs/engineering/tests.md`](../../../docs/engineering/tests.md). Keep both in sync when a rule changes.
+
 CI does not run `dotnet test` freely: `tools/verify_backend_test_groups.py` (groups `architecture`, `api`,
 `modules`) and `tools/verify_rcsi_relational_acceptance.py` (SQL shards A/B/C + RCSI) discover every test, bind it to
 the exact commit and fail closed on anything unexpected.
