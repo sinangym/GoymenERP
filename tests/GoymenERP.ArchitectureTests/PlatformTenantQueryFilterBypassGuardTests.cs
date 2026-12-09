@@ -395,7 +395,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Merged with the YOL-D76 revision fix (main e4fb54ad): union of both sides' facts, ordinal-sorted.
                 // Re-fingerprinted for P2-e2a: +1 line-exchange Down guard fact, ordinal-sorted (6253857f… -> 07074d79…).
                 // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
-                "c41fb2dca0181670aaba92def226014e2ddf96047586e9b312b00b8278e5eae6",
+                // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
+                "122ac22cee0cf207cd98b6932b8290627e46c99f09fd9e61edb6c0c8285511b5",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2579,7 +2580,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
                         // P2-e: registers the open item opening batch service; token counts unchanged (a74056a2 -> e3691d21).
                         // tren-3 combined tree (#1228 #1239 #1240 #1248): re-fingerprinted on the train head (e3691d21 -> fb7d0296).
-                        "fb7d02962b6f951822ae69f7018ef715c133909ed3f2967517cd870330be5bdc",
+                        // FX-B (FNS-D158): registers the unrealized exchange difference report service with the rate source and the owner dated read; token counts unchanged (fb7d0296 -> 2581ddbb).
+                        "2581ddbb278cd09522e95067dd1717ff585faca0a77a95b977cb4284fea26f0d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
