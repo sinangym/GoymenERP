@@ -24,10 +24,15 @@ from decimal import Decimal
 import openpyxl
 
 PREP_FILL = "7F6000"  # gen_acilis.py: hazırlık kolonu başlık rengi
+OPEN_ITEMS = ["sourceSystem", "sourceId", "partyCode", "kalemTuru", "documentNumber", "documentDate", "dueOn", "currencyCode",
+              "originalAmount", "outstandingAmount", "faturaKuru", "tlKarsiligi"]
 CONTRACTS = {
     "counterparties": ["sourceSystem", "sourceId", "integrationCode", "partyKind", "legalName", "tradeName", "taxId", "taxOffice",
                        "foreignCountryCode", "foreignTaxNumber", "roles", "addressPurpose", "addressLine1", "addressLine2", "district",
                        "city", "postalCode", "countryCode", "phone", "email"],
+    "Acik_Alacak": OPEN_ITEMS,
+    "Acik_Borc": OPEN_ITEMS,
+    "Limitler": ["partyCode", "cariUnvan", "calismaSekli", "currencyCode", "creditLimit", "belirleyen", "gerekce"],
     "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
               "quantityKg", "baseQuantity", "ownerPartyCode"],
 }

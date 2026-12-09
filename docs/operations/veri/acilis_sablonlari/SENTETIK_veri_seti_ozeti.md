@@ -2,7 +2,7 @@
 
 Bu dosyalardaki bütün firmalar, kimlikler, bakiyeler ve stoklar **uydurmadır**. Her firma adı "SENTETIK" ile başlar. VKN, TCKN ve IBAN numaraları 9 ile başlar; kontrol haneleri geçerlidir (sistem geçerli kontrol hanesi ister). 9 ile başlayan aralık ayrılmış bir test aralığı değildir; gerçek bir mükellefle rakam çakışması olasılığı düşük ama sıfır değildir, adlar SENTETIK olduğu için bağlantı kurulamaz. IBAN banka kodları 99001/99002 hiçbir bankaya ait değildir. Telefonlar `+90 000 000 00 NN` biçimindedir ve gerçek bir hatla çakışmaz; e-postalar `.invalid` alan adındadır. Gerçek kullanıma geçerken bu veriler silinir ve gerçek dökümler girilir (Sinan, 6 Aralık 2026; karar kaydı bekliyor).
 
-**Bugün yüklenebilenler:** cari (`counterparties`) ve stok `Sayim` sekmesi (CSV'ye dönüştürülerek). Finans, kredi limiti, stok `Maliyet` ve `Dis_Depo_Emanet` bugün yüklenmez; Kontrol sonuçları şablon kurallarına göredir.
+**Bugün yüklenebilenler (CSV'ye dönüştürülerek):** cari (`counterparties`), finans `Acik_Alacak` ve `Acik_Borc`, kredi limiti `Limitler`. Çek/senet, banka/kasa ve kredi sekmeleri bugün yüklenmez; Kontrol sonuçları şablon kurallarına göredir.
 
 | Dosya | İçerik | Kontrol sonucu |
 |---|---|---|

@@ -264,7 +264,7 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),
          ("principalOutstanding", "sys", "dec-positive", True, "Anapara bakiyesi.", 14),
          ("asOfDate", "sys", "date", True, "Açılış tarihi.", 11)])],
-      ["• Bugün yüklenmez. Finans açılış dosya türleri (açık alacak/borç, çek/senet, banka/kasa bakiyesi, kredi) sistemde yapılıyor (P2-d, P2-e, P2-f); bugün banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. Bu xlsx hazırlık ve kontrol dosyasıdır.",
+      ["• Bugün yüklenen: Acik_Alacak ve Acik_Borc sekmeleri, açık kalem açılış partisine CSV olarak (python3 xlsx_to_csv.py <dosya.xlsx> Acik_Alacak <alacak.csv> --hazirlik-haric; Acik_Borc için aynı). Araç başlığı sözleşmedeki 12 kolonla birebir doğrular. Cek_Senet sekmesi çek/senet açılış dosya türü gelince yüklenir (P2-f). Banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. Cari açılış bakiyesi tek tutar olarak girilmez.",
        "• Dosya türleri gelince sistem sekmeleri ayrı CSV'ye dönüştürülür: python3 xlsx_to_csv.py <dosya.xlsx> <sekme> <cikti.csv> --hazirlik-haric. Banka_Kasa_Hesaplari sekmesi CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır (bu sekmede tek sistem kolonu currencyCode'dur)."])
 
 print("ok")

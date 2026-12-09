@@ -55,8 +55,10 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 | Stok `Sayim` | Evet, yalnız 1 Mikro kodu = 1 ERP kartı olan satırlar | `--hazirlik-haric` ile CSV'ye dönüştürülür (10 kolon, `InventoryOpeningBatchFormatV1`). `productLegacyCode`, ürün kartına kayıtlı eski kod olmalıdır. Birden çok karta düşen Mikro kodlarının satırları (KIM-D90) açılış biçimine ERP ürün kodu kolonu eklenince yüklenir. |
 | Stok `Dis_Depo_Emanet` | Hayır | Hazırlık sekmesi; v1 sistem dış depo (`location_external`) ve emanet (`owner_party_not_supported`) kabul etmez. Alanlar eklenince yüklenir. |
 | Stok `Maliyet` | Hayır | Açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b). |
-| Finans (bütün sekmeler) | Hayır | Dosya türleri yapılıyor (P2-d, P2-e, P2-f). Bugün banka/kasa hesabı, bakiye ve kredi tek tek girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. |
-| Kredi limiti | Hayır | Dosya türü yapılıyor (YOL-D76). |
+| Finans `Acik_Alacak`, `Acik_Borc` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (12 kolon, açık kalem açılışı; YOL-D52, YOL-D81). Dövizli satırda `faturaKuru` ve `tlKarsiligi` zorunlu, TL satırda boştur (YOL-D103, YOL-D105). TL karşılığını ERP hesaplar; dosyadaki değer yalnız karşılaştırmadır, tutmazsa uyarı verir (FNS-D164). |
+| Finans `Cek_Senet` | Hayır | Çek/senet açılış dosya türü yapılıyor (P2-f). Sekme hazırlık içindir. |
+| Finans `Banka_Kasa_Hesaplari`, `Kasa_Banka_Bakiye`, `Krediler` | Hayır | Banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. Cari açılış bakiyesi tek tutar olarak girilmez; cari açılışı yalnız açık kalemlerledir. |
+| Kredi limiti `Limitler` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (7 kolon; YOL-D76). `creditLimit = 0` limit tanımsız demektir. |
 
 - Türkçe Excel'in "Farklı kaydet → CSV" çıktısı `;` ayraçlı olur; sistem bu dosyayı reddeder.
 - Stok `Sayim` sekmesinde bugün sistemin reddettiği satırları Kontrol kırmızı gösterir: dolu
