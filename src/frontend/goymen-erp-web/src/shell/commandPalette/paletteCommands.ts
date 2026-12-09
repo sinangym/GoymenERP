@@ -18,8 +18,8 @@
 
 import { capabilityFailClosed, hasCapability, type ShellState } from '../shellState'
 import { CAPABILITY, CAPABILITY_ROUTE, type CapabilityId } from '../capabilities'
-import { drawnGroups, settingsCategoryLeaves } from '../navEntries'
-import { NAV_HUBS, settingsCategoryEntry } from '../navigation'
+import { drawnGroups, hubLeaves } from '../navEntries'
+import { NAV_HUBS, hubEntry } from '../navigation'
 import { SEARCHABLE_LIST_CAPABILITIES, searchPath } from '../../search/searchCapabilities'
 import { normalizeTerm } from '../../search/searchContract'
 
@@ -69,9 +69,9 @@ export function grantedCommands(state: ShellState, createLabel: Readonly<Record<
       seen.add(id)
       commands.push({ id, kind: 'screen', label: leaf.label, context: group.label, path: leaf.path })
       // Menü dilimi 6d/6e: a hub's granted screens stay one search away ("Ayarlar › <kategori>", "Muhasebe › Kontrol").
-      const hub = NAV_HUBS.find((candidate) => settingsCategoryEntry(candidate.id) === leaf.key)
+      const hub = NAV_HUBS.find((candidate) => hubEntry(candidate.id) === leaf.key)
       if (hub === undefined) continue
-      for (const child of settingsCategoryLeaves(hub, state)) {
+      for (const child of hubLeaves(hub, state)) {
         const childId = `screen:${child.key}`
         if (seen.has(childId) || child.label === '') continue
         seen.add(childId)

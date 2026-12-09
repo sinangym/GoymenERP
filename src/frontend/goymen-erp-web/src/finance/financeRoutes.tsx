@@ -38,6 +38,7 @@ import {
 } from './officialInvoiceImportRoutes'
 import { ManualBankPaymentStartPage, type ManualBankPaymentEntryContext } from './ManualBankPaymentStartPage'
 import { CustomerInstrumentPortfolioPage } from './CustomerInstrumentPortfolioPage'
+import { GivenInstrumentsPage } from './GivenInstrumentsPage'
 import { PartyLedgerWorkspacePage } from './PartyLedgerWorkspacePage'
 import { PartyBalanceTransferPage } from './PartyBalanceTransferPage'
 import { BankStatementPage } from './BankStatementPage'
@@ -260,6 +261,10 @@ export const financeRoutes: RouteObject[] = [
   {
     path: FINANCE_ROUTE.customerInstrumentsList.slice(1),
     element: gate(FINANCE_CAPABILITY.customerInstrumentsList, <CustomerInstrumentPortfolioPage />),
+  },
+  {
+    path: FINANCE_ROUTE.givenInstrumentsList.slice(1),
+    element: gate(FINANCE_CAPABILITY.givenInstrumentsList, <GivenInstrumentsPage />),
   },
   { path: FINANCE_ROUTE.receiptsList.slice(1), element: gate(FINANCE_CAPABILITY.receiptsList, <ReceiptListPage />) },
   {

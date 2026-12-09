@@ -81,6 +81,12 @@ public sealed class FinancePermissionPort(
         FinanceAction.ReceiveCustomerInstrument => FinancePermissionNames.CustomerInstrumentReceive,
         FinanceAction.ChangeCustomerInstrumentStatus => FinancePermissionNames.CustomerInstrumentStatusChange,
         FinanceAction.CollectCustomerInstrument => FinancePermissionNames.CustomerInstrumentCollect,
+        // P2-f1b: the given instrument register's own names, registered centrally (company-wide; not Critical; no grant).
+        FinanceAction.ReadGivenInstruments => FinancePermissionNames.GivenInstrumentRead,
+        FinanceAction.ReadGivenInstrumentAmount => FinancePermissionNames.GivenInstrumentAmountRead,
+        FinanceAction.IssueGivenInstrument => FinancePermissionNames.GivenInstrumentIssue,
+        FinanceAction.PayGivenInstrument => FinancePermissionNames.GivenInstrumentPay,
+        FinanceAction.ChangeGivenInstrumentStatus => FinancePermissionNames.GivenInstrumentStatusChange,
         // The party ledger's own names; Unavailable (503) until the central registry knows them.
         FinanceAction.ReadPartyLedger => FinancePermissionNames.PartyLedgerRead,
         FinanceAction.ReadPartyLedgerAmount => FinancePermissionNames.PartyLedgerAmountRead,

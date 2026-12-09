@@ -71,6 +71,16 @@ public enum PartyLedgerEntryKind
     /// <summary>KLN-D71: one side of the explicit full party-balance transfer; no bank or money event is copied.</summary>
     BalanceTransferDebit = 14,
     BalanceTransferCredit = 15,
+
+    /// <summary>
+    /// P2-f1b (SINAN-CEVAP 7555933914 item 3): an own cheque / note given to the supplier — the supplier's debt closes when
+    /// it is given, so it is a debit like a payment to the party. Its own row; the bank payment at maturity is not a
+    /// party row.
+    /// </summary>
+    GivenInstrumentIssue = 16,
+
+    /// <summary>P2-f1b: a given instrument returned or cancelled — its own row on the reverse side (credit).</summary>
+    GivenInstrumentReversal = 17,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>

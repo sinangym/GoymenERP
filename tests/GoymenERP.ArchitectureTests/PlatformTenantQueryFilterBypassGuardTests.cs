@@ -7056,6 +7056,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // other migration) while any payment or event carries a purpose.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209144804_AddManualBankPaymentPurpose.cs"] =
                     new("ef078b176d959087ba3ea48d943ae0cc049283941996bcf3c5b99eabc2402b96", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-f1b: the given (own) cheque / note register and the widened bank-claim source kind; Down refuses (52571,
+                // used by no other migration) while an instrument, a command receipt or a claimed payment exists.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209154235_AddGivenInstruments.cs"] =
+                    new("6760404074a5f68ac28e1f7f43ecfe4c4b6bdd9ffa87d45b45ac8a200301c354", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
                 // migration) while a line carries a rate.
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,

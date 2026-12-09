@@ -110,6 +110,17 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 if (row.CurrencyId != currencyId) return null;
                 outgoing.Add(row.AmountText);
             }
+            // P2-f1b: a given instrument's payment at maturity is the bank's one outflow for it (its movement row).
+            var givenInstrumentPayments = await dbContext.GivenInstrumentMovements.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && row.BankAccountId == accountId
+                    && row.ToStatus == (int)GivenInstrumentStatus.Paid
+                    && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
+                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+            foreach (var row in givenInstrumentPayments)
+            {
+                if (row.CurrencyId != currencyId) return null;
+                outgoing.Add(row.AmountText);
+            }
             var reversals = await dbContext.OutgoingMoneyEventReversals.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))

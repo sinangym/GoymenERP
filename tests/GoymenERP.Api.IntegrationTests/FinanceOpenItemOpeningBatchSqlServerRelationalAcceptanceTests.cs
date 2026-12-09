@@ -339,14 +339,21 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         var d = run.Party("CAR-000222", "SENTETIK THETA", salesCode: "120.01.SNT222", isCustomer: true);
         var e = run.Party("CAR-000223", "SENTETIK IOTA", salesCode: "120.01.SNT223", isCustomer: true);
 
-        // Review A/B P1: a submitted batch line already holds account C in TRY, so the single-amount party opening is refused,
-        // in TRY only; after the approval the recorded opening open item holds it.
+        // Review A/B P1: a submitted batch line already holds account C in TRY. SINAN-CEVAP 7560779188 (YOL-D52): a new
+        // single-amount party opening is refused as closed in every currency, so the exclusion is proven on the approval of a
+        // party balance proposed before the decision (seeded): in TRY only (here EUR is approved); after the batch approval
+        // the recorded opening open item holds TRY (below).
         var submitted = await run.SubmitAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind,
             Csv("MIKRO,R-1,120.01.SNT221,Fatura,SNT-F-21,2026-11-01,,TRY,900,900,,",
                 "MIKRO,R-2,120.01.SNT223,Avans,SNT-A-23,2026-11-02,,TRY,1000,1000,,",
                 "MIKRO,R-3,120.01.SNT223,Fatura,SNT-F-23,2026-11-03,,TRY,250.75,250.75,,"), "race");
-        Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ProposePartyOpeningAsync(c, Try, "c-try-1"));
-        Assert.Null(await run.ProposePartyOpeningAsync(c, Eur, "c-eur"));
+        Assert.Equal(FinanceOpeningBalanceService.PartyTargetClosed, await run.ProposePartyOpeningAsync(c, Try, "c-try-1"));
+        Assert.Equal(FinanceOpeningBalanceService.PartyTargetClosed, await run.ProposePartyOpeningAsync(c, Eur, "c-eur"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalances WHERE TargetId = @a",
+            ("@a", c.CompanyAccountId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalanceCommands"));
+        await run.SeedPartyOpeningBalanceAsync(c, Eur);
+        Assert.Null(await run.ApprovePartyOpeningAsync(c, Eur));
 
         // Two approvers decide the same version at once: one decision is stored, the other is refused, the lines enter once.
         var approve = new DecideFinanceOpenItemOpeningBatchV1(true, submitted.Version, submitted.ContentSha256, null);
@@ -364,7 +371,12 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.OpenItemOpeningBatchCommands WHERE CommandName = N'finance.open-item-opening-batch.decide' AND BatchId = @b", ("@b", submitted.BatchId)));
         Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItems WHERE SourceId = @b", ("@b", submitted.BatchId)));
-        Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ProposePartyOpeningAsync(c, Try, "c-try-2"));
+        Assert.Equal(FinanceOpeningBalanceService.PartyTargetClosed, await run.ProposePartyOpeningAsync(c, Try, "c-try-2"));
+        await run.SeedPartyOpeningBalanceAsync(c, Try);
+        Assert.Equal(FinanceOpeningBalanceService.OpeningOpenItemsExist, await run.ApprovePartyOpeningAsync(c, Try));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpeningBalanceMovements m JOIN finance.OpeningBalances o ON o.Id = m.OpeningBalanceId "
+            + "WHERE o.TargetId = @a AND o.CurrencyId = @c", ("@a", c.CompanyAccountId), ("@c", Try)));
 
         // Review B P2-1: the finished approval's replay is a replay even after the opening period closed.
         run.Period = OpeningPeriodState.Closed;
@@ -482,7 +494,10 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
             return answer;
         }
 
-        /// <summary>A proposed party opening balance (SENTETIK), as the single-amount opening records it.</summary>
+        /// <summary>
+        /// A proposed party opening balance (SENTETIK), as the single-amount opening recorded it before SINAN-CEVAP 7560779188
+        /// closed the party target for new proposals.
+        /// </summary>
         public Task SeedPartyOpeningBalanceAsync(Party party, Guid currency) => ExecuteAsync("""
             INSERT INTO finance.OpeningBalances (Id, CompanyId, TargetKind, TargetId, PartyId, CurrencyId, Direction, AmountText, AsOfDate,
                 Status, OpeningPeriodVersion, ProposedBy, ProposedAtUtc, Version, UpdatedAtUtc)
@@ -490,7 +505,10 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
                 SYSDATETIMEOFFSET(), 1, SYSDATETIMEOFFSET());
             """, ("@company", CompanyA), ("@account", party.CompanyAccountId), ("@party", party.PartyId), ("@currency", currency));
 
-        /// <summary>Proposes a party opening balance through Finance's own service; null when proposed, else the issue code.</summary>
+        /// <summary>
+        /// Proposes a party opening balance through Finance's own service; null when proposed, else the issue code. Since
+        /// SINAN-CEVAP 7560779188 every new party proposal answers <see cref="FinanceOpeningBalanceService.PartyTargetClosed"/>.
+        /// </summary>
         public async Task<string?> ProposePartyOpeningAsync(Party party, Guid currency, string key)
         {
             var (dbContext, openings, context) = OpeningBalances(Preparer);

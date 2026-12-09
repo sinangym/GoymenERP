@@ -275,10 +275,9 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
 
     private static async Task<Guid> OpeningSafetyPrepare(Run run, int operation)
     {
-        await using var maker = new OpeningSafetyScope(run); maker.User.Actor = Specialist;
-        var request = Request("001250.50") with { TargetId = Guid.NewGuid() };
-        var result = await maker.Service.ProposeAsync(new(CompanyA, Specialist, "SENTETIK-propose", null), new("opening-prepare-" + Guid.NewGuid()), request, default);
-        Assert.Equal(CommandOutcome.Succeeded, result.Outcome); var id = result.Resource!.Id;
+        // SINAN-CEVAP 7560779188 (YOL-D52): a party opening is no longer proposed through the service; the pending party
+        // proposal these decisions act on is one made before the decision, seeded as the row the propose path wrote.
+        var id = await SeedPartyProposalAsync(run, "001250.50", Guid.NewGuid());
         if (operation >= 2)
         {
             await using var checker = new OpeningSafetyScope(run);
@@ -316,7 +315,8 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         "User", Manager, ErpPermissions.FinanceOpeningBalancesApprove, [], "{}", "{}", "SENTETIK own fault draft", null, AuditAiInvolvement.None, null, "Web", null, null, "SENTETIK", null, "SENTETIK-key");
 
     // Real migrated Finance/Audit storage and scoped actual writer. Settings/party/authority are controlled synthetic ports.
-    // Unique synthetic target IDs are admitted through the native proposal, never patched into an existing money fact.
+    // Unique synthetic target IDs are seeded as pending party proposals made before SINAN-CEVAP 7560779188, never patched
+    // into an existing money fact.
     private sealed class OpeningSafetyScope : IAsyncDisposable
     {
         private readonly IServiceScope owner; private readonly Guid company;

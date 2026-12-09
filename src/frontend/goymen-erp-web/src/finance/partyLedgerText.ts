@@ -58,6 +58,8 @@ export const KIND_LABEL: Readonly<Record<PartyLedgerEntryKind, string>> = {
   OpeningBalanceCreditReversal: 'Açılış bakiyesi ters kaydı (alacak açılışının)',
   BalanceTransferDebit: 'Cari bakiye devir fişi (borç)',
   BalanceTransferCredit: 'Cari bakiye devir fişi (alacak)',
+  GivenInstrumentIssue: 'Verilen çek/senet (tedarikçi borcu kapandı)',
+  GivenInstrumentReversal: 'Verilen çek/senet iadesi / iptali (ters kayıt)',
 }
 
 /** Borçlu / alacaklı from the company's view of the party's account. */
@@ -73,6 +75,7 @@ export const OPEN_RECEIPT = 'Tahsilatı aç'
 export const OPEN_REVERSAL = 'Ters kaydı aç'
 export const OPEN_ORIGINAL = 'Ters kaydedilen tahsilatı aç'
 export const OPEN_INSTRUMENT = 'Çek/senedi aç'
+export const OPEN_GIVEN_INSTRUMENT = 'Verilen çek/senedi aç'
 export const OPEN_COLLECTION_RECEIPT = 'Tahsilat kaydını aç'
 export const OPEN_PAYMENT = 'Ödemeyi aç'
 export const OPEN_REVERSED_PAYMENT = 'Ters kaydedilen ödemeyi aç'

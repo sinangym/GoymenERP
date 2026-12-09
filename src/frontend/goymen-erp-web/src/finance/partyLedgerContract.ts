@@ -33,6 +33,8 @@ export const PARTY_LEDGER_ENTRY_KINDS = [
   'OpeningBalanceCreditReversal',
   'BalanceTransferDebit',
   'BalanceTransferCredit',
+  'GivenInstrumentIssue',
+  'GivenInstrumentReversal',
 ] as const
 export type PartyLedgerEntryKind = (typeof PARTY_LEDGER_ENTRY_KINDS)[number]
 export type PartyLedgerSide = 'Debit' | 'Credit'
@@ -178,6 +180,9 @@ const SIDE_OF: Readonly<Record<PartyLedgerEntryKind, PartyLedgerSide>> = {
   OpeningBalanceCreditReversal: 'Debit',
   BalanceTransferDebit: 'Debit',
   BalanceTransferCredit: 'Credit',
+  // P2-f1b: the supplier's debt closes when the own cheque / note is given (debit); a return / cancel reverses it.
+  GivenInstrumentIssue: 'Debit',
+  GivenInstrumentReversal: 'Credit',
 }
 
 /** A receivable or a payable open item (MOD-15): the two kinds that carry the invoice document and due date. */
@@ -191,9 +196,13 @@ const isCancellationKind = (kind: PartyLedgerEntryKind) =>
 const isOpeningReversalKind = (kind: PartyLedgerEntryKind) =>
   kind === 'OpeningBalanceDebitReversal' || kind === 'OpeningBalanceCreditReversal'
 
+/** P2-f1b: a given instrument's issue or its reversal — the instrument is the source and the instrument link. */
+const isGivenInstrumentKind = (kind: PartyLedgerEntryKind) =>
+  kind === 'GivenInstrumentIssue' || kind === 'GivenInstrumentReversal'
+
 const isReversalKind = (kind: PartyLedgerEntryKind) =>
   kind === 'ManualReceiptReversal' || kind === 'ManualBankPaymentReversal' || isCancellationKind(kind) ||
-  isOpeningReversalKind(kind)
+  isOpeningReversalKind(kind) || kind === 'GivenInstrumentReversal'
 
 function decodeEntry(value: unknown, currencyId: string, from: string, to: string): PartyLedgerEntry | null {
   if (!isRecord(value) || !hasExactKeys(value, ENTRY_KEYS)) return null
@@ -207,7 +216,9 @@ function decodeEntry(value: unknown, currencyId: string, from: string, to: strin
   }
   // Each link belongs to its kind only.
   if ((value.reversesSourceId === null) === isReversalKind(kind)) return null
-  if (value.instrumentId !== null && kind !== 'CustomerInstrumentCollection') return null
+  if (value.instrumentId !== null && kind !== 'CustomerInstrumentCollection' && !isGivenInstrumentKind(kind)) return null
+  if (isGivenInstrumentKind(kind) && value.instrumentId !== value.sourceId) return null
+  if (kind === 'GivenInstrumentReversal' && value.reversesSourceId !== value.sourceId) return null
   if (!isOpenItemKind(kind) && value.dueOn !== null) return null
   if (!isOpenItemKind(kind) && !isCancellationKind(kind) && value.documentId !== null) return null
   if ((isOpenItemKind(kind) || isCancellationKind(kind)) && value.documentId === null) return null

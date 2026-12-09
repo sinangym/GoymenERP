@@ -126,6 +126,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
    */
   'finance.receipts.list',
   'finance.customer-instruments.list',
+  'finance.given-instruments.list',
   'finance.official-invoice-import.upload',
   'finance.official-invoice-import.approve',
   'finance.receipts.reverse.approve',
@@ -326,6 +327,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'manufacturing.scrap-prices.list': '',
   'finance.receipts.list': 'Tahsilat Taslakları',
   'finance.customer-instruments.list': 'Müşteri Çekleri ve Senetleri',
+  'finance.given-instruments.list': 'Verilen Çek ve Senetler',
   'finance.official-invoice-import.upload': 'Onaylı fatura taksit kaynağı yükle',
   'finance.official-invoice-import.approve': 'Resmî fatura aktarım onayları',
   'finance.allocations.list': 'Finansal Dağıtımlar',
@@ -579,7 +581,7 @@ export interface NavHub {
 export type SettingsCategory = NavHub
 
 export const settingsCategoryPath = (id: SettingsCategoryId) => `/ayarlar/kategori/${id}`
-export const settingsCategoryEntry = (id: NavHubId): SettingsCategoryNavEntry => `hub.${id}`
+export const hubEntry = (id: NavHubId): SettingsCategoryNavEntry => `hub.${id}`
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
@@ -835,6 +837,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.cash-transfers.workspace',
       'finance.bank-accounts.list',
       'finance.customer-instruments.list',
+      'finance.given-instruments.list',
       'finance.open-items.list',
       'finance.allocations.list',
       'finance.official-invoice-import.upload',
@@ -861,7 +864,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
      * purchasing and warehouse, manufacturing, finance; Sistem Yönetimi: workflow and system). The setup category stays last (NAV-OPENING-01): an
      * actor holding only the opening-stock capability sees Ayarlar with just that category, and no admin gate.
      */
-    entries: SETTINGS_CATEGORIES.map((category) => settingsCategoryEntry(category.id)),
+    entries: SETTINGS_CATEGORIES.map((category) => hubEntry(category.id)),
   },
 ]
 
@@ -909,5 +912,5 @@ export const SETTINGS_SCREENS: readonly CapabilityId[] = SETTINGS_CATEGORIES.fla
 
 /** Menü dilimi 6d: a group's entries with every Ayarlar category replaced by its screens — where each screen is placed. */
 export function placedEntries(group: NavGroup): readonly NavEntryId[] {
-  return group.entries.flatMap<NavEntryId>((entry) => NAV_HUBS.find((hub) => settingsCategoryEntry(hub.id) === entry)?.entries ?? [entry])
+  return group.entries.flatMap<NavEntryId>((entry) => NAV_HUBS.find((hub) => hubEntry(hub.id) === entry)?.entries ?? [entry])
 }
