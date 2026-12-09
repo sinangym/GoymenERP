@@ -213,7 +213,9 @@ public sealed class CounterpartyManufacturingPartyAccountSourceV1(
                 account.Roles.HasFlag(PartyRole.Customer),
                 account.Roles.HasFlag(PartyRole.Tolling),
                 partyVersion,
-                accountVersion));
+                accountVersion,
+                // SINAN-CEVAP 7547327950 (#1189): an opening consignment owner may be a supplier too.
+                account.Roles.HasFlag(PartyRole.Supplier)));
     }
 
     private bool IsCurrent() =>

@@ -93,6 +93,8 @@ export interface OpeningCountLineView {
   readonly coilNumber: string | null
   readonly productId: string
   readonly quantityKg: string
+  /** KIM-D128 (B5): the counted pieces of a long product's label; absent (or null) = not counted in pieces. */
+  readonly pieceCount?: number | null
 }
 
 export interface OpeningCountView {
@@ -203,9 +205,14 @@ function stockPosition(value: unknown): InventoryStockPosition | null {
 
 function openingLine(value: unknown): OpeningCountLineView | null {
   const source = record(value)
-  if (source === null || !exact(source, [
-    'lineId', 'labelId', 'labelCode', 'lotId', 'heatNumber', 'coilNumber', 'productId', 'quantityKg',
-  ]) || !guid(source.lineId) || !guid(source.labelId) || !text(source.labelCode) || !guid(source.lotId) ||
+  // B5: `pieceCount` is optional on the wire (omitted when null); when present it is null or a positive whole number.
+  const keys = ['lineId', 'labelId', 'labelCode', 'lotId', 'heatNumber', 'coilNumber', 'productId', 'quantityKg']
+  if (source !== null && Object.hasOwn(source, 'pieceCount')) {
+    keys.push('pieceCount')
+    const pieces = source.pieceCount
+    if (!(pieces === null || (typeof pieces === 'number' && Number.isSafeInteger(pieces) && pieces > 0))) return null
+  }
+  if (source === null || !exact(source, keys) || !guid(source.lineId) || !guid(source.labelId) || !text(source.labelCode) || !guid(source.lotId) ||
     !nullableText(source.heatNumber) || !nullableText(source.coilNumber) || !guid(source.productId) ||
     !quantity(source.quantityKg)) return null
   return source as unknown as OpeningCountLineView

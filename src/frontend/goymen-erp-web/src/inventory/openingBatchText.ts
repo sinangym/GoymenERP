@@ -97,12 +97,15 @@ export const OPENING_BATCH_FIELD_TEXT: Readonly<Record<string, string>> = {
   sourceId: 'Kaynak kimliği',
   locationCode: 'Lokasyon kodu',
   labelCode: 'Etiket kodu',
-  productLegacyCode: 'Ürün eski kodu',
+  productCode: 'ERP ürün kodu',
+  mikroStockCode: 'Mikro stok kodu',
   heatNumber: 'Döküm no',
   coilNumber: 'Rulo no',
   quantityKg: 'Kg',
-  baseQuantity: 'Temel birim miktarı',
+  pieceCount: 'Adet',
+  weightBasis: 'Tartım esası',
   ownerPartyCode: 'Sahip cari kodu',
+  note: 'Not',
 }
 
 /** Per-line reason codes (`InventoryOpeningBatchCodesV1`). */
@@ -115,12 +118,17 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   location_unknown: 'Lokasyon kodu bu şirkette yok.',
   location_inactive: 'Lokasyon pasif.',
   location_external: 'Dış lokasyona açılış stoku yazılamaz.',
-  product_unknown: 'Ürün eski kodu tanınmıyor.',
+  product_unknown: 'ERP ürün kodu tanınmıyor.',
   product_not_eligible: 'Ürün bu tarihte stokta izlenemiyor.',
   label_code_taken: 'Etiket kodu başka bir etikette kullanılıyor.',
   quantity_invalid: 'Kg pozitif ve en çok 3 ondalıklı olmalı.',
-  base_unit_not_supported: 'Temel birimli açılış bu sürümde desteklenmiyor.',
-  owner_party_not_supported: 'Müşteri malı açılışı bu sürümde desteklenmiyor.',
+  piece_count_invalid: 'Adet pozitif tam sayı olmalı.',
+  value_invalid: 'Tartım esası yalnız Weighed (tartıldı) ya da Theoretical (teorik kg) olabilir.',
+  note_required: 'Tartılmamış (teorik kg) etikette not zorunlu.',
+  owner_party_unknown: 'Sahip cari kodu bu şirkette bir cari hesabına düşmüyor.',
+  owner_party_ambiguous: 'Sahip cari kodu birden çok cari hesabına düşüyor.',
+  owner_party_inactive: 'Sahip cari ya da bu şirketteki hesabı pasif.',
+  owner_party_role_missing: 'Sahip carinin bu şirketteki hesabı müşteri ya da tedarikçi değil; emanet stok yalnız bu rollerden biri adına açılır.',
   // The opening-count core's refusals while applying an approved batch (a race after the approval's re-validation).
   inventory_location_not_found: 'Lokasyon artık bu şirkette yok.',
   inventory_location_inactive: 'Lokasyon onaydan sonra pasifleşti.',
@@ -132,6 +140,8 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_conflict: 'Aynı sayım farklı içerikle kaydedilmiş.',
   inventory_duplicate_source: 'Aynı kaynak hareketi daha önce kaydedilmiş.',
   inventory_label_already_in_stock: 'Etiket zaten stokta.',
+  inventory_owner_account_ineligible: 'Sahip carinin bu şirketteki hesabı yok, pasif ya da müşteri/tedarikçi rolü taşımıyor.',
+  inventory_owner_context_invalid: 'Emanet stok satırının sahip bilgisi geçersiz.',
   line_not_pending: 'Satır kaydedilmiş, çıkarılmış veya partide yok.',
 }
 

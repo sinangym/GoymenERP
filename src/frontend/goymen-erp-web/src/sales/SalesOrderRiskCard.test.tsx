@@ -50,6 +50,8 @@ function over(): Body {
     available('ShippedNotInvoiced', 'sales.unbilled-shipments', null),
     available('ApprovedUnshippedRemainder', 'sales.approved-order-remainders', null),
     available('InvoicedAwaitingFinance', 'sales.finalized-invoices', null),
+    available('BalanceDeductions', 'finance.balance-deductions', '1500.00'),
+    available('DocumentaryRisk', 'finance.customer-instruments', null),
   ]
   body.thisOrder = available('ThisOrder', 'sales.this-order', '4500.00')
   body.creditLimit = available('CreditLimit', 'finance.party-credit-limit', '10000.00')
@@ -140,6 +142,9 @@ describe('S-04 customer risk card (API-06 / UI-15)', () => {
     expect(screen.getByTestId('sales-risk-limit-currency').textContent).toBe('TRY')
     expect(screen.getByTestId('sales-risk-available').textContent).toBe(T.availableNotServed)
     expect(screen.queryByTestId('sales-risk-reasons')).toBeNull()
+    // SAT-D492 (review B P3-5): the balance deductions and the documentary risk are shown as their own rows.
+    expect(screen.getByRole('rowheader', { name: T.kind.BalanceDeductions })).toBeTruthy()
+    expect(screen.getByRole('rowheader', { name: T.kind.DocumentaryRisk })).toBeTruthy()
   })
 
   it('SAT-D150: a caller without the price read sees the result and reasons but no amount at all', async () => {

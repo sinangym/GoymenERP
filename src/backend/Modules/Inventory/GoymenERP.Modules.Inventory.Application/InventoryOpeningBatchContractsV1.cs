@@ -7,19 +7,35 @@ namespace GoymenERP.Modules.Inventory.Application;
 /// <c>stock-opening-count</c> template (contracts/migration/opening-templates-v1.json) as a hash-bound batch. The preparer
 /// previews and submits the file under <see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>; a different person
 /// approves or rejects the whole batch under <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>, and approval
-/// records one opening count per location through the existing opening-count core. Version 1 accepts kilogram pieces
-/// owned by the company; a base-unit quantity or an owner party is refused per line, never ignored.
+/// records one opening count per location and owner through the existing opening-count core.
+/// <para>
+/// B5 (KIM-D90, KIM-D100, KIM-D128, YOL-D82): each label names its ERP product card by <c>productCode</c>; the required
+/// <c>mikroStockCode</c> is the Mikro reconciliation and opening-cost key (KIM-D100), never resolved to a card. A long
+/// product's label may count its pieces (<c>pieceCount</c>). An unweighed label carries its theoretical kilograms with
+/// <c>weightBasis</c> = <c>Theoretical</c> and a <c>note</c> saying so. Stock the company does not own (tolling/consignment) names its owner by <c>ownerPartyCode</c>
+/// (an ERP Cari code or the Mikro code): it is recorded under that owner and stays out of the stock value. An external
+/// warehouse location is still refused per line (B5b).
+/// </para>
 /// </summary>
 public static class InventoryOpeningBatchFormatV1
 {
     public const string TemplateKind = "stock-opening-count";
 
-    /// <summary>The exact header of version 1 (the template's column order).</summary>
+    /// <summary>The exact header (the template's column order; B5 replaced the first one before any opening was loaded).</summary>
     public static IReadOnlyList<string> Columns { get; } =
     [
-        "sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
-        "quantityKg", "baseQuantity", "ownerPartyCode",
+        "sourceSystem", "sourceId", "locationCode", "labelCode", "productCode", "mikroStockCode", "heatNumber", "coilNumber",
+        "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note",
     ];
+
+    /// <summary>YOL-D82: the <c>weightBasis</c> of a weighed label.</summary>
+    public const string WeightBasisWeighed = "Weighed";
+
+    /// <summary>YOL-D82: the <c>weightBasis</c> of an unweighed label: its kilograms are theoretical and its note says so.</summary>
+    public const string WeightBasisTheoretical = "Theoretical";
+
+    /// <summary>The longest note a line keeps.</summary>
+    public const int NoteMaximumLength = 500;
 
     public const int MaximumFileBytes = 8 * 1024 * 1024;
     public const int MaximumLines = 20_000;
@@ -43,8 +59,26 @@ public static class InventoryOpeningBatchCodesV1
     public const string ProductNotEligible = "product_not_eligible";
     public const string LabelCodeTaken = "label_code_taken";
     public const string QuantityInvalid = "quantity_invalid";
-    public const string BaseUnitNotSupported = "base_unit_not_supported";
-    public const string OwnerNotSupported = "owner_party_not_supported";
+    /// <summary>KIM-D128: a piece count that is not a positive whole number.</summary>
+    public const string PieceCountInvalid = "piece_count_invalid";
+
+    /// <summary>YOL-D82: a <c>weightBasis</c> other than Weighed or Theoretical.</summary>
+    public const string ValueInvalid = "value_invalid";
+
+    /// <summary>YOL-D82: an unweighed label (theoretical kilograms) without the note that says so.</summary>
+    public const string NoteRequired = "note_required";
+
+    /// <summary>The owner Cari code names no Cari with an account in this company.</summary>
+    public const string OwnerUnknown = "owner_party_unknown";
+
+    /// <summary>The owner Cari code names more than one Cari account.</summary>
+    public const string OwnerAmbiguous = "owner_party_ambiguous";
+
+    /// <summary>The owner Cari or its account in this company is passive.</summary>
+    public const string OwnerInactive = "owner_party_inactive";
+
+    /// <summary>The owner's account is neither a customer nor a supplier (SINAN-CEVAP 7547327950).</summary>
+    public const string OwnerRoleMissing = "owner_party_role_missing";
     public const string HasIssues = "inventory_opening_batch_has_issues";
     public const string HashMismatch = "inventory_opening_batch_hash_mismatch";
     public const string NotFound = "inventory_opening_batch_not_found";
@@ -147,8 +181,15 @@ public sealed record DecideInventoryOpeningBatchV1(
 /// <summary>A location of the counting company as the code resolution port found it.</summary>
 public sealed record InventoryOpeningLocationCodeV1(string Code, Guid LocationId, bool IsActive, bool IsExternal);
 
-/// <summary>A product card an old code names, at its current version.</summary>
-public sealed record InventoryOpeningProductCodeV1(string LegacyCode, Guid ProductId, string ProductVersion);
+/// <summary>B5 (KIM-D90): the product card an ERP product code currently names, at its current version.</summary>
+public sealed record InventoryOpeningProductCodeV1(string ProductCode, Guid ProductId, string ProductVersion);
+
+/// <summary>
+/// B5 (YOL-D82): a Cari an owner code names, with this company's account, whether both are active and the account's customer
+/// and supplier roles; the opening-count core requires one of them of an owner (SINAN-CEVAP 7547327950).
+/// </summary>
+public sealed record InventoryOpeningOwnerCodeV1(string Code, Guid PartyId, Guid CompanyAccountId, bool IsActive,
+    bool HasCustomerRole = true, bool HasSupplierRole = false);
 
 /// <summary>
 /// The host adapter that turns template codes into identities through the Organization and Product owners (P2-b). A code
@@ -160,7 +201,11 @@ public interface IInventoryOpeningCodeResolutionPortV1
     Task<IReadOnlyList<InventoryOpeningLocationCodeV1>> ResolveLocationsAsync(Guid companyId, IReadOnlyCollection<string> codes,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<InventoryOpeningProductCodeV1>> ResolveProductsAsync(IReadOnlyCollection<string> legacyCodes,
+    Task<IReadOnlyList<InventoryOpeningProductCodeV1>> ResolveProductsAsync(IReadOnlyCollection<string> productCodes,
+        CancellationToken cancellationToken);
+
+    /// <summary>B5: the owner Cari codes (ERP Cari code or Mikro code); a code may answer more than one account.</summary>
+    Task<IReadOnlyList<InventoryOpeningOwnerCodeV1>> ResolveOwnersAsync(IReadOnlyCollection<string> codes,
         CancellationToken cancellationToken);
 }
 

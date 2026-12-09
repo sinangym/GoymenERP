@@ -32,6 +32,9 @@ public sealed record CounterpartyOpeningPartyCodeV1(string Code, string MatchedB
     /// <summary>The code is the Mikro sales code on this company's account.</summary>
     public const string MatchedBySalesIntegrationCode = "SalesIntegrationCode";
 
+    /// <summary>The code is the Mikro purchase code on this company's account (P2-e payables, KIM-D92).</summary>
+    public const string MatchedByPurchaseIntegrationCode = "PurchaseIntegrationCode";
+
     /// <summary>The owner's name of the customer role.</summary>
     public const string CustomerRole = "Customer";
 

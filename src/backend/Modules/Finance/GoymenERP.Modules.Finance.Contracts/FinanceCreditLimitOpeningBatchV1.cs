@@ -308,8 +308,20 @@ public static class FinanceCreditLimitOpeningBatchHttpCodesV1
 }
 
 /// <summary>A customer account a template code names, as the Cari owner answered it (owner facts only).</summary>
-public sealed record FinanceOpeningPartyCodeV1(string Code, bool MatchedBySalesCode, Guid PartyId, string PartyCode,
-    string LegalName, bool PartyIsActive, Guid CompanyAccountId, bool AccountIsActive, bool IsCustomer);
+public sealed record FinanceOpeningPartyCodeV1(string Code, FinanceOpeningPartyCodeMatchV1 MatchedBy, Guid PartyId,
+    string PartyCode, string LegalName, bool PartyIsActive, Guid CompanyAccountId, bool AccountIsActive, bool IsCustomer,
+    bool IsSupplier)
+{
+    public bool MatchedBySalesCode => MatchedBy == FinanceOpeningPartyCodeMatchV1.SalesCode;
+}
+
+/// <summary>Which code of the Cari matched: the ERP code, or the Mikro sales or purchase code on this company's account.</summary>
+public enum FinanceOpeningPartyCodeMatchV1
+{
+    PartyCode = 1,
+    SalesCode = 2,
+    PurchaseCode = 3,
+}
 
 /// <summary>
 /// The host adapter that turns template Cari codes into customer accounts through the Counterparty owner (YOL-D76). A code

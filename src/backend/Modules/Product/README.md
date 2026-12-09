@@ -818,6 +818,6 @@ removes exactly the five rows.
 
 Product import group column (Sinan 2026-12-07, "Kısa kod da kabul"): the `groupId` column takes the grup kodu (ör. BRP)
 veya grup kimliği. A UUID keeps working as before; otherwise the trimmed cell must equal a prefix of the code groups read
-from the database exactly and case-sensitively (`BRP`, not `brp`; reversible choice), and a prefix held by more than one
+from the database exactly and case-sensitively (`BRP`, not `brp`; Sinan's answer on Issue #1189, SINAN-CEVAP 7475865295: upper case, exact match), and a prefix held by more than one
 group is refused (fail closed). Anything else is `invalid_group`. Preview and apply resolve the cell the same way and
 store the group id.

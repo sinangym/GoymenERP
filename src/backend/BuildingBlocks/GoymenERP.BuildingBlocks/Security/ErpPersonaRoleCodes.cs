@@ -17,7 +17,10 @@ public static class ErpPersonaRoleCodes
     public const string OperationsManager = "OPM";
     public const string FinanceManager = "FINM";
     public const string AccountingManager = "MUHM";
-    public const string SystemAdministrator = "SYS";
+    // ROL-D4 names the System Administrator "SYS"; its stored role code is SYSTEM_ADMINISTRATOR (setup file role builder,
+    // product master assignment, seed). The short template id never matched a stored role, so ROL-D4's "no SYS recipient"
+    // check could not fire; the persona id now equals the stored code.
+    public const string SystemAdministrator = "SYSTEM_ADMINISTRATOR";
 
     public static IReadOnlySet<string> ModuleManagers { get; } = new HashSet<string>([
         SalesManager, PurchasingManager, OperationsManager, FinanceManager, AccountingManager], StringComparer.Ordinal);

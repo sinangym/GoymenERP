@@ -216,7 +216,7 @@ export function istanbulToday(now: Date = new Date()): string {
 
 /**
  * The starting form: one blank line. The business date starts as the given day (the page passes today in
- * Europe/Istanbul, coordinator UX decision 8 Dec 2026); blank when none is given.
+ * Europe/Istanbul, SAT-D493); blank when none is given.
  */
 export function emptyOrderDraftForm(firstLineId: string, businessDate = ''): OrderDraftFormValues {
   return {
