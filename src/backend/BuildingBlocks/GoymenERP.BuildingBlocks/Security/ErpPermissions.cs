@@ -780,6 +780,18 @@ public static class ErpPermissions
     public const string FinanceCustomerInstrumentCollect = "finance.customer-instrument.collect";
 
     /// <summary>
+    /// P2-f1b given (own) cheque / promissory-note register (FNS-D134; SINAN-CEVAP 7555933914 item 3): the Finance
+    /// owner's names (FinancePermissionNames, same strings). Registered, not granted: the real-user mapping stays a
+    /// human gate. Company-wide only: the register belongs to the server-resolved company. Not Critical: no source
+    /// makes issuing, paying or a status change a grant-time dual-control duty.
+    /// </summary>
+    public const string FinanceGivenInstrumentRead = "finance.given-instrument.read";
+    public const string FinanceGivenInstrumentAmountRead = "finance.given-instrument.amount.read";
+    public const string FinanceGivenInstrumentIssue = "finance.given-instrument.issue";
+    public const string FinanceGivenInstrumentPay = "finance.given-instrument.pay";
+    public const string FinanceGivenInstrumentStatusChange = "finance.given-instrument.status.change";
+
+    /// <summary>
     /// Finance party ledger (cari hesap ekstresi): the Finance owner's names (FinancePermissionNames, same strings).
     /// Registration makes them measurable; it grants nothing — the user's decision of 2026-09-28 gives them only to
     /// the disposable fin01 browser actor, and the real-user mapping stays a human gate. Company-wide only: the
@@ -2131,6 +2143,11 @@ public static class ErpPermissions
         FinanceCustomerInstrumentReceive,
         FinanceCustomerInstrumentStatusChange,
         FinanceCustomerInstrumentCollect,
+        FinanceGivenInstrumentRead,
+        FinanceGivenInstrumentAmountRead,
+        FinanceGivenInstrumentIssue,
+        FinanceGivenInstrumentPay,
+        FinanceGivenInstrumentStatusChange,
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
@@ -2466,6 +2483,11 @@ public static class ErpPermissions
         FinanceCustomerInstrumentReceive,
         FinanceCustomerInstrumentStatusChange,
         FinanceCustomerInstrumentCollect,
+        FinanceGivenInstrumentRead,
+        FinanceGivenInstrumentAmountRead,
+        FinanceGivenInstrumentIssue,
+        FinanceGivenInstrumentPay,
+        FinanceGivenInstrumentStatusChange,
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,

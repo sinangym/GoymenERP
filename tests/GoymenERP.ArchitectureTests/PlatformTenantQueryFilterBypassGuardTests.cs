@@ -7033,6 +7033,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // P2-f1b: the given (own) cheque / note register and the widened bank-claim source kind; Down refuses (52571,
+                // used by no other migration) while an instrument, a command receipt or a claimed payment exists.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209154235_AddGivenInstruments.cs"] =
+                    new("6760404074a5f68ac28e1f7f43ecfe4c4b6bdd9ffa87d45b45ac8a200301c354", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
                 // migration) while a line carries a rate.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =

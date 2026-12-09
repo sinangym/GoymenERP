@@ -107,6 +107,7 @@ public static partial class FinanceEndpoints
         MapFinanceAllocationEndpoints(endpoints);
         MapFinancePaymentAllocationEndpoints(endpoints);
         MapCustomerInstrumentEndpoints(endpoints);
+        MapGivenInstrumentEndpoints(endpoints);
         MapBankAccountEndpoints(endpoints);
         MapCashAccountEndpoints(endpoints);
         MapCreditLimitEndpoints(endpoints);

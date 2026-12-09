@@ -202,6 +202,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceOfficialSalesInvoiceReadPortV1>()));
         // DEC-FIN-016 first release: the customer cheque / note portfolio, on the same owners and period rule.
         services.AddScoped<ICustomerInstrumentService>(CreateCustomerInstrumentService);
+        // P2-f1b (FNS-D134): the given (own) cheque / note register; issue closes the supplier's debt, pay is the bank outflow.
+        services.AddScoped<IGivenInstrumentService>(CreateGivenInstrumentService);
         // The first-release party ledger (cari hesap ekstresi): a read over the recorded facts above, no writer.
         services.AddScoped<IPartyLedgerService>(CreatePartyLedgerService);
         // B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port (Cari Hesaplar list, one account's summary and open
@@ -618,6 +620,33 @@ public static class FinanceModuleExtensions
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+    }
+
+    private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new GivenInstrumentService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IFinancePartyAccountPortV2>(),
+            provider.GetRequiredService<ISettingsPrerequisiteProvider>(),
+            provider.GetRequiredService<IFinanceRecordPeriodRule>(),
+            provider.GetRequiredService<IAuditEventCollector>(),
+            // The instrument is paid from a bank account, so its face value is judged by the bank payment's profile.
+            new GivenInstrumentBinding(FinanceMoneyOperations.ManualBankPaymentV1),
+            new GivenInstrumentAuditEnvelopes(
+                Envelope(provider, FinancePermissionNames.GivenInstrumentIssue, permissions,
+                    FinanceAction.IssueGivenInstrument),
+                Envelope(provider, FinancePermissionNames.GivenInstrumentPay, permissions,
+                    FinanceAction.PayGivenInstrument),
+                Envelope(provider, FinancePermissionNames.GivenInstrumentStatusChange, permissions,
+                    FinanceAction.ChangeGivenInstrumentStatus)),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IFinanceTreasuryBalanceGuard>(),
+            provider.GetService<IAuditTransactionWriterV1>(),
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 

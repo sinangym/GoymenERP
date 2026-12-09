@@ -16,6 +16,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { StateBlock } from '../shell/StateBlock'
 import {
+  givenInstrumentPath,
   manualBankPaymentDetailPath,
   portfolioInstrumentPath,
   receiptDetailPath,
@@ -72,6 +73,7 @@ import {
   LEDGER_TOO_MANY,
   LEDGER_UNAVAILABLE,
   OPEN_COLLECTION_RECEIPT,
+  OPEN_GIVEN_INSTRUMENT,
   OPEN_INSTRUMENT,
   OPEN_ITEM_NO_SCREEN,
   OPENING_BALANCE_SOURCE,
@@ -142,6 +144,11 @@ function SourceLinks({ entry }: { readonly entry: PartyLedgerEntry }) {
           )}
           <Link to={receiptDetailPath(entry.sourceId)}>{`${OPEN_COLLECTION_RECEIPT} · ${reference(entry.sourceId)}`}</Link>
         </>
+      )
+    case 'GivenInstrumentIssue':
+    case 'GivenInstrumentReversal':
+      return (
+        <Link to={givenInstrumentPath(entry.sourceId)}>{`${OPEN_GIVEN_INSTRUMENT} · ${reference(entry.sourceId)}`}</Link>
       )
     case 'ManualBankPayment':
       return <Link to={manualBankPaymentDetailPath(entry.sourceId)}>{`${OPEN_PAYMENT} · ${reference(entry.sourceId)}`}</Link>
