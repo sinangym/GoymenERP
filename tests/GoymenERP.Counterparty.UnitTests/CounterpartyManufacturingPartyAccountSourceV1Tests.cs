@@ -158,6 +158,24 @@ public sealed class CounterpartyManufacturingPartyAccountSourceV1Tests
         Assert.False(answer.Account.HasCustomerRole);
         Assert.True(answer.Account.HasTollingRole);
         Assert.Equal(("17", "23"), (answer.Account.PartyVersion, answer.Account.AccountVersion));
+        Assert.False(answer.Account.HasSupplierRole);
+    }
+
+    [Fact]
+    public async Task ExactValidation_CarriesTheSupplierRoleForAnOpeningConsignmentOwner()
+    {
+        // SINAN-CEVAP 7547327950 (#1189): the stock opening accepts a supplier as a consignment owner.
+        var read = new ReadService
+        {
+            Detail = new CounterpartyDetailView(Party, "CR-001", PartyKind.LegalEntity, "Cari", null,
+                true, "17", [new CounterpartyDetailAccountView(Account, Company, PartyRole.Supplier, true, "23", null, null)]),
+        };
+
+        var answer = await Create(read).GetAuthorizedAsync(Party, Account);
+
+        Assert.Equal(CounterpartyManufacturingPartyAccountOutcomeV1.Found, answer.Outcome);
+        Assert.NotNull(answer.Account);
+        Assert.Equal((false, false, true), (answer.Account.HasCustomerRole, answer.Account.HasTollingRole, answer.Account.HasSupplierRole));
     }
 
     [Fact]

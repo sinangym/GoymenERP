@@ -447,7 +447,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
                 // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
-                "2ba504b4991d772a16893a00ce8532dbdb73cf1e22d258bbea480960a8fd4d6f",
+                // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
+                // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
+                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1170,7 +1172,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured ffbe903d -> 614f1c07; semantic K3 acceptance remains pending.
                 // P2-b (YOL-D51): opening batch tables and their decision-only update allowance; no query filter or bypass change (ae706996 -> 074e2da5).
                 // P2-b review fix: released lines, filtered uniqueness, apply failure code and their update allowance (074e2da5 -> 6dd4a922).
-                "6dd4a9223a97be5eeca86a257c8ec58134d27ac7fa6dc8fadfa8c99ea918a926",
+                "a0eb2084bc631c6d4700aafaf76a9a273b81a084159cd8ebf0d8fa4da0177cba",
             ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/"
              + "Persistence/ProductDbContext.cs"] =
                 "f9d6ed01001b1cbfcb725a21daaae4c9f393564e804f1f1293ce9e3717128b04",
@@ -2115,7 +2117,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // is gated by the existing Product runtime flag; database capability counts stay unchanged.
                 // P2-b (YOL-D51): adds the legacy-code resolver registration and its unconfigured stand-in (03fe9844 -> 505f21d2).
                 [ReviewedProductRuntimeExtensionsPath] =
-                    new("505f21d29eed04cc379caae0c6e046dc83506cf1ce102f1995298a23f80d9a18",
+                    new("72524ad6c34629a0e76cb72977705e8bda477edb80f48586e515c82458a5680c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["MigrateAsync"] = 2 }),
                 // Re-measured for PRD-UNIT-1: the Product participant gets Settings' unit-identity catalog
@@ -2433,9 +2435,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // catch filter, as the other module stores do. No connection, command or raw SQL.
                 // Customer-owned opening adds only the reviewed owner-account validation branch; SqlClient count stays 1.
                 // P2-b (YOL-D51): the approved-batch entry reuses the same core under the approve permission; SqlClient count stays 1 (fd384d4c -> e3c412ec).
+                // B5 review fixes: the owner may be a customer or a supplier (SINAN-CEVAP 7547327950); SqlClient count stays 1 (a3eaf9b4 -> ca795e60).
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs"] =
                     new(
-                        "826671929b23725e7e426ace03bdc1c2aa476b0873acf7654e4d20e75c5cb1e9",
+                        "ca795e60b1f96876e19951c26d81b578611ab4874a0dbef879b8470036a631b0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2459,7 +2462,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // EntityState.Added in the same save (the InventoryAverageCostLedgerWriter shape). Pending the owning team's K3 review.
                 // Re-fingerprinted for AK-2 (KLN-D119): optional piece count threaded through; same database API use.
                 // Source candidate cf039b3eb: measured 647001ae -> f54f58a7; semantic K3 acceptance remains pending.
-                "f54f58a769c531b2a6022a6b18b59182bace3bc1bfcd4b0da1d95775f7a16114",
+                "93f79c214d6a24589691bfa7d68c0ae41885c1aee8ca445b379d21d2e0f39713",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -4993,6 +4996,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261130092718_BindUnorderedBaseCostSharesToReceiptLines.cs"] =
                     new("1095a4c5678a61b75d3e37d9b602e06d55534abf930cac6ad8cca8965214962d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-b (YOL-D51); K3 review A P1-1 fix regenerated it (released lines, filtered source/label-code uniqueness, apply failure code). Down refuses (52540, used by no other migration) while any opening batch exists; AddInventoryOpeningBatches is not rolled back (forward fix). Up is pure DDL. 1 lexical Sql call(s); real SQL executed locally.
+                // B5 (KIM-D90, KIM-D128, YOL-D82): opening count line pieces and the batch line's count facts; Down refuses (52552,
+                // used by no other migration) while a count line or batch line carries them. Up is pure DDL. 1 lexical Sql call.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261209082303_AddOpeningCountPiecesAndBatchFacts.cs"] =
+                    new("857b6d20b0c5e323e05355c24489ec50bc25040eb3ef209a30bc00eceb9ebee3", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261202185154_AddInventoryOpeningBatches.cs"] =
                     new("e080f0e99b4f2e5d641fa8e66e972f1f60c566109a35c50fb3ab5acd1ca183a5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
