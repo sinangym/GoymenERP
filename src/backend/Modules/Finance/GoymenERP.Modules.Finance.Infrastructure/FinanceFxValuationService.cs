@@ -114,8 +114,17 @@ public sealed class FinanceFxValuationService(
             switch (figures.State)
             {
                 case FxValuationLineState.Calculated when figures.SignedEffect is { } effect:
-                    if (effect > 0m) gain += effect;
-                    else loss -= effect;
+                    try
+                    {
+                        if (effect > 0m) gain = checked(gain + effect);
+                        else loss = checked(loss - effect);
+                    }
+                    catch (OverflowException)
+                    {
+                        // Totals that do not fit are not cut or guessed: the report is unavailable, like a line's overflow.
+                        return Refused(FxValuationOutcome.Unavailable);
+                    }
+
                     break;
                 case FxValuationLineState.RateUnavailable:
                     rateUnavailable++;

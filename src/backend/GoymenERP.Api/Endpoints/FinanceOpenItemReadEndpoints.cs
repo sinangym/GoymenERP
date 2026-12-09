@@ -70,12 +70,6 @@ public static class FinanceOpenItemReadEndpoints
     }
 
     /// <summary>
-    /// B-05 / M-03 (FNS-D14, KLN-D3): the party-account reads over the same open-item sub-ledger — the Cari Hesaplar
-    /// list (each party account's open receivable / payable per currency) and one account's API-04 summary with its
-    /// open items. Authenticated and company-bound here; the party ledger's two authorities are measured by the
-    /// service. Nothing is written.
-    /// </summary>
-    /// <summary>
     /// FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report of the company's open foreign-currency
     /// items — today's ("anlık", no <c>rateDay</c>) or a past day's (<c>rateDay=yyyy-MM-dd</c>, recomputed on request).
     /// A report only: nothing is written or posted. Authenticated and company-bound here; the
@@ -98,7 +92,7 @@ public static class FinanceOpenItemReadEndpoints
                 if (rateDay is not null)
                 {
                     if (!DateOnly.TryParseExact(rateDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
-                            out var parsed))
+                            out var parsed) || parsed == default)
                         return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
                     day = parsed;
                 }
@@ -127,6 +121,12 @@ public static class FinanceOpenItemReadEndpoints
             .ProducesErpAuthenticatedProblems();
     }
 
+    /// <summary>
+    /// B-05 / M-03 (FNS-D14, KLN-D3): the party-account reads over the same open-item sub-ledger — the Cari Hesaplar
+    /// list (each party account's open receivable / payable per currency) and one account's API-04 summary with its
+    /// open items. Authenticated and company-bound here; the party ledger's two authorities are measured by the
+    /// service. Nothing is written.
+    /// </summary>
     private static void MapPartyAccountEndpoints(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup(PartyAccountsPath)

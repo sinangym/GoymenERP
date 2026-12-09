@@ -3147,8 +3147,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFxValuationService.cs"] =
                     new(
-                        // FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report reads open items through the tenant-filtered FinanceDbContext; no raw SQL, no write; past days through the owner dated read (21bdc82c -> eee09c77).
-                        "eee09c775cd4bff5126004aca02586b9f1dce1bdce9d899f650a8b1adb01a01c",
+                        // FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report reads open items through the tenant-filtered FinanceDbContext; no raw SQL, no write; past days through the owner dated read (21bdc82c -> eee09c77); bounded walk and checked totals after review (eee09c77 -> d39401d3).
+                        "d39401d3252f180f693ff336d53ab337d1609a31472273cd12371cc6d21ec113",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerReadService.cs"] =
                     new(

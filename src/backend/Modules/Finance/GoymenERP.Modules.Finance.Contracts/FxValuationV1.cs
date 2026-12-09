@@ -33,8 +33,9 @@ public enum FxValuationLineState
     RateUnavailable = 2,
 
     /// <summary>
-    /// The item carries no invoice rate (admitted before the rate was recorded, or an opening item awaiting its rate), so
-    /// its TL base is unknown and no difference is guessed.
+    /// The item's TL base is unknown, so no difference is guessed: it carries no invoice rate (admitted before the rate
+    /// was recorded, or an opening item awaiting its rate), or its exact open amount, invoice rate or their product does
+    /// not fit the calculator's decimal range.
     /// </summary>
     BaseUnknown = 3,
 }
@@ -97,7 +98,7 @@ public enum FxValuationOutcome
     Found,
     /// <summary>The company has more open items than <see cref="FxValuationRules.MaximumOpenItems"/>.</summary>
     TooManyOpenItems,
-    /// <summary>The asked valuation day is not a calendar day up to today's business day.</summary>
+    /// <summary>The asked valuation day is after today's business day (the endpoint refuses a malformed day itself).</summary>
     Invalid,
 }
 
