@@ -15,6 +15,7 @@ public static class FinanceOpenItemReadEndpoints
 {
     public const string Path = "/api/v1/finance/open-items";
     public const string PartyAccountsPath = "/api/v1/finance/party-accounts";
+    public const string FxValuationPath = "/api/v1/finance/fx-valuation";
     private const int MaximumCursorLength = 8192;
 
     public static IEndpointRouteBuilder MapFinanceOpenItemReadEndpoints(this IEndpointRouteBuilder endpoints)
@@ -62,6 +63,7 @@ public static class FinanceOpenItemReadEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
         MapPartyAccountEndpoints(endpoints);
+        MapFxValuationEndpoint(endpoints);
         return endpoints;
     }
 
@@ -71,6 +73,45 @@ public static class FinanceOpenItemReadEndpoints
     /// open items. Authenticated and company-bound here; the party ledger's two authorities are measured by the
     /// service. Nothing is written.
     /// </summary>
+    /// <summary>
+    /// FX-B (FNS-D158, FNS-D161): the "bugünün kuruyla" unrealized exchange difference report of the company's open
+    /// foreign-currency items. A report only: nothing is written or posted. Authenticated and company-bound here; the
+    /// party ledger's two authorities are measured by the service.
+    /// </summary>
+    private static void MapFxValuationEndpoint(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGroup(FxValuationPath)
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .MapGet("", async (HttpContext http, IFinanceFxValuationServiceV1 service, ICompanyContext company,
+                ICurrentUser actor, ICorrelationContext correlation, CancellationToken cancellationToken) =>
+            {
+                PrivateNoStore(http);
+                if (http.Request.Query.Count != 0)
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                var result = await service.ValueAuthorizedAsync(Context(company, actor, correlation), cancellationToken);
+                return result.Outcome switch
+                {
+                    FxValuationOutcome.Found when result.Report is not null =>
+                        Results.Json(result.Report, FinanceJson.CreateOptions()),
+                    FxValuationOutcome.Denied => Results.Problem(statusCode: StatusCodes.Status403Forbidden),
+                    FxValuationOutcome.Unavailable =>
+                        Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable),
+                    FxValuationOutcome.TooManyOpenItems => Unprocessable(FxValuationRules.TooManyOpenItemsCode),
+                    _ => throw new InvalidOperationException(
+                        "FX valuation returned an invalid outcome/resource combination."),
+                };
+            })
+            .WithName("GetFinanceFxValuationV1")
+            .Produces<FxValuationReportV1>()
+            .ProducesErpBadRequest()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnprocessableEntity(FxValuationRules.TooManyOpenItemsCode)
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+    }
+
     private static void MapPartyAccountEndpoints(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup(PartyAccountsPath)
