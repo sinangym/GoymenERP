@@ -140,7 +140,13 @@ The approved profiles: `ApprovedUnitProfileCatalog.GdcKilogramV1`, and since SAT
 KLN-D119, `docs/decisions/SINAN_KARARLARI_2026-11-21_TREN_KAPANIS.md`) every company also has a piece profile
 (`GdcPieceV1`/`GspPieceV1`/`GinPieceV1`: identity `adet`/`count`, scale 0, from 2026-11-21, no end); metre and tonne stay
 identities without a profile. A company whose baseline was already transferred keeps its stored rows (URN-D5) and records
-the piece version itself. GDC's kg profile:
+the piece version itself. Since SINAN-CEVAP 2026-12-09 on Issue #1189 ("'Sefer' birimi: Evet, eklensin"; KIM-D67, KIM-D108,
+KIM-D125) the identity `sefer` (`SettingsUnitIdentitiesV1.Trip`, dimension `count`) exists and every company has a sefer
+profile (`GdcTripV1`/`GspTripV1`/`GinTripV1`: scale 0 = whole number, not kilogram, from 2026-12-09, no end); the
+physical-unit semantics give it no kilogram factor and Product never treats it as physical stock. Uygulama ayrıntısı (geri
+alınabilir): the dimension `count`, opening it for all three companies and the start date are the implementer's reading; a
+company whose baseline was already transferred records the sefer version itself, no migration writes company rows.
+GDC's kg profile:
 
 | Field | Value | Source |
 |---|---|---|

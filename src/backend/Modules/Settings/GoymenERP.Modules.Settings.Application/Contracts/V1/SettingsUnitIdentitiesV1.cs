@@ -35,10 +35,18 @@ public static class SettingsUnitIdentitiesV1
     public static readonly Guid Day = Guid.Parse("ac628f64-616f-5099-a22a-43620e571e63");
     /// <summary>One service unit. UUIDv5 name "unit:service"; no physical stock meaning is implied.</summary>
     public static readonly Guid Service = Guid.Parse("da00d1f1-4649-59e1-889e-f8d9accd280a");
+    /// <summary>
+    /// Sefer (one trip). SINAN-CEVAP 2026-12-09 on Issue #1189 ("'Sefer' birimi: Evet, eklensin"; KIM-D67, KIM-D108,
+    /// KIM-D125): a whole number, no kilogram conversion, open in the company unit profile. UUIDv5 name "unit:trip".
+    /// Uygulama ayrıntısı (geri alınabilir): the technical name "trip", the code <c>sefer</c> and the dimension
+    /// <c>count</c> (a counted, non-physical unit like <c>hizmet</c>) are the implementer's reading.
+    /// </summary>
+    public static readonly Guid Trip = Guid.Parse("ca0c4d26-9f34-5cfd-9b8d-9402e7949292");
 
     public static IReadOnlyList<UnitIdentityV1> Standard { get; } = Array.AsReadOnly<UnitIdentityV1>(
     [new(Kilogram, "kg", "weight", true), new(Tonne, "t", "weight", false),
         new(Metre, "m", "length", false), new(Piece, "adet", "count", false),
         new(Litre, "l", "volume", false), new(Kit, "takım", "count", false), new(Set, "set", "count", false),
-        new(Hour, "saat", "time", false), new(Day, "gün", "time", false), new(Service, "hizmet", "count", false)]);
+        new(Hour, "saat", "time", false), new(Day, "gün", "time", false), new(Service, "hizmet", "count", false),
+        new(Trip, "sefer", "count", false)]);
 }
