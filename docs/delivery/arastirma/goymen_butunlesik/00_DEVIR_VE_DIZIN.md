@@ -34,7 +34,7 @@
 | 2 | Bütünleşik yol haritası | `01` |
 | 3 | Düzeltilmiş güvenlik/mimari | `02`, `03` |
 | 4 | AiKnowledge matrisi | `04` |
-| 5 | Skills paketi | Ayrı dal/PR (governance); bkz. `09` §3 ve PR açıklaması |
+| 5 | Skills paketi | 7 skill: draft PR #1269 (`claude/goymen-skills-governance-cicb91`, `70b69d8`). Yüklenme [ölçüldü]: 7/7 ve mevcut 11/11 init listesinde. Tetiklenme [ölçüldü]: 7/7 doğru skill, 2/2 negatif kontrol doğru (tek koşum). İki bağımsız review bekleniyor; merge yok |
 | 6 | Çalışan Lab prototipleri | `prototypes/goymen-design-lab/` + yayınlanmış özel artifact; ilk öncelikli üç ekran + AI paneli + deney; 5 ekran Faz L2 |
 | 7 | Tema ve cam karşılaştırması | Lab "Tema ve cam karşılaştırma" ekranı + `10` ölçümleri |
 | 8 | AI Integration Lab dokümanı | `07` |
@@ -45,6 +45,6 @@
 ## Devir notu (oturum koparsa)
 
 - Lab: `python3 -m http.server 8765` (depo kökü) → `/prototypes/goymen-design-lab/index.html`; ölçüm: `node prototypes/goymen-design-lab/tools/measure.js <klasör> --shots`; paket: `tools/build-artifact.sh <boş klasör>`.
-- Sıradaki iş: Lab L2 (finans, üretim, sipariş, Command Center, mobil); skill paketi PR'ının iki bağımsız review'u; kullanıcı kararları (11).
+- Sıradaki iş: Lab L2 (finans, üretim, sipariş, Command Center, mobil); skill paketi PR #1269 için iki bağımsız review; kullanıcı kararları (11).
 - Değişmez sınırlar: main'e merge yok; gerçek API/anahtar/şirket verisi yok; AI-D64 değişmez; maske için genel izin yok; CodeXR satın alma yok; ERP bağımlılığı ve kodu değişmez; `OPEN-*` kapatılmaz.
 - Ağ sınırı: resmî mevzuat siteleri ve huggingface.co bu oturumdan açılamadı; ilgili satırlar "arama özeti" olarak işaretli.
