@@ -114,6 +114,37 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_8_an_opening_or_endorsed_cheque_is_only_added_never_taken_out_of_the_balance()
+    {
+        // P2-f3 (SINAN-CEVAP 7545199574 §1, 7555933914 items 2 and 5): the receivable of an opening or endorsed cheque is
+        // already closed, so the cheque is added after the floor but not taken out of the balance. Opening cheque 40, no open
+        // receivable, supplier debt 80: balance 0 − 80 → 0, risk 0 + 40 = 40.
+        var evaluation = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl());
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (evaluation.Outcome, evaluation.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Mixed: a normal uncollected cheque 30 (covers an open receivable of 30) and an opening cheque 40, receivable 100, no
+        // deduction: balance 100 − 30 = 70, plus all cheques 70 → 140.
+        Assert.Equal(140m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(70m), documentaryRiskCovering: Tl(30m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // Null covering keeps the pre-P2-f meaning (all of it covers an open receivable): golden 6 unchanged, 40.
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+    }
+
+    [Fact]
+    public void Golden_9_a_covering_part_larger_than_the_documentary_risk_or_unanswered_makes_the_check_unavailable()
+    {
+        var tooLarge = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl(41m));
+        Assert.Equal(SalesRiskOutcome.Unavailable, tooLarge.Outcome);
+        Assert.Contains(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, SalesRiskReasonCodes.AmountInvalid), tooLarge.Reasons);
+        var unanswered = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(40m),
+            documentaryRiskCovering: SalesRiskInput.Unavailable("finance_open_item_unreadable"));
+        Assert.Equal(SalesRiskOutcome.Unavailable, unanswered.Outcome);
+    }
+
+    [Fact]
     public void Golden_5_a_foreign_limit_never_rounds_the_intermediate_TL_values()
     {
         // Review A P1-1 (SAT-D206): USD limit at 40, EUR at 40.0199. 10 EUR = 400.199 TL exactly → 10.004975 USD → 10.00 USD,

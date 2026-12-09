@@ -206,7 +206,7 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             [party.OpenReceivables, party.BalanceDeductions ?? SalesRiskInput.Available([], null),
                 party.DocumentaryRisk ?? SalesRiskInput.Available([], null), shippedNotInvoiced, remainder, thisOrder], cancellationToken);
         var evaluation = SalesCustomerRiskCalculator.Evaluate(local, limitCurrency, party.OpenReceivables, shippedNotInvoiced,
-            remainder, thisOrder, party.CreditLimit, rates, party.BalanceDeductions, party.DocumentaryRisk);
+            remainder, thisOrder, party.CreditLimit, rates, party.BalanceDeductions, party.DocumentaryRisk, party.DocumentaryRiskCovering);
         return (party, remainder, shippedNotInvoiced, awaitingFinance, thisOrder, local, limitCurrency, evaluation);
     }
 
@@ -313,14 +313,15 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
         SalesRiskInput CreditLimit, string CreditLimitSource,
         SalesRiskInput Collateral, string CollateralSource, IReadOnlyList<SalesPartyRiskPolicyProofV1>? CollateralPolicyProofs = null,
         SalesRiskInput? BalanceDeductions = null, string? BalanceDeductionsSource = null,
-        SalesRiskInput? DocumentaryRisk = null, string? DocumentaryRiskSource = null);
+        SalesRiskInput? DocumentaryRisk = null, string? DocumentaryRiskSource = null,
+        SalesRiskInput? DocumentaryRiskCovering = null);
 
     private static PartyRiskInputs PartyRiskUnavailable(string reasonCode)
     {
         var unavailable = SalesRiskInput.Unavailable(reasonCode);
         const string source = SalesDraftRiskSourcesV1.PartyRiskOwner;
         return new PartyRiskInputs(unavailable, source, unavailable, source, unavailable, source, null, unavailable, source,
-            unavailable, source);
+            unavailable, source, null);
     }
 
     private async Task<PartyRiskInputs> PartyRiskAsync(Scope scope, string? permission, SalesOrderDraft draft, CancellationToken cancellationToken)
@@ -381,9 +382,21 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             documentary = read;
         }
 
+        // P2-f3: the covering part of the documentary risk; only meaningful with it, validated like the other figures.
+        SalesRiskInput? covering = null;
+        if (answer.DocumentaryRiskCovering is { } coveringFigure)
+        {
+            if (answer.DocumentaryRisk is null || !TryInput(coveringFigure, out var read) || coveringFigure.PolicyProofs is not null)
+            {
+                return PartyRiskUnavailable(SalesDraftRiskReasonCodesV1.PartyRiskAnswerInvalid);
+            }
+
+            covering = read;
+        }
+
         return new PartyRiskInputs(receivables, answer.OpenReceivables.Source, limit, answer.CreditLimit.Source,
             collateral, answer.Collateral.Source, answer.Collateral.PolicyProofs, deductions, answer.BalanceDeductions?.Source,
-            documentary, answer.DocumentaryRisk?.Source);
+            documentary, answer.DocumentaryRisk?.Source, covering);
     }
 
     private static bool ValidPolicyProofs(SalesPartyRiskFigureV1 figure, Guid companyId)
