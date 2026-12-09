@@ -793,9 +793,13 @@ function InventoryStockPositionView({
   return <main className={styles.page}>
     <header className={styles.header}>
       <h1>{STOCK_TEXT.heading}</h1>
-      <Link to={INVENTORY_SHORTAGE_WARNINGS_ROUTE}>{SHORTAGE_WARNING_TEXT.entryLink}</Link>
-      <Link to={INVENTORY_TRANSFERS_ROUTE}>{TRANSFER_TEXT.entryLink}</Link>
-      <Link to={inventoryNegativeStockAttemptPath(filters.productId, filters.locationId)}>{NEGATIVE_STOCK_ATTEMPT_TEXT.entryLink}</Link>
+      <nav aria-label={STOCK_TEXT.relatedLinks}>
+        <ul className={styles.headerLinks}>
+          <li><Link to={INVENTORY_SHORTAGE_WARNINGS_ROUTE}>{SHORTAGE_WARNING_TEXT.entryLink}</Link></li>
+          <li><Link to={INVENTORY_TRANSFERS_ROUTE}>{TRANSFER_TEXT.entryLink}</Link></li>
+          <li><Link to={inventoryNegativeStockAttemptPath(filters.productId, filters.locationId)}>{NEGATIVE_STOCK_ATTEMPT_TEXT.entryLink}</Link></li>
+        </ul>
+      </nav>
     </header>
 
     <div className={styles.toolbar}>
