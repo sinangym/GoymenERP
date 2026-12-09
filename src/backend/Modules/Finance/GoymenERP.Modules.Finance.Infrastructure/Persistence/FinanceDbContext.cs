@@ -167,6 +167,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCashAccounts(modelBuilder);
         ConfigurePartyCreditLimits(modelBuilder);
         ConfigureCreditLimitOpeningBatches(modelBuilder);
+        ConfigureOpenItemOpeningBatches(modelBuilder);
         ConfigurePartyCollaterals(modelBuilder);
         ConfigureOpeningBalances(modelBuilder);
         ConfigureOfficialSalesInvoices(modelBuilder);
@@ -617,7 +618,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "([SourceKind] <> '" + FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
                 + "' OR [Direction] = 1) AND "
                 + "([SourceKind] <> '" + FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment
-                + "' OR [Direction] = 2)");
+                + "' OR [Direction] = 2) AND "
+                // P2-e (YOL-D52, YOL-D81): each opening kind carries its own fixed direction.
+                + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningReceivableInvoice + "', '"
+                + FinanceOpenItemSourceKinds.OpeningSupplierAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningSupplierOverpayment
+                + "') OR [Direction] = 1) AND "
+                + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningPayableInvoice + "', '"
+                + FinanceOpenItemSourceKinds.OpeningCustomerAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningCustomerOverpayment
+                + "') OR [Direction] = 2)");
             // F2a: a foreign-currency invoice row carries both its rate and its TL equivalent; a TL row carries neither.
             // IS NOT NULL is explicit: a CHECK passes on UNKNOWN, so LEN(NULL) > 0 alone would admit a half-filled row.
             table.HasCheckConstraint("CK_OpenItems_Exchange",
@@ -2635,6 +2643,15 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceCreditLimitOpeningBatchRow.ApplyFailureCode),
                     ],
                     FinanceCreditLimitOpeningBatchLineRow => [nameof(FinanceCreditLimitOpeningBatchLineRow.Released)],
+                    // P2-e: the open item opening batch changes only by its one decision (with its admission receipt) and its
+                    // application outcome; a line only by its release. A command record is append-only (no entry here).
+                    FinanceOpenItemOpeningBatchRow =>
+                    [
+                        nameof(FinanceOpenItemOpeningBatchRow.Status), nameof(FinanceOpenItemOpeningBatchRow.DecidedBy),
+                        nameof(FinanceOpenItemOpeningBatchRow.DecidedAtUtc), nameof(FinanceOpenItemOpeningBatchRow.DecisionReason),
+                        nameof(FinanceOpenItemOpeningBatchRow.ReceiptId), nameof(FinanceOpenItemOpeningBatchRow.ApplyFailureCode),
+                    ],
+                    FinanceOpenItemOpeningBatchLineRow => [nameof(FinanceOpenItemOpeningBatchLineRow.Released)],
                     // FIN-S9 (FNS-D23): only the one decision (and FNS-D85's reversed mark); the opening's values never
                     // change. A movement is append-only (no entry here).
                     OpeningBalanceRow =>

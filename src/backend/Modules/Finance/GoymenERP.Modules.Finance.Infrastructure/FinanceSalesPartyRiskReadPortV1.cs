@@ -202,8 +202,14 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
+            // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
+            // customer's credit exposure: it is neither added nor netted off (like a payable).
+            if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
+                continue;
+            // An opening receivable invoice (P2-e, Mikro 120 at 31.12, gross like the official invoice) is open exposure.
             if (row.CurrencyId == Guid.Empty
-                || !string.Equals(row.SourceKind, FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, StringComparison.Ordinal)
+                || row.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
+                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
                 || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
                     itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
@@ -326,6 +332,33 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             }
 
             sums[payment.CurrencyId] = sums.TryGetValue(payment.CurrencyId, out var sum) ? sum.Add(share) : share;
+        }
+
+        // P2-e SAT-D486 (SAT-D52; down to zero is the implementation detail): an opening customer advance or overpayment (Mikro 340 at 31.12, an open
+        // payable item until it is offset) is money the customer has already paid, so it counts like an unallocated payment:
+        // its open amount is deducted from the same currency's open receivables, down to zero. Any row Finance cannot read →
+        // null (Unavailable).
+        const string advance = FinanceOpenItemSourceKinds.OpeningCustomerAdvance;
+        const string overpayment = FinanceOpenItemSourceKinds.OpeningCustomerOverpayment;
+        var open = FinanceOpenItemStatuses.Open;
+        var payable = FinanceOpenItemDirectionCodes.Payable;
+        var advances = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, companyAccountId).AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == payable
+                && (row.SourceKind == advance || row.SourceKind == overpayment))
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText })
+            .ToListAsync(cancellationToken);
+        var advanceAssignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
+            advances.Select(row => row.Id).ToList(), cancellationToken);
+        foreach (var prepaid in advances)
+        {
+            if (prepaid.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParseNonNegative(prepaid.OutstandingAmountText, out _)
+                || Share(prepaid.PartyId, prepaid.CompanyAccountId, prepaid.CurrencyId, prepaid.OutstandingAmountText,
+                    advanceAssignments[prepaid.Id].ToArray(), partyId, companyAccountId) is not { } credit)
+            {
+                return null;
+            }
+
+            sums[prepaid.CurrencyId] = sums.TryGetValue(prepaid.CurrencyId, out var sum) ? sum.Add(credit) : credit;
         }
 
         // Review A P2-1: a recorded R47 outgoing payment to the same customer account (e.g. an advance refunded) gives that money

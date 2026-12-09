@@ -16,6 +16,29 @@ public static class FinanceOpenItemSourceKinds
     /// direction is fixed by the kind; its producer (the Purchasing invoice finalisation port) comes with MOD-04.
     /// </summary>
     public const string ApprovedOfficialIncomingInvoiceInstallment = "official.incoming-invoice-installment.v1";
+
+    // W5-MIGRASYON/CUTOVER P2-e (YOL-D52, YOL-D81): opening items from an approved open item opening batch. Each kind fixes
+    // its direction (the database checks the pair): an unpaid invoice keeps its document's direction; an advance or an
+    // overpayment not yet tied to an invoice runs the other way (a customer's advance is the company's debt to the
+    // customer, Tekdüzen 340; an advance given to a supplier is the supplier's debt to the company, 159).
+
+    /// <summary>An unpaid customer invoice at the opening date (Mikro 120): a receivable.</summary>
+    public const string OpeningReceivableInvoice = "opening.receivable-invoice.v1";
+
+    /// <summary>An unpaid supplier invoice at the opening date (Mikro 320): a payable.</summary>
+    public const string OpeningPayableInvoice = "opening.payable-invoice.v1";
+
+    /// <summary>An advance received from a customer, not yet tied to an invoice: a payable to the customer.</summary>
+    public const string OpeningCustomerAdvance = "opening.customer-advance.v1";
+
+    /// <summary>A customer's overpayment not yet tied to an invoice: a payable to the customer.</summary>
+    public const string OpeningCustomerOverpayment = "opening.customer-overpayment.v1";
+
+    /// <summary>An advance given to a supplier, not yet tied to an invoice: a receivable from the supplier.</summary>
+    public const string OpeningSupplierAdvance = "opening.supplier-advance.v1";
+
+    /// <summary>An overpayment to a supplier not yet tied to an invoice: a receivable from the supplier.</summary>
+    public const string OpeningSupplierOverpayment = "opening.supplier-overpayment.v1";
 }
 
 public sealed record FinanceOpenItemSourceReference(
