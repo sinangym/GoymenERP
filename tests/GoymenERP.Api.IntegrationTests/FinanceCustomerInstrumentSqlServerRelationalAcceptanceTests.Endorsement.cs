@@ -1,6 +1,7 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using Microsoft.Data.SqlClient;
@@ -168,6 +169,69 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "; SELECT 1"));
         Assert.Equal(52572, refused.Number);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CustomerInstruments WHERE [Status] = 7"));
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7568133617 item 3 through real SQL: the endorsee is a dual-role account with an open supplier invoice of
+    /// 1000; the endorsement closed that debt, so the risk port no longer deducts it; the dishonour re-opens it.
+    /// </summary>
+    [SqlServerFact]
+    public async Task An_endorsement_to_a_dual_role_account_takes_its_closed_supplier_debt_out_of_the_risk_deductions()
+    {
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        var supplier = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var instrument = await run.ReceiveAsync(owners, Receive(owners));
+        await SeedSupplierInvoiceAsync(run, supplier, "1000.00");
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 1000m)], (await RiskAsync(run, supplier)).BalanceDeductions!.Amounts);
+
+        await using (var scope = run.Instruments(CompanyA, owners))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.EndorseAsync(scope.Context, Key("endorse"),
+                new CustomerInstrumentEndorseRequest(instrument.Id, "1", supplier.Party, supplier.Account,
+                    new DateOnly(2026, 9, 26), null), CancellationToken.None)).Outcome);
+        }
+
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 0m)], (await RiskAsync(run, supplier)).BalanceDeductions!.Amounts);
+
+        await using (var scope = run.Instruments(CompanyA, owners))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.ChangeStatusAsync(scope.Context, Key("bounce"),
+                new CustomerInstrumentStatusChangeRequest(instrument.Id, "2", CustomerInstrumentTransition.Dishonour,
+                    new DateOnly(2026, 10, 20), null, null), CancellationToken.None)).Outcome);
+        }
+
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 1000m)], (await RiskAsync(run, supplier)).BalanceDeductions!.Amounts);
+    }
+
+    /// <summary>SENTETIK: one open supplier invoice installment (payable) of the account, as the risk port deducts it.</summary>
+    private static async Task SeedSupplierInvoiceAsync(Run run, Owners account, string amount)
+    {
+        await using var db = run.Context(account.Company);
+        var batchId = Guid.NewGuid();
+        const string kind = FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment;
+        db.OpenItemSourceBatches.Add(new FinanceOpenItemSourceBatchRow
+        {
+            Id = batchId, CompanyId = account.Company, SourceKind = kind, SourceVersion = "synthetic-v1",
+            SourceChecksum = new string('e', 64),
+            IdempotencyKeyHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+            PayloadHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+            ActorId = "synthetic-finance-open-item-fixture", ResultJson = "{}",
+            CorrelationId = "synthetic-finance-open-item-fixture", AdmittedAtUtc = DateTimeOffset.UtcNow,
+        });
+        db.OpenItems.Add(new FinanceOpenItemRow
+        {
+            Direction = FinanceOpenItemDirectionCodes.Payable,
+            Id = Guid.NewGuid(), CompanyId = account.Company, SourceKind = kind,
+            SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(), SourceVersion = "1",
+            SourceBatchId = batchId, SourceBatchVersion = "synthetic-v1", SourceBatchChecksum = new string('e', 64),
+            PartyId = account.Party, CompanyAccountId = account.Account, CurrencyId = Currency,
+            OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
+            CreatedBy = "synthetic-finance-open-item-fixture", CreatedAtUtc = DateTimeOffset.UtcNow,
+            UpdatedBy = "synthetic-finance-open-item-fixture", UpdatedAtUtc = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
     }
 
     private static async Task<PartyLedgerCurrency> LedgerAsync(Run run, Guid party, Guid account)

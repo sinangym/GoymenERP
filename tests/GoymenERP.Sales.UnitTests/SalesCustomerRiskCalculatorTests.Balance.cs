@@ -151,6 +151,23 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_11_supplier_debt_closed_by_a_given_or_endorsed_cheque_is_not_deducted_in_a_dual_role_party()
+    {
+        // SINAN-CEVAP 7568133617 item 3 (SAT-D492 deducts only OPEN supplier debt), in the shape Finance's port answers.
+        // Dual-role account: receivable 40, supplier invoice 80. Before the decision the 80 was deducted: 40 − 80 → 0.
+        Assert.Equal(0m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(), documentaryRiskCovering: Tl()).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // An own cheque of 80 given to that supplier closed the debt: Finance deducts 0 → risk 40.
+        var given = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(0m), documentaryRisk: Tl(), documentaryRiskCovering: Tl());
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (given.Outcome, given.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Endorsement variant: another customer's cheque of 80 endorsed to this account closed the supplier debt the same way;
+        // the endorsed cheque is that OTHER customer's documentary risk, not this one's → risk 40.
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(0m), documentaryRisk: Tl(), documentaryRiskCovering: Tl()).InLimitCurrency!.GrossRisk!.Value.Amount);
+    }
+
+    [Fact]
     public void Golden_9_a_covering_part_larger_than_the_documentary_risk_or_unanswered_makes_the_check_unavailable()
     {
         var tooLarge = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),

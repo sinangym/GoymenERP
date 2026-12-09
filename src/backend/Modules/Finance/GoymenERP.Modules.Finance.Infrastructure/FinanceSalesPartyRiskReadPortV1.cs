@@ -306,6 +306,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .ToListAsync(cancellationToken);
         var assignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
             invoices.Select(row => row.Id).ToList(), cancellationToken);
+        var payables = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var invoice in invoices)
         {
             if (invoice.CurrencyId == Guid.Empty
@@ -318,10 +319,65 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
             }
 
-            sums[invoice.CurrencyId] = sums.TryGetValue(invoice.CurrencyId, out var sum) ? sum.Add(owed) : owed;
+            payables[invoice.CurrencyId] = payables.TryGetValue(invoice.CurrencyId, out var owedSum) ? owedSum.Add(owed) : owed;
+        }
+
+        // SINAN-CEVAP 7568133617 item 3 (SAT-D492 deducts only OPEN supplier debt): in a dual-role party, the supplier debt
+        // closed by an own cheque / note given to this account (P2-f1b, issued or paid — a returned or cancelled one re-opened
+        // it) or by a customer instrument endorsed to it (P2-f1a, endorsed or settled — one that came back unpaid re-opened it)
+        // is not open any more, so it is not deducted from the customer's risk. Those instruments are not allocated to the
+        // supplier invoices, so they are taken off the open supplier invoices here, per currency and down to zero: an excess is
+        // an advance to the supplier, which never changes the customer's risk (SAT-D494). A row Finance cannot read → Unavailable.
+        if (await ClosedSupplierDebtAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } closed)
+        {
+            return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
+        }
+
+        foreach (var (currencyId, owedTotal) in payables)
+        {
+            var stillOpen = closed.TryGetValue(currencyId, out var paidByInstrument)
+                ? owedTotal.CompareTo(paidByInstrument) > 0 ? owedTotal.Subtract(paidByInstrument) : owedTotal.Subtract(owedTotal)
+                : owedTotal;
+            sums[currencyId] = sums.TryGetValue(currencyId, out var sum) ? sum.Add(stillOpen) : stillOpen;
         }
 
         return Figure(sums, BalanceDeductionsSource, OpenItemUnreadable);
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7568133617 item 3: per currency, the supplier debt of the account closed by an instrument and not re-opened
+    /// — own given cheques / notes Issued or Paid to it, and customer instruments Endorsed (or EndorsementSettled) to it.
+    /// Null when a row cannot be read.
+    /// </summary>
+    private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ClosedSupplierDebtAsync(Guid companyId, Guid partyId,
+        Guid companyAccountId, CancellationToken cancellationToken)
+    {
+        const int issued = (int)GivenInstrumentStatus.Issued;
+        const int paid = (int)GivenInstrumentStatus.Paid;
+        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        const int settled = (int)CustomerInstrumentStatus.EndorsementSettled;
+        var given = await dbContext.GivenInstruments.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
+                && (row.Status == issued || row.Status == paid))
+            .Select(row => new { row.CurrencyId, row.AmountText })
+            .ToListAsync(cancellationToken);
+        var endorsedToIt = await dbContext.CustomerInstruments.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.EndorseePartyId == partyId
+                && row.EndorseeCompanyAccountId == companyAccountId && (row.Status == endorsed || row.Status == settled))
+            .Select(row => new { row.CurrencyId, row.AmountText })
+            .ToListAsync(cancellationToken);
+        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        foreach (var row in given.Concat(endorsedToIt))
+        {
+            if (row.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(row.AmountText, out var amount))
+            {
+                return null;
+            }
+
+            sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(amount) : amount;
+        }
+
+        return sums;
     }
 
     /// <summary>
@@ -483,8 +539,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
 
         // P2-f1a (SINAN-CEVAP 7555933914 item 1): an instrument endorsed to a supplier closed the customer's receivable as if it
         // had been collected — like a collected cheque's money event, its face value is customer credit not allocated to an
-        // invoice (an endorsement is not an F-03 source). It stays so after the endorsement is settled; a dishonour after the
-        // endorsement re-opens the receivable (the instrument is Bounced / Protested again), so it is no longer counted.
+        // invoice (not yet an F-03 source; SINAN-CEVAP 7568133617 item 2 makes it allocatable in the next slice). It stays so
+        // after the endorsement is settled; a dishonour after the endorsement re-opens the receivable (the instrument is Bounced / Protested again), so it is no longer counted.
         const int endorsedStatus = (int)CustomerInstrumentStatus.Endorsed;
         const int settledStatus = (int)CustomerInstrumentStatus.EndorsementSettled;
         var endorsedInstruments = await dbContext.CustomerInstruments.AsNoTracking()
