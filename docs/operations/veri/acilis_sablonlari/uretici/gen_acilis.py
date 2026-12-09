@@ -90,6 +90,10 @@ def build(path, title, intro, sheets, upload_lines):
                 checks.append(f'IF(AND({cu}<>"",{cu}<>"TRY",OR({fk}="",{tl}="")),"Dövizli kalemde faturaKuru ve tlKarsiligi zorunlu; ","")')
                 checks.append(f'IF(AND({cu}="TRY",OR({fk}<>"",{tl}<>"")),"TL kalemde faturaKuru ve tlKarsiligi boş olmalı; ","")')
                 checks.append(f'IF(AND(ISNUMBER({fk}),ISNUMBER({tl}),ISNUMBER({oa}),ROUND({oa}*{fk},2)<>{tl}),"Uyarı: TL karşılığı kalan × kur ile tutmuyor (ERP kendi hesabını kullanır); ","")')
+            if "drawer" in names:
+                dw, di = f"{L['drawer']}{r}", f"{L['direction']}{r}"
+                checks.append(f'IF(AND({di}="Received",{dw}=""),"Alınan çek/senette drawer (keşideci) zorunlu; ","")')
+                checks.append(f'IF(LEN({dw})>200,"drawer: en çok 200 karakter; ","")')
             if extra:
                 checks += extra(L, r, last)
             first = names[0]
@@ -233,6 +237,7 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("instrumentKind", "sys", "enum:Cheque|Note", True, "Cheque = çek, Note = senet.", 10),
          ("serialNumber", "sys", "text", True, "Çek/senet no.", 14),
          ("bankName", "sys", "text", False, "Banka adı (çekte).", 18),
+         ("drawer", "sys", "text", False, "Keşideci: çeki/senedi düzenleyen kişi/firma unvanı (müşteri çekinde müşteriden farklı olabilir), en çok 200 karakter. Alınan (Received) çek/senette zorunlu; sistem serialNumber + drawer + bankName ile tekilliği denetler.", 24),
          ("partyCode", "sys", "code", True, "İlgili carinin Mikro kodu.", 14),
          ("dueOn", "sys", "date", True, "Vade tarihi.", 11),
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),

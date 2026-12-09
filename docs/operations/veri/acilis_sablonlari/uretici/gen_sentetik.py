@@ -158,13 +158,13 @@ for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04
 r = 2
 for k in range(5):
     p = customers[k]
-    for col, v in enumerate(["MIKRO", f"CK-R-{k + 1}", "Received", "Cheque" if k < 4 else "Note", f"{9000000 + k * 137}", "SENTETIK Banka A" if k < 4 else "",
+    for col, v in enumerate(["MIKRO", f"CK-R-{k + 1}", "Received", "Cheque" if k < 4 else "Note", f"{9000000 + k * 137}", "SENTETIK Banka A" if k < 4 else "", f"SENTETIK Keşideci {k + 1}",
                              p["codes"]["Customer"], DAY0 + dt.timedelta(days=15 * (k + 1)), "TRY", round(random.uniform(48000, 300000), 2), "InPortfolio" if k != 2 else "AtBank"], start=1):
         if v != "": cs.cell(r, col, v)
     r += 1
 for k in range(3):
     p = suppliers[k]
-    for col, v in enumerate(["MIKRO", f"CK-G-{k + 1}", "Given", "Cheque", f"{9100000 + k * 211}", "SENTETIK Banka B", p["codes"]["Supplier"],
+    for col, v in enumerate(["MIKRO", f"CK-G-{k + 1}", "Given", "Cheque", f"{9100000 + k * 211}", "SENTETIK Banka B", "SENTETIK GDC (kendi çekimiz)", p["codes"]["Supplier"],
                              DAY0 + dt.timedelta(days=20 * (k + 1)), "TRY", round(random.uniform(200000, 900000), 2), "InPortfolio"], start=1):
         cs.cell(r, col, v)
     r += 1
