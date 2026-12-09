@@ -67,6 +67,12 @@ public sealed record SalesRiskInput(
 public static class SalesRiskComponents
 {
     public const string OpenReceivables = "OpenReceivables";
+
+    /// <summary>
+    /// SAT-D492: what the risk's balance component deducts from the open receivables — unallocated payments, received
+    /// advances/overpayments and open supplier invoices. Netted with <see cref="OpenReceivables"/> into one balance, never added.
+    /// </summary>
+    public const string BalanceDeductions = "BalanceDeductions";
     public const string ShippedNotInvoiced = "ShippedNotInvoiced";
     public const string ApprovedUnshippedRemainder = "ApprovedUnshippedRemainder";
     public const string CreditLimit = "CreditLimit";
@@ -114,6 +120,12 @@ public static class SalesRiskReasonCodes
 
     /// <summary>SAT-D53: the credit limit's currency has no approved money scale here: the limit-currency totals are not made.</summary>
     public const string LimitCurrencyUnavailable = "limit_currency_unavailable";
+
+    /// <summary>
+    /// SAT-D492: the balance component nets amounts of several currencies in TL, and the local currency (TL) has no approved money
+    /// scale here: the balance is not made (never netted per currency instead).
+    /// </summary>
+    public const string LocalCurrencyUnavailable = "local_currency_unavailable";
 }
 
 /// <summary>Why the check is not a plain "within" / "over": the part it is about and a stable code.</summary>
@@ -167,6 +179,14 @@ public sealed record SalesRiskEvaluation(
 /// rounded); amounts on different tax bases are never added (SAT-D46: all VAT-included).</item>
 /// <item><b>Boundary</b> (SAT-D49): "over" means the total EXCEEDS the limit (strictly greater); a total equal to the limit is
 /// within it.</item>
+/// <item><b>SAT-D492</b> (SAT-D488–SAT-D491, SAT-D494): when the owner answers the balance deductions, the open receivables
+/// stage is the BALANCE component: all open receivables − all received advances, overpayments and unallocated payments − all open
+/// supplier invoices, every amount in TL at the check day's TCMB selling rate (SAT-D47; no rate → "hesaplanamıyor"), and 0 when
+/// it is negative — floored BEFORE the shipped, remainder and this-order stages are added (S19). When every amount is already in
+/// the total's currency it is netted there (the same figure without a round trip through TL); otherwise each amount is converted
+/// to TL and rounded on its own (SAT-D207), the TL net is floored and then converted once to the total's currency (SAT-D200,
+/// SAT-D203, rounded per SAT-D206). Without deductions the receivables are taken as answered (an owner netting them per currency
+/// itself).</item>
 /// <item>Collateral, DBS and net risk are NOT inputs: they belong to the net-risk policy (DEC-FIN-007/008, OPEN-010) and stay out
 /// of the gross risk and of this outcome.</item>
 /// </list>
@@ -195,7 +215,8 @@ public static class SalesCustomerRiskCalculator
         SalesRiskInput approvedUnshippedRemainder,
         SalesRiskInput thisOrder,
         SalesRiskInput creditLimit,
-        SalesRiskExchangeRates? exchangeRates = null)
+        SalesRiskExchangeRates? exchangeRates = null,
+        SalesRiskInput? balanceDeductions = null)
     {
         var rates = exchangeRates ?? SalesRiskExchangeRates.None;
         ArgumentNullException.ThrowIfNull(openReceivables);
@@ -241,6 +262,21 @@ public static class SalesCustomerRiskCalculator
             answered.Add(component);
         }
 
+        // SAT-D492: the deductions are checked like a part (answered, well-formed) but carry no tax basis of their own: they are
+        // money received or owed back, netted with the receivables, never added to them.
+        var deductionsReady = balanceDeductions is null;
+        if (balanceDeductions is not null && Answered(SalesRiskComponents.BalanceDeductions, balanceDeductions, reasons))
+        {
+            if (balanceDeductions.Amounts.Any(amount => amount is null || amount.Amount < 0m))
+            {
+                reasons.Add(new SalesRiskReason(SalesRiskComponents.BalanceDeductions, SalesRiskReasonCodes.AmountInvalid));
+            }
+            else
+            {
+                deductionsReady = true;
+            }
+        }
+
         var basesAgree = exposures.Append(thisPart)
             .Where(part => answered.Contains(part.Component))
             .Select(part => part.Input.TaxBasis)
@@ -258,9 +294,17 @@ public static class SalesCustomerRiskCalculator
             var sums = new Dictionary<string, Money>(StringComparer.Ordinal);
             foreach (var (component, input) in exposures.Append(thisPart))
             {
-                if (answered.Contains(component) && Sum(component, input, target.CurrencyId, target.Scale, totalReasons, rates) is { } sum)
+                if (!answered.Contains(component))
                 {
-                    sums[component] = sum;
+                    continue;
+                }
+
+                var sum = component == SalesRiskComponents.OpenReceivables && balanceDeductions is not null
+                    ? deductionsReady ? Balance(input, balanceDeductions, target, local, totalReasons, rates) : null
+                    : Sum(component, input, target.CurrencyId, target.Scale, totalReasons, rates);
+                if (sum is { } made)
+                {
+                    sums[component] = made;
                 }
             }
 
@@ -328,6 +372,65 @@ public static class SalesCustomerRiskCalculator
         {
             throw new ArgumentOutOfRangeException(name, $"Para ölçeği 0 ile {Money.MaximumScale} arasında olmalıdır.");
         }
+    }
+
+    /// <summary>
+    /// SAT-D492: the balance component in <paramref name="target"/> — receivables − deductions, floored at zero. Netted in the
+    /// target currency when every amount is already in it; otherwise each amount is converted to TL (rounded on its own,
+    /// SAT-D207), the TL net is floored, and the floored TL amount is converted once to the target (SAT-D200/D203/D206).
+    /// </summary>
+    private static Money? Balance(SalesRiskInput receivables, SalesRiskInput deductions, SalesRiskCurrency target,
+        SalesRiskCurrency? local, List<SalesRiskReason> reasons, SalesRiskExchangeRates rates)
+    {
+        const string component = SalesRiskComponents.OpenReceivables;
+        var inTarget = receivables.Amounts.Concat(deductions.Amounts).All(amount => amount.CurrencyId == target.CurrencyId);
+        var netting = inTarget ? target : local;
+        if (netting is null)
+        {
+            reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.LocalCurrencyUnavailable));
+            return null;
+        }
+
+        var owed = Sum(component, receivables, netting.CurrencyId, netting.Scale, reasons, rates);
+        var paid = Sum(SalesRiskComponents.BalanceDeductions, deductions, netting.CurrencyId, netting.Scale, reasons, rates);
+        if (owed is not { } receivable || paid is not { } deducted)
+        {
+            return null;
+        }
+
+        Money net;
+        try
+        {
+            net = receivable.Subtract(deducted);
+        }
+        catch (OverflowException)
+        {
+            reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.AmountInvalid));
+            return null;
+        }
+
+        // S19 / SAT-D489: a balance in the customer's favour is zero risk; it never opens room above the limit.
+        var floored = net.IsLessThan(Money.Zero(netting.CurrencyId, netting.Scale)) ? Money.Zero(netting.CurrencyId, netting.Scale) : net;
+        if (netting.CurrencyId == target.CurrencyId)
+        {
+            return floored;
+        }
+
+        try
+        {
+            if (SalesRiskCurrencyConversion.Convert(floored.Amount, netting.CurrencyId, target.CurrencyId, target.Scale, rates) is { } converted)
+            {
+                return converted;
+            }
+        }
+        catch (OverflowException)
+        {
+            reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.AmountInvalid));
+            return null;
+        }
+
+        reasons.Add(new SalesRiskReason(component, SalesRiskReasonCodes.ExchangeRateUnavailable));
+        return null;
     }
 
     /// <summary>The input's amounts as one <see cref="Money"/> in the check currency, or null with its reasons.</summary>

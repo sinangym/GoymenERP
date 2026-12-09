@@ -36,6 +36,15 @@ public enum SalesPartyRiskFigureStateV1
 /// <summary>
 /// The owner's answer for one customer account of the context company. <paramref name="Collateral"/> is reported for the screen
 /// only: it is a net-risk input (DEC-FIN-007 note, OPEN-010 haircut) and never enters the gross risk.
+/// <para>
+/// <paramref name="BalanceDeductions"/> (SAT-D492, SAT-D488–SAT-D491, SAT-D494): when the owner answers it, its
+/// <paramref name="OpenReceivables"/> are the GROSS open receivables (not netted) and this figure lists, per currency, what the
+/// risk's balance component deducts — the customer's unallocated payments and received advances/overpayments (SAT-D52: a
+/// cheque or DBS not yet paid is not a payment) and the account's open supplier invoices, due or not (SAT-D490; a supplier
+/// advance we gave is neither, SAT-D494). The consumer nets both in TL at the check day's rate and floors the result at zero
+/// (<c>SalesCustomerRiskCalculator</c>). Null: an owner that does not separate them (its receivables are already net per
+/// currency, the pre-SAT-D492 shape).
+/// </para>
 /// </summary>
 public sealed record SalesPartyRiskReadAnswerV1(
     Guid CompanyId,
@@ -43,7 +52,8 @@ public sealed record SalesPartyRiskReadAnswerV1(
     Guid CompanyAccountId,
     SalesPartyRiskFigureV1 OpenReceivables,
     SalesPartyRiskFigureV1 CreditLimit,
-    SalesPartyRiskFigureV1 Collateral);
+    SalesPartyRiskFigureV1 Collateral,
+    SalesPartyRiskFigureV1? BalanceDeductions = null);
 
 /// <summary>
 /// One figure: its state, the owner's stable source name, the amounts per currency (exact, never converted or rounded), whether

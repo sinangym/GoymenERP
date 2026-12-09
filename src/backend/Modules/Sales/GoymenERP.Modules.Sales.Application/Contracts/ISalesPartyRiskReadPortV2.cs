@@ -100,10 +100,12 @@ public sealed record SalesPartyRiskReadAnswerV2(
     SalesPartyRiskFigureV1 OpenReceivables,
     SalesPartyRiskFigureV1 CreditLimit,
     SalesPartyRiskFigureV1 Collateral,
-    SalesPartyRiskProcessedInvoicesV2 ProcessedSalesInvoices)
+    SalesPartyRiskProcessedInvoicesV2 ProcessedSalesInvoices,
+    SalesPartyRiskFigureV1? BalanceDeductions = null)
 {
     /// <summary>The V1 figures of this answer, so the consumer validates them with the V1 rules unchanged.</summary>
-    public SalesPartyRiskReadAnswerV1 ToV1() => new(CompanyId, PartyId, CompanyAccountId, OpenReceivables, CreditLimit, Collateral);
+    public SalesPartyRiskReadAnswerV1 ToV1() =>
+        new(CompanyId, PartyId, CompanyAccountId, OpenReceivables, CreditLimit, Collateral, BalanceDeductions);
 
     /// <summary>
     /// Whether <paramref name="answer"/>'s processed set is well formed for <paramref name="query"/> (the consumer reads anything

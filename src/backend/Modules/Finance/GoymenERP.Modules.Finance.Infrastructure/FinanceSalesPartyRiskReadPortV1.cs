@@ -51,6 +51,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     public const string OpenItemsSource = "finance.open-items";
     public const string CreditLimitSource = "finance.party-credit-limit";
     public const string CollateralSource = "finance.party-collateral";
+    public const string BalanceDeductionsSource = "finance.balance-deductions";
 
     /// <summary>The stable reason codes of this owner's figures.</summary>
     public const string CreditLimitNotSet = "finance_credit_limit_not_set";
@@ -70,16 +71,21 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
 
         var companyId = companyContext.CompanyId;
         // No customer named: nothing can be read for it — never a recorded zero.
-        var receivables = partyId == Guid.Empty || companyAccountId == Guid.Empty
+        // SAT-D492: the gross open receivables and, separately, what the balance component nets off them; Sales nets both in TL.
+        var unidentified = partyId == Guid.Empty || companyAccountId == Guid.Empty;
+        var receivables = unidentified
             ? Unavailable(CustomerUnidentified)
-            : await OpenReceivablesAsync(companyId, partyId, companyAccountId, cancellationToken);
+            : await OpenReceivablesAsync(companyId, partyId, companyAccountId, cancellationToken, netPayments: false);
+        var deductions = unidentified
+            ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, BalanceDeductionsSource, [], null, CustomerUnidentified)
+            : await BalanceDeductionsAsync(companyId, partyId, companyAccountId, cancellationToken);
         var creditLimit = partyId == Guid.Empty || companyAccountId == Guid.Empty
             ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, CreditLimitSource, [], null, CustomerUnidentified)
             : await CreditLimitAsync(companyId, partyId, companyAccountId, cancellationToken);
         var collateral = partyId == Guid.Empty || companyAccountId == Guid.Empty
             ? new SalesPartyRiskFigureV1(SalesPartyRiskFigureStateV1.Unavailable, CollateralSource, [], null, CustomerUnidentified)
             : await CollateralAsync(companyId, partyId, companyAccountId, cancellationToken);
-        return new SalesPartyRiskReadAnswerV1(companyId, partyId, companyAccountId, receivables, creditLimit, collateral);
+        return new SalesPartyRiskReadAnswerV1(companyId, partyId, companyAccountId, receivables, creditLimit, collateral, deductions);
     }
 
     /// <summary>
@@ -183,8 +189,13 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             [new SalesPartyRiskAmountV1(currencyId, amount)], IncludesTax: null, null);
     }
 
+    /// <summary>
+    /// The account's open receivables per currency. <paramref name="netPayments"/> true (the credit panel's per-currency view, the
+    /// pre-SAT-D492 shape): less the unallocated payments of the same currency, down to zero. False (the risk port, SAT-D492): the
+    /// gross receivables; the deductions are answered on their own by <see cref="BalanceDeductionsAsync"/>.
+    /// </summary>
     internal async Task<SalesPartyRiskFigureV1> OpenReceivablesAsync(Guid companyId, Guid partyId, Guid companyAccountId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool netPayments = true)
     {
         var open = FinanceOpenItemStatuses.Open;
         // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
@@ -221,21 +232,77 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
         }
 
-        // SAT-D52: the customer's payments not yet allocated to an invoice are deducted, per currency.
-        if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } unallocated)
+        if (netPayments)
         {
-            return Unavailable();
-        }
-
-        foreach (var (currencyId, paid) in unallocated)
-        {
-            if (sums.TryGetValue(currencyId, out var owed))
+            // SAT-D52: the customer's payments not yet allocated to an invoice are deducted, per currency.
+            if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } unallocated)
             {
-                // Open receivables are deducted down to zero, never below: an advance beyond them is not a negative receivable.
-                sums[currencyId] = owed.CompareTo(paid) > 0 ? owed.Subtract(paid) : owed.Subtract(owed);
+                return Unavailable();
+            }
+
+            foreach (var (currencyId, paid) in unallocated)
+            {
+                if (sums.TryGetValue(currencyId, out var owed))
+                {
+                    // Open receivables are deducted down to zero, never below: an advance beyond them is not a negative receivable.
+                    sums[currencyId] = owed.CompareTo(paid) > 0 ? owed.Subtract(paid) : owed.Subtract(owed);
+                }
             }
         }
 
+        return Figure(sums, OpenItemsSource, OpenItemUnreadable);
+    }
+
+    /// <summary>
+    /// SAT-D492 (SAT-D488, SAT-D490, SAT-D491, SAT-D494): per currency, what the risk's balance component deducts from the gross
+    /// open receivables — the customer's unallocated payments, received opening advances and overpayments, net of refunds paid back
+    /// (<see cref="UnallocatedPaymentsAsync"/>; SAT-D52: a cheque or DBS not yet paid is not a payment), PLUS every OPEN supplier
+    /// invoice installment of the same account, due or not (an approved incoming official invoice or an opening payable invoice;
+    /// SAT-D490: an order not yet invoiced is not one). A supplier advance or overpayment we gave is a receivable-direction item and
+    /// is neither added nor deducted (SAT-D494). A payable item of a kind Finance does not know here, or any row it cannot read,
+    /// makes the figure Unavailable — never a partial deduction. The amounts include taxes (gross invoice installments, money).
+    /// </summary>
+    internal async Task<SalesPartyRiskFigureV1> BalanceDeductionsAsync(Guid companyId, Guid partyId, Guid companyAccountId,
+        CancellationToken cancellationToken)
+    {
+        if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } sums)
+        {
+            return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
+        }
+
+        var open = FinanceOpenItemStatuses.Open;
+        var payable = FinanceOpenItemDirectionCodes.Payable;
+        const string customerAdvance = FinanceOpenItemSourceKinds.OpeningCustomerAdvance;
+        const string customerOverpayment = FinanceOpenItemSourceKinds.OpeningCustomerOverpayment;
+        // The customer advances are already in the unallocated payments; every other payable item must be a supplier invoice.
+        var invoices = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, companyAccountId).AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == payable
+                && row.SourceKind != customerAdvance && row.SourceKind != customerOverpayment)
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.SourceKind, row.OutstandingAmountText })
+            .ToListAsync(cancellationToken);
+        var assignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
+            invoices.Select(row => row.Id).ToList(), cancellationToken);
+        foreach (var invoice in invoices)
+        {
+            if (invoice.CurrencyId == Guid.Empty
+                || invoice.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment
+                    or FinanceOpenItemSourceKinds.OpeningPayableInvoice)
+                || !FinanceExactDecimalText.TryParseNonNegative(invoice.OutstandingAmountText, out _)
+                || Share(invoice.PartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.OutstandingAmountText,
+                    assignments[invoice.Id].ToArray(), partyId, companyAccountId) is not { } owed)
+            {
+                return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
+            }
+
+            sums[invoice.CurrencyId] = sums.TryGetValue(invoice.CurrencyId, out var sum) ? sum.Add(owed) : owed;
+        }
+
+        return Figure(sums, BalanceDeductionsSource, OpenItemUnreadable);
+    }
+
+    /// <summary>Exact per-currency sums as an available figure (taxes included), or Unavailable when one does not fit a decimal.</summary>
+    private static SalesPartyRiskFigureV1 Figure(SortedDictionary<Guid, FinanceExactDecimalText> sums, string source, string unreadable)
+    {
         var amounts = new List<SalesPartyRiskAmountV1>(sums.Count);
         foreach (var (currencyId, sum) in sums)
         {
@@ -244,13 +311,13 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 || !FinanceExactDecimalText.Equal(text, amount.ToString(CultureInfo.InvariantCulture)))
             {
                 // Finance keeps amounts without a digit limit; a sum System.Decimal cannot hold exactly is never rounded to fit.
-                return Unavailable();
+                return Unavailable(unreadable) with { Source = source };
             }
 
             amounts.Add(new SalesPartyRiskAmountV1(currencyId, amount));
         }
 
-        return Available(amounts);
+        return Available(amounts) with { Source = source };
     }
 
     /// <summary>

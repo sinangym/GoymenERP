@@ -62,9 +62,13 @@ public sealed class SalesRiskReadContractTests
         var parameters = Assert.Single(typeof(SalesPartyRiskReadAnswerV2).GetConstructors(),
             candidate => candidate.GetParameters().All(parameter => parameter.ParameterType != typeof(SalesPartyRiskReadAnswerV2)))
             .GetParameters();
-        Assert.Equal(["CompanyId", "PartyId", "CompanyAccountId", "OpenReceivables", "CreditLimit", "Collateral", "ProcessedSalesInvoices"],
+        // SAT-D492: the balance deductions trail as an optional figure, so an owner that does not separate them still compiles.
+        Assert.Equal(["CompanyId", "PartyId", "CompanyAccountId", "OpenReceivables", "CreditLimit", "Collateral", "ProcessedSalesInvoices",
+                "BalanceDeductions"],
             parameters.Select(parameter => parameter.Name!));
-        Assert.Equal(typeof(SalesPartyRiskProcessedInvoicesV2), parameters[^1].ParameterType);
+        Assert.Equal(typeof(SalesPartyRiskProcessedInvoicesV2), parameters[^2].ParameterType);
+        Assert.Equal(typeof(SalesPartyRiskFigureV1), parameters[^1].ParameterType);
+        Assert.True(parameters[^1].HasDefaultValue);
         Assert.Equal(["PartyId", "CompanyAccountId", "SalesInvoiceIds"],
             typeof(SalesPartyRiskReadQueryV2).GetConstructors()
                 .Single(candidate => candidate.GetParameters().All(parameter => parameter.ParameterType != typeof(SalesPartyRiskReadQueryV2)))

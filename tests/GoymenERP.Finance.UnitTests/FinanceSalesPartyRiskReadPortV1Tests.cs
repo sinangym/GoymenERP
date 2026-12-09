@@ -87,10 +87,52 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
 
         var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
 
-        // TRY: 85.25 owed − (30.00 + 5.00 + 1.00) unallocated = 49.25. USD: 40.00 − 100.00 → 0 (not below).
+        // SAT-D492: the port answers the gross receivables (TRY 85.25, USD 40.00) and, on their own, the deductions the
+        // balance nets off them — TRY 30.00 + 5.00 + 1.00 unallocated, USD 100.00, EUR 10.00 (netted by Sales in TL, not here).
         Assert.Equal(SalesPartyRiskFigureStateV1.Available, answer.OpenReceivables.State);
-        Assert.Equal([new SalesPartyRiskAmountV1(Try, 49.25m), new SalesPartyRiskAmountV1(Usd, 0m)], answer.OpenReceivables.Amounts);
+        AssertAmounts(answer.OpenReceivables, new(Try, 85.25m), new(Usd, 40m));
+        AssertAmounts(answer.BalanceDeductions!, new(Try, 36m), new(Usd, 100m), new(Eur, 10m));
+        Assert.Equal(FinanceSalesPartyRiskReadPortV1.BalanceDeductionsSource, answer.BalanceDeductions!.Source);
         Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
+    [Fact]
+    public async Task Open_supplier_invoices_of_the_same_account_are_deductions_and_a_supplier_advance_we_gave_is_neither()
+    {
+        FinanceOpenItemRow Payable(string kind, string outstanding, Guid? currency = null, int direction = FinanceOpenItemDirectionCodes.Payable,
+            int status = FinanceOpenItemStatuses.Open)
+        {
+            var row = Row(outstanding, outstanding, status, currency);
+            row.SourceKind = kind;
+            row.Direction = direction;
+            return row;
+        }
+
+        await using var run = await Run.CreateAsync(
+        [
+            Row("500.00", "500.00"),
+            // SAT-D490: open supplier invoices, due or not, official or opening, in any currency.
+            Payable(FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment, "120.00"),
+            Payable(FinanceOpenItemSourceKinds.OpeningPayableInvoice, "30.50"),
+            Payable(FinanceOpenItemSourceKinds.OpeningPayableInvoice, "10.00", currency: Usd),
+            // A closed supplier invoice is not open.
+            Payable(FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment, "999.00", status: FinanceOpenItemStatuses.Closed),
+            // SAT-D494: a supplier advance or overpayment we gave (a receivable-direction item) is neither added nor deducted.
+            Payable(FinanceOpenItemSourceKinds.OpeningSupplierAdvance, "70.00", direction: FinanceOpenItemDirectionCodes.Receivable),
+            Payable(FinanceOpenItemSourceKinds.OpeningSupplierOverpayment, "5.00", direction: FinanceOpenItemDirectionCodes.Receivable),
+        ], payments: []);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 500m)], answer.OpenReceivables.Amounts);
+        AssertAmounts(answer.BalanceDeductions!, new(Try, 150.50m), new(Usd, 10m));
+        Assert.True(answer.BalanceDeductions!.IncludesTax);
+
+        // A payable item of a kind Finance does not know here: never a partial deduction.
+        await using var unknown = await Run.CreateAsync([Row("500.00", "500.00"), Payable("someone.else.v1", "1.00")], payments: []);
+        var refused = (await unknown.Port(Company).ReadPartyRiskAsync(Party, Account)).BalanceDeductions!;
+        Assert.Equal((SalesPartyRiskFigureStateV1.Unavailable, FinanceSalesPartyRiskReadPortV1.OpenItemUnreadable),
+            (refused.State, refused.ReasonCode));
     }
 
     [Fact]
@@ -104,6 +146,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
 
         Assert.Equal([new SalesPartyRiskAmountV1(Try, 75.25m)], answer.OpenReceivables.Amounts);
+        Assert.Empty(answer.BalanceDeductions!.Amounts);
     }
 
     [Fact]
@@ -113,8 +156,9 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         await using (var refunded = await Run.CreateAsync([Row("125.50", "75.25")], payments: [Payment(Guid.NewGuid(), "100.00")],
             outgoing: [Outgoing("100.00")]))
         {
-            Assert.Equal([new SalesPartyRiskAmountV1(Try, 75.25m)],
-                (await refunded.Port(Company).ReadPartyRiskAsync(Party, Account)).OpenReceivables.Amounts);
+            var answer = await refunded.Port(Company).ReadPartyRiskAsync(Party, Account);
+            Assert.Equal([new SalesPartyRiskAmountV1(Try, 75.25m)], answer.OpenReceivables.Amounts);
+            Assert.Equal([new SalesPartyRiskAmountV1(Try, 0m)], answer.BalanceDeductions!.Amounts);
         }
 
         // A partial refund of 30.00 leaves 20.00 of a 50.00 advance to deduct; a refund larger than the credit stops at zero
@@ -127,15 +171,16 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
                 Outgoing("500.00", party: Guid.NewGuid()), Outgoing("500.00", company: OtherCompany),
             ]))
         {
-            Assert.Equal([new SalesPartyRiskAmountV1(Try, 55.25m), new SalesPartyRiskAmountV1(Usd, 40m)],
-                (await partial.Port(Company).ReadPartyRiskAsync(Party, Account)).OpenReceivables.Amounts);
+            var answer = await partial.Port(Company).ReadPartyRiskAsync(Party, Account);
+            AssertAmounts(answer.OpenReceivables, new(Try, 75.25m), new(Usd, 40m));
+            AssertAmounts(answer.BalanceDeductions!, new(Try, 20m), new(Usd, 0m));
         }
 
         // An outgoing row Finance cannot read: unavailable, never a partial netting.
         await using var broken = await Run.CreateAsync([Row("125.50", "75.25")], payments: [Payment(Guid.NewGuid(), "10.00")],
             outgoing: [Outgoing("-1")]);
         Assert.Equal(SalesPartyRiskFigureStateV1.Unavailable,
-            (await broken.Port(Company).ReadPartyRiskAsync(Party, Account)).OpenReceivables.State);
+            (await broken.Port(Company).ReadPartyRiskAsync(Party, Account)).BalanceDeductions!.State);
     }
 
     [Fact]
@@ -148,8 +193,9 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         await using var run = await Run.CreateAsync([Row("125.50", "125.50")], payments: [Payment(Guid.NewGuid(), "100.00")],
             outgoing: [refund, kept], paymentReversals: [PaymentReversal(refund)]);
 
-        Assert.Equal([new SalesPartyRiskAmountV1(Try, 55.50m)],
-            (await run.Port(Company).ReadPartyRiskAsync(Party, Account)).OpenReceivables.Amounts);
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 125.50m)], answer.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 70m)], answer.BalanceDeductions!.Amounts);
     }
 
     [Fact]
@@ -172,7 +218,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
 
             Assert.Equal((SalesPartyRiskFigureStateV1.Unavailable, FinanceSalesPartyRiskReadPortV1.OpenItemUnreadable),
-                (answer.OpenReceivables.State, answer.OpenReceivables.ReasonCode));
+                (answer.BalanceDeductions!.State, answer.BalanceDeductions.ReasonCode));
         }
     }
 
@@ -354,15 +400,17 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             Assigned(FinanceBalanceAssignmentKinds.Payment, refund.PaymentId, "5.00"),
         ]);
 
-        // Predecessor: item 100 - 60 = 40; receipt 30 - 20 = 10 unallocated, refund 8 - 5 = 3 nets it to 7 → 33.
+        // Predecessor: item 100 - 60 = 40; receipt 30 - 20 = 10 unallocated, refund 8 - 5 = 3 nets it to a 7 deduction.
         var predecessor = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
         Assert.Equal(SalesPartyRiskFigureStateV1.Available, predecessor.OpenReceivables.State);
-        Assert.Equal([new SalesPartyRiskAmountV1(Try, 33m)], predecessor.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 40m)], predecessor.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 7m)], predecessor.BalanceDeductions!.Amounts);
 
-        // Successor: item 60; receipt 20, refund 5 nets it to 15 → 45. Nothing is read twice across the two accounts.
+        // Successor: item 60; receipt 20, refund 5 nets it to a 15 deduction. Nothing is read twice across the two accounts.
         var successor = await run.Port(Company).ReadPartyRiskAsync(successorParty, successorAccount);
         Assert.Equal(SalesPartyRiskFigureStateV1.Available, successor.OpenReceivables.State);
-        Assert.Equal([new SalesPartyRiskAmountV1(Try, 45m)], successor.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 60m)], successor.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 15m)], successor.BalanceDeductions!.Amounts);
         Assert.False(run.Db.ChangeTracker.HasChanges());
     }
 
@@ -690,4 +738,8 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             }
         }
     }
+
+    private static void AssertAmounts(SalesPartyRiskFigureV1 figure, params SalesPartyRiskAmountV1[] expected) =>
+        Assert.Equal(expected.OrderBy(amount => amount.CurrencyId), figure.Amounts.OrderBy(amount => amount.CurrencyId));
+
 }

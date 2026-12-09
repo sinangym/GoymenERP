@@ -400,6 +400,13 @@ read measures `sales.drafts.read` and discloses amounts only with `sales.orders.
   exact decimal text and handed over as `decimal` only when it round-trips exactly. The admitted items are approved official
   invoice installments, so the figure includes taxes. A row that does not parse, or another source kind, makes the figure
   `Unavailable` — never a partial sum.
+- **SAT-D492 (risk port shape, supersedes the per-currency netting below for the Sales risk read):** the port answers the GROSS
+  open receivables and a separate `BalanceDeductions` figure (`finance.balance-deductions`): the unallocated payments, received
+  opening advances/overpayments (net of refunds, as below) plus every OPEN supplier invoice installment of the same account, due or
+  not (`official.incoming-invoice-installment.v1`, `opening.payable-invoice.v1`; SAT-D490). A supplier advance/overpayment we gave
+  is neither (SAT-D494); an unknown payable kind or unreadable row makes the figure `Unavailable`. Sales nets the two in TL at the
+  check day's TCMB selling rate and floors the balance at zero before the order stages (`SalesCustomerRiskCalculator`). The credit
+  panel (`FinancePartyCreditPanelService`) keeps its per-currency view below (`OpenReceivablesAsync(netPayments: true)`).
 - **Unallocated payments (SAT-D52):** deducted per currency from the open receivables of the SAME currency, down to zero and
   never below (a larger advance does not reduce other stages or currencies; EK7 open item). A payment is a recorded bank/POS
   receipt (`MoneyEventKinds.ManualBankReceiptRecorded`) or a collected cheque/note (`CustomerInstrumentCollected`); its
@@ -1008,9 +1015,10 @@ açık kalemi varken tek tutarlı cari açılışının önerisi ve onayı 422 `
 arasında kilit gerekmez: parti satırı gönderimden serbest bırakılana kadar, cari açılışı da onaydan önce (öneri olarak)
 kalıcıdır; son yazan taraf (onay SERIALIZABLE işlemde, satır kaydı kendi işleminde) öbürünün önceki kaydını görür.
 Satış riski açılış alacak faturalarını açık risk sayar; açılıştaki müşteri avansı/fazla ödemesi eşleşmemiş ödeme gibi
-aynı para birimindeki açık alacaktan sıfıra kadar düşülür (SAT-D486, SAT-D52); verilen avans/fazla ödeme
-müşteri riski değildir (ALS-D42: satış riski müşteri alacağı üzerinden). Avansın aynı para birimindeki açık alacağı aşan
-kısmının riske etkisi SAT-D486'da seçilmemiştir; bu dilim fazlayı yok sayar (düşüm sıfırda durur). Açılış avansı eşleşmemiş
+riskin bakiye bileşeninden düşülür. P2-e2b'den itibaren (SAT-D492) bakiye bileşeni bütün açık alacaklar − alınan avans/fazla
+ödeme/eşleşmemiş tahsilat − açık tedarikçi faturalarıdır; hepsi günün TCMB döviz satış kuruyla TL'ye çevrilip netlenir, eksiyse 0
+alınır (para birimi başına sıfırda durma ve "fazlası yok sayılır" hükmü SAT-D492 ile değişti). Verilen avans/fazla ödeme
+müşteri riskini etkilemez (SAT-D494). Kredi paneli para birimi başına eski görünümü sürdürür. Açılış avansı eşleşmemiş
 ödeme havuzuna girdiği için aynı cariye yapılan giden ödemenin netleştirmesi bu havuzu da azaltır; sapma riski artıran
 (temkinli) yöndedir. Açılış kaleminin başlangıç tutarı açılıştaki açık tutar olduğundan, açılış tarihinden önceki bir güne
 as-of okuma kalemi açılıştaki açık tutarla gösterir. Avans mahsubu bu dilimde yoktur (FNS-D155: canlının ilk haftası, ayrı dilim; müşteri avansı mahsubu tedarikçiyle aynı, FNS-D156).
