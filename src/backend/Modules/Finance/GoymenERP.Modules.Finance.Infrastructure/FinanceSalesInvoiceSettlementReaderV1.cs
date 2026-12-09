@@ -194,7 +194,7 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                 var applied = reduced[item.Id];
                 foreach (var allocation in proof.Allocations.Where(x => x.OpenItemId == item.Id))
                 {
-                    if (allocation.CompanyId != companyId || allocation.CurrencyId != item.CurrencyId
+                    if (allocation.CompanyId != companyId || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
                         || allocation.Id == Guid.Empty || allocation.Version < 1
                         || allocation.Status is not (FinanceAllocationStatuses.Active or FinanceAllocationStatuses.Released)) return unknown;
                     if (allocation.Status == FinanceAllocationStatuses.Released) continue;
@@ -217,19 +217,20 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                     // Reuse the command's beneficiary resolver: explicit amount-scoped transfers may legitimately
                     // give the receipt and item different historical original accounts. Zero available is valid here:
                     // the allocation already spent this beneficiary's amount; this read does not allocate it again.
-                    FinanceAllocationPosition Position(int kind, Guid id, Guid partyId, Guid accountId, string available) =>
-                        new FinanceAllocationPositions(partyId, accountId, source.CurrencyId, available,
+                    FinanceAllocationPosition Position(int kind, Guid id, Guid partyId, Guid accountId, Guid currency, string available) =>
+                        new FinanceAllocationPositions(partyId, accountId, currency, available,
                             proof.Assignments.Where(x => x.Kind == kind && x.SourceId == id && x.CompanyId == companyId).ToArray())
                             .Select(allocation.AllocationPartyId, allocation.AllocationAccountId);
                     var sourceOwner = Position(FinanceBalanceAssignmentKinds.Receipt, source.Id, source.PartyId,
-                        source.CompanyAccountId, state.UnallocatedAmountText);
+                        source.CompanyAccountId, source.CurrencyId, state.UnallocatedAmountText);
                     var itemOwner = Position(FinanceBalanceAssignmentKinds.OpenItem, item.Id, item.PartyId,
-                        item.CompanyAccountId, item.OutstandingAmountText);
+                        item.CompanyAccountId, item.CurrencyId, item.OutstandingAmountText);
                     if (sourceOwner.PartyId != itemOwner.PartyId || sourceOwner.CompanyAccountId != itemOwner.CompanyAccountId)
                         return unknown;
                     if (source.CompanyId != companyId || source.Stage != ReceiptStages.Recorded
                         || source.RecordedAtUtc is null || string.IsNullOrWhiteSpace(source.RecordedBy)
-                        || source.CurrencyId != item.CurrencyId || allocation.ReleasedAtUtc is not null
+                        // FX-D (FNS-D159): the receipt side is in the receipt's currency, the item side in the item's.
+                        || source.CurrencyId != allocation.CurrencyId || allocation.ReleasedAtUtc is not null
                         || allocation.ReleasedBy is not null || allocation.ReleaseReason is not null
                         || money.CompanyId != companyId || !RecordedCollection(companyId, source, money, proof)
                         || money.CurrencyId != source.CurrencyId || money.CompanyAccountId != source.CompanyAccountId
@@ -238,7 +239,8 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                         || !FinanceExactDecimalText.Equal(money.AmountText, source.AmountText)
                         || proof.Reversals.Any(x => x.Status == ReversalProposalStatuses.Approved
                             && (x.OriginalSourceId == source.Id || x.ReversalSourceId == source.Id))
-                        || !FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)) return unknown;
+                        || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var amount))
+                        return unknown;
                     applied = applied.Add(amount);
                 }
                 if (outstanding.Add(applied).CompareTo(original) != 0) return unknown;

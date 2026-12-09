@@ -18,7 +18,7 @@ test('T-06a the create body carries exactly the four fields with NUMERIC kind an
     create: () => problem(400, PROBLEM.commandMetadataInvalid),
   })
   await openCreate(page)
-  await page.getByLabel('Taraf türü').selectOption('2')
+  await page.getByLabel('Cari türü').selectOption('2')
   await page.getByLabel('Hukuki ad').fill(`  ${LEGAL_NAME}  `)
   await page.getByLabel(/^Ticari ad/).fill('   ')
   // KIM-D104: Fason goes with a direction role (here Tedarikçi). KIM-D114: there is no Hizmet role.
@@ -68,7 +68,7 @@ test('T-06b decoder: a 201 that names a foreign account is NOT success; a non-20
     candidates: () => json(candidatePage([candidate()], { totalCount: 1 })),
   })
   await openCreate(page)
-  await page.getByLabel('Taraf türü').selectOption('1')
+  await page.getByLabel('Cari türü').selectOption('1')
   await page.getByLabel('Hukuki ad').fill(LEGAL_NAME)
   await page.getByRole('checkbox', { name: 'Müşteri' }).check()
   await page.getByRole('button', { name: 'Cari oluştur' }).click()

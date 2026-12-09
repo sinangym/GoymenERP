@@ -136,6 +136,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 throw new InvalidOperationException("Stored allocation source state is missing.");
             }
             if (!FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)
+                || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var itemAmount)
+                || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
                 || !FinanceExactDecimalText.TryParseNonNegative(sourceState.UnallocatedAmountText, out var available)
                 || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))
             {
@@ -165,7 +167,7 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             sourceState.Version = checked(sourceState.Version + 1);
             sourceState.UpdatedBy = context.ActorId;
             sourceState.UpdatedAtUtc = now;
-            item.OutstandingAmountText = outstanding.Add(amount).Text;
+            item.OutstandingAmountText = outstanding.Add(itemAmount).Text;
             item.Status = FinanceOpenItemStatuses.Open;
         }
         foreach (var allocation in paymentAllocations)
@@ -179,6 +181,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 throw new InvalidOperationException("Stored payment allocation state is missing.");
             }
             if (!FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)
+                || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var itemAmount)
+                || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
                 || !FinanceExactDecimalText.TryParseNonNegative(paymentState.UnallocatedAmountText, out var available)
                 || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))
             {
@@ -208,7 +212,7 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             paymentState.Version = checked(paymentState.Version + 1);
             paymentState.UpdatedBy = context.ActorId;
             paymentState.UpdatedAtUtc = now;
-            item.OutstandingAmountText = outstanding.Add(amount).Text;
+            item.OutstandingAmountText = outstanding.Add(itemAmount).Text;
             item.Status = FinanceOpenItemStatuses.Open;
         }
         if (items.Any(row => row.Status != FinanceOpenItemStatuses.Open

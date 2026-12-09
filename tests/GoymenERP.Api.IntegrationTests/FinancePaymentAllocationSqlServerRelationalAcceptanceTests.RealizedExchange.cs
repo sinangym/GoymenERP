@@ -90,11 +90,13 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
 
     private sealed partial class Run
     {
-        public async Task<FinanceInvoiceOpenItemAdmissionV1> AdmitForeignPayableAsync(string amount, string rate, string functional)
+        public async Task<FinanceInvoiceOpenItemAdmissionV1> AdmitForeignPayableAsync(string amount, string rate, string functional,
+            DateOnly? economicDate = null)
         {
             var invoice = new FinanceInvoiceOpenItemAdmissionV1(Guid.NewGuid(), FinanceInvoiceProducerV1.Purchasing,
                 Guid.NewGuid(), "invoice-v1", Party, Account, FxDollar, rate,
-                [new FinanceInvoiceInstallmentV1(Guid.NewGuid(), Guid.NewGuid(), 1, new DateOnly(2026, 12, 1), amount, functional)]);
+                [new FinanceInvoiceInstallmentV1(Guid.NewGuid(), Guid.NewGuid(), 1, new DateOnly(2026, 12, 1), amount, functional)],
+                EconomicDate: economicDate);
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
             var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
