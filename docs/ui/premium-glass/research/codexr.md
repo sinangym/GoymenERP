@@ -102,7 +102,7 @@ What the vendor says:
 | "The components work with Next.js, Vite and any other React setup that uses Tailwind CSS" | homepage FAQ |
 | "Most components are plain HTML and CSS, so they add almost no JavaScript" | homepage FAQ |
 | "Every component is a React project you can run on its own" (`npm install` / `npm run dev`); you get "source, styles, assets and package.json" | `/source-code` |
-| Dependency counts "read from their package.json": most templates use **React, Vite, Framer Motion and Lucide icons**; a few use GSAP, Tailwind CSS, Lottie, Three.js / React Three Fiber, D3 or other small libraries (exact counts withheld under U-6) | `/source-code` |
+| Dependency counts "read from their package.json": **React 153, Vite 153, Framer Motion 64, Lucide icons 43, GSAP 5, Tailwind CSS 4, Lottie 3, Drei 2, React Three Fiber 2, Three.js 2, canvas-confetti 2, Motion 2, React Icons 1, Phosphor icons 1, D3 1, TopoJSON 1, Flubber 1** (public `/source-code` page, not a preview measurement) | `/source-code` |
 | Totals: "source files 3,387", "lines of code 812,138" | `/source-code` |
 | Topmate listings: "Made with react and css" | [S] |
 
@@ -223,7 +223,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 | View | What's on it |
 |---|---|
 | Overview | Quota dial; Deals/Calls/Emails switch; "now playing"-style deal card with prev/next/shuffle; toggle cards; LIVE reps panel |
-| Reports | 4 KPI tiles; "Revenue by month" bar chart with a target line and Export CSV; donut "Pipeline by stage"; "Lead sources" bars |
+| Reports | KPI tiles; "Revenue by month" bar chart with a target line and Export CSV; donut "Pipeline by stage"; "Lead sources" bars |
 | Inbox | filter tabs (All / Unread / Deals / Mentions / Billing), "Mark all read" |
 | Automations | WHEN/THEN workflow cards with Run buttons |
 | Calendar | week grid with a now-line and coloured events; "Book a meeting" form with selects |
@@ -232,7 +232,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 | Team | rep cards with quota bars |
 | Settings | profile form; **accent colour picker (a few swatches)** with live preview; notification toggles; integrations connect/disconnect; "Reset the demo" |
 | Insights | revenue vs forecast line chart; churn-risk notices |
-| Pipeline | 4 KPI tiles; 5-column kanban (Lead / Qualified / Proposal / Negotiation / Won) |
+| Pipeline | KPI tiles; stage-column kanban (Lead / Qualified / Proposal / Negotiation / Won) |
 | Contacts | segment tabs; table-like list |
 | Tasks | grouped checklist (Today / Tomorrow / Later), quick-add input, "This week" bar chart, "Next up" card |
 
@@ -290,7 +290,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 - Invoices and Contacts are **div grids**, not `<table>` elements.
 
 **Theme**
-- Accent-colour switch (5 colours) in Settings. No light/dark switch was found in V25.
+- Accent-colour switch (a few colours) in Settings. No light/dark switch was found in V25.
 
 **Micro-interactions**
 - Tooltips on rail icons ("Reports", "Calendar", "Settings").
