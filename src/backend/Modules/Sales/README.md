@@ -1160,7 +1160,11 @@ Both kinds are Work inbox sources (`sales.quote-conversion-request.v1`, `sales.o
 SINAN-CEVAP 2026-12-09 on Issue #1189 (comment 7560369948; KIM-D108, KIM-D125): a service (HZM) product has no stock unit.
 `ProductSalesSnapshotV1.StockUnit` is null exactly for such a card; the Sales product snapshot keeps that null, the draft,
 quote and request lines store no stock-unit binding (the four columns are all set or all null, `CK_*Lines_StockUnit`) and
-the line moves no stock. Every other line is unchanged. The order unit still passes the SAT-D443 gate (kilogram or the
-standard piece), so a service card is sold in `adet` at this base; `sefer`, `saat` and `ton` order lines are not opened here.
+the line moves no stock. Every other line is unchanged. Since SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876) a service
+line is entered in the card's own sales unit among `ton`, `sefer`, `saat` and `adet` (`SalesOrderUnitPolicy.IsApprovedForService`:
+each the Settings standard identity in its own dimension; kilograms are refused), at that unit's profile scale (ton 3, saat 2,
+sefer and adet 0; more decimals are refused, never rounded). Ton and saat are a service measure (`QuantityUnit.Measure`), never
+converted to kilograms; a service line asks no theoretical kg/unit at the approval. A stockable card keeps SAT-D443 (kilogram and
+`adet` only). Delivery, dispatch and invoicing of a service line are not opened by this change.
 `20261209175541_AllowServiceLineWithoutStockUnit`: Down refuses with **THROW 52553** while any line has no stock unit
 (forward fix); a store of only stocked lines rolls back freely.

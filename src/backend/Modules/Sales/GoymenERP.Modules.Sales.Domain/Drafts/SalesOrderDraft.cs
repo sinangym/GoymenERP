@@ -1867,13 +1867,17 @@ public sealed partial class SalesOrderDraft
         }
 
         // Only kilogram (weight) and a count dimension have a Ö2 rule; anything else is refused,
-        // never mapped to a guessed unit. A kilogram flag on a non-weight dimension is malformed.
-        if (orderUnit.IsKilogram != IsWeight(orderUnit.DimensionCode))
+        // never mapped to a guessed unit. A kilogram flag on a non-weight dimension is malformed. A service (HZM) line — the
+        // owner names no stock unit — is ordered in the card's own sales unit (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876):
+        // besides count (adet, sefer) a non-kilogram weight (ton) or a time unit (saat), never converted to kilograms.
+        var service = product.StockUnit is null;
+        if (orderUnit.IsKilogram ? !IsWeight(orderUnit.DimensionCode) : IsWeight(orderUnit.DimensionCode) && !service)
         {
             throw new ArgumentException("Birim profili snapshot'ının kg bayrağı boyutuyla çelişiyor.", nameof(orderUnit));
         }
 
-        if (!orderUnit.IsKilogram && !IsCount(orderUnit.DimensionCode))
+        if (!orderUnit.IsKilogram && !IsCount(orderUnit.DimensionCode)
+            && !(service && (IsWeight(orderUnit.DimensionCode) || IsTime(orderUnit.DimensionCode))))
         {
             throw new SalesRuleException(SalesRuleCodes.UnitUnsupported,
                 "Sipariş birimi ne kilogram ne adet boyutunda; Sales bunun için birim uydurmaz.");
@@ -1926,13 +1930,27 @@ public sealed partial class SalesOrderDraft
     public static int AppliedScale(UnitProfileSnapshot orderUnit)
     {
         ArgumentNullException.ThrowIfNull(orderUnit);
-        var unit = orderUnit.IsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
-        return Math.Min(orderUnit.ProfileScale, Quantity.AllowedScale(unit));
+        return Math.Min(orderUnit.ProfileScale, Quantity.AllowedScale(QuantityUnitOf(orderUnit)));
     }
+
+    /// <summary>
+    /// The arithmetic unit of a line in this order unit: kilograms for the kilogram profile, whole pieces for a count dimension,
+    /// and otherwise a service measure (<see cref="QuantityUnit.Measure"/>: a service line's ton or saat, SINAN-CEVAP 2026-12-09,
+    /// Issue #1189 7564357876). Which dimensions a line may use at all is <see cref="RequireLineSnapshots"/>' rule.
+    /// </summary>
+    public static QuantityUnit QuantityUnitOf(UnitProfileSnapshot orderUnit)
+    {
+        ArgumentNullException.ThrowIfNull(orderUnit);
+        return QuantityUnitOf(orderUnit.IsKilogram, orderUnit.DimensionCode);
+    }
+
+    /// <inheritdoc cref="QuantityUnitOf(UnitProfileSnapshot)"/>
+    public static QuantityUnit QuantityUnitOf(bool isKilogram, string dimensionCode) =>
+        isKilogram ? QuantityUnit.Kilogram : IsCount(dimensionCode) ? QuantityUnit.Piece : QuantityUnit.Measure;
 
     internal static Quantity RequireQuantity(decimal value, UnitProfileSnapshot orderUnit)
     {
-        var unit = orderUnit.IsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
+        var unit = QuantityUnitOf(orderUnit);
         if (value <= 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(value), "Satır miktarı sıfırdan büyük olmalıdır.");
@@ -2011,6 +2029,8 @@ public sealed partial class SalesOrderDraft
     private static bool IsWeight(string dimensionCode) => string.Equals(dimensionCode, "weight", StringComparison.Ordinal);
 
     private static bool IsCount(string dimensionCode) => string.Equals(dimensionCode, "count", StringComparison.Ordinal);
+
+    private static bool IsTime(string dimensionCode) => string.Equals(dimensionCode, "time", StringComparison.Ordinal);
 
     private static void RequireNote(string? note)
     {

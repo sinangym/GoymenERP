@@ -494,9 +494,10 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
 
     /// <summary>A fixed #257 body (the same bytes each time it is asked for the same product, party and references).</summary>
     private static string Json(Guid productId, Guid? partyId = null, SalesDraftOwnerReferenceV1? deliveryAddress = null,
-        SalesDraftOwnerReferenceV1? contact = null, SalesDraftOwnerReferenceV1? responsible = null)
+        SalesDraftOwnerReferenceV1? contact = null, SalesDraftOwnerReferenceV1? responsible = null, Guid? unitId = null,
+        string quantity = "1.25")
     {
-        var line = new SalesOrderDraftLineRequest(FixedLine, productId, "7", FixedUnit, "1.25");
+        var line = new SalesOrderDraftLineRequest(FixedLine, productId, "7", unitId ?? FixedUnit, quantity);
         var request = new CreateSalesOrderDraftRequest("Order", partyId ?? FixedParty, FixedAccount, OrderDay, FixedCurrency, [line],
             DeliveryAddress: deliveryAddress, Contact: contact, Responsible: responsible);
         return JsonSerializer.Serialize(request, SalesDraftJson.Options);
@@ -559,9 +560,17 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
             Task.FromResult(new MoneyProfileV1(companyContext.CompanyId, currencyId, "TRY", operation, new ProfileVersionV1(MoneyProfile, 3), 2, true,
                 new DateOnly(2026, 9, 1), null));
 
-        public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new UnitProfileV1(companyContext.CompanyId, unitId, "kg", "weight", true, new ProfileVersionV1(KgProfile, 4), 3, true,
-                new DateOnly(2026, 9, 1), null));
+        public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
+        {
+            // B2c-1 (SINAN-CEVAP 2026-12-09, #1189 7564357876): the service units answer their own dimension and scale.
+            (string Code, string Dimension, bool Kilogram, int Scale) profile =
+                unitId == SettingsUnitIdentitiesV1.Tonne ? ("t", "weight", false, 3)
+                : unitId == SettingsUnitIdentitiesV1.Hour ? ("saat", "time", false, 2)
+                : unitId == SettingsUnitIdentitiesV1.Trip ? ("sefer", "count", false, 0)
+                : ("kg", "weight", true, 3);
+            return Task.FromResult(new UnitProfileV1(companyContext.CompanyId, unitId, profile.Code, profile.Dimension, profile.Kilogram,
+                new ProfileVersionV1(KgProfile, 4), profile.Scale, true, new DateOnly(2026, 9, 1), null));
+        }
 
         public Task<PeriodEligibilityV1> GetPeriodEligibilityAsync(string operation, DateOnly occurredOn, DateOnly? valueOn,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();

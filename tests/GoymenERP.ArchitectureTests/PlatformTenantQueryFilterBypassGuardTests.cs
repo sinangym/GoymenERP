@@ -789,7 +789,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
                 // B2c-1 (SINAN-CEVAP 2026-12-09, #1189 7560369948): +1 service-line SQL fact (null stock unit, no Inventory row, Down 52553), ordinal-sorted (43f8e878… -> 8c1ccd1f…).
-                "8c1ccd1fde56cca19262f20e4b0673f054b6d669df974a0d13132ee77ca146aa",
+                // B2c-1 (SINAN-CEVAP 2026-12-09, #1189 7564357876): +1 service-line SQL fact (ton and saat at their scale, stocked ton refused), ordinal-sorted (8c1ccd1f… -> 48742538…).
+                "4874253854e16dfc9fdec107bf81aa5697b1d59e81cee5b0acfd1e78833c4b42",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.

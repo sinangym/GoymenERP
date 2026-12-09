@@ -1754,8 +1754,16 @@ public sealed partial class SalesDraftService(
         }
 
         // SAT-D443: only kilogram and the standard piece unit are sold in this train; metre (or any other dimension) is refused,
-        // never counted as pieces.
-        if (!SalesOrderUnitPolicy.IsApproved(profile))
+        // never counted as pieces. A service (HZM) line is entered in the card's own sales unit among ton, sefer, saat and adet
+        // (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876); the owner's order unit must then be that sales unit.
+        var service = snapshot.StockUnit is null;
+        if (service && (snapshot.SalesUnit.UnitId != snapshot.OrderUnit.UnitId || snapshot.SalesUnit.ProfileId != snapshot.OrderUnit.ProfileId
+            || !string.Equals(snapshot.SalesUnit.Version, snapshot.OrderUnit.Version, StringComparison.Ordinal)))
+        {
+            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
+        }
+
+        if (!SalesOrderUnitPolicy.IsApproved(profile, service))
         {
             throw new SalesDraftServiceException(422, "unsupported_unit", [new(unitField, "unsupported_unit")]);
         }
@@ -1764,7 +1772,7 @@ public sealed partial class SalesDraftService(
             snapshot.StockUnit is null ? null : Binding(snapshot.StockUnit), Binding(snapshot.SalesUnit), Binding(snapshot.OrderUnit));
         var orderUnit = new UnitProfileSnapshot(profile.CompanyId, profile.UnitId, profile.UnitCode, profile.DimensionCode,
             profile.Profile.ProfileId, profile.Profile.Version.ToString(CultureInfo.InvariantCulture), profile.IsKilogram,
-            profile.Scale, Math.Min(profile.Scale, Quantity.AllowedScale(profile.IsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece)),
+            profile.Scale, Math.Min(profile.Scale, Quantity.AllowedScale(SalesOrderDraft.QuantityUnitOf(profile.IsKilogram, profile.DimensionCode))),
             profile.IsActive, profile.EffectiveFrom, profile.EffectiveThrough);
         return (product, orderUnit);
     }

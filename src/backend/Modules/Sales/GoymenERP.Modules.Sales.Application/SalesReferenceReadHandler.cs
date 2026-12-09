@@ -142,8 +142,10 @@ public sealed class SalesReferenceReadHandler(
                     return Failure<SalesProductReferenceV1>(422, "unsupported_unit");
                 if (ReferenceEquals(unit, snapshot.OrderUnit))
                 {
-                    // SAT-D443: a metre (or any other non-kilogram, non-piece) order unit is not offered for a sales line.
-                    if (!SalesOrderUnitPolicy.IsApproved(profile)) return Failure<SalesProductReferenceV1>(422, "unsupported_unit");
+                    // SAT-D443: a metre (or any other non-kilogram, non-piece) order unit is not offered for a sales line; a service
+                    // (HZM) product's own sales unit among ton, sefer, saat and adet is (SINAN-CEVAP 2026-12-09, #1189 7564357876).
+                    if (!SalesOrderUnitPolicy.IsApproved(profile, snapshot.StockUnit is null))
+                        return Failure<SalesProductReferenceV1>(422, "unsupported_unit");
                     orderProfile = profile;
                 }
             }
