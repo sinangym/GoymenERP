@@ -1,6 +1,8 @@
 /**
  * B-05 / M-03: the strict party-account decoders — exact keys, the asked company and account, unique keys, a side
- * without items sums to zero, withheld items are an empty list, and no mixed disclosure. SENTETIK ids only.
+ * without items sums to zero, withheld items are an empty list, and no mixed disclosure. FX-A: each currency's net and
+ * the TL total carry a side that agrees with the amount, and the TL total is withheld exactly when the amounts are.
+ * SENTETIK ids only.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -28,12 +30,23 @@ function openCurrency(patch: Record<string, unknown> = {}) {
     openReceivable: money('800.05'),
     payableCount: 0,
     openPayable: money('0'),
+    net: { side: 'Debit', amount: money('800.05') },
     ...patch,
   }
 }
 
-function list(accounts: unknown[] = [{ partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency()] }],
-  companyId = COMPANY_A) {
+const DAY = '2026-12-09'
+const tryTotal = (patch: Record<string, unknown> = {}) =>
+  ({ state: 'Calculated', rateDay: DAY, side: 'Debit', amount: money('800.05'), ...patch })
+const unavailable = { state: 'Unavailable', rateDay: DAY, side: null, amount: null }
+const withheldTotal = { state: 'Withheld', rateDay: DAY, side: null, amount: null }
+
+function summary(patch: Record<string, unknown> = {}) {
+  return { partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency()], tryEquivalent: tryTotal(),
+    ...patch }
+}
+
+function list(accounts: unknown[] = [summary()], companyId = COMPANY_A) {
   return { companyId, accounts }
 }
 
@@ -70,6 +83,7 @@ function view(patch: Record<string, unknown> = {}) {
     currencies: [balanceCurrency()],
     openItemsDisclosure: 'Visible',
     openItems: [item()],
+    tryEquivalent: tryTotal({ amount: money('600.00') }),
     ...patch,
   }
 }
@@ -78,45 +92,63 @@ describe('party account list decoder (M-03)', () => {
   it('accepts the server list and an empty one', () => {
     expect(decodePartyAccountList(list(), COMPANY_A)).toEqual({ ok: true, value: list() })
     expect(decodePartyAccountList(list([]), COMPANY_A)).toEqual({ ok: true, value: list([]) })
-    const twoCurrencies = list([{
-      partyId: LEDGER_PARTY,
-      companyAccountId: LEDGER_ACCOUNT,
+    const twoCurrencies = list([summary({
       currencies: [openCurrency(), openCurrency({
         currencyId: LEDGER_USD, receivableCount: 0, openReceivable: money('0', LEDGER_USD), payableCount: 1,
-        openPayable: money('75.25', LEDGER_USD),
+        openPayable: money('75.25', LEDGER_USD), net: { side: 'Credit', amount: money('75.25', LEDGER_USD) },
       })],
-    }])
+      tryEquivalent: unavailable,
+    })])
     expect(decodePartyAccountList(twoCurrencies, COMPANY_A).ok).toBe(true)
+    const zero = list([summary({
+      currencies: [openCurrency({ payableCount: 1, openPayable: money('800.05'), net: { side: 'Zero', amount: money('0') } })],
+      tryEquivalent: tryTotal({ side: 'Zero', amount: money('0.00') }),
+    })])
+    expect(decodePartyAccountList(zero, COMPANY_A).ok).toBe(true)
+    expect(decodePartyAccountList(list([summary({ tryEquivalent: { ...unavailable, rateDay: null } })]), COMPANY_A).ok)
+      .toBe(true)
   })
 
   it.each([
     ['another company', list(undefined, COMPANY_B)],
     ['an extra field', { ...list(), total: '800.05' }],
-    ['a duplicated account', list([
-      { partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency()] },
-      { partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency()] },
-    ])],
-    ['an account without currencies', list([{ partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [] }])],
-    ['a duplicated currency', list([{
-      partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency(), openCurrency()],
-    }])],
-    ['a currency without items', list([{
-      partyId: LEDGER_PARTY, companyAccountId: OTHER_ACCOUNT,
-      currencies: [openCurrency({ receivableCount: 0, openReceivable: money('0') })],
-    }])],
-    ['an amount on a side without items', list([{
-      partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency({ openPayable: money('5') })],
-    }])],
-    ['a money in another currency', list([{
-      partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT,
+    ['a duplicated account', list([summary(), summary()])],
+    ['an account without currencies', list([summary({ currencies: [] })])],
+    ['a duplicated currency', list([summary({ currencies: [openCurrency(), openCurrency()] })])],
+    ['a currency without items', list([summary({
+      companyAccountId: OTHER_ACCOUNT, currencies: [openCurrency({ receivableCount: 0, openReceivable: money('0') })],
+    })])],
+    ['an amount on a side without items', list([summary({ currencies: [openCurrency({ openPayable: money('5') })] })])],
+    ['a money in another currency', list([summary({
       currencies: [openCurrency({ openReceivable: money('800.05', LEDGER_USD) })],
-    }])],
-    ['a localized amount', list([{
-      partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency({ openReceivable: money('800,05') })],
-    }])],
-    ['a fractional count', list([{
-      partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [openCurrency({ receivableCount: 1.5 })],
-    }])],
+    })])],
+    ['a localized amount', list([summary({ currencies: [openCurrency({ openReceivable: money('800,05') })] })])],
+    ['a fractional count', list([summary({ currencies: [openCurrency({ receivableCount: 1.5 })] })])],
+    ['a currency without its net', list([summary({ currencies: [{ ...openCurrency(), net: undefined }] })])],
+    ['a zero net with a debit side', list([summary({
+      currencies: [openCurrency({ net: { side: 'Debit', amount: money('0') } })],
+    })])],
+    ['a non-zero net with a zero side', list([summary({
+      currencies: [openCurrency({ net: { side: 'Zero', amount: money('1') } })],
+    })])],
+    ['a net in another currency', list([summary({
+      currencies: [openCurrency({ net: { side: 'Debit', amount: money('800.05', LEDGER_USD) } })],
+    })])],
+    ['a net with an unknown side', list([summary({
+      currencies: [openCurrency({ net: { side: 'Borc', amount: money('800.05') } })],
+    })])],
+    ['an account without a TL total', list([{ partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT,
+      currencies: [openCurrency()] }])],
+    ['a withheld TL total in the list', list([summary({ tryEquivalent: withheldTotal })])],
+    ['a calculated TL total without a rate day', list([summary({ tryEquivalent: tryTotal({ rateDay: null }) })])],
+    ['an unavailable TL total with an amount', list([summary({
+      tryEquivalent: { ...unavailable, side: 'Debit', amount: money('1') },
+    })])],
+    ['a TL total with a bad rate day', list([summary({ tryEquivalent: tryTotal({ rateDay: '09.12.2026' }) })])],
+    ['a TL total with an unknown state', list([summary({ tryEquivalent: tryTotal({ state: 'Estimated' }) })])],
+    ['a TL total whose side disagrees with its amount', list([summary({
+      tryEquivalent: tryTotal({ side: 'Zero' }),
+    })])],
   ])('refuses %s', (_name, value) => {
     expect(decodePartyAccountList(value, COMPANY_A).ok).toBe(false)
   })
@@ -136,8 +168,11 @@ describe('party account view decoder (M-03)', () => {
       .toBe(true)
     expect(decodePartyAccount(view({ openItems: [item({ dueOn: null, direction: 'Payable' })] }), COMPANY_A,
       LEDGER_PARTY, LEDGER_ACCOUNT).ok).toBe(true)
-    const withheld = view({ currencies: [balanceCurrency(true)], openItemsDisclosure: 'Redacted', openItems: [] })
+    const withheld = view({ currencies: [balanceCurrency(true)], openItemsDisclosure: 'Redacted', openItems: [],
+      tryEquivalent: withheldTotal })
     expect(decodePartyAccount(withheld, COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT).ok).toBe(true)
+    expect(decodePartyAccount(view({ tryEquivalent: unavailable }), COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT).ok)
+      .toBe(true)
   })
 
   it.each([
@@ -152,6 +187,11 @@ describe('party account view decoder (M-03)', () => {
     ['an item money in another currency', view({ openItems: [item({ outstandingAmount: money('600.00', LEDGER_USD) })] })],
     ['a duplicated item', view({ openItems: [item(), item()] })],
     ['an item with an extra field', view({ openItems: [{ ...item(), status: 'Open' }] })],
+    ['a view without a TL total', { ...view(), tryEquivalent: undefined }],
+    ['a withheld TL total beside visible amounts', view({ tryEquivalent: withheldTotal })],
+    ['a TL total beside withheld amounts', view({
+      currencies: [balanceCurrency(true)], openItemsDisclosure: 'Redacted', openItems: [],
+    })],
   ])('refuses %s', (_name, value) => {
     expect(decodePartyAccount(value, COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT).ok).toBe(false)
   })

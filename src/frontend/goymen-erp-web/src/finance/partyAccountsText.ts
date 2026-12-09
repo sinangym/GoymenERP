@@ -3,8 +3,9 @@
 
 export const ACCOUNTS_TITLE = 'Açık kalemi olan cari hesaplar'
 export const ACCOUNTS_NOTICE =
-  'Her cari hesabın kapanmamış alacak ve borç kalemlerinin kalanı, para birimi ayrı. Bu bakiye değildir: bakiye için '
-  + 'cari hesabı açıp bakiye özetine bakın.'
+  'Her cari hesap için para birimi başına tek net tutar (açık alacak eksi açık borç), altında kapanmamış alacak ve borç '
+  + 'kalemlerinin kalanı. Tutarlar para birimi bazında ayrıdır; tüm kayıtlarla bakiye için cari hesabı açıp bakiye '
+  + 'özetine bakın.'
 export const ACCOUNTS_LOADING = 'Açık cari hesaplar yükleniyor...'
 export const ACCOUNTS_SUBJECT = 'açık cari hesap listesi'
 export const ACCOUNTS_EMPTY = 'Açık alacak veya borç kalemi olan cari hesap yok.'
@@ -19,6 +20,16 @@ export const ACCOUNTS_COLUMN_RECEIVABLE = 'Açık alacak'
 export const ACCOUNTS_COLUMN_PAYABLE_COUNT = 'Açık borç kalemi'
 export const ACCOUNTS_COLUMN_PAYABLE = 'Açık borç'
 export const ACCOUNTS_OPEN = 'Ekstreyi aç'
+export const ACCOUNTS_COLUMN_NET = 'Net'
+export const ACCOUNTS_COLUMN_TRY_TOTAL = 'TL karşılığı toplam (bilgi)'
+
+export const TRY_TOTAL_LABEL = 'TL karşılığı toplam (bilgi amaçlı)'
+export const TRY_TOTAL_UNAVAILABLE = 'Hesaplanamadı: günün kuru bulunamadı.'
+export const TRY_TOTAL_WITHHELD = 'Bu yetkiyle gösterilmiyor.'
+/** The rate the server used: the TCMB forex selling rate of the shown day. The TL line is never the balance of record. */
+export function tryTotalRateNote(day: string): string {
+  return `${day} TCMB döviz satış kuruyla; esas bakiye para birimi bazındadır.`
+}
 
 export const ITEMS_TITLE = 'Açık kalemler'
 export const ITEMS_NOTICE = 'Bu cari hesabın kapanmamış kalemleri, vadeye göre; vadesiz kalemler sonda.'
