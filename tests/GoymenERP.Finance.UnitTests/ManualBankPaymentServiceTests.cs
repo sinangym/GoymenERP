@@ -90,7 +90,7 @@ public sealed partial class ManualBankPaymentServiceTests
     [InlineData(null)]
     [InlineData(0)]
     [InlineData(3)]
-    public async Task A_draft_without_a_known_purpose_is_refused_before_any_read_and_writes_nothing(int? purpose)
+    public async Task A_draft_without_a_known_purpose_is_refused_and_writes_nothing(int? purpose)
     {
         // SINAN-CEVAP 7545246157: every new draft names what its unlinked part is (supplier advance or customer refund).
         await using var run = await Run.StartAsync();
@@ -110,7 +110,7 @@ public sealed partial class ManualBankPaymentServiceTests
     }
 
     [Fact]
-    public async Task A_customer_advance_refund_keeps_its_purpose_through_reopen_and_onto_the_event()
+    public async Task A_customer_advance_refund_keeps_its_purpose_through_reopen()
     {
         await using var run = await Run.StartAsync();
         var request = Draft();

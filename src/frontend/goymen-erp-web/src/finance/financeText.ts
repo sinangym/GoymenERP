@@ -281,6 +281,8 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   pos_commission_invalid: 'POS komisyonu geçerli bir tutar değil (sıfır veya pozitif, yalnız rakam).',
   pos_commission_not_below_gross: 'POS komisyonu brüt tutardan küçük olmalıdır.',
   pos_commission_bearer_invalid: 'Komisyonu üstlenen taraf geçersiz.',
+  // SINAN-CEVAP 7545246157
+  manual_bank_payment_purpose_required: 'Ödemenin amacını seçin: tedarikçi ödemesi ya da müşteriye avans iadesi.',
 }
 
 export function issueText(code: string): string {

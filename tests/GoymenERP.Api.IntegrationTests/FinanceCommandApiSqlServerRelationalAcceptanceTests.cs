@@ -997,8 +997,11 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 migration => migration.EndsWith("_AddFinanceAllocations", StringComparison.Ordinal));
             Assert.True(allocationMigration > 0);
             // The walk down passes AddManualBankPaymentPurpose, whose Down refuses (52570) while a payment carries a purpose
-            // (forward fix; its own fact proves that). This fact is about the command target check, so the synthetic payment's
-            // purpose is cleared first; the walk back up below restores the column.
+            // (forward fix): proved here first, then its forward-fix clean-up (the purpose cleared) lets the walk go on; the walk
+            // back up below restores the column.
+            var purposeGuard = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(
+                () => context.GetService<IMigrator>().MigrateAsync(migrations[allocationMigration - 1]));
+            Assert.Equal(52570, purposeGuard.Number);
             await context.Database.ExecuteSqlRawAsync("UPDATE finance.ManualBankPayments SET [Purpose] = NULL");
             await context.Database.ExecuteSqlRawAsync("UPDATE finance.OutgoingMoneyEvents SET [Purpose] = NULL");
             await context.GetService<IMigrator>().MigrateAsync(migrations[allocationMigration - 1]);

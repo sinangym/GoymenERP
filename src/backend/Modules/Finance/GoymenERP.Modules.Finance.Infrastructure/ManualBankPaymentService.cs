@@ -73,14 +73,17 @@ public sealed partial class ManualBankPaymentService(
             return Refused(context, CommandOutcome.ValidationFailed, Issue("idempotencyKey", "idempotency_key_invalid"));
 
         var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
-        // SINAN-CEVAP 7545246157: every draft names what its unlinked part is (supplier advance or customer refund). A shape
-        // refusal before any read and before the payload hash (an undefined enum value cannot be serialized into it).
-        if (request.Preparation is { } shape
-            && shape.Purpose is not (ManualBankPaymentPurpose.SupplierPayment or ManualBankPaymentPurpose.CustomerAdvanceRefund))
+        // SINAN-CEVAP 7545246157: an undefined purpose value cannot be serialized into the payload hash, so it is a shape refusal
+        // before it; a missing purpose is refused after the replay lookup (review B P3-2: a stored answer of the same key and
+        // payload still replays) and before any read.
+        if (request.Preparation is { Purpose: { } given }
+            && given is not (ManualBankPaymentPurpose.SupplierPayment or ManualBankPaymentPurpose.CustomerAdvanceRefund))
             return Refused(context, CommandOutcome.ValidationFailed, Issue("purpose", PurposeRequiredCode));
         var payloadHash = Hash(request);
         if (await PriorAsync(context, DraftCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash, payloadHash,
                 cancellationToken) is { } prior) return prior;
+        if (request.Preparation is { Purpose: null })
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("purpose", PurposeRequiredCode));
         if (!ManualBankPaymentValidator.IsValidDraftIdentity(request) || request.Preparation is null
             || request.Preparation.Money is null || request.Preparation.Profile is null)
             return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_identity_invalid"));
