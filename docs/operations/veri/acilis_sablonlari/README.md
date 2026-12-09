@@ -62,7 +62,8 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 - Stok `Sayim` sekmesinde sistemin reddettiği satırları Kontrol kırmızı gösterir: `EXT-` dış depo
   lokasyonu (`location_external`), boş veya sıfır `quantityKg`, sıfır `pieceCount`, `weightBasis =
   Theoretical` olup boş `note`, 500 karakteri aşan `note`. ERP'de bulunmayan `productCode` ve belirsiz
-  ya da pasif sahip cari (`owner_party_ambiguous`, `owner_party_inactive`) yüklemede reddedilir;
+  ya da pasif sahip cari ve müşteri/tedarikçi rolü olmayan sahip (`owner_party_ambiguous`,
+  `owner_party_inactive`, `owner_party_role_missing`) yüklemede reddedilir;
   Kontrol bunları göremez.
 - `erpUrunKarti` hazırlık kolonudur (S-2 önerilen kart adı, ERP kodu belli olana kadar yardımcı) ve
   CSV'ye yazılmaz. Aynı Mikro kodu farklı ERP kartlarına düşebilir (KIM-D90); her satır kendi
