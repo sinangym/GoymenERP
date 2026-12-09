@@ -15,6 +15,14 @@ import {
 
 export type ManualBankPaymentStatus = 'Draft' | 'Approved' | 'Recorded'
 
+/**
+ * SINAN-CEVAP 7545246157: what the part of the payment not linked to an invoice is. Every new draft names one; a payment saved
+ * before the field has none (the server reads it as a refund, the conservative reading) and omits the key.
+ */
+export type ManualBankPaymentPurpose = 'SupplierPayment' | 'CustomerAdvanceRefund'
+
+export const MANUAL_BANK_PAYMENT_PURPOSES: readonly ManualBankPaymentPurpose[] = ['SupplierPayment', 'CustomerAdvanceRefund']
+
 export interface ManualBankPaymentPreparation {
   readonly partyId: string
   readonly companyAccountId: string
@@ -25,6 +33,7 @@ export interface ManualBankPaymentPreparation {
   readonly valueOn: string | null
   readonly bankReference: string | null
   readonly description: string | null
+  readonly purpose?: ManualBankPaymentPurpose | null
 }
 
 export interface ManualBankPaymentDraftSaveRequest {
@@ -135,8 +144,16 @@ const PREPARATION_KEYS = [
   'description',
 ] as const
 
+function isPurpose(value: unknown): value is ManualBankPaymentPurpose {
+  return typeof value === 'string' && (MANUAL_BANK_PAYMENT_PURPOSES as readonly string[]).includes(value)
+}
+
 function decodePreparation(value: unknown): ManualBankPaymentPreparation | null {
-  if (!isRecord(value) || !hasExactKeys(value, PREPARATION_KEYS)) return null
+  // The server omits `purpose` for a payment saved before the field; when present it is one of the two known values.
+  if (!isRecord(value)) return null
+  const hasPurpose = Object.hasOwn(value, 'purpose')
+  if (!hasExactKeys(value, hasPurpose ? [...PREPARATION_KEYS, 'purpose'] : PREPARATION_KEYS)) return null
+  if (hasPurpose && !isPurpose(value.purpose)) return null
   if (
     !isBoundUuid(value.partyId)
     || !isBoundUuid(value.companyAccountId)
@@ -166,6 +183,7 @@ function decodePreparation(value: unknown): ManualBankPaymentPreparation | null 
     valueOn: value.valueOn,
     bankReference: value.bankReference,
     description: value.description,
+    purpose: hasPurpose ? value.purpose as ManualBankPaymentPurpose : null,
   }
 }
 

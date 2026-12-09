@@ -72,7 +72,7 @@ describe('WP8 screenless owner decision',()=>{
  })
  it('opens the existing rule, delegation and follow-up areas only for their own capabilities',async()=>{
   const calls=installFetch({capabilities:['work.delegations.manage'],respond:url=>url.includes('/work/delegations?')?json({companyId:COMPANY_A,items:[],page:0,hasMore:false}):undefined})
-  mount('/calisma-yonetimi');expect(await screen.findByRole('heading',{name:'Work yönetimi'})).toBeTruthy();await screen.findByText('Vekâlet kaydı yok.')
+  mount('/calisma-yonetimi');expect(await screen.findByRole('heading',{name:'İş kuralları ve vekâletler'})).toBeTruthy();await screen.findByText('Vekâlet kaydı yok.')
   expect(screen.queryByRole('button',{name:'Kurallar'})).toBeNull();expect(screen.queryByRole('button',{name:'Geciken ve sahipsiz'})).toBeNull()
   expect(calls.some(call=>call.url.includes('/work/approval-follow-ups'))).toBe(false)
  })
@@ -89,7 +89,7 @@ describe('WP8 screenless owner decision',()=>{
    }
    return url.includes('/work/delegations?')?json({companyId:COMPANY_A,items:[],page:0,hasMore:false}):undefined
   }})
-  mount('/calisma-yonetimi');await screen.findByRole('heading',{name:'Work yönetimi'})
+  mount('/calisma-yonetimi');await screen.findByRole('heading',{name:'İş kuralları ve vekâletler'})
   const user=userEvent.setup();await user.selectOptions(screen.getByLabelText('Onay türü'),kind)
   await user.type(screen.getByLabelText('Ad ile ara'),'Ali');await screen.findAllByRole('option',{name:'SENTETIK Ali'})
   await user.selectOptions(screen.getByLabelText('Adına vekâlet oluşturulacak onaycı'),first)
