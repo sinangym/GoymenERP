@@ -11,6 +11,7 @@ import {
   approvedWithReversal,
   currencyCandidates,
   listPage,
+  OB_CASH,
   OB_COMPANY,
   OB_OTHER_COMPANY,
   OB_PARTY,
@@ -113,6 +114,27 @@ describe('decodeOpeningBalanceListPage', () => {
     expect(decodeOpeningBalanceListPage(listPage([], OB_OTHER_COMPANY), OB_COMPANY).ok).toBe(false)
     expect(decodeOpeningBalanceListPage(listPage([proposed({ companyId: OB_OTHER_COMPANY })]), OB_COMPANY).ok)
       .toBe(false)
+  })
+
+  it('UX-04: keeps one party and one target display each and refuses a repeat, a null entry or an inexact one', () => {
+    const party = { partyId: OB_PARTY, code: 'CAR-000101', legalName: 'SENTETIK ALFA', tradeName: null }
+    const cash = { targetKind: 'CashAccount', targetId: OB_CASH, displayName: 'SENTETIK kasa' }
+    const decoded = decodeOpeningBalanceListPage(listPage([proposed()], OB_COMPANY, [party], [cash]), OB_COMPANY)
+    expect(decoded.ok && [decoded.value.partyDisplays, decoded.value.targetDisplays]).toEqual([[party], [cash]])
+    const bad: readonly [readonly unknown[], readonly unknown[]][] = [
+      [[party, party], []],
+      [[], [cash, cash]],
+      [[null], []],
+      [[], [null]],
+      [[{ ...party, code: ' ' }], []],
+      [[{ ...party, extra: 1 }], []],
+      [[], [{ ...cash, targetKind: 'PartyAccount' }]],
+      [[], [{ ...cash, displayName: '' }]],
+    ]
+    for (const [parties, targets] of bad) {
+      expect(decodeOpeningBalanceListPage(listPage([proposed()], OB_COMPANY, parties, targets), OB_COMPANY).ok).toBe(false)
+    }
+    expect(decodeOpeningBalanceListPage({ companyId: OB_COMPANY, items: [] }, OB_COMPANY).ok).toBe(false)
   })
 })
 

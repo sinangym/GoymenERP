@@ -32,6 +32,21 @@ public sealed class WorkDelegationPermissionHolderTests
     }
 
     [Fact]
+    public async Task The_stored_system_administrator_role_code_marks_the_holder_so_ROL_D4_can_refuse_a_SYS_recipient()
+    {
+        // The setup file and the product master assignment store SYSTEM_ADMINISTRATOR; the old "SYS" template id never matched.
+        Assert.Equal(ProductMasterAssignment.RequiredRoleCode, ErpPersonaRoleCodes.SystemAdministrator);
+        await using var db = Database();
+        var person = Guid.NewGuid();
+        Grant(db, person, "SYSTEM_ADMINISTRATOR", ErpPermissions.IdentityAccessApprove, AccessScopeType.Company, Company);
+        Grant(db, person, ErpPersonaRoleCodes.SalesManager, ErpPermissions.SalesOrdersApprove, AccessScopeType.Company, Company);
+        await db.SaveChangesAsync();
+        var holder = Assert.Single((await Port(db).ListAsync(new(Company, ErpPermissions.SalesOrdersApprove))).Holders);
+        Assert.True(holder.IsSystemAdministrator);
+        Assert.NotNull(holder.ModuleManagerScope);
+    }
+
+    [Fact]
     public async Task System_only_permission_never_becomes_a_module_manager_scope_and_revocation_is_measured_again()
     {
         await using var db = Database();

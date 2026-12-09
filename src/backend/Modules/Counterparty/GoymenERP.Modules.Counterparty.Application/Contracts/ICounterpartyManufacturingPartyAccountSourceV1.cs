@@ -51,7 +51,8 @@ public sealed record CounterpartyManufacturingPartyAccountV1(
     bool HasCustomerRole,
     bool HasTollingRole,
     string PartyVersion,
-    string AccountVersion);
+    string AccountVersion,
+    bool HasSupplierRole = false);
 
 /// <summary>Candidate presentation plus the same immutable owner facts returned by exact validation.</summary>
 public sealed record CounterpartyManufacturingPartyAccountCandidateV1(

@@ -8,15 +8,36 @@
  *   account's open items by due date. Without the amount authority the items are withheld and the disclosure says why.
  *
  * Decoders are strict: exact keys, the requested company, unique keys, no mixed disclosure; anything else is a FAIL
- * and the screen says the answer is unexpected. Nothing is converted or added across currencies (OPEN-012).
+ * and the screen says the answer is unexpected. The screen converts or adds nothing: each currency's single net figure
+ * and the informational TL total arrive computed by the server (FX-A) and are shown as they came.
  */
 
 import { isBoundUuid, type AmountDisclosure, type Decoded, type MoneyText } from './contract'
 import { isDateOnly } from './dateOnly'
 import { isNonNegativeDecimalText } from './decimalText'
-import { decodePartyBalance, type PartyBalanceCurrency } from './partyLedgerContract'
+import { decodePartyBalance, type PartyBalanceCurrency, type PartyLedgerBalanceSide } from './partyLedgerContract'
 
 export type PartyAccountDirection = 'Receivable' | 'Payable'
+
+/** One currency's single net figure (open receivable minus open payable), its side from the company's view. */
+export interface PartyAccountNet {
+  readonly side: PartyLedgerBalanceSide
+  readonly amount: MoneyText
+}
+
+/**
+ * The informational "TL karşılığı toplam" of the account's net figures at the day's rate, as the server computed it.
+ * `rateDay` is null only when the server could not resolve its business day.
+ */
+export type PartyTryEquivalent =
+  | {
+    readonly state: 'Calculated'
+    readonly rateDay: string
+    readonly side: PartyLedgerBalanceSide
+    readonly amount: MoneyText
+  }
+  | { readonly state: 'Unavailable'; readonly rateDay: string | null }
+  | { readonly state: 'Withheld'; readonly rateDay: string | null }
 
 export interface PartyAccountOpenCurrency {
   readonly currencyId: string
@@ -24,12 +45,14 @@ export interface PartyAccountOpenCurrency {
   readonly openReceivable: MoneyText
   readonly payableCount: number
   readonly openPayable: MoneyText
+  readonly net: PartyAccountNet
 }
 
 export interface PartyAccountSummary {
   readonly partyId: string
   readonly companyAccountId: string
   readonly currencies: readonly PartyAccountOpenCurrency[]
+  readonly tryEquivalent: PartyTryEquivalent
 }
 
 export interface PartyAccountList {
@@ -54,6 +77,7 @@ export interface PartyAccountView {
   readonly currencies: readonly PartyBalanceCurrency[]
   readonly openItemsDisclosure: AmountDisclosure
   readonly openItems: readonly PartyAccountOpenItem[]
+  readonly tryEquivalent: PartyTryEquivalent
 }
 
 /** The 422 refusals the server states by code, handed to the decoders as markers by the transport. */
@@ -99,7 +123,41 @@ function decodeMoney(value: unknown, currencyId: string): MoneyText | null {
   return { amount: value.amount, currencyId }
 }
 
-const OPEN_CURRENCY_KEYS = ['currencyId', 'receivableCount', 'openReceivable', 'payableCount', 'openPayable']
+/** A side agrees with its amount: `Zero` exactly when the amount is zero. */
+function decodeSidedMoney(side: unknown, amount: unknown, currencyId: string | null)
+  : { readonly side: PartyLedgerBalanceSide; readonly amount: MoneyText } | null {
+  if (side !== 'Zero' && side !== 'Debit' && side !== 'Credit') return null
+  let money: MoneyText | null
+  if (currencyId === null) {
+    money = isRecord(amount) && isBoundUuid(amount.currencyId) ? decodeMoney(amount, amount.currencyId) : null
+  } else {
+    money = decodeMoney(amount, currencyId)
+  }
+  if (money === null || (side === 'Zero') !== isZeroText(money.amount)) return null
+  return { side, amount: money }
+}
+
+function decodeNet(value: unknown, currencyId: string): PartyAccountNet | null {
+  if (!isRecord(value) || !hasExactKeys(value, ['side', 'amount'])) return null
+  return decodeSidedMoney(value.side, value.amount, currencyId)
+}
+
+const TRY_EQUIVALENT_KEYS = ['state', 'rateDay', 'side', 'amount']
+
+function decodeTryEquivalent(value: unknown): PartyTryEquivalent | null {
+  if (!isRecord(value) || !hasExactKeys(value, TRY_EQUIVALENT_KEYS)) return null
+  const rateDay = value.rateDay
+  if (!(rateDay === null || (typeof rateDay === 'string' && isDateOnly(rateDay)))) return null
+  if (value.state === 'Unavailable' || value.state === 'Withheld') {
+    if (value.side !== null || value.amount !== null) return null
+    return value.state === 'Unavailable' ? { state: 'Unavailable', rateDay } : { state: 'Withheld', rateDay }
+  }
+  if (value.state !== 'Calculated' || rateDay === null) return null
+  const sided = decodeSidedMoney(value.side, value.amount, null)
+  return sided === null ? null : { state: 'Calculated', rateDay, side: sided.side, amount: sided.amount }
+}
+
+const OPEN_CURRENCY_KEYS = ['currencyId', 'receivableCount', 'openReceivable', 'payableCount', 'openPayable', 'net']
 
 function decodeOpenCurrency(value: unknown): PartyAccountOpenCurrency | null {
   if (!isRecord(value) || !hasExactKeys(value, OPEN_CURRENCY_KEYS) || !isBoundUuid(value.currencyId)
@@ -109,7 +167,8 @@ function decodeOpenCurrency(value: unknown): PartyAccountOpenCurrency | null {
   const currencyId = value.currencyId
   const openReceivable = decodeMoney(value.openReceivable, currencyId)
   const openPayable = decodeMoney(value.openPayable, currencyId)
-  if (openReceivable === null || openPayable === null) return null
+  const net = decodeNet(value.net, currencyId)
+  if (openReceivable === null || openPayable === null || net === null) return null
   // A currency is listed only for an open item; a side without items sums to zero.
   if (value.receivableCount + value.payableCount === 0) return null
   if (value.receivableCount === 0 && !isZeroText(openReceivable.amount)) return null
@@ -120,15 +179,19 @@ function decodeOpenCurrency(value: unknown): PartyAccountOpenCurrency | null {
     openReceivable,
     payableCount: value.payableCount,
     openPayable,
+    net,
   }
 }
 
 function decodeSummary(value: unknown): PartyAccountSummary | null {
-  if (!isRecord(value) || !hasExactKeys(value, ['partyId', 'companyAccountId', 'currencies'])
+  if (!isRecord(value) || !hasExactKeys(value, ['partyId', 'companyAccountId', 'currencies', 'tryEquivalent'])
     || !isBoundUuid(value.partyId) || !isBoundUuid(value.companyAccountId) || !Array.isArray(value.currencies)
     || value.currencies.length === 0) {
     return null
   }
+  const tryEquivalent = decodeTryEquivalent(value.tryEquivalent)
+  // The list exists only with the amount authority, so its TL total is never withheld.
+  if (tryEquivalent === null || tryEquivalent.state === 'Withheld') return null
   const currencies: PartyAccountOpenCurrency[] = []
   const seen = new Set<string>()
   for (const raw of value.currencies) {
@@ -137,7 +200,7 @@ function decodeSummary(value: unknown): PartyAccountSummary | null {
     seen.add(currency.currencyId)
     currencies.push(currency)
   }
-  return { partyId: value.partyId, companyAccountId: value.companyAccountId, currencies }
+  return { partyId: value.partyId, companyAccountId: value.companyAccountId, currencies, tryEquivalent }
 }
 
 export function decodePartyAccountList(value: unknown, companyId: string): Decoded<PartyAccountList> {
@@ -192,7 +255,9 @@ function decodeOpenItem(value: unknown): PartyAccountOpenItem | null {
   }
 }
 
-const VIEW_KEYS = ['companyId', 'partyId', 'companyAccountId', 'currencies', 'openItemsDisclosure', 'openItems']
+const VIEW_KEYS = [
+  'companyId', 'partyId', 'companyAccountId', 'currencies', 'openItemsDisclosure', 'openItems', 'tryEquivalent',
+]
 
 /** One account's view; it must be the account asked for, in the company asked for. */
 export function decodePartyAccount(value: unknown, companyId: string, partyId: string,
@@ -213,6 +278,9 @@ export function decodePartyAccount(value: unknown, companyId: string, partyId: s
   if (summary.value.currencies.some((currency) => currency.debitTotal.disclosure !== disclosure)) return FAIL
   // Withheld items are an empty list, never a partial one.
   if (disclosure !== 'Visible' && value.openItems.length !== 0) return FAIL
+  // The TL total is withheld exactly when the amounts are.
+  const tryEquivalent = decodeTryEquivalent(value.tryEquivalent)
+  if (tryEquivalent === null || (tryEquivalent.state === 'Withheld') !== (disclosure !== 'Visible')) return FAIL
   const openItems: PartyAccountOpenItem[] = []
   const seen = new Set<string>()
   for (const raw of value.openItems) {
@@ -228,6 +296,7 @@ export function decodePartyAccount(value: unknown, companyId: string, partyId: s
     currencies: summary.value.currencies,
     openItemsDisclosure: disclosure,
     openItems,
+    tryEquivalent,
   })
 }
 

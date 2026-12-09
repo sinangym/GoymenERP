@@ -8,6 +8,7 @@
 import { DUE_BASES, DUE_LIMITS, type DueBasis, type InstalmentRow } from './headerRevision'
 import { HEADER_REVISION_TEXT as T } from './salesText'
 import { Button } from '../ui/Button'
+import { useId } from 'react'
 import { HelpTip } from '../ui/HelpTip'
 import styles from './SalesPages.module.css'
 
@@ -31,15 +32,17 @@ export function SalesDueTermsEditor({
   readonly error?: string | null
   readonly errorId?: string
 }) {
+  const nameId = useId()
+  const hintId = useId()
   const blank = (): InstalmentRow => ({ key: nextKey(), basis: 'OrderDate', daysAfter: '', sharePercent: '' })
   const setRow = (rowKey: string, patch: Partial<InstalmentRow>) =>
     onChange(rows?.map((row) => (row.key === rowKey ? { ...row, ...patch } : row)) ?? null)
   return (
-    <fieldset className={styles.line} disabled={disabled} data-testid={testId}
-      aria-describedby={error !== null && errorId !== undefined ? errorId : undefined}>
+    <fieldset className={styles.line} disabled={disabled} data-testid={testId} aria-labelledby={nameId}
+      aria-describedby={error !== null && errorId !== undefined ? `${hintId} ${errorId}` : hintId}>
       <legend>
-        {T.dueTerms}{' '}
-        <HelpTip subject={T.dueTerms}>{T.dueTermsHint} {T.mixedDueTermsHint}</HelpTip>
+        <span id={nameId}>{T.dueTerms}</span>{' '}
+        <HelpTip subject={T.dueTerms} id={hintId}>{T.dueTermsHint} {T.mixedDueTermsHint}</HelpTip>
       </legend>
       {error === null ? null : <p id={errorId} role="alert" className={styles.notice}>{error}</p>}
       {rows === null ? (

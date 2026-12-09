@@ -78,7 +78,8 @@ public sealed class CounterpartyInventoryOpeningOwnerAccountPortV1(
                         account.AccountIsActive,
                         account.HasCustomerRole,
                         account.PartyVersion,
-                        account.AccountVersion)),
+                        account.AccountVersion,
+                        account.HasSupplierRole)),
             _ => Answer(InventoryOpeningOwnerAccountOutcomeV1.Unavailable),
         };
     }
@@ -202,12 +203,14 @@ public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibi
 }
 
 /// <summary>
-/// P2-b: the opening batch's code resolution over the Organization location-code read and the Product old-code resolver.
-/// Organization's read carries no user permission (Inventory authorizes its own command); Product's resolver measures its
-/// operational selection read, whose 401/403 keep the opening's meaning. Every other owner failure is 503 unavailable.
+/// P2-b / B5: the opening batch's code resolution over the Organization location-code read, the Product current-code
+/// resolver (KIM-D90: the label names its ERP card) and the Cari opening code resolver (YOL-D82: the owner of stock the
+/// company does not own). Organization's read carries no user permission (Inventory authorizes its own command); Product's
+/// resolver measures its operational selection read and Cari's resolver <c>counterparty.parties.read</c>, whose 401/403 keep
+/// the opening's meaning. Every other owner failure is 503 unavailable.
 /// </summary>
 public sealed class InventoryOpeningCodeResolutionPortV1(IOrganizationLocationCodeReaderV1 locations,
-    IProductLegacyCodeResolverV1 products) : IInventoryOpeningCodeResolutionPortV1
+    IProductCurrentCodeResolverV1 products, ICounterpartyOpeningPartyCodeResolverV1 parties) : IInventoryOpeningCodeResolutionPortV1
 {
     /// <summary>Both owners read at most this many distinct codes per call; a larger file is resolved in parts.</summary>
     internal const int OwnerBatchSize = 1000;
@@ -229,15 +232,40 @@ public sealed class InventoryOpeningCodeResolutionPortV1(IOrganizationLocationCo
         }
     }
 
-    public async Task<IReadOnlyList<InventoryOpeningProductCodeV1>> ResolveProductsAsync(IReadOnlyCollection<string> legacyCodes,
+    public async Task<IReadOnlyList<InventoryOpeningOwnerCodeV1>> ResolveOwnersAsync(IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var found = new List<InventoryOpeningOwnerCodeV1>();
+            foreach (var part in codes.Chunk(OwnerBatchSize))
+                found.AddRange((await parties.ResolveAsync(part, cancellationToken))
+                    .Select(row => new InventoryOpeningOwnerCodeV1(row.Code, row.PartyId, row.CompanyAccountId,
+                        row.PartyIsActive && row.AccountIsActive,
+                        row.Roles.Contains(CounterpartyOpeningPartyCodeV1.CustomerRole, StringComparer.Ordinal),
+                        row.Roles.Contains(CounterpartyOpeningPartyCodeV1.SupplierRole, StringComparer.Ordinal))));
+            return found;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new InventoryOpeningServiceException(StatusCodes.Status403Forbidden, InventoryOpeningCodesV1.Forbidden);
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or InventoryOpeningServiceException))
+        {
+            throw new InventoryOpeningServiceException(StatusCodes.Status503ServiceUnavailable,
+                InventoryOpeningCodesV1.OwnerAccountUnavailable);
+        }
+    }
+
+    public async Task<IReadOnlyList<InventoryOpeningProductCodeV1>> ResolveProductsAsync(IReadOnlyCollection<string> productCodes,
         CancellationToken cancellationToken)
     {
         try
         {
             var found = new List<InventoryOpeningProductCodeV1>();
-            foreach (var part in legacyCodes.Chunk(OwnerBatchSize))
+            foreach (var part in productCodes.Chunk(OwnerBatchSize))
                 found.AddRange((await products.ResolveAsync(part, cancellationToken))
-                    .Select(row => new InventoryOpeningProductCodeV1(row.LegacyCode, row.ProductId, row.ProductVersion)));
+                    .Select(row => new InventoryOpeningProductCodeV1(row.ProductCode, row.ProductId, row.ProductVersion)));
             return found;
         }
         catch (ProductOperationException exception) when (exception.StatusCode == StatusCodes.Status401Unauthorized)

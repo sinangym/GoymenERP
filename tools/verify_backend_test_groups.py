@@ -53,7 +53,17 @@ GROUP_PROJECTS = {
 }
 # WP14: +2 Reporting projects and +1 test project (GoymenERP.Modules.Reporting.UnitTests).
 # WP-A4: +2 (GoymenERP.Modules.AiKnowledge.Domain/.Infrastructure); no test project added.
-SOLUTION_PROJECT_COUNT = 80
+# P1-6 (KOD_MIMARISI_INCELEME_2026-12-08): +1 GoymenERP.Modules.Product.Infrastructure (was built only through the Api
+# reference); no test project added.
+SOLUTION_PROJECT_COUNT = 81
+# Projects under these roots must be in GoymenERP.slnx unless listed in SOLUTION_EXCLUDED_PROJECTS with a reason.
+SOLUTION_PROJECT_ROOTS = ("src", "tests", "tools")
+SOLUTION_SCAN_SKIPPED_DIRECTORIES = frozenset({"bin", "obj", "node_modules"})
+SOLUTION_EXCLUDED_PROJECTS = {
+    # Windows-only (net10.0-windows) local acceptance tool and its tests; the Linux CI builds the solution.
+    "tests/GoymenERP.CariAcceptance006.Tests/GoymenERP.CariAcceptance006.Tests.csproj": "net10.0-windows",
+    "tools/GoymenERP.CariAcceptance006/GoymenERP.CariAcceptance006.csproj": "net10.0-windows",
+}
 TEST_PROJECT_COUNT = 23
 PROOF_SCHEMA = 5
 # The api project is the CI critical path; its classes are split over this many
@@ -161,6 +171,24 @@ def catalog() -> dict[str, tuple[str, ...]]:
     return GROUP_PROJECTS
 
 
+def repository_projects(root: Path) -> list[str]:
+    """Every *.csproj under SOLUTION_PROJECT_ROOTS (build output and node_modules skipped), as root-relative paths."""
+    found = []
+    for top in SOLUTION_PROJECT_ROOTS:
+        pending = [root / top]
+        while pending:
+            directory = pending.pop()
+            if not directory.is_dir() or directory.is_symlink():
+                continue
+            for child in sorted(directory.iterdir()):
+                if child.is_dir():
+                    if child.name not in SOLUTION_SCAN_SKIPPED_DIRECTORIES:
+                        pending.append(child)
+                elif child.suffix == ".csproj":
+                    found.append(child.relative_to(root).as_posix())
+    return sorted(found)
+
+
 def source_inventory(root: Path) -> tuple[str, str]:
     groups = catalog()
     solution = root / "GoymenERP.slnx"
@@ -172,6 +200,9 @@ def source_inventory(root: Path) -> tuple[str, str]:
         raise RuntimeError("Backend solution inventory is unreadable.") from exception
     if len(paths) != SOLUTION_PROJECT_COUNT or len(set(paths)) != SOLUTION_PROJECT_COUNT:
         raise RuntimeError(f"Backend solution must retain exactly {SOLUTION_PROJECT_COUNT} unique projects.")
+    unlisted = sorted(set(repository_projects(root)) - set(paths) - set(SOLUTION_EXCLUDED_PROJECTS))
+    if unlisted:
+        raise RuntimeError("Backend project is missing from GoymenERP.slnx: " + ", ".join(unlisted))
     test_projects = []
     for value in paths:
         if value.startswith("/") or ".." in Path(value).parts or not value.endswith(".csproj"):

@@ -16,6 +16,8 @@ import {
   ITEMS_REDACTED,
   ITEMS_TOO_MANY_FACTS,
   ITEMS_TOO_MANY_OPEN,
+  TRY_TOTAL_UNAVAILABLE,
+  TRY_TOTAL_WITHHELD,
 } from './partyAccountsText'
 import { LEDGER_ACCOUNT, LEDGER_PARTY, LEDGER_TRY } from './partyLedgerFixtures'
 import { COMPANY_A, renderFinance } from './testHarness'
@@ -40,17 +42,27 @@ function reply(body: unknown, status = 200) {
   return fetchMock
 }
 
-const LIST = {
-  companyId: COMPANY_A,
-  accounts: [{
-    partyId: LEDGER_PARTY,
-    companyAccountId: LEDGER_ACCOUNT,
-    currencies: [{
-      currencyId: LEDGER_TRY, receivableCount: 2, openReceivable: money('1000.10'), payableCount: 1,
-      openPayable: money('400.00'),
+const DAY = '2026-12-09'
+const tryTotal = (amount: string, side = 'Debit') => ({ state: 'Calculated', rateDay: DAY, side, amount: money(amount) })
+const unavailableTotal = { state: 'Unavailable', rateDay: DAY, side: null, amount: null }
+const withheldTotal = { state: 'Withheld', rateDay: DAY, side: null, amount: null }
+
+function listOf(total: unknown = tryTotal('600.10')) {
+  return {
+    companyId: COMPANY_A,
+    accounts: [{
+      partyId: LEDGER_PARTY,
+      companyAccountId: LEDGER_ACCOUNT,
+      currencies: [{
+        currencyId: LEDGER_TRY, receivableCount: 2, openReceivable: money('1000.10'), payableCount: 1,
+        openPayable: money('400.00'), net: { side: 'Debit', amount: money('600.10') },
+      }],
+      tryEquivalent: total,
     }],
-  }],
+  }
 }
+
+const LIST = listOf()
 
 function account(withheld = false, openItems: unknown[] = []) {
   const amount = withheld ? redacted : visible('1000.10')
@@ -68,6 +80,7 @@ function account(withheld = false, openItems: unknown[] = []) {
     }],
     openItemsDisclosure: withheld ? 'Redacted' : 'Visible',
     openItems,
+    tryEquivalent: withheld ? withheldTotal : tryTotal('1000.10'),
   }
 }
 
@@ -98,6 +111,33 @@ describe('open party accounts (M-03)', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toMatch(/\/finance\/party-accounts$/)
     expect((init.headers as Record<string, string>)['X-Company-Id']).toBe(COMPANY_A)
+  })
+
+  it('shows each currency net first, the detail beside it and the server TL total with its rate day', async () => {
+    reply(LIST)
+    renderFinance(<OpenPartyAccounts companyId={COMPANY_A} base="/x" labels={new Map()} />, { port: null, router: true })
+
+    const net = await screen.findByText('600,10 (B)', { selector: 'strong' })
+    expect(net.closest('td')?.getAttribute('data-net-side')).toBe('Debit')
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
+    expect(headers.indexOf('Net')).toBeLessThan(headers.indexOf('Açık alacak'))
+    const total = document.querySelector('[data-try-total="calculated"]')
+    expect(total?.textContent).toContain('600,10 (B)')
+    expect(total?.textContent).toContain('09.12.2026 günü geçerli TCMB döviz satış kuruyla')
+  })
+
+  it('says the TL total could not be calculated and still shows the per-currency figures', async () => {
+    reply(listOf(unavailableTotal))
+    renderFinance(<OpenPartyAccounts companyId={COMPANY_A} base="/x" labels={new Map()} />, { port: null, router: true })
+    expect(await screen.findByText(TRY_TOTAL_UNAVAILABLE)).toBeTruthy()
+    expect(screen.getByText('600,10 (B)', { selector: 'strong' })).toBeTruthy()
+  })
+
+  it('treats a list with a withheld TL total as unexpected', async () => {
+    reply(listOf(withheldTotal))
+    renderFinance(<OpenPartyAccounts companyId={COMPANY_A} base="/x" labels={new Map()} />, { port: null, router: true })
+    expect((await screen.findAllByText(/beklenmeyen|doğrulanamadı/i)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('table')).toBeNull()
   })
 
   it('shows an unknown account by its reference, never a guessed name', async () => {
@@ -159,6 +199,17 @@ describe('party account open items (M-03)', () => {
     expect(url).toMatch(new RegExp(`/finance/party-accounts/${LEDGER_PARTY}/${LEDGER_ACCOUNT}$`))
   })
 
+  it('shows the server TL total of the account above its open items', async () => {
+    reply(account(false, []))
+    renderFinance(<PartyAccountOpenItems companyId={COMPANY_A} partyId={LEDGER_PARTY} companyAccountId={LEDGER_ACCOUNT} />,
+      { port: null })
+    await screen.findByText(ITEMS_EMPTY)
+    const line = document.querySelector('[data-party-account-try-total]')
+    expect(line?.textContent).toContain('TL karşılığı toplam (bilgi amaçlı)')
+    expect(line?.textContent).toContain('1.000,10 (B)')
+    expect(line?.textContent).toContain('09.12.2026')
+  })
+
   it('says the account has no open item', async () => {
     reply(account(false, []))
     renderFinance(<PartyAccountOpenItems companyId={COMPANY_A} partyId={LEDGER_PARTY} companyAccountId={LEDGER_ACCOUNT} />,
@@ -172,6 +223,7 @@ describe('party account open items (M-03)', () => {
       { port: null })
     expect(await screen.findByText(ITEMS_REDACTED)).toBeTruthy()
     expect(document.body.textContent).not.toContain('1.000,10')
+    expect(screen.getByText(TRY_TOTAL_WITHHELD)).toBeTruthy()
   })
 
   it.each([

@@ -105,6 +105,25 @@ public static class FinanceModuleExtensions
                 provider.GetRequiredService<ICorrelationContext>(),
                 provider.GetRequiredService<TimeProvider>());
         });
+        // P2-e: the open receivables/payables opening batches; the Settings opening period gate is the same reader the
+        // single-amount openings use (UnavailableFinanceOpeningPeriodReader until the Settings adapter registers).
+        services.AddScoped<IFinanceOpenItemOpeningBatchServiceV1>(provider =>
+        {
+            var companyContext = provider.GetRequiredService<ICompanyContext>();
+            var currentUser = provider.GetRequiredService<ICurrentUser>();
+            return new FinanceOpenItemOpeningBatchService(
+                provider.GetRequiredService<FinanceDbContext>(),
+                provider.GetRequiredService<IFinanceOpeningPartyCodePortV1>(),
+                provider.GetService<ISettingsMoneyCandidateReader>()
+                    ?? new UnavailableSettingsPrerequisiteProvider(companyContext, currentUser),
+                provider.GetRequiredService<IFinanceOpeningPeriodReader>(),
+                companyContext,
+                currentUser,
+                provider.GetRequiredService<IErpAuthorityRevalidationService>(),
+                provider.GetRequiredService<IAuditEventCollector>(),
+                provider.GetRequiredService<ICorrelationContext>(),
+                provider.GetRequiredService<TimeProvider>());
+        });
         // API-85b (F018 §L2; FNS-D57/D31/D58): the customer collateral master, one step. The type and its rate are
         // Settings' (FNS-D31); until a Settings adapter registers its catalog the default answers Unavailable, so a
         // record and the weighted collateral fail closed.
@@ -621,7 +640,11 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<ICompanyContext>(),
             provider.GetRequiredService<ICurrentUser>(),
             provider.GetRequiredService<FinancePermissionPort>(),
-            provider.GetRequiredService<IPartyLedgerService>());
+            provider.GetRequiredService<IPartyLedgerService>(),
+            provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates
+                ? new SettingsFinanceTryRateSourceV1(rates)
+                : null,
+            provider.GetRequiredService<TimeProvider>());
 
     /// <summary>The ADR-009 envelope of the request: the permission that authorizes the write and its roles.</summary>
     private static FinanceAuditEnvelope Envelope(IServiceProvider provider, string permissionCode,

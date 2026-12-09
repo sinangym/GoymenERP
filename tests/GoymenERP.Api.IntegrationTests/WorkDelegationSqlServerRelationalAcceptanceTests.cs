@@ -41,17 +41,23 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             await using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(connection).Options, company);
             var person = Guid.NewGuid(); var site = Guid.NewGuid();
             db.Users.Add(new UserAccount(person, "SENTETIK delegation persona", null));
+            void Assign(Guid roleId, AccessScopeType type, Guid scope)
+            {
+                var assignment = new RoleAssignment(Guid.NewGuid(), person, roleId, TestCompanyIds.CompanyA,
+                    DelegationAt.AddDays(-1), null, null);
+                assignment.AddScope(type, scope);
+                db.RoleAssignments.Add(assignment);
+            }
             void Grant(string code, string permission, AccessScopeType type, Guid scope)
             {
                 var role = new RoleDefinition(Guid.NewGuid(), code, "SENTETIK delegation fixture", false); role.AddPermission(permission);
-                var assignment = new RoleAssignment(Guid.NewGuid(), person, role.Id, TestCompanyIds.CompanyA,
-                    DelegationAt.AddDays(-1), null, null);
-                assignment.AddScope(type, scope);
-                db.Roles.Add(role); db.RoleAssignments.Add(assignment);
+                db.Roles.Add(role); Assign(role.Id, type, scope);
             }
             // Only disposable fixture data; no production role, seed or real person is changed.
             Grant(ErpPersonaRoleCodes.GeneralManager, ErpPermissions.OrganizationContextRead, AccessScopeType.Company, TestCompanyIds.CompanyA);
-            Grant(ErpPersonaRoleCodes.SystemAdministrator, ErpPermissions.IdentityAccessApprove, AccessScopeType.Company, TestCompanyIds.CompanyA);
+            // Role codes are unique: the host already seeded SYSTEM_ADMINISTRATOR, so the fixture assigns that stored role.
+            Assign(await db.Roles.Where(role => role.Code == ErpPersonaRoleCodes.SystemAdministrator).Select(role => role.Id).SingleAsync(),
+                AccessScopeType.Company, TestCompanyIds.CompanyA);
             Grant(ErpPersonaRoleCodes.OperationsManager, ErpPermissions.IdentityAccessApprove, AccessScopeType.Site, site);
             await db.SaveChangesAsync(); db.ChangeTracker.Clear();
             var port = new PermissionHolderListPortV1(db, company, new DelegationClock());
