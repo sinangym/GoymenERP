@@ -24,7 +24,7 @@ function view(status: 'Draft' | 'Approved' | 'Recorded') {
     preparation: {
       partyId: PARTY, companyAccountId: ACCOUNT, treasuryAccountId: BANK,
       money: { amount: '1250.50', currencyId: CURRENCY }, profile: { profileId: PROFILE, version: '1' },
-      occurredOn: '2026-09-23', valueOn: null, bankReference: null, description: 'SENTETIK',
+      occurredOn: '2026-09-23', valueOn: null, bankReference: null, description: 'SENTETIK', purpose: 'SupplierPayment' as const,
     },
     preparedBy: 'maker', preparedAtUtc: '2026-09-23T18:00:00Z',
     approvedBy: status === 'Draft' ? null : 'checker', approvedAtUtc: status === 'Draft' ? null : '2026-09-23T18:10:00Z',
@@ -75,12 +75,19 @@ describe('manual bank payment pages', () => {
     </FinancePortProvider>)
     fireEvent.change(screen.getByLabelText('Tutar'), { target: { value: '1250,50' } })
     fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-09-23' } })
+    // SINAN-CEVAP 7545246157: without a purpose nothing is sent.
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+    await screen.findByText('Ödemenin amacını seçin.')
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Ödemenin amacı'), { target: { value: 'CustomerAdvanceRefund' } })
     fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
 
     await screen.findByRole('heading', { name: 'Giden ödeme taslağı kaydedildi' })
     expect(save).toHaveBeenCalledWith(
       { companyId: COMPANY }, expect.any(String),
-      expect.objectContaining({ preparation: expect.objectContaining({ bankReference: null }), linkedDocument: null }),
+      expect.objectContaining({
+        preparation: expect.objectContaining({ bankReference: null, purpose: 'CustomerAdvanceRefund' }), linkedDocument: null,
+      }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Kaydı aç' }))
     expect(open).toHaveBeenCalledWith(PAYMENT)
@@ -188,6 +195,7 @@ describe('manual bank payment pages', () => {
         valueOn: null,
         bankReference: null,
         description: null,
+        purpose: 'SupplierPayment',
       },
       linkedDocument: null,
     })

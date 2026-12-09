@@ -267,6 +267,28 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
     }
 
     [Fact]
+    public async Task A_supplier_payment_is_never_a_refund_and_a_customer_advance_refund_or_an_older_payment_is()
+    {
+        // SINAN-CEVAP 7545246157 (SAT-D494): the unlinked part of a payment recorded as a supplier payment is an advance given to
+        // the supplier — neither on the receivable side nor netted off the credit; a customer advance refund is a refund, and a
+        // payment recorded before the purpose existed (null) keeps the conservative reading (a refund).
+        var supplier = Outgoing("70.00");
+        supplier.Purpose = (int)ManualBankPaymentPurpose.SupplierPayment;
+        var refund = Outgoing("30.00");
+        refund.Purpose = (int)ManualBankPaymentPurpose.CustomerAdvanceRefund;
+        var older = Outgoing("5.00");
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00")], payments: [Payment(Guid.NewGuid(), "50.00")],
+            outgoing: [supplier, refund, older]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 135m)], answer.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 50m)], answer.BalanceDeductions!.Amounts);
+        // The credit panel nets only the refunds off the same-currency credit: 50 − 30 − 5 = 15 → 100 − 15 = 85.
+        var panel = await run.Port(Company).OpenReceivablesAsync(Company, Party, Account, default, netPayments: true);
+        Assert.Equal([new SalesPartyRiskAmountV1(Try, 85m)], panel.Amounts);
+    }
+
+    [Fact]
     public async Task The_credit_panel_keeps_netting_a_refund_off_the_same_currency_credit_down_to_zero()
     {
         // The panel's per-currency view (netPayments: true) is unchanged until it follows SAT-D492 in its own slice.

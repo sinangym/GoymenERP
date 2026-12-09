@@ -105,8 +105,6 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'sales.invoices.official-cancellation',
   /** UI-80: the read-only Sales reports screen, on its own grant. */
   'sales.reports.view',
-  /** UI-70b S-10: the customer return list, on the return read plus the price read; create and detail are reached from it. */
-  'sales.customer-returns.list',
   /** UI-20 S-01: the request and quote pools, each on its own grant; create and detail are reached from the list. */
   'sales.requests.list',
   'sales.quotes.list',
@@ -244,7 +242,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
 
 /** Nav label per capability. Only rendered when the server granted the capability. */
 export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
-  'work.delegations.manage': 'Work yönetimi',
+  'work.delegations.manage': 'İş kuralları ve vekâletler',
   'cari.parties.list': 'Cari Kartlar',
   'cari.tax-identity-change.work-decision': '',
   'cari.legal-name-change.work-decision': '',
@@ -303,7 +301,13 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'sales.invoices.list': 'Satış faturaları',
   'sales.invoices.official-cancellation': 'Resmî fatura iptal kaydı',
   'sales.reports.view': 'Satış raporları',
-  'sales.customer-returns.list': 'Müşteri iadeleri',
+  /**
+   * KLN-D126 (applies SAT-D8; Sinan 8 Dec 2026, #1189 SINAN-CEVAP 7531741765: "Müşteri iadeleri ayrı menü girişi
+   * olmaz"): the return list has no sidebar entry. It is opened from the Satış faturaları list (a return is recorded
+   * against an invoice) and from the order's return view; the links are pinned in `sales/SalesInvoiceListPage.test.tsx`
+   * and `sales/SalesDraftCustomerReturns.test.tsx`.
+   */
+  'sales.customer-returns.list': '',
   // UI-70b: create and detail are reached from the return list, never from the sidebar.
   'sales.customer-returns.create': '',
   'sales.customer-returns.detail': '',
@@ -523,8 +527,119 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
  */
 export type PriceListNavEntry = Extract<PriceListCapabilityId, 'price-lists.list'>
 
-/** Anything a sidebar group may hold: a shell capability from `NAV_CAPABILITIES`, or the price list. */
-export type NavEntryId = CapabilityId | PriceListNavEntry
+/**
+ * Menü dilimi 6a (Sinan, 8 Aralık 2026, #1189 SINAN-CEVAP 7531741765): the personal Work pages drawn in Çalışma
+ * Merkezi. They are not capabilities; `navEntries.ts` draws each exactly when its route's own gate would open.
+ */
+export type WorkNavEntry = 'work.nav.approvals' | 'work.nav.tasks' | 'work.nav.notifications'
+
+export const WORK_NAV_LABEL: Readonly<Record<WorkNavEntry, string>> = {
+  'work.nav.approvals': 'Onaylarım',
+  'work.nav.tasks': 'Görevlerim',
+  'work.nav.notifications': 'Bildirimlerim',
+}
+
+/**
+ * Menü dilimi 6d (Sinan, 8 Aralık 2026, #1189 SINAN-CEVAP 7531741765; UX report §2.2 "Ayarlar — menüde yalnız
+ * kategoriler"): Ayarlar draws ten categories instead of its ~40 screens. A category is a HEADING, never a permission:
+ * it is drawn exactly when one of its screens is granted, and its page (`/ayarlar/kategori/<id>`) lists only the granted
+ * screens, each still behind its own route gate. Every screen, route, label and capability is unchanged.
+ */
+export type SettingsCategoryId =
+  | 'company'
+  | 'units'
+  | 'tax'
+  | 'sales-rules'
+  | 'purchasing-warehouse'
+  | 'manufacturing'
+  | 'finance'
+  | 'workflow-ai'
+  | 'system'
+  | 'setup'
+
+export type SettingsCategoryNavEntry = `settings.category.${SettingsCategoryId}`
+
+export interface SettingsCategory {
+  readonly id: SettingsCategoryId
+  readonly label: string
+  /** The screens of the category, in drawn order; each a `NAV_CAPABILITIES` entry. */
+  readonly entries: readonly CapabilityId[]
+}
+
+export const settingsCategoryPath = (id: SettingsCategoryId) => `/ayarlar/kategori/${id}`
+export const settingsCategoryEntry = (id: SettingsCategoryId): SettingsCategoryNavEntry => `settings.category.${id}`
+
+export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
+  {
+    id: 'company',
+    label: 'Şirket ve organizasyon',
+    entries: [
+      'organization.sites.list',
+      'organization.work-centers.list',
+      // URT-D89: the work center capacity follows the work centers it belongs to.
+      'settings.work-center-capacities.manage',
+      'organization.company.tax-id',
+      'documents.company-branding.manage',
+      'documents.templates.sales.prepare',
+      'documents.templates.inventory.prepare',
+      'documents.templates.logistics.prepare',
+      'settings.document-number-series.manage',
+    ],
+  },
+  {
+    id: 'units',
+    label: 'Birim, para ve kur',
+    // KLN-D2 order kept: units before rates (F-004, KIM-D37; F-029 S1/S2; F-025 / B-11).
+    entries: ['settings.unit-conversion-policies.manage', 'settings.unit-profiles.manage', 'settings.money-profiles.manage', 'settings.exchange-rates.read'],
+  },
+  {
+    id: 'tax',
+    label: 'Vergi',
+    entries: ['settings.tax-master.manage', 'settings.sales-subcontract-tax-default.manage', 'settings.purchasing-subcontract-tax-default.manage'],
+  },
+  {
+    id: 'sales-rules',
+    label: 'Satış kuralları',
+    entries: ['settings.sales-discount-limits.manage', 'settings.sales-contract-discount-limit.manage', 'settings.sales-delivery-tolerances.manage', 'settings.sales-approval-thresholds.manage'],
+  },
+  {
+    id: 'purchasing-warehouse',
+    label: 'Satın alma ve depo',
+    // API-98 (KIM-D49): the company reference lists are the expense and service types.
+    entries: ['settings.purchase-invoice-variance-policies.manage', 'settings.warehouse-transfer-scale.manage', 'settings.reference-lists.manage'],
+  },
+  {
+    id: 'manufacturing',
+    label: 'Üretim',
+    // B-14 (KIM-D51): the production reference lists are the paint colours and scrap types.
+    entries: ['settings.manufacturing-parameter-profiles.read', 'settings.manufacturing-tolerance-profiles.read', 'settings.manufacturing-scrap-cost.manage', 'settings.production-reference-lists.manage'],
+  },
+  {
+    id: 'finance',
+    label: 'Finans',
+    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage'],
+  },
+  {
+    id: 'workflow-ai',
+    label: 'İş akışı ve yapay zekâ',
+    entries: ['settings.work-approval-duration.manage', 'settings.notification-retention.manage', 'settings.legal-deadline-calendar.manage', 'settings.ai-gateway.manage'],
+  },
+  {
+    id: 'system',
+    label: 'Sistem yönetimi',
+    // KLN-D2: users, roles, audit log; KIM-D34: the group-wide sign-in attempt limit.
+    entries: ['identity.assignments.list', 'identity.users.manage', 'identity.audit.list', 'settings.login-rate-limit.manage'],
+  },
+  {
+    id: 'setup',
+    label: 'İlk kurulum ve veri aktarımı',
+    // NAV-OPENING-01, P2-b/P2-c (YOL-D51), menü dilimi 6b: opening stock, the Cari opening file, the opening balances.
+    entries: ['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'],
+  },
+]
+
+/** Anything a sidebar group may hold: a shell capability from `NAV_CAPABILITIES`, the price list, a Work page or an Ayarlar category. */
+export type NavEntryId = CapabilityId | PriceListNavEntry | WorkNavEntry | SettingsCategoryNavEntry
 
 /** One workspace entry per module; either existing action capability can open its fresh route gate.
  * The page and its owner API separately authorize preparation and publication. */
@@ -577,13 +692,46 @@ export interface NavGroup {
  * "Satış siparişleri", "Stok durumu") belong to their pages and are not this package's to change.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: 'work', label: 'Çalışma Merkezi', entries: ['work.delegations.manage'] },
+  {
+    id: 'work',
+    label: 'Çalışma Merkezi',
+    /**
+     * Menü dilimi 6a (Sinan, 8 Aralık 2026): Onaylarım · Görevlerim · Bildirimlerim · Yaklaşan yasal süreler · İş kuralları
+     * ve vekâletler. Every module's "… onayları" entry is drawn here, under "Onaylarım", instead of in its module: the
+     * entries, routes and capabilities are the same, only where they are drawn moved. The setup approvals (opening
+     * stock, Cari opening file) stay with their set-up section in Ayarlar.
+     */
+    entries: [
+      'work.nav.approvals',
+      'finance.official-sales-invoices.approve',
+      'finance.official-invoice-import.approve',
+      'finance.receipts.reverse.approve',
+      'finance.cash-exchange-book-values.approve',
+      'logistics.shipments.plan-excess.approve',
+      'inventory.stock-transfer.overage-approve',
+      'inventory.stock-transfer.loss-approve',
+      'accounting.invoiced-shipment-costs.approve',
+      'accounting.invoiced-shipment-costs.reverse-approve',
+      'accounting.purchase-cost-differences.approve',
+      'accounting.manufacturing-cost-differences.approve',
+      'accounting.invoice-line-cogs.approve',
+      'work.nav.tasks',
+      'work.nav.notifications',
+      'settings.legal-deadlines.read',
+      'work.delegations.manage',
+    ],
+    subheadings: {
+      'finance.official-sales-invoices.approve': 'Modül onay listeleri',
+      'work.nav.tasks': 'Görevler ve bildirimler',
+      'settings.legal-deadlines.read': 'Süreler ve kurallar',
+    },
+  },
   {
     id: 'sales',
     label: 'Satış',
-    entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.customer-returns.list', 'sales.reports.view', 'price-lists.list'],
+    entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.reports.view', 'price-lists.list'],
   },
-  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.unordered-acceptances.record', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
+  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
   { id: 'manufacturing', label: 'Üretim', entries: ['manufacturing.orders.list'] },
   {
     id: 'stock-logistics',
@@ -596,19 +744,28 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'inventory.stock-positions.list',
       'inventory.subcontract-allocations.release-unused',
       'inventory.stock-transfer.write',
-      'inventory.stock-transfer.overage-approve',
       'inventory.stock-transfer.loss-record',
-      'inventory.stock-transfer.loss-approve',
       'logistics.operations-work.sales',
       'logistics.instructions.list',
       'logistics.subcontract-deliveries.list',
       'logistics.operations-work.purchase',
-      'logistics.shipments.plan-excess.approve',
+      // Menü dilimi 6b (Sinan 8 Dec 2026, KLN-D1 "mal kabul"): the receipt without an order follows the expected
+      // receipts (Mal kabul). Route and capability unchanged; it moved from Satın Alma.
+      'purchasing.unordered-acceptances.record',
       'logistics.transfer-departures.record',
     ],
   },
   { id: 'product', label: 'Ürün & Hizmet', entries: ['product.items.list', 'paint-memberships.manage'] },
-  { id: 'cari', label: 'Cari', entries: ['cari.parties.list', 'cari.accounts.link', 'finance.party-ledger.cari'] },
+  {
+    id: 'cari',
+    label: 'Cari',
+    /**
+     * Menü dilimi 6b (Sinan 8 Dec 2026, KLN-D1 "Cari … risk"): the credit limits and customer collaterals are drawn
+     * here under "Risk"; routes stay under /finans and the capabilities are Finance's, unchanged.
+     */
+    entries: ['cari.parties.list', 'cari.accounts.link', 'finance.party-ledger.cari', 'finance.credit-limits.list', 'finance.collaterals.list'],
+    subheadings: { 'finance.credit-limits.list': 'Risk' },
+  },
   {
     id: 'finance',
     label: 'Finans & Hazine',
@@ -617,107 +774,36 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.party-balance-transfers.record',
       'finance.bank-statements.read',
       'finance.official-sales-invoices.record',
-      'finance.official-sales-invoices.approve',
       'finance.receipts.list',
       'finance.manual-bank-payments.list',
       'finance.expense-payments.workspace',
       'finance.cash-transfers.workspace',
       'finance.cash-exchange-book-values.prepare',
-      'finance.cash-exchange-book-values.approve',
       'finance.bank-accounts.list',
-      'finance.credit-limits.list',
-      'finance.collaterals.list',
-      'finance.opening-balances.list',
       'finance.customer-instruments.list',
       'finance.given-instruments.list',
       'finance.open-items.list',
       'finance.allocations.list',
       'finance.official-invoice-import.upload',
-      'finance.official-invoice-import.approve',
-      'finance.receipts.reverse.approve',
     ],
   },
   {
     id: 'accounting',
     label: 'Muhasebe',
-    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.fiscal-classifications.manage', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.approve', 'accounting.invoiced-shipment-costs.reverse', 'accounting.invoiced-shipment-costs.reverse-approve', 'accounting.purchase-cost-differences.prepare', 'accounting.purchase-cost-differences.approve', 'finance.party-ledger.accounting',
-      'accounting.manufacturing-cost-differences.prepare', 'accounting.manufacturing-cost-differences.approve',
-      'accounting.invoice-line-cogs.prepare', 'accounting.invoice-line-cogs.approve'],
+    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.fiscal-classifications.manage', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.reverse', 'accounting.purchase-cost-differences.prepare', 'finance.party-ledger.accounting',
+      'accounting.manufacturing-cost-differences.prepare',
+      'accounting.invoice-line-cogs.prepare'],
   },
   {
     id: 'settings',
     label: 'Ayarlar',
     /**
-     * KLN-D2: two sections, Ana Veriler (organization, units, rates, parameters, quality) and Sistem Yönetimi (users,
-     * roles, approval rules, integrations, audit log). The subheadings are words only, drawn with their entry.
-     *
-     * NAV-OPENING-01 (coordinator allocation 2026-10-10): the opening stock count — first set-up and data transfer,
-     * not daily stock work — stays the last Ayarlar entry. Its route (`/stok/acilis` and its children), capability
-     * and screens are unchanged. Ayarlar stays a heading: holding the opening-stock capability alone draws Ayarlar
-     * with just this entry, and no admin or Settings permission is asked for.
+     * Menü dilimi 6d: only the ten categories are drawn (`SETTINGS_CATEGORIES`); each opens a category page listing
+     * its granted screens. KLN-D2's two sections live on as the categories (Ana Veriler: company, units, tax, sales rules,
+     * purchasing and warehouse, manufacturing, finance; Sistem Yönetimi: workflow and system). The setup category stays last (NAV-OPENING-01): an
+     * actor holding only the opening-stock capability sees Ayarlar with just that category, and no admin gate.
      */
-    entries: [
-      'organization.sites.list',
-      'organization.work-centers.list',
-      // URT-D89: the work center capacity follows the work centers it belongs to inside Ana Veriler.
-      'settings.work-center-capacities.manage',
-      'organization.company.tax-id',
-      // F-004, KIM-D37: the unit conversion policy sits before the rates (KLN-D2 order: organization, units, rates).
-      'settings.unit-conversion-policies.manage',
-      // F-029 S1/S2: the unit profiles follow the unit conversion policy, still before the rates.
-      'settings.unit-profiles.manage',
-      'settings.money-profiles.manage',
-      'settings.purchase-invoice-variance-policies.manage',
-      'settings.warehouse-transfer-scale.manage',
-      'settings.sales-subcontract-tax-default.manage',
-      'settings.purchasing-subcontract-tax-default.manage',
-      'documents.company-branding.manage',
-      'documents.templates.sales.prepare',
-      'documents.templates.inventory.prepare',
-      'documents.templates.logistics.prepare',
-      'settings.sales-contract-discount-limit.manage',
-  'settings.collateral-types.manage',
-  'settings.finance-opening-period.manage',
-  'settings.manufacturing-scrap-cost.manage',
-  'settings.notification-retention.manage',
-  'settings.work-approval-duration.manage',
-  'settings.ai-gateway.manage',
-  'settings.legal-deadline-calendar.manage',
-  'settings.legal-deadlines.read',
-      'settings.document-number-series.manage',
-      'settings.finance-policies.prepare',
-      'settings.cash-count-difference-policies.prepare',
-      'settings.bank-institutions.prepare',
-      'settings.collateral-rate-policies.prepare',
-      'settings.manufacturing-parameter-profiles.read',
-      'settings.manufacturing-tolerance-profiles.read',
-      // API-98, B-14 (KIM-D49, KIM-D51): the company reference lists are master data, after the units and before the rates.
-      'settings.reference-lists.manage',
-      'settings.production-reference-lists.manage',
-      // F-025 / B-11: rates follow the organization entries inside Ana Veriler (KLN-D2 order: organization, units, rates).
-      'settings.exchange-rates.read',
-      'settings.sales-discount-limits.manage',
-      'settings.tax-master.manage',
-      // F-029 S4b: the sales policy screens follow the other Sales-facing Settings entries (discount limits, tax).
-      'settings.sales-delivery-tolerances.manage',
-      'settings.sales-approval-thresholds.manage',
-      'identity.assignments.list',
-      'identity.users.manage',
-      // UI-K02: the audit log follows the access list inside the Sistem Yönetimi section (KLN-D2 names it there).
-      'identity.audit.list',
-      // KIM-D34: the group-wide login attempt limit is a sign-in security setting inside Sistem Yönetimi.
-      'settings.login-rate-limit.manage',
-      'inventory.opening-stock.record',
-      'inventory.opening-stock.approve',
-      // P2-c (YOL-D51): the Cari opening file and its approver queue, after the opening stock in the same section.
-      'cari.opening-batches.prepare',
-      'cari.opening-batches.approve',
-    ],
-    subheadings: {
-      'organization.sites.list': 'Ana Veriler',
-      'identity.assignments.list': 'Sistem Yönetimi',
-      'inventory.opening-stock.record': 'İlk kurulum ve veri aktarımı',
-    },
+    entries: SETTINGS_CATEGORIES.map((category) => settingsCategoryEntry(category.id)),
   },
 ]
 
@@ -744,4 +830,21 @@ export const NAV_TEXT = {
   closeDrawer: 'Menüyü kapat',
   /** Read after a group's name when the open page is one of its entries or below one of them. */
   activeGroupHint: ', açık sayfa bu grupta',
+  /** Menü dilimi 6c (Sinan 8 Dec 2026): the toolbar's "+ Yeni" menu of the granted create screens. */
+  newMenuButton: '+ Yeni',
+  newMenuLabel: 'Yeni kayıt',
+  /** Menü dilimi 6c: the desktop sidebar can be narrowed to its icons and widened again. */
+  collapseSidebar: 'Menüyü daralt',
+  expandSidebar: 'Menüyü genişlet',
+  /** Menü dilimi 6d: an Ayarlar category page. */
+  settingsCategoryIntro: 'Bu kategorideki ayar ekranları. Yalnız yetkiniz olan ekranlar listelenir.',
+  settingsCategoryParent: 'Ayarlar',
 } as const
+
+/** Menü dilimi 6d: every Ayarlar screen, category by category, in drawn order (the categories' own order). */
+export const SETTINGS_SCREENS: readonly CapabilityId[] = SETTINGS_CATEGORIES.flatMap((category) => category.entries)
+
+/** Menü dilimi 6d: a group's entries with every Ayarlar category replaced by its screens — where each screen is placed. */
+export function placedEntries(group: NavGroup): readonly NavEntryId[] {
+  return group.entries.flatMap<NavEntryId>((entry) => SETTINGS_CATEGORIES.find((category) => settingsCategoryEntry(category.id) === entry)?.entries ?? [entry])
+}

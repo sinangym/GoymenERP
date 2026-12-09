@@ -74,6 +74,19 @@ afterEach(() => {
 const returnCalls = <C extends { readonly url: string }>(calls: readonly C[]) => calls.filter((call) => call.url.endsWith('/customer-returns'))
 
 describe('S-04 customer returns (SAT-D8 / UI-70a)', () => {
+  it('links the return list from the order for an actor holding its read, and only then (SAT-D8: no sidebar entry)', async () => {
+    installFetch({ onDetail: () => json(detail()), onCustomerReturns: () => json(returns('12.5', '3')),
+      capabilities: [...ALL_SALES, SALES_CAPABILITY.customerReturnsList] })
+    renderSalesApp(PATH)
+    const section = await screen.findByRole('region', { name: T.heading })
+    expect(within(section).getByTestId('sales-customer-returns-all').getAttribute('href')).toBe('/satis/iadeler')
+    cleanup()
+    installFetch({ onDetail: () => json(detail()), onCustomerReturns: () => json(returns('12.5', '3')) })
+    renderSalesApp(PATH)
+    const without = await screen.findByRole('region', { name: T.heading })
+    expect(within(without).queryByTestId('sales-customer-returns-all')).toBeNull()
+  })
+
   it('shows per line the approved returned quantity with its unit, in the realization tab, through a company-bound read-only GET', async () => {
     const harness = installFetch({ onDetail: () => json(detail()), onCustomerReturns: () => json(returns('12.5', '3')) })
     renderSalesApp(PATH)

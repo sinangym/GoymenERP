@@ -27,7 +27,9 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// <c>family_precision_exceeded</c> or <c>family_not_controlled</c>, and on
 /// <c>references.units.stock</c> / <c>references.units.sales</c> with <c>required</c> (a missing
 /// binding) or, on sales, <c>family_unit_path_mismatch</c>
-/// (<c>ProductFamilyPolicyCodesV1</c>).</item>
+/// (<c>ProductFamilyPolicyCodesV1</c>). A card with no family is <c>familyId</c> <c>required</c>; a card of a
+/// family no accepted rule set covers (outside the release, or a rule set the sales path does not accept) is
+/// <c>familyId</c> <c>family_rule_set_unavailable</c>.</item>
 /// </list>
 /// <para>Several errors may arrive together; their order carries no precedence. Conflicts
 /// are field errors: <c>version_conflict</c> and <c>lifecycle_conflict</c> are never thrown.</para>
@@ -42,8 +44,9 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// implementation measures it afresh there (the central revalidation port) rather than
 /// relying on the request's cached view.</item>
 /// <item><c>ProductOperationException</c> 503 <c>product_family_policy_unavailable</c> /
-/// <c>product_family_policy_invalid</c>: no accepted family policy covers the card's family,
-/// its authorised data is missing, or the policy or its data is malformed.</item>
+/// <c>product_family_policy_invalid</c>: no family policy or released definition is available at all,
+/// or the policy or its data is malformed. A card whose own family is missing or uncovered is a field error
+/// (above), not this exception.</item>
 /// <item><c>SettingsPrerequisiteException</c>: the Settings provider's own codes pass through
 /// (<c>settings_access_denied</c>, <c>settings_provider_unavailable</c>, …);
 /// <c>settings_profile_invalid</c> only for malformed, foreign or self-contradictory profile

@@ -21,17 +21,17 @@ import { ASSISTANT_MEMORY_ROUTE } from './assistantMemoryContract'
 import { MY_TASKS_ROUTE } from './collaborationContract'
 import { NOTIFICATIONS_ROUTE } from './notificationContract'
 import { WORK_APPROVALS_CAPABILITIES, WORK_ROUTE } from './workText'
-import { WORK_INBOX_CAPABILITIES } from './workInboxKinds'
 import { WORK_APPROVAL_FOLLOW_UP_CAPABILITIES, WORK_MY_TASKS_CAPABILITIES } from './capabilities'
 import { ApprovalFollowUpPage } from './ApprovalFollowUpPage'
 import { APPROVAL_FOLLOW_UP_ROUTE } from './approvalFollowUpContract'
+import { WORK_QUEUE_CAPABILITIES } from './workNav'
 
 /**
  * W1-A / WP1: the one Work inbox (`/onaylarim/kuyruk`) opens for an actor holding any inbox kind's EXISTING approve
  * capability (`WORK_INBOX_CAPABILITIES`, the native "Onaylarım" kinds included); no capability is new and the server
  * re-authorizes every source.
  */
-const WORK_INBOX_ROUTE_CAPABILITIES: readonly string[] = [...new Set([...WORK_APPROVALS_CAPABILITIES, ...WORK_INBOX_CAPABILITIES])]
+const WORK_INBOX_ROUTE_CAPABILITIES: readonly string[] = WORK_QUEUE_CAPABILITIES
 
 export const workRoutes: RouteObject[] = [
   { path: WORK_MANAGEMENT_ROUTE.slice(1), element: <CapabilityRoute capability={WORK_MANAGEMENT_CAPABILITIES}><WorkManagementPage /></CapabilityRoute> },

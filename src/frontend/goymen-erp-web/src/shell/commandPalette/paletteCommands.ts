@@ -17,16 +17,20 @@
 
 import { capabilityFailClosed, hasCapability, type ShellState } from '../shellState'
 import { CAPABILITY, CAPABILITY_ROUTE, type CapabilityId } from '../capabilities'
-import { drawnGroups } from '../navEntries'
+import { drawnGroups, settingsCategoryLeaves } from '../navEntries'
+import { SETTINGS_CATEGORIES, settingsCategoryEntry } from '../navigation'
 import { SEARCHABLE_LIST_CAPABILITIES, searchPath } from '../../search/searchCapabilities'
 import { normalizeTerm } from '../../search/searchContract'
 
-/** The create screens the palette may open, in offered order. Every route is static (no `:param`) and context-free. */
+/**
+ * The create screens the palette may open, in offered order. Every route is static (no `:param`) and context-free.
+ * KLN-D126: a customer return is seen and started only from inside its sales document, so "Yeni müşteri iadesi" is not
+ * offered here (nor in the "+ Yeni" menu, which uses this list).
+ */
 export const PALETTE_CREATE_CAPABILITIES = [
   CAPABILITY.cariPartiesCreate,
   CAPABILITY.productItemsCreate,
   CAPABILITY.salesDraftsCreate,
-  CAPABILITY.salesCustomerReturnsCreate,
   CAPABILITY.purchasingRequestsCreate,
   CAPABILITY.purchasingOrdersCreate,
   CAPABILITY.purchasingServiceOrdersCreate,
@@ -63,6 +67,15 @@ export function grantedCommands(state: ShellState, createLabel: Readonly<Record<
       if (seen.has(id) || leaf.label === '') continue
       seen.add(id)
       commands.push({ id, kind: 'screen', label: leaf.label, context: group.label, path: leaf.path })
+      // Menü dilimi 6d: an Ayarlar category's granted screens stay one search away ("Ayarlar › <kategori>").
+      const category = SETTINGS_CATEGORIES.find((candidate) => settingsCategoryEntry(candidate.id) === leaf.key)
+      if (category === undefined) continue
+      for (const child of settingsCategoryLeaves(category, state)) {
+        const childId = `screen:${child.key}`
+        if (seen.has(childId) || child.label === '') continue
+        seen.add(childId)
+        commands.push({ id: childId, kind: 'screen', label: child.label, context: `${group.label} › ${category.label}`, path: child.path })
+      }
     }
   }
   for (const capability of PALETTE_CREATE_CAPABILITIES) {

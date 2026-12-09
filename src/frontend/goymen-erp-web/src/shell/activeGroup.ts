@@ -10,6 +10,8 @@ export interface NavLeaf {
   readonly label: string
   /** NAV-OPENING-01 / KLN-D2: the section label drawn above this entry, when it is its section's first granted entry. */
   readonly subheading?: string | undefined
+  /** Menü dilimi 6d: an Ayarlar category's granted screens; their pages belong to the category's group. */
+  readonly childPaths?: readonly string[]
 }
 
 export interface DrawnGroup {
@@ -32,9 +34,11 @@ export function activeGroupOf(groups: readonly DrawnGroup[], pathname: string): 
   let best: { readonly id: NavGroupId; readonly length: number } | null = null
   for (const group of groups) {
     for (const leaf of group.leaves) {
-      const under = pathname === leaf.path || pathname.startsWith(`${leaf.path}/`)
-      if (under && (best === null || leaf.path.length > best.length)) {
-        best = { id: group.id, length: leaf.path.length }
+      for (const path of [leaf.path, ...(leaf.childPaths ?? [])]) {
+        const under = pathname === path || pathname.startsWith(`${path}/`)
+        if (under && (best === null || path.length > best.length)) {
+          best = { id: group.id, length: path.length }
+        }
       }
     }
   }

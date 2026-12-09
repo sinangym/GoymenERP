@@ -152,6 +152,9 @@ internal sealed class ManualBankPaymentRow : IFinanceNumberedSource
     public string? RecordedBy { get; set; }
     public DateTimeOffset? RecordedAtUtc { get; set; }
     public bool BankResultConfirmed { get; set; }
+
+    /// <summary>SINAN-CEVAP 7545246157: <see cref="ManualBankPaymentPurpose"/> as an int; null only for a payment saved before it.</summary>
+    public int? Purpose { get; set; }
 }
 
 internal static class ManualBankPaymentStatuses
@@ -179,6 +182,9 @@ internal sealed class OutgoingMoneyEventRow : IFinanceTenantRow
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>The recorded payment's purpose, copied once at record (SINAN-CEVAP 7545246157); null for older events.</summary>
+    public int? Purpose { get; set; }
 }
 
 /// <summary>

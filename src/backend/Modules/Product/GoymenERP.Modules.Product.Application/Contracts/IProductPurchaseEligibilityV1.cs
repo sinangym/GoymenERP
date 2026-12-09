@@ -6,9 +6,11 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// Settings effective profile are all required. This is neither master authorization nor a conversion.
 /// Errors are selection refusals: productId invalid_reference/lifecycle_conflict/not_purchasable;
 /// expectedProductVersion invalid_version/version_conflict; unitId invalid_reference/unsupported_purchase_unit;
-/// references.units.purchase invalid_reference; accepted family policy errors pass through unchanged.
+/// references.units.purchase invalid_reference; accepted family policy errors pass through unchanged (including
+/// familyId required for a card with no family and familyId family_rule_set_unavailable for a family no accepted
+/// rule set covers).
 /// No snapshot accompanies errors. Exceptions are not selection answers: ProductOperationException
-/// 403 product_access_denied (including revoked/changed scope), 503 family policy/runtime unavailable;
+/// 403 product_access_denied (including revoked/changed scope), 503 family definition/runtime unavailable or malformed;
 /// SettingsPrerequisiteException retains the owner's code (including unavailable/invalid profiles).
 /// Corrupt stored data is InvalidOperationException; cancellation propagates. Consumers must map
 /// these channels, never messages, and re-evaluate at command time after replay lookup.
