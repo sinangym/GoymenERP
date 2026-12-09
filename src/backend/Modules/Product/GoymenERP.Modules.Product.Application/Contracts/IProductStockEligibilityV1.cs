@@ -23,11 +23,13 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// <c>invalid_reference</c>, <c>lifecycle_conflict</c>; <c>expectedProductVersion</c>:
 /// <c>version_conflict</c>, <c>invalid_version</c>; <c>references.units.stock</c>:
 /// <c>invalid_reference</c> (missing binding; profile inactive, out of window or not kilogram); and
-/// the family policy's own field errors. Several may arrive together; order carries no precedence.</para>
+/// the family policy's own field errors (including <c>familyId</c> <c>required</c> /
+/// <c>family_rule_set_unavailable</c> for a card with no family or an uncovered one). Several may arrive together; order carries no precedence.</para>
 ///
 /// <para><b>Exceptions</b> exactly as <see cref="IProductSalesEligibilityV1"/>: 403
 /// <c>product_access_denied</c> (the same narrow operational-selection permission, measured afresh
-/// at every fence), 503 <c>product_family_policy_unavailable</c> / <c>product_family_policy_invalid</c>,
+/// at every fence), 503 <c>product_family_policy_unavailable</c> / <c>product_family_policy_invalid</c> (no released
+/// definition or policy at all, or a malformed one; never a single card's family),
 /// Settings' own codes, <c>InvalidOperationException</c> for a stored record that cannot be
 /// restored, and cancellation.</para>
 /// </summary>

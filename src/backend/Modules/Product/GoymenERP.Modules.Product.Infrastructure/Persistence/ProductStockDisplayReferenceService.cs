@@ -164,14 +164,15 @@ public sealed class ProductStockDisplayReferenceService(
             }
 
             var (card, identity) = exact[selection.ProductId];
-            var family = card.Product.FamilyId is Guid familyId
-                ? definition!.Families.SingleOrDefault(candidate => candidate.Id == familyId)
-                : null;
-            if (family is null)
+            // A card with no family, or of a family outside the release, is refused for THIS selection only.
+            var family = ProductFamilyDefinitionRulesV2.FamilyOf(definition!, card.Product.FamilyId, out var familyError);
+            if (familyError is not null)
             {
-                throw new ProductOperationException(UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode, 503);
+                items.Add(new(selection.ProductId, selection.ExpectedProductVersion, identity,
+                    null, null, null, null, null, [familyError]));
+                continue;
             }
-            var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition!, family.Id)
+            var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition!, family!.Id)
                 ?? throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
             if (ProductManufacturingTechnicalSnapshotService.IsSynthetic(family.SourceRef)
                 || ProductManufacturingTechnicalSnapshotService.IsSynthetic(template.SourceRef))
@@ -269,14 +270,10 @@ public sealed class ProductStockDisplayReferenceService(
         var matches = new List<ProductStockTechnicalMatchSelectionV1>();
         foreach (var (selection, card) in exact)
         {
-            var family = card.Product.FamilyId is Guid familyId
-                ? definition.Families.SingleOrDefault(candidate => candidate.Id == familyId)
-                : null;
-            if (family is null)
-            {
-                throw new ProductOperationException(UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode, 503);
-            }
-            var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition, family.Id)
+            // A card with no family, or of a family outside the release, is simply not a match.
+            var family = ProductFamilyDefinitionRulesV2.FamilyOf(definition, card.Product.FamilyId, out var familyError);
+            if (familyError is not null) continue;
+            var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition, family!.Id)
                 ?? throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
             if (ProductManufacturingTechnicalSnapshotService.IsSynthetic(family.SourceRef)
                 || ProductManufacturingTechnicalSnapshotService.IsSynthetic(template.SourceRef))
@@ -310,8 +307,9 @@ public sealed class ProductStockDisplayReferenceService(
 
     /// <summary>
     /// KLN-D39/D70 (STK-S30): the similarity facts of exact product versions, one item per requested pair, in the
-    /// same authority fences as the matcher. A pair that is unknown, not the stored version or not technically
-    /// complete answers with null facts; a synthetic or unreleased definition is 503 as everywhere else.
+    /// same authority fences as the matcher. A pair that is unknown, not the stored version, of a card with no
+    /// family or a family outside the release, or not technically complete answers with null facts; a synthetic
+    /// or unreleased definition is 503 as everywhere else.
     /// </summary>
     public async Task<ProductStockSimilarityBatchV1> ReadSimilarityAsync(
         ProductStockSimilarityQueryV1 query,
@@ -374,14 +372,14 @@ public sealed class ProductStockDisplayReferenceService(
 
             var identity = new ProductStockDisplayIdentityV1(
                 card.Product.Id, card.Product.Version, card.Product.Code, card.Product.Name);
-            var family = card.Product.FamilyId is Guid familyId
-                ? definition!.Families.SingleOrDefault(candidate => candidate.Id == familyId)
-                : null;
-            if (family is null)
+            // A card with no family, or of a family outside the release, answers with null facts for THIS pair.
+            var family = ProductFamilyDefinitionRulesV2.FamilyOf(definition!, card.Product.FamilyId, out var familyError);
+            if (familyError is not null)
             {
-                throw new ProductOperationException(UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode, 503);
+                items.Add(new(selection.ProductId, selection.ExpectedProductVersion, identity, null, null, null, null, null));
+                continue;
             }
-            var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition!, family.Id)
+            var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition!, family!.Id)
                 ?? throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
             if (ProductManufacturingTechnicalSnapshotService.IsSynthetic(family.SourceRef)
                 || ProductManufacturingTechnicalSnapshotService.IsSynthetic(template.SourceRef))
