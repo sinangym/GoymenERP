@@ -209,6 +209,24 @@ public sealed partial class FinanceAllocationServicePriorityTests
     }
 
     [Fact]
+    public async Task A_completion_touches_only_its_own_days_pending_facts_and_never_a_fact_without_an_invoice_rate()
+    {
+        await using var pending = await FxFixture.StartAsync(true, "1000.00", "34.25", null);
+        Assert.Equal(CommandOutcome.Succeeded, await pending.CreateAsync("400.00"));
+        pending.Rates.Rate = 35m;
+        var otherDay = await pending.CompleteAsync("fx-other-day", SettlementDay.AddDays(-1));
+        Assert.Equal((CommandOutcome.Succeeded, 0, 0), (otherDay.Outcome, otherDay.Completed, otherDay.StillPending));
+        Assert.Single(await pending.Db.RealizedExchangeDifferences.AsNoTracking().ToListAsync());
+
+        await using var baseUnknown = await FxFixture.StartAsync(false, "1000.00", null, 35m);
+        Assert.Equal(CommandOutcome.Succeeded, await baseUnknown.CreateAsync("400.00"));
+        var notCalculable = await baseUnknown.CompleteAsync("fx-base-unknown", SettlementDay);
+        Assert.Equal((CommandOutcome.Succeeded, 0, 0), (notCalculable.Outcome, notCalculable.Completed, notCalculable.StillPending));
+        Assert.Equal(FinanceRealizedExchangeDifferenceStates.BaseUnknown,
+            (await baseUnknown.Db.RealizedExchangeDifferences.AsNoTracking().SingleAsync()).State);
+    }
+
+    [Fact]
     public async Task A_pending_difference_whose_allocation_was_released_elsewhere_is_not_completed()
     {
         // An invoice cancellation (SAT-D96) releases the allocation in its own save; the completion asks the allocation's
