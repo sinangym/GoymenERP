@@ -36,7 +36,7 @@ public sealed record GivenInstrumentAuditEnvelopes(
 /// once (<see cref="FinanceBankSourceV1.GivenInstrumentPayment"/>), the period of the payment date must be open. No
 /// party effect: the supplier's debt closed at the issue.</item>
 /// <item><b>Return / Cancel</b> reverse the issue's debt effect with one movement (the supplier's debt reopens). The
-/// decisions do not say what a cancellation does to the debt; it is treated like a return (README assumption).</item>
+/// cancellation is treated exactly like a return (SINAN-CEVAP 7561807776, #1189).</item>
 /// </list>
 /// Authority, idempotency and disclosure follow <see cref="CustomerInstrumentService"/>: each command's narrow action is
 /// measured before anything is read, after every owner read and right before the save, replay included; the same key,
