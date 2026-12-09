@@ -257,21 +257,21 @@ Hata/servis yok durumları (`StateBlock`) tutarlı ve dürüst; Premium Glass bu
 |---|---|
 | Mekânsal cam pencere | Büyük yarıçaplı tek cam kap; kenardan boşluklu, sahnede "yüzüyor". |
 | Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine ‹değer yayımlanmadı›** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
-| Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift 1 px iç vurgu + ‹değer yayımlanmadı› gölge. |
-| İç kartlar | `backdrop-filter` **yok**; ‹değer yayımlanmadı› dolgu, 26 px yarıçap. → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
+| Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift ince iç vurgu + ‹değer yayımlanmadı› gölge. |
+| İç kartlar | `backdrop-filter` **yok**; düşük opaklıklı dolgu, büyük yarıçap (kesin değerler yayımlanmadı). → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
 | Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Tek canvas: canlı "reps online" paneli. |
-| Sayaçlar | 23 → %72 yaklaşık 1,6 s yuvarlanma. |
+| Sayaçlar | Yüklemede kısa bir sayaç yuvarlanması (kesin süre/değer yayımlanmadı). |
 | Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline: Lead/Qualified 3/3 → 2/4). Klavye alternatifi gözlenmedi. |
 | Global arama / komut paleti | ⌘K ve Ctrl+K **çalışmıyor**. "Ask Nova" kayıt araması: "Acme" → anlaşma, kişi, görev, fatura, toplantı; soru → "Nothing matches". |
 | Tema | 5 renkli vurgu seçici (koyu/açık tema değil). |
 | Tablolar | `<table>` değil, `div` ızgaraları (ekran okuyucu tablo semantiği yok). |
-| Erişilebilirlik | Klavye odağında 2 px beyaz kontur var; `prefers-reduced-motion` kısmen: döngüler duruyor, giriş animasyonları sürüyor. |
+| Erişilebilirlik | Klavye odağında görünür beyaz kontur var; `prefers-reduced-motion` kısmen: döngüler duruyor, giriş animasyonları sürüyor. |
 | Responsive (390 px) | Ray üstte simge çubuğuna dönüşüyor, kartlar tek kolon. |
 | Veri | Tarayıcıda sahte veri; avatarlar `randomuser.me`'den, arka plan demo fotoğrafı. |
 
 #### 3.2 Çıkarım [I]
 
-V25 bir **görsel sunum bileşeni**dir: yetki, şirket bağlamı, sunucu durumları, katı decoder, idempotency, audit yok. ERP'ye "takılıp" çalışmaz; değeri **görsel dil, oran, katmanlama ve etkileşim fikirleri**ndedir. Metin taşıyan iç kartlar çok düşük opaklıklı (%7–9) beyaz dolgu kullanıyor — koyu, bulanık fotoğraf üstünde işliyor; ERP'nin değişken içeriği ve WCAG en kötü durum hesabıyla (`03` R11: ≥ ~%72) **aynen alınamaz**.
+V25 bir **görsel sunum bileşeni**dir: yetki, şirket bağlamı, sunucu durumları, katı decoder, idempotency, audit yok. ERP'ye "takılıp" çalışmaz; değeri **görsel dil, oran, katmanlama ve etkileşim fikirleri**ndedir. Metin taşıyan iç kartlar çok düşük opaklıklı beyaz dolgu kullanıyor — koyu, bulanık fotoğraf üstünde işliyor; ERP'nin değişken içeriği ve WCAG en kötü durum hesabıyla (`03` R11: ≥ ~%72) **aynen alınamaz**.
 
 ### 4. Teknoloji yığını
 
@@ -515,7 +515,7 @@ Kurallar:
 - L4 kırılma efekti `@supports` ile güvenilir biçimde tespit edilemez (Safari yanlış pozitif verir); bu yüzden iş ekranlarında kullanılmaz. Kırılma asla içerik metninin üstünde değildir.
 - **Uzak masaüstü / ince istemci:** GPU hızlandırması olmayan RDP oturumlarında `backdrop-filter` kaydırmada ciddi gecikme yapar (Firefox mühendislik bulguları, `03` §2). Üretim ve depo rolleri ile RDP kullanıcıları için varsayılan **L0** önerilir (yönetici ayarı).
 
-#### 3.1 Platform rehberlerinden gelen sıkılaştırmalar (`03` §3, R1–R13)
+#### 3.1 Platform rehberlerinden gelen sıkılaştırmalar (`03` §2, R1–R13)
 
 1. **Tek yol kuralı:** bir yığılma yolunda (ör. araç çubuğu → açılan menü) **en fazla bir** blur katmanı. Cam araç çubuğundan açılan menü opak/yüksek opaklıklı yüzeydir (Apple "glass on glass", Fluent "layering acrylic").
 2. **Kalıcı bölme panelleri opaktır:** sabitlenmiş (docked) sol menü Enterprise Glass'ta **renk tonlu opak** yüzeydir (Fluent Mica yaklaşımı); yalnız içeriğin **üstüne kayarak açıldığında** (daraltılmış/overlay mod, mobil) camdır.

@@ -44,7 +44,7 @@ Kurallar:
 - L4 kırılma efekti `@supports` ile güvenilir biçimde tespit edilemez (Safari yanlış pozitif verir); bu yüzden iş ekranlarında kullanılmaz. Kırılma asla içerik metninin üstünde değildir.
 - **Uzak masaüstü / ince istemci:** GPU hızlandırması olmayan RDP oturumlarında `backdrop-filter` kaydırmada ciddi gecikme yapar (Firefox mühendislik bulguları, `03` §2). Üretim ve depo rolleri ile RDP kullanıcıları için varsayılan **L0** önerilir (yönetici ayarı).
 
-### 3.1 Platform rehberlerinden gelen sıkılaştırmalar (`03` §3, R1–R13)
+### 3.1 Platform rehberlerinden gelen sıkılaştırmalar (`03` §2, R1–R13)
 
 1. **Tek yol kuralı:** bir yığılma yolunda (ör. araç çubuğu → açılan menü) **en fazla bir** blur katmanı. Cam araç çubuğundan açılan menü opak/yüksek opaklıklı yüzeydir (Apple "glass on glass", Fluent "layering acrylic").
 2. **Kalıcı bölme panelleri opaktır:** sabitlenmiş (docked) sol menü Enterprise Glass'ta **renk tonlu opak** yüzeydir (Fluent Mica yaklaşımı); yalnız içeriğin **üstüne kayarak açıldığında** (daraltılmış/overlay mod, mobil) camdır.

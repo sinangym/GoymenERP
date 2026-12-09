@@ -6,7 +6,7 @@ Date: 2026-12-09. Second, first-hand pass, done after the user allowed `codexrui
 
 **Evidence labels**
 - **[V] Verified from source:** text read directly on the vendor's public pages (HTML fetched with curl and rendered in Chromium).
-- **[O] Observed in the public demo:** what was visible in screenshots, plus values the browser computed (`getComputedStyle`, `document.getAnimations()`, element counts) inside the vendor's own embedded live preview. Every value is what the browser computed. None was read from source code.
+- **[O] Observed in the public demo:** what was visible in the vendor's own embedded live preview. Correction (9 Dec 2026): exact computed values (sizes, radii, fills, blur, timings) were noted during viewing but are **not published** in this public repository; only qualitative observations remain.
 - **[S] Search-index snippet:** second-hand. Only used where a page could not be reached (Topmate).
 - **[I] Inference:** my own technical reading. Unverified.
 
@@ -212,8 +212,8 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 ### 6.2 Observed in public demo [O]
 
 **Layout**
-- One large rounded "window" (~1200×740, radius 42 px) centred over a blurred photo of a room.
-- On the left, outside the window: a floating vertical **pill rail** (58×618, radius 999 px) with 9 page icons, badges, a "CodeXr · back to Overview" button, "Sync now", "Insights" and "Fold the rail".
+- One large rounded "window" ((value withheld), radius (value withheld)) centred over a blurred photo of a room.
+- On the left, outside the window: a floating vertical **pill rail** ((value withheld), radius (value withheld)) with 9 page icons, badges, a "CodeXr · back to Overview" button, "Sync now", "Insights" and "Fold the rail".
 - Top bar inside the window: workspace card, an "Ask Nova…" search pill with a mic button, a filter button, and the profile "Hi, Mira".
 - **Bottom dock** straddling the window's lower edge: 4 text tabs (Overview, Pipeline, Contacts, Tasks) with a sliding active pill, plus a round blue "+" FAB.
 - Below it, a 13-dot page indicator.
@@ -246,10 +246,10 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 
 | Surface | backdrop-filter | Fill | Edge | Shadow |
 |---|---|---|---|---|
-| Rail (NAV) | (value withheld) | (value withheld) | `0 0 0 1px` inset (value withheld) + `0 1px 0` inset (value withheld) | (value withheld) |
+| Rail (NAV) | (value withheld) | (value withheld) | `0 0 0 (value withheld)` inset (value withheld) + `0 (value withheld) 0` inset (value withheld) | (value withheld) |
 | Active bottom-tab pill | (value withheld) | (value withheld) | same two-layer inset edge | (value withheld) |
 | Small badges | (value withheld) | (value withheld) | — | — |
-| Inner cards (Quota, deal, revenue…) | **none** | (value withheld), radius 26 px | 1 px inset hairline (value withheld) + 1 px top inset highlight (value withheld) | — |
+| Inner cards (Quota, deal, revenue…) | **none** | (value withheld), radius (value withheld) | (value withheld) inset hairline (value withheld) + (value withheld) top inset highlight (value withheld) | — |
 | Coloured cards (e.g. green "Email sequences") | — | solid colour | — | coloured glow (value withheld) |
 | Background photo layer | — | — | — | — |
 
@@ -259,8 +259,8 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 
 **Refraction / reflection / ambient light**
 - No WebGL in V25.
-- The overview has a single 2D-size canvas (395×148) in the LIVE reps panel (glowing moving dots).
-- Highlights are inset 1 px top lines. Coloured cards cast tinted glows.
+- The overview has a single 2D-size canvas ((value withheld)) in the LIVE reps panel (glowing moving dots).
+- Highlights are inset (value withheld) top lines. Coloured cards cast tinted glows.
 
 **Charts**
 - All charts are **SVG**: 22–54 `<svg>` per view, 0 canvas on chart pages.
@@ -268,8 +268,8 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 - [I] Charts are hand-built SVG. That fits the vendor's wording on sibling items ("hand-drawn SVG charts"), and its stack table lists D3 for only 1 of 153 components.
 
 **Animated counters**
-- The attainment value counts up after load. Samples at roughly 0 / 0.4 / 0.8 / 1.6 s read 23 → 58 → 71 → 72 %.
-- About 60 Web Animations were active in the first second, dropping to ~7 once idle.
+- The attainment value counts up after load. Exact timings withheld.
+- Several Web Animations run at load and few once idle (counts withheld).
 
 **Drag and drop**
 - Pointer-dragging the first Lead card into Qualified changed the column counts from Lead 3 / Qualified 3 to **2 / 4**.
@@ -296,14 +296,14 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 - Tooltips on rail icons ("Reports", "Calendar", "Settings").
 - Sliding active pill on the bottom tabs; badge counters change; toggles; the rail folds.
 
-**Responsive (390×844)** (`admin-dashboard-v25_m2_preview_390.png`)
+**Responsive ((value withheld))** (`admin-dashboard-v25_m2_preview_390.png`)
 - The window becomes full width.
 - The side rail turns into a **horizontal icon bar at the top** (scrolls sideways).
-- Cards stack in one column; the page scrolls vertically (scrollHeight ≈ 1,898 px). No horizontal overflow (scrollWidth = 390).
-- The product page itself doesn't preload the preview below 700 px; it shows "Tap for the full preview".
+- Cards stack in one column; the page scrolls vertically (scrollHeight ≈ 1,(value withheld)). No horizontal overflow (scrollWidth = 390).
+- The product page itself doesn't preload the preview below (value withheld); it shows "Tap for the full preview".
 
 **Keyboard and accessibility quick check**
-- Tab moves through rail buttons with a **visible 2 px solid white outline** (`:focus-visible` true).
+- Tab moves through rail buttons with a **visible solid white outline** (`:focus-visible` true).
 - Controls have aria-labels (e.g. "Fold the rail", "Create a deal, contact or task").
 - **Reduced motion**, comparing `reducedMotion: reduce` with `no-preference`:
   - With reduce, the counter showed its final value (72) immediately.
@@ -313,7 +313,7 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 - Contrast was not measured. [I] Grey-on-photo secondary text (e.g. "Revenue today · yesterday") looks low-contrast and should be checked before reuse.
 
 ### 6.3 Inferred [I]
-- The window surface and dock styling look like layered translucent fills plus a blurred background image. The visionOS look comes from big radii (26–42 px), double inset highlights and deep soft drop shadows, not from real refraction.
+- The window surface and dock styling look like layered translucent fills plus a blurred background image. The visionOS look comes from big radii ((value withheld)), double inset highlights and deep soft drop shadows, not from real refraction.
 - All 13 views share one in-memory dataset (consistent with "all reading the same deals"). Nothing indicates an API layer, loading/error/empty states, permissions or i18n. As an ERP module, every data path, state, permission and translation would have to be rebuilt; the demo is a **visual / interaction reference**.
 - Number formatting is hard-coded US style ($, "k"). Turkish locale and currency would need reworking.
 
@@ -321,34 +321,34 @@ Viewed through the vendor's "Full preview" embed at 1440×900 and 390×844.
 
 ## 7. Other dashboards: lighter pass [O] unless marked
 
-Glass values below are the largest `backdrop-filter` surfaces visible at load (computed style).
+Glass notes below are qualitative; computed values are withheld (licence §4 permits viewing only).
 
 **V30 Cove** (`admin-dashboard-v30_*`)
 - Description [V]: curved visionOS window; "the window can be dragged, minimised or put in focus mode".
-- Glass: sidebar NAV and MAIN panels at (value withheld) with transparent fill, a double inset highlight and a two-layer deep shadow ((value withheld), …). Asymmetric radii form one curved window: NAV `40px 0 0 40px`, MAIN `0 40px 40px 0`, cards 34 px.
+- Glass: sidebar NAV and MAIN panels at (value withheld) with transparent fill, a double inset highlight and a two-layer deep shadow ((value withheld), …). Asymmetric radii form one curved window: NAV (value withheld), MAIN `0 (value withheld) (value withheld) 0`, cards (value withheld).
 - Safari-style toolbar: Back / Forward / Reload / "Copy link to this page", a fake URL "cove.app/overview", "Focus: hide sidebar…".
 - **2 real `<table>`** elements.
 - ⌘K focuses "Search deals, people, companies" (inline, not a dialog).
-- Focus outline 2 px.
+- Focus outline (value withheld).
 - Mobile 390: fits the viewport (scrollHeight = 844), so it scrolls internally.
 
 **V31 Refract** (`glassy-dashboard-v31_*`)
-- **WebGL confirmed:** the page requested a `webgl2` context, with two full-viewport canvases (1430×900).
+- **WebGL confirmed:** the page requested a `webgl2` context, with two full-viewport canvases ((value withheld)).
 - **No CSS `backdrop-filter` at all.** The glass and refraction are shader-rendered: visible chromatic fringing and lens distortion at card edges in the screenshot.
-- ⌘K opens a dialog "Search deals, people, pages, actions…". Focus outline 2 px visible.
+- ⌘K opens a dialog "Search deals, people, pages, actions…". Focus outline (value withheld) visible.
 - Mobile: single column, scrollHeight ≈ 4,177.
 - [I] Highest GPU cost, and no graceful fallback was observed. Accessibility and low-end hardware are concerns for an ERP.
 - **Not in any package.**
 
 **V58** (`glassy-dashboard-v58_*`)
-- **Light, warm glass:** ASIDE (value withheld) with (value withheld); cards (value withheld); radius 28 px; white top inset highlight (value withheld); brown-tinted shadow (value withheld).
+- **Light, warm glass:** ASIDE (value withheld) with (value withheld); cards (value withheld); radius (value withheld); white top inset highlight (value withheld); brown-tinted shadow (value withheld).
 - Charts in SVG.
 - ⌘K opens a dialog "Search deals, contacts, leads, accounts…".
 - **After two Tabs, focus was still on BODY** (no focusable element reached yet). Keyboard reachability is inconclusive.
 - Mobile scrollHeight ≈ 3,278.
 
 **V60 Claret** (`dashboard-v60_*`)
-- Light burgundy frosted page. The main container is (value withheld) with (value withheld), radius 40 px, a wine-tinted shadow and a top inset highlight.
+- Light burgundy frosted page. The main container is (value withheld) with (value withheld), radius (value withheld), a wine-tinted shadow and a top inset highlight.
 - Icon dock sidebar; slot-reel digit counters (the DOM contains 0–9 digit strips); "Replay intro"; "Switch to dark mode".
 - ⌘K opens a dialog "Jump to a page, run an action or find a deal…".
 - 193 SVGs at load.

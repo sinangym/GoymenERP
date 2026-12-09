@@ -4,7 +4,7 @@
 
 > **Araştırma belgesi — karar değildir.** Satın alma yapılmadı, hesap açılmadı, ücretli kod indirilmedi; canlı önizlemeler yalnız **görüntülendi** ve tarayıcıda genel stil gözlemi yapıldı (lisans §4 yalnız önizlemeyi görüntülemeye açıkça izin verir; ölçüm ve ölçülen değerlerin tablo olarak yayımlanması açıkça izinli değildir — gri alan: `research/codexr.md` §6.2/§7 tabloları yalnız genel gözlem olarak okunmalı, Göymen değeri olarak kopyalanmamalıdır; önizlemeden kod kopyalamak lisans vermez). Tam İngilizce kanıt raporu ve alıntılar: `research/codexr.md`. 51 ekran görüntüsü yalnız oturum çalışma alanında tutuldu, **depoya konmadı** (üçüncü taraf telif).
 >
-> Etiketler: **[V]** sayfada/lisansta doğrudan okundu · **[O]** canlı önizlemede gözlendi (tarayıcının hesapladığı stil dahil) · **[S]** arama özeti, birinci elden doğrulanmadı · **[I]** çıkarım.
+> Etiketler: **[V]** sayfada/lisansta doğrudan okundu · **[O]** canlı önizlemede gözlendi (nitel; tarayıcının hesapladığı kesin değerler yayımlanmadı) · **[S]** arama özeti, birinci elden doğrulanmadı · **[I]** çıkarım.
 
 ## 1. Erişim
 
@@ -41,21 +41,21 @@
 |---|---|
 | Mekânsal cam pencere | Büyük yarıçaplı tek cam kap; kenardan boşluklu, sahnede "yüzüyor". |
 | Buzlu görünümün kaynağı | Asıl buzlanma **arka plan fotoğrafı katmanının kendisine ‹değer yayımlanmadı›** uygulanmasından geliyor (her çerçevede `backdrop-filter` değil). → Fluent Mica'nın "bir kez örnekle" yaklaşımıyla aynı ilke; `05` §3.1 madde 3'te bu yüzden önerildi. |
-| Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift 1 px iç vurgu + ‹değer yayımlanmadı› gölge. |
-| İç kartlar | `backdrop-filter` **yok**; ‹değer yayımlanmadı› dolgu, 26 px yarıçap. → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
+| Yüzen ray (sidebar) | ‹değer yayımlanmadı› + ‹değer yayımlanmadı› dolgu + çift ince iç vurgu + ‹değer yayımlanmadı› gölge. |
+| İç kartlar | `backdrop-filter` **yok**; düşük opaklıklı dolgu, büyük yarıçap (kesin değerler yayımlanmadı). → Göymen R3/R7 (kartlar blur'suz) ile aynı yön. |
 | Grafikler | Tamamı SVG; DOM'da grafik kütüphanesi sınıf adı yok. Tek canvas: canlı "reps online" paneli. |
-| Sayaçlar | 23 → %72 yaklaşık 1,6 s yuvarlanma. |
+| Sayaçlar | Yüklemede kısa bir sayaç yuvarlanması (kesin süre/değer yayımlanmadı). |
 | Sürükle-bırak | İşaretçiyle çalışıyor (Pipeline: Lead/Qualified 3/3 → 2/4). Klavye alternatifi gözlenmedi. |
 | Global arama / komut paleti | ⌘K ve Ctrl+K **çalışmıyor**. "Ask Nova" kayıt araması: "Acme" → anlaşma, kişi, görev, fatura, toplantı; soru → "Nothing matches". |
 | Tema | 5 renkli vurgu seçici (koyu/açık tema değil). |
 | Tablolar | `<table>` değil, `div` ızgaraları (ekran okuyucu tablo semantiği yok). |
-| Erişilebilirlik | Klavye odağında 2 px beyaz kontur var; `prefers-reduced-motion` kısmen: döngüler duruyor, giriş animasyonları sürüyor. |
+| Erişilebilirlik | Klavye odağında görünür beyaz kontur var; `prefers-reduced-motion` kısmen: döngüler duruyor, giriş animasyonları sürüyor. |
 | Responsive (390 px) | Ray üstte simge çubuğuna dönüşüyor, kartlar tek kolon. |
 | Veri | Tarayıcıda sahte veri; avatarlar `randomuser.me`'den, arka plan demo fotoğrafı. |
 
 ### 3.2 Çıkarım [I]
 
-V25 bir **görsel sunum bileşeni**dir: yetki, şirket bağlamı, sunucu durumları, katı decoder, idempotency, audit yok. ERP'ye "takılıp" çalışmaz; değeri **görsel dil, oran, katmanlama ve etkileşim fikirleri**ndedir. Metin taşıyan iç kartlar çok düşük opaklıklı (%7–9) beyaz dolgu kullanıyor — koyu, bulanık fotoğraf üstünde işliyor; ERP'nin değişken içeriği ve WCAG en kötü durum hesabıyla (`03` R11: ≥ ~%72) **aynen alınamaz**.
+V25 bir **görsel sunum bileşeni**dir: yetki, şirket bağlamı, sunucu durumları, katı decoder, idempotency, audit yok. ERP'ye "takılıp" çalışmaz; değeri **görsel dil, oran, katmanlama ve etkileşim fikirleri**ndedir. Metin taşıyan iç kartlar çok düşük opaklıklı beyaz dolgu kullanıyor — koyu, bulanık fotoğraf üstünde işliyor; ERP'nin değişken içeriği ve WCAG en kötü durum hesabıyla (`03` R11: ≥ ~%72) **aynen alınamaz**.
 
 ## 4. Teknoloji yığını
 
