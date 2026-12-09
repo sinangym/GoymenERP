@@ -196,7 +196,7 @@ function OpeningBalanceScreen({ canPropose, canApprove }: OpeningBalancePageProp
       canPropose={canPropose} canApprove={canApprove} onRetry={() => void list.refetch()} />
     {canPropose
       ? <ProposeForm binding={attemptBinding} scope={scope} currencies={currencies.data}
-          onRetryCurrencies={() => void currencies.refetch()} openItemFileShown={namespace !== null} />
+          onRetryCurrencies={() => void currencies.refetch()} />
       : null}
     {namespace === null ? null
       : <OpenItemOpeningBatchPanel companyId={attemptBinding.companyId} namespace={namespace} canPrepare={canPropose}
@@ -505,12 +505,11 @@ const NO_ERRORS: FormErrors = {
   targetKind: null, targetId: null, currency: null, amount: null, asOfDate: null,
 }
 
-function ProposeForm({ binding, scope, currencies, onRetryCurrencies, openItemFileShown }: {
+function ProposeForm({ binding, scope, currencies, onRetryCurrencies }: {
   readonly binding: OpeningBalanceAttemptBinding
   readonly scope: QueryScope
   readonly currencies: ViewOutcome<OpeningBalanceCurrencyCandidates> | undefined
   readonly onRetryCurrencies: () => void
-  readonly openItemFileShown: boolean
 }) {
   const attempt = useOpeningBalanceAttempt(binding, 'propose', PROPOSAL_TARGET, useSettled(scope))
   const reload = useReload(scope)
@@ -563,8 +562,8 @@ function ProposeForm({ binding, scope, currencies, onRetryCurrencies, openItemFi
     aria-labelledby={`${base}-heading`} data-form="propose">
     <h2 id={`${base}-heading`}>{T.proposeHeading}</h2>
     <p className={styles.hint} data-testid="opening-balance-party-moved">
-      {T.partyMoved}
-      {openItemFileShown ? <> <a href={`#${OPEN_ITEM_OPENING_PANEL_ID}`}>{T.partyMovedLink}</a></> : null}
+      {/* The form is drawn only with a verified context and the propose answer, exactly when the file panel is. */}
+      {T.partyMoved} <a href={`#${OPEN_ITEM_OPENING_PANEL_ID}`}>{T.partyMovedLink}</a>
     </p>
     <div className={styles.field}>
       <label htmlFor={`${base}-kind`}>{T.targetKind}</label>

@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openingBalanceAttemptStoreKey, PROPOSAL_TARGET } from './OpeningBalanceCommand'
 import { OpeningBalancePage } from './OpeningBalancePage'
 import {
+  OPENING_BALANCE_DIRECTION,
   OPENING_BALANCE_REVERSAL_STATUS,
   OPENING_BALANCE_SUCCESS,
   OPENING_BALANCE_TARGET,
   OPENING_BALANCE_TEXT as T,
   OPENING_PERIOD_NOTICE,
   openingBalanceIssueText,
+  shortOpeningReference,
 } from './OpeningBalanceText'
 import {
   approved,
@@ -21,6 +23,7 @@ import {
   OB_CASH,
   OB_COMPANY,
   OB_CURRENCY,
+  OB_PARTY,
   partyProposed,
   period,
   proposed,
@@ -174,6 +177,11 @@ describe('OpeningBalancePage list', () => {
     const cash = await row(proposed().id)
     expect(cash.getAttribute('data-status')).toBe('Proposed')
     expect(cash.textContent).toContain('150.000,50')
+    // A recorded party opening stays readable: its target, party reference and direction.
+    const party = await row(partyProposed().id)
+    expect(party.textContent).toContain(OPENING_BALANCE_TARGET.PartyAccount)
+    expect(party.textContent).toContain(shortOpeningReference(OB_PARTY))
+    expect(party.textContent).toContain(OPENING_BALANCE_DIRECTION.Debit)
     const rejectedRow = await row(rejected().id)
     expect(rejectedRow.textContent).toContain('SENTETIK red gerekçesi')
     expect(calls.filter((call) => call.method === 'GET').every((call) => call.company === OB_COMPANY)).toBe(true)

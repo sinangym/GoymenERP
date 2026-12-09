@@ -45,8 +45,9 @@ function capabilityEntryGranted(entry: NavEntryId, state: ShellState): boolean {
 }
 
 /**
- * Menü dilimi 6d: an Ayarlar category's granted screens, in its order — what its page lists and the palette offers.
- * Empty when none is granted; the category is then not drawn and its page shows the neutral not-found block.
+ * Menü dilimi 6d/6e: a hub's granted screens (an Ayarlar category or a work-area hub), in its order — what its page
+ * lists and the palette offers. Empty when none is granted; the hub is then not drawn and its page shows the neutral
+ * not-found block.
  */
 export function hubLeaves(hub: NavHub, state: ShellState): NavLeaf[] {
   return hub.entries.filter((entry) => capabilityEntryGranted(entry, state)).map((entry) => leafOf(entry))
