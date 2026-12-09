@@ -20,7 +20,7 @@ import {
   NAV_HUBS,
   SETTINGS_CATEGORIES,
   WORK_NAV_LABEL,
-  settingsCategoryEntry,
+  hubEntry,
   settingsCategoryPath,
   placedEntries,
   type WorkNavEntry,
@@ -135,7 +135,7 @@ const groupButton = (scope: HTMLElement, label: string) =>
   within(scope).getByRole('button', { name: new RegExp(`^${label}(${ACTIVE_HINT})?$`) })
 
 const isWorkNav = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_LABEL
-const categoryOf = (entry: NavEntryId) => NAV_HUBS.find((category) => settingsCategoryEntry(category.id) === entry)
+const categoryOf = (entry: NavEntryId) => NAV_HUBS.find((category) => hubEntry(category.id) === entry)
 
 const labelOf = (entry: NavEntryId): string => {
   if (isWorkNav(entry)) return WORK_NAV_LABEL[entry]
@@ -375,7 +375,7 @@ describe('navigation groups are headings, never permissions', () => {
     expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list && !isWorkNav(entry)).toSorted())
       .toEqual([...NAV_CAPABILITIES].toSorted())
     expect(NAV_GROUPS.find((group) => group.id === 'settings')?.entries)
-      .toEqual(SETTINGS_CATEGORIES.map((category) => settingsCategoryEntry(category.id)))
+      .toEqual(SETTINGS_CATEGORIES.map((category) => hubEntry(category.id)))
     // Menü dilimi 6a: each Work page is placed once, in Çalışma Merkezi.
     expect(placed.filter(isWorkNav).toSorted()).toEqual(Object.keys(WORK_NAV_LABEL).toSorted())
     expect(NAV_GROUPS.find((group) => group.id === 'work')?.entries.filter(isWorkNav)).toHaveLength(3)

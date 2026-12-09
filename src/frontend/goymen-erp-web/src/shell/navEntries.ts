@@ -14,9 +14,10 @@ import {
   NAV_PURPOSE_CAPABILITIES,
   NAV_HUBS,
   WORK_NAV_LABEL,
-  settingsCategoryEntry,
+  hubEntry,
   type NavEntryId,
   type NavGroup,
+  type NavHub,
   type SettingsCategory,
   type SettingsCategoryNavEntry,
   type WorkNavEntry,
@@ -33,7 +34,7 @@ const WORK_NAV_ROUTE: Readonly<Record<WorkNavEntry, string>> = {
 const isWorkNavEntry = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_ROUTE
 
 const CATEGORY_BY_ENTRY: ReadonlyMap<NavEntryId, SettingsCategory> =
-  new Map(NAV_HUBS.map((category) => [settingsCategoryEntry(category.id), category]))
+  new Map(NAV_HUBS.map((category) => [hubEntry(category.id), category]))
 
 const isCategoryEntry = (entry: NavEntryId): entry is SettingsCategoryNavEntry => CATEGORY_BY_ENTRY.has(entry)
 
@@ -47,8 +48,8 @@ function capabilityEntryGranted(entry: NavEntryId, state: ShellState): boolean {
  * Menü dilimi 6d: an Ayarlar category's granted screens, in its order — what its page lists and the palette offers.
  * Empty when none is granted; the category is then not drawn and its page shows the neutral not-found block.
  */
-export function settingsCategoryLeaves(category: SettingsCategory, state: ShellState): NavLeaf[] {
-  return category.entries.filter((entry) => capabilityEntryGranted(entry, state)).map((entry) => leafOf(entry))
+export function hubLeaves(hub: NavHub, state: ShellState): NavLeaf[] {
+  return hub.entries.filter((entry) => capabilityEntryGranted(entry, state)).map((entry) => leafOf(entry))
 }
 
 /**
@@ -94,7 +95,7 @@ function grantedLeaves(group: NavGroup, state: ShellState): NavLeaf[] {
     if (isWorkNavEntry(entry)) {
       if (!workEntryGranted(entry, state)) continue
     } else if (isCategoryEntry(entry)) {
-      const children = settingsCategoryLeaves(CATEGORY_BY_ENTRY.get(entry) as SettingsCategory, state)
+      const children = hubLeaves(CATEGORY_BY_ENTRY.get(entry) as SettingsCategory, state)
       if (children.length === 0) continue
       // The category owns its screens' pages for the active-group rule (they are not sidebar entries any more).
       childPaths = children.map((child) => child.path)
