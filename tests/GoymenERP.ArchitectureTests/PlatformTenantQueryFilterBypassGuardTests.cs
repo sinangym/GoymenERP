@@ -395,7 +395,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Merged with the YOL-D76 revision fix (main e4fb54ad): union of both sides' facts, ordinal-sorted.
                 // Re-fingerprinted for P2-e2a: +1 line-exchange Down guard fact, ordinal-sorted (6253857f… -> 07074d79…).
                 // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
-                "c41fb2dca0181670aaba92def226014e2ddf96047586e9b312b00b8278e5eae6",
+                // FX-C: +1 realized exchange difference SQL fact, ordinal-sorted (c41fb2dc -> 7bc1da92).
+                "7bc1da92bcebe59203a68f16635b22839ce010f03003323a3a2e5abd036fa2d0",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1143,7 +1144,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // YOL-D76: credit limit opening batch tables (company filter on all three) and their write guards (33416720 -> ff421342).
             // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
             // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
-            "0e1652304754234f940d2737e5ba8cf7c927cf84a9878c4269019bf071550466",
+            // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) (0e165230 -> 2ecc81b1).
+            "2ecc81b1792e9529217be11a1f12eb6a784999ebfbf4a29190d3b2129dd8a9e0",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2579,7 +2581,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
                         // P2-e: registers the open item opening batch service; token counts unchanged (a74056a2 -> e3691d21).
                         // tren-3 combined tree (#1228 #1239 #1240 #1248): re-fingerprinted on the train head (e3691d21 -> fb7d0296).
-                        "fb7d02962b6f951822ae69f7018ef715c133909ed3f2967517cd870330be5bdc",
+                        // FX-C (FNS-D158): both allocation services get the Settings TCMB rate source; token counts unchanged (fb7d0296 -> 7c95981e).
+                        "7c95981e0b691c41d4ddbe55ce654990ac9433144a6dd5024ba474ff2b718d1c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -3198,7 +3201,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceAllocationService.cs"] =
                     new(
                         // W8: pure receipt allocation policy preserves error priority before both capacity fences; same single SqlClient race classification. K3 review pending.
-                        "5ff015ae9714510a6a9527cf39a382c2eb892273b37a82cc8f7689a176d9861a",
+                        // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (5ff015ae -> 7c7e208f).
+                        "7c7e208f207276a92a4ac7032b1a87802715759f368233e9f3181702a19bb9e4",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3212,7 +3216,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // (finance_source_already_reversed) through one tracked read; token counts unchanged.
                         // W8: pure allocation error priority precedes availability fences; same single SqlClient race classification. K3 pending.
                         // W8 DEC-FIN-006: require the tenant-filtered original outgoing payment fact; no new bypass or SqlClient occurrence. K3 review pending.
-                        "2672df3b460d200cb7c3fe05b3a6070c8e4cb0ac8455a5cfa7939f5c1d575455",
+                        // FX-C (FNS-D158): adds the realized exchange difference fact to the same tenant-filtered save; no new bypass (2672df3b -> fb01e7b9).
+                        "fb01e7b9e4082dc72b9c6279b4e7caaa25b6ff19c72001e11f6f9e7c0baa77e4",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7035,6 +7040,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
                 // migration) while a line carries a rate.
+                // FX-C: realized exchange difference table; Up creates its immutability trigger (52580), Down refuses (52581) while a
+                // fact exists (forward fix). Both numbers are FX's agreed range (52580-52589), used by no other migration.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209155752_AddRealizedExchangeDifferences.cs"] =
+                    new("d57984a4a72ce91e50699384a25d744f75fe05a73d388cdffcc2e870e3bf725a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =
                     new("89bd7e3939e0705db3d5580e2ba6e400f12dcb84ba0e3238be2fb979578d4982", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e: open item opening batch tables and the opening kinds' directions; Down refuses (52548, used by no other

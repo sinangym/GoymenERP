@@ -566,6 +566,10 @@ public static class FinanceModuleExtensions
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
+    /// <summary>FX-A/FX-C: the Settings TCMB forex selling rate source, or null when the host composes no rate record.</summary>
+    private static SettingsFinanceTryRateSourceV1? TryRateSource(IServiceProvider provider) =>
+        provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates ? new SettingsFinanceTryRateSourceV1(rates) : null;
+
     private static FinanceAllocationService CreateAllocationService(IServiceProvider provider)
     {
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
@@ -576,7 +580,8 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
     }
 
     private static FinancePaymentAllocationService CreatePaymentAllocationService(IServiceProvider provider)
@@ -589,7 +594,8 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
     }
 
     private static CustomerInstrumentService CreateCustomerInstrumentService(IServiceProvider provider)
