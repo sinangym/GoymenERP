@@ -38,13 +38,13 @@ for i,(c,*_r) in enumerate(COLS,start=1): o.cell(1,i,c).font=HEAD; o.cell(1,i).f
 for i,v in enumerate(["120.01.SNT001","SENTETIK Örnek Ticaret","Vadeli","TRY",0,"","Limit tanımsız (0)"],start=1):
     x=o.cell(2,i,v); x.font=EX; x.fill=EX_FILL
 text_sheet(n,"Müşteri Kredi Limiti Açılış Listesi (GDC) — nasıl doldurulur",[
- "Müşteri kredi limitleri açılışta bu listeyle toplu yüklenir; dosyanın tamamını yetkili onaylar, hazırlayan onaylayamaz (YOL-D76, YOL-D51). Sistemde bu dosya türü yeni geliştirilecek (YOL-D76); bu dosya hazırlık listesidir.",
+ "Müşteri kredi limitleri açılışta bu listeyle toplu yüklenir; dosyanın tamamını yetkili onaylar, hazırlayan onaylayamaz (YOL-D76, YOL-D51). Dosya CSV'ye çevrilip kredi limiti açılış partisine yüklenir (YOL-D76).",
  "GİZLİLİK: Dolu dosya gerçek müşteri ve limit bilgisi içerir; GitHub'a, PR'a veya yoruma konmaz.","",
  "## Sinan cevapları (6 Aralık 2026; karar kaydı bekliyor)",
  "• Kapsam: açık hesap (vadeli) çalışılan bütün aktif müşteriler; peşin müşteriler de 0 (limit tanımsız) ile girer (ödeme önceden alınınca sevk onaysız geçer; eşit değer limit içidir, SAT-D49).",
  "• Mikro'da limit yoktur; limitleri ERP'de yetkililer belirler. Başlangıçta limitler tanımsızdır (0 yazılırsa kayıt üretilmez; Sinan, 6 Aralık 2026; karar kaydı bekliyor): dosyadaki creditLimit = 0 satırı reddedilmez, uyarıyla atlanır ve kayıt yazılmaz; gerçek 0 limit desteklenmez. Limiti tanımsız müşteride açık riskli sevk “limit tanımlı değil” (CreditLimitNotSet) üzerinden istisna onayına gider (FNS-D30). En sık sevk yapılan vadeli müşterilere (ör. ilk 20–30) açılıştan önce Satış/Finans müdürleri limit yazar ve aynı dosyada onaylanır. Diğerleri ilk açık riskli sevkte tek seferlik istisna onayıyla geçer ve onay verene limit tanımlama kısayolu çıkar (FNS-D30). Limitler zamanla tanımlanır.",
  "• Hazırlayan: Finans Uzmanı; onaylayan: Finans Müdürü, yoksa Genel Müdür (finance.credit-limits.approve, Critical; tek adım, FNS-D56).","",
- "## Kurallar (dosya türü gelince sistemin uygulayacağı kurallar; Kontrol bugünden işaretler)",
+ "## Kurallar (sistemin uyguladığı kurallar; Kontrol aynılarını işaretler)",
  "• Müşteri başına tek satır; para birimi her satırda zorunlu, sistem varsayılan seçmez (YOL-D78). Limit pozitif, en çok 2 ondalık; CSV'de ondalık ayıracı noktadır. 0 = limit tanımsız (turuncu bilgi: \"0 = limit tanımsız, kayıt yazılmaz\").",
  "• Aynı partyCode iki satırda olursa kırmızı hata: sistem reddeder. Peşin müşteride limit > 0 turuncu uyarıdır. belirleyen en çok 128, gerekce en çok 500 karakter.",
  "• Para birimi Ayarlar'da (Settings) tanımlı olmalı; tanımlı olmayan para biriminin satırı reddedilir.",
@@ -52,7 +52,7 @@ text_sheet(n,"Müşteri Kredi Limiti Açılış Listesi (GDC) — nasıl dolduru
  "• Teminatlar bu dosyada yoktur; açılış hafta sonunda cari kartındaki Finans panelinden tek tek girilir (YOL-D79).",
  "• Kırmızı = sistem reddeder veya kararlara aykırı, turuncu = uyarı/bilgi (satır reddedilmez).","",
  "## Yükleme biçimi: CSV",
- "• Sistem açılış dosyalarını CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Bu xlsx hazırlık ve kontrol içindir; bugün yüklenmez (dosya türü yapılıyor, YOL-D76). Dosya türü gelince CSV Limitler sekmesinin 7 kolonundan oluşur; Kontrol kolonu alınmaz.",
+ "• Sistem açılış dosyalarını CSV olarak okur: UTF-8, virgül ayraçlı (RFC 4180). Bu xlsx hazırlık ve kontrol içindir; kredi limiti açılış partisine CSV olarak yüklenir (YOL-D76): python3 xlsx_to_csv.py <dosya.xlsx> Limitler <limit.csv> --hazirlik-haric. CSV Limitler sekmesinin 7 kolonundan oluşur; Kontrol kolonu alınmaz.",
  "• Dönüştürme: python3 xlsx_to_csv.py <dosya.xlsx> Limitler <cikti.csv> --hazirlik-haric (araç: docs/operations/veri/acilis_sablonlari/uretici/xlsx_to_csv.py). 7 kolon yazılır, Kontrol sütunu dönüştürmede kullanılmaz; yalnız dolu satırlar yazılır, ondalık ayıracı noktadır.",
  "• Türkçe Excel'in 'Farklı kaydet → CSV' çıktısı ';' ayraçlı olur; sistem bu dosyayı reddeder. Dönüştürmede bu aracı kullanın."])
 wb._sheets=[n,d,o]; wb.active=1; wb.save(OUT); print("ok")
