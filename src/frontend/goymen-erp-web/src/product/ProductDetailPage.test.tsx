@@ -689,6 +689,27 @@ describe('activation control', () => {
     expect(screen.queryByTestId('product-activation-validation')).toBeNull()
   })
 
+  it('a later refusal without field errors does not show the earlier field messages', async () => {
+    installFetch({
+      capabilities: WITH_ACTIVATION,
+      onActivate: (attempt) =>
+        attempt === 1
+          ? json({ code: 'validation_failed', errors: [{ field: 'familyId', code: 'product_family_required_for_activation' }] }, 422)
+          : json({ code: 'validation_failed' }, 422),
+    })
+    renderProductApp(PATH)
+    await cardVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Ürünü aktifleştir' }))
+    expect((await screen.findByTestId('product-activation-validation')).textContent)
+      .toContain('Stoklu gruptaki kart, ailesi atanmadan aktif yapılamaz.')
+    await userEvent.click(screen.getByRole('button', { name: 'Kartı yenile' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ürünü aktifleştir' }))
+    const alert = await screen.findByText('Aktivasyon uygulanmadı. Kartı yenileyip yeniden deneyin.')
+    expect(alert).toBeTruthy()
+    expect(screen.queryByTestId('product-activation-validation')).toBeNull()
+    expect(screen.queryByText('Stoklu gruptaki kart, ailesi atanmadan aktif yapılamaz.')).toBeNull()
+  })
+
   it('re-fences the control after a forbidden activation response', async () => {
     const capabilities = [...WITH_ACTIVATION]
     installFetch({
