@@ -51,6 +51,14 @@ public enum SalesPartyRiskFigureStateV1
 /// balance component (never netted with supplier debt or advances) and the instruments are added after the zero floor as
 /// documentary risk. Null: an owner that does not answer it (nothing is moved out of the balance).
 /// </para>
+/// <para>
+/// <paramref name="DocumentaryRiskCovering"/> (P2-f3; SINAN-CEVAP 7545199574 §1 and 7555933914 items 2 and 5): the part of
+/// <paramref name="DocumentaryRisk"/>, per currency, whose receivable is still OPEN and is therefore taken out of the balance.
+/// An instrument whose receivable is already closed — an opening instrument (its opening receivable is written and closed by
+/// the instrument, Mikro's way) or one endorsed to a supplier (the customer is credited at endorsement) — is only ADDED after
+/// the floor, never taken out. Null: all of the documentary risk covers an open receivable (the pre-P2-f meaning). When
+/// present it is never more than <paramref name="DocumentaryRisk"/> in any currency.
+/// </para>
 /// </summary>
 public sealed record SalesPartyRiskReadAnswerV1(
     Guid CompanyId,
@@ -60,7 +68,8 @@ public sealed record SalesPartyRiskReadAnswerV1(
     SalesPartyRiskFigureV1 CreditLimit,
     SalesPartyRiskFigureV1 Collateral,
     SalesPartyRiskFigureV1? BalanceDeductions = null,
-    SalesPartyRiskFigureV1? DocumentaryRisk = null);
+    SalesPartyRiskFigureV1? DocumentaryRisk = null,
+    SalesPartyRiskFigureV1? DocumentaryRiskCovering = null);
 
 /// <summary>
 /// One figure: its state, the owner's stable source name, the amounts per currency (exact, never converted or rounded), whether

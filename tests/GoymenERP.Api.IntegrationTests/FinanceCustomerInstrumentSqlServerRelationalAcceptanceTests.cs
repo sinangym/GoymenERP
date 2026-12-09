@@ -22,7 +22,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// FIN-T06 refusal of the collection source, and the 51051 rollback refusal. Owner ports, the open period and the
 /// permissions are SENTETIK test inputs (the real permission port is the HTTP case's); no journal is made.
 /// </summary>
-public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
 {
     private const string Operation = "SENTETIK-operation";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -388,7 +388,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                 CancellationToken.None);
             using var document = JsonDocument.Parse(Serialize(redacted.Resource!));
             var views = AmountViews(document.RootElement).ToList();
-            Assert.Equal(3 * 7, views.Count);
+            Assert.Equal(3 * 9, views.Count);
             Assert.All(views, view =>
             {
                 Assert.Equal("Redacted", view.GetProperty("disclosure").GetString());
@@ -519,19 +519,21 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
         }
 
         public Scope<ICustomerInstrumentService> Instruments(Guid company, Owners owners, string? actor = null,
-            string? correlation = null, IFinancePermissionPort? permissions = null)
+            string? correlation = null, IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null)
         {
             var (dbContext, companyContext, collector) = Tracked(company);
             var user = new FixedCurrentUser(actor ?? Actor, company);
             var service = new CustomerInstrumentService(dbContext, companyContext, user,
                 permissions ?? new SyntheticPermissions(), new SyntheticBank(owners), new SyntheticParty(owners),
-                new SyntheticSettings(company), new SyntheticOpenPeriodRule(), collector,
+                new SyntheticSettings(company), period ?? new SyntheticOpenPeriodRule(), collector,
                 new FinanceReceiptDraftBinding(Operation),
                 new CustomerInstrumentAuditEnvelopes(
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentReceive, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentStatusChange, ["SENTETIK-FINANCE"], "Web"),
-                    new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentCollect, ["SENTETIK-FINANCE"], "Web")),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                    new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentCollect, ["SENTETIK-FINANCE"], "Web"),
+                    new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentEndorse, ["SENTETIK-FINANCE"], "Web")),
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                supplierParties: new SyntheticSupplier(owners));
             return new Scope<ICustomerInstrumentService>(dbContext, service,
                 new FinanceContext(company, actor ?? Actor, correlation ?? Correlation, null));
         }

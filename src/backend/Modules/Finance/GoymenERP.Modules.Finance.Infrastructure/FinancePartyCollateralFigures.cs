@@ -127,9 +127,9 @@ internal static class FinancePartyCollateralFigures
 
             // FNS-D58 / FNS-D82: only a collected or a returned instrument leaves the risk; one in the portfolio, at the
             // bank (for collection, or as collateral once that status exists — OPEN-010) but not yet collected, bounced or
-            // protested stays in it.
+            // protested stays in it. P2-f1a: an endorsed one stays in it until its endorsement is settled (paid).
             if ((CustomerInstrumentStatus)instrument.Status is CustomerInstrumentStatus.Collected
-                or CustomerInstrumentStatus.ReturnedToCustomer)
+                or CustomerInstrumentStatus.ReturnedToCustomer or CustomerInstrumentStatus.EndorsementSettled)
             {
                 continue;
             }

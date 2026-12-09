@@ -145,6 +145,14 @@ function SourceLinks({ entry }: { readonly entry: PartyLedgerEntry }) {
           <Link to={receiptDetailPath(entry.sourceId)}>{`${OPEN_COLLECTION_RECEIPT} · ${reference(entry.sourceId)}`}</Link>
         </>
       )
+    case 'CustomerInstrumentEndorsement':
+    case 'EndorsedInstrumentToSupplier':
+    case 'CustomerInstrumentEndorsementReversal':
+    case 'EndorsedInstrumentToSupplierReversal':
+      // P2-f1a: both sides open the endorsed customer instrument in the portfolio.
+      return (
+        <Link to={portfolioInstrumentPath(entry.sourceId)}>{`${OPEN_INSTRUMENT} · ${reference(entry.sourceId)}`}</Link>
+      )
     case 'GivenInstrumentIssue':
     case 'GivenInstrumentReversal':
       return (

@@ -21,6 +21,7 @@
  * | `receiveCustomerInstrument` | `POST /finance/customer-instruments` with `Idempotency-Key` (DEC-FIN-016) |
  * | `changeCustomerInstrumentStatus` | `POST …/{id}/status-changes` with `Idempotency-Key` (DEC-FIN-016) |
  * | `collectCustomerInstrument` | `POST …/{id}/collection` with `Idempotency-Key` (DEC-FIN-016, the money effect) |
+ * | `endorseCustomerInstrument` | `POST …/{id}/endorse` with `Idempotency-Key` (P2-f1a, to a supplier) |
  * | `listGivenInstruments` / `givenInstrumentDetail` | `GET /finance/given-instruments[/{id}]` (P2-f1b) |
  * | `issueGivenInstrument` | `POST /finance/given-instruments` with `Idempotency-Key` (P2-f1b, supplier debt closes) |
  * | `payGivenInstrument` | `POST …/{id}/payment` with `Idempotency-Key` (P2-f1b, the bank outflow) |
@@ -317,6 +318,13 @@ export function createHttpFinancePort(): FinanceReceiptPort {
     collectCustomerInstrument: (scope, idempotencyKey, request) =>
       command(
         `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/collection`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    endorseCustomerInstrument: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/endorse`,
         scope,
         idempotencyKey,
         request,

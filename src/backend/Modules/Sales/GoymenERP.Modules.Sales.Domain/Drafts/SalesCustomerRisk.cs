@@ -223,7 +223,8 @@ public static class SalesCustomerRiskCalculator
         SalesRiskInput creditLimit,
         SalesRiskExchangeRates? exchangeRates = null,
         SalesRiskInput? balanceDeductions = null,
-        SalesRiskInput? documentaryRisk = null)
+        SalesRiskInput? documentaryRisk = null,
+        SalesRiskInput? documentaryRiskCovering = null)
     {
         var rates = exchangeRates ?? SalesRiskExchangeRates.None;
         ArgumentNullException.ThrowIfNull(openReceivables);
@@ -298,6 +299,21 @@ public static class SalesCustomerRiskCalculator
             }
         }
 
+        // P2-f3: the part of the documentary risk whose receivable is still open (null: all of it). A part larger than the
+        // documentary risk in a currency, a negative or an unanswered one is never read as all or nothing: the total is unavailable.
+        if (documentaryReady && documentaryRisk is not null && documentaryRiskCovering is not null)
+        {
+            if (!Answered(SalesRiskComponents.DocumentaryRisk, documentaryRiskCovering, reasons))
+            {
+                documentaryReady = false;
+            }
+            else if (!CoveringFits(documentaryRisk, documentaryRiskCovering))
+            {
+                reasons.Add(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, SalesRiskReasonCodes.AmountInvalid));
+                documentaryReady = false;
+            }
+        }
+
         var basesAgree = exposures.Append(thisPart)
             .Where(part => answered.Contains(part.Component))
             .Select(part => part.Input.TaxBasis)
@@ -322,7 +338,8 @@ public static class SalesCustomerRiskCalculator
 
                 var sum = component == SalesRiskComponents.OpenReceivables && balanceDeductions is not null
                     ? deductionsReady && documentaryReady
-                        ? BalanceWithDocumentary(input, balanceDeductions, documentaryRisk, target, local, totalReasons, rates)
+                        ? BalanceWithDocumentary(input, balanceDeductions, documentaryRisk, documentaryRiskCovering, target, local,
+                            totalReasons, rates)
                         : null
                     : Sum(component, input, target.CurrencyId, target.Scale, totalReasons, rates);
                 if (sum is { } made)
@@ -407,15 +424,19 @@ public static class SalesCustomerRiskCalculator
     /// deductions), the balance is floored, and the instruments are added back after the floor as documentary risk — e.g. 100
     /// receivable of which 40 by cheque, 80 supplier debt: balance 60 − 80 → 0, risk 0 + 40 = 40.
     /// </summary>
+    /// <remarks>P2-f3: only <paramref name="covering"/> (the instruments whose receivable is still open; null: all of them) is
+    /// taken out of the balance; every instrument is added after the floor — an opening or endorsed instrument's receivable is
+    /// already closed, so it is added only (e.g. opening cheque 40, no open receivable, supplier debt 80 → 0 + 40 = 40).</remarks>
     private static Money? BalanceWithDocumentary(SalesRiskInput receivables, SalesRiskInput deductions, SalesRiskInput? documentary,
-        SalesRiskCurrency target, SalesRiskCurrency? local, List<SalesRiskReason> reasons, SalesRiskExchangeRates rates)
+        SalesRiskInput? covering, SalesRiskCurrency target, SalesRiskCurrency? local, List<SalesRiskReason> reasons,
+        SalesRiskExchangeRates rates)
     {
         if (documentary is null || documentary.Amounts.Count == 0)
         {
             return Balance(receivables, deductions, target, local, reasons, rates);
         }
 
-        var outOfBalance = SalesRiskInput.Available([.. deductions.Amounts, .. documentary.Amounts], deductions.TaxBasis);
+        var outOfBalance = SalesRiskInput.Available([.. deductions.Amounts, .. (covering ?? documentary).Amounts], deductions.TaxBasis);
         var balance = Balance(receivables, outOfBalance, target, local, reasons, rates);
         var instruments = Sum(SalesRiskComponents.DocumentaryRisk, documentary, target.CurrencyId, target.Scale, reasons, rates);
         if (balance is not { } floored || instruments is not { } added)
@@ -431,6 +452,23 @@ public static class SalesCustomerRiskCalculator
         {
             reasons.Add(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, SalesRiskReasonCodes.AmountInvalid));
             return null;
+        }
+    }
+
+    /// <summary>P2-f3: per currency, the covering part never exceeds the documentary risk and is never negative.</summary>
+    private static bool CoveringFits(SalesRiskInput documentary, SalesRiskInput covering)
+    {
+        if (covering.Amounts.Any(amount => amount is null || amount.Amount < 0m)) return false;
+        try
+        {
+            var totals = documentary.Amounts.GroupBy(amount => amount!.CurrencyId)
+                .ToDictionary(group => group.Key, group => group.Sum(amount => amount!.Amount));
+            return covering.Amounts.GroupBy(amount => amount!.CurrencyId)
+                .All(group => totals.TryGetValue(group.Key, out var total) && group.Sum(amount => amount!.Amount) <= total);
+        }
+        catch (OverflowException)
+        {
+            return false;
         }
     }
 

@@ -81,6 +81,7 @@ public sealed class FinancePermissionPort(
         FinanceAction.ReceiveCustomerInstrument => FinancePermissionNames.CustomerInstrumentReceive,
         FinanceAction.ChangeCustomerInstrumentStatus => FinancePermissionNames.CustomerInstrumentStatusChange,
         FinanceAction.CollectCustomerInstrument => FinancePermissionNames.CustomerInstrumentCollect,
+        FinanceAction.EndorseCustomerInstrument => FinancePermissionNames.CustomerInstrumentEndorse,
         // P2-f1b: the given instrument register's own names, registered centrally (company-wide; not Critical; no grant).
         FinanceAction.ReadGivenInstruments => FinancePermissionNames.GivenInstrumentRead,
         FinanceAction.ReadGivenInstrumentAmount => FinancePermissionNames.GivenInstrumentAmountRead,

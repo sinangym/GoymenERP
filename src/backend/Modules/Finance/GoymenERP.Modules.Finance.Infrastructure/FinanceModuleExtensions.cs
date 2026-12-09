@@ -211,6 +211,13 @@ public static class FinanceModuleExtensions
         // items) over the same sub-ledger and the same two ledger authorities; no writer, no new master.
         services.AddScoped<IPartyLedgerReadServiceV1>(CreatePartyLedgerReadService);
         services.AddScoped<IFinanceFxValuationServiceV1>(CreateFxValuationService);
+        // FX-E (FNS-D162): the realized exchange difference report and invoice candidates over the stored facts; read-only.
+        services.AddScoped<IFinanceRealizedExchangeDifferenceReportServiceV1>(provider =>
+            new FinanceRealizedExchangeDifferenceReportService(
+                provider.GetRequiredService<FinanceDbContext>(),
+                provider.GetRequiredService<ICompanyContext>(),
+                provider.GetRequiredService<ICurrentUser>(),
+                provider.GetRequiredService<FinancePermissionPort>()));
         // FIN-T05: the Record's period gate. K1 (#66 5748258299) answered it — occurredOn decides — but the rule
         // that maps the date reads Accounting's period port, which this module cannot see. So the HOST registers
         // OccurredOnFinanceRecordPeriodRule before calling this method and the TryAdd below then does nothing;
@@ -637,12 +644,16 @@ public static class FinanceModuleExtensions
                 Envelope(provider, FinancePermissionNames.CustomerInstrumentStatusChange, permissions,
                     FinanceAction.ChangeCustomerInstrumentStatus),
                 Envelope(provider, FinancePermissionNames.CustomerInstrumentCollect, permissions,
-                    FinanceAction.CollectCustomerInstrument)),
+                    FinanceAction.CollectCustomerInstrument),
+                Envelope(provider, FinancePermissionNames.CustomerInstrumentEndorse, permissions,
+                    FinanceAction.EndorseCustomerInstrument)),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
-            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>(),
+            // P2-f1a: the endorsee must carry the Supplier role (the V2 port's roles); without it endorsing is unavailable.
+            supplierParties: provider.GetService<IFinancePartyAccountPortV2>());
     }
 
     private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)
