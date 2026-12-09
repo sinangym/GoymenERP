@@ -8,6 +8,7 @@
 # overwritten. .env is git-ignored. RCSI is switched on ONLY on this local compose SQL Server's GoymenErp database.
 # The API code is unchanged: Production never reads these keys from here and stays fail-closed without them.
 # GOYMEN_DEV_ENV_FILE points the script at another local env file (for example a throw-away one for a trial run).
+#Requires -Version 7.3
 [CmdletBinding()]
 param([switch]$Down)
 
@@ -34,8 +35,9 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Fail 'docker bulu
 
 if ($Down) {
     if (-not (Test-Path $EnvFile)) { Fail '.env yok; durdurulacak bir şey yok.' }
-    Invoke-Compose down
-    exit 0
+    # Base file only: stopping must work even when the dev keys are missing from .env.
+    & docker compose --env-file $EnvFile -f (Join-Path $Root 'infra/docker-compose.yml') down
+    exit $LASTEXITCODE
 }
 
 function New-RandomBytes([int]$Count) {
@@ -59,7 +61,10 @@ function Get-EnvValue([string]$Key) {
 function Set-EnvValue([string]$Key, [string]$Value) {
     $lines = @(Get-Content $EnvFile | Where-Object { $_ -notmatch "^$([regex]::Escape($Key))=" })
     $lines += "$Key=$Value"
-    [System.IO.File]::WriteAllLines($EnvFile, [string[]]$lines, [System.Text.UTF8Encoding]::new($false))
+    $temp = "$EnvFile.tmp-$([guid]::NewGuid().ToString('N'))"
+    [System.IO.File]::WriteAllLines($temp, [string[]]$lines, [System.Text.UTF8Encoding]::new($false))
+    if (-not $IsWindows) { & chmod 600 $temp }
+    Move-Item -Force $temp $EnvFile
 }
 function Confirm-EnvValue([string]$Key, [scriptblock]$Generator) {
     $current = Get-EnvValue $Key
@@ -73,6 +78,7 @@ Info '.env kontrolü'
 if (-not (Test-Path $EnvFile)) {
     if (-not (Test-Path $ExampleFile)) { Fail '.env.example bulunamadı.' }
     Copy-Item $ExampleFile $EnvFile
+    if (-not $IsWindows) { & chmod 600 $EnvFile }
     Info ".env, .env.example'dan oluşturuldu"
 }
 Confirm-EnvValue 'MSSQL_SA_PASSWORD' { New-RandomPassword }
@@ -86,12 +92,12 @@ Info 'SQL Server başlatılıyor'
 Invoke-Compose up -d --wait sqlserver
 
 Info "Yalnız yerel geliştirme veritabanı: $Database oluşturma ve READ_COMMITTED_SNAPSHOT ON"
-# The password is read inside the container from its own environment; it never appears on this command line.
+# The password is read inside the container from its own environment (SQLCMDPASSWORD), never from a command line.
 $sql = "IF DB_ID(N'$Database') IS NULL CREATE DATABASE [$Database]; " +
     "IF (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE name = N'$Database') = 0 " +
     "ALTER DATABASE [$Database] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE; " +
     "SELECT name, is_read_committed_snapshot_on FROM sys.databases WHERE name = N'$Database';"
-Invoke-Compose exec -T sqlserver bash -c "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P `"`$MSSQL_SA_PASSWORD`" -C -b -Q `"$sql`""
+Invoke-Compose exec -T sqlserver bash -c "SQLCMDPASSWORD=`"`$MSSQL_SA_PASSWORD`" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q `"$sql`""
 
 Info 'API ve web başlatılıyor'
 Invoke-Compose up -d --build api web

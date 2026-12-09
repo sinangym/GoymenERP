@@ -17,6 +17,8 @@ BASE_COMPOSE = REPOSITORY_ROOT / "infra" / "docker-compose.yml"
 DEV_SH = REPOSITORY_ROOT / "tools" / "dev.sh"
 DEV_PS1 = REPOSITORY_ROOT / "tools" / "dev.ps1"
 ENV_EXAMPLE = REPOSITORY_ROOT / ".env.example"
+IDENTITY_SEED = REPOSITORY_ROOT / "src" / "backend" / "GoymenERP.Api" / "Seed" / "identity-seed.json"
+SYNTHETIC_ISSUER_INDEX = 5
 
 LOCAL_KEYS = [
     "Inventory__StockPositionCursorSigningKeyBase64",
@@ -51,6 +53,27 @@ class LocalDevScriptTests(unittest.TestCase):
         self.assertNotIn("IdentitySeed__Assignments", overlay)
         self.assertNotIn("BootstrapIdentity__Users", overlay)
         self.assertNotIn("ProductMaster", overlay)
+
+    def test_synthetic_issuer_index_appends_after_the_base_seed_users(self) -> None:
+        import json
+        users = json.loads(IDENTITY_SEED.read_text(encoding="utf-8"))["IdentitySeed"]["Users"]
+        self.assertEqual(len(users), SYNTHETIC_ISSUER_INDEX,
+                         "infra/docker-compose.dev.yml must append the issuer after the base seed users")
+        indices = set(re.findall(r"IdentitySeed__Users__(\d+)__", read(OVERLAY)))
+        self.assertEqual(indices, {str(SYNTHETIC_ISSUER_INDEX)})
+
+    def test_no_password_on_a_command_line_and_down_uses_the_base_file(self) -> None:
+        for path in (DEV_SH, DEV_PS1):
+            with self.subTest(script=path.name):
+                text = read(path)
+                self.assertNotIn(" -P ", text)
+                self.assertIn("SQLCMDPASSWORD=", text)
+                down_lines = [line for line in text.splitlines()
+                              if line.rstrip().endswith(" down") and "docker compose" in line]
+                self.assertEqual(len(down_lines), 1)
+                self.assertIn("infra/docker-compose.yml", down_lines[0])
+                self.assertNotIn("docker-compose.dev.yml", down_lines[0])
+        self.assertIn("#Requires -Version 7.3", read(DEV_PS1))
 
     def test_base_compose_is_unchanged_by_the_dev_keys(self) -> None:
         base = read(BASE_COMPOSE)

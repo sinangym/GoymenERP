@@ -33,9 +33,11 @@ docker info >/dev/null 2>&1 || fail "Docker daemon çalışmıyor."
 
 if [[ "${1:-}" == "--down" ]]; then
   [[ -f "$ENV_FILE" ]] || fail ".env yok; durdurulacak bir şey yok."
-  "${COMPOSE[@]}" down
+  # Base file only: stopping must work even when the dev keys are missing from .env.
+  docker compose --env-file "$ENV_FILE" -f "$ROOT/infra/docker-compose.yml" down
   exit 0
 fi
+command -v curl >/dev/null 2>&1 || fail "curl bulunamadı (sağlık kontrolü için gerekli)."
 [[ $# -eq 0 ]] || fail "bilinmeyen argüman: $1 (kullanım: tools/dev.sh [--down])"
 
 random_base64() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
@@ -83,8 +85,8 @@ info "SQL Server başlatılıyor"
 "${COMPOSE[@]}" up -d --wait sqlserver
 
 info "Yalnız yerel geliştirme veritabanı: $DATABASE oluşturma ve READ_COMMITTED_SNAPSHOT ON"
-# The password is read inside the container from its own environment; it never appears on this command line.
-"${COMPOSE[@]}" exec -T sqlserver bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -Q "
+# The password is read inside the container from its own environment (SQLCMDPASSWORD), never from a command line.
+"${COMPOSE[@]}" exec -T sqlserver bash -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q "
 IF DB_ID(N'"'"'$0'"'"') IS NULL CREATE DATABASE [$0];
 IF (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE name = N'"'"'$0'"'"') = 0
   ALTER DATABASE [$0] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;

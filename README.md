@@ -69,6 +69,10 @@ anahtar yoktur; Production anahtarsız açılmaz (fail-closed).
 Development ortamında API, başlarken modüllerin migration'larını ve geliştirme seed verisini uygular. Parola veya
 gerçek secret depoya yazılmaz.
 
+**`.env` kaybolursa:** script yeni bir SA parolası ve yeni issuer kimlikleri üretir, ancak eski veritabanı volume'u eski
+parolayı taşır; SQL Server sağlıklı olmaz veya seed çakışır. Yerel geliştirme verisini silmeyi göze alıyorsanız
+compose `down` komutunu `-v` seçeneğiyle (volume'larla birlikte) çalıştırıp `tools/dev.sh`'i yeniden başlatın.
+
 **Elle çalıştırma:** script olmadan `docker compose --env-file .env -f infra/docker-compose.yml up --build` de
 çalışır; ancak aşağıdaki noktaları (RCSI, anahtarlar) kendiniz karşılamanız gerekir.
 
