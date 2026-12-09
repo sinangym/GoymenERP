@@ -50,7 +50,7 @@ async function readyImport() {
     }))
   await user.type(screen.getByLabelText('Eski kod sütunu'), 'Eski Kod')
   await user.type(screen.getByLabelText('Ürün adı sütunu'), 'Ürün Adı')
-  await user.type(screen.getByLabelText('Grup kimliği sütunu'), 'Grup Kimliği')
+  await user.type(screen.getByLabelText('Grup sütunu'), 'Grup Kimliği')
   await user.click(screen.getByRole('button', { name: 'Önizle' }))
   await waitFor(() => expect(screen.getByText('1 satır içe aktarmaya hazır.')).toBeTruthy())
   return user
@@ -88,7 +88,7 @@ it('previews one immutable workbook, applies all rows and exposes the created ca
     new File([new Uint8Array([1, 2, 3])], 'urunler.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   await user.type(screen.getByLabelText('Eski kod sütunu'), 'Eski Kod')
   await user.type(screen.getByLabelText('Ürün adı sütunu'), 'Ürün Adı')
-  await user.type(screen.getByLabelText('Grup kimliği sütunu'), 'Grup Kimliği')
+  await user.type(screen.getByLabelText('Grup sütunu'), 'Grup Kimliği')
   await user.click(screen.getByRole('button', { name: 'Önizle' }))
 
   await waitFor(() => expect(screen.getByText('1 satır içe aktarmaya hazır.')).toBeTruthy())
@@ -235,7 +235,7 @@ it('shows a downloadable error list and never offers apply for a rejected previe
   await user.upload(screen.getByLabelText('Excel dosyası (.xlsx)'), new File([new Uint8Array([1])], 'urunler.xlsx'))
   await user.type(screen.getByLabelText('Eski kod sütunu'), 'Eski Kod')
   await user.type(screen.getByLabelText('Ürün adı sütunu'), 'Ürün Adı')
-  await user.type(screen.getByLabelText('Grup kimliği sütunu'), 'Grup Kimliği')
+  await user.type(screen.getByLabelText('Grup sütunu'), 'Grup Kimliği')
   await user.click(screen.getByRole('button', { name: 'Önizle' }))
 
   await waitFor(() => expect(screen.getByText('Eski kod kayıtlı.')).toBeTruthy())
@@ -251,7 +251,7 @@ it('tells the user the group column takes a group code such as BRP or the group 
   renderProductApp('/urun/ice-aktar')
 
   await waitFor(() => screen.getByRole('heading', { name: 'Excel’den ürün içe aktar' }))
-  const groupColumn = screen.getByLabelText('Grup kimliği sütunu')
+  const groupColumn = screen.getByLabelText('Grup sütunu')
   const hint = document.getElementById(groupColumn.getAttribute('aria-describedby') ?? '')
   expect(hint?.textContent).toBe('Grup sütununa grup kodu (ör. BRP) veya grup kimliği yazılabilir. Kod büyük harfle ve tam yazılmalıdır.')
 })

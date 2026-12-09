@@ -109,8 +109,10 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
             ("@id", paid.Invoice.InvoiceId)));
         var released = await run.ProcessedRiskAsync(paid.Owners, paid.Invoice.InvoiceId);
         Assert.Equal([paid.Invoice.InvoiceId], released.ProcessedSalesInvoices.ProcessedSalesInvoiceIds);
-        // SAT-D52: release is not a reversed payment. The now-unallocated recorded receipt still offsets the debt.
-        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 0m)], released.OpenReceivables.Amounts);
+        // SAT-D52: release is not a reversed payment. The now-unallocated recorded receipt still offsets the debt — SAT-D492:
+        // as the balance deduction beside the gross receivable (Sales nets them).
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 1000m)], released.OpenReceivables.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 1000m)], released.BalanceDeductions!.Amounts);
 
         ReversalProposalCommandResult proposed;
         await using (var maker = run.ReversalService(CompanyA, run.Actor))
@@ -129,6 +131,8 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         Assert.Equal([paid.Invoice.InvoiceId], reversed.ProcessedSalesInvoices.ProcessedSalesInvoiceIds);
         Assert.Equal(SalesPartyRiskFigureStateV1.Available, reversed.OpenReceivables.State);
         Assert.Equal([new SalesPartyRiskAmountV1(Currency, 1000m)], reversed.OpenReceivables.Amounts);
+        // The reversed receipt is no payment any more: nothing is deducted.
+        Assert.Empty(reversed.BalanceDeductions!.Amounts);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.InvoiceCancellations WHERE InvoiceId = @id",
             ("@id", paid.Invoice.InvoiceId))); // Receipt reversal is not official invoice reversal (FNS-D53).
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents WHERE SourceId = @id OR SourceId IN "

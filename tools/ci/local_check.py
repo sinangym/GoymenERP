@@ -179,12 +179,16 @@ def selected_steps(root: Path, profile: str) -> list[dict]:
     if profile == "catalog":
         return [step for step in workflow(root, WORKFLOWS[1])["jobs"]["validate-ui-catalog"]["steps"] if "run" in step]
     if profile == "frontend":
-        steps = [dict(step) for step in ci["frontend"]["steps"] if "run" in step]
+        # The CI `frontend` job is only the aggregator of `frontend-static` (audit, lint, build) and the four
+        # `frontend-test` shards. Locally the static commands run as written and the test shards run as one
+        # unsharded pass with the same isolation flags: every test file still runs exactly once.
+        steps = [dict(step) for step in ci["frontend-static"]["steps"]
+                 if "run" in step and step.get("id") != "count"]
+        shard = next(step for step in ci["frontend-test"]["steps"] if step.get("name") == "Run shard")
+        isolation = shard["run"].split(" --shard=", 1)[0].strip()
+        steps.append({"name": "Run all test files once", "run": isolation})
         for step in steps:
             step["working-directory"] = "src/frontend/goymen-erp-web"
-            if step["run"] == "npm test":
-                # Worker capacity only; no test is filtered or removed.
-                step["run"] = "npm test -- --maxWorkers=1"
         return steps
     raise ValueError("Unknown targeted profile")
 

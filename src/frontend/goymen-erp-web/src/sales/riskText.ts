@@ -59,6 +59,8 @@ export const RISK_CHECK_TEXT = {
     ShippedNotInvoiced: 'Faturalanmamış sevkiyat',
     ApprovedUnshippedRemainder: 'Sevk edilmemiş onaylı sipariş kalanı',
     InvoicedAwaitingFinance: 'Faturası kesilmiş, Finans\'ın henüz işlemediği (faturalanmamış sevkiyatın içinde)',
+    BalanceDeductions: 'Açık alacaktan düşülenler: alınan avans/eşleşmemiş tahsilat ve açık tedarikçi faturaları (bakiye TL\'de netlenir, eksiyse 0)',
+    DocumentaryRisk: 'Tahsil edilmemiş, karşılıksız ya da protestolu çek/senet (evraklı risk; bakiyeden ayrı tutulur, sıfır tabanından sonra eklenir)',
     ThisOrder: 'Bu sipariş',
     CreditLimit: 'Kredi limiti',
     Collateral: 'Teminat (yalnız gösterim)',
@@ -79,6 +81,8 @@ export const RISK_CHECK_TEXT = {
     ShippedNotInvoiced: 'Faturalanmamış sevkiyat',
     ApprovedUnshippedRemainder: 'Onaylı sipariş kalanı',
     InvoicedAwaitingFinance: 'Finans\'ın işlemediği fatura',
+    BalanceDeductions: 'Bakiyeden düşülenler',
+    DocumentaryRisk: 'Evraklı risk (çek/senet)',
     ThisOrder: 'Bu sipariş',
     CreditLimit: 'Kredi limiti',
     Collateral: 'Teminat',
@@ -114,6 +118,7 @@ export const RISK_CHECK_TEXT = {
     tax_basis_mismatch: 'Kalemler aynı KDV esasında değil; toplanmaz.',
     credit_limit_not_defined: 'Kredi limiti tek bir tutar olarak tanımlı değil; limitsiz ya da sıfır sayılmaz.',
     limit_currency_unavailable: 'Kredi limitinin para biriminin ölçeği okunamadı.',
+    local_currency_unavailable: 'Farklı para birimlerindeki bakiye TL\'de netlenir; TL\'nin para ölçeği okunamadı.',
     // The Finance owner (`FinanceSalesPartyRiskReadPortV1`).
     // Kept for older answers; FIN-S1 answers `finance_credit_limit_not_set` once the credit-limit master exists.
     finance_credit_limit_owner_missing: 'Kredi limiti tanımı (Finans) henüz yok.',

@@ -199,15 +199,30 @@ export function emptyLine(lineId: string): LineValues {
 }
 
 /**
- * The starting form: one blank line. The business date is blank on purpose — the
- * browser's "today" is not necessarily the company's business day, and the contract
- * says "no default today".
+ * Today's calendar day in Europe/Istanbul — the day the server measures an order date against (SAT-D71) — as
+ * `YYYY-MM-DD`. Only a starting value for the form: the person can change it, and the server still refuses a date
+ * before ITS business day.
  */
-export function emptyOrderDraftForm(firstLineId: string): OrderDraftFormValues {
+export function istanbulToday(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+/**
+ * The starting form: one blank line. The business date starts as the given day (the page passes today in
+ * Europe/Istanbul, SAT-D493); blank when none is given.
+ */
+export function emptyOrderDraftForm(firstLineId: string, businessDate = ''): OrderDraftFormValues {
   return {
     partyId: '',
     companyAccountId: '',
-    businessDate: '',
+    businessDate,
     currencyId: '',
     requestedDeliveryDate: '',
     note: '',

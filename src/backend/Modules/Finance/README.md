@@ -400,6 +400,14 @@ read measures `sales.drafts.read` and discloses amounts only with `sales.orders.
   exact decimal text and handed over as `decimal` only when it round-trips exactly. The admitted items are approved official
   invoice installments, so the figure includes taxes. A row that does not parse, or another source kind, makes the figure
   `Unavailable` — never a partial sum.
+- **SAT-D492 (risk port shape, supersedes the per-currency netting below for the Sales risk read):** the port answers the GROSS
+  open receivables — plus the part of every recorded outgoing payment to the account not linked to a supplier invoice (a refund,
+  SINAN-CEVAP 7545246157; review A P1-1: it reverses customer credit and is netted in TL with every other item, never floored
+  per currency) — and a separate `BalanceDeductions` figure (`finance.balance-deductions`): the unallocated payments, received
+  opening advances/overpayments plus every OPEN supplier invoice installment of the same account, due or not (`official.incoming-invoice-installment.v1`, `opening.payable-invoice.v1`; SAT-D490). A supplier advance/overpayment we gave
+  is neither (SAT-D494); an unknown payable kind or unreadable row makes the figure `Unavailable`. Sales nets the two in TL at the
+  check day's TCMB selling rate and floors the balance at zero before the order stages (`SalesCustomerRiskCalculator`). The credit
+  panel (`FinancePartyCreditPanelService`) keeps its per-currency view below (`OpenReceivablesAsync(netPayments: true)`).
 - **Unallocated payments (SAT-D52):** deducted per currency from the open receivables of the SAME currency, down to zero and
   never below (a larger advance does not reduce other stages or currencies; EK7 open item). A payment is a recorded bank/POS
   receipt (`MoneyEventKinds.ManualBankReceiptRecorded`) or a collected cheque/note (`CustomerInstrumentCollected`); its
@@ -989,3 +997,41 @@ Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğ
 `customer-credit-limits` (7 kolon, Sinan 6 Aralık 2026); hazırlayan `finance.credit-limits.propose`, onaylayan
 `finance.credit-limits.approve` (hazırlayan onaylayamaz, YOL-D51). Onay her satır için tek adım onaylı limit kaydı yazar
 (FNS-D27, FNS-D56); 0 satırı "limit tanımsız" sayılır, partide görünür, kayıt yazmaz.
+
+### P2-e açık kalem açılış partisi (alacak ve borç)
+
+`20261206221031_AddOpenItemOpeningBatches`, `OpenItemOpeningBatches`, `OpenItemOpeningBatchLines` ve
+`OpenItemOpeningBatchCommands` tablolarını ekler ve `CK_OpenItems_Direction` kısıtını altı açılış kalem türünün sabit
+yönüyle genişletir. Down, saklanmış parti veya `opening.` türlü açık kalem varken ilk adımda `THROW 52548` ile durur
+(forward fix); boş depo serbestçe geri alınır. Dosya türleri `receivables` ve `payables` (P2-e2a ile 12 kolon, `kalemTuru` =
+`Fatura|Avans|FazlaOdeme`, YOL-D81); hazırlayan `finance.opening-balances.propose`, onaylayan
+`finance.opening-balances.approve` (hazırlayan onaylayamaz, YOL-D51), Settings açılış dönemi açık olmalıdır (FNS-D23).
+Onay tek bir açık kalem kabul makbuzu yazar; her satır kendi para biriminde (Sinan 6 Aralık 2026, kur yok) bir açık kalem
+olur: başlangıç ve açık tutar açılıştaki açık tutardır, belge tutarı parti satırında ve denetim olayında kalır; ekonomik
+tarih belge tarihidir, vade korunur. Fatura belgenin yönünü taşır; avans ve fazla ödeme ters yöndedir (alınan avans 340 →
+borç, verilen avans 159 → alacak). Bir cari hesabın bir para birimindeki açılışı bir kez yazılır: ya tek tutarlı cari
+açılışı ya açık kalemler (FNS-D23, YOL-D52). Aynı cari ve para biriminde önerilmiş/onaylı tek tutarlı cari açılışı varken
+satır reddedilir (`party_opening_balance_exists`); ters yönde, canlı (serbest bırakılmamış) parti satırı veya kayıtlı açılış
+açık kalemi varken tek tutarlı cari açılışının önerisi ve onayı 422 `opening_open_items_exist` ile reddedilir. İki yol
+arasında kilit gerekmez: parti satırı gönderimden serbest bırakılana kadar, cari açılışı da onaydan önce (öneri olarak)
+kalıcıdır; son yazan taraf (onay SERIALIZABLE işlemde, satır kaydı kendi işleminde) öbürünün önceki kaydını görür.
+Satış riski açılış alacak faturalarını açık risk sayar; açılıştaki müşteri avansı/fazla ödemesi eşleşmemiş ödeme gibi
+riskin bakiye bileşeninden düşülür. P2-e2b'den itibaren (SAT-D492) bakiye bileşeni bütün açık alacaklar − alınan avans/fazla
+ödeme/eşleşmemiş tahsilat − açık tedarikçi faturalarıdır; hepsi günün TCMB döviz satış kuruyla TL'ye çevrilip netlenir, eksiyse 0
+alınır (para birimi başına sıfırda durma ve "fazlası yok sayılır" hükmü SAT-D492 ile değişti). Verilen avans/fazla ödeme
+müşteri riskini etkilemez (SAT-D494). Kredi paneli para birimi başına eski görünümü sürdürür. Açılış avansı eşleşmemiş
+ödeme havuzuna girdiği için aynı cariye yapılan giden ödemenin netleştirmesi bu havuzu da azaltır; sapma riski artıran
+(temkinli) yöndedir. Açılış kaleminin başlangıç tutarı açılıştaki açık tutar olduğundan, açılış tarihinden önceki bir güne
+as-of okuma kalemi açılıştaki açık tutarla gösterir. Avans mahsubu bu dilimde yoktur (FNS-D155: canlının ilk haftası, ayrı dilim; müşteri avansı mahsubu tedarikçiyle aynı, FNS-D156).
+
+`20261209063140_AddOpenItemOpeningLineExchange` (P2-e2a) iki şablona `outstandingAmount`'tan hemen sonra `faturaKuru` ve
+`tlKarsiligi` kolonlarını ekler (12 kolon). Dövizli kalem kendi fatura kurunu taşır (YOL-D103); TL karşılığını ERP hesaplar:
+açık tutar × fatura kuru, her kalem ayrı, kuruşa yarım yukarı (`,005` ve üstü yukarı; YOL-D105, FNS-D164). Hesap tek backend
+hesaplayıcısındadır (`FinanceFunctionalAmountCalculator`, tam sayı aritmetiği, tek son yuvarlama). Dosyadaki Mikro TL değeri
+yalnız karşılaştırılır; ERP hesabından farklıysa satır engellenmez, `functional_amount_differs` uyarısı verilir ve ERP değeri
+kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Settings TL kimliği) boş kalır
+(`lira_value_not_allowed`). Parti satırı kuru, ERP TL değerini ve Mikro TL değerini birlikte tutar
+(`CK_OpenItemOpeningBatchLines_Exchange`: üçü birlikte var ya da yok); onayla yazılan açık kalem kuru ve ERP TL değerini
+`ExchangeRateText`/`FunctionalAmountText` alanlarına yazar (`CK_OpenItems_Exchange`). Down, kur taşıyan parti satırı
+varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
+boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.

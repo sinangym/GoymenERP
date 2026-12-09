@@ -5,6 +5,8 @@ description: Use when a change edits a reviewed database-bypass surface — a mo
 
 # Architecture guard re-pin (PlatformTenantQueryFilterBypassGuardTests)
 
+Human guide (same rules, narrative form): [`docs/engineering/generated-files-and-pins.md`](../../../docs/engineering/generated-files-and-pins.md). Keep both in sync when a rule changes.
+
 `tests/GoymenERP.ArchitectureTests/PlatformTenantQueryFilterBypassGuardTests.cs` was the most-edited test file on
 main since 2026-10-20 (19 commits). It pins reviewed fingerprints so that tenant-filter bypasses, raw SQL and
 module wiring cannot change unseen. Example: #928 `81418f8` (Purchasing relational inventory, DbContext,

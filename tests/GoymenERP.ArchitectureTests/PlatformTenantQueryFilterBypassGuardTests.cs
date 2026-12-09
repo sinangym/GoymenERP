@@ -161,7 +161,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Train-2 source measured; independent K3 acceptance pending.
         // P2-b (YOL-D51): registers the opening code resolution port; no network or startup change (37808781 -> 02b1e66e).
         // YOL-D76: registers the Finance opening Cari code port; no network or startup change (02b1e66e -> b13721c4).
-        "b13721c458e68838095fe6b6ac4e30726b02fc16b5da518b1d4a5288539cb726";
+        // tren-3 combined tree (#1236 #1248): re-fingerprinted on the train head (b13721c4 -> 8f7d37ef).
+        "8f7d37efb68c1c6e0261ea78a1a7bf4031839baa9b9ec5149feb21a32bf4d631";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -326,7 +327,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D92 review B: +1 KIM-D103 stored-line SQL fact, ordinal-sorted; value from guard_fingerprint.py (ad38b68d -> f87e8169).
                 // KIM-D114/KIM-D118: +2 Service role migration SQL facts and 1 fact renamed (tolling alone), ordinal-sorted; value from guard_fingerprint.py (f87e8169 -> 6dd1a3f9).
                 // YOL-D76 on top: +1 opening Cari code resolver SQL fact, ordinal-sorted (6dd1a3f9 -> c7982a4b).
-                "c7982a4b9cfdcdbffb8a6f5ce90410443a81079e29dca4a8e719300ebfcfa2ed",
+                // P2-e review B P2-2: +1 Mikro purchase code resolver SQL fact, ordinal-sorted (c7982a4b -> 6a49c06e).
+                "6a49c06e74e43e6403654e0ebdc3941cc0d1d5da34c78649502a28baba0b8e11",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -387,9 +389,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
                 // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
                 // YOL-D76: +3 credit limit opening batch SQL facts, ordinal-sorted (40f07e9e -> 59c5b918).
+                // P2-e: +3 open item opening batch SQL facts, ordinal-sorted (59c5b918 -> 4c3b93ed).
+                // P2-e review A/B P1: +1 once-from-either-side / approver race SQL fact, ordinal-sorted (4c3b93ed -> ab4996c6).
                 // YOL-D76 revision fix: +1 later-file limit revision SQL fact, ordinal-sorted (59c5b918 -> 8f66954e).
-                // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (8f66954e -> 9fba31dd).
-                "9fba31ddd37e3954323ad433304a2ea5b344f59111247a6f33cd39fd6153f2b7",
+                // Merged with the YOL-D76 revision fix (main e4fb54ad): union of both sides' facts, ordinal-sorted.
+                // Re-fingerprinted for P2-e2a: +1 line-exchange Down guard fact, ordinal-sorted (6253857f… -> 07074d79…).
+                // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
+                // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
+                "122ac22cee0cf207cd98b6932b8290627e46c99f09fd9e61edb6c0c8285511b5",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -448,7 +455,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
                 // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
-                "2ba504b4991d772a16893a00ce8532dbdb73cf1e22d258bbea480960a8fd4d6f",
+                // Re-fingerprinted for B5a: +1 stock opening v2 SQL fact, ordinal-sorted (2ba504b4… -> 28a7a4ab…).
+                // B5 review fixes: +1 supplier-owned opening SQL fact, ordinal-sorted (28a7a4ab… -> 7d3cf981…).
+                "7d3cf9813910c14a5fc6b66de5b371ee06e0642e924fa176794f18245ca086be",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -800,14 +809,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // W8 CI 4889: shared bounded 4 MiB proof transport, producer admission and bounded consumer reads.
         // Exact source/discovery/execution/skip gates are unchanged; independent K3 review remains pending.
         // Two-file source delta independently inspected at 7d1b8cbe0; byte-equivalent here. Full K3/CI acceptance pending.
-        "c5b48a27b73fb7fd2ad4e2f3208f30fa224f524f2623e7300a5347793c2b5bfb";
+        // P1-6: + Product.Infrastructure (81 solution projects, TestSDK catalog unchanged) and every src/tests/tools
+        // *.csproj must be in the solution or in SOLUTION_EXCLUDED_PROJECTS (c5b48a27… -> 23050886…).
+        "23050886e42f3a419899daff94d3c7f232deaf86a6d420de556181f9c95f2824";
     private const string ReviewedBackendTestGroupVerifierTestsFingerprint =
         // Deferred metadata count 2 -> 1, with Organization explicitly excluded; negative gates retained.
         // W8: production deferred cases are empty; explicit synthetic source/identity negative gates remain.
         // W8: complete >2 MiB proof and producer/consumer inclusive byte boundaries, including post-stat growth.
         // Train-2 source measured; independent K3 acceptance pending.
         // 1 December 2026: the SQL proof fixture uses the nine broad part names (A1..C3); verifier unchanged.
-        "b7307ca4de317cce6d7a2e5ac4fb1556f834fa90542c5ae416291cc9cc70307a";
+        // P1-6: + the unlisted-project fail-closed test with the exact exclusion list (b7307ca4… -> b8b7b46c…).
+        "b8b7b46c8e5bff65643d74d1d3a1cf21daf0b98336d0748c4df99cf1013ad6b7";
     // Re-reviewed with the existing recovery proof intact and the release-manifest proof bound to the exact head:
     // both jobs are artifact-free, fail closed and do not deploy; ci_safe_trx_summary guards them separately.
     // Re-fingerprinted for CIH-D5: only the trigger path filter under `on:` changed (prose no job reads does not
@@ -1130,7 +1142,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (17ccb0c9… -> 22cd5638…).
                 // Source candidate cf039b3eb: measured 04cc2656 -> ef229b11; semantic K3 acceptance remains pending.
             // YOL-D76: credit limit opening batch tables (company filter on all three) and their write guards (33416720 -> ff421342).
-            "ff4213429d5d0e1290bc1fe3e48ce222356331b35be0f274559552ef213b4370",
+            // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
+            // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
+            "0e1652304754234f940d2737e5ba8cf7c927cf84a9878c4269019bf071550466",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1171,7 +1185,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured ffbe903d -> 614f1c07; semantic K3 acceptance remains pending.
                 // P2-b (YOL-D51): opening batch tables and their decision-only update allowance; no query filter or bypass change (ae706996 -> 074e2da5).
                 // P2-b review fix: released lines, filtered uniqueness, apply failure code and their update allowance (074e2da5 -> 6dd4a922).
-                "6dd4a9223a97be5eeca86a257c8ec58134d27ac7fa6dc8fadfa8c99ea918a926",
+                "a0eb2084bc631c6d4700aafaf76a9a273b81a084159cd8ebf0d8fa4da0177cba",
             ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/"
              + "Persistence/ProductDbContext.cs"] =
                 "f9d6ed01001b1cbfcb725a21daaae4c9f393564e804f1f1293ce9e3717128b04",
@@ -2116,7 +2130,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // is gated by the existing Product runtime flag; database capability counts stay unchanged.
                 // P2-b (YOL-D51): adds the legacy-code resolver registration and its unconfigured stand-in (03fe9844 -> 505f21d2).
                 [ReviewedProductRuntimeExtensionsPath] =
-                    new("505f21d29eed04cc379caae0c6e046dc83506cf1ce102f1995298a23f80d9a18",
+                    new("72524ad6c34629a0e76cb72977705e8bda477edb80f48586e515c82458a5680c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["MigrateAsync"] = 2 }),
                 // Re-measured for PRD-UNIT-1: the Product participant gets Settings' unit-identity catalog
@@ -2434,9 +2448,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // catch filter, as the other module stores do. No connection, command or raw SQL.
                 // Customer-owned opening adds only the reviewed owner-account validation branch; SqlClient count stays 1.
                 // P2-b (YOL-D51): the approved-batch entry reuses the same core under the approve permission; SqlClient count stays 1 (fd384d4c -> e3c412ec).
+                // B5 review fixes: the owner may be a customer or a supplier (SINAN-CEVAP 7547327950); SqlClient count stays 1 (a3eaf9b4 -> ca795e60).
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs"] =
                     new(
-                        "826671929b23725e7e426ace03bdc1c2aa476b0873acf7654e4d20e75c5cb1e9",
+                        "ca795e60b1f96876e19951c26d81b578611ab4874a0dbef879b8470036a631b0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2460,7 +2475,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // EntityState.Added in the same save (the InventoryAverageCostLedgerWriter shape). Pending the owning team's K3 review.
                 // Re-fingerprinted for AK-2 (KLN-D119): optional piece count threaded through; same database API use.
                 // Source candidate cf039b3eb: measured 647001ae -> f54f58a7; semantic K3 acceptance remains pending.
-                "f54f58a769c531b2a6022a6b18b59182bace3bc1bfcd4b0da1d95775f7a16114",
+                "93f79c214d6a24589691bfa7d68c0ae41885c1aee8ca445b379d21d2e0f39713",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1,
@@ -2563,9 +2578,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured de11a83c -> 25e20ed9; semantic K3 acceptance remains pending.
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
-                        // FX-A (FNS-D163): the party-account read gets the Settings TCMB rate adapter and the clock; token counts unchanged (a74056a2 -> f5d0bebd).
-                        // FX-B (FNS-D158): registers the unrealized exchange difference report service; token counts unchanged (f5d0bebd -> 5f45518e); passes the open-item owner dated read for past-day valuation (5f45518e -> ec5d4862).
-                        "ec5d4862a4a02b68d9a5188465fb39d2ac485653996c0dd31b2ae1983c3bc139",
+                        // P2-e: registers the open item opening batch service; token counts unchanged (a74056a2 -> e3691d21).
+                        // tren-3 combined tree (#1228 #1239 #1240 #1248): re-fingerprinted on the train head (e3691d21 -> fb7d0296).
+                        // FX-B (FNS-D158): registers the unrealized exchange difference report service with the rate source and the owner dated read; token counts unchanged (fb7d0296 -> 2581ddbb).
+                        "2581ddbb278cd09522e95067dd1717ff585faca0a77a95b977cb4284fea26f0d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2647,7 +2663,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (d99e0fc2… -> e31360ad…).
                 // Source candidate cf039b3eb: measured e31360ad -> ebc421d5; semantic K3 acceptance remains pending.
-                        "ebc421d59b5cc45578957f12ad1fa54a3cd56148e8dbcaf3fabedaea54bcc1a7",
+                        // tren-3 combined tree (#1236 #1240): re-fingerprinted on the train head (ebc421d5 -> 4af167d2).
+                        "4af167d2e287dbd8bd8c66a5660efcf8b49aff9620ceb56f2f9592122bf83cf9",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2716,6 +2733,18 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // YOL-D76 revision fix: an applied line is released with its limit (tracked line, same save); no new
                         // database API (f3c6c1e5 -> 5bc63aeb).
                         "5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
+                // P2-e: the open item opening batch store classifies 2601/2627 unique races (a source record or document
+                // another live batch holds, an open item already recorded, a same-key winner) only; no raw SQL, no
+                // query-filter bypass. K3 review pending.
+                // Re-fingerprinted for P2-e2a (YOL-D103/YOL-D105): the open item takes the line's rate and ERP TL value, the
+                // lines page and the audit event carry them; same SqlClient count.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs"] =
+                    new(
+                        "529a4df616c340dd443b46dc48efdecb903f388002df5a18651fdaaf4201c61d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3032,7 +3061,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured b264220a -> 52961bc9; semantic K3 acceptance remains pending.
-                        "52961bc99bb58503ee9f19cf7ee004b49f4b7a7baab80f02f939453ab4111387",
+                // P2-e review A/B P1: propose and approve refuse a party account and currency held by an open item opening
+                // (opening_open_items_exist); no new database API (52961bc9 -> 7df32e7f).
+                        // tren-3 combined tree (#1228 #1236): re-fingerprinted on the train head (7df32e7f -> c65b2b44).
+                        "c65b2b4421c0006528b72d9f7df116e6ba43872758babcd6c06a5acefa024f74",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -3139,21 +3171,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "FinancePartyCreditPanelService.cs"] =
                     new(
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (ff17932e… -> 6a44e4bb…).
-                        "152e087591c2378e207e78d7d567330262a08380645a0425e7cec6e87b60b2c2",
+                        // Re-fingerprinted for SAT-D492 (#1240): the panel keeps the per-currency net through netPayments; comment only (152e0875… -> 0bf238d8…).
+                        "0bf238d82679615b63a5245db705142b1e5afb0d059faaa87ae9fcd75971e8fe",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // tren-1 wave 2 trial integration: construction-only surfaces (target-typed sites); no provider token. Pending K3 review.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceImportDocumentsV2.cs"] =
                     new(
                         "91c90dd4e98275748b82e053d4e94324ba7f80e2c854e52867beef2686b4a6be",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFxValuationService.cs"] =
-                    new(
-                        // FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report reads open items through the tenant-filtered FinanceDbContext; no raw SQL, no write; past days through the owner dated read (21bdc82c -> eee09c77); bounded walk and checked totals after review (eee09c77 -> d39401d3).
-                        "d39401d3252f180f693ff336d53ab337d1609a31472273cd12371cc6d21ec113",
-                        new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerReadService.cs"] =
                     new(
-                        // FX-A (FNS-D157, FNS-D163): per-currency net and the informational TL total; reads stay tenant-filtered, no raw SQL (7579c62f -> ed9f8d59); review P3: parse failure only blanks the TL line, inner cancellation is no rate (ed9f8d59 -> e17f8898).
+                        // tren-3 combined tree (#1240 #1248): re-fingerprinted on the train head (7579c62f -> e17f8898).
                         "e17f889834dcfca46dba79ddae80588ab6fbdcbdb065191d239162e974b60888",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/SalesQuoteAndEInvoicePolicyReads.cs"] =
@@ -5002,6 +5030,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261130092718_BindUnorderedBaseCostSharesToReceiptLines.cs"] =
                     new("1095a4c5678a61b75d3e37d9b602e06d55534abf930cac6ad8cca8965214962d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-b (YOL-D51); K3 review A P1-1 fix regenerated it (released lines, filtered source/label-code uniqueness, apply failure code). Down refuses (52540, used by no other migration) while any opening batch exists; AddInventoryOpeningBatches is not rolled back (forward fix). Up is pure DDL. 1 lexical Sql call(s); real SQL executed locally.
+                // B5 (KIM-D90, KIM-D128, YOL-D82): opening count line pieces and the batch line's count facts; Down refuses (52552,
+                // used by no other migration) while a count line or batch line carries them. Up is pure DDL. 1 lexical Sql call.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261209082303_AddOpeningCountPiecesAndBatchFacts.cs"] =
+                    new("857b6d20b0c5e323e05355c24489ec50bc25040eb3ef209a30bc00eceb9ebee3", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261202185154_AddInventoryOpeningBatches.cs"] =
                     new("e080f0e99b4f2e5d641fa8e66e972f1f60c566109a35c50fb3ab5acd1ca183a5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
@@ -7003,6 +7035,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
+                // migration) while a line carries a rate.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =
+                    new("89bd7e3939e0705db3d5580e2ba6e400f12dcb84ba0e3238be2fb979578d4982", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-e: open item opening batch tables and the opening kinds' directions; Down refuses (52548, used by no other
+                // migration) while a batch or an opening open item exists.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206221031_AddOpenItemOpeningBatches.cs"] =
+                    new("4b72b40ceddfc770911beecb6d642c02ae691e75c87fd1e94787520ac1b969e8", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // YOL-D76: credit limit opening batch tables; Down refuses (52549, used by no other migration; moved off 52546, which KIM-D114 took on main) while a batch exists.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261206192433_AddCreditLimitOpeningBatches.cs"] =
                     new("cc0eb85f0304a8861926da9bee1e4a0a39d5cb5ef6ccc5d64e34bc49c891f7c4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

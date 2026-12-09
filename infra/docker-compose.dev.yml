@@ -1,0 +1,26 @@
+# Local development overlay for infra/docker-compose.yml, used by tools/dev.sh and tools/dev.ps1.
+#
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up --build
+#
+# It passes the local cursor signing keys and the synthetic Product issuer from the developer's untracked .env into
+# the Development API. tools/dev.sh / tools/dev.ps1 generate random values into .env; nothing here is a secret and
+# no value is committed. Every variable is required (":?"), so compose refuses to start instead of silently running
+# without a key. The API keeps its own rules: Production never reads this file and stays fail-closed without keys.
+#
+# The Product issuer is an isolated synthetic Identity user that exists only in the local database: it has no
+# role, assignment, permission or grant, and its subject is not a BootstrapIdentity user, so nobody can sign in as
+# it. It only switches the Product runtime on (ProductRuntimeOptions.IsEnabled); Product master operations still
+# need explicit Product assignments, which this file does not create.
+services:
+  api:
+    environment:
+      Inventory__StockPositionCursorSigningKeyBase64: ${Inventory__StockPositionCursorSigningKeyBase64:?run tools/dev.sh to generate local keys}
+      Counterparty__CursorSigningKey: ${Counterparty__CursorSigningKey:?run tools/dev.sh to generate local keys}
+      ProductRuntime__CursorSigningKeyBase64: ${ProductRuntime__CursorSigningKeyBase64:?run tools/dev.sh to generate local keys}
+      ProductRuntime__IssuerLocalUserId: ${ProductRuntime__IssuerLocalUserId:?run tools/dev.sh to generate local keys}
+      ProductRuntime__IssuerExternalIdentityId: ${ProductRuntime__IssuerExternalIdentityId:?run tools/dev.sh to generate local keys}
+      IdentitySeed__Users__5__Id: ${ProductRuntime__IssuerLocalUserId:?run tools/dev.sh to generate local keys}
+      IdentitySeed__Users__5__DisplayName: SENTETIK yerel geliştirme Product issuer
+      IdentitySeed__Users__5__ExternalIdentities__0__Id: ${ProductRuntime__IssuerExternalIdentityId:?run tools/dev.sh to generate local keys}
+      IdentitySeed__Users__5__ExternalIdentities__0__Issuer: urn:goymen:development-bootstrap
+      IdentitySeed__Users__5__ExternalIdentities__0__Subject: local-product-issuer

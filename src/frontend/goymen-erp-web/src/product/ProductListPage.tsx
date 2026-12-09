@@ -1,9 +1,10 @@
 /**
  * U-01 Ürünler — list, pinned to `GET /api/v1/products` (`ProductPage`).
  *
- * The projection now carries server-resolved `labels` {group, class, family,
- * primaryStockUnit} and `completeness` on every row, so the columns §8.2 asks for
- * are real rather than derived: the client never resolves a UUID itself, which is
+ * The projection carries server-resolved `labels` {group, class, family,
+ * primaryStockUnit} on every row, so the columns are real rather than derived. The list shows
+ * Kod · Ad · Grup/Aile · Birim · Durum (coordinator UX slice 5, 8 Dec 2026); roles and completeness
+ * are read on the product card: the client never resolves a UUID itself, which is
  * the fan-out §19.5 forbids.
  *
  * Filters and ordering are the contract's own vocabulary — distinct roles combined
@@ -37,14 +38,12 @@ import {
 } from './contract'
 import {
   COMPLETENESS_LABEL,
-  COMPLETENESS_UNKNOWN_LABEL,
   LIFECYCLE_LABEL,
   PRODUCT_LIST_TEXT,
   ROLE_LABEL,
   UNASSIGNED,
   labelOrUnavailable,
   lifecycleLabel,
-  rolesText,
 } from './productText'
 import {
   PRODUCT_CAPABILITY,
@@ -116,12 +115,6 @@ function activeFilterLabels(view: ProductListView): string[] {
     labels.push(`Tamlık: ${COMPLETENESS_FILTER_LABEL[view.completeness]}`)
   }
   return labels
-}
-
-function formatInstant(value: string): string {
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return value
-  return parsed.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 export function ProductListPage() {
@@ -503,12 +496,9 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
               <tr>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.code}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.name}</th>
-                <th scope="col">{PRODUCT_LIST_TEXT.columns.classification}</th>
-                <th scope="col">{PRODUCT_LIST_TEXT.columns.roles}</th>
+                <th scope="col">{PRODUCT_LIST_TEXT.columns.groupFamily}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.stockUnit}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.lifecycle}</th>
-                <th scope="col">{PRODUCT_LIST_TEXT.columns.completeness}</th>
-                <th scope="col">{PRODUCT_LIST_TEXT.columns.updatedAt}</th>
               </tr>
             </thead>
             <tbody>
@@ -533,13 +523,12 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
                     means the catalogue could not be read — a different fact from
                     "nothing assigned", and said differently.
                   */}
-                  <td data-testid={`product-class-${item.id}`}>
-                    {labelOrUnavailable(item.labels.class, item.classId)}
+                  <td data-testid={`product-group-${item.id}`}>
+                    {labelOrUnavailable(item.labels.group, item.groupId)}
                     {item.familyId !== null || item.labels.family !== null
                       ? ` / ${labelOrUnavailable(item.labels.family, item.familyId)}`
                       : ''}
                   </td>
-                  <td>{rolesText(item.roles)}</td>
                   <td>{item.labels.primaryStockUnit ?? UNASSIGNED}</td>
                   <td>
                     <span
@@ -549,12 +538,6 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
                       {lifecycleLabel(item.lifecycle)}
                     </span>
                   </td>
-                  <td data-testid={`product-completeness-${item.id}`}>
-                    {item.completeness.evaluation === null
-                      ? `${COMPLETENESS_UNKNOWN_LABEL}: ${item.completeness.rawEvaluation}`
-                      : COMPLETENESS_LABEL[item.completeness.evaluation]}
-                  </td>
-                  <td>{formatInstant(item.updatedAtUtc)}</td>
                 </tr>
               ))}
             </tbody>

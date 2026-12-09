@@ -5,6 +5,8 @@ description: Use when writing or reviewing a backend critical command (create/su
 
 # K3 critical command skeleton
 
+Human guide (same rules, narrative form): [`docs/engineering/critical-command.md`](../../../docs/engineering/critical-command.md). Keep both in sync when a rule changes.
+
 AGENTS.md "Kritik commands: authorization, expected version, idempotency key, correlation/causation, audit". Every
 module re-implements the same technical skeleton; copy the **shape** from a canonical file, keep business rules in
 the module's domain. Canonical example (read it end to end):

@@ -16,7 +16,10 @@ import {
   NAV_HOME,
   NAV_TEXT,
   type NavEntryId,
+  WORK_NAV_LABEL,
+  type WorkNavEntry,
 } from './navigation'
+import { WORK_MY_TASKS_CAPABILITIES, WORK_NAV_PATH } from '../work/workNav'
 import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE } from '../product/priceLists/capabilities'
 import { PRICE_LIST_TEXT } from '../product/priceLists/priceListText'
 
@@ -123,10 +126,24 @@ async function renderShell(path: string, granted: readonly string[]) {
 const groupButton = (scope: HTMLElement, label: string) =>
   within(scope).getByRole('button', { name: new RegExp(`^${label}(${ACTIVE_HINT})?$`) })
 
-const labelOf = (entry: NavEntryId) =>
-  entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_TEXT.listHeading : CAPABILITY_NAV_LABEL[entry]
+const isWorkNav = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_LABEL
 
-const ALL_GRANTED = [...Object.values(CAPABILITY), PRICE_LIST_CAPABILITY.list]
+const labelOf = (entry: NavEntryId) =>
+  isWorkNav(entry) ? WORK_NAV_LABEL[entry]
+    : entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_TEXT.listHeading : CAPABILITY_NAV_LABEL[entry]
+
+const routeOf = (entry: NavEntryId) =>
+  isWorkNav(entry) ? WORK_NAV_ROUTE_OF[entry]
+    : entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_ROUTE.list : CAPABILITY_ROUTE[entry]
+
+const WORK_NAV_ROUTE_OF: Readonly<Record<WorkNavEntry, string>> = {
+  'work.nav.approvals': WORK_NAV_PATH.approvals,
+  'work.nav.tasks': WORK_NAV_PATH.tasks,
+  'work.nav.notifications': WORK_NAV_PATH.notifications,
+}
+
+// Menü dilimi 6a: the Work pages are drawn by their routes' own gates; `work.tasks.mine` opens Görevlerim.
+const ALL_GRANTED = [...Object.values(CAPABILITY), PRICE_LIST_CAPABILITY.list, ...WORK_MY_TASKS_CAPABILITIES]
 
 // The stylesheet as written: jsdom applies no CSS, so a rule the browser depends on is read as source
 // (the `src/logistics/capabilities.test.ts` precedent). Vitest runs from the web package.
@@ -217,7 +234,7 @@ describe('AppShell navigation reachability and active leaf', () => {
       [NAV_HOME.label, NAV_HOME.path],
       ...NAV_GROUPS.flatMap((group) => group.entries.map((entry) => [
         labelOf(entry),
-        entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_ROUTE.list : CAPABILITY_ROUTE[entry],
+        routeOf(entry),
       ])),
     ])
     // The home link is the open page here, and it is the only one.
@@ -226,11 +243,35 @@ describe('AppShell navigation reachability and active leaf', () => {
   })
 })
 
+describe('Menü dilimi 6a: Çalışma Merkezi', () => {
+  it('draws Onaylarım for an inbox approve capability alone, with Bildirimlerim next to it', async () => {
+    const navigation = await renderShell('/', ['logistics.plan-excess.work-decision'])
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Çalışma Merkezi'])
+    const links = within(navigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])
+    expect(links).toEqual([
+      [NAV_HOME.label, NAV_HOME.path],
+      ['Onaylarım', WORK_NAV_PATH.approvals],
+      ['Bildirimlerim', WORK_NAV_PATH.notifications],
+    ])
+  })
+
+  it('draws a module approval list under Onaylarım, not in its module', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.financeOfficialInvoicesApprove])
+    const work = within(navigation).getByRole('button', { name: 'Çalışma Merkezi' })
+    expect(work).toBeTruthy()
+    expect(within(navigation).queryByRole('button', { name: 'Finans & Hazine' })).toBeNull()
+    expect(within(navigation).getByText('Modül onay listeleri')).toBeTruthy()
+  })
+})
+
 describe('navigation groups are headings, never permissions', () => {
   it('place every sidebar capability in exactly one group, and nothing else but the price list', () => {
     const placed = NAV_GROUPS.flatMap((group) => group.entries)
-    expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list).toSorted())
+    expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list && !isWorkNav(entry)).toSorted())
       .toEqual([...NAV_CAPABILITIES].toSorted())
+    // Menü dilimi 6a: each Work page is placed once, in Çalışma Merkezi.
+    expect(placed.filter(isWorkNav).toSorted()).toEqual(Object.keys(WORK_NAV_LABEL).toSorted())
+    expect(NAV_GROUPS.find((group) => group.id === 'work')?.entries.filter(isWorkNav)).toHaveLength(3)
     expect(new Set(placed).size).toBe(placed.length)
     expect(placed.filter((entry) => entry === PRICE_LIST_CAPABILITY.list)).toEqual([PRICE_LIST_CAPABILITY.list])
     // The price list sits under Satış without needing any Sales capability (#590).
@@ -701,8 +742,9 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     expect(owners.map((group) => group.label)).toEqual(['Ayarlar'])
     // P2-b (YOL-D51): the opening batch approver's queue follows the opening stock; P2-c's Cari opening file and its
     // approver queue close the same "İlk kurulum ve veri aktarımı" section.
-    expect(owners[0].entries.slice(-4)).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove,
-      CAPABILITY.cariOpeningBatchesPrepare, CAPABILITY.cariOpeningBatchesApprove])
+    // Menü dilimi 6b: the Finance opening balances close the same section.
+    expect(owners[0].entries.slice(-5)).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove,
+      CAPABILITY.cariOpeningBatchesPrepare, CAPABILITY.cariOpeningBatchesApprove, CAPABILITY.financeOpeningBalancesList])
     expect(NAV_GROUPS.find((group) => group.id === 'product')?.entries)
       .toEqual([CAPABILITY.productItemsList, CAPABILITY.productPaintMemberships])
     expect(NAV_GROUPS.find((group) => group.id === 'stock-logistics')?.entries)

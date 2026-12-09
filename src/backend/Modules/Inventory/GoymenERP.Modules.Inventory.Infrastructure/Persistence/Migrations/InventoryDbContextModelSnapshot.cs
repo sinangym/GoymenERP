@@ -1071,6 +1071,23 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LotId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("MikroStockCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("OwnerCompanyAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1100,6 +1117,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(32)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<bool>("TheoreticalWeight")
+                        .HasColumnType("bit");
+
                     b.HasKey("CompanyId", "BatchId", "LineNumber");
 
                     b.HasIndex("CompanyId", "LabelCode")
@@ -1119,6 +1139,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                     b.ToTable("OpeningBatchLines", "inventory", t =>
                         {
+                            t.HasCheckConstraint("CK_OpeningBatchLines_CountFacts", "([PieceCount] IS NULL OR [PieceCount] > 0) AND (([OwnerPartyId] IS NULL AND [OwnerCompanyAccountId] IS NULL) OR ([OwnerPartyId] IS NOT NULL AND [OwnerCompanyAccountId] IS NOT NULL AND [OwnerPartyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerCompanyAccountId] <> '00000000-0000-0000-0000-000000000000')) AND ([TheoreticalWeight] = 0 OR LEN([Note]) > 0) AND ([Note] IS NULL OR LEN([Note]) > 0) AND ([MikroStockCode] IS NULL OR LEN([MikroStockCode]) > 0)");
+
                             t.HasCheckConstraint("CK_OpeningBatchLines_Identity", "[LineNumber] > 0 AND [CountId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000' AND [LotId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [QuantityKg] > 0");
 
                             t.HasCheckConstraint("CK_OpeningBatchLines_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([LabelCode]) > 0 AND LEN([ProductVersion]) > 0");
@@ -3652,6 +3674,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LotId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("QuantityKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -3666,6 +3691,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("OpeningCountLines", "inventory", t =>
                         {
                             t.HasCheckConstraint("CK_OpeningCountLines_LineNumber", "[LineNumber] >= 1");
+
+                            t.HasCheckConstraint("CK_OpeningCountLines_Pieces", "[PieceCount] IS NULL OR [PieceCount] > 0");
 
                             t.HasCheckConstraint("CK_OpeningCountLines_Quantity", "[QuantityKg] > 0");
                         });

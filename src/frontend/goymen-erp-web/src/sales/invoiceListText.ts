@@ -5,6 +5,8 @@
 
 export const INVOICE_LIST_TEXT = {
   heading: 'Satış faturaları',
+  /** SAT-D8: the return list opens from here, not from the sidebar. */
+  customerReturns: 'Müşteri iadeleri',
   intro: 'Şirketin satış faturaları, en yeni önce. Sıralama ve tutarlar sunucunundur; bu ekran hesap yapmaz.',
   subject: 'satış faturaları',
   caption: 'Satış faturaları listesi',

@@ -14,7 +14,7 @@ import errorReplayRaw from './examples/error-replay.json?raw'
 import { resetPendingDrafts } from './pendingDrafts'
 import { unavailableReferenceSource, type UseContactInformation, type UseCurrencyOptions, type UseReferenceOptions } from './referenceSource'
 import { SALES_CAPABILITY, SALES_PRICE_WRITE_CAPABILITY } from './capabilities'
-import { ORDER_FIELD } from './orderDraftForm'
+import { ORDER_FIELD, istanbulToday } from './orderDraftForm'
 import { AI_DOCUMENT_DRAFT_STATE_KEY } from '../ai/documentDraftContract'
 import { DOCUMENT_DRAFT_OWNER_TEXT as DOCUMENT } from '../ai/documentDraftOwnerText'
 import { draftBody, draftField } from '../test/aiDocumentDraftFixture'
@@ -101,6 +101,37 @@ const switchedTo = (companyId: string) =>
   })
 
 describe('mounting', () => {
+  it('a new order starts with today (Europe/Istanbul) as its date and the guidance in help bubbles', async () => {
+    installFetch()
+    renderSalesApp(PATH)
+    await formVisible()
+    expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
+    const help = screen.getByText(T.references.accountSearchHint)
+    expect(help.hidden).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: `Yardım: ${T.references.accountSearch}` }))
+    expect(help.hidden).toBe(false)
+    expect(screen.getByText(T.summary.noEffects).hidden).toBe(true)
+  })
+
+  it('help bubbles in a legend stay out of the group name and describe the group instead', async () => {
+    installFetch({ capabilities: [...ALL_SALES, SALES_PRICE_WRITE_CAPABILITY] })
+    renderSalesApp(PATH)
+    await fillExample()
+    const describedText = (element: HTMLElement) =>
+      (element.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+    const groups: ReadonlyArray<readonly [string, string]> = [
+      [T.pricing.legend, T.pricing.help],
+      [H.dueTerms, H.dueTermsHint],
+      [ORDER_TAX_TEXT.buyerSituationLabel, ORDER_TAX_TEXT.buyerSituationHint],
+    ]
+    for (const [name, hint] of groups) {
+      const group = screen.getAllByRole('group', { name })[0]
+      expect(group.getAttribute('aria-labelledby'), name).not.toBeNull()
+      expect(describedText(group), name).toContain(hint)
+    }
+    expect(screen.queryAllByRole('group', { name: /Yardım:/ })).toHaveLength(0)
+  })
+
   it('mounts nothing and calls nothing without the create capability', async () => {
     const fetch = installFetch({ capabilities: [SALES_CAPABILITY.draftsList] })
     renderSalesApp(PATH)
@@ -337,6 +368,26 @@ describe('refusals and validation', () => {
 })
 
 describe('company context', () => {
+  it('an untouched new order (only today as its date) switches company without asking', async () => {
+    installFetch()
+    renderSalesApp(PATH)
+    await formVisible()
+    expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
+    await userEvent.selectOptions(screen.getByLabelText('Şirket'), COMPANY_B)
+    await switchedTo(COMPANY_B)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a new order whose date was moved off today asks before the company switch', async () => {
+    installFetch()
+    renderSalesApp(PATH)
+    await formVisible()
+    fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2099-01-02' } })
+    await userEvent.selectOptions(screen.getByLabelText('Şirket'), COMPANY_B)
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    expect(within(dialog).getByRole('button', { name: 'Değişiklikleri bırak' })).toBeTruthy()
+  })
+
   it('a late answer for company A paints nothing in company B', async () => {
     const pending = deferred<Response>()
     const fetch = installFetch({ onCreate: () => pending.promise })
@@ -559,8 +610,10 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     expect(screen.queryByLabelText(T.field.product)).toBeNull()
     expect(screen.getByLabelText(T.field.customer)).toBeTruthy()
 
+    // The date starts as today; with no date the currencies are not read yet.
+    fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '' } })
     const currency = screen.getByTestId('sales-currency-select') as HTMLSelectElement
-    expect(currency.disabled).toBe(true)
+    await waitFor(() => expect(currency.disabled).toBe(true))
     expect(screen.getByTestId('sales-currency-status').textContent).toBe(T.references.currencyIdle)
 
     fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
@@ -1057,4 +1110,23 @@ it('consumes a session-bound AI draft only through the native human form and nev
   await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, sessionBinding: 'other-session', draft: source } } }))
   expect(screen.queryByRole('region', { name: DOCUMENT.heading })).toBeNull()
   expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
+})
+
+it('keeps a date the person chose: the AI document date button stays off once the date is moved off today', async () => {
+  installFetch({ capabilities: ALL_SALES })
+  const transport = globalThis.fetch
+  const sessionBinding = `v1.${'b1'.repeat(32)}`
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await transport(input, init)
+    return String(input).includes('/identity/me') ? json({ ...await answer.json(), authenticationSessionBinding: sessionBinding }) : answer
+  })
+  const app = renderSalesApp(PATH)
+  await formVisible()
+  fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2099-01-02' } })
+  const source = draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } })
+  const context = { companyId: COMPANY_A, actorId: HARNESS_USER_ID, sessionEpoch: 0, sessionBinding }
+  await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, draft: source } } }))
+  const button = await screen.findByRole('button', { name: DOCUMENT.date }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2099-01-02')
 })

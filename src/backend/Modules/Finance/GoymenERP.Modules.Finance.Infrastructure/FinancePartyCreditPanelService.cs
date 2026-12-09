@@ -11,7 +11,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// F018 plan §L3 (FNS-D27 (2), FNS-D31 (4), FNS-D58): the read behind the Finance panel of the Cari card. Untracked; it
 /// creates nothing (no attempt, audit or version effect). Every figure comes from the calculators the Sales risk port
 /// (<see cref="FinanceSalesPartyRiskReadPortV1"/>) and the collateral master (<see cref="FinancePartyCollateralFigures"/>)
-/// already use, so the panel and the risk input never disagree; nothing is computed on the screen.
+/// already use; nothing is computed on the screen. SAT-D492: the panel keeps the per-currency net receivables
+/// (<c>OpenReceivablesAsync(netPayments: true)</c>), while the Sales risk check nets the gross receivables with the balance
+/// deductions in TL and floors the balance — the two answer different questions until the panel follows (a separate slice).
 /// <list type="bullet">
 /// <item>The panel opens under the credit limit read OR the collateral read authority; with neither it is Denied (or
 /// Unavailable when an authority cannot be measured). The party must be an account of the server-resolved company the

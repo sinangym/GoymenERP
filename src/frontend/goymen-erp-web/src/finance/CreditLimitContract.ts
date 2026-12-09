@@ -55,9 +55,18 @@ export interface CreditLimitAccount {
   readonly isOwnPending: boolean
 }
 
+/** UX-04: the Cari owner's current presentation of an account's party; presentation only, never an identity. */
+export interface PartyDisplay {
+  readonly code: string
+  readonly legalName: string
+  readonly tradeName: string | null
+}
+
 export interface CreditLimitListPage {
   readonly companyId: string
   readonly items: readonly CreditLimitAccount[]
+  /** By company account id; absent when the server sent no display (Cari did not answer it to this caller). */
+  readonly partyDisplays: Readonly<Record<string, PartyDisplay>>
 }
 
 export interface CreditLimitHistoryPage {
@@ -240,15 +249,28 @@ export function decodeCreditLimitListPage(value: unknown, companyId: string): De
   if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'items'])) return FAIL
   if (value.companyId !== companyId || !Array.isArray(value.items)) return FAIL
   const items: CreditLimitAccount[] = []
+  const partyDisplays: Record<string, PartyDisplay> = {}
   const seen = new Set<string>()
   for (const raw of value.items) {
-    if (!isRecord(raw) || !hasExactKeys(raw, ['account'])) return FAIL
+    if (!isRecord(raw) || !hasExactKeys(raw, ['account', 'partyDisplay'])) return FAIL
     const account = decodeAccount(raw.account, companyId)
     if (account === null || seen.has(account.companyAccountId)) return FAIL
+    const display = raw.partyDisplay === null ? null : decodePartyDisplay(raw.partyDisplay)
+    if (display === undefined) return FAIL
     seen.add(account.companyAccountId)
     items.push(account)
+    if (display !== null) partyDisplays[account.companyAccountId] = display
   }
-  return ok({ companyId, items })
+  return ok({ companyId, items, partyDisplays })
+}
+
+/** Exactly {code, legalName, tradeName}: non-blank code and legal name, a trade name or null; anything else is malformed. */
+export function decodePartyDisplay(value: unknown): PartyDisplay | undefined {
+  if (!isRecord(value) || !hasExactKeys(value, ['code', 'legalName', 'tradeName'])) return undefined
+  const { code, legalName, tradeName } = value
+  if (typeof code !== 'string' || code.trim() === '' || typeof legalName !== 'string' || legalName.trim() === '') return undefined
+  if (tradeName !== null && typeof tradeName !== 'string') return undefined
+  return { code, legalName, tradeName }
 }
 
 export function decodeCreditLimitHistoryPage(value: unknown, companyId: string,

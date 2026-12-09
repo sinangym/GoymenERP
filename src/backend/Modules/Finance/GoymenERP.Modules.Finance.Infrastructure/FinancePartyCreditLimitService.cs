@@ -486,7 +486,7 @@ public sealed partial class FinancePartyCreditLimitService(
             .OrderBy(group => group.Key)
             .Select(group => new PartyCreditLimitListItem(AccountView(context, group.Key,
                 group.SingleOrDefault(row => row.Status == Approved), group.SingleOrDefault(row => row.Status == Proposed),
-                revisions.GetValueOrDefault(group.Key))))
+                revisions.GetValueOrDefault(group.Key)), PartyDisplay: null))
             .ToList();
         return new ReadResult<PartyCreditLimitListPage>(ReadOutcome.Found,
             new PartyCreditLimitListPage(context.CompanyId, items));

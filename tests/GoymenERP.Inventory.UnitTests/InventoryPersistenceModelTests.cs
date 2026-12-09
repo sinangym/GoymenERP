@@ -247,8 +247,8 @@ public sealed partial class InventoryPersistenceModelTests
             migration => migration.EndsWith("_AddInventoryTransferOverageRenewalsAndLossWithdrawals", StringComparison.Ordinal));
         Assert.Equal(["AddInventorySubcontractDeliverySources", "AddPurchaseInvoiceCostApplications",
                 "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations", "InventoryBaseUnitTransfersV2", "BindUnorderedBaseCostSharesToInvoiceLines", "BaseUnitTransferPhysicalLabelSplits",
-                "BindUnorderedBaseCostSharesToReceiptLines", "AddInventoryOpeningBatches"],
-            context.Database.GetMigrations().TakeLast(13).Select(migration => migration[15..]));
+                "BindUnorderedBaseCostSharesToReceiptLines", "AddInventoryOpeningBatches", "AddOpeningCountPiecesAndBatchFacts"],
+            context.Database.GetMigrations().TakeLast(14).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
