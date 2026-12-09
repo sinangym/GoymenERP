@@ -1,9 +1,11 @@
 /**
  * GOY-DS-001 HelpTip — a small "?" button that shows a longer explanation in a bubble on demand.
  *
- * Long guidance paragraphs make a form hard to scan; the bubble keeps them one click (or focus) away. The bubble stays
- * in the DOM with its `id`, so a control that names it in `aria-describedby` still gets the description from assistive
- * technology while it is closed. Click toggles it, Escape closes it and returns focus to the button.
+ * Long guidance paragraphs make a form hard to scan; the bubble keeps them one click away. The bubble stays in the DOM
+ * with its `id`, so a control that names it in `aria-describedby` still gets the description from assistive technology
+ * while it is closed. Click (or Enter/Space on the focused button) toggles it; Escape on the button closes it. Focus
+ * stays on the button throughout. Inside a `<legend>`, name the fieldset with `aria-labelledby` on the legend's text so
+ * the button's name does not join the group name.
  */
 
 import { useId, useState, type ReactNode } from 'react'

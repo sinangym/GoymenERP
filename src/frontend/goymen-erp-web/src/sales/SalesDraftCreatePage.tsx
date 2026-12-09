@@ -1367,13 +1367,16 @@ function LinePrice({
 }) {
   const id = (field: Parameters<typeof lineFieldId>[1]) => lineFieldId(line.lineId, field)
   const helpId = `${line.lineId}-price-help`
+  const nameId = `${line.lineId}-price-name`
+  const freeId = `${line.lineId}-price-free`
   return (
-    <fieldset className={styles.price} aria-describedby={helpId} data-testid={`sales-line-editor-${index + 1}-price`}>
+    <fieldset className={styles.price} aria-labelledby={nameId} aria-describedby={subcontract ? `${helpId} ${freeId}` : helpId}
+      data-testid={`sales-line-editor-${index + 1}-price`}>
       <legend>
-        {T.pricing.legend}{' '}
+        <span id={nameId}>{T.pricing.legend}</span>{' '}
         <HelpTip subject={T.pricing.legend} id={helpId}>{T.pricing.help} {T.pricing.referenceLater}</HelpTip>
       </legend>
-      {subcontract ? <p className={styles.readStatus} data-testid={`sales-line-editor-${index + 1}-subcontract-price`}>{T.pricing.subcontractFree}</p> : null}
+      {subcontract ? <p id={freeId} className={styles.readStatus} data-testid={`sales-line-editor-${index + 1}-subcontract-price`}>{T.pricing.subcontractFree}</p> : null}
       <div className={styles.priceFields}>
         <Field id={id('unitPrice')} label={T.field.unitPrice} error={errors[id('unitPrice')]}>
           {(control) => (
