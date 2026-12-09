@@ -22,7 +22,7 @@ export const TAX_TEXT = {
   columnScheduled: 'Planlı',
   columnActions: 'İşlemler',
   noScheduled: '—',
-  sourceCatalog: 'Onaylı varsayılan (SAT-D139)',
+  sourceCatalog: 'Onaylı varsayılan',
   sourceRecord: 'Ayarlar kaydı',
   vatNone: 'KDV yok',
   withholdingNone: 'Tevkifat yok',

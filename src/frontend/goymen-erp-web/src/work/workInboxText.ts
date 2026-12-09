@@ -161,6 +161,7 @@ export const WORK_INBOX_PERMISSION_TEXT: Readonly<Record<string, string>> = {
   'inventory.stock-count.approve': 'Stok sayım onayı',
   'inventory.stock-scrap.approve': 'Stok hurda onayı',
   'sales.orders.approve': 'Satış siparişi onayı',
+  'work.approvals.escalate': 'Onay yükseltme yetkisi',
   ...SALES_INBOX_PERMISSION_TEXT,
   ...WP6_INBOX_PERMISSION_TEXT,
   ...merged((text) => text.permissions),

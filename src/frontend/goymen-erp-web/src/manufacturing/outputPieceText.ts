@@ -22,7 +22,7 @@ export const OUTPUT_PIECE_TEXT = {
   correctionPieceCountRequired: 'Bu çıktı adetli; geri alınan adedi girin (yalnız kg düzeltiliyorsa 0).',
   heading: 'Adetli çıktılar: gerçek ve teorik kg/adet',
   caption: 'Adetli çıktıların net adet, net kg ve teorik kg/adete göre sapması',
-  thresholdNote: 'Sapma yalnız gösterilir; sapma eşiği henüz karara bağlanmadı (URT-D51), eşik uygulanmaz.',
+  thresholdNote: 'Sapma yalnız gösterilir; sapma eşiği henüz karara bağlanmadı, eşik uygulanmaz.',
   output: 'Çıktı',
   outputClass: 'Sınıf',
   declaredPieces: 'Beyan adedi',
