@@ -52,7 +52,7 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Cari hesap | `CompanyPartyAccount` (Counterparty); finans tarafında `PartyLedger*`, `OpenItem` | Cari ile yapılan işlemlerin izlendiği hesap ve açık kalemleri. Finance'teki `CreditAccount` cari hesap **değildir** (bkz. "Kredi hesabı"). |
 | Tahsis (stok) | `Allocation` (`Modules/Inventory`) | Bir kaynağın (stok, gelecek arz) bir ihtiyaca (sipariş satırı) bağlanması. |
 | Dağıtım / kapama (finans) | `Allocation` (`Modules/Finance`, ör. `FinanceAllocationPolicy`) | Tahsilat veya ödemenin açık kalemlere dağıtılması. Aynı İngilizce kelime, stok tahsisinden farklı bir kavramdır. |
-| Stok rezervasyonu | `StockAllocation` (`Modules/Inventory`) | Sipariş onayında önerilen, etiket bazlı stok ayırma (KLN-D34, KLN-D39). Koddaki `Reservation` adlı tipler başka şeydir: belge/fatura numarası ayırma (Finance), fatura içe aktarma (Purchasing), plan fazlası (Logistics). |
+| Stok rezervasyonu | `StockAllocation` (`Modules/Inventory`) | Sipariş onayında önerilen, etiket bazlı stok ayırma (KLN-D34, KLN-D39). Koddaki `Reservation` adlı tipler başka şeydir: belge/fatura numarası ayırma (Finance, Settings), AI bütçe ayırma (Settings), fatura içe aktarma (Purchasing), plan fazlası (Logistics). |
 | İrsaliye | `DispatchNote` | Malın sevkini belgeleyen evrak. e-İrsaliye: `EDispatch`. |
 | Fatura | `Invoice` | e-Fatura: `EInvoice`. |
 | Mal kabul | `GoodsReceipt` | Satın alınan malın depoya girişi. |
@@ -62,10 +62,10 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Mizan | `TrialBalance` | Hesap bazında borç/alacak toplamları raporu (`AccountingTrialBalanceReader`). |
 | Dönem | `Period` | Muhasebe dönemi; açma/kapama yaşam döngüsü. |
 | Hesap planı | `AccountPlan` | Muhasebe hesaplarının listesi. |
-| Teminat | `Collateral` | Alınan veya verilen güvence (teminat mektubu vb.); yön `CollateralDirection.Received` / `Given`. |
+| Teminat | `Collateral` | Alınan veya verilen güvence (teminat mektubu vb.); yön `PartyCollateralDirection.Received` / `Given`. |
 | Çek / Senet | `CustomerInstrument` | Müşteriden alınan kıymetli evrak; risk etkisi `CustomerInstrumentRiskPolicy`. |
 | Kredi limiti | `CreditLimit` | Risk üst sınırı; bağlama göre cari limiti veya banka kredi limiti. |
-| Kredi hesabı | `CreditAccount` (`Modules/Finance`) | Bankadan kullanılan kredi/leasing hesabı (anapara, taksit); FNS-D87/D88. |
+| Kredi hesabı | `CreditAccount` (`Modules/Finance`) | Bankadan kullanılan kredi/leasing hesabı (anapara, taksit); FNS-D88. |
 | Banka / Kasa hesabı | `BankAccount`, `CashAccount`, `TreasuryAccount` | Hazine hesapları. |
 | Vade | `DueDate` | Ödemenin beklendiği tarih. |
 | Kur | `ExchangeRate` | Döviz kuru (TCMB kaynağı kararlarda tanımlıdır). |
@@ -86,7 +86,7 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Kantar | `Weighbridge` (ör. `WeighbridgeCalculator`) | Araç tartım istasyonu. |
 | Fason | `Subcontract`; cari rolü `PartyRole.Tolling` | Başka firmaya yaptırılan (veya başka firma için yapılan) işleme. |
 | Sayım | `StockCount` | Fiziksel stok sayımı. |
-| Mutabakat | — | İki kaynak arasında tutar/miktar eşleştirmesi (ör. açılış mutabakatı). Kodda ayrı bir tip yoktur. |
+| Mutabakat | — | İki kaynak arasında tutar/miktar eşleştirmesi (ör. açılış mutabakatı). Genel bir mutabakat tipi yoktur; bağlama özel tipler vardır (ör. `StockReconciliationDifference`, `ExternalReconciliationState`). |
 | Onay | `Approval` | Hazırlayan ≠ onaylayan kuralına tabi işlem adımı. |
 | İş kutusu / görev | `WorkInbox` | Kullanıcının bekleyen görev ve onayları. |
 | Vekâlet | `Delegation` | Onay yetkisinin süreli devri. |

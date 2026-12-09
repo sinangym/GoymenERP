@@ -5,6 +5,8 @@ description: Use when origin/main moved under an open backend/frontend PR (anoth
 
 # Resync a PR after origin/main moved
 
+Human guide (same rules, narrative form): [`docs/engineering/generated-files-and-pins.md`](../../../docs/engineering/generated-files-and-pins.md). Keep both in sync when a rule changes.
+
 18 commit bodies on main since 2026-10-20 are "after merging origin/main … re-pin / regenerate". The pinned files
 are hashes or generated outputs of the **combined** tree; a textual merge of them is always wrong.
 

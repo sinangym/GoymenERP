@@ -5,6 +5,8 @@ description: Use when a slice needs a NEW permission name (e.g. purchasing.reque
 
 # Permission + shell capability registration
 
+Human guide (same rules, narrative form): [`docs/engineering/permissions.md`](../../../docs/engineering/permissions.md). Keep both in sync when a rule changes.
+
 `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` (12 commits) and
 `src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs` (7 commits) change in most feature slices
 since 2026-10-20. Canonical example: #907 `06c34c0` (`purchasing.requests.withdraw`).
@@ -39,7 +41,7 @@ stacks may hold it.
 7. Browser suite (only if the E2E journey needs it): `infra/browser-suites/<suite>.override.yml` gives the
    permission to the SENTETIK persona, with the comment that no real role receives it.
 8. Docs: module README permission table; `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` row is written only from
-   a Sinan decision (persona → grant). If the decision is missing: `NEEDS-SINAN` on Issue #66, keep the name
+   a Sinan decision (persona → grant). If the decision is missing: `NEEDS-SINAN` on Issue #1189 (formerly #66), keep the name
    registered-only.
 9. Re-pin: `recovery-inventory-repin` (backend surface moved), `openapi-regenerate` if an endpoint uses it.
 
