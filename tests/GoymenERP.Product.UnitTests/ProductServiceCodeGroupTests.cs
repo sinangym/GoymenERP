@@ -2,6 +2,7 @@ using System.Text.Json;
 using GoymenERP.Modules.Product.Application;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Product.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Product.UnitTests;
@@ -28,6 +29,27 @@ public sealed class ProductServiceCodeGroupTests
         Assert.Equal(new HashSet<Guid> { SettingsUnitIdentitiesV1.Tonne, SettingsUnitIdentitiesV1.Trip,
             SettingsUnitIdentitiesV1.Hour, SettingsUnitIdentitiesV1.Piece }, ProductServiceTradeUnitsV1.UnitIds);
         Assert.DoesNotContain(ProductInitialCodeGroupV1.HzmGroupId, ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds);
+    }
+
+    [Fact]
+    public void Every_service_trade_unit_has_an_approved_non_kilogram_profile_in_every_company_from_the_decision_day()
+    {
+        // SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876): saat (2 decimals) and ton (3) are opened like sefer, so an HZM card's
+        // sales unit among ton, sefer, saat and adet is usable in GDC, GSP and GIN.
+        var decision = new DateOnly(2026, 12, 9);
+        var scales = new Dictionary<Guid, int>
+        {
+            [SettingsUnitIdentitiesV1.Tonne] = 3, [SettingsUnitIdentitiesV1.Hour] = 2,
+            [SettingsUnitIdentitiesV1.Trip] = 0, [SettingsUnitIdentitiesV1.Piece] = 0,
+        };
+        foreach (var company in new[] { ApprovedUnitProfileCatalog.GdcCompanyId, ApprovedUnitProfileCatalog.GspCompanyId,
+                     ApprovedUnitProfileCatalog.GinCompanyId })
+        foreach (var unit in ProductServiceTradeUnitsV1.UnitIds)
+        {
+            var profile = ApprovedUnitProfileCatalog.Approved.VersionFor(company, unit, decision);
+            Assert.NotNull(profile);
+            Assert.Equal((false, true, scales[unit]), (profile!.IsKilogram, profile.IsActive, profile.Scale));
+        }
     }
 
     [Fact]

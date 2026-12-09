@@ -62,10 +62,10 @@ public sealed class SettingsUnitProfileSqlServerRelationalAcceptanceTests
         using var viewer = run.Client(viewerSubject, CompanyA);
         using var editorB = run.Client(editorBSubject, CompanyB);
         var approvedA = ApprovedUnitProfileCatalog.Approved.Entries.Single(entry => entry.CompanyId == CompanyA && entry.UnitId == Kilogram);
-        // AK-1: company A's approved entries are kg and piece, and sefer since SINAN-CEVAP 2026-12-09; every count below
-        // follows the catalog, not a literal.
+        // AK-1: company A's approved entries are kg and piece, and sefer, saat and ton since SINAN-CEVAP 2026-12-09 (#1189);
+        // every count below follows the catalog, not a literal.
         var approvedEntriesA = ApprovedUnitProfileCatalog.Approved.Entries.Count(entry => entry.CompanyId == CompanyA);
-        Assert.Equal(3, approvedEntriesA);
+        Assert.Equal(5, approvedEntriesA);
         var transfer = new TransferUnitProfileBaselineRequestV1("SENTETIK birim profili başlangıç aktarımı");
         var record = new RecordUnitProfileRequestV1("1", Kilogram, approvedA.Scale, approvedA.IsActive, "SENTETIK birim profili");
 
