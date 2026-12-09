@@ -32,7 +32,7 @@ const CAPABILITIES = '/api/v1/shell/capabilities'
 const LABEL = 'SYNR23-ROW-ACTION-1'
 const MENU = `${LABEL} işlemleri`
 const MENU_LIST = `${LABEL} için işlemler`
-const COUNT_PANEL = 'Sayım ve fark (ST-05)'
+const COUNT_PANEL = 'Sayım ve fark'
 
 function apiHeaders(actor: string): Record<string, string> {
   return { [DEVELOPMENT_USER_HEADER]: actor, 'X-Company-Id': companyId }

@@ -176,6 +176,16 @@ describe('UI-51 S-06 sales approvals', () => {
     if (link !== null) expect(link.getAttribute('href')).toBe(PATH)
   })
 
+  it('titles the list as the menu does and puts its actions together, the primary "Yeni taslak" last', async () => {
+    installWork(() => json(page([], null)), ALL_SALES_WITH_APPROVE)
+    renderSalesApp('/satis/siparisler')
+    await waitFor(() => expect(document.querySelector('[data-state="empty-no-data"]')).not.toBeNull())
+    expect(screen.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeTruthy()
+    const actions = screen.getByTestId('sales-list-actions')
+    expect(within(actions).getAllByRole('link').map((link) => link.textContent))
+      .toEqual(['Satış Onayları', 'Yeni taslak'])
+  })
+
   it('marks the record named by the Work inbox link (SAT-D243) and reads nothing extra for it', async () => {
     const { work } = installWork(() => json(page([item(FIRST), item(SECOND)], null)))
     renderSalesApp(`${PATH}?onay=${SECOND.toUpperCase()}`)

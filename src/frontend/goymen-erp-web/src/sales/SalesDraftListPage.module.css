@@ -25,6 +25,13 @@
   gap: var(--goy-ds-space-2) var(--goy-ds-space-4);
 }
 
+.titleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--goy-ds-space-2) var(--goy-ds-space-3);
+}
+
 .title {
   margin: 0;
   font-size: 1.25rem;

@@ -70,7 +70,7 @@ async function expectExactShellNavigation(page: Page, viewport: { width: number;
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(0)
 
   await page.goto('/satis/siparisler')
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible()
   await expect(page.getByRole('main').getByRole('link', { name: 'Yeni taslak' })).toHaveCount(1)
   navigation = await activeNavigation()
   await expect(navigation.getByRole('link', { name: 'Yeni Sipariş Taslağı' })).toHaveCount(0)

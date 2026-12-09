@@ -2,7 +2,7 @@
 import type { InventoryMovementKind } from './movementTimelineContract'
 
 export const MOVEMENT_TIMELINE_TEXT = {
-  eyebrow: 'ST-04',
+  eyebrow: 'Stok',
   title: 'Şirket stok hareketleri',
   scope: 'Bu liste seçili şirketin tüm etiketlerindeki kayıtlı fiziksel stok hareketlerini en yeniden eskiye gösterir; ' +
     'geldiğiniz etikete göre filtrelenmez.',

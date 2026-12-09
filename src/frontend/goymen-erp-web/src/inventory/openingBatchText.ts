@@ -2,7 +2,7 @@ import type { OpeningBatchStatus } from './openingBatchContract'
 
 /** P2-b (YOL-D51, YOL-D54): Turkish texts of the opening batch screens; the server's closed codes map to these. */
 export const OPENING_BATCH_TEXT = {
-  eyebrow: 'P2-B-OPENING-BATCH',
+  eyebrow: 'İlk stok',
   uploadTitle: 'Toplu açılış stoku (dosyadan)',
   uploadIntro: 'ERP açılış şablonundaki (stock-opening-count) CSV dosyasını seçin. Önizleme hiçbir şey yazmaz; '
     + 'sorunsuz dosya gönderildikten sonra başka bir yetkili kişi dosyanın tamamını onaylar veya reddeder.',
