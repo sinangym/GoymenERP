@@ -397,8 +397,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
                 // FX-B: +1 past-day / current FX valuation SQL fact, ordinal-sorted (c41fb2dc -> 122ac22c).
                 // FX-C: +1 realized exchange difference SQL fact on the tren-4 head, ordinal-sorted (122ac22c -> c308b4a8).
-                // FX-D: +1 cross-currency payment allocation SQL fact, ordinal-sorted (c308b4a8 -> ec192f59).
-                "ec192f59143d1351c9327321c5112ca76f6bfd87fbcfbd6e6dc658be4673c01c",
+                // FX-D: +1 cross-currency payment allocation SQL fact, ordinal-sorted; merged with tren-6 (-> 188e464a).
+                "188e464ac0e9f780c9e9f90915006c572e1ba23e2c7019877622a202201dac81",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1149,8 +1149,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // P2-e: open item opening batch tables (company filter on all three), their write guards and the six opening
             // kinds' fixed directions in CK_OpenItems_Direction (ff421342 -> 0e165230).
             // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) and the completion command receipts; merged with the tren-4 head (0e165230 -> 48ff5266).
-            // FX-D (FNS-D159): the cross-currency check on both allocation tables and the release guard keeps the item side (48ff5266 -> 15b33279).
-            "15b332793300b9e03701d412c0a1ced39f5502c2baee78df4864f9ef9c2c645f",
+            // FX-D (FNS-D159): the cross-currency check on both allocation tables and the release guard keeps the item side; merged with tren-6 (48ff5266 -> 5eccf6a1).
+            "5eccf6a1552f89fc19c91077096a3a18055117d8a137ef392520774d4b8cb6f6",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
