@@ -21,7 +21,7 @@
 .tableWrap { overflow-x: auto; }
 .tableWrap table { border-collapse: collapse; width: 100%; }
 .tableWrap th, .tableWrap td { border-bottom: 1px solid var(--color-border, #cbd5e1); padding: .75rem; text-align: left; }
-/* Gelecek arz on ST-01: the section sits in the page's grid, whose items default to min-width:auto and so grew to the
+/* The expected purchase receipts section on ST-01: the section sits in the page's grid, whose items default to min-width:auto and so grew to the
    table's width and pushed the whole page sideways on a phone. Contained here, the wide table scrolls inside its own
    surface instead; no cell, link or text is hidden or clipped. */
 .supplySection { min-width: 0; max-width: 100%; }

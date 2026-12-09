@@ -16,9 +16,8 @@ export const CREDIT_LIMIT_TEXT = {
   historySubject: 'kredi limiti geçmişi',
   currencySubject: 'para birimi adayları',
   notice:
-    'Kredi limiti cari hesap başına tek para biriminde tutulan bir tanımdır; para hareketi veya bakiye göstermez. ' +
-    'Onay yetkilisi limiti tek adımda tanımlar, değiştirir veya kaldırır. Öneri yetkilisinin önerisi, önerenden farklı ' +
-    'bir onay yetkilisi onaylayana kadar geçerli limiti değiştirmez.',
+    'Her cari hesap için tek para biriminde bir limit tanımlanır; bakiye göstermez. Onay yetkilisi limiti doğrudan ' +
+    'değiştirir; bir öneri, önerenden başka bir onay yetkilisi onaylayınca geçerli olur.',
   empty: 'Bu şirkette tanımlı kredi limiti veya bekleyen öneri yok.',
   tableCaption: 'Cari hesap kredi limitleri',
   historyCaption: 'Kredi limiti geçmişi',
