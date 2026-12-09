@@ -197,7 +197,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// <summary>
     /// The account's open receivables per currency. <paramref name="netPayments"/> true (the credit panel's per-currency view, the
     /// pre-SAT-D492 shape): less the unallocated payments of the same currency, down to zero. False (the risk port, SAT-D492): the
-    /// gross receivables; the deductions are answered on their own by <see cref="BalanceDeductionsAsync"/>.
+    /// gross receivables PLUS the unlinked part of every recorded outgoing payment to the account (a refund, SINAN-CEVAP
+    /// 7545246157: money the customer received back reverses its credit; review A P1-1: it is netted in TL with every other
+    /// item by Sales, never floored per currency); the deductions are answered on their own by <see cref="BalanceDeductionsAsync"/>.
     /// </summary>
     internal async Task<SalesPartyRiskFigureV1> OpenReceivablesAsync(Guid companyId, Guid partyId, Guid companyAccountId,
         CancellationToken cancellationToken, bool netPayments = true)
@@ -237,7 +239,20 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
         }
 
-        if (netPayments)
+        if (!netPayments)
+        {
+            var refunds = new SortedDictionary<Guid, FinanceExactDecimalText>();
+            if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken, refunds) is null)
+            {
+                return Unavailable();
+            }
+
+            foreach (var (currencyId, paidOut) in refunds)
+            {
+                sums[currencyId] = sums.TryGetValue(currencyId, out var sum) ? sum.Add(paidOut) : paidOut;
+            }
+        }
+        else
         {
             // SAT-D52: the customer's payments not yet allocated to an invoice are deducted, per currency.
             if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } unallocated)
@@ -260,8 +275,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
 
     /// <summary>
     /// SAT-D492 (SAT-D488, SAT-D490, SAT-D491, SAT-D494): per currency, what the risk's balance component deducts from the gross
-    /// open receivables — the customer's unallocated payments, received opening advances and overpayments, net of refunds paid back
-    /// (<see cref="UnallocatedPaymentsAsync"/>; SAT-D52: a cheque or DBS not yet paid is not a payment), PLUS every OPEN supplier
+    /// open receivables — the customer's unallocated payments, received opening advances and overpayments (refunds paid back are
+    /// on the receivable side, <see cref="OpenReceivablesAsync"/>, so one TL pool nets them; <see cref="UnallocatedPaymentsAsync"/>; SAT-D52: a cheque or DBS not yet paid is not a payment), PLUS every OPEN supplier
     /// invoice installment of the same account, due or not (an approved incoming official invoice or an opening payable invoice;
     /// SAT-D490: an order not yet invoiced is not one). A supplier advance or overpayment we gave is a receivable-direction item and
     /// is neither added nor deducted (SAT-D494). A payable item of a kind Finance does not know here, or any row it cannot read,
@@ -270,10 +285,10 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     internal async Task<SalesPartyRiskFigureV1> BalanceDeductionsAsync(Guid companyId, Guid partyId, Guid companyAccountId,
         CancellationToken cancellationToken)
     {
-        // Review A P1-2: an outgoing payment linked to a supplier invoice already lowered that invoice's outstanding amount, so
-        // only its unlinked part is netted off the customer's credit (never the same payment twice).
-        if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken, unlinkedOutgoingOnly: true)
-            is not { } sums)
+        // Review A P1-1: refunds are not netted here (per currency, down to zero, they could vanish); OpenReceivablesAsync adds them
+        // to the receivable side and Sales nets everything in TL. The collected refunds are ignored here.
+        if (await UnallocatedPaymentsAsync(companyId, partyId, companyAccountId, cancellationToken,
+                new SortedDictionary<Guid, FinanceExactDecimalText>()) is not { } sums)
         {
             return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
         }
@@ -365,12 +380,15 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// is wholly unallocated; an allocated one counts its state's unallocated amount; a payment with an APPROVED reversal is
     /// excluded (FIN-T06; its state is also zeroed by the barrier) and the reversal event itself is not a payment. Any row Finance cannot read → null (the caller answers
     /// Unavailable rather than a receivable that is too small or too large). Recorded outgoing payments to the same account
-    /// (refunds; <c>OutgoingMoneyEventRow</c>) are netted off the result per currency, down to zero. Allocation itself is not
-    /// touched here.
+    /// (refunds; <c>OutgoingMoneyEventRow</c>): without <paramref name="refunds"/> (the credit panel) the whole payment is netted
+    /// off the result per currency, down to zero; with it (SAT-D492, the risk port) only the part not linked to a supplier invoice
+    /// (review A P1-2) is collected into <paramref name="refunds"/> per currency and the result is not netted (review A P1-1).
+    /// Allocation itself is not touched here.
     /// </summary>
     private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> UnallocatedPaymentsAsync(Guid companyId, Guid partyId,
-        Guid companyAccountId, CancellationToken cancellationToken, bool unlinkedOutgoingOnly = false)
+        Guid companyAccountId, CancellationToken cancellationToken, SortedDictionary<Guid, FinanceExactDecimalText>? refunds = null)
     {
+        var unlinkedOutgoingOnly = refunds is not null;
         var receipt = MoneyEventKinds.ManualBankReceiptRecorded;
         var collected = MoneyEventKinds.CustomerInstrumentCollected;
         const int receiptAssignment = FinanceBalanceAssignmentKinds.Receipt;
@@ -466,7 +484,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         }
 
         // Review A P2-1: a recorded R47 outgoing payment to the same customer account (e.g. an advance refunded) gives that money
-        // back, so it is netted off the unallocated credit per currency, down to zero. An outgoing payment to the account that is
+        // back: the credit panel nets it off the unallocated credit per currency, down to zero; the risk port collects it into
+        // `refunds` for the receivable side (SAT-D492, one TL pool). An outgoing payment to the account that is
         // in fact a supplier payment (a party that is both) can only make the deduction smaller — the receivable larger — never
         // the other way. Any outgoing row Finance cannot read → null (Unavailable), never a partial netting. API-23: an
         // outgoing payment with an approved reversal gave nothing back, so it is not netted.
@@ -517,7 +536,11 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 return null;
             }
 
-            if (sums.TryGetValue(refund.CurrencyId, out var credit))
+            if (refunds is not null)
+            {
+                refunds[refund.CurrencyId] = refunds.TryGetValue(refund.CurrencyId, out var given) ? given.Add(paidOut) : paidOut;
+            }
+            else if (sums.TryGetValue(refund.CurrencyId, out var credit))
             {
                 sums[refund.CurrencyId] = credit.CompareTo(paidOut) > 0 ? credit.Subtract(paidOut) : credit.Subtract(credit);
             }

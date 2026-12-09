@@ -401,9 +401,10 @@ read measures `sales.drafts.read` and discloses amounts only with `sales.orders.
   invoice installments, so the figure includes taxes. A row that does not parse, or another source kind, makes the figure
   `Unavailable` — never a partial sum.
 - **SAT-D492 (risk port shape, supersedes the per-currency netting below for the Sales risk read):** the port answers the GROSS
-  open receivables and a separate `BalanceDeductions` figure (`finance.balance-deductions`): the unallocated payments, received
-  opening advances/overpayments (net of refunds, as below) plus every OPEN supplier invoice installment of the same account, due or
-  not (`official.incoming-invoice-installment.v1`, `opening.payable-invoice.v1`; SAT-D490). A supplier advance/overpayment we gave
+  open receivables — plus the part of every recorded outgoing payment to the account not linked to a supplier invoice (a refund,
+  SINAN-CEVAP 7545246157; review A P1-1: it reverses customer credit and is netted in TL with every other item, never floored
+  per currency) — and a separate `BalanceDeductions` figure (`finance.balance-deductions`): the unallocated payments, received
+  opening advances/overpayments plus every OPEN supplier invoice installment of the same account, due or not (`official.incoming-invoice-installment.v1`, `opening.payable-invoice.v1`; SAT-D490). A supplier advance/overpayment we gave
   is neither (SAT-D494); an unknown payable kind or unreadable row makes the figure `Unavailable`. Sales nets the two in TL at the
   check day's TCMB selling rate and floors the balance at zero before the order stages (`SalesCustomerRiskCalculator`). The credit
   panel (`FinancePartyCreditPanelService`) keeps its per-currency view below (`OpenReceivablesAsync(netPayments: true)`).
