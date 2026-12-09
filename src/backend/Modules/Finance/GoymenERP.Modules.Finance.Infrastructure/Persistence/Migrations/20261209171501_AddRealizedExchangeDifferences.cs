@@ -85,6 +85,14 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 columns: new[] { "CompanyId", "PartyId", "CompanyAccountId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_RealizedExchangeDifferences_CompanyId_ReversesId",
+                schema: "finance",
+                table: "RealizedExchangeDifferences",
+                columns: new[] { "CompanyId", "ReversesId" },
+                unique: true,
+                filter: "[ReversesId] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_RealizedExchangeDifferences_CompanyId_SourceKind_AllocationId_EventKind",
                 schema: "finance",
                 table: "RealizedExchangeDifferences",

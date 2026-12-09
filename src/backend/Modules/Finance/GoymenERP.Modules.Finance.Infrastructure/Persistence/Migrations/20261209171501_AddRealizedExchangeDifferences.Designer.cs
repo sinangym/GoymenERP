@@ -4459,6 +4459,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "PartyId", "CompanyAccountId");
 
+                    b.HasIndex("CompanyId", "ReversesId")
+                        .IsUnique()
+                        .HasFilter("[ReversesId] IS NOT NULL");
+
                     b.HasIndex("CompanyId", "SourceKind", "AllocationId", "EventKind")
                         .IsUnique();
 

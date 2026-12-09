@@ -141,6 +141,9 @@ public sealed partial class FinanceDbContext
         // One recorded and at most one reversing fact per allocation.
         row.HasIndex(x => new { x.CompanyId, x.SourceKind, x.AllocationId, x.EventKind }).IsUnique();
         row.HasIndex(x => new { x.CompanyId, x.PartyId, x.CompanyAccountId });
+        // One measurement supersedes a fact at most once: a reversal and a completion of the same pending fact (a release
+        // racing a completion) cannot both commit; the loser retries against the stored chain.
+        row.HasIndex(x => new { x.CompanyId, x.ReversesId }).IsUnique().HasFilter("[ReversesId] IS NOT NULL");
         row.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
         row.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
 

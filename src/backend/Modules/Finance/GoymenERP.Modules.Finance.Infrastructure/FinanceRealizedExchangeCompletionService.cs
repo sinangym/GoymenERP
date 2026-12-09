@@ -15,7 +15,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// FX-C (SINAN-CEVAP 2026-12-09 "Eşleşsin, kur gelince tamamlansın"): completes the pending realized exchange differences
 /// of one settlement day at that same day's TCMB forex selling rate, by an explicit command (the trigger is a person or a
 /// job calling it after the day's rate is in the Settings record; nothing completes on its own). Each pending fact is
-/// completed at most once, by its own immutable completing fact; a fact whose allocation was released is not completed.
+/// completed at most once, by its own immutable completing fact; a fact whose allocation was released is not completed (the
+/// filtered unique ReversesId index lets only one of a racing release and completion commit).
 /// Behind the allocation write authority, measured before the reads and again before the one save; Idempotency-Key replay
 /// from an immutable command receipt; one audit event per completing command. No money moves.
 /// </summary>
@@ -78,14 +79,24 @@ public sealed class FinanceRealizedExchangeCompletionService(
         var day = request.SettlementDay;
         var pendingState = FinanceRealizedExchangeDifferenceStates.RateUnavailable;
         var recorded = FinanceRealizedExchangeDifferenceEvents.Recorded;
-        var pending = await dbContext.RealizedExchangeDifferences.AsNoTracking()
+        var active = FinanceAllocationStatuses.Active;
+        var receiptSource = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation;
+        var paymentSource = FinanceRealizedExchangeDifferenceSources.PaymentAllocation;
+        // Pending, never superseded, and its allocation still active (a release, by the allocation command or by an invoice
+        // cancellation, reverses the fact instead).
+        var pendingQuery = dbContext.RealizedExchangeDifferences.AsNoTracking()
             .Where(x => x.SettlementDay == day && x.EventKind == recorded && x.State == pendingState
                 && !dbContext.RealizedExchangeDifferences.Any(other => other.CompanyId == x.CompanyId
                     && other.SourceKind == x.SourceKind && other.AllocationId == x.AllocationId
-                    && other.EventKind != recorded))
-            .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+                    && other.EventKind != recorded)
+                && ((x.SourceKind == receiptSource
+                        && dbContext.Allocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    || (x.SourceKind == paymentSource
+                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))));
+        var pendingCount = await pendingQuery.CountAsync(cancellationToken);
+        var batch = await pendingQuery.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+            .Take(RealizedExchangeCompletionRules.MaximumPerCommand)
             .ToListAsync(cancellationToken);
-        var batch = pending.Take(RealizedExchangeCompletionRules.MaximumPerCommand).ToList();
         var itemIds = batch.Select(x => x.OpenItemId).Distinct().ToList();
         var directions = await dbContext.OpenItems.AsNoTracking().Where(x => itemIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Direction, cancellationToken);
@@ -101,6 +112,7 @@ public sealed class FinanceRealizedExchangeCompletionService(
         {
             if (!directions.TryGetValue(fact.OpenItemId, out var direction))
             {
+                dbContext.ChangeTracker.Clear();
                 return Refused(context, CommandOutcome.Unavailable,
                     new ValidationIssue("openItem", "finance_realized_exchange_open_item_unavailable"));
             }
@@ -114,7 +126,7 @@ public sealed class FinanceRealizedExchangeCompletionService(
         }
 
         var result = new RealizedExchangeCompletionResultV1(CommandOutcome.Succeeded, day, completed,
-            pending.Count - completed, false, context.CorrelationId, []);
+            pendingCount - completed, false, context.CorrelationId, []);
         dbContext.RealizedExchangeCompletionCommands.Add(new FinanceRealizedExchangeCompletionCommandRow
         {
             CompanyId = context.CompanyId,
@@ -136,7 +148,7 @@ public sealed class FinanceRealizedExchangeCompletionService(
             context.CompanyId, "finance.realized-exchange.completed.v1", EntityType,
             day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), "Complete",
             null, null, AuditActorTypes.User, context.ActorId, envelope.PermissionCode, envelope.RoleCodes,
-            "{}", JsonSerializer.Serialize(new { settlementDay = day, completed, stillPending = pending.Count - completed }, Json),
+            "{}", JsonSerializer.Serialize(new { settlementDay = day, completed, stillPending = pendingCount - completed }, Json),
             "Pending realized exchange differences completed at the settlement day's rate; no money event created",
             ApprovalContextJson: null, AuditAiInvolvement.None, AiContextJson: null,
             envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent,

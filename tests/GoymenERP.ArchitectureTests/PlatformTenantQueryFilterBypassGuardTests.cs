@@ -3299,7 +3299,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                 // Source candidate cf039b3eb: measured c399f24b -> ea4aff56; semantic K3 acceptance remains pending.
                 // YOL-D45: retained cancellation date and company-scoped automatic release links; SqlClient count unchanged, SQL/K3 pending.
-                        "a84800f53e363f5588933f6c336af03d0e7ac27311c0ff7a61d991204e1a6e0c",
+                // FX-C: a released allocation's realized exchange difference is reversed in the same save; SqlClient count unchanged (a84800f5 -> aba3763f).
+                        "aba3763fa7460f187bad7d1ce04a3cd1df1a50ccfbb3ba7ac74aa9a40fb1af29",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7051,7 +7052,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209171501_AddRealizedExchangeDifferences.cs"] =
-                    new("0cdbdff76a7c01e4bb954b676585e386da630ace6e6183001cf7df4e6b0e0a01", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
+                    new("ffdfbd2e337f250a939df05d1a7ba8572d188bcdf319bf2fc5f14dcb229f28e0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209063140_AddOpenItemOpeningLineExchange.cs"] =
                     new("89bd7e3939e0705db3d5580e2ba6e400f12dcb84ba0e3238be2fb979578d4982", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e: open item opening batch tables and the opening kinds' directions; Down refuses (52548, used by no other

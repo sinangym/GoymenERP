@@ -53,6 +53,29 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
             "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences r JOIN finance.RealizedExchangeDifferences o "
             + "ON r.ReversesId = o.Id AND r.CompanyId = o.CompanyId WHERE r.EventKind = 2 AND r.AllocationId = @id "
             + "AND r.DifferenceText = o.DifferenceText AND r.Effect = o.Effect", ("@id", request.AllocationId)));
+
+        // A fact is superseded at most once: a completion of the already reversed fact (a release racing a completion)
+        // cannot commit beside the reversal (filtered unique ReversesId index).
+        var raced = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+            "INSERT INTO finance.RealizedExchangeDifferences (Id, CompanyId, SourceKind, AllocationId, EventKind, ReversesId, "
+            + "OpenItemId, PartyId, CompanyAccountId, CurrencyId, AmountText, State, InvoiceRateText, SettlementDay, "
+            + "SettlementRateText, BaseTryText, SettledTryText, Effect, DifferenceText, EconomicDate, CreatedBy, CreatedAtUtc) "
+            + "SELECT NEWID(), CompanyId, SourceKind, AllocationId, 3, Id, OpenItemId, PartyId, CompanyAccountId, CurrencyId, "
+            + "AmountText, 1, InvoiceRateText, SettlementDay, SettlementRateText, BaseTryText, SettledTryText, Effect, "
+            + "DifferenceText, EconomicDate, CreatedBy, CreatedAtUtc FROM finance.RealizedExchangeDifferences "
+            + "WHERE AllocationId = @id AND EventKind = 1; SELECT 1;", ("@id", request.AllocationId)));
+        Assert.Equal(2601, raced.Number);
+
+        // SAT-D96 confirmed invoice cancellation releases the allocation; its realized difference is reversed in the same save.
+        var secondPayment = await run.RecordPaymentAsync("400.00", currency: FxDollar);
+        var second = Allocate(secondPayment, invoice.Installments[0].OpenItemId, "400.00") with { ExpectedOpenItemVersion = "3" };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.CreateWithRatesAsync("fx-realized-2", second)).Outcome);
+        Assert.Equal(CommandOutcome.Succeeded,
+            (await run.CancelAsync("fx-realized-cancel", invoice, releaseActiveAllocations: true)).Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences r JOIN finance.RealizedExchangeDifferences o "
+            + "ON r.ReversesId = o.Id AND r.CompanyId = o.CompanyId WHERE r.EventKind = 2 AND o.EventKind = 1 "
+            + "AND r.AllocationId = @id AND r.DifferenceText = '300.00' AND r.Effect = 2", ("@id", second.AllocationId)));
     }
 
     private sealed class FxSqlRates : IFinanceTryRateSourceV1

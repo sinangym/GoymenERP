@@ -136,8 +136,12 @@ public sealed partial class FinanceAllocationServicePriorityTests
         Assert.NotEmpty(entity.GetDeclaredQueryFilters());
         Assert.Equal(FinanceDbContext.RealizedExchangeDifferenceCheck,
             Assert.Single(entity.GetCheckConstraints(), x => x.Name == "CK_RealizedExchangeDifferences_Shape").Sql);
-        var unique = Assert.Single(entity.GetIndexes(), x => x.IsUnique);
-        Assert.Equal(["CompanyId", "SourceKind", "AllocationId", "EventKind"], unique.Properties.Select(x => x.Name).ToArray());
+        var unique = entity.GetIndexes().Where(x => x.IsUnique)
+            .ToDictionary(x => string.Join(",", x.Properties.Select(p => p.Name)), x => x.GetFilter());
+        Assert.Equal(2, unique.Count);
+        Assert.Null(unique["CompanyId,SourceKind,AllocationId,EventKind"]);
+        // A fact is superseded at most once: a racing release and completion of the same pending fact cannot both commit.
+        Assert.Equal("[ReversesId] IS NOT NULL", unique["CompanyId,ReversesId"]);
 
         var migration = new AddRealizedExchangeDifferences();
         var triggers = migration.UpOperations.OfType<SqlOperation>().Select(x => x.Sql).ToList();
@@ -202,6 +206,28 @@ public sealed partial class FinanceAllocationServicePriorityTests
         Assert.Equal(CommandOutcome.ValidationFailed,
             (await fixture.CompleteAsync("fx-future", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2))).Outcome);
         Assert.Equal(CommandOutcome.Denied, (await fixture.CompleteAsync("fx-denied", SettlementDay, deny: true)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_pending_difference_whose_allocation_was_released_elsewhere_is_not_completed()
+    {
+        // An invoice cancellation (SAT-D96) releases the allocation in its own save; the completion asks the allocation's
+        // status and leaves the fact to that release's reversal.
+        await using var fixture = await FxFixture.StartAsync(false, "1000.00", "34.25", null);
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.CreateAsync("400.00"));
+        var allocation = await fixture.Db.Allocations.SingleAsync(x => x.Id == fixture.AllocationId);
+        allocation.Status = FinanceAllocationStatuses.Released;
+        allocation.Version = checked(allocation.Version + 1);
+        allocation.ReleasedBy = allocation.CreatedBy;
+        allocation.ReleasedAtUtc = DateTimeOffset.UtcNow;
+        allocation.ReleaseReason = "SENTETIK fatura iptali";
+        allocation.ReleaseCancellationId = Guid.NewGuid();
+        await fixture.Db.SaveChangesAsync(); fixture.Db.ChangeTracker.Clear();
+
+        fixture.Rates.Rate = 35m;
+        var result = await fixture.CompleteAsync("fx-released-elsewhere", SettlementDay);
+        Assert.Equal((CommandOutcome.Succeeded, 0, 0), (result.Outcome, result.Completed, result.StillPending));
+        Assert.Single(await fixture.Db.RealizedExchangeDifferences.AsNoTracking().ToListAsync());
     }
 
     private sealed class FxRates(decimal? rate) : IFinanceTryRateSourceV1
