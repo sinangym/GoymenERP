@@ -4,5 +4,5 @@ export const SHELL_HOME_TEXT = {
   activeCompany: 'Aktif şirket:',
   /** The capability answer could not be verified: only the shell is open. */
   featuresClosed: 'Yetkileriniz şu anda doğrulanamadı; iş ekranları kapalı. Sayfayı yenileyin.',
-  intro: 'Menüden bir iş alanı seçin. Size bekleyen onaylar, görevler ve bildirimler aşağıda görünür.',
+  intro: 'Menüden bir iş alanı seçin. Yetkiniz olan onaylara, görevlerinize ve bildirimlerinize aşağıdan ulaşabilirsiniz.',
 } as const
