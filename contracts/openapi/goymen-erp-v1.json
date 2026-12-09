@@ -380111,6 +380111,7 @@
         "required": [
           "partyId",
           "companyAccountId",
+          "source",
           "gainTry",
           "lossTry",
           "netEffect",
@@ -380126,6 +380127,9 @@
           "companyAccountId": {
             "type": "string",
             "format": "uuid"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RealizedExchangeDifferenceSourceV1"
           },
           "gainTry": {
             "type": "string"
@@ -380245,6 +380249,13 @@
           },
           "completed": {
             "type": "boolean"
+          },
+          "reversedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -380255,6 +380266,7 @@
           "to",
           "lines",
           "pending",
+          "reversed",
           "candidates",
           "gainTry",
           "lossTry"
@@ -380280,6 +380292,12 @@
             }
           },
           "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RealizedExchangeDifferenceLineV1"
+            }
+          },
+          "reversed": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RealizedExchangeDifferenceLineV1"
