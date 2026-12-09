@@ -14,7 +14,7 @@ Bu dosyalardaki bütün firmalar, kimlikler, bakiyeler ve stoklar **uydurmadır*
 | `SENTETIK_S-3_mikro_hesap_esleme_GDC.xlsx` | Uydurma hesap planı (Tekdüzen ana hesaplar + SENTETIK alt hesaplar), fatura/SMM eşleme satırları, 20 gider kalemi × 7 bölüm 7/A tablosu, leasing ve diğer hesaplar. | Hata 0; 1 uyarı (satışta tevkifat karşı hesabı karar bekliyor) |
 
 **Finans dosyası:**
-- 47 açık alacak satırı: TRY, USD ve EUR faturalar; kısmi ödenmiş olanlar ve 2 müşteri avansı dahil.
+- 47 açık alacak satırı: TRY, USD ve EUR faturalar; kısmi ödenmiş olanlar ve 2 müşteri avansı dahil. Dövizli satırlarda SENTETIK fatura kuru ve TL karşılığı (kalan × kur, kuruşa yarım yukarı; YOL-D103, YOL-D105, FNS-D164) yazılıdır.
 - 16 açık borç satırı: 1 tedarikçi avansı dahil.
 - 8 çek/senet: 5 alınan, 3 verilen.
 - 5 banka/kasa hesabı ve bakiyeleri: 2 SENTETIK banka (TRY, USD, EUR hesaplarıyla) ve 1 kasa.

@@ -62,6 +62,8 @@ def build(path, title, intro, sheets, upload_lines):
                     pos = "positive" in typ
                     cond = f"{c}<=0" if pos else f"{c}<0"
                     checks.append(f'IF({c}="","",IF(OR(NOT(ISNUMBER({c})),{cond}),"{n}: {"sıfırdan büyük" if pos else "negatif olmayan"} sayı olmalı; ",IF(ROUND({c},{scale})<>{c},"{n}: en çok {scale} ondalık; ","")))')
+                if typ == "rate":
+                    checks.append(f'IF({c}="","",IF(OR(NOT(ISNUMBER({c})),{c}<=0),"{n}: sıfırdan büyük sayı olmalı; ",IF(ROUND({c},10)<>{c},"{n}: en çok 10 ondalık; ","")))')
                 if typ == "int":
                     checks.append(f'IF({c}="","",IF(OR(NOT(ISNUMBER({c})),{c}<0,INT({c})<>{c}),"{n}: tam sayı olmalı (adet ondalıksız, KLN-D119); ",""))')
                 if typ == "date":
@@ -83,6 +85,11 @@ def build(path, title, intro, sheets, upload_lines):
                 checks.append(f'IF(AND(ISNUMBER({L["outstandingAmount"]}{r}),ISNUMBER({L["originalAmount"]}{r}),{L["outstandingAmount"]}{r}>{L["originalAmount"]}{r}),"Açık tutar fatura tutarından büyük olamaz; ","")')
                 checks.append(f'IF(AND(ISNUMBER({L["dueOn"]}{r}),ISNUMBER({L["documentDate"]}{r}),{L["dueOn"]}{r}<{L["documentDate"]}{r}),"Uyarı: vade fatura tarihinden önce; ","")')
                 checks.append(f'IF(AND({L["documentNumber"]}{r}<>"",COUNTIFS(${L["partyCode"]}$2:${L["partyCode"]}${last},{L["partyCode"]}{r},${L["documentNumber"]}$2:${L["documentNumber"]}${last},{L["documentNumber"]}{r})>1),"Aynı cari + belge no tekrar ediyor; ","")')
+            if "faturaKuru" in names:
+                cu, fk, tl, oa = (f"{L[k]}{r}" for k in ("currencyCode", "faturaKuru", "tlKarsiligi", "outstandingAmount"))
+                checks.append(f'IF(AND({cu}<>"",{cu}<>"TRY",OR({fk}="",{tl}="")),"Dövizli kalemde faturaKuru ve tlKarsiligi zorunlu; ","")')
+                checks.append(f'IF(AND({cu}="TRY",OR({fk}<>"",{tl}<>"")),"TL kalemde faturaKuru ve tlKarsiligi boş olmalı; ","")')
+                checks.append(f'IF(AND(ISNUMBER({fk}),ISNUMBER({tl}),ISNUMBER({oa}),ROUND({oa}*{fk},2)<>{tl}),"Uyarı: TL karşılığı kalan × kur ile tutmuyor (ERP kendi hesabını kullanır); ","")')
             if extra:
                 checks += extra(L, r, last)
             first = names[0]
@@ -195,27 +202,31 @@ build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayım
        "• Bugün yüklenmeyen: Dis_Depo_Emanet (v1 sistem dış depo ve emanet kabul etmez; alanlar eklenince yüklenir) ve Maliyet (açılış maliyeti sistemde tek tek, onaylı girilir; toplu yol P2-b)."])
 
 build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC) — nasıl doldurulur",
-      "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli faturalar kendi dövizinde yazılır; TL karşılığı ve kur farkı Mikro'da kalır (Sinan, 6 Aralık 2026; karar kaydı bekliyor; YOL-D3). Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",
-      [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81; kolon adı ve değerleri P2-e diliminde kesinleşir).",
+      "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli kalemler kendi dövizinde yazılır; açık alacak/borçta her dövizli kalemin fatura kuru ve TL karşılığı da yazılır: TL karşılığını ERP kalan açık tutar × fatura kuru olarak hesaplar, dosyadaki değer yalnız karşılaştırma içindir, tutmazsa uyarı çıkar (YOL-D103, YOL-D105); yuvarlama kalem bazında kuruşa, yarım yukarı (FNS-D164). TL kalemde iki kolon boş kalır. Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",
+      [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("partyCode", "sys", "code", True, "Müşterinin Mikro cari kodu.", 14),
-         ("kalemTuru", "prep", "enum:Fatura|Avans|FazlaOdeme", True, "Fatura satırı veya faturaya bağlanmamış avans/fazla ödeme (YOL-D81).", 11),
+         ("kalemTuru", "sys", "enum:Fatura|Avans|FazlaOdeme", True, "Fatura satırı veya faturaya bağlanmamış avans/fazla ödeme (YOL-D81).", 11),
          ("documentNumber", "sys", "text", True, "Fatura/belge no.", 16),
          ("documentDate", "sys", "date", True, "Belge tarihi.", 11),
          ("dueOn", "sys", "date", False, "Vade tarihi.", 11),
          ("currencyCode", "sys", "cur", True, "Faturanın kendi para birimi.", 8),
          ("originalAmount", "sys", "dec-positive", True, "Belge tutarı (kendi dövizinde).", 13),
-         ("outstandingAmount", "sys", "dec-positive", True, "Açılış tarihindeki açık tutar (kendi dövizinde).", 13)]),
+         ("outstandingAmount", "sys", "dec-positive", True, "Açılış tarihindeki açık tutar (kendi dövizinde).", 13),
+         ("faturaKuru", "sys", "rate", False, "Dövizli kalemde zorunlu: faturanın kuru (1 döviz = ? TL), en çok 10 ondalık, nokta ayıraç. TL kalemde boş (YOL-D103).", 11),
+         ("tlKarsiligi", "sys", "dec-positive", False, "Dövizli kalemde zorunlu: kalan açık tutarın fatura kuruyla TL karşılığı (Mikro değeri). ERP kendisi hesaplar, bu değer yalnız karşılaştırma; tutmazsa uyarı (YOL-D105, FNS-D164). TL kalemde boş.", 13)]),
        ("Acik_Borc", "Tedarikçi açık kalemleri (Mikro 320); verilen avans ayrı satır (YOL-D81).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("partyCode", "sys", "code", True, "Tedarikçinin Mikro cari kodu.", 14),
-         ("kalemTuru", "prep", "enum:Fatura|Avans|FazlaOdeme", True, "Fatura satırı veya faturaya bağlanmamış avans/fazla ödeme (YOL-D81).", 11),
+         ("kalemTuru", "sys", "enum:Fatura|Avans|FazlaOdeme", True, "Fatura satırı veya faturaya bağlanmamış avans/fazla ödeme (YOL-D81).", 11),
          ("documentNumber", "sys", "text", True, "Fatura/belge no.", 16),
          ("documentDate", "sys", "date", True, "Belge tarihi.", 11),
          ("dueOn", "sys", "date", False, "Vade tarihi.", 11),
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),
          ("originalAmount", "sys", "dec-positive", True, "Belge tutarı.", 13),
-         ("outstandingAmount", "sys", "dec-positive", True, "Açılış tarihindeki açık tutar.", 13)]),
+         ("outstandingAmount", "sys", "dec-positive", True, "Açılış tarihindeki açık tutar.", 13),
+         ("faturaKuru", "sys", "rate", False, "Dövizli kalemde zorunlu: faturanın kuru (1 döviz = ? TL), en çok 10 ondalık, nokta ayıraç. TL kalemde boş (YOL-D103).", 11),
+         ("tlKarsiligi", "sys", "dec-positive", False, "Dövizli kalemde zorunlu: kalan açık tutarın fatura kuruyla TL karşılığı (Mikro değeri). ERP kendisi hesaplar, bu değer yalnız karşılaştırma; tutmazsa uyarı (YOL-D105, FNS-D164). TL kalemde boş.", 13)]),
        ("Cek_Senet", "Vadesi gelmemiş müşteri çek/senetleri ve verilen çek/senetler (YOL-D53).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("direction", "sys", "enum:Received|Given", True, "Received = müşteriden alınan, Given = tedarikçiye verilen.", 10),

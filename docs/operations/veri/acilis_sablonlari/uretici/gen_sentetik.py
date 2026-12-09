@@ -108,6 +108,18 @@ for i, row in enumerate(bad, start=2):
 wb.save(f"{T}/SENTETIK_Acilis_cari_HATALI_test.xlsx")
 
 # ---------------- finans
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def fx(cur, day, outst):
+    """SENTETIK fatura kuru ve TL karşılığı (YOL-D103/D105, FNS-D164); rastgele sayı üretmez."""
+    if cur == "TRY":
+        return None, None
+    base = {"USD": Decimal("34.2150"), "EUR": Decimal("37.0480")}[cur]
+    rate = base + Decimal(day.toordinal() % 30) / Decimal(100)
+    tl = (Decimal(str(outst)) * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return float(rate), float(tl)
+
 DAY0 = dt.date(2026, 11, 30)
 wb = openpyxl.load_workbook(f"{T}/Acilis_finans_GDC_v1.xlsx")
 ar, ap, cs = wb["Acik_Alacak"], wb["Acik_Borc"], wb["Cek_Senet"]
@@ -120,8 +132,8 @@ for k, p in enumerate(customers):
         orig = round(random.uniform(40000, 640000) if cur == "TRY" else random.uniform(3000, 40000), 2)
         outst = orig if j else round(orig * random.choice([1, 1, 0.6, 0.35]), 2)
         ar.append_row = None
-        for col, v in enumerate(["MIKRO", f"AR-{code}-{j + 1}", code, "Fatura", f"SNT{2026}{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 45, 60, 90])), cur, orig, outst], start=1):
-            ar.cell(r, col, v)
+        for col, v in enumerate(["MIKRO", f"AR-{code}-{j + 1}", code, "Fatura", f"SNT{2026}{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 45, 60, 90])), cur, orig, outst, *fx(cur, dd, outst)], start=1):
+            if v is not None: ar.cell(r, col, v)
         r += 1
 for p in customers[:2]:
     code = p["codes"]["Customer"]
@@ -135,8 +147,10 @@ for k, p in enumerate(suppliers):
     for j in range(1 + k % 2):
         dd = DAY0 - dt.timedelta(days=random.randint(3, 60))
         orig = round(random.uniform(240000, 2400000) if cur == "TRY" else random.uniform(20000, 180000), 2)
-        for col, v in enumerate(["MIKRO", f"AP-{code}-{j + 1}", code, "Fatura", f"TED{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 60, 90])), cur, orig, round(orig * random.choice([1, 0.5]), 2)], start=1):
-            ap.cell(r, col, v)
+        due = dd + dt.timedelta(days=random.choice([30, 60, 90]))
+        outst = round(orig * random.choice([1, 0.5]), 2)
+        for col, v in enumerate(["MIKRO", f"AP-{code}-{j + 1}", code, "Fatura", f"TED{r:05d}", dd, due, cur, orig, outst, *fx(cur, dd, outst)], start=1):
+            if v is not None: ap.cell(r, col, v)
         r += 1
 code = suppliers[0]["codes"]["Supplier"]
 for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04d}", DAY0 - dt.timedelta(days=7), None, "TRY", 487300.0, 487300.0], start=1):
