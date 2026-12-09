@@ -36,6 +36,15 @@ public static class ProductInitialCodeGroupV1
     /// <summary>The five groups released by <c>ReleaseOpeningProductCodeGroups</c>, in migration order.</summary>
     public static IReadOnlyList<ProductCodeGroupRow> OpeningGroups() => [Brp(), Ins(), Had(), Hrd(), Hzm()];
 
+    /// <summary>
+    /// The stockable groups whose cards cannot be activated while they have no family (SINAN-CEVAP 2026-12-09 on
+    /// Issue #1189, "Aile gelmeden aktif olmasın": SAC, BRP, INS, HAD; KIM-D108, DEC-PRD-010). Such a card is still
+    /// created (and imported) as a draft and waits there until its family is assigned. HRD and HZM are not listed:
+    /// the decision names only the four stockable groups.
+    /// </summary>
+    public static IReadOnlySet<Guid> FamilyRequiredForActivationGroupIds { get; } =
+        new HashSet<Guid> { SacGroupId, BrpGroupId, InsGroupId, HadGroupId };
+
     /// <summary>Every released group after the latest code-group migration: SAC plus the opening groups.</summary>
     public static IReadOnlyList<ProductCodeGroupRow> Released() => [Sac(), .. OpeningGroups()];
 }

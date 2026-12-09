@@ -491,8 +491,12 @@ firm transaction; "Stok/planlama rolü onaylayabilir; yetki ayarlanabilir."
 | `POST /api/v1/products/{id}/activation` with `{expectedVersion}` and `Idempotency-Key`: the same key and request replays the stored `200` with `Idempotency-Replayed` and the first correlation; another request under the key is `409 idempotency_conflict`; two racing callers of one key leave one transition, the loser replays it | the shared command boundary (`product.card.activate.v1`) |
 | One canonical audit event `product.card.activated.v1`, before/after card, in the same transaction | the host's audit session |
 
-- **No general completeness precondition.** Family-less cards and the four released coil/slit families keep
-  DEC-PRD-010 activation semantics. PRODUCT-TECH-FAMILY-02 adds only the exact cut-sheet/plate exception above;
+- **Family before activation in stockable groups.** SINAN-CEVAP 2026-12-09 (#1189, "Aile gelmeden aktif olmasın";
+  KIM-D108, DEC-PRD-010): a card of SAC, BRP, INS or HAD with no family is created and imported as a draft, but its
+  activation is 422 `validation_failed` with `familyId` `product_family_required_for_activation`; it waits as a draft
+  until its family is assigned. HRD and HZM are not covered by the decision and keep the old semantics.
+- **No general completeness precondition.** Family-less cards outside those groups and the four released coil/slit
+  families keep DEC-PRD-010 activation semantics. PRODUCT-TECH-FAMILY-02 adds only the exact cut-sheet/plate exception above;
   other eligibility reads (sales/stock) still judge the whole card at the moment of use.
 - **Not here:** maker != checker (not in the sources), Excel import, deactivation (Active -> Inactive),
   bulk approval, the UI and its shell control (the registry's global-Product table and control rule are

@@ -183,4 +183,10 @@ public static class ProductFamilyPolicyCodesV1
     /// <c>product_family_policy_unavailable</c>.
     /// </summary>
     public const string RuleSetUnavailable = "family_rule_set_unavailable";
+
+    /// <summary>
+    /// On <c>familyId</c> at activation: a card of a stockable code group (SAC, BRP, INS, HAD) has no family yet, so
+    /// it stays a draft (SINAN-CEVAP 2026-12-09 on Issue #1189; 422 like every activation prerequisite).
+    /// </summary>
+    public const string RequiredForActivation = "product_family_required_for_activation";
 }

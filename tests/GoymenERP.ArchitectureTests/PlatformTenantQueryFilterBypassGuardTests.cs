@@ -596,7 +596,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D106/KIM-D108 opening code groups: +3 ProductInitialCodeGroup SQL facts, ordinal-sorted; value from guard_fingerprint.py (e02a9271… -> 9597cd77…).
                 // Sinan 2026-12-07 "Kısa kod da kabul": +1 import group-code SQL fact, ordinal-sorted; value from guard_fingerprint.py (9597cd77… -> 6a27085e…).
                 // B2a (per-card family refusal in batch reads): +1 family-less stock-display batch SQL fact, ordinal-sorted; value from guard_fingerprint.py (6a27085e… -> 78a8912f…).
-                "78a8912f913d280515008f10d61a95189dbd420373e9e1d0842833c414cac711",
+                // B2b (SINAN-CEVAP 2026-12-09, family before activation in stockable groups): +1 activation SQL fact, ordinal-sorted; value from guard_fingerprint.py (78a8912f… -> 6e4ca891…).
+                "6e4ca891c31dc8a8b302b66d0233db8e79dffc9f85b354a784be07e58a2d8600",
 
             // purchasing
             // Purchasing supplier filter: +1 company-scoped cursor-paging SQL fact, kept ordinal-sorted.

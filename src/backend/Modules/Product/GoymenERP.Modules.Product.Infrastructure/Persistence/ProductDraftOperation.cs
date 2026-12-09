@@ -86,8 +86,17 @@ internal static class ProductDraftOperation
                 .Select(group => group.Name).SingleOrDefaultAsync(cancellationToken)
                 ?? throw new InvalidOperationException("The stored Product code group is missing.");
             var beforeCard = Card(before, groupName);
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108, DEC-PRD-010): a card of a stockable group cannot be activated
+            // without a family. The refusal is the activation's own 422 field error and changes nothing; the draft waits.
+            if (product.FamilyId is null
+                && ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds.Contains(row.GroupId))
+            {
+                throw new ProductActivationValidationException(
+                    [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RequiredForActivation)]);
+            }
             // PRODUCT-TECH-FAMILY-02 adds one exact activation prerequisite for the accepted cut-sheet/plate
-            // family. Family-less and the four legacy coil/slit families retain DEC-PRD-010 activation semantics.
+            // family. The four legacy coil/slit families, and family-less cards outside the stockable groups, retain
+            // DEC-PRD-010 activation semantics.
             if (product.FamilyId == ProductInitialTechnicalDefinitionV1.HotRolledCutSheetPlateFamilyId)
             {
                 var errors = await new ProductPurchaseFamilyRequirementPolicyV1(
