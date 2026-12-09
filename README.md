@@ -31,9 +31,9 @@ tests/
   GoymenERP.ArchitectureTests/   modül sınırı ve tenant filtresi korumaları
   GoymenERP.SqlServerRcsiReadiness.Tests/, GoymenERP.DocumentGeneration.Pdf.Tests/, …
   <snake_case>/                  CI'ın koştuğu Python araç/sözleşme testleri
-contracts/                       üretilmiş OpenAPI belgesi, recovery envanteri şeması
+contracts/                       üretilmiş/sabitlenmiş sözleşmeler: openapi, recovery, release, ai, migration, security
 tools/                           üreticiler ve doğrulayıcılar
-infra/                           docker-compose dosyaları
+infra/                           docker-compose dosyaları, yedekleme betikleri, tarayıcı paketi override'ları
 docs/                            kararlar, ADR'ler, spec'ler, operasyon rehberleri, ekran kataloğu
 GoymenERP.slnx                   .NET çözüm dosyası
 ```
@@ -54,22 +54,29 @@ docker compose --env-file .env -f infra/docker-compose.yml up --build
 - API: `http://localhost:5080`
 - Canlılık: `http://localhost:5080/health/live`
 
-Development ortamında API, başlarken bütün modüllerin migration'larını ve geliştirme seed verisini uygular.
-Parola veya gerçek secret depoya yazılmaz.
+Development ortamında API, başlarken modüllerin migration'larını ve geliştirme seed verisini uygular. Parola veya
+gerçek secret depoya yazılmaz.
 
-Bilinen yerel kurulum noktaları:
+### Bilinen yerel kurulum noktaları
 
 - **RCSI.** Uygulama veritabanında SQL Server `READ_COMMITTED_SNAPSHOT` açık olmalıdır; kapalıysa API başlarken
   durur (nedeni: `ARCHITECTURE.md` §6). Compose dosyası bunu açmaz. Yalnız yerel geliştirme veritabanında:
   `ALTER DATABASE [GoymenErp] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;`. Canlı ortam için
   [`SQL_SERVER_RCSI_READINESS_RUNBOOK.md`](docs/operations/SQL_SERVER_RCSI_READINESS_RUNBOOK.md).
-- **Liste sayfalama anahtarları.** Çok sayfalı listeler imzalı cursor kullanır. Anahtar yoksa ilgili liste 503
-  döner. Yapılandırma adları: `Inventory__StockPositionCursorSigningKeyBase64` (Development istisnası yok),
-  `Counterparty__CursorSigningKey` (Development'ta geçici anahtar üretilir), `ProductRuntime__CursorSigningKeyBase64`.
-- **Ürün çalışma zamanı.** `ProductRuntime__IssuerLocalUserId` ve `ProductRuntime__IssuerExternalIdentityId`
-  verilmezse Ürün komutları ve Ürün'e bağlı seçimler kapalıdır.
+- **Stok pozisyonu sayfalama anahtarı.** `Inventory:StockPositionCursorSigningKeyBase64` (en az 32 bayt, base64)
+  verilmezse stok pozisyonu ve hareket listelerinde sonraki sayfa için cursor üretilirken 503 döner; Development
+  istisnası yoktur.
+- **Cari sayfalama anahtarı.** `Counterparty:CursorSigningKey` verilmezse Development/Testing'de geçici anahtar
+  üretilir.
+- **Ürün çalışma zamanı.** `ProductRuntime:IssuerLocalUserId` ve `ProductRuntime:IssuerExternalIdentityId`
+  verilmezse Ürün çalışma zamanı kapalıdır: Ürün komutları, Ürün'e bağlı seçimler ve Ürün migration adımları
+  çalışmaz. Issuer verildiğinde `ProductRuntime:CursorSigningKeyBase64` okunur; yoksa Development/Testing'de geçici
+  anahtar üretilir, diğer ortamlarda uygulama başlamaz.
 
-Bu değerler yalnız yerel `.env` dosyasında tutulur; `.env.example` yalnız yer tutucu içerir.
+`infra/docker-compose.yml`, API konteynerine yalnız `ASPNETCORE_ENVIRONMENT`, `DB_PROVIDER` ve
+`DB_CONNECTION_STRING` geçirir; `--env-file .env` yalnız compose dosyasındaki `${…}` değişkenlerini doldurur. Bu
+yüzden yukarıdaki anahtarlar `.env`'e yazılarak konteynere ulaşmaz. Native çalıştırmada ortam değişkeni olarak
+(`Inventory__StockPositionCursorSigningKeyBase64` biçiminde, `:` yerine `__`) verilirler.
 
 ## Native geliştirme
 
@@ -90,11 +97,16 @@ npm ci
 npm run dev
 ```
 
-**Kimlik.** Development/Testing ortamında geçici kimlik `X-Development-User` başlığıyla çalışır; izinli kullanıcılar
-`src/backend/GoymenERP.Api/appsettings.Development.json` içindedir (istemci varsayılanı `company-a-user`). Bu
-mekanizma Production'da başlatılamaz. Production `Authentication:Mode=OidcJwtBearer` ile çalışır; `Authority` ve
-`Audience` verilmezse uygulama açılmaz. Şirket/rol/izin kapsamının kaynağı ERP veritabanıdır; sağlayıcı ve MFA
-politikası `OPEN-013` kapanana kadar sabitlenmemiştir.
+**Kimlik** (`src/backend/GoymenERP.Api/Security/ErpAuthenticationExtensions.cs`). Üç kip vardır:
+
+- `DevelopmentBootstrap`: yalnız Development/Testing; `X-Development-User` başlığı, izinli kullanıcılar
+  `src/backend/GoymenERP.Api/appsettings.Development.json` içinde (istemci varsayılanı `company-a-user`).
+- `LocalAccount`: yerel ERP hesabı (KIM-D2: şimdilik yerel hesap, OIDC sonra ayar olarak).
+- `OidcJwtBearer`: Testing dışında `Authentication:Mode` boşsa varsayılandır; `Authority` ve `Audience` verilmezse
+  uygulama açılmaz. Sağlayıcı seçimi `OPEN-013` ile açıktır.
+
+Boş olmayan `Authentication:Providers` listesi `Mode`'un yerine geçer ve birden çok kipi açabilir
+(`DevelopmentBootstrap` hariç). Şirket/rol/izin kapsamının kaynağı her durumda ERP veritabanıdır.
 
 **İstek başlıkları.** Şirket kapsamlı çağrılar `X-Company-Id` ister; değer sunucu tarafı rol atamalarına karşı
 kontrol edilir. Değiştiren (mutating) komutlar `Idempotency-Key` ister; `X-Correlation-Id` gelmezse sunucu üretir.
@@ -109,8 +121,8 @@ kontrol edilir. Değiştiren (mutating) komutlar `Idempotency-Key` ister; `X-Cor
   dotnet GoymenERP.Api.dll database migrate --backup-confirmed
   ```
 
-  Komut 21 DbContext'i gözden geçirilmiş sırayla uygular (`src/backend/GoymenERP.Api/Startup/DatabaseCommandLine.cs`),
-  seed/grant/kullanıcı yazmaz ve RCSI kapalıysa başlamadan reddeder. Çıkış kodları: 0 tamam, 1 ret/hata, 2 kullanım.
+  Komut modülleri gözden geçirilmiş sırayla uygular (`src/backend/GoymenERP.Api/Startup/DatabaseCommandLine.cs`;
+  Ürün çalışma zamanı kapalıysa Product ve ProductPriceList adımları atlanır), seed/grant/kullanıcı yazmaz ve RCSI kapalıysa başlamadan reddeder. Çıkış kodları: 0 tamam, 1 ret/hata, 2 kullanım.
   Rehber: [`CANLI_ORTAM_KURULUM_REHBERI_v1.md`](docs/operations/CANLI_ORTAM_KURULUM_REHBERI_v1.md).
 
 - **İnceleme için SQL betiği:** tek bir DbContext için idempotent betik:
@@ -196,6 +208,6 @@ Bazı dosyalar üretilir ve testte sabitlenir. CI "drifted" veya "fingerprint" h
 ## Geçici varsayımlar
 
 - Hukuki şirket adları ve resmî bilgileri teyit edilmediği için seed'de `TBD-GOY-01/02` yer tutucuları kullanılır.
-- Production SSO sağlayıcısı, MFA ve dış erişim politikası `OPEN-013` kapanışında seçilir.
+- OIDC sağlayıcısı ve dış erişim politikası `OPEN-013` kapanışında seçilir.
 - SQL Server nihai ürün kararı değildir; PoC performans, Türkçe arama, restore ve veri hacmi testlerinden geçmelidir
   ([`docs/architecture/SQL_SERVER_POC.md`](docs/architecture/SQL_SERVER_POC.md)).

@@ -24,10 +24,13 @@ test is named. It does not introduce new rules; when it disagrees with `AGENTS.m
                                           └── DocumentGeneration.Pdf
 ```
 
-- **Authentication.** Production uses OIDC/JWT (`Authentication:Mode=OidcJwtBearer`); the provider is open
-  (`OPEN-013`). Development/Testing use a bootstrap identity (`X-Development-User`, users in
-  `appsettings.Development.json`) that cannot start in Production. The provider only authenticates; company, role and
-  permission scope come from the ERP database (Identity module).
+- **Authentication** (`GoymenERP.Api/Security/ErpAuthenticationExtensions.cs`). Three modes exist:
+  `LocalAccount` (local ERP account with cookie; KIM-D2: local account now, OIDC later as a setting),
+  `OidcJwtBearer` (the default when `Authentication:Mode` is empty outside Testing; the provider choice is open,
+  `OPEN-013`) and `DevelopmentBootstrap` (`X-Development-User`, users in `appsettings.Development.json`;
+  Development/Testing only). A non-empty `Authentication:Providers` list overrides `Mode` and may enable more than one
+  provider, never `DevelopmentBootstrap`. Whatever authenticates the user, company, role and permission scope come
+  from the ERP database (Identity module).
 - **Company selection.** The client sends `X-Company-Id`; `GoymenERP.Api/Multitenancy/CompanyContextMiddleware.cs`
   checks it against the user's server-side scope and fixes it for the request (ADR-002).
 - **Mutating requests** carry `Idempotency-Key`; `X-Correlation-Id` is generated if absent.
@@ -46,9 +49,9 @@ src/backend/
 src/frontend/goymen-erp-web/     React + TypeScript (Vite, Vitest, oxlint)
 tests/GoymenERP.*                .NET test projects (unit, integration, architecture, SQL Server RCSI)
 tests/<snake_case>/              Python tooling/contract tests run by CI
-contracts/                       generated OpenAPI document and recovery inventory schema
+contracts/                       generated/pinned contracts: openapi, recovery, release, ai, migration, security
 tools/                           generators and verifiers (OpenAPI, recovery inventory, relational inventory…)
-infra/                           docker-compose files
+infra/                           docker-compose files, backup scripts, browser-suite overrides
 docs/                            decisions, ADRs, specs, operations runbooks, UI catalogue
 ```
 
@@ -101,7 +104,10 @@ Most modules have `Domain`, `Application` and `Infrastructure` projects. Excepti
 | Contracts + Infrastructure | Finance (policies and calculators live in Infrastructure) |
 | Domain + Infrastructure | AiKnowledge, Idempotency, Reporting, SecurityEvents, Work |
 
-- **Domain:** aggregates, state machines, invariants; no EF Core or HTTP.
+The responsibilities below are the observed convention, not a rule enforced by a test (today no Domain project
+references EF Core or ASP.NET Core):
+
+- **Domain:** aggregates, state machines, invariants.
 - **Application:** use-case services and the module's outward port surface (read ports, contracts other modules
   reference).
 - **Infrastructure:** DbContext, migrations, stores, participants, module registration (`*ModuleExtensions.cs`).
@@ -132,7 +138,8 @@ commands, error text or totals. A UI filter cannot guarantee that, so isolation 
 1. The allowed company list comes from server-side role assignments, not from the client.
 2. `X-Company-Id` is validated and frozen into a request-scoped `CompanyContext`.
 3. EF Core global query filters apply the selected `CompanyId` to every tenant entity.
-4. DbContexts refuse to save a tenant row whose `CompanyId` differs from the active context.
+4. A save guard refuses tenant rows whose `CompanyId` differs from the active context (ADR-002 states it for
+   `OrganizationDbContext`).
 5. `(CompanyId, …)` unique indexes and composite foreign keys stop cross-company links in the database.
 6. A known ID of another company returns the same generic 404 as a missing one.
 
@@ -181,18 +188,20 @@ store (one transaction, one SaveChanges)
   → exactly one version step → attempt row + audit row (+ outbox row if external effect) → SaveChanges
 ```
 
-Money, tolerance and formula values are never computed in the service, endpoint or UI; they come from the module's
-deterministic calculator, which the UI and reports also use. Details and the tests a K3 command PR carries:
+Per `AGENTS.md`, formula, UI and reports use the same deterministic backend calculator; price, formula and
+tolerance are not rewritten inside a screen. Details and the tests a K3 command PR carries:
 `.claude/skills/k3-command-skeleton/SKILL.md`.
 
 ## 8. Cross-module patterns
 
 A module never writes another module's tables. It uses one of three patterns:
 
-- **Read port.** The consumer declares `I<Consumer><Thing>ReadPortV1` in its Application layer; the owner
-  implements and registers it (e.g. `ISalesPartyRiskReadPortV1` ← `FinanceSalesPartyRiskReadPortV1`, registered in
-  `FinanceModuleExtensions.cs`). A port carries no authority, reads only the server-resolved company and answers
-  `Unavailable` / `NoSource` / `Available` per figure — never a silent zero.
+- **Read port.** The consumer declares an `I…ReadPortV1` interface in its Application layer; it is implemented
+  either by the owner module (e.g. `ISalesPartyRiskReadPortV1` ← `FinanceSalesPartyRiskReadPortV1`, registered in
+  `FinanceModuleExtensions.cs`) or by an adapter in the Api host (e.g. `Endpoints/InventorySalesMarginCostReadPortV1.cs`,
+  `InventoryRuntime/*Source.cs`). Each port's own contract (availability states, authority, company scope) is
+  written on the interface; `ISalesPartyRiskReadPortV1`, for example, carries no authority and answers
+  `Unavailable` / `NoSource` / `Available` per figure instead of a silent zero.
 - **Participant (host transaction).** When one business event must change several modules atomically, a host in
   `GoymenERP.Api/<Module>Runtime/` opens the connection and transaction, and each owner's
   `…Participant.EnlistAsync(...)` builds its own DbContext on that connection and stages its rows. The host owns
@@ -212,10 +221,12 @@ or second movements.
 - Each module owns its migrations under `…Infrastructure/Migrations`. Down migrations are reversible or refuse with a
   forward-fix guard (`.claude/skills/ef-migration-forward-fix/SKILL.md`).
 - **Development/Testing:** with `DatabaseStartup:Mode=Initialize` (default) the API applies every module's
-  migrations and the development seed at start-up (`Program.cs`).
+  migrations and the development seed at start-up (`Program.cs`). The Product, ProductPriceList and group-shared
+  command steps run only while the Product runtime is enabled (see the README section "Bilinen yerel kurulum noktaları").
 - **Production:** never migrates at start-up. The operator runs the API binary with
-  `database migrate --backup-confirmed` after a fresh backup; it applies all modules in the reviewed order
-  (`GoymenERP.Api/Startup/DatabaseCommandLine.cs`) and writes no seed, grant or user.
+  `database migrate --backup-confirmed` after a fresh backup; it applies the modules in the reviewed order
+  (`GoymenERP.Api/Startup/DatabaseCommandLine.cs`; Product steps follow the same Product runtime gate) and writes no
+  seed, grant or user.
 
 ## 10. Frontend
 

@@ -4,8 +4,8 @@ Göymen ERP'nin React + TypeScript istemcisi. Bütün modül ekranları (Satış
 Finans, Muhasebe, Cari, Ürün, Ayarlar, Çalışma Merkezi, Raporlama, AI…) bu uygulamadadır. Genel mimari için kökteki
 [`ARCHITECTURE.md`](../../../ARCHITECTURE.md), terimler için [`docs/GLOSSARY.md`](../../../docs/GLOSSARY.md).
 
-Yığın (ADR-013): React 19, Vite, React Router, TanStack Query, CSS Modules; test için Vitest + Testing Library;
-lint için oxlint.
+Yığın: ADR-013 React Router, TanStack Query, reducer tabanlı kabuk durumu, CSS Modules ve Vitest + Testing Library'yi
+seçer; React 19, Vite ve oxlint `package.json`'dadır.
 
 ## Komutlar
 
@@ -34,7 +34,7 @@ Vite geliştirme sunucusu `/api` isteklerini `http://localhost:5080` adresine y�
 |---|---|
 | `VITE_API_BASE_URL` | API taban yolu; verilmezse `/api/v1`. |
 | `VITE_DEV_USER` | Development bootstrap kullanıcısı; verilmezse `company-a-user`. Kullanıcılar API'nin `appsettings.Development.json` dosyasındadır. |
-| `VITE_BOOTSTRAP_IDENTITY_ENABLED` | `true` ise `X-Development-User` başlığı gönderilir (yalnız Development/Testing API kabul eder). |
+| `VITE_BOOTSTRAP_IDENTITY_ENABLED` | `true` ise derlenmiş istemci de `X-Development-User` başlığını gönderir. `npm run dev` altında başlık bu bayraktan bağımsız gönderilir; `LocalAccount` kipinde hiç gönderilmez (`src/shell/authMode.ts`). Başlığı yalnız Development/Testing API kabul eder. |
 | `VITE_AUTH_MODE=LocalAccount` | Yerel hesap girişi: sunucu 401 döndüğünde giriş ekranı ve "Çıkış yap" denetimi gösterilir; `X-Development-User` hiç gönderilmez. Bayrak yalnız istemcinin ne sunduğunu belirler; hangi kimlik doğrulamanın kabul edildiğine sunucu karar verir. |
 
 ## Klasör haritası (`src/`)
@@ -76,8 +76,9 @@ Her modül klasörü aşağı yukarı aynı parçalardan oluşur:
 - **Sayfalar** (`*Page.tsx`) ve testleri (`*.test.tsx`, `*.states.test.tsx`).
 
 Uzak veri durumu `shell/uiState.ts` içindeki `RemoteViewState` ile sınıflanır ve `shell/StateBlock.tsx` ile
-gösterilir: yükleniyor, boş, filtre sonucu boş, oturum yok, yetki yok, bulunamadı, çakışma, çevrimdışı, ağ hatası,
-servis kullanılamıyor (503), bozuk cevap, eski veri. Para, miktar, tolerans ve formül değerleri ekranda yeniden
-hesaplanmaz; backend hesaplayıcısının sonucu gösterilir.
+gösterilir: yükleniyor, yetkili şirket yok, boş, filtre sonucu boş, oturum yok, yetki yok, bulunamadı, çakışma,
+çevrimdışı, ağ hatası, servis kullanılamıyor (5xx), bozuk cevap, eski cevap reddedildi (şirket değişiminden sonra
+gelen cevap). Fiyat, formül ve tolerans ekranda yeniden yazılmaz;
+backend hesaplayıcısının sonucu gösterilir (`AGENTS.md` "Yasaklar").
 
 Yeni ekran yazarken izlenecek kurallar ve örnek dosyalar: `.claude/skills/frontend-screen-states/SKILL.md`.
