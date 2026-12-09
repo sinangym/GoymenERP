@@ -517,7 +517,8 @@ function LinesPanel({ binding, namespace, batch }: {
         <th scope="col">{T.lineColumn}</th><th scope="col">{T.sourceColumn}</th><th scope="col">{T.writtenCodeColumn}</th>
         <th scope="col">{T.partyColumn}</th><th scope="col">{T.legalNameColumn}</th><th scope="col">{T.itemKindColumn}</th>
         <th scope="col">{T.documentColumn}</th><th scope="col">{T.documentDateColumn}</th><th scope="col">{T.dueOnColumn}</th>
-        <th scope="col">{T.originalColumn}</th><th scope="col">{T.outstandingColumn}</th><th scope="col">{T.stateColumn}</th>
+        <th scope="col">{T.originalColumn}</th><th scope="col">{T.outstandingColumn}</th><th scope="col">{T.exchangeRateColumn}</th>
+        <th scope="col">{T.functionalColumn}</th><th scope="col">{T.mikroFunctionalColumn}</th><th scope="col">{T.stateColumn}</th>
         <th scope="col">{T.warningColumn}</th>
       </tr></thead><tbody>
         {lines.items.map((line) => <tr key={line.lineNumber}>
@@ -527,6 +528,9 @@ function LinesPanel({ binding, namespace, batch }: {
           <td className={styles.mono}>{line.documentNumber}</td><td>{line.documentDate}</td><td>{line.dueOn ?? T.none}</td>
           <td className={styles.mono}>{`${line.originalAmount} ${line.currencyCode}`}</td>
           <td className={styles.mono}>{`${line.outstandingAmount} ${line.currencyCode}`}</td>
+          <td className={styles.mono}>{line.exchangeRate ?? T.none}</td>
+          <td className={styles.mono}>{line.functionalAmount === null ? T.none : `${line.functionalAmount} TRY`}</td>
+          <td className={styles.mono}>{line.mikroFunctionalAmount === null ? T.none : `${line.mikroFunctionalAmount} TRY`}</td>
           <td>{OPEN_ITEM_OPENING_LINE_STATE_TEXT[line.state]}</td>
           <td>{line.warnings.length === 0 ? T.none : line.warnings.map(openItemOpeningIssueText).join(' ')}</td>
         </tr>)}

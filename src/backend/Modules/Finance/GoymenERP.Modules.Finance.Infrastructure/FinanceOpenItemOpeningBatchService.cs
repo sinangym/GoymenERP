@@ -308,7 +308,8 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
             string Cell(int column) => cells[column].Trim();
             var documentDate = ParseDate(Cell(5), "documentDate", required: true);
             var dueOn = ParseDate(Cell(6), "dueOn", required: false);
-            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), documentDate, dueOn, Cell(7), Cell(8), Cell(9));
+            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), documentDate, dueOn, Cell(7), Cell(8), Cell(9),
+                Cell(10), Cell(11));
             Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
             Require(line.SourceId, "sourceId", SourceIdMaximumLength);
             Require(line.PartyCode, "partyCode", CodeMaximumLength);
@@ -319,6 +320,14 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
             Require(line.CurrencyCode, "currencyCode", CurrencyCodeMaximumLength);
             var original = Amount(line.OriginalAmount, "originalAmount");
             var outstanding = Amount(line.OutstandingAmount, "outstandingAmount");
+            // YOL-D103/YOL-D105: the rate and the Mikro TL value are checked for form here; whether they must be present
+            // (a foreign-currency item) or absent (a TL item) is decided once the currency has resolved, below.
+            if (line.ExchangeRate.Length > 0 && (line.ExchangeRate.Length > FinanceOpenItemExchange.RateMaximumLength
+                    || !CashTransferValidator.IsRateText(line.ExchangeRate)))
+                Add(issues, lineNumber, "faturaKuru", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid);
+            if (line.MikroFunctionalAmount.Length > 0 && (line.MikroFunctionalAmount.Length > AmountMaximumLength
+                    || !FinancePartyCreditLimitService.IsExactAmount(line.MikroFunctionalAmount)))
+                Add(issues, lineNumber, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid);
             if (original is { } o && outstanding is { } u && u > o)
                 Add(issues, lineNumber, "outstandingAmount", FinanceOpenItemOpeningBatchCodesV1.OutstandingAboveOriginal);
             if (documentDate is { } d && dueOn is { } due && due < d)
@@ -403,6 +412,16 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
                 else currencyId = currency[0].CurrencyId;
             }
 
+            if (currencyId is { } resolvedCurrency)
+            {
+                var lira = resolvedCurrency == SettingsCurrencyIdentitiesV1.TurkishLira;
+                foreach (var (value, field) in new[] { (line.ExchangeRate, "faturaKuru"), (line.MikroFunctionalAmount, "tlKarsiligi") })
+                {
+                    if (lira && value.Length > 0) Add(issues, line.LineNumber, field, FinanceOpenItemOpeningBatchCodesV1.LiraValueNotAllowed);
+                    else if (!lira && value.Length == 0) Add(issues, line.LineNumber, field, FinanceOpenItemOpeningBatchCodesV1.Required);
+                }
+            }
+
             if (account is not null && currencyId is { } found
                 && FinanceOpenItemOpeningBatchFormatV1.ItemKinds.Contains(line.ItemKind, StringComparer.Ordinal))
                 accepted.Add((line, account, found, FinanceOpenItemOpeningBatchFormatV1.SourceKindOf(TemplateName(template), line.ItemKind)));
@@ -424,6 +443,13 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
         foreach (var (line, account, currencyId, sourceKind) in accepted)
         {
             if (line.DocumentDate is not { } documentDate) continue;
+            var foreign = currencyId != SettingsCurrencyIdentitiesV1.TurkishLira;
+            // YOL-D105, FNS-D164: the ERP computes the TL value (open amount x the item's own rate, kurus, half up); the
+            // file's Mikro value is only compared and kept beside it.
+            var functional = foreign ? FinanceFunctionalAmountCalculator.TlValue(line.OutstandingAmount, line.ExchangeRate) : null;
+            if (functional is not null && FinancePartyCreditLimitService.IsExactAmount(line.MikroFunctionalAmount)
+                && !FinanceExactDecimalText.Equal(functional, line.MikroFunctionalAmount))
+                Add(warnings, line.LineNumber, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.FunctionalAmountDiffers);
             var lineWarnings = new List<string>();
             if (account.MatchedBy == FinanceOpeningPartyCodeMatchV1.SalesCode) lineWarnings.Add(FinanceOpenItemOpeningBatchCodesV1.MatchedBySalesCode);
             if (account.MatchedBy == FinanceOpeningPartyCodeMatchV1.PurchaseCode) lineWarnings.Add(FinanceOpenItemOpeningBatchCodesV1.MatchedByPurchaseCode);
@@ -436,6 +462,8 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
                 CompanyAccountId = account.CompanyAccountId, ItemKind = line.ItemKind, OpenItemSourceKind = sourceKind,
                 DocumentNumber = line.DocumentNumber, DocumentDate = documentDate, DueOn = line.DueOn, CurrencyId = currencyId,
                 CurrencyCode = line.CurrencyCode, OriginalAmountText = line.OriginalAmount, OutstandingAmountText = line.OutstandingAmount,
+                ExchangeRateText = foreign && functional is not null ? line.ExchangeRate : null, FunctionalAmountText = functional,
+                MikroFunctionalAmountText = foreign && functional is not null ? line.MikroFunctionalAmount : null,
                 Warnings = string.Join(',', lineWarnings.Distinct(StringComparer.Ordinal)), OpenItemId = Derive(id, "open-item", line.LineNumber),
             });
         }
@@ -606,7 +634,7 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
 
     private sealed record ParsedLine(int LineNumber, string SourceSystem, string SourceId, string PartyCode, string ItemKind,
         string DocumentNumber, DateOnly? DocumentDate, DateOnly? DueOn, string CurrencyCode, string OriginalAmount,
-        string OutstandingAmount);
+        string OutstandingAmount, string ExchangeRate, string MikroFunctionalAmount);
 
     private sealed record Analysis(FinanceOpenItemOpeningPreviewV1 Preview, IReadOnlyList<FinanceOpenItemOpeningBatchLineRow> Lines);
 

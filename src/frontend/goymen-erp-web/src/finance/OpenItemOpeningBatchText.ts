@@ -12,7 +12,7 @@ export const OPEN_ITEM_OPENING_TEXT = {
   intro: 'Açık alacaklar (120) ve açık borçlar (320) açılışta belge belge tek dosyayla yüklenir: hazırlayan şablonu seçer, dosyayı önizler ve gönderir; başka bir yetkili dosyanın tamamını onaylar veya reddeder. Onay her satır için kendi para biriminde bir açık kalem yazar; para hareketi ve muhasebe kaydı oluşmaz.',
   uploadTitle: 'Dosya yükle',
   templateLabel: 'Şablon',
-  fileLabel: 'Açık kalem dosyası (CSV, 10 kolon)',
+  fileLabel: 'Açık kalem dosyası (CSV, 12 kolon)',
   fileRequired: 'Önce bir dosya seçin.',
   fileTooLarge: 'Dosya en çok 8 MB olabilir.',
   fileUnreadable: 'Dosya okunamadı.',
@@ -61,6 +61,9 @@ export const OPEN_ITEM_OPENING_TEXT = {
   dueOnColumn: 'Vade',
   originalColumn: 'Belge tutarı',
   outstandingColumn: 'Açık tutar',
+  exchangeRateColumn: 'Fatura kuru',
+  functionalColumn: 'TL karşılığı (ERP)',
+  mikroFunctionalColumn: 'TL karşılığı (Mikro)',
   stateColumn: 'Durum',
   blockColumn: 'Engel',
   selectColumn: 'Seç',
@@ -135,6 +138,8 @@ const FIELD_TEXT: Readonly<Record<string, string>> = {
   currencyCode: 'Para birimi',
   originalAmount: 'Belge tutarı',
   outstandingAmount: 'Açık tutar',
+  faturaKuru: 'Fatura kuru',
+  tlKarsiligi: 'TL karşılığı',
   lineNumbers: 'Satır',
   '*': 'Satır',
 }
@@ -165,12 +170,14 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   matched_by_sales_code: 'Cari, Mikro satış koduyla eşleşti.',
   matched_by_purchase_code: 'Cari, Mikro alış koduyla eşleşti.',
   due_on_advance: 'Avans veya fazla ödeme satırında vade var; yazıldığı gibi tutulur.',
+  lira_value_not_allowed: 'TL kalemde fatura kuru ve TL karşılığı boş bırakılır.',
+  functional_amount_differs: 'Mikro TL karşılığı ERP hesabından farklı; ERP değeri (açık tutar × fatura kuru, kuruşa yarım yukarı) kaydedilir.',
 }
 
 /** Every batch-level problem code of `FinanceOpenItemOpeningBatchCodesV1`. */
 const PROBLEM_TEXT: Readonly<Record<string, string>> = {
-  open_item_opening_batch_file_invalid: 'Dosya okunamadı (UTF-8 CSV olmalı, her satırda 10 kolon).',
-  open_item_opening_batch_header_invalid: 'Başlık satırı şablonla birebir aynı değil (10 kolon).',
+  open_item_opening_batch_file_invalid: 'Dosya okunamadı (UTF-8 CSV olmalı, her satırda 12 kolon).',
+  open_item_opening_batch_header_invalid: 'Başlık satırı şablonla birebir aynı değil (12 kolon).',
   open_item_opening_batch_kind_invalid: 'Şablon geçersiz (açık alacaklar veya açık borçlar).',
   open_item_opening_batch_too_large: 'Dosya çok büyük.',
   open_item_opening_batch_empty: 'Dosyada satır yok.',

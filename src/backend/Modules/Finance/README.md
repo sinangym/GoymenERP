@@ -995,7 +995,7 @@ Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğ
 `20261206221031_AddOpenItemOpeningBatches`, `OpenItemOpeningBatches`, `OpenItemOpeningBatchLines` ve
 `OpenItemOpeningBatchCommands` tablolarını ekler ve `CK_OpenItems_Direction` kısıtını altı açılış kalem türünün sabit
 yönüyle genişletir. Down, saklanmış parti veya `opening.` türlü açık kalem varken ilk adımda `THROW 52548` ile durur
-(forward fix); boş depo serbestçe geri alınır. Dosya türleri `receivables` ve `payables` (10 kolon, `kalemTuru` =
+(forward fix); boş depo serbestçe geri alınır. Dosya türleri `receivables` ve `payables` (P2-e2a ile 12 kolon, `kalemTuru` =
 `Fatura|Avans|FazlaOdeme`, YOL-D81); hazırlayan `finance.opening-balances.propose`, onaylayan
 `finance.opening-balances.approve` (hazırlayan onaylayamaz, YOL-D51), Settings açılış dönemi açık olmalıdır (FNS-D23).
 Onay tek bir açık kalem kabul makbuzu yazar; her satır kendi para biriminde (Sinan 6 Aralık 2026, kur yok) bir açık kalem
@@ -1014,3 +1014,15 @@ kısmının riske etkisi SAT-D486'da seçilmemiştir; bu dilim fazlayı yok saya
 ödeme havuzuna girdiği için aynı cariye yapılan giden ödemenin netleştirmesi bu havuzu da azaltır; sapma riski artıran
 (temkinli) yöndedir. Açılış kaleminin başlangıç tutarı açılıştaki açık tutar olduğundan, açılış tarihinden önceki bir güne
 as-of okuma kalemi açılıştaki açık tutarla gösterir. Avans mahsubu bu dilimde yoktur (FNS-D155: canlının ilk haftası, ayrı dilim; müşteri avansı mahsubu tedarikçiyle aynı, FNS-D156).
+
+`20261209063140_AddOpenItemOpeningLineExchange` (P2-e2a) iki şablona `outstandingAmount`'tan hemen sonra `faturaKuru` ve
+`tlKarsiligi` kolonlarını ekler (12 kolon). Dövizli kalem kendi fatura kurunu taşır (YOL-D103); TL karşılığını ERP hesaplar:
+açık tutar × fatura kuru, her kalem ayrı, kuruşa yarım yukarı (`,005` ve üstü yukarı; YOL-D105, FNS-D164). Hesap tek backend
+hesaplayıcısındadır (`FinanceFunctionalAmountCalculator`, tam sayı aritmetiği, tek son yuvarlama). Dosyadaki Mikro TL değeri
+yalnız karşılaştırılır; ERP hesabından farklıysa satır engellenmez, `functional_amount_differs` uyarısı verilir ve ERP değeri
+kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Settings TL kimliği) boş kalır
+(`lira_value_not_allowed`). Parti satırı kuru, ERP TL değerini ve Mikro TL değerini birlikte tutar
+(`CK_OpenItemOpeningBatchLines_Exchange`: üçü birlikte var ya da yok); onayla yazılan açık kalem kuru ve ERP TL değerini
+`ExchangeRateText`/`FunctionalAmountText` alanlarına yazar (`CK_OpenItems_Exchange`). Down, kur taşıyan parti satırı
+varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
+boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.

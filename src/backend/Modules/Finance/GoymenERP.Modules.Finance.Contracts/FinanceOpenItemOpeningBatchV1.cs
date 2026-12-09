@@ -17,11 +17,15 @@ public static class FinanceOpenItemOpeningBatchFormatV1
     public const string ReceivablesKind = "receivables";
     public const string PayablesKind = "payables";
 
-    /// <summary>The exact header of version 1 of both templates (the template's column order).</summary>
+    /// <summary>
+    /// The exact header of version 1 of both templates (the template's column order). YOL-D103/YOL-D105: <c>faturaKuru</c>
+    /// (the item's own invoice rate) and <c>tlKarsiligi</c> (Mikro's TL value, for comparison only) come right after
+    /// <c>outstandingAmount</c>; both are required on a foreign-currency item and empty on a TL item.
+    /// </summary>
     public static IReadOnlyList<string> Columns { get; } =
     [
         "sourceSystem", "sourceId", "partyCode", "kalemTuru", "documentNumber", "documentDate", "dueOn", "currencyCode",
-        "originalAmount", "outstandingAmount",
+        "originalAmount", "outstandingAmount", "faturaKuru", "tlKarsiligi",
     ];
 
     public const string ItemInvoice = "Fatura";
@@ -91,6 +95,9 @@ public static class FinanceOpenItemOpeningBatchCodesV1
     public const string DateInvalid = "date_invalid";
     public const string AmountInvalid = "amount_invalid";
 
+    /// <summary>YOL-D105: a TL item carries no invoice rate and no TL value (faturaKuru and tlKarsiligi stay empty).</summary>
+    public const string LiraValueNotAllowed = "lira_value_not_allowed";
+
     /// <summary>The open amount is above the document amount.</summary>
     public const string OutstandingAboveOriginal = "outstanding_above_original";
 
@@ -127,6 +134,12 @@ public static class FinanceOpenItemOpeningBatchCodesV1
 
     /// <summary>An advance or overpayment line carries a due date; it is kept as written.</summary>
     public const string DueOnAdvance = "due_on_advance";
+
+    /// <summary>
+    /// YOL-D105: the file's Mikro TL value differs from the TL value the ERP computes (open amount × invoice rate, FNS-D164
+    /// rounding). The ERP value is recorded; the line is not blocked.
+    /// </summary>
+    public const string FunctionalAmountDiffers = "functional_amount_differs";
 }
 
 public static class FinanceOpenItemOpeningBatchStatusesV1
@@ -161,7 +174,8 @@ public sealed record FinanceOpenItemOpeningBatchViewV1(Guid BatchId, string Temp
 public sealed record FinanceOpenItemOpeningLineV1(int LineNumber, string SourceSystem, string SourceId, string PartyCodeAsWritten,
     string PartyCode, string LegalName, Guid PartyId, Guid CompanyAccountId, string ItemKind, string DocumentNumber,
     DateOnly DocumentDate, DateOnly? DueOn, string CurrencyCode, string OriginalAmount, string OutstandingAmount,
-    Guid OpenItemId, string State, IReadOnlyList<string> Warnings);
+    string? ExchangeRate, string? FunctionalAmount, string? MikroFunctionalAmount, Guid OpenItemId, string State,
+    IReadOnlyList<string> Warnings);
 
 public sealed record FinanceOpenItemOpeningLinesV1(Guid BatchId, long Version, int Total, int Offset,
     IReadOnlyList<FinanceOpenItemOpeningLineV1> Items);

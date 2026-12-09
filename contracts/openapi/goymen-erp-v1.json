@@ -340634,6 +340634,9 @@
           "currencyCode",
           "originalAmount",
           "outstandingAmount",
+          "exchangeRate",
+          "functionalAmount",
+          "mikroFunctionalAmount",
           "openItemId",
           "state",
           "warnings"
@@ -340696,6 +340699,24 @@
           },
           "outstandingAmount": {
             "type": "string"
+          },
+          "exchangeRate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "functionalAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mikroFunctionalAmount": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "openItemId": {
             "type": "string",
