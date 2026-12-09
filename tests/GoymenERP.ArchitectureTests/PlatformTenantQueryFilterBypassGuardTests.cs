@@ -161,7 +161,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Train-2 source measured; independent K3 acceptance pending.
         // P2-b (YOL-D51): registers the opening code resolution port; no network or startup change (37808781 -> 02b1e66e).
         // YOL-D76: registers the Finance opening Cari code port; no network or startup change (02b1e66e -> b13721c4).
-        "b13721c458e68838095fe6b6ac4e30726b02fc16b5da518b1d4a5288539cb726";
+        // tren-3 combined tree (#1236 #1248): re-fingerprinted on the train head (b13721c4 -> 8f7d37ef).
+        "8f7d37efb68c1c6e0261ea78a1a7bf4031839baa9b9ec5149feb21a32bf4d631";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -393,7 +394,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D76 revision fix: +1 later-file limit revision SQL fact, ordinal-sorted (59c5b918 -> 8f66954e).
                 // Merged with the YOL-D76 revision fix (main e4fb54ad): union of both sides' facts, ordinal-sorted.
                 // Re-fingerprinted for P2-e2a: +1 line-exchange Down guard fact, ordinal-sorted (6253857f… -> 07074d79…).
-                "07074d795ab03f39742a69a9487cdf06bd30c01de4d113e86a0831cc7f668b9d",
+                // tren-3 combined tree (#1228 #1239 #1236): re-fingerprinted on the train head (07074d79 -> c41fb2dc).
+                "c41fb2dca0181670aaba92def226014e2ddf96047586e9b312b00b8278e5eae6",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2576,7 +2578,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured de11a83c -> 25e20ed9; semantic K3 acceptance remains pending.
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
                         // P2-e: registers the open item opening batch service; token counts unchanged (a74056a2 -> e3691d21).
-                        "e3691d21af5b9f7539a818c90c3cd80f23956744795f8927d2b2cd6aff6f9e44",
+                        // tren-3 combined tree (#1228 #1239 #1240 #1248): re-fingerprinted on the train head (e3691d21 -> fb7d0296).
+                        "fb7d02962b6f951822ae69f7018ef715c133909ed3f2967517cd870330be5bdc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2658,7 +2661,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (d99e0fc2… -> e31360ad…).
                 // Source candidate cf039b3eb: measured e31360ad -> ebc421d5; semantic K3 acceptance remains pending.
-                        "ebc421d59b5cc45578957f12ad1fa54a3cd56148e8dbcaf3fabedaea54bcc1a7",
+                        // tren-3 combined tree (#1236 #1240): re-fingerprinted on the train head (ebc421d5 -> 4af167d2).
+                        "4af167d2e287dbd8bd8c66a5660efcf8b49aff9620ceb56f2f9592122bf83cf9",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3057,7 +3061,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured b264220a -> 52961bc9; semantic K3 acceptance remains pending.
                 // P2-e review A/B P1: propose and approve refuse a party account and currency held by an open item opening
                 // (opening_open_items_exist); no new database API (52961bc9 -> 7df32e7f).
-                        "7df32e7f7a180447101b1e7f24e7933d03ec88c444f73d732771642cdfb256e2",
+                        // tren-3 combined tree (#1228 #1236): re-fingerprinted on the train head (7df32e7f -> c65b2b44).
+                        "c65b2b4421c0006528b72d9f7df116e6ba43872758babcd6c06a5acefa024f74",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -3174,7 +3179,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerReadService.cs"] =
                     new(
-                        "7579c62ff7d75135f7a8f203edd8f9eee498aab2b8a6c8b35577e45695d794f9",
+                        // tren-3 combined tree (#1240 #1248): re-fingerprinted on the train head (7579c62f -> e17f8898).
+                        "e17f889834dcfca46dba79ddae80588ab6fbdcbdb065191d239162e974b60888",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Settings/GoymenERP.Modules.Settings.Infrastructure/Persistence/SalesQuoteAndEInvoicePolicyReads.cs"] =
                     new(
