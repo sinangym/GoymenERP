@@ -249,7 +249,7 @@ test('L-01 A create → list → detail; B invisible + detail 404 before link; f
   await page.goto('/cari/yeni')
   await expect(page.getByRole('heading', { level: 1, name: 'Yeni Cari' })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('combobox', { name: 'Şirket', exact: true })).toHaveValue(A)
-  await page.getByLabel('Taraf türü').selectOption('1')
+  await page.getByLabel('Cari türü').selectOption('1')
   await page.getByLabel('Hukuki ad').fill(LEGAL_NAME)
   await page.getByLabel(/^Ticari ad/).fill(TRADE_NAME)
   /**
