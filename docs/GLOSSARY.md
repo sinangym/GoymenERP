@@ -7,11 +7,14 @@ Bu sözlük, kodu ve belgeleri ilk kez okuyan bir mühendis için iki şeyi aç�
    gibi kısaltmaların anlamı.
 
 Bu belge yeni kural koymaz. Bir kuralın kendisi için bağlantı verilen kaynak geçerlidir. Kaynak önceliği
-[`AGENTS.md`](../AGENTS.md) "Kaynakların önceliği" bölümündedir: tarihli `docs/decisions/SINAN_KARARLARI_*.md`
-dosyaları → [`KARAR_SICILI.md`](decisions/KARAR_SICILI.md) → Master Rapor v3 → feature spec ve ADR.
+[`AGENTS.md`](../AGENTS.md) içindedir: "Kaynakların önceliği" bölümü [`KARAR_SICILI.md`](decisions/KARAR_SICILI.md)
+→ Master Rapor v3 → feature spec ve ADR sırasını verir; aynı dosyanın "Çalışma orkestrasyonu" bölümü, tarihli
+`docs/decisions/SINAN_KARARLARI_*.md` dosyalarını "son kullanıcı kararı" seviyesinde sicilin önüne koyar.
 
-Kod sütunundaki adlar `src/backend` altındaki gerçek tip, dosya veya klasör adlarıdır (9 Aralık 2026 itibarıyla
-`git ls-files` ile kontrol edildi). "—" o terim için kodda ayrı bir tip olmadığı anlamına gelir.
+Kod sütunundaki adlar `src/backend` altındaki tip, dosya veya klasör adlarında geçen kelimelerdir (9 Aralık 2026
+itibarıyla `git ls-files` / `git grep` ile kontrol edildi). Bazıları tek başına bir tip değil, bir tip adının parçasıdır
+(ör. `HeatNumber`, `CoilNumber`); parantez içinde örnek verilir. "—" o terim için kodda ayrı bir tip olmadığı anlamına
+gelir.
 
 ## 1. Modül adları
 
@@ -34,7 +37,7 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Raporlama | `Reporting` | |
 | AI, Yapay zekâ | `AiKnowledge` (+ `GoymenERP.Api/Ai`) | |
 | Çalışma Merkezi, Görev/Onay | `Work` | |
-| Ayarlar | `Settings` | Menüde Organizasyon, Kullanıcı/Yetki ve Denetim de "Ayarlar" altındadır (KLN-D1); kod modülleri ayrıdır. |
+| Ayarlar | `Settings` | Menüde Organizasyon, Kullanıcı/Yetki ve Denetim de "Ayarlar" altındadır (KLN-D1, KLN-D2); kod modülleri ayrıdır. |
 | Organizasyon, Şirket | `Organization` | |
 | Kullanıcı ve Yetki, Kimlik | `Identity` | |
 | Denetim kaydı | `Audit` | |
@@ -46,22 +49,23 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Türkçe | Kod / İngilizce | Anlam |
 |---|---|---|
 | Cari | `Counterparty` | İşletmenin ticari ilişki kurduğu taraf (müşteri, tedarikçi, fasoncu…). Bir cari birden çok rol taşıyabilir. |
-| Cari hesap | `Counterparty` hesap kayıtları; finans tarafında `CreditAccount` | Cari ile yapılan işlemlerin izlendiği hesap. |
+| Cari hesap | `CompanyPartyAccount` (Counterparty); finans tarafında `PartyLedger*`, `OpenItem` | Cari ile yapılan işlemlerin izlendiği hesap ve açık kalemleri. Finance'teki `CreditAccount` cari hesap **değildir** (bkz. "Kredi hesabı"). |
 | Tahsis (stok) | `Allocation` (`Modules/Inventory`) | Bir kaynağın (stok, gelecek arz) bir ihtiyaca (sipariş satırı) bağlanması. |
 | Dağıtım / kapama (finans) | `Allocation` (`Modules/Finance`, ör. `FinanceAllocationPolicy`) | Tahsilat veya ödemenin açık kalemlere dağıtılması. Aynı İngilizce kelime, stok tahsisinden farklı bir kavramdır. |
-| Rezervasyon | `Reservation` | Sipariş onayında önerilen stok ayırma (KLN-D34). |
+| Stok rezervasyonu | `StockAllocation` (`Modules/Inventory`) | Sipariş onayında önerilen, etiket bazlı stok ayırma (KLN-D34, KLN-D39). Koddaki `Reservation` adlı tipler başka şeydir: belge/fatura numarası ayırma (Finance), fatura içe aktarma (Purchasing), plan fazlası (Logistics). |
 | İrsaliye | `DispatchNote` | Malın sevkini belgeleyen evrak. e-İrsaliye: `EDispatch`. |
 | Fatura | `Invoice` | e-Fatura: `EInvoice`. |
 | Mal kabul | `GoodsReceipt` | Satın alınan malın depoya girişi. |
 | Sevkiyat | `Shipment` | Müşteriye çıkış. |
 | Yükleme talimatı | `LoadingInstruction` | Araca neyin yükleneceğini tanımlayan talimat. |
-| Fiş (muhasebe fişi) | `Voucher` | Muhasebe kaydı belgesi (ör. `SourceVoucherLifecycle`). |
+| Fiş (muhasebe fişi) | `Voucher` | Muhasebe kaydı belgesi. Kaynak fiş (`SourceVoucherLifecycle`) onay bekler; onaydan sonra yevmiye kaydı yazılır. |
 | Mizan | `TrialBalance` | Hesap bazında borç/alacak toplamları raporu (`AccountingTrialBalanceReader`). |
 | Dönem | `Period` | Muhasebe dönemi; açma/kapama yaşam döngüsü. |
 | Hesap planı | `AccountPlan` | Muhasebe hesaplarının listesi. |
-| Teminat | `Collateral` | Cari riskine karşı alınan güvence (teminat mektubu vb.). |
+| Teminat | `Collateral` | Alınan veya verilen güvence (teminat mektubu vb.); yön `CollateralDirection.Received` / `Given`. |
 | Çek / Senet | `CustomerInstrument` | Müşteriden alınan kıymetli evrak; risk etkisi `CustomerInstrumentRiskPolicy`. |
-| Kredi limiti | `CreditLimit` | Cariye tanınan risk üst sınırı. |
+| Kredi limiti | `CreditLimit` | Risk üst sınırı; bağlama göre cari limiti veya banka kredi limiti. |
+| Kredi hesabı | `CreditAccount` (`Modules/Finance`) | Bankadan kullanılan kredi/leasing hesabı (anapara, taksit); FNS-D87/D88. |
 | Banka / Kasa hesabı | `BankAccount`, `CashAccount`, `TreasuryAccount` | Hazine hesapları. |
 | Vade | `DueDate` | Ödemenin beklendiği tarih. |
 | Kur | `ExchangeRate` | Döviz kuru (TCMB kaynağı kararlarda tanımlıdır). |
@@ -71,17 +75,18 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Satış siparişi | `SalesOrder` | |
 | Satın alma talebi / siparişi | `PurchaseRequest` / `PurchaseOrder` | |
 | Üretim planı / iş emri | `ProductionPlan` / `ProductionOrder` | Tek plan = tek emir (URT-D1). |
-| Reçete / formül | — | Kodda ayrı `Recipe` tipi yoktur; üretim tarafında teknik tanım ve hesaplayıcılar kullanılır. Formül sonuçları backend hesaplayıcısından gelir. |
-| Kesim / boyuna kesim | `CutToLength`, `Slitting` | Rulo/levhanın boya veya enine bölünmesi. |
-| Rulo | `Coil` | |
-| Döküm (no) | `Heat` | Çeliğin döküm partisi / sertifika bilgisi. |
-| Hurda / artık | `Scrap`, `Remnant` | Kesimden kalan kullanılamaz/kullanılabilir parça. |
+| Reçete / formül | — | Kodda ayrı `Recipe` aggregate'i yoktur; Ürün sözleşmesinde üretim reçetesi bağı `ProductManufacturingRecipeBindingV2` vardır. Formül sonuçları backend hesaplayıcısından gelir. |
+| Boy kesme | `CutToLength` | Rulonun belirli boylarda levhaya kesilmesi (AT-043). |
+| Dilme | `Slitting` | Rulonun genişliğinin daha dar bantlara bölünmesi (AT-044). |
+| Rulo | `Coil` (ör. `CoilNumber`) | |
+| Döküm (no) | `Heat` (ör. `HeatNumber`) | Çeliğin döküm partisi / sertifika bilgisi. |
+| Hurda / artık | `Scrap`, `Remnant` (ör. `RemnantClassification`) | Kesimden kalan kullanılamaz/kullanılabilir parça. |
 | Etiket | `Label` | Fiziksel stok birimini izleyen etiket (ADR-INV-001). |
 | Tartım | `Weighing` | Kantarda ölçülen ağırlık kaydı (araç, boşaltma, iade tartımı). |
-| Kantar | `Weighbridge` | Araç tartım istasyonu. |
-| Fason | `Subcontract` | Başka firmaya yaptırılan işleme. |
+| Kantar | `Weighbridge` (ör. `WeighbridgeCalculator`) | Araç tartım istasyonu. |
+| Fason | `Subcontract`; cari rolü `PartyRole.Tolling` | Başka firmaya yaptırılan (veya başka firma için yapılan) işleme. |
 | Sayım | `StockCount` | Fiziksel stok sayımı. |
-| Mutabakat | `Reconciliation` | İki kaynak arasında tutar/miktar eşleştirmesi. |
+| Mutabakat | — | İki kaynak arasında tutar/miktar eşleştirmesi (ör. açılış mutabakatı). Kodda ayrı bir tip yoktur. |
 | Onay | `Approval` | Hazırlayan ≠ onaylayan kuralına tabi işlem adımı. |
 | İş kutusu / görev | `WorkInbox` | Kullanıcının bekleyen görev ve onayları. |
 | Vekâlet | `Delegation` | Onay yetkisinin süreli devri. |
@@ -97,7 +102,7 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Expected version | İyimser eşzamanlılık: istemci okuduğu sürümü gönderir; kayıt değiştiyse 409 conflict döner. |
 | Outbox / Inbox | Dış etkiler aynı transaction'da outbox tablosuna yazılır; tüketiciler inbox ile tekrarı eler. |
 | Read port | Bir modülün başka modüle sunduğu salt-okuma arayüzü (ör. `I…ReadPortV1`). |
-| Participant | Başka modülün komutuna aynı host transaction içinde katılan bileşen (ör. `GoymenERP.Api/*Runtime` klasörleri). |
+| Participant | Başka modülün komutuna aynı host transaction içinde katılan bileşen. Çoğu sahip modülün Infrastructure katmanındadır (ör. `InventoryGoodsReceiptParticipant`); transaction'ı açan host `GoymenERP.Api/*Runtime` klasörlerindedir. |
 | RCSI | SQL Server `READ_COMMITTED_SNAPSHOT`. Uygulama veritabanında açık olması zorunludur; kapalıysa API başlarken durur. |
 | Golden | Formül veya hesaplayıcının beklenen sonucunu sabitleyen örnek set (ör. `docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md`). |
 | Pin / repin | Üretilmiş envanter veya hash'in testte sabitlenmesi / yeniden üretilmesi (recovery envanteri, mimari guard, OpenAPI). |
@@ -109,7 +114,7 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 ### 4.1 Sicil kimlikleri (`DEC-*`)
 
 [`KARAR_SICILI.md`](decisions/KARAR_SICILI.md) ve `.csv`'deki temel kararlar `DEC-<ALAN>-<NNN>` biçimindedir.
-Alanlar: `GOV` yönetişim, `ORG` organizasyon, `CAR` cari, `PRD`/`PRDCT` ürün ve üretim, `SAL` satış, `PUR`
+Alanlar: `GOV` yönetişim, `ORG` organizasyon, `CAR` cari, `PRD` ürün, `PRDCT` üretim, `SAL` satış, `PUR`
 satın alma, `STK` stok, `FIN` finans, `DOC` belge, `AI`, `TEC` teknik, `SET` ayarlar, `LBL` etiket, `MIG`
 migrasyon, `TST` test, `PERF` performans, `INT` entegrasyon, `DATA` veri. Tam alan adı her satırın `Alan`
 sütunundadır.
@@ -132,13 +137,13 @@ grep -rn "SAT-D254" docs/decisions/
 | `SAT-D` | Satış | `SINAN_KARARLARI_2026-10-25_SATIS.md` |
 | `ALS-D` | Alış / satın alma | `SINAN_KARARLARI_2026-11-02_ALIS.md` |
 | `URT-D` | Üretim | `SINAN_KARARLARI_2026-11-01_URETIM.md` |
-| `FNS-D` | Finans (hazine, cari finans, kredi) | `SINAN_KARARLARI_2026-11-02_ALIS_EK9.md` ve sonraki finans dosyaları |
+| `FNS-D` | Finans (hazine, cari finans, kredi) | `SINAN_KARARLARI_2026-11-02_FINANS.md` |
 | `KLN-D` | "Kalan modüller" turu: menü, ayarlar, muhasebe fişi, belge ve diğer modül kararları | `SINAN_KARARLARI_2026-11-03_MENU.md` |
 | `KIM-D` | Kimlik, yerel hesap, rol atama, denetim | `SINAN_KARARLARI_2026-11-12_KIMLIK_VE_DENETIM.md` |
 | `AI-D` | Yapay zekâ | `SINAN_KARARLARI_2026-11-03_AI.md` |
 | `YOL-D` | Yol haritası ve sonraki ek sorular (onay, yaşlandırma vb.) | `SINAN_KARARLARI_2026-11-22_YOL_HARITASI.md` |
 | `ROL-D` | Standart roller ve yetki dağılımı | `SINAN_KARARLARI_2026-11-22_ROL_YETKI.md` |
-| `URN-D` | Ürün, birim, politika katalogları | `SINAN_KARARLARI_2026-11-12_LOJISTIK_EK3.md` ve sonrası |
+| `URN-D` | Ürün, birim, politika katalogları | `SINAN_KARARLARI_2026-11-12_URUN.md` |
 | `LOJ-D` | Lojistik | `SINAN_KARARLARI_2026-11-12_LOJISTIK_F012_F020.md` |
 | `GOV-D` | Süreç / merge yönetişimi | `SINAN_KARARLARI_2026-11-07_K3_DELTA.md` |
 | `CIH-D` | CI hızlandırma | `SINAN_KARARLARI_2026-11-08_CI_HIZLANDIRMA.md` |
@@ -167,7 +172,7 @@ Ayrıntı: [`AGENTS.md`](../AGENTS.md) ve [`GOYMEN_ERP_HIZLI_TESLIM_v4.md`](gove
 | K1 / K2 / K3 | PR risk sınıfı. **K3** dar kapsamdır: DB migration/constraint, para/formül/tolerans, permission/rol, modüller arası sözleşme, `.github/**`, production aktivasyonu. K3'te iki bağımsız exact-head review gerekir; diğerleri K1/K2'dir. |
 | Exact-head review | Merge edilecek commit SHA'sının kendisi üzerinde yapılan review. |
 | `REVIEW-READY <sha>` | Yazarın review'a dondurduğu head. |
-| `DELTA-OK <sha>` | K1/K2'de önceki review'dan sonraki küçük farkın bağımsız onayı. |
+| `DELTA-OK <sha>` | Dondurulmuş `REVIEW-READY` head'inden sonraki farkın (`git diff <eski>..<yeni>`) bağımsız onayı. K1/K2'de olağandır; K3'te yalnız fark mekanikse geçerlidir (GOV-D1, GOV-D6). GOV-D7 koşullarını sağlayan mekanik main merge'ünde ayrı `DELTA-OK` aranmaz. |
 | `DOCS-REVIEW-n` | Yalnız doküman PR'ında bağımsız review imzası. |
 | `NEEDS-SINAN` | Ürün sahibine sorulan, karara bağlanmamış soru. İş durmaz; sıradaki dilime geçilir. |
 | `SINAN-CEVAP` | Ürün sahibinin bu sorulara cevabı. |
@@ -179,4 +184,4 @@ Ayrıntı: [`AGENTS.md`](../AGENTS.md) ve [`GOYMEN_ERP_HIZLI_TESLIM_v4.md`](gove
 | Tren (`claude/tren-<n>`) | Birden çok iş PR'ının toplandığı entegrasyon dalı; tam CI tren → main head'inde bir kez koşar (GOV-D8). |
 | `CODEX-ORCHESTRATOR` | Merge koordinatörü rolü. |
 | Faz 0 tazelik kontrolü | Backend/build-control/recovery dosyası değiştiren PR'da merge öncesi `origin/main`'in head'in atası olduğunun kontrolü. |
-| İnsan kapısı | Deployment, environment, secret, grant/rol/Critical, production aktivasyonu ve `OPEN-*` kapatma; her zaman somut kullanıcı kararı ister. |
+| İnsan kapısı | Deployment, environment, secret, workflow'ların Settings → Actions'ta etkinleştirilmesi, grant/rol/Critical, production aktivasyonu ve `OPEN-*` kapatma; her zaman somut kullanıcı kararı ister. |
