@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command local development start (P1-4, docs/delivery/KOD_MIMARISI_INCELEME_2026-12-08.md).
+# One-command local development start (P1-4 of the 8 December 2026 code architecture review).
 #
 #   tools/dev.sh            # prepare .env, start SQL Server, enable RCSI on the dev database, start API + web
 #   tools/dev.sh --down     # stop the containers (the database volume is kept)

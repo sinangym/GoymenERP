@@ -1,4 +1,4 @@
-"""Pins the one-command local development start (P1-4, docs/delivery/KOD_MIMARISI_INCELEME_2026-12-08.md).
+"""Pins the one-command local development start (P1-4 of the 8 December 2026 code architecture review).
 
 tools/dev.sh and tools/dev.ps1 generate the local cursor signing keys and the synthetic Product issuer into the
 developer's untracked .env; infra/docker-compose.dev.yml passes them to the Development API. The committed files
