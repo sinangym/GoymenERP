@@ -15,10 +15,9 @@ export function NewMenu() {
   const menuRef = useRef<HTMLUListElement>(null)
 
   // An open menu whose items all went away (the snapshot changed) closes, so it never reopens by itself later.
+  // Adjusted during render (React's documented pattern for state derived from props), not in an effect.
   const empty = items.length === 0
-  useEffect(() => {
-    if (empty) setOpen(false)
-  }, [empty])
+  if (empty && open) setOpen(false)
 
   useEffect(() => {
     if (!open) return
