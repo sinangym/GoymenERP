@@ -243,8 +243,8 @@
         {
           "name": "mikroStockCode",
           "type": "code",
-          "required": false,
-          "description": "Mikro stok kodu; yalnız karşılaştırma ve Mikro mutabakat anahtarı, karta çözülmez (KIM-D90)."
+          "required": true,
+          "description": "Mikro stok kodu; Mikro kg mutabakatı ve açılış maliyeti anahtarı (KIM-D90, KIM-D100), karta çözülmez. Etiketsiz stok da bir Mikro koduna bağlanır."
         },
         {
           "name": "heatNumber",
@@ -262,7 +262,7 @@
           "name": "quantityKg",
           "type": "decimal(18,3)",
           "required": true,
-          "description": "Kg miktarı (en çok 3 ondalık). Tartılmadıysa teorik kg (theoreticalWeight = E)."
+          "description": "Kg miktarı (en çok 3 ondalık). Tartılmadıysa teorik kg (weightBasis = Theoretical)."
         },
         {
           "name": "pieceCount",
@@ -271,10 +271,10 @@
           "description": "Uzun üründe etiketteki adet, pozitif tam sayı (KIM-D128); boş = adetle izlenmiyor."
         },
         {
-          "name": "theoreticalWeight",
-          "type": "enum:E|H",
-          "required": false,
-          "description": "E: etiket tartılmadı, kg teoriktir ve note zorunludur; H veya boş: tartıldı (YOL-D82)."
+          "name": "weightBasis",
+          "type": "enum:Weighed|Theoretical",
+          "required": true,
+          "description": "Weighed: tartıldı; Theoretical: tartılmadı, kg teoriktir ve note zorunludur (YOL-D82)."
         },
         {
           "name": "ownerPartyCode",

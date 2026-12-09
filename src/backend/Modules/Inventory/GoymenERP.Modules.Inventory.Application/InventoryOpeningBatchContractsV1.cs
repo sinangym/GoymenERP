@@ -9,10 +9,10 @@ namespace GoymenERP.Modules.Inventory.Application;
 /// approves or rejects the whole batch under <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>, and approval
 /// records one opening count per location and owner through the existing opening-count core.
 /// <para>
-/// B5 (KIM-D90, KIM-D128, YOL-D82): each label names its ERP product card by <c>productCode</c>; <c>mikroStockCode</c> is a
-/// comparison value only (the Mikro reconciliation key), never resolved to a card. A long product's label may count its pieces
-/// (<c>pieceCount</c>). An unweighed label carries its theoretical kilograms with <c>theoreticalWeight</c> = <c>E</c> and a
-/// <c>note</c> saying so. Stock the company does not own (tolling/consignment) names its owner by <c>ownerPartyCode</c>
+/// B5 (KIM-D90, KIM-D100, KIM-D128, YOL-D82): each label names its ERP product card by <c>productCode</c>; the required
+/// <c>mikroStockCode</c> is the Mikro reconciliation and opening-cost key (KIM-D100), never resolved to a card. A long
+/// product's label may count its pieces (<c>pieceCount</c>). An unweighed label carries its theoretical kilograms with
+/// <c>weightBasis</c> = <c>Theoretical</c> and a <c>note</c> saying so. Stock the company does not own (tolling/consignment) names its owner by <c>ownerPartyCode</c>
 /// (an ERP Cari code or the Mikro code): it is recorded under that owner and stays out of the stock value. An external
 /// warehouse location is still refused per line (B5b).
 /// </para>
@@ -25,14 +25,14 @@ public static class InventoryOpeningBatchFormatV1
     public static IReadOnlyList<string> Columns { get; } =
     [
         "sourceSystem", "sourceId", "locationCode", "labelCode", "productCode", "mikroStockCode", "heatNumber", "coilNumber",
-        "quantityKg", "pieceCount", "theoreticalWeight", "ownerPartyCode", "note",
+        "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note",
     ];
 
-    /// <summary>YOL-D82: the <c>theoreticalWeight</c> value of an unweighed label (any other non-empty value is refused).</summary>
-    public const string TheoreticalWeightYes = "E";
+    /// <summary>YOL-D82: the <c>weightBasis</c> of a weighed label.</summary>
+    public const string WeightBasisWeighed = "Weighed";
 
-    /// <summary>YOL-D82: the value of a weighed label (the same as an empty cell).</summary>
-    public const string TheoreticalWeightNo = "H";
+    /// <summary>YOL-D82: the <c>weightBasis</c> of an unweighed label: its kilograms are theoretical and its note says so.</summary>
+    public const string WeightBasisTheoretical = "Theoretical";
 
     /// <summary>The longest note a line keeps.</summary>
     public const int NoteMaximumLength = 500;
@@ -62,7 +62,7 @@ public static class InventoryOpeningBatchCodesV1
     /// <summary>KIM-D128: a piece count that is not a positive whole number.</summary>
     public const string PieceCountInvalid = "piece_count_invalid";
 
-    /// <summary>YOL-D82: a <c>theoreticalWeight</c> value other than E, H or empty.</summary>
+    /// <summary>YOL-D82: a <c>weightBasis</c> other than Weighed or Theoretical.</summary>
     public const string ValueInvalid = "value_invalid";
 
     /// <summary>YOL-D82: an unweighed label (theoretical kilograms) without the note that says so.</summary>

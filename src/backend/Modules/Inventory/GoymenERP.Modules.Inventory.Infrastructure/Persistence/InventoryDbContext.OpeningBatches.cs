@@ -54,7 +54,7 @@ internal sealed class InventoryOpeningBatchLineRow : IInventoryTenantRow
     public string ProductVersion { get; set; } = string.Empty;
     public decimal QuantityKg { get; set; }
 
-    /// <summary>KIM-D90 (B5): the file's Mikro stock code, a comparison value (the Mikro reconciliation key) only.</summary>
+    /// <summary>KIM-D90/KIM-D100 (B5): the file's Mikro stock code, the Mikro reconciliation and opening-cost key; never a card.</summary>
     public string? MikroStockCode { get; set; }
 
     /// <summary>KIM-D128 (B5): the counted pieces of a long product's label; null = not counted in pieces.</summary>

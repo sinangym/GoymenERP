@@ -48,9 +48,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((locationCode, 3, "2242.625"), (preview.Locations.Single().LocationCode, preview.Locations.Single().Pieces, preview.Locations.Single().TotalKg));
 
         var refused = Csv(locationCode, ("STOKERP", "B-1", "SYN-BAD-1", "SYN-OLD-1", "1"), ("STOKERP", "B-1", "SYN-BAD-1", "SYN-OLD-9", "0"))
-            .Concat(Encoding.UTF8.GetBytes($"STOKERP,B-3,NOWHERE,SYN-BAD-3,SYN-OLD-1,,,,5,,,,\n"
+            .Concat(Encoding.UTF8.GetBytes($"STOKERP,B-3,NOWHERE,SYN-BAD-3,SYN-OLD-1,MIKRO-1,,,5,,Weighed,,\n"
                 + $"STOKERP,B-4,{locationCode},SYN-BAD-4,SYN-OLD-1,,,,,0,X,CARI-1,\n"
-                + $"SAYIM,B-5,{locationCode},SYN-BAD-5,SYN-OLD-1,,,,3,,E,,\n")).ToArray();
+                + $"SAYIM,B-5,{locationCode},SYN-BAD-5,SYN-OLD-1,MIKRO-1,,,3,,Theoretical,,\n")).ToArray();
         await using (var scope = BatchService(run, submitter, codes))
         {
             var bad = await scope.Service.PreviewAsync("SYN-hatali.csv", refused, CountedOn, default);
@@ -60,8 +60,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     (4, "locationCode", InventoryOpeningBatchCodesV1.LocationUnknown),
                     // B5: an owner code naming no Cari, a zero piece count, an unknown theoretical-weight value; YOL-D82: an
                     // unweighed label needs its note.
+                    // KIM-D100: the Mikro code is required.
+                    (5, "mikroStockCode", InventoryOpeningBatchCodesV1.Required),
                     (5, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerUnknown), (5, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountInvalid),
-                    (5, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid), (5, "theoreticalWeight", InventoryOpeningBatchCodesV1.ValueInvalid),
+                    (5, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid), (5, "weightBasis", InventoryOpeningBatchCodesV1.ValueInvalid),
                     (6, "note", InventoryOpeningBatchCodesV1.NoteRequired)],
                 bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal(422, (await Assert.ThrowsAsync<InventoryOpeningBatchException>(() => scope.Service.SubmitAsync("SYN-hatali.csv",
@@ -551,17 +553,17 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // KIM-D90: the ERP card by its code, the Mikro code only as a comparison; KIM-D128: pieces; YOL-D82: a SAYIM row, an
         // unweighed label with its note, and a consignment row under its owner.
         var file = Encoding.UTF8.GetBytes(header
-            + $"SAYIM,F-1/1,{locationCode},SYN-B5-1,SYN-ERP-1,MIKRO-HEA200,,,1200.5,12,H,,\n"
-            + $"SAYIM,F-1/2,{locationCode},TMP-0001,SYN-ERP-1,MIKRO-HEA200,,,600,6,E,,\"Tartilmadi; teorik kg\"\n"
-            + $"SAYIM,F-1/3,{locationCode},SYN-B5-3,SYN-ERP-1,,,,300,,,CAR-SYN-EMANET,Fason emanet\n");
+            + $"SAYIM,F-1/1,{locationCode},SYN-B5-1,SYN-ERP-1,MIKRO-HEA200,,,1200.5,12,Weighed,,\n"
+            + $"SAYIM,F-1/2,{locationCode},TMP-0001,SYN-ERP-1,MIKRO-HEA200,,,600,6,Theoretical,,\"Tartilmadi; teorik kg\"\n"
+            + $"SAYIM,F-1/3,{locationCode},SYN-B5-3,SYN-ERP-1,MIKRO-FASON,,,300,,Weighed,CAR-SYN-EMANET,Fason emanet\n");
         var submitter = run.Actor;
         var approver = Guid.NewGuid();
 
         await using (var scope = BatchService(run, submitter, codes))
         {
             var refused = await scope.Service.PreviewAsync("SYN-b5-hatali.csv", Encoding.UTF8.GetBytes(header
-                + $"SAYIM,G-1,{locationCode},SYN-B5-9,SYN-ERP-1,,,,1,,,CAR-SYN-PASIF,\n"
-                + $"SAYIM,G-2,{locationCode},SYN-B5-8,SYN-ERP-1,,,,1,,,CAR-SYN-IKI,\n"), CountedOn, default);
+                + $"SAYIM,G-1,{locationCode},SYN-B5-9,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-PASIF,\n"
+                + $"SAYIM,G-2,{locationCode},SYN-B5-8,SYN-ERP-1,MIKRO-X,,,1,,Weighed,CAR-SYN-IKI,\n"), CountedOn, default);
             Assert.Equal([(2, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerInactive), (3, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerAmbiguous)],
                 refused.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
 
@@ -588,7 +590,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             ("@o", ownerParty)));
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCountLines WHERE PieceCount IS NOT NULL"));
         // The counter's facts stay on the batch lines: the Mikro comparison code, the theoretical flag with its note, the owner.
-        Assert.Equal("1|MIKRO-HEA200|12|0|||;2|MIKRO-HEA200|6|1||Tartilmadi; teorik kg|;3|||0|" + ownerAccount.ToString("D").ToUpperInvariant() + "|Fason emanet|",
+        Assert.Equal("1|MIKRO-HEA200|12|0|||;2|MIKRO-HEA200|6|1||Tartilmadi; teorik kg|;3|MIKRO-FASON||0|" + ownerAccount.ToString("D").ToUpperInvariant() + "|Fason emanet|",
             await run.ScalarAsync<string>("""
                 SELECT STRING_AGG(CONCAT(LineNumber - 1, '|', MikroStockCode, '|', PieceCount, '|', CAST(TheoreticalWeight AS int), '|',
                     CONVERT(varchar(36), OwnerCompanyAccountId), '|', Note, '|'), ';') WITHIN GROUP (ORDER BY LineNumber)
@@ -603,7 +605,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static byte[] Csv(string locationCode, params (string System, string Source, string Label, string Product, string Kg)[] lines) =>
         Encoding.UTF8.GetBytes(string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n"
-            + string.Concat(lines.Select(line => $"{line.System},{line.Source},{locationCode},{line.Label},{line.Product},,,,{line.Kg},,,,\n")));
+            + string.Concat(lines.Select(line => $"{line.System},{line.Source},{locationCode},{line.Label},{line.Product},MIKRO-1,,,{line.Kg},,Weighed,,\n")));
 
     /// <summary>
     /// The batch service over real SQL. <paramref name="batchLocations"/> is the location port the approval's re-validation reads;

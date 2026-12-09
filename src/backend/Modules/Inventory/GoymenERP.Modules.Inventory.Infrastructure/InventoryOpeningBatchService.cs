@@ -374,7 +374,8 @@ public sealed class InventoryOpeningBatchService(
             Require(line.LabelCode, "labelCode", CodeMaximumLength);
             // KIM-D90: the label names its ERP card; the Mikro stock code is only compared (and reconciled) by.
             Require(line.ProductCode, "productCode", CodeMaximumLength);
-            Optional(line.MikroStockCode, "mikroStockCode", CodeMaximumLength);
+            // KIM-D100 / YOL-D80: the opening cost and the Mikro kg reconciliation are by Mikro code, so every label carries one.
+            Require(line.MikroStockCode ?? "", "mikroStockCode", CodeMaximumLength);
             Optional(line.HeatNumber, "heatNumber", CodeMaximumLength);
             Optional(line.CoilNumber, "coilNumber", CodeMaximumLength);
             Optional(line.OwnerPartyCode, "ownerPartyCode", CodeMaximumLength);
@@ -397,14 +398,17 @@ public sealed class InventoryOpeningBatchService(
             // YOL-D82: an unweighed label carries its theoretical kilograms and a note saying so.
             switch (Cell(10))
             {
-                case "" or InventoryOpeningBatchFormatV1.TheoreticalWeightNo:
+                case InventoryOpeningBatchFormatV1.WeightBasisWeighed:
                     break;
-                case InventoryOpeningBatchFormatV1.TheoreticalWeightYes:
+                case InventoryOpeningBatchFormatV1.WeightBasisTheoretical:
                     line = line with { TheoreticalWeight = true };
                     if (line.Note is null) issues.Add(new(lineNumber, "note", InventoryOpeningBatchCodesV1.NoteRequired));
                     break;
+                case "":
+                    issues.Add(new(lineNumber, "weightBasis", InventoryOpeningBatchCodesV1.Required));
+                    break;
                 default:
-                    issues.Add(new(lineNumber, "theoreticalWeight", InventoryOpeningBatchCodesV1.ValueInvalid));
+                    issues.Add(new(lineNumber, "weightBasis", InventoryOpeningBatchCodesV1.ValueInvalid));
                     break;
             }
 
