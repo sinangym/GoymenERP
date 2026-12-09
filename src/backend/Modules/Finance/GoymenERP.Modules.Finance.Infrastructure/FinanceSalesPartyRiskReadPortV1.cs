@@ -327,7 +327,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// SAT-D492 with SINAN-CEVAP 7545199574 §3 (FNS-D31 (2), DEC-FIN-016): per currency, the customer's received cheques and notes
     /// not yet collected — in the portfolio or at the bank for collection. Their receivable stays open until collection, so Sales
     /// takes this amount out of the balance component and adds it back after the zero floor as documentary risk (never netted with
-    /// supplier debt). A bounced, protested or returned instrument is not counted: its debt is the open receivable again. A row
+    /// supplier debt). SINAN-CEVAP 7551598203: a bounced or protested instrument is counted the same way — its debt is an open
+    /// receivable, but it is never netted with supplier debt or advances. A collected one (its money is a payment) or one returned
+    /// to the customer (its debt is an ordinary open receivable) is not counted. A row
     /// Finance cannot read → Unavailable. P2-f's opening instruments (whose opening receivable the instrument closes, Mikro's way)
     /// must NOT be counted here when they arrive: their receivable is not open, so nothing is to be taken out of the balance.
     /// </summary>
@@ -336,9 +338,11 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     {
         const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
         const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protested = (int)CustomerInstrumentStatus.Protested;
         var rows = await dbContext.CustomerInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
-                && (row.Status == inPortfolio || row.Status == atBank))
+                && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested))
             .Select(row => new { row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();

@@ -104,6 +104,16 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_7_a_bounced_cheque_is_never_netted_and_is_added_after_the_floor()
+    {
+        // SINAN-CEVAP 7551598203: a bounced (or protested) cheque's 50 stays an open receivable but is documentary risk like an
+        // uncollected one; with 80 supplier debt: balance 50 − 50 − 80 → 0, plus 50 → risk 50 (not 0).
+        var evaluation = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(50m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(50m));
+        Assert.Equal((SalesRiskOutcome.Within, 50m), (evaluation.Outcome, evaluation.InLimitCurrency!.GrossRisk!.Value.Amount));
+    }
+
+    [Fact]
     public void Golden_5_a_foreign_limit_never_rounds_the_intermediate_TL_values()
     {
         // Review A P1-1 (SAT-D206): USD limit at 40, EUR at 40.0199. 10 EUR = 400.199 TL exactly → 10.004975 USD → 10.00 USD,

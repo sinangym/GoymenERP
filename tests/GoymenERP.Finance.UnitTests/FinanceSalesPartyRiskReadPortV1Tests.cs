@@ -136,7 +136,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
     }
 
     [Fact]
-    public async Task Uncollected_cheques_and_notes_are_the_documentary_risk_and_collected_or_returned_ones_are_not()
+    public async Task Uncollected_bounced_and_protested_cheques_and_notes_are_the_documentary_risk_and_collected_or_returned_ones_are_not()
     {
         CustomerInstrumentRow Instrument(CustomerInstrumentStatus status, string amount, Guid? currency = null, Guid? party = null,
             Guid? company = null) => new()
@@ -155,9 +155,11 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             Instrument(CustomerInstrumentStatus.InPortfolio, "30.00"),
             Instrument(CustomerInstrumentStatus.AtBankForCollection, "10.00"),
             Instrument(CustomerInstrumentStatus.InPortfolio, "5.00", currency: Usd),
-            // Collected (its money is a payment), bounced and returned (the debt is the open receivable again): not counted.
+            // SINAN-CEVAP 7551598203: bounced and protested ones are documentary risk too (never netted).
+            Instrument(CustomerInstrumentStatus.Bounced, "50.00"),
+            Instrument(CustomerInstrumentStatus.Protested, "7.00", currency: Usd),
+            // Collected (its money is a payment) and returned (an ordinary open receivable): not counted.
             Instrument(CustomerInstrumentStatus.Collected, "999.00"),
-            Instrument(CustomerInstrumentStatus.Bounced, "999.00"),
             Instrument(CustomerInstrumentStatus.ReturnedToCustomer, "999.00"),
             // Another customer's and another company's instruments never reach this one.
             Instrument(CustomerInstrumentStatus.InPortfolio, "999.00", party: Guid.NewGuid()),
@@ -167,7 +169,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
 
         Assert.Equal(FinanceSalesPartyRiskReadPortV1.DocumentaryRiskSource, answer.DocumentaryRisk!.Source);
-        AssertAmounts(answer.DocumentaryRisk, new(Try, 40m), new(Usd, 5m));
+        AssertAmounts(answer.DocumentaryRisk, new(Try, 90m), new(Usd, 12m));
         // The receivable stays gross; Sales takes the covered part out of the balance.
         Assert.Equal([new SalesPartyRiskAmountV1(Try, 100m)], answer.OpenReceivables.Amounts);
     }
