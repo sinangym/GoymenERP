@@ -1763,7 +1763,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceTreasuryBalanceReadService.cs"] = new("8f4ba8edb41992b78d935bbbf16219d434ccc59da7d199b19c37d9f545482fa1", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // Measured closure source: a2a5adbf -> b275eb31; existing API counts retained; full K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("b275eb319e50bffb22926cdebb29685d94975d803df0cf594f60426b7d092687", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // FX-D (FNS-D159): the receipt side in the receipt's currency, the item side (currency, amount) in the item's (b275eb31 -> d426e6ce).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("d426e6ce63c490152cf28fe7478d058fd3c50212bf094fb6b81815df0e5e6e18", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("13532be00ce87355d6f780fa8ae8919be1a98bc646eb2126856d26e317963bce", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.

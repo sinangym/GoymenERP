@@ -17,9 +17,10 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var guard = Assert.IsType<SqlOperation>(new AddCrossCurrencyAllocations().DownOperations[0]).Sql;
         await run.ScalarAsync<int>(guard + "\nSELECT 1;");
 
-        var invoice = await run.AdmitForeignPayableAsync("1000.00", "34.25", "34250.00");
+        var invoice = await run.AdmitForeignPayableAsync("1000.00", "34.25", "34250.00", new DateOnly(2026, 11, 1));
         var payment = await run.RecordPaymentAsync("20000.00");
-        var request = Allocate(payment, invoice.Installments[0].OpenItemId, "400.00") with { AmountCurrencyId = FxDollar };
+        var request = Allocate(payment, invoice.Installments[0].OpenItemId, "400.00")
+            with { AmountCurrencyId = FxDollar, EconomicDate = new DateOnly(2026, 11, 30) };
         var created = await run.CreateWithRatesAsync("fx-cross", request);
         Assert.Equal(CommandOutcome.Succeeded, created.Outcome);
         Assert.Equal(("14000", FxDollar, "400.00", "35"),
@@ -42,6 +43,16 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PaymentId = @id", ("@id", payment)));
 
+        // The dated owner read (YOL-D45; FX-B reads it) and the detail read take the item side: 1000.00 - 400.00 USD.
+        var dated = await run.AsOfAsync(new DateOnly(2026, 11, 30));
+        Assert.Equal(ReadOutcome.Found, dated.Outcome);
+        Assert.Equal("600.00", Assert.Single(dated.Resource!.Items).OutstandingAmount.Money!.Amount);
+        Assert.Equal("1000.00",
+            Assert.Single((await run.AsOfAsync(new DateOnly(2026, 11, 29))).Resource!.Items).OutstandingAmount.Money!.Amount);
+        var detail = await run.DetailAsync(CompanyA, request.AllocationId);
+        Assert.Equal(ReadOutcome.Found, detail.Outcome);
+        Assert.Equal(("14000", "400.00"), (detail.Resource!.Allocation.Amount, detail.Resource.Allocation.ItemAmount!));
+
         // The item side is set as one unit, and the Down refuses while such an allocation exists.
         var partial = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "UPDATE finance.PaymentAllocations SET ExchangeRateText = NULL WHERE Id = @id; SELECT 1;",
@@ -57,5 +68,23 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
             "SELECT UnallocatedAmountText FROM finance.PaymentAllocationStates WHERE PaymentId = @id", ("@id", payment)));
         Assert.Equal("1000.00", await run.ScalarAsync<string>(
             "SELECT OutstandingAmountText FROM finance.OpenItems WHERE Id = @id", ("@id", request.OpenItemId)));
+
+        // SAT-D96 confirmed cancellation of the invoice releases a cross-currency allocation: the payment gets its TRY back,
+        // the item its USD (then the whole item is reversed), and the realized difference is reversed in the same save.
+        var second = Allocate(payment, invoice.Installments[0].OpenItemId, "250.00")
+            with { AmountCurrencyId = FxDollar, ExpectedOpenItemVersion = "3" };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.CreateWithRatesAsync("fx-cross-2", second)).Outcome);
+        Assert.Equal("11250.00", await run.ScalarAsync<string>(
+            "SELECT UnallocatedAmountText FROM finance.PaymentAllocationStates WHERE PaymentId = @id", ("@id", payment)));
+        Assert.Equal(CommandOutcome.Succeeded,
+            (await run.CancelAsync("fx-cross-cancel", invoice, releaseActiveAllocations: true)).Outcome);
+        Assert.Equal("20000.00", await run.ScalarAsync<string>(
+            "SELECT UnallocatedAmountText FROM finance.PaymentAllocationStates WHERE PaymentId = @id", ("@id", payment)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.PaymentAllocations WHERE Id = @id AND Status = 2 AND ItemAmountText = '250.00' "
+            + "AND AmountText = '8750'", ("@id", second.AllocationId)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND EventKind = 2 "
+            + "AND DifferenceText = '187.50' AND Effect = 2", ("@id", second.AllocationId)));
     }
 }
