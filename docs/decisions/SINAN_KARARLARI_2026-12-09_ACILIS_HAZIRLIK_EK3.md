@@ -1,6 +1,6 @@
 # Sinan Kararları — 9 Aralık 2026 EK3 (çek/senet açılışı ve ciro, riskte çek bileşeni, faturasız giden ödemenin amacı, emanet stok sahibi, kur farkı değerlemesi ve eksik kur, yuvarlama farkı, ürün ailesi şartı, hizmet kartları, Onaylarım'da onay/ret, eski cari açılış yolu, TCMB kur kaynağı, tren merge yetkisi)
 
-Bu belge önceki karar dosyalarını silmez; YOL-D107–YOL-D114, SAT-D495–SAT-D502, FNS-D166–FNS-D173,
+Bu belge önceki karar dosyalarını silmez; YOL-D107–YOL-D114, SAT-D495–SAT-D503, FNS-D166–FNS-D173,
 KIM-D131–KIM-D139, KLN-D129–KLN-D130, ALS-D142 ve GOV-D20'yi ekler. Değiştirilen önceki hükümler yalnız şunlardır.
 Her biri ilgili karar satırının Karar sütununda, AI karar dizininin tanıdığı etken fiille ("günceller", "genişletir")
 "Bu karar …" diye başlayan ayrı bir cümleyle de yazılıdır:
@@ -49,6 +49,7 @@ içindeki kimlikler editoryal ektir. "(Önerilen)" işaretleri soranındır. Kar
 - S15–S16: 15:20 kartı. S17: 15:52 kartı. S18–S21: 17:37 kartı. S22–S23: 17:39 kartı. S24–S25: 17:55 kartı.
 - S26: 17:58 kartı. S27: 18:08 kartı. S28: 18:35 kartı. S29–S31: 20:10 kartı. S32: 20:59 kartı.
 - S33–S34: 22:09 kartı. S35–S37: 22:32 kartı. S38: 22:49 kartı; Sinan serbest metin yazdı.
+- S39: 9 Aralık gece kartı (PR #1287 review'larındaki fason çakışması üzerine).
 
 Issue #1189 SINAN-CEVAP kayıtları:
 [7545199574](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7545199574) (S1–S3),
@@ -69,7 +70,8 @@ Issue #1189 SINAN-CEVAP kayıtları:
 [7565671115](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7565671115) (S32),
 [7567469098](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7567469098) (S33–S34),
 [7568133617](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7568133617) (S35–S37),
-[7568477609](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7568477609) (S38).
+[7568477609](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7568477609) (S38),
+[7569601519](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7569601519) (S39).
 
 Depo herkese açık olduğu için kişi adı, müşteri veya tedarikçi adı, gerçek tutar, kur değeri ve limit değeri yazılmaz.
 Örneklerdeki tutarlar kartlardaki örnek sayılardır.
@@ -124,6 +126,7 @@ Sinan'ın serbest metin cevapları aynen:
 | S36 | Çek ciro, fatura kapatma. Ciro tutarı bakiyeden düşüyor ama fatura satırı hâlâ 'açık' görünüyor. Ne olsun? | Tahsilat gibi faturaya dağıtılsın (Önerilen) | Ciro, tahsilat gibi faturalara dağıtılabilen bir kaynak olur. Ciro karşılıksız çıkarsa dağıtım ters kayıtla geri alınır. (Seçilmeyen: "Dağıtılmadan kalsın".) |
 | S37 | Çek ciro, çift rollü firma. Başka bir müşterinin çekini ciro ederek kapattığımız tedarikçi borcu, o firmanın müşteri riskinden düşülmeye devam etsin mi? | Hayır, kapanan borç düşülmesin (Önerilen) | Ciroyla kapanan tedarikçi borcu artık açık değil; risk kuralı yalnız açık tedarikçi faturalarını düşer. Verilen çekle kapatılan borca da aynı kural uygulanır. (Seçilmeyen: "Evet, düşülmeye devam etsin".) |
 | S38 | Ton birimi. Birim açılınca stoklu kartlarda da ton kullanılabilir hale geldi. Ton nerede kullanılabilsin? | Serbest metin: "Hizmette de kg olsun" | Seçilmeyenler: "Yalnız hizmet kartlarında (Önerilen)": ton yalnız HZM kartlarının satış ve alış biriminde. "Stoklu kartta alış birimi de olsun": 1 ton = 1000 kg sabit çevrim. |
+| S39 | Hizmet satışı için "marj olmasın" ve "sevksiz, doğrudan fatura" seçildi; kartta örnek olarak fason dilme de geçiyordu. Fason hizmetin eski kilitli kuralları var: bedel teslim tartısındaki net kg'la faturalanır, tartısız fason teslim kaydedilemez; listede fiyat veya taban varsa altına inen fiyat istisna onayı ister. Fason hizmet satırı nasıl olsun? | Fason eski kuralla kalsın (Önerilen) | Fason dilme/boyama satırı teslim tartısı net kg'ıyla faturalanır, taban/iskonto istisnası sürer. "Marj yok" ve "sevksiz doğrudan fatura" yalnız nakliye, vinç, kantar gibi fason dışı hizmetlere uygulanır. (Seçilmeyenler: "Fasonda da sevksiz fatura"; "Yalnız marj kuralları kalksın".) |
 
 ## Kararlar
 
@@ -160,8 +163,9 @@ Sinan'ın serbest metin cevapları aynen:
 | SAT-D498 | HZM sipariş satırı birimi (S30; SAT-D443'ü sınırlar) | HZM satırı kartın kendi satış biriminde sipariş edilir. Stoklu kartlarda SAT-D443 aynen kalır. Bu karar SAT-D443'ü HZM satırı için genişletir. | Satış siparişi satırı |
 | KIM-D138 | HZM satılabilir/alınabilir işaretleri (S31) | Her hizmet kartında ayrı ayrı elle işaretlenir. | Ürün kartı |
 | FNS-D172 | Farklı para birimiyle kapatmada yuvarlama farkı (S32; FNS-D159'u uygular) | Kalan fark, dövizin en küçük biriminin (0,01) o günkü TCMB döviz satış kuruyla TL değerinden küçükse kalem tam kapanır ve fark kur farkı satırına yazılır. Sınır kurdan kendiliğinden çıkar; sabit tolerans tutarı seçilmedi. Yalnız yuvarlamadan doğan fark kapanır, ikinci para hareketi yoktur. Bu karar FNS-D159'u genişletir. | Finans dağıtım (FX-D, PR #1274), kur farkı |
-| SAT-D499 | Hizmet satırında marj (S33) | Hizmet satırında marj gösterilmez; marja bağlı taban fiyat ve iskonto istisnası kontrolü hizmette uygulanmaz. Fiyat onayı normal sipariş onayında kalır. Fason hizmet siparişindeki taban ve iskonto kuralı (SAT-D178) bu satırla değiştirilmez; fason satırlarıyla ilişkisi `NEEDS-SINAN` (Sınırlar). | Satış siparişi, fiyat kontrolleri |
-| SAT-D500 | Hizmet satırının faturası (S34) | Hizmet satırı sevk ve irsaliye gerektirmez; sipariş onayından sonra doğrudan faturaya hazır olur. Aynı siparişteki stoklu satırlar irsaliyeyle devam eder. Fason hizmet bedelinin teslim tartısı net kg'ıyla faturalanması (SAT-D309, LOJ-D4, LOJ-D9, LOJ-D12) bu satırla değiştirilmez; fason satırlarıyla ilişkisi `NEEDS-SINAN` (Sınırlar). | Satış → lojistik → fatura akışı |
+| SAT-D499 | Hizmet satırında marj (S33) | Hizmet satırında marj gösterilmez; marja bağlı taban fiyat ve iskonto istisnası kontrolü hizmette uygulanmaz. Fiyat onayı normal sipariş onayında kalır. Fason dışı hizmet satırına (nakliye, vinç, kantar gibi) uygulanır; fason satırı SAT-D503'tedir. | Satış siparişi, fiyat kontrolleri |
+| SAT-D500 | Hizmet satırının faturası (S34) | Hizmet satırı sevk ve irsaliye gerektirmez; sipariş onayından sonra doğrudan faturaya hazır olur. Aynı siparişteki stoklu satırlar irsaliyeyle devam eder. Fason dışı hizmet satırına (nakliye, vinç, kantar gibi) uygulanır; fason satırı SAT-D503'tedir. | Satış → lojistik → fatura akışı |
+| SAT-D503 | Fason hizmet satırı (S39; SAT-D178, SAT-D309, LOJ-D4, LOJ-D9, LOJ-D12'yi uygular) | Fason dilme/boyama satırı eski kuralla kalır: bedel müşteriye geri teslim edilen malın teslim tartısındaki net kg'ıyla faturalanır, tartısız fason teslim kaydedilemez; listede fiyat veya taban varsa altına inen fiyat istisna onayı ister. SAT-D499 ve SAT-D500 fason satırına uygulanmaz. | Satış fason hizmet siparişi, lojistik teslim tartısı, fiyat kontrolleri |
 | SAT-D501 | Cirolu çekin riskten düşmesi (S35; SAT-D497'yi netleştirir) | Vade geçse de Finans "ödendi" işaretleyene kadar çek müşterinin evraklı riskinde kalır. Vadesi geçmiş cirolu çekler toplu işaretlenebilmesi için bir listede toplanır. Bu karar SAT-D497'yi günceller. | Satış riski, Finans cirolu çek listesi (P2-f1c) |
 | FNS-D173 | Cironun faturaya dağıtılması (S36; FNS-D168'i uygular) | Ciro, tahsilat gibi faturaya dağıtılabilen bir kaynaktır ve fatura satırını kapatır. Çek karşılıksız çıkarsa dağıtım ters kayıtla geri alınır. Bu karar FNS-D147'yi genişletir. | Finans dağıtım (P2-f1c) |
 | SAT-D502 | Çift rollü firmada ciroyla ya da verilen çekle kapanan tedarikçi borcu (S37; SAT-D492'yi netleştirir) | Ciroyla ya da verilen çekle kapanan tedarikçi borcu açık değildir; müşteri riskinden düşülmez. SAT-D492 yalnız açık tedarikçi faturalarını düşer. Bu karar SAT-D492'deki "açık tedarikçi faturası" kapsamını günceller. Kontrol örneği (editoryal; kartta değil, P2-f1a kod oturumunun golden'ı): müşteriden alacak 40, tedarikçi faturası 80, verilen çek 80 → risk 40. | Satış kredi riski (PR #1285) |
@@ -173,11 +177,6 @@ S8 (CI kuyruğunda tren ve eski koşuların iptali) GOV-D8'in uygulamasıdır; y
 
 - **Elle kur girişi:** provadan önce TCMB kaynağı açılmazsa elle kur girilip girilmeyeceği sorulmadı
   (`NEEDS-SINAN`, YOL-D114).
-- **Fason hizmet satırı (`NEEDS-SINAN`):** S33–S34 kartlarındaki örneklerde fason dilme de vardı, ama kartlar fason
-  hizmet siparişine ait kilitli kuralları anmadı: taban/iskonto istisnası (SAT-D178) ve bedelin teslim tartısı net
-  kg'ıyla faturalanması (SAT-D309, LOJ-D4, LOJ-D9, LOJ-D12). SAT-D499 ve SAT-D500 bu kuralları değiştirmez; Sinan'a
-  ayrıca sorulana kadar fason hizmet siparişinde bu kurallar sürer, SAT-D499/SAT-D500 fason dışı hizmet satırına
-  (nakliye, vinç, kantar gibi) uygulanır.
 - **Mali müşavir teyidi (açık nokta, karar değil):** FNS-D167 ve FNS-D172'nin resmî kayıtla ilişkisi ve kur farkı
   faturasında KDV, EK2'deki açık noktaya bağlıdır. ERP çıktısı yönetim bilgisidir; resmî fiş Mikro'dadır (YOL-D3).
 - SAT-D495–SAT-D497, SAT-D501, SAT-D502, FNS-D166, FNS-D168–FNS-D173, KIM-D133, KLN-D130 ve YOL-D107–YOL-D112

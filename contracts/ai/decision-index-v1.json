@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "22117fa167a1aec6fad31d7755fb40798e1c472c4fa2d631f4329ec2ae07a898",
+ "source_set_sha256": "b08e1d68d58fe99c4964f2575a5efc609848a460f406e45d3e0f07bd47995d7c",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1013,7 +1013,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
    "kind": "sinan_kararlari",
-   "sha256": "0de273c26d82fe3945a3eb9cdecd1963a02bda8290292f30ccc202d400089223"
+   "sha256": "3702c89a5f34df1ae77b0b15580a26e0a192cbdc39ef80c583e19bdaf0f93d51"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -1031,11 +1031,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1761,
+  "record_count": 1762,
   "conflict_count": 0,
   "ambiguous_relation_count": 31,
   "status_counts": {
-   "kilitli": 1732,
+   "kilitli": 1733,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1044,7 +1044,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1616,
+   "sinan_karari": 1617,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1052,7 +1052,7 @@
   "personal_data_candidate_count": 251,
   "masked_record_count": 251,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1492,
+   "bulut_uygun_aday": 1493,
    "yerel_kalir": 269
   }
  },
@@ -55895,7 +55895,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 132
+    "line": 135
    },
    "also_seen_in": [],
    "scope": {
@@ -55913,7 +55913,7 @@
      "target": "SAT-D52",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 132,
+     "line": 135,
      "target_known": true
     }
    ],
@@ -55937,7 +55937,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 133
+    "line": 136
    },
    "also_seen_in": [],
    "scope": {
@@ -55968,7 +55968,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 134
+    "line": 137
    },
    "also_seen_in": [],
    "scope": {
@@ -55984,7 +55984,7 @@
      "target": "SAT-D492",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 134,
+     "line": 137,
      "target_known": true
     }
    ],
@@ -56008,7 +56008,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 135
+    "line": 138
    },
    "also_seen_in": [],
    "scope": {
@@ -56037,7 +56037,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 136
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -56053,7 +56053,7 @@
      "target": "YOL-D82",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 136,
+     "line": 139,
      "target_known": true
     }
    ],
@@ -56077,7 +56077,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 137
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -56093,7 +56093,7 @@
      "target": "FNS-D161",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 137,
+     "line": 140,
      "target_known": true
     }
    ],
@@ -56117,7 +56117,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 138
+    "line": 141
    },
    "also_seen_in": [],
    "scope": {
@@ -56133,7 +56133,7 @@
      "target": "SAT-D492",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 138,
+     "line": 141,
      "target_known": true
     }
    ],
@@ -56157,7 +56157,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 139
+    "line": 142
    },
    "also_seen_in": [],
    "scope": {
@@ -56186,7 +56186,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 140
+    "line": 143
    },
    "also_seen_in": [],
    "scope": {
@@ -56215,7 +56215,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 141
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
@@ -56232,7 +56232,7 @@
      "target": "SAT-D52",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 141,
+     "line": 144,
      "target_known": true
     }
    ],
@@ -56258,7 +56258,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 142
+    "line": 145
    },
    "also_seen_in": [],
    "scope": {
@@ -56275,7 +56275,7 @@
      "target": "SAT-D492",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 142,
+     "line": 145,
      "target_known": true
     }
    ],
@@ -56306,7 +56306,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 143
+    "line": 146
    },
    "also_seen_in": [],
    "scope": {
@@ -56339,7 +56339,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 144
+    "line": 147
    },
    "also_seen_in": [],
    "scope": {
@@ -56355,7 +56355,7 @@
      "target": "SAT-D52",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 144,
+     "line": 147,
      "target_known": true
     }
    ],
@@ -56379,7 +56379,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 145
+    "line": 148
    },
    "also_seen_in": [],
    "scope": {
@@ -56408,7 +56408,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 146
+    "line": 149
    },
    "also_seen_in": [],
    "scope": {
@@ -56437,7 +56437,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 147
+    "line": 150
    },
    "also_seen_in": [],
    "scope": {
@@ -56466,7 +56466,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 148
+    "line": 151
    },
    "also_seen_in": [],
    "scope": {
@@ -56495,7 +56495,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 149
+    "line": 152
    },
    "also_seen_in": [],
    "scope": {
@@ -56512,7 +56512,7 @@
      "target": "KIM-D125",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 149,
+     "line": 152,
      "target_known": true
     },
     {
@@ -56553,7 +56553,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 150
+    "line": 153
    },
    "also_seen_in": [],
    "scope": {
@@ -56584,7 +56584,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 151
+    "line": 154
    },
    "also_seen_in": [],
    "scope": {
@@ -56600,7 +56600,7 @@
      "target": "ALS-D40",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 151,
+     "line": 154,
      "target_known": true
     },
     {
@@ -56634,7 +56634,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 152
+    "line": 155
    },
    "also_seen_in": [],
    "scope": {
@@ -56663,7 +56663,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 153
+    "line": 156
    },
    "also_seen_in": [],
    "scope": {
@@ -56697,7 +56697,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 154
+    "line": 157
    },
    "also_seen_in": [],
    "scope": {
@@ -56713,7 +56713,7 @@
      "target": "YOL-D52",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 154,
+     "line": 157,
      "target_known": true
     }
    ],
@@ -56737,7 +56737,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 155
+    "line": 158
    },
    "also_seen_in": [],
    "scope": {
@@ -56768,7 +56768,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 156
+    "line": 159
    },
    "also_seen_in": [],
    "scope": {
@@ -56784,7 +56784,7 @@
      "target": "KLN-D124",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 156,
+     "line": 159,
      "target_known": true
     }
    ],
@@ -56815,7 +56815,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 157
+    "line": 160
    },
    "also_seen_in": [],
    "scope": {
@@ -56831,7 +56831,7 @@
      "target": "KLN-D129",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 157,
+     "line": 160,
      "target_known": true
     }
    ],
@@ -56855,7 +56855,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 158
+    "line": 161
    },
    "also_seen_in": [],
    "scope": {
@@ -56871,7 +56871,7 @@
      "target": "FNS-D148",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 158,
+     "line": 161,
      "target_known": true
     }
    ],
@@ -56895,7 +56895,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 159
+    "line": 162
    },
    "also_seen_in": [],
    "scope": {
@@ -56933,7 +56933,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 160
+    "line": 163
    },
    "also_seen_in": [],
    "scope": {
@@ -56949,7 +56949,7 @@
      "target": "SAT-D443",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 160,
+     "line": 163,
      "target_known": true
     }
    ],
@@ -56973,7 +56973,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 161
+    "line": 164
    },
    "also_seen_in": [],
    "scope": {
@@ -57002,7 +57002,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 162
+    "line": 165
    },
    "also_seen_in": [],
    "scope": {
@@ -57018,7 +57018,7 @@
      "target": "FNS-D159",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 162,
+     "line": 165,
      "target_known": true
     }
    ],
@@ -57035,14 +57035,14 @@
    "id": "SAT-D499",
    "kind": "sinan_karari",
    "title": "Hizmet satırında marj (S33)",
-   "text": "Hizmet satırında marj gösterilmez; marja bağlı taban fiyat ve iskonto istisnası kontrolü hizmette uygulanmaz. Fiyat onayı normal sipariş onayında kalır. Fason hizmet siparişindeki taban ve iskonto kuralı (SAT-D178) bu satırla değiştirilmez; fason satırlarıyla ilişkisi `NEEDS-SINAN` (Sınırlar).",
+   "text": "Hizmet satırında marj gösterilmez; marja bağlı taban fiyat ve iskonto istisnası kontrolü hizmette uygulanmaz. Fiyat onayı normal sipariş onayında kalır. Fason dışı hizmet satırına (nakliye, vinç, kantar gibi) uygulanır; fason satırı SAT-D503'tedir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-09",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 163
+    "line": 166
    },
    "also_seen_in": [],
    "scope": {
@@ -57050,7 +57050,7 @@
     "affected": "Satış siparişi, fiyat kontrolleri"
    },
    "references": [
-    "SAT-D178"
+    "SAT-D503"
    ],
    "relations": [],
    "superseded_by": [],
@@ -57066,14 +57066,14 @@
    "id": "SAT-D500",
    "kind": "sinan_karari",
    "title": "Hizmet satırının faturası (S34)",
-   "text": "Hizmet satırı sevk ve irsaliye gerektirmez; sipariş onayından sonra doğrudan faturaya hazır olur. Aynı siparişteki stoklu satırlar irsaliyeyle devam eder. Fason hizmet bedelinin teslim tartısı net kg'ıyla faturalanması (SAT-D309, LOJ-D4, LOJ-D9, LOJ-D12) bu satırla değiştirilmez; fason satırlarıyla ilişkisi `NEEDS-SINAN` (Sınırlar).",
+   "text": "Hizmet satırı sevk ve irsaliye gerektirmez; sipariş onayından sonra doğrudan faturaya hazır olur. Aynı siparişteki stoklu satırlar irsaliyeyle devam eder. Fason dışı hizmet satırına (nakliye, vinç, kantar gibi) uygulanır; fason satırı SAT-D503'tedir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-09",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 164
+    "line": 167
    },
    "also_seen_in": [],
    "scope": {
@@ -57081,10 +57081,39 @@
     "affected": "Satış → lojistik → fatura akışı"
    },
    "references": [
-    "SAT-D309",
-    "LOJ-D4",
-    "LOJ-D9",
-    "LOJ-D12"
+    "SAT-D503"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D503",
+   "kind": "sinan_karari",
+   "title": "Fason hizmet satırı (S39; SAT-D178, SAT-D309, LOJ-D4, LOJ-D9, LOJ-D12'yi uygular)",
+   "text": "Fason dilme/boyama satırı eski kuralla kalır: bedel müşteriye geri teslim edilen malın teslim tartısındaki net kg'ıyla faturalanır, tartısız fason teslim kaydedilemez; listede fiyat veya taban varsa altına inen fiyat istisna onayı ister. SAT-D499 ve SAT-D500 fason satırına uygulanmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-09",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
+    "line": 168
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Fason hizmet satırı (S39; SAT-D178, SAT-D309, LOJ-D4, LOJ-D9, LOJ-D12'yi uygular)",
+    "affected": "Satış fason hizmet siparişi, lojistik teslim tartısı, fiyat kontrolleri"
+   },
+   "references": [
+    "SAT-D499",
+    "SAT-D500"
    ],
    "relations": [],
    "superseded_by": [],
@@ -57107,7 +57136,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 165
+    "line": 169
    },
    "also_seen_in": [],
    "scope": {
@@ -57123,7 +57152,7 @@
      "target": "SAT-D497",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 165,
+     "line": 169,
      "target_known": true
     }
    ],
@@ -57147,7 +57176,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 166
+    "line": 170
    },
    "also_seen_in": [],
    "scope": {
@@ -57163,7 +57192,7 @@
      "target": "FNS-D147",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 166,
+     "line": 170,
      "target_known": true
     },
     {
@@ -57197,7 +57226,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 167
+    "line": 171
    },
    "also_seen_in": [],
    "scope": {
@@ -57213,7 +57242,7 @@
      "target": "SAT-D492",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 167,
+     "line": 171,
      "target_known": true
     }
    ],
@@ -57237,7 +57266,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md",
-    "line": 168
+    "line": 172
    },
    "also_seen_in": [],
    "scope": {
@@ -57257,7 +57286,7 @@
      "target": "KIM-D134",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 168,
+     "line": 172,
      "target_known": true
     },
     {
@@ -57265,7 +57294,7 @@
      "target": "KIM-D137",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 168,
+     "line": 172,
      "target_known": true
     },
     {
