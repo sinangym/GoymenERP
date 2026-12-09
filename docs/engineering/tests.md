@@ -36,7 +36,8 @@ Bu yüzden test adı ve envanter kuralları sıkıdır.
 
 `tools/verify_backend_test_groups.py` içinde `GROUP_PROJECTS`, `TEST_PROJECT_COUNT` ve `SOLUTION_PROJECT_COUNT`
 güncellenir, `.slnx`'e eklenir ve doğrulayıcı testleri koşulur. Bu dosya ve testi mimari guard'da parmak iziyle
-sabitlendiği için aynı PR'da parmak izleri de yenilenir. `tools/` kalite kapısı değişikliğidir.
+sabitlendiği için aynı PR'da parmak izleri de yenilenir. Bu bir `tools/` değişikliğidir; kalite kapısının anlamını
+değiştiriyorsa K3'tür.
 
 ## Yerel komutlar
 

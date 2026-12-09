@@ -33,7 +33,9 @@ gh api repos/sinangym/GoymenERP/pulls/<n>/reviews -X POST -f event=COMMENT -f co
 ## 2. Yeni head geldiğinde
 
 - Eski SHA'ya verilen imza yeni head için geçerli değildir.
-- K1/K2: reviewer `git diff <REVIEW-READY sha>..<yeni head>` farkını okuyup `DELTA-OK` verir.
+- K1/K2: reviewer `git diff <REVIEW-READY sha>..<yeni head>` farkını okuyup `DELTA-OK` verir. Fark, REVIEW-READY
+  farkının dışındaki bir dosyaya dokunuyorsa ya da GOV-D6/GOV-D7 anlamında mekanik olmayan bir `origin/main`
+  merge'ü içeriyorsa delta yetmez; yeni head tam review alır (v4 §1).
 - K3: fark **mekanikse** (çakışmasız main merge'ü, yalnız üreticinin yeniden ürettiği dosyalar, aynı assert'li test
   yeniden adlandırma, yorum/doküman) A/B reviewer'lardan biri `DELTA-OK` verir (GOV-D1); mekanik main merge farkı
   için bir bağımsız `DELTA-OK` yeter (GOV-D6). Bütün GOV-D7 koşullarını sağlayan merge'te ayrı `DELTA-OK` aranmaz;
@@ -41,12 +43,28 @@ gh api repos/sinangym/GoymenERP/pulls/<n>/reviews -X POST -f event=COMMENT -f co
   tam review gerekir.
 - Doküman PR'ı: iki DOCS review yeni head'i adlandırmalıdır.
 
+**GOV-D7 koşulları** (`docs/decisions/SINAN_KARARLARI_2026-11-14_TREN_GOV_D7.md`) — hepsi sağlanırsa mekanik main
+merge'ü için ayrı `DELTA-OK` aranmaz:
+
+- `<head>^1` imzalı head, `<head>^2` `origin/main`;
+- `git show --remerge-diff <head>` boş ya da yalnız taze üretici çıktısına eşit üretici dosyalarını gösteriyor;
+- üretici ve recovery/release testleri exit 0; üretici dosyaları dışında patch-id eşit; zorunlu CI yeşil.
+
+Yeniden üretilen dosyalar merge commit'inin **içinde** olmalıdır (yeniden üretip henüz push edilmemiş merge commit'ine
+`git commit --amend`). Ayrı bir re-pin commit'i `^1` zincirini bozar ve GOV-D1/GOV-D6'ya (`DELTA-OK`) düşer. Elle
+çakışma çözümü (`src/**`, `tests/**`, migration) her zaman GOV-D1/GOV-D6'dır.
+
 ## 3. Merge kapısı
 
 Merge eden kontrol eder: yazar ≠ reviewer'lar; gereken review'lar **bu** head için var; taze zorunlu CI aynı head'de
 yeşil (yalnız doküman PR'ında gerekmez); açık P0/P1 yok; yeni davranış testi var; K3'te yalnız kilitli kararlar
 uygulanmış, açık politika seçilmemiş. "Yeşil", o head'deki zorunlu koşunun `success` ile bitmesidir; iptal edilen
 koşu yeşil değildir.
+
+**Tren akışı (GOV-D8/GOV-D9):** iş PR'ları `main` yerine bir `claude/tren-<n>` dalına girebilir. O durumda iş PR'ının
+kendi GitHub CI koşusu aranmaz; review'lar ve tam zorunlu CI tren → `main` PR'ının head'inde bir kez yapılır (GOV-D9
+ile iş PR'ının review kapısı da tren head'ine taşınır). Review seviyesi ve sayısı değişmez; `main`'e yalnız yeşil ve
+review'lı ağaç girer.
 
 `src/backend/`, migration, kök build-control dosyası veya recovery envanterine dokunan PR'da merge'ten hemen önce
 `main` tazelik kontrolü (Faz 0) yapılır; komutlar ve (a)/(b)/(c) kademeleri `AGENTS.md`'dedir.

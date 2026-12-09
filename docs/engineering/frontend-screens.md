@@ -53,8 +53,14 @@ Test dosyası kaynağın yanında (`X.test.tsx`). Her durum için bir test: yük
 denemede aynı anahtar. Test verisi `SENTETIK` işaretlenir. Rota/yetenek değişikliğinde `src/shell/<m>MountDrift.test.ts`
 ve `capabilities.test.ts`.
 
+CI'ın `frontend` işinin koştuğu komutlar:
+
 ```bash
 cd src/frontend/goymen-erp-web
-npm test -- --maxWorkers=1 --no-file-parallelism
+npm ci
+npm audit --audit-level=high
+npm run lint                                        # oxlint
+npm test -- --maxWorkers=1 --no-file-parallelism    # vitest run
+npm run build                                       # tsc -b && vite build
 npx vitest run src/purchasing/PurchaseRequestSource.test.tsx   # tek dosya
 ```

@@ -41,7 +41,7 @@ stacks may hold it.
 7. Browser suite (only if the E2E journey needs it): `infra/browser-suites/<suite>.override.yml` gives the
    permission to the SENTETIK persona, with the comment that no real role receives it.
 8. Docs: module README permission table; `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` row is written only from
-   a Sinan decision (persona → grant). If the decision is missing: `NEEDS-SINAN` on Issue #66, keep the name
+   a Sinan decision (persona → grant). If the decision is missing: `NEEDS-SINAN` on Issue #1189 (formerly #66), keep the name
    registered-only.
 9. Re-pin: `recovery-inventory-repin` (backend surface moved), `openapi-regenerate` if an endpoint uses it.
 

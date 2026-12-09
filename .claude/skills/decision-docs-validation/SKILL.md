@@ -23,7 +23,7 @@ Name: `docs/decisions/SINAN_KARARLARI_<YYYY-MM-DD>[_<ALAN>][_EK<n>].md` (e.g. `�
 Structure (copy EK37):
 1. `# Sinan Kararları — <date> (<topics>)`
 2. Intro: "Bu belge önceki karar dosyalarını silmez; <ids> ekler." + which earlier ids stay valid.
-3. `**Kaynak:**` who answered, when, where (session id or #66 comment link); free-text answers quoted verbatim;
+3. `**Kaynak:**` who answered, when, where (session id or Issue #1189 / older #66 comment link); free-text answers quoted verbatim;
    "(Önerilen)" marks are the asker's; every option is listed **with its description**.
 4. `## Soru ve cevaplar` table: `# | Soru | Cevap | Seçilen seçeneğin açıklaması` (unchosen options in the cell).
 5. `## Kararlar` table: `No | Konu | Karar | Etkilenen yer`. Mark reversible implementation details as

@@ -52,7 +52,7 @@ kullanır. Kod modülleri `src/backend/Modules/` altındadır.
 | Cari hesap | `CompanyPartyAccount` (Counterparty); finans tarafında `PartyLedger*`, `OpenItem` | Cari ile yapılan işlemlerin izlendiği hesap ve açık kalemleri. Finance'teki `CreditAccount` cari hesap **değildir** (bkz. "Kredi hesabı"). |
 | Tahsis (stok) | `Allocation` (`Modules/Inventory`) | Bir kaynağın (stok, gelecek arz) bir ihtiyaca (sipariş satırı) bağlanması. |
 | Dağıtım / kapama (finans) | `Allocation` (`Modules/Finance`, ör. `FinanceAllocationPolicy`) | Tahsilat veya ödemenin açık kalemlere dağıtılması. Aynı İngilizce kelime, stok tahsisinden farklı bir kavramdır. |
-| Stok rezervasyonu | `StockAllocation` (`Modules/Inventory`) | Sipariş onayında önerilen, etiket bazlı stok ayırma (KLN-D34, KLN-D39). Koddaki `Reservation` adlı tipler başka şeydir: belge/fatura numarası ayırma (Finance, Settings), fatura içe aktarma (Purchasing), plan fazlası (Logistics). |
+| Stok rezervasyonu | `StockAllocation` (`Modules/Inventory`) | Sipariş onayında önerilen, etiket bazlı stok ayırma (KLN-D34, KLN-D39). Koddaki `Reservation` adlı tipler başka şeydir: belge/fatura numarası ayırma (Finance, Settings), AI bütçe ayırma (Settings), fatura içe aktarma (Purchasing), plan fazlası (Logistics). |
 | İrsaliye | `DispatchNote` | Malın sevkini belgeleyen evrak. e-İrsaliye: `EDispatch`. |
 | Fatura | `Invoice` | e-Fatura: `EInvoice`. |
 | Mal kabul | `GoodsReceipt` | Satın alınan malın depoya girişi. |

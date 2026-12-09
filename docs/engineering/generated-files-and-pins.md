@@ -27,12 +27,15 @@ Belge derleme sırasında üretilir; depodaki kopya üretilen dosyayla **byte by
 - Yerel .NET 10 varsa: API projesini derleyin, `artifacts/openapi.json` oluşur; kopyalayıp doğrulayın:
 
   ```bash
-  dotnet build src/backend/GoymenERP.Api/GoymenERP.Api.csproj -noAutoResponse --configuration Release
+  python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py
+  dotnet restore src/backend/GoymenERP.Api/GoymenERP.Api.csproj -noAutoResponse --configfile NuGet.Config
+  dotnet build src/backend/GoymenERP.Api/GoymenERP.Api.csproj -noAutoResponse --configuration Release --no-restore
   cp artifacts/openapi.json contracts/openapi/goymen-erp-v1.json
   python3 -I -S -B tools/validate_openapi_contract.py --baseline contracts/openapi/goymen-erp-v1.json --generated artifacts/openapi.json
   ```
 - Yerel .NET yoksa: PR'a `openapi:generate` etiketi veya `openapi-generate.yml` iş akışı; çıktı artifact olarak
-  indirilir.
+  indirilir. PR dalı `origin/main`'i zaten içermelidir (yoksa `OPENAPI_BASE_NOT_MERGED`) ve etiketten sonra head
+  ilerlememelidir.
 - Her yeni/değişen operasyon için `OpenApiContractGenerationTests.cs` listeleri güncellenir (operasyon, başarı şeması,
   şirket gereksinimi, idempotent operasyonlar, problem kodları, bileşen şemaları). Frontend decoder'ı da aynı
   değişiklikle güncellenir.
@@ -72,10 +75,11 @@ düzenlemesinden sonra yapılır.
 2. Kod ve doküman çakışmaları normal çözülür. Pin/üretilmiş dosyalarda `main`'in kopyası alınır, yalnız kendi
    yapısal eklemeleriniz (yeni sözlük girdisi, envanter satırı, test beklentisi) yeniden uygulanır; eski hash
    değerleri asla taşınmaz. İlişkisel envanter: satırların birleşimi, yeniden sıralanmış.
-3. Merge commit edilir, sonra sırayla yeniden üretilir: OpenAPI → mimari guard → kabuk yetenek kaydı → recovery
-   envanteri (en son).
-4. Review durumu: mekanik merge için `DELTA-OK` kuralları ve GOV-D7 koşulları
-   [`reviews-and-merge.md`](reviews-and-merge.md)'de.
+3. Merge commit edilir (üreticiler temiz çalışma ağacı ister), sonra sırayla yeniden üretilir: OpenAPI → mimari
+   guard → kabuk yetenek kaydı → recovery envanteri (en son).
+4. GOV-D7 için yeniden üretilen dosyalar henüz push edilmemiş merge commit'ine `git commit --amend` ile katılır;
+   ebeveynler aynı kalır, `<head>^1` imzalı head olarak kalır. Ayrı bir re-pin commit'i GOV-D1/GOV-D6'ya düşer.
+5. Review durumu: `DELTA-OK` kuralları ve GOV-D7 koşulları [`reviews-and-merge.md`](reviews-and-merge.md) §2'de.
 
 Merge öncesi `main` tazelik kontrolü (Faz 0) `src/backend/`, migration, kök build-control dosyaları veya recovery
 envanterine dokunan PR'larda zorunludur; komutlar `AGENTS.md`'dedir.

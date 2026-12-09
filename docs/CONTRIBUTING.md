@@ -43,11 +43,13 @@ Settings → Actions'ta etkinleştirilmesi, grant/rol/Critical, production aktiv
 
 | Sınıf | Kapsam | Review | CI |
 |---|---|---|---|
-| **K3** | DB migration/constraint · para/formül/tolerans · permission/rol · modüller arası sözleşme · `.github/**` · production aktivasyonu | İki bağımsız exact-head review | Merge edilecek head'de taze zorunlu CI yeşil + gerçek SQL/tarayıcı/hata kanıtı |
+| **K3** | DB migration/constraint · para/formül/tolerans · permission/rol · modüller arası sözleşme · `.github/**` · production aktivasyonu | İki bağımsız exact-head review | Merge edilecek head'de taze zorunlu CI yeşil + gerçek SQL/tarayıcı/hata kanıtı. İstisna: `.github/**` kalite kapısı değişikliği CI koşusu olmadan da merge edilebilir; iki review her `runs-on`'un GitHub-hosted olduğunu, self-hosted etiket, secret, environment, cache/Packages veya deploy yüzeyi açılmadığını ve artifact'ın yalnız secret içermeyen ≤ 7 gün CI kanıtı olduğunu doğrular |
 | **K1/K2** | Diğer her şey (ekran, bileşen, analiz…) | Bir bağımsız exact-head review | Taze zorunlu CI yeşil |
-| **Doküman/governance** | Yalnız `docs/**`, `AGENTS.md`, `.claude/**` | İki bağımsız review | Gerekmez (`git diff --check` yeter); `docs/decisions/**`, `docs/backlog/**`, `.github/**` için yerel hafif kontroller |
+| **Doküman/governance** | Yalnız `docs/**`, `AGENTS.md`, `.claude/**` | İki bağımsız exact-head review | Gerekmez (`git diff --check` yeter). `docs/decisions/**` veya `docs/backlog/**` değişiyorsa yerel hafif kontroller koşulur ve PR'a yazılır (aynı kontroller `.github/**` adayları için de istenir) |
 
-Ayrıntı: [`engineering/reviews-and-merge.md`](engineering/reviews-and-merge.md).
+Ayrıntı ve tren akışı (GOV-D8/GOV-D9): [`engineering/reviews-and-merge.md`](engineering/reviews-and-merge.md).
+
+`ARCHITECTURE.md` ve README'nin bu rehberlerde anılan bölümleri PR #1244 ile gelir.
 
 ## 4. Konuya göre rehberler
 
