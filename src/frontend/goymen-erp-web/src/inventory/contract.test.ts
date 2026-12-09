@@ -38,6 +38,14 @@ describe('Inventory opening wire contracts', () => {
     })).not.toBeNull()
   })
 
+  it('B5: accepts a stored line with or without its piece count and refuses a malformed one', () => {
+    const stored = { ...request, companyId: COMPANY, lines: request.lines.map(({ productVersion: _productVersion, ...line }) => line) }
+    const withPieces = (pieceCount: unknown) => ({ ...stored, lines: stored.lines.map((line) => ({ ...line, pieceCount })) })
+    expect(decodeOpeningCount(withPieces(12))?.lines[0].pieceCount).toBe(12)
+    expect(decodeOpeningCount(withPieces(null))).not.toBeNull()
+    for (const bad of [0, -1, 1.5, '12']) expect(decodeOpeningCount(withPieces(bad))).toBeNull()
+  })
+
   it('accepts the optional typed customer-owner context and refuses mixed or incomplete wire shapes', () => {
     const customerOwned = {
       ...request,

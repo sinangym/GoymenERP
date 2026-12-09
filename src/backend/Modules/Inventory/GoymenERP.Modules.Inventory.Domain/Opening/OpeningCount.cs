@@ -8,9 +8,11 @@ namespace GoymenERP.Modules.Inventory.Domain.Opening;
 
 /// <summary>
 /// One counted piece of an opening count (T07, decision A, #66 5738113623 §2): its new label, the lot
-/// the label belongs to (DEC-PRD-003; heat and coil null = unknown) and the kilograms counted.
+/// the label belongs to (DEC-PRD-003; heat and coil null = unknown) and the kilograms counted. KIM-D128 (B5): a long
+/// product's label also counts its pieces (adet, positive); null = the label does not track pieces (KLN-D119: decided at
+/// the label's first stock).
 /// </summary>
-public sealed record OpeningCountLine(Guid Id, MaterialLot Lot, MaterialLabel Label, Kilograms Quantity);
+public sealed record OpeningCountLine(Guid Id, MaterialLot Lot, MaterialLabel Label, Kilograms Quantity, PieceCount? Pieces = null);
 
 /// <summary>
 /// A company's opening stock as physically counted at one of its locations (INV-OPEN-1). The count
@@ -102,7 +104,7 @@ public sealed class OpeningCount
         return new StockMovement(line.Id, CompanyId, StockMovementKind.Receipt,
             new DateTimeOffset(CountedOn.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
             new StockSourceReference(SourceKind, Id, line.Id),
-            [new StockMovementLine(PositionOf(line), StockDirection.In, line.Quantity)]);
+            [new StockMovementLine(PositionOf(line), StockDirection.In, line.Quantity, line.Pieces)]);
     }
 
     private void Validate()

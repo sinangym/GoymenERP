@@ -156,6 +156,8 @@ export const OPENING_BALANCE_REVERSAL_STATUS: Readonly<Record<OpeningBalanceReve
 export const OPENING_BALANCE_ISSUE: Readonly<Record<string, string>> = {
   opening_amount_invalid: 'Tutar sıfırdan büyük, geçerli bir ondalık sayı olmalı.',
   opening_balance_exists: 'Bu hedef ve para birimi için bekleyen veya onaylanmış bir açılış bakiyesi zaten var.',
+  opening_open_items_exist:
+    'Bu cari ve para birimi için açık kalem açılışı var (bekleyen dosya satırı veya kayıtlı açılış kalemi); açılış ya bakiye ya açık kalem olarak bir kez yazılır.',
   opening_balance_not_found: 'Açılış bakiyesi bulunamadı.',
   opening_balance_not_proposed: 'Bu açılış bakiyesine zaten karar verilmiş.',
   opening_balance_not_approved: 'Yalnız onaylanmış bir açılış bakiyesi için ters kayıt önerilebilir.',

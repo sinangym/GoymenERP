@@ -135,6 +135,8 @@ public sealed partial class FinanceOpeningBalanceService(
             .AnyAsync(row => row.TargetKind == kind && row.TargetId == request.TargetId
                 && row.CurrencyId == request.CurrencyId && (row.Status == Proposed || row.Status == Approved),
                 cancellationToken);
+        var heldByOpenItems = kind == PartyAccountKind
+            && await OpenItemOpeningHoldsAsync(request.TargetId, request.CurrencyId, cancellationToken);
         if (await FenceAsync(context, action, cancellationToken) is { } afterRead)
         {
             return afterRead;
@@ -143,6 +145,11 @@ public sealed partial class FinanceOpeningBalanceService(
         if (live)
         {
             return Refused(context, CommandOutcome.ValidationFailed, Issue("targetId", "opening_balance_exists"));
+        }
+
+        if (heldByOpenItems)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("targetId", OpeningOpenItemsExist));
         }
 
         var now = timeProvider.GetUtcNow();
@@ -663,6 +670,13 @@ public sealed partial class FinanceOpeningBalanceService(
 
         if (status == Approved && await CarriedOpeningRefusalAsync(context, action, row.AsOfDate, cancellationToken) is { } carried)
             return carried;
+
+        if (status == Approved && row.TargetKind == PartyAccountKind
+            && await OpenItemOpeningHoldsAsync(row.TargetId, row.CurrencyId, cancellationToken))
+        {
+            dbContext.ChangeTracker.Clear();
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("targetId", OpeningOpenItemsExist));
+        }
 
         var now = timeProvider.GetUtcNow();
         var versionBefore = row.Version;

@@ -439,6 +439,9 @@ internal sealed class OpeningCountLineRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid LotId { get; set; }
     public decimal QuantityKg { get; set; }
+
+    /// <summary>KIM-D128 (B5): the counted pieces of a long product's label; null = the label does not track pieces.</summary>
+    public int? PieceCount { get; set; }
 }
 
 /// <summary>

@@ -409,13 +409,21 @@ public sealed class InventoryOpeningCommandService(
                 continue;
             }
 
+            // KIM-D128 (B5): a counted piece number is positive; absent = the label does not track pieces.
+            if (line.PieceCount is <= 0)
+            {
+                issues.Add(Issue($"{prefix}.pieceCount", InventoryOpeningCodesV1.PieceCountInvalid));
+                continue;
+            }
+
             try
             {
                 var lot = new MaterialLot(line.LotId, companyId, line.ProductId, line.HeatNumber, line.CoilNumber);
                 var label = new MaterialLabel(line.LabelId, companyId, line.LabelCode, line.ProductId, line.LotId,
                     line.ProductVersion,
                     heatNumber: line.HeatNumber, coilNumber: line.CoilNumber);
-                lines.Add(new OpeningCountLine(line.LineId, lot, label, quantity));
+                lines.Add(new OpeningCountLine(line.LineId, lot, label, quantity,
+                    line.PieceCount is { } pieces ? PieceCount.Positive(pieces) : null));
             }
             catch (InventoryRuleException exception)
             {
@@ -536,7 +544,8 @@ public sealed class InventoryOpeningCommandService(
         var account = answer.Outcome == InventoryOpeningOwnerAccountOutcomeV1.Found ? answer.Account : null;
         if (account is null || account.PartyId != context.Owner.Id || account.CompanyPartyAccountId != accountId
             || account.CompanyId != scope.CompanyId || !account.PartyIsActive || !account.AccountIsActive
-            || !account.HasCustomerRole || string.IsNullOrWhiteSpace(account.PartyVersion)
+            // SINAN-CEVAP 7547327950 (#1189): the owner is a customer or a supplier (consignment, goods awaiting return).
+            || !(account.HasCustomerRole || account.HasSupplierRole) || string.IsNullOrWhiteSpace(account.PartyVersion)
             || string.IsNullOrWhiteSpace(account.AccountVersion))
         {
             throw new InventoryOpeningServiceException(422, InventoryOpeningCodesV1.OwnerAccountIneligible,
@@ -631,7 +640,7 @@ public sealed class InventoryOpeningCommandService(
     private static OpeningCountViewV1 View(OpeningCount count) => new OpeningCountViewV1(count.Id, count.CompanyId, count.LocationId,
         count.CountedOn, count.SheetReference,
         [.. count.Lines.Select(line => new OpeningCountLineViewV1(line.Id, line.Label.Id, line.Label.Code, line.Lot.Id,
-            line.Lot.HeatNumber, line.Lot.CoilNumber, line.Lot.ProductId, line.Quantity.ToString()))]);
+            line.Lot.HeatNumber, line.Lot.CoilNumber, line.Lot.ProductId, line.Quantity.ToString(), line.Pieces?.Value))]);
 
     private static InventoryOpeningServiceException Forbidden() => new InventoryOpeningServiceException(403, InventoryOpeningCodesV1.Forbidden);
 
