@@ -15,7 +15,21 @@ public sealed record ManualBankPaymentPreparation(
     DateOnly OccurredOn,
     DateOnly? ValueOn,
     string? BankReference,
-    string? Description);
+    string? Description,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManualBankPaymentPurpose? Purpose = null);
+
+/// <summary>
+/// SINAN-CEVAP 7545246157 (#1189; SAT-D492, SAT-D494): what the part of an outgoing payment that is NOT linked to an invoice
+/// is. A supplier payment's unlinked part is an advance given to the supplier (it does not change the customer's risk); a
+/// customer advance refund lowers the customer's advance and raises its risk. Every new draft names one; a payment saved before
+/// the field (null) keeps the conservative reading: a refund.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ManualBankPaymentPurpose>))]
+public enum ManualBankPaymentPurpose
+{
+    SupplierPayment = 1,
+    CustomerAdvanceRefund = 2,
+}
 
 public sealed record ManualBankPaymentLinkedDocumentRequest(Guid DocumentId, string ExpectedVersion);
 

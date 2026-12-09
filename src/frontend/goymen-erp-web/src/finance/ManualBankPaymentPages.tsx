@@ -5,7 +5,7 @@ import { isDateOnly } from './dateOnly'
 import { amountInputFromWire, parseAmountInput } from './decimalText'
 import { decodeReadResult, isBoundUuid, isOpaqueVersion, type ProfileReference } from './contract'
 import { useFinancePort } from './financePort'
-import { issueText, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
+import { issueText, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
 import {
   decodeManualBankPaymentCommandResult,
   decodeManualBankPaymentPage,
@@ -14,7 +14,9 @@ import {
   type ManualBankPaymentCommandResult,
   type RecordManualBankPaymentRequest,
   type ManualBankPaymentDraftSaveRequest,
+  type ManualBankPaymentPurpose,
   type ManualBankPaymentView,
+  MANUAL_BANK_PAYMENT_PURPOSES,
 } from './manualBankPaymentContract'
 import { PaymentReversalPanel } from './PaymentReversalPanel'
 import { PaymentAllocationPanel } from './PaymentAllocationPanel'
@@ -53,6 +55,8 @@ function PaymentFacts({ payment }: { readonly payment: ManualBankPaymentView }) 
       <dt>Tutar</dt><dd>{payment.preparation.money.amount}</dd>
       <dt>İşlem tarihi</dt><dd>{payment.preparation.occurredOn}</dd>
       <dt>Banka referansı</dt><dd>{payment.preparation.bankReference ?? 'Yok'}</dd>
+      <dt>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label}</dt>
+      <dd>{payment.preparation.purpose ? MANUAL_BANK_PAYMENT_PURPOSE_TEXT[payment.preparation.purpose] : MANUAL_BANK_PAYMENT_PURPOSE_TEXT.none}</dd>
       <dt>Bağlı belge</dt><dd>{payment.linkedDocument?.documentId ?? 'Yok'}</dd>
       <dt>Hazırlayan</dt><dd>{payment.preparedBy}</dd>
       <dt>Onaylayan</dt><dd>{payment.approvedBy ?? 'Bekliyor'}</dd>
@@ -72,6 +76,7 @@ export function ManualBankPaymentCreatePage({
   const [valueOn, setValueOn] = useState('')
   const [bankReference, setBankReference] = useState('')
   const [description, setDescription] = useState('')
+  const [purpose, setPurpose] = useState<ManualBankPaymentPurpose | ''>('')
   const [documentId, setDocumentId] = useState('')
   const [documentVersion, setDocumentVersion] = useState('')
   const [message, setMessage] = useState<string | null>(null)
@@ -91,6 +96,10 @@ export function ManualBankPaymentCreatePage({
       setMessage('Tutar ve tarih alanlarını kontrol edin.')
       return
     }
+    if (purpose === '') {
+      setMessage(MANUAL_BANK_PAYMENT_PURPOSE_TEXT.required)
+      return
+    }
     const request: ManualBankPaymentDraftSaveRequest = {
       paymentId: null,
       expectedVersion: null,
@@ -104,6 +113,7 @@ export function ManualBankPaymentCreatePage({
         valueOn: valueOn === '' ? null : valueOn,
         bankReference: bankReference.trim() === '' ? null : bankReference.trim(),
         description: description.trim() === '' ? null : description.trim(),
+        purpose,
       },
       linkedDocument: hasDocumentId
         ? { documentId: documentId.trim(), expectedVersion: documentVersion.trim() }
@@ -146,6 +156,12 @@ export function ManualBankPaymentCreatePage({
         <label>Valör<input aria-label="Valör" value={valueOn} onChange={(event) => setValueOn(event.target.value)} /></label>
         <label>Banka referansı (opsiyonel)<input aria-label="Banka referansı (opsiyonel)" value={bankReference} onChange={(event) => setBankReference(event.target.value)} /></label>
         <label>Açıklama<textarea aria-label="Açıklama" value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label}
+          <select aria-label={MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label} aria-required="true" value={purpose}
+            onChange={(event) => setPurpose(event.target.value as ManualBankPaymentPurpose | '')}>
+            <option value="">{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.choose}</option>
+            {MANUAL_BANK_PAYMENT_PURPOSES.map((value) => <option key={value} value={value}>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT[value]}</option>)}
+          </select></label>
         <label>Belge kimliği (opsiyonel)<input aria-label="Belge kimliği (opsiyonel)" value={documentId} onChange={(event) => setDocumentId(event.target.value)} /></label>
         <label>Belge sürümü (opsiyonel)<input aria-label="Belge sürümü (opsiyonel)" value={documentVersion} onChange={(event) => setDocumentVersion(event.target.value)} /></label>
         <button type="submit" disabled={busy}>{busy ? 'Kaydediliyor' : 'Taslağı kaydet'}</button>
@@ -257,6 +273,7 @@ function ManualBankPaymentDetailContent({
   const [valueOn, setValueOn] = useState('')
   const [bankReference, setBankReference] = useState('')
   const [description, setDescription] = useState('')
+  const [purpose, setPurpose] = useState<ManualBankPaymentPurpose | ''>('')
   const [documentId, setDocumentId] = useState('')
   const [documentVersion, setDocumentVersion] = useState('')
   const editAttempt = useRef<{
@@ -290,6 +307,7 @@ function ManualBankPaymentDetailContent({
     setValueOn(payment.preparation.valueOn ?? '')
     setBankReference(payment.preparation.bankReference ?? '')
     setDescription(payment.preparation.description ?? '')
+    setPurpose(payment.preparation.purpose ?? '')
     setDocumentId(payment.linkedDocument?.documentId ?? '')
     setDocumentVersion(payment.linkedDocument?.version ?? '')
     editAttempt.current = null
@@ -313,6 +331,10 @@ function ManualBankPaymentDetailContent({
         setMessage('Tutar ve tarih alanlarını kontrol edin.')
         return
       }
+      if (purpose === '') {
+        setMessage(MANUAL_BANK_PAYMENT_PURPOSE_TEXT.required)
+        return
+      }
       const request: ManualBankPaymentDraftSaveRequest = {
         paymentId: payment.id,
         expectedVersion: payment.version,
@@ -326,6 +348,7 @@ function ManualBankPaymentDetailContent({
           valueOn: valueOn === '' ? null : valueOn,
           bankReference: bankReference.trim() === '' ? null : bankReference.trim(),
           description: description.trim() === '' ? null : description.trim(),
+          purpose,
         },
         linkedDocument: hasDocumentId
           ? { documentId: documentId.trim(), expectedVersion: documentVersion.trim() }
@@ -432,6 +455,12 @@ function ManualBankPaymentDetailContent({
           onChange={(event) => setBankReference(event.target.value)} /></label>
         <label>Açıklama<textarea aria-label="Açıklama" disabled={busy || unknownEdit} value={description}
           onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label}
+          <select aria-label={MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label} aria-required="true" disabled={busy || unknownEdit} value={purpose}
+            onChange={(event) => setPurpose(event.target.value as ManualBankPaymentPurpose | '')}>
+            <option value="">{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.choose}</option>
+            {MANUAL_BANK_PAYMENT_PURPOSES.map((value) => <option key={value} value={value}>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT[value]}</option>)}
+          </select></label>
         <label>Belge kimliği (opsiyonel)<input aria-label="Belge kimliği (opsiyonel)"
           disabled={busy || unknownEdit} value={documentId}
           onChange={(event) => setDocumentId(event.target.value)} /></label>

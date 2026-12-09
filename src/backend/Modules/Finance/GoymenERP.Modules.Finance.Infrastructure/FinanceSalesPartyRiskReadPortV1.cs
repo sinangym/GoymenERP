@@ -489,18 +489,21 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
 
         // Review A P2-1: a recorded R47 outgoing payment to the same customer account (e.g. an advance refunded) gives that money
         // back: the credit panel nets it off the unallocated credit per currency, down to zero; the risk port collects it into
-        // `refunds` for the receivable side (SAT-D492, one TL pool). An outgoing payment to the account that is
-        // in fact a supplier payment (a party that is both) can only make the deduction smaller — the receivable larger — never
-        // the other way. Any outgoing row Finance cannot read → null (Unavailable), never a partial netting. API-23: an
-        // outgoing payment with an approved reversal gave nothing back, so it is not netted.
+        // `refunds` for the receivable side (SAT-D492, one TL pool). SINAN-CEVAP 7545246157: a payment recorded as a supplier
+        // payment is not a refund — its unlinked part is an advance given to the supplier, which does not change the customer's
+        // risk (SAT-D494) — so it is left out here; a customer advance refund, or a payment recorded before the purpose existed
+        // (null, the conservative reading), is a refund. Any outgoing row Finance cannot read → null (Unavailable), never a
+        // partial netting. API-23: an outgoing payment with an approved reversal gave nothing back, so it is not netted.
         const int paymentAssignment = FinanceBalanceAssignmentKinds.Payment;
+        const int supplierPayment = (int)ManualBankPaymentPurpose.SupplierPayment;
         var outgoing = await dbContext.OutgoingMoneyEvents.AsNoTracking()
             .Where(row => row.CompanyId == companyId
                 && (row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                     || dbContext.PartyBalanceAssignments.Any(a => a.CompanyId == companyId && a.Kind == paymentAssignment
                         && a.SourceId == row.PaymentId && a.CurrentPartyId == partyId && a.CurrentAccountId == companyAccountId))
                 && !dbContext.OutgoingMoneyEventReversals.Any(reversal =>
-                    reversal.CompanyId == companyId && reversal.OriginalEventId == row.Id))
+                    reversal.CompanyId == companyId && reversal.OriginalEventId == row.Id)
+                && (row.Purpose == null || row.Purpose != supplierPayment))
             .Select(row => new { row.PaymentId, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
         var paymentAssignments = await AssignmentsAsync(companyId, paymentAssignment,
