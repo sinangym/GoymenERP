@@ -353138,8 +353138,25 @@
               "null",
               "string"
             ]
+          },
+          "purpose": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManualBankPaymentPurpose"
+              }
+            ]
           }
         }
+      },
+      "ManualBankPaymentPurpose": {
+        "enum": [
+          "SupplierPayment",
+          "CustomerAdvanceRefund",
+          null
+        ]
       },
       "ManualBankPaymentStatus": {
         "enum": [

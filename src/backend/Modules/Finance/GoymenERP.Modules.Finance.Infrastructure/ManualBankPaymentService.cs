@@ -73,6 +73,11 @@ public sealed partial class ManualBankPaymentService(
             return Refused(context, CommandOutcome.ValidationFailed, Issue("idempotencyKey", "idempotency_key_invalid"));
 
         var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        // SINAN-CEVAP 7545246157: every draft names what its unlinked part is (supplier advance or customer refund). A shape
+        // refusal before any read and before the payload hash (an undefined enum value cannot be serialized into it).
+        if (request.Preparation is { } shape
+            && shape.Purpose is not (ManualBankPaymentPurpose.SupplierPayment or ManualBankPaymentPurpose.CustomerAdvanceRefund))
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("purpose", PurposeRequiredCode));
         var payloadHash = Hash(request);
         if (await PriorAsync(context, DraftCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash, payloadHash,
                 cancellationToken) is { } prior) return prior;
@@ -360,6 +365,7 @@ public sealed partial class ManualBankPaymentService(
             RecordedAtUtc = now,
             RecordedBy = context.ActorId,
             CorrelationId = context.CorrelationId,
+            Purpose = row.Purpose,
         });
         var result = Succeeded(context, row);
         AddCommand(context, RecordCommand, keyHash, payloadHash, row.Id, result, now);
@@ -416,6 +422,9 @@ public sealed partial class ManualBankPaymentService(
             ? new ReadResult<ManualBankPaymentView>(ReadOutcome.NotFound, null)
             : new ReadResult<ManualBankPaymentView>(ReadOutcome.Found, View(row));
     }
+
+    /// <summary>A draft without a purpose (SINAN-CEVAP 7545246157).</summary>
+    public const string PurposeRequiredCode = "manual_bank_payment_purpose_required";
 
     internal static string Hash<T>(T request) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, Json))))
@@ -715,12 +724,14 @@ public sealed partial class ManualBankPaymentService(
         row.Description = preparation.Description;
         row.LinkedDocumentId = linkedDocument?.DocumentId;
         row.LinkedDocumentVersion = linkedDocument?.Version;
+        row.Purpose = preparation.Purpose is { } purpose ? (int)purpose : null;
     }
 
     private static ManualBankPaymentPreparation Preparation(ManualBankPaymentRow row) => new ManualBankPaymentPreparation(
         row.PartyId, row.CompanyAccountId, row.TreasuryAccountId,
         new MoneyText(row.AmountText, row.CurrencyId), new ProfileReference(row.ProfileId, row.ProfileVersion),
-        row.OccurredOn, row.ValueOn, row.BankReference, row.Description);
+        row.OccurredOn, row.ValueOn, row.BankReference, row.Description,
+        row.Purpose is { } purpose ? (ManualBankPaymentPurpose)purpose : null);
 
     private static ManualBankPaymentView View(ManualBankPaymentRow row) => new ManualBankPaymentView(
         row.Id, row.CompanyId, ToStatus(row.Status), Preparation(row),
@@ -773,6 +784,7 @@ public sealed partial class ManualBankPaymentService(
         row.CurrencyId,
         row.OccurredOn,
         row.ValueOn,
+        purpose = row.Purpose,
         profile = new { row.ProfileId, row.ProfileVersion },
         row.PreparedBy,
         row.ApprovedBy,

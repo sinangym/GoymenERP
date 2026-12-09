@@ -301,6 +301,16 @@ export const OPEN_SAVED_DRAFT = 'Kaydedilen taslağı aç'
 export const BACK_TO_RECEIPTS = 'Tahsilat taslaklarına dön'
 
 
+/** SINAN-CEVAP 7545246157: the purpose of the part of a payment not linked to an invoice. */
+export const MANUAL_BANK_PAYMENT_PURPOSE_TEXT = {
+  label: 'Ödemenin amacı',
+  choose: 'Seçin',
+  SupplierPayment: 'Tedarikçi ödemesi (faturaya bağlanmayan kısım tedarikçiye avanstır)',
+  CustomerAdvanceRefund: 'Müşteriye avans iadesi (müşteri riskini artırır)',
+  none: 'Seçilmemiş (eski kayıt; iade sayılır)',
+  required: 'Ödemenin amacını seçin.',
+} as const
+
 export const MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT = {
   unknown: 'Sonuç bilinmiyor. Aynı anahtar ve değişmeyen istekle yeniden deneyin.',
   retry: 'Aynı isteği yeniden gönder',

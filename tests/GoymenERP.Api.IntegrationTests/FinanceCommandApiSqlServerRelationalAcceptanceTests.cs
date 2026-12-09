@@ -1411,7 +1411,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             new MoneyText("1000.00", Lira),
             new ProfileReference(ApprovedMoneyProfileCatalog.GdcTurkishLiraV1.ProfileId.ToString("D"),
                 ApprovedMoneyProfileCatalog.GdcTurkishLiraV1.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            new DateOnly(2026, 9, 18), null, null, null), linkedDocument);
+            new DateOnly(2026, 9, 18), null, null, null, ManualBankPaymentPurpose.SupplierPayment), linkedDocument);
 
     private static DraftSaveRequest Save(Guid bankAccount, Guid party, Guid? draftId, string? expectedVersion) =>
         new DraftSaveRequest(draftId, expectedVersion, new ReceiptPreparation(party, PartyAccount, bankAccount,
