@@ -11,8 +11,8 @@ Kullanım:
   Stok, finans ve limit dosyalarında kullanılır; cari dosyasının ilk sayfasında bu kolonlar yoktur.
 - Formül içeren bir hücre yazılacak kolondaysa dönüştürme durur: CSV'ye formül değil değer girer.
 - Bugün yüklenen iki sayfada başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
-  counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon) ve Sayim (InventoryOpeningBatchFormatV1, 10 kolon).
-- Hazırlık sekmeleri (Dis_Depo_Emanet, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
+  counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon) ve Sayim (stok açılış biçimi v2, 13 kolon).
+- Hazırlık sekmeleri (Dis_Depo, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
 
 Türkçe Excel'in "CSV" kaydı ";" ayraçlı olur; sistem bu dosyayı reddeder. Bu araç her zaman virgül kullanır.
 """
@@ -28,10 +28,10 @@ CONTRACTS = {
     "counterparties": ["sourceSystem", "sourceId", "integrationCode", "partyKind", "legalName", "tradeName", "taxId", "taxOffice",
                        "foreignCountryCode", "foreignTaxNumber", "roles", "addressPurpose", "addressLine1", "addressLine2", "district",
                        "city", "postalCode", "countryCode", "phone", "email"],
-    "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
-              "quantityKg", "baseQuantity", "ownerPartyCode"],
+    "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productCode", "mikroStockCode", "heatNumber",
+              "coilNumber", "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note"],
 }
-NOT_CONVERTED = {"Dis_Depo_Emanet", "Banka_Kasa_Hesaplari"}
+NOT_CONVERTED = {"Dis_Depo", "Banka_Kasa_Hesaplari"}
 
 
 def is_prep(cell):

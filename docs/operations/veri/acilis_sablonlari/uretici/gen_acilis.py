@@ -123,76 +123,68 @@ STOCK_COLUMNS = ["sourceSystem", "sourceId", "locationCode", "labelCode", "produ
 
 
 def sayim_extra(L, r, last):
-    loc, kg = f"{L['locationCode']}{r}", f"{L['quantityKg']}{r}"
-    code, card = f"{L['productLegacyCode']}{r}", f"{L['erpUrunKarti']}{r}"
-    codes, cards = (f"${L[k]}$2:${L[k]}${last}" for k in ("productLegacyCode", "erpUrunKarti"))
-    # KIM-D90: the system resolves a row's product by productLegacyCode only, and an old code is registered on one card.
-    other_cards = f'COUNTIFS({codes},{code},{cards},"<>"&{card})-COUNTIFS({codes},{code},{cards},"")'
+    loc, pc = f"{L['locationCode']}{r}", f"{L['pieceCount']}{r}"
+    wb, note = f"{L['weightBasis']}{r}", f"{L['note']}{r}"
     return [
-        f'IF({L["baseQuantity"]}{r}<>"","baseQuantity: v1 sistem kabul etmiyor, boş bırakın (base_unit_not_supported; bugün sistem reddeder); ","")',
-        f'IF({L["ownerPartyCode"]}{r}<>"","ownerPartyCode: emanet/fason malzemeyi v1 sistem kabul etmiyor (owner_party_not_supported; bugün sistem reddeder); Dis_Depo_Emanet sekmesine yazın; ","")',
-        f'IF(LEFT(UPPER({loc}),4)="EXT-","Dış depo lokasyonu (location_external; bugün sistem reddeder); Dis_Depo_Emanet sekmesine yazın; ","")',
-        f'IF(OR({kg}="",NOT(ISNUMBER({kg})),{kg}<=0),"quantityKg zorunlu ve sıfırdan büyük (quantity_invalid; bugün sistem reddeder); ",IF(ROUND({kg},3)<>{kg},"quantityKg en çok 3 ondalık (quantity_invalid; bugün sistem reddeder); ",""))',
-        f'IF(AND({code}<>"",{card}<>"",{other_cards}>0),"Bu Mikro kodu sekmede başka ERP kartıyla da geçiyor: bugün sistem ayıramaz, bir Mikro kodu tek karta bağlanır; ERP ürün kodu kolonu eklenince yüklenir (KIM-D90); ","")',
-        f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Dis_Depo_Emanet!$C$2:$C${last},{L["labelCode"]}{r})>0),"labelCode Dis_Depo_Emanet sekmesinde de var; ","")',
-        f'IF(AND({L["teorikKg"]}{r}="E",{L["Not"]}{r}=""),"Uyarı: teorik kg — nottaki hesap yazılsın; ","")',
+        f'IF(LEFT(UPPER({loc}),4)="EXT-","Dış depo lokasyonu bu sekmeye yazılmaz (location_external; sistem reddeder); Dis_Depo sekmesine yazın; ","")',
+        f'IF(AND(ISNUMBER({pc}),{pc}=0),"pieceCount sıfır olamaz: boş bırakın ya da adedi yazın; ","")',
+        f'IF(AND({wb}="Theoretical",{note}=""),"weightBasis Theoretical ise note zorunlu (teorik kg hesabı; sistem reddeder); ","")',
+        f'IF(LEN({note})>500,"note: en çok 500 karakter; ","")',
+        f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Dis_Depo!$B$2:$B${last},{L["labelCode"]}{r})>0),"labelCode Dis_Depo sekmesinde de var; ","")',
     ]
 
 
-sayim_extra.handles = {"quantityKg"}
-
-
 def dis_extra(L, r, last):
-    t, loc = f"{L['kayitTuru']}{r}", f"{L['locationCode']}{r}"
+    loc, pc = f"{L['locationCode']}{r}", f"{L['pieceCount']}{r}"
+    wb, note = f"{L['weightBasis']}{r}", f"{L['note']}{r}"
     return [
-        f'IF(AND({t}="DisDepo",LEFT(UPPER({loc}),4)<>"EXT-"),"Dış depo satırında lokasyon EXT- ile başlar; ","")',
-        f'IF(AND({t}="DisDepo",{L["ekstreNo"]}{r}=""),"Dış depo satırında ekstre no zorunlu; ","")',
-        f'IF(AND({t}="Emanet",{L["ownerPartyCode"]}{r}=""),"Emanet satırında sahip cari kodu zorunlu; ","")',
-        f'IF(AND({t}="Emanet",LEFT(UPPER({loc}),4)="EXT-"),"Emanet satırında lokasyon kendi deponuz olmalı; ","")',
+        f'IF(AND({loc}<>"",LEFT(UPPER({loc}),4)<>"EXT-"),"Dış depo satırında lokasyon EXT- ile başlar; kendi lokasyonunuzdaki stok Sayim sekmesine yazılır; ","")',
+        f'IF(AND(ISNUMBER({pc}),{pc}=0),"pieceCount sıfır olamaz: boş bırakın ya da adedi yazın; ","")',
+        f'IF(AND({wb}="Theoretical",{note}=""),"weightBasis Theoretical ise note zorunlu; ","")',
+        f'IF(LEN({note})>500,"note: en çok 500 karakter; ","")',
         f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Sayim!$D$2:$D${last},{L["labelCode"]}{r})>0),"labelCode Sayim sekmesinde de var; ","")',
-        f'IF(AND({L["teorikKg"]}{r}="E",{L["Not"]}{r}=""),"Uyarı: teorik kg — nottaki hesap yazılsın; ","")',
     ]
 
 
 build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayımı ve Maliyeti (GDC) — nasıl doldurulur",
-      "Bu dosya açılış stok sayımının ve açılış maliyetinin hazırlık dosyasıdır. Sayım etiket bazındadır: her rulo, sac paketi, profil/boru desteği ayrı satırdır (Sinan, 6 Aralık 2026; karar kaydı bekliyor). Kaydı Operasyon Müdürü yapar, Genel Müdür onaylar; maliyet dosyasını Muhasebe hazırlar, Muhasebe Müdürü veya Genel Müdür onaylar; hazırlayan onaylayamaz (ROL-D32, ROL-D41, YOL-D51). Sayim sekmesi bugün stok açılış partisine CSV olarak yüklenir; yalnız bir Mikro kodunun tek bir ERP kartına karşılık geldiği satırlar için (aşağıda). Dış depo ve emanet stoğunu v1 sistem kabul etmez; bu satırlar Dis_Depo_Emanet sekmesinde tutulur ve açılış alanları sisteme eklenince yüklenir.",
-      [("Sayim", "Kendi lokasyonlarınızdaki, kendi stoğunuzun etiket bazında sayımı. Etiketi olmayan stoğa sayım ekibi geçici etiket kodu verir (SAY-0001 …); açılıştan sonra bu koda ERP etiketi basılır. Mavi kolonlar sistemin stok açılış CSV'sinin 10 kolonudur, sıra birebir aynıdır (InventoryOpeningBatchFormatV1). Bugün sistem şunları reddeder ve Kontrol kırmızı gösterir: dolu baseQuantity (base_unit_not_supported), dolu ownerPartyCode (owner_party_not_supported), EXT- dış depo lokasyonu (location_external), boş veya sıfır quantityKg (quantity_invalid). Sistem ürünü yalnız productLegacyCode ile bulur ve bir eski kod tek karta kayıtlıdır; aynı Mikro kodu sekmede farklı ERP kartlarıyla geçiyorsa (KIM-D90) bu satırlar kırmızıdır: bugün sistem ayıramaz, ERP ürün kodu kolonu açılış biçimine eklenince yüklenir.",
-        [("sourceSystem", "sys", "enum:MIKRO|SAYIM", True, "Mikro'dan gelen satır MIKRO; fiziksel sayım satırı SAYIM (Sinan, 6 Aralık 2026; karar kaydı bekliyor).", 11), SID,
-         ("locationCode", "sys max64", "loc", True, "Lokasyon kodu (S-1b listesi: OSM-H0…H7, GAZ-DEP). EXT- dış depolar bu sekmeye yazılmaz.", 12),
-         ("labelCode", "sys max64", "code", True, "Etiket kodu; benzersiz. Etiketsizde SAY-0001 gibi geçici kod.", 14),
-         ("erpUrunKarti", "prep", "text", True, "ERP ürün kartı: S-2 listesindeki önerilen ad (kartlar açılınca ERP kodu yazılır). Her etiket ERP kartıyla yazılır (KIM-D90).", 34),
-         ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu (sözleşmede zorunlu). Sistem ürünü bu kodla bulur: ürün kartına kayıtlı eski kod olmalıdır (ürün içe aktarımında karta yazılan kod; bir eski kod tek karta kayıtlıdır). Bir Mikro kodu birden çok karta düşüyorsa satır bugün yüklenmez (KIM-D90). Maliyet eşlemesi ve Mikro ile toplam kg mutabakatı da bu kodla yapılır.", 16),
+      "Bu dosya açılış stok sayımının ve açılış maliyetinin hazırlık dosyasıdır. Sayım etiket bazındadır: her rulo, sac paketi, profil/boru desteği ayrı satırdır (YOL-D82). Kaydı Operasyon Müdürü yapar, Genel Müdür onaylar; maliyet dosyasını Muhasebe hazırlar, Muhasebe Müdürü veya Genel Müdür onaylar; hazırlayan onaylayamaz (ROL-D32, ROL-D41, YOL-D51). Sayim sekmesi stok açılış partisine CSV olarak yüklenir (stok açılış biçimi v2, 13 kolon). Dış depo stoğunu sistem henüz kabul etmez; bu satırlar Dis_Depo sekmesinde tutulur ve dış depo açılışı eklenince yüklenir.",
+      [("Sayim", "Kendi lokasyonlarınızdaki stoğun etiket bazında sayımı; emanet/fason (şirkete ait olmayan) stok da burada, sahip cari koduyla ayrı satır olarak yazılır. Etiketi olmayan stoğa sayım ekibi geçici etiket kodu verir (SAY-0001 …); açılıştan sonra bu koda ERP etiketi basılır. Mavi kolonlar stok açılış CSV'sinin 13 kolonudur, sıra birebir aynıdır. Sistem şunları reddeder ve Kontrol kırmızı gösterir: EXT- dış depo lokasyonu (location_external), boş veya sıfır quantityKg, sıfır adet, Theoretical satırda boş note. ERP'de bulunmayan productCode, belirsiz veya pasif sahip cari (owner_party_ambiguous, owner_party_inactive) yüklemede reddedilir; Kontrol bunları göremez.",
+        [("sourceSystem", "sys", "enum:MIKRO|SAYIM", True, "Mikro'dan gelen satır MIKRO; fiziksel sayım satırı SAYIM (YOL-D82).", 11), SID,
+         ("locationCode", "sys max64", "loc", True, "Lokasyon kodu (S-1b listesi: OSM-H0…H7, GAZ-DEP). EXT- dış depolar bu sekmeye yazılmaz. Emanet stokta malın durduğu kendi lokasyonumuz.", 12),
+         ("labelCode", "sys max64", "code", True, "Etiket kodu; benzersiz. Etiketsizde SAY-0001 gibi geçici kod (YOL-D82).", 14),
+         ("productCode", "sys max64", "code", True, "ERP ürün kodu (kart ERP'de açıldıktan sonraki kod). Her etiket ERP kartıyla yazılır (KIM-D90); aynı Mikro kodu farklı ERP kartlarına düşebilir.", 16),
+         ("mikroStockCode", "sys max64", "code", True, "Mikro stok kodu. Karta çözülmez; Maliyet sekmesi ve Mikro ile lokasyon bazında kg/etiket/adet mutabakatı bu kodla yapılır (KIM-D100, YOL-D80). Etiketsiz stok da bir Mikro koduna bağlanır.", 16),
          ("heatNumber", "sys max64", "code", False, "Döküm no.", 12),
          ("coilNumber", "sys max64", "code", False, "Bobin/rulo no.", 12),
-         ("quantityKg", "sys", "dec-positive", True, "Kg (tartım veya teorik), sıfırdan büyük, en çok 3 ondalık. Sistem kg'siz satırı reddeder.", 11),
-         ("baseQuantity", "sys", "text", False, "Sistem kolonu; v1'de BOŞ kalır (dolu satırı sistem reddeder). Adet hazırlık kolonundadır.", 10),
-         ("adet", "prep", "int", False, "Adet (uzun ürün, boru/profil, kesilmiş sac, hasır; KIM-D66). Tam sayı. Yalnız hazırlık; CSV'ye yazılmaz.", 8),
-         ("teorikKg", "prep", "enum:E|H", False, "Kg tartılmadıysa E (teorik kg); Not'a hesap yazılır.", 8),
-         ("ownerPartyCode", "sys", "code", False, "Sistem kolonu; v1'de BOŞ kalır (dolu satırı sistem reddeder). Emanet malzeme Dis_Depo_Emanet sekmesine yazılır.", 14),
-         ("Not", "prep", "text", False, "Açıklama (ör. teorik kg hesabı).", 26)], sayim_extra),
-       ("Dis_Depo_Emanet", "HAZIRLIK SEKMESİ — CSV'ye dönüştürülmez, bugün yüklenmez. Dış depo stoğu (dış deponun açılış tarihli yazılı ekstresiyle, kendi EXT- lokasyon koduyla) ve emanet/fason malzeme (sahip cari koduyla; stok değerine girmez) burada tutulur. Sistem v1 bunları reddettiği için (location_external, owner_party_not_supported) açılış alanları eklenince yüklenir (Sinan, 6 Aralık 2026; karar kaydı bekliyor).",
-        [("kayitTuru", "prep", "enum:DisDepo|Emanet", True, "DisDepo = dış depodaki kendi stoğumuz; Emanet = müşteri/tedarikçi malı (fason dahil).", 10),
-         ("locationCode", "prep", "loc", True, "Dış depoda EXT- lokasyon kodu; emanette malın durduğu kendi lokasyonumuz.", 12),
+         ("quantityKg", "sys", "dec-positive", True, "Kg (tartım veya teorik), sıfırdan büyük, en çok 3 ondalık.", 11),
+         ("pieceCount", "sys", "int", False, "Adet: uzun ürün, boru/profil, kesilmiş sac, hasır (KIM-D128). Boş ya da sıfırdan büyük tam sayı.", 9),
+         ("weightBasis", "sys", "enum:Weighed|Theoretical", True, "Weighed = tartıldı; Theoretical = tartılmadı, kg teoriktir ve note'a hesap yazılır (YOL-D82).", 12),
+         ("ownerPartyCode", "sys max64", "code", False, "Emanet/fason stokta sahibin Mikro cari kodu (cari açılış dosyasındaki kod); şirket malında boş. Sahip adına kaydedilir, stok değerine girmez (YOL-D82).", 14),
+         ("note", "sys", "text", False, "Not, en çok 500 karakter. Theoretical satırda teorik kg hesabı zorunlu.", 30),
+         ("erpUrunKarti", "prep", "text", False, "Hazırlık: S-2 listesindeki önerilen kart adı (ERP kodu belli olana kadar yardımcı). CSV'ye yazılmaz.", 30)], sayim_extra),
+       ("Dis_Depo", "HAZIRLIK SEKMESİ — CSV'ye dönüştürülmez, bugün yüklenmez. Dış depodaki kendi stoğumuz: dış deponun açılış tarihli yazılı ekstresiyle, kendi EXT- lokasyon koduyla. Sistem dış depo lokasyonunu henüz reddediyor (location_external); dış depo açılışı eklenince bu sekme Sayim biçimine taşınır. Emanet/fason stok artık Sayim sekmesine yazılır.",
+        [("kaynakNo", "prep", "text", True, "Kaynak kayıt no (ör. ekstre no/satır).", 16),
          ("labelCode", "prep", "code", True, "Etiket kodu (Sayim sekmesiyle birlikte benzersiz).", 14),
-         ("erpUrunKarti", "prep", "text", True, "ERP ürün kartı (S-2 önerilen adı).", 34),
-         ("productLegacyCode", "prep", "code", True, "Mikro stok kodu.", 16),
+         ("locationCode", "prep", "code", True, "EXT- ile başlayan dış depo lokasyon kodu.", 14),
+         ("productCode", "prep", "code", True, "ERP ürün kodu.", 16),
+         ("mikroStockCode", "prep", "code", True, "Mikro stok kodu.", 16),
          ("heatNumber", "prep", "code", False, "Döküm no.", 12),
          ("coilNumber", "prep", "code", False, "Bobin/rulo no.", 12),
          ("quantityKg", "prep", "dec-positive", True, "Kg, sıfırdan büyük, en çok 3 ondalık.", 11),
-         ("adet", "prep", "int", False, "Adet (tam sayı).", 8),
-         ("teorikKg", "prep", "enum:E|H", False, "Kg tartılmadıysa E; Not'a hesap yazılır.", 8),
-         ("ownerPartyCode", "prep", "code", False, "Emanette sahibin Mikro cari kodu (zorunlu); dış depoda boş.", 14),
-         ("ekstreNo", "prep", "text", False, "Dış depo ekstresinin no/tarihi (dış depoda zorunlu).", 14),
-         ("Not", "prep", "text", False, "Açıklama.", 26)], dis_extra),
+         ("pieceCount", "prep", "int", False, "Adet (boş ya da sıfırdan büyük tam sayı).", 9),
+         ("weightBasis", "prep", "enum:Weighed|Theoretical", True, "Weighed / Theoretical (Theoretical'da note zorunlu).", 12),
+         ("ekstreNo", "prep", "text", True, "Dış depo ekstresinin no/tarihi.", 14),
+         ("note", "prep", "text", False, "Not, en çok 500 karakter.", 30),
+         ("erpUrunKarti", "prep", "text", False, "Hazırlık: S-2 önerilen kart adı.", 30)], dis_extra),
        ("Maliyet", "Açılış maliyeti Mikro kodu bazında: o Mikro kodunun açılış tarihindeki Mikro ortalama maliyeti (envanter değeri ÷ kg). Mikro depo bazında tutmuyorsa aynı değer her lokasyon satırına yazılır; o koda düşen her ERP kartına aynen uygulanır (KIM-D100, YOL-D80). Giren ≠ onaylayan (SAT-D304). Bugün dosyayla yüklenmez: açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("locationCode", "sys max64", "loc", True, "Lokasyon kodu.", 12),
-         ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu.", 16),
+         ("mikroStockCode", "sys max64", "code", True, "Mikro stok kodu (Sayim sekmesindeki mikroStockCode).", 16),
          ("unitCostPerKg", "sys", "dec-positive", True, "Kg başına maliyet, TL (şirket para birimi), en çok 2 ondalık.", 12),
          ("Not", "prep", "text", False, "Açıklama.", 26)])],
-      ["• Bugün yüklenen: yalnız Sayim sekmesi ve yalnız 1 Mikro kodu = 1 ERP kartı olan satırlar. productLegacyCode, ürün kartına kayıtlı eski kod olmalıdır. Birden çok karta düşen Mikro kodlarının satırları (KIM-D90) açılış biçimine ERP ürün kodu kolonu eklenince yüklenir; Kontrol bu satırları kırmızı gösterir.",
-       "• Sayim dönüştürme: sistem stok açılış partisinde yalnız CSV okur (UTF-8, virgül ayraçlı; ekran yalnız .csv kabul eder): python3 xlsx_to_csv.py <dosya.xlsx> Sayim <sayim.csv> --hazirlik-haric. Araç başlığın sözleşmedeki 10 kolonla sırası dahil birebir aynı olduğunu doğrular; değilse durur (exit 1). Kahverengi hazırlık kolonları ve Kontrol yazılmaz.",
-       "• Bugün yüklenmeyen: Dis_Depo_Emanet (v1 sistem dış depo ve emanet kabul etmez; alanlar eklenince yüklenir) ve Maliyet (açılış maliyeti sistemde tek tek, onaylı girilir; toplu yol P2-b)."])
+      ["• Bugün yüklenen: Sayim sekmesi (şirket malı ve emanet/fason satırları). productCode ERP'deki ürün kodudur; mikroStockCode mutabakat ve maliyet anahtarıdır.",
+       "• Sayim dönüştürme: sistem stok açılış partisinde yalnız CSV okur (UTF-8, virgül ayraçlı; ekran yalnız .csv kabul eder): python3 xlsx_to_csv.py <dosya.xlsx> Sayim <sayim.csv> --hazirlik-haric. Araç başlığın sözleşmedeki 13 kolonla sırası dahil birebir aynı olduğunu doğrular; değilse durur (exit 1). Kahverengi hazırlık kolonları ve Kontrol yazılmaz.",
+       "• Bugün yüklenmeyen: Dis_Depo (sistem dış depo lokasyonunu henüz kabul etmez; dış depo açılışı eklenince yüklenir) ve Maliyet (açılış maliyeti sistemde tek tek, onaylı girilir; toplu yol P2-b)."])
 
 build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC) — nasıl doldurulur",
       "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli faturalar kendi dövizinde yazılır; TL karşılığı ve kur farkı Mikro'da kalır (Sinan, 6 Aralık 2026; karar kaydı bekliyor; YOL-D3). Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",

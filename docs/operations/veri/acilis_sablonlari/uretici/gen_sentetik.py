@@ -219,14 +219,15 @@ for sh in {c[1] for c in CARDS}:
 missing = [c[0] for c in CARDS if c[0] not in info]
 assert not missing, missing
 wb = openpyxl.load_workbook(f"{T}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx")
-sy, mc, de = wb["Sayim"], wb["Maliyet"], wb["Dis_Depo_Emanet"]
+sy, mc, de = wb["Sayim"], wb["Maliyet"], wb["Dis_Depo"]
 LOC = ["OSM-H2", "OSM-H4", "OSM-H5", "OSM-H7", "GAZ-DEP"]
+ERP = {name: f"URN-SNT-{i:04d}" for i, (name, *_x) in enumerate(CARDS, start=1)}  # SENTETIK ERP ürün kodları
 r, lbl, used = 2, 1, set()
 for name, sh, mk, typ in CARDS:
     kgm, boy = info[name]
     for j in range(random.randint(1, 3)):
         loc = random.choice(LOC)
-        adet, kg, note, teo = None, None, "", ""
+        adet, kg, note, basis = None, None, "", "Weighed"
         if typ == "coil":
             kg = round(random.uniform(6000, 21000), 1) if "BANT" not in name else round(random.uniform(800, 3000), 1)
         elif typ == "sheet":
@@ -235,28 +236,31 @@ for name, sh, mk, typ in CARDS:
             kg = round(t * w * ln * 7.85e-6 * adet, 1)
         elif typ == "long":
             adet = random.choice([25, 37, 49, 61, 100]) if kgm and kgm < 15 else random.randint(4, 20)
-            kg = round(float(kgm) * (boy / 1000) * adet, 3); teo = "E"; note = f"SENTETIK teorik kg = {kgm} kg/m × {boy / 1000:g} m × {adet} adet"
+            kg = round(float(kgm) * (boy / 1000) * adet, 3); basis = "Theoretical"; note = f"SENTETIK teorik kg = {kgm} kg/m × {boy / 1000:g} m × {adet} adet"
         elif typ == "mesh":
-            adet = random.randint(20, 80); kg = round(32.39 * adet, 2); teo = "E"; note = f"SENTETIK teorik kg = 32,39 kg/levha × {adet} (TS 4559 aday)"
+            adet = random.randint(20, 80); kg = round(32.39 * adet, 2); basis = "Theoretical"; note = f"SENTETIK teorik kg = 32,39 kg/levha × {adet} (TS 4559 aday)"
         else:
             kg = round(random.uniform(500, 4000), 1)
         heat = f"SNT{random.randint(10000, 99999)}" if typ in ("coil", "sheet") else ""
         coil = f"R{random.randint(1000, 9999)}" if typ == "coil" else ""
-        vals = ["SAYIM", f"SF-{(r - 2) // 10 + 1:03d}/{(r - 2) % 10 + 1}", loc, f"SAY-{lbl:04d}", name, mk, heat, coil, kg, "", adet, teo, "", note]
+        vals = ["SAYIM", f"SF-{(r - 2) // 10 + 1:03d}/{(r - 2) % 10 + 1}", loc, f"SAY-{lbl:04d}", ERP[name], mk, heat, coil, kg, adet, basis, "", note, name]
         for col, v in enumerate(vals, start=1):
             if v not in ("", None): sy.cell(r, col, v)
         used.add((loc, mk)); r += 1; lbl += 1
-# dış depo (ekstre) + emanet: v1 sistem kabul etmez; hazırlık sekmesi Dis_Depo_Emanet
+# emanet/fason: Sayim sekmesinde sahip cari koduyla ayrı satır (stok değerine girmez; maliyet satırı yok)
+vals = ["SAYIM", "SF-EMN/1", "OSM-H5", f"SAY-{lbl:04d}", "URN-SNT-E001", "153.01.SRL02", "", "R0001", 9500.0, None, "Weighed",
+        customers[0]["codes"]["Customer"], "SENTETIK emanet: fason dilme için müşteri malı", "SICAK RULO 2x1250 S235JR"]
+for col, v in enumerate(vals, start=1):
+    if v not in ("", None): sy.cell(r, col, v)
+r += 1; lbl += 1
+# dış depo (ekstre): sistem henüz kabul etmez; hazırlık sekmesi Dis_Depo
 dr = 2
 for loc, name, mk in [("EXT-BASTUG", "SICAK SAC 3x1500x3000 S235JR", "153.04.SSAC"), ("EXT-TOSCELIK", "SICAK RULO 3x1500 S235JR", "153.01.SRL")]:
-    vals = ["DisDepo", loc, f"SAY-{lbl:04d}", name, mk, "", "", round(random.uniform(15000, 40000), 1), None, "", "", "SENTETIK EKS-001", "SENTETIK: dış depo ekstresi"]
+    vals = [f"SENTETIK EKS-001/{dr - 1}", f"SAY-{lbl:04d}", loc, ERP.get(name, f"URN-SNT-D{dr - 1:03d}"), mk, "", "", round(random.uniform(15000, 40000), 1), None, "Weighed",
+            "SENTETIK EKS-001", "SENTETIK: dış depo ekstresi", name]
     for col, v in enumerate(vals, start=1):
         if v not in ("", None): de.cell(dr, col, v)
     used.add((loc, mk)); dr += 1; lbl += 1
-vals = ["Emanet", "OSM-H5", f"SAY-{lbl:04d}", "SICAK RULO 2x1250 S235JR", "153.01.SRL02", "", "R0001", 9500.0, None, "", customers[0]["codes"]["Customer"], "", "SENTETIK emanet: fason dilme için müşteri malı"]
-for col, v in enumerate(vals, start=1):
-    if v not in ("", None): de.cell(dr, col, v)
-lbl += 1
 cost = {}
 for i, (loc, mk) in enumerate(sorted(used), start=2):
     cost.setdefault(mk, round(random.uniform(24, 46), 2))
