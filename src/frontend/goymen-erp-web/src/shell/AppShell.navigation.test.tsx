@@ -167,6 +167,7 @@ afterEach(() => {
   cleanup()
   try {
     window.localStorage?.clear()
+    window.sessionStorage?.clear()
   } catch {
     // The Node test host may not expose storage; the shell does not require it for these cases.
   }
@@ -240,6 +241,47 @@ describe('AppShell navigation reachability and active leaf', () => {
     // The home link is the open page here, and it is the only one.
     expect(within(navigation).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
       .map((link) => link.textContent)).toEqual([NAV_HOME.label])
+  })
+})
+
+describe('Menü dilimi 6c: "+ Yeni" and the narrowed sidebar', () => {
+  it('"+ Yeni" lists only the granted create screens, opens with the keyboard and closes on Escape', async () => {
+    await mountShell('/', [CAPABILITY.salesDraftsList, CAPABILITY.salesDraftsCreate, CAPABILITY.cariPartiesCreate,
+      CAPABILITY.salesCustomerReturnsCreate])
+    const button = screen.getByRole('button', { name: NAV_TEXT.newMenuButton })
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    await userEvent.click(button)
+    const menu = screen.getByRole('menu', { name: NAV_TEXT.newMenuLabel })
+    const items = within(menu).getAllByRole('menuitem').map((item) => [item.textContent, item.getAttribute('href')])
+    // SAT-D8: no customer return entry, even with its create capability.
+    expect(items).toEqual([
+      ['Yeni cari kart', CAPABILITY_ROUTE[CAPABILITY.cariPartiesCreate]],
+      ['Yeni satış siparişi taslağı', CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate]],
+    ])
+    expect(document.activeElement).toBe(within(menu).getAllByRole('menuitem')[0])
+    await userEvent.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(within(menu).getAllByRole('menuitem')[1])
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('draws no "+ Yeni" without a create capability', async () => {
+    await mountShell('/', [CAPABILITY.salesDraftsList])
+    expect(screen.queryByRole('button', { name: NAV_TEXT.newMenuButton })).toBeNull()
+  })
+
+  it('narrows the sidebar to named icons, and choosing a group widens it with that group open', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.salesDraftsList, CAPABILITY.cariPartiesList])
+    await userEvent.click(screen.getByRole('button', { name: NAV_TEXT.collapseSidebar }))
+    const widen = screen.getByRole('button', { name: NAV_TEXT.expandSidebar })
+    expect(widen.getAttribute('aria-expanded')).toBe('false')
+    expect(window.sessionStorage.getItem('goymen.shell.sidebar-collapsed.v1')).toBe('1')
+    // Each group button keeps its name while its label is hidden.
+    await userEvent.click(within(navigation).getByRole('button', { name: 'Cari' }))
+    expect(screen.getByRole('button', { name: NAV_TEXT.collapseSidebar }).getAttribute('aria-expanded')).toBe('true')
+    expect(window.sessionStorage.getItem('goymen.shell.sidebar-collapsed.v1')).toBeNull()
+    expect(within(navigation).getByRole('button', { name: 'Cari' }).getAttribute('aria-expanded')).toBe('true')
   })
 })
 
