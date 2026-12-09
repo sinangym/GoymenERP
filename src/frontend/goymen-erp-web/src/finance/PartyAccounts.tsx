@@ -1,11 +1,14 @@
 /**
  * B-05 / M-03 (FNS-D14, KLN-D3): the Muhasebe > Cari Hesaplar panels over Finance's one open-item sub-ledger.
  *
- * - `OpenPartyAccounts` lists every party account with a still-open item: per currency the count and the server's
- *   exact sum of the open receivable and open payable items. Each row opens that account's ledger in the address.
- * - `PartyAccountOpenItems` lists the chosen account's open items by due date, as the server ordered them.
+ * - `OpenPartyAccounts` lists every party account with a still-open item: per currency the server's single net figure
+ *   above the count and exact sum of the open receivable and open payable items, and the account's informational TL
+ *   total. Each row opens that account's ledger in the address.
+ * - `PartyAccountOpenItems` shows the chosen account's informational TL total and lists its open items by due date, as
+ *   the server ordered them.
  *
- * Nothing is computed, converted or added here (OPEN-012); amounts are shown only as the server disclosed them.
+ * Nothing is computed, converted or added here; net figures and TL totals arrive computed by the server (FX-A) and
+ * amounts are shown only as the server disclosed them.
  * A 401/403 is reported to the shared auth boundary, which decides what it means.
  */
 
@@ -18,14 +21,16 @@ import { partyLedgerPath } from './capabilities'
 import type { MoneyText } from './contract'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
 import { fetchPartyAccount, fetchPartyAccounts } from './partyAccountsHttp'
-import type { PartyAccountAnswer, PartyAccountListAnswer } from './partyAccountsContract'
+import type { PartyAccountAnswer, PartyAccountListAnswer, PartyTryEquivalent } from './partyAccountsContract'
 import {
   ACCOUNTS_COLUMN_ACCOUNT,
   ACCOUNTS_COLUMN_CURRENCY,
+  ACCOUNTS_COLUMN_NET,
   ACCOUNTS_COLUMN_PAYABLE,
   ACCOUNTS_COLUMN_PAYABLE_COUNT,
   ACCOUNTS_COLUMN_RECEIVABLE,
   ACCOUNTS_COLUMN_RECEIVABLE_COUNT,
+  ACCOUNTS_COLUMN_TRY_TOTAL,
   ACCOUNTS_EMPTY,
   ACCOUNTS_FORBIDDEN,
   ACCOUNTS_LOADING,
@@ -52,8 +57,12 @@ import {
   ITEMS_TOO_MANY_FACTS,
   ITEMS_TOO_MANY_OPEN,
   ITEMS_WITHHELD,
+  TRY_TOTAL_LABEL,
+  TRY_TOTAL_UNAVAILABLE,
+  TRY_TOTAL_WITHHELD,
+  tryTotalRateNote,
 } from './partyAccountsText'
-import { accountReference, reference } from './partyLedgerText'
+import { BALANCE_SIDE_SUFFIX, accountReference, reference } from './partyLedgerText'
 import { amountText } from './sourceView'
 import styles from './Finance.module.css'
 
@@ -65,6 +74,18 @@ function dayText(value: string): string {
 
 function moneyText(money: MoneyText): string {
   return amountText({ kind: 'visible', amount: money.amount })
+}
+
+/** The server's TL total as it came: amount and side, the rate day it used, or why it is not given. */
+function TryTotal({ total }: { readonly total: PartyTryEquivalent }) {
+  if (total.state === 'Withheld') return <span data-try-total="withheld">{TRY_TOTAL_WITHHELD}</span>
+  if (total.state === 'Unavailable') return <span data-try-total="unavailable">{TRY_TOTAL_UNAVAILABLE}</span>
+  return (
+    <span data-try-total="calculated">
+      <span data-amount-kind="visible">{moneyText(total.amount)}{BALANCE_SIDE_SUFFIX[total.side]}</span>{' '}
+      <span className={styles.hint}>{tryTotalRateNote(dayText(total.rateDay))}</span>
+    </span>
+  )
 }
 
 function useBoundedRead<T>(key: readonly unknown[], load: (signal: AbortSignal) => Promise<ViewOutcome<T>>) {
@@ -121,10 +142,12 @@ export function OpenPartyAccounts({
               <tr>
                 <th scope="col">{ACCOUNTS_COLUMN_ACCOUNT}</th>
                 <th scope="col">{ACCOUNTS_COLUMN_CURRENCY}</th>
+                <th scope="col">{ACCOUNTS_COLUMN_NET}</th>
                 <th scope="col">{ACCOUNTS_COLUMN_RECEIVABLE_COUNT}</th>
                 <th scope="col">{ACCOUNTS_COLUMN_RECEIVABLE}</th>
                 <th scope="col">{ACCOUNTS_COLUMN_PAYABLE_COUNT}</th>
                 <th scope="col">{ACCOUNTS_COLUMN_PAYABLE}</th>
+                <th scope="col">{ACCOUNTS_COLUMN_TRY_TOTAL}</th>
                 <th scope="col"><span className={styles.hint}>{ACCOUNTS_OPEN}</span></th>
               </tr>
             </thead>
@@ -137,10 +160,16 @@ export function OpenPartyAccounts({
                     data-party-account-currency={currency.currencyId}>
                     {index === 0 ? <th scope="row" rowSpan={account.currencies.length}>{label}</th> : null}
                     <td>{currencyShown(currency.currencyId, codes)}</td>
+                    <td data-amount-kind="visible" data-net-side={currency.net.side}>
+                      <strong>{moneyText(currency.net.amount)}{BALANCE_SIDE_SUFFIX[currency.net.side]}</strong>
+                    </td>
                     <td>{currency.receivableCount}</td>
                     <td data-amount-kind="visible">{moneyText(currency.openReceivable)}</td>
                     <td>{currency.payableCount}</td>
                     <td data-amount-kind="visible">{moneyText(currency.openPayable)}</td>
+                    {index === 0 ? (
+                      <td rowSpan={account.currencies.length}><TryTotal total={account.tryEquivalent} /></td>
+                    ) : null}
                     {index === 0 ? (
                       <td rowSpan={account.currencies.length}>
                         <Link to={partyLedgerPath(account.partyId, account.companyAccountId, undefined, base)}
@@ -179,6 +208,13 @@ export function PartyAccountOpenItems({
   const read = useBoundedRead<PartyAccountAnswer>(['finance', companyId, 'party-account', partyId, companyAccountId],
     (signal) => fetchPartyAccount(companyId, partyId, companyAccountId, signal))
   const { state } = read
+  const tryTotal = state.kind === 'ready' && state.data.kind === 'account'
+    ? (
+      <p data-party-account-try-total>
+        {TRY_TOTAL_LABEL}: <TryTotal total={state.data.account.tryEquivalent} />
+      </p>
+    )
+    : null
 
   let body
   if (state.kind === 'initial-loading') body = <p role="status">{ITEMS_LOADING}</p>
@@ -227,6 +263,7 @@ export function PartyAccountOpenItems({
   return (
     <section aria-labelledby="finance-party-account-items-title" className={styles.ledger}>
       <h2 id="finance-party-account-items-title">{ITEMS_TITLE}</h2>
+      {tryTotal}
       <p className={styles.hint}>{ITEMS_NOTICE}</p>
       {body}
     </section>

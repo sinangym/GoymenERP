@@ -61,6 +61,9 @@ public sealed partial class SalesDraftServiceTests
                 // SAT-D311: the sub-row shares the unbilled stage's state; it never adds a reason of its own.
                 ("InvoicedAwaitingFinance", SalesDraftRiskSourcesV1.FinalizedInvoices, "Unavailable", null, null,
                     SalesDraftRiskReasonCodesV1.ShipmentProviderUnavailable),
+                // SAT-D492: an owner that does not separate the deductions (receivables already net) shows nothing further deducted.
+                ("BalanceDeductions", "finance.open-items", "Available", null, "", null),
+                ("DocumentaryRisk", "finance.open-items", "Available", null, "", null),
             ],
             check.Components.Select(Flat));
         // SAT-D48: this order's current revision is approved — already in the remainder, it adds nothing.

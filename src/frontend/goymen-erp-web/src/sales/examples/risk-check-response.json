@@ -47,6 +47,22 @@
       "taxBasis": null,
       "amounts": null,
       "reasonCode": "finance_processed_set_unavailable"
+    },
+    {
+      "kind": "BalanceDeductions",
+      "source": "finance.balance-deductions",
+      "state": "Available",
+      "taxBasis": "IncludingTax",
+      "amounts": [],
+      "reasonCode": null
+    },
+    {
+      "kind": "DocumentaryRisk",
+      "source": "finance.customer-instruments",
+      "state": "Available",
+      "taxBasis": "IncludingTax",
+      "amounts": [],
+      "reasonCode": null
     }
   ],
   "thisOrder": {

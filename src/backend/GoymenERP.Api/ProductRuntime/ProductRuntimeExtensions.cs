@@ -130,6 +130,13 @@ public static class ProductRuntimeExtensions
                     provider.GetRequiredService<ICompanyContext>(), provider.GetRequiredService<ICurrentUser>(),
                     provider.GetRequiredService<IErpAuthorityRevalidationService>())
                 : new UnconfiguredProductLegacyCodeResolver());
+        // B5 (KIM-D90): ERP product codes of an opening-count file; 503 while the Product runtime is off.
+        services.AddScoped<IProductCurrentCodeResolverV1>(provider =>
+            provider.GetRequiredService<ProductRuntimeOptions>().IsEnabled
+                ? new ProductCurrentCodeResolverService(provider.GetRequiredService<ProductDbContext>(),
+                    provider.GetRequiredService<ICompanyContext>(), provider.GetRequiredService<ICurrentUser>(),
+                    provider.GetRequiredService<IErpAuthorityRevalidationService>())
+                : new UnconfiguredProductCurrentCodeResolver());
         services.AddScoped<IProductStockCandidateReader, SqlProductStockCandidateReader>();
         services.AddScoped<IProductStockCandidatesV1>(provider =>
         {
@@ -210,6 +217,13 @@ internal sealed class UnconfiguredProductLegacyCodeResolver : IProductLegacyCode
 {
     public Task<IReadOnlyList<ProductLegacyCodeV1>> ResolveAsync(IReadOnlyCollection<string> legacyCodes,
         CancellationToken cancellationToken = default) => Task.FromException<IReadOnlyList<ProductLegacyCodeV1>>(
+            new ProductOperationException(UnconfiguredProductEligibility.UnavailableCode, 503));
+}
+
+internal sealed class UnconfiguredProductCurrentCodeResolver : IProductCurrentCodeResolverV1
+{
+    public Task<IReadOnlyList<ProductCurrentCodeV1>> ResolveAsync(IReadOnlyCollection<string> productCodes,
+        CancellationToken cancellationToken = default) => Task.FromException<IReadOnlyList<ProductCurrentCodeV1>>(
             new ProductOperationException(UnconfiguredProductEligibility.UnavailableCode, 503));
 }
 

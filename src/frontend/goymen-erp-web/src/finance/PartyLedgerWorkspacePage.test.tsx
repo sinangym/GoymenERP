@@ -231,7 +231,8 @@ describe('party ledger workspace (B-05)', () => {
     const fetchMock = vi.fn(async (url: unknown) => {
       const path = String(url)
       if (path.endsWith(`/finance/party-accounts/${LEDGER_PARTY}/${LEDGER_ACCOUNT}`)) {
-        return json({ ...balance, openItemsDisclosure: 'Visible', openItems: [] })
+        return json({ ...balance, openItemsDisclosure: 'Visible', openItems: [],
+          tryEquivalent: { state: 'Unavailable', rateDay: '2026-12-09', side: null, amount: null } })
       }
       if (path.endsWith('/finance/party-accounts')) {
         return json({
@@ -240,7 +241,10 @@ describe('party ledger workspace (B-05)', () => {
             partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, currencies: [{
               currencyId: LEDGER_TRY, receivableCount: 1, openReceivable: { amount: '12.50', currencyId: LEDGER_TRY },
               payableCount: 0, openPayable: { amount: '0', currencyId: LEDGER_TRY },
+              net: { side: 'Debit', amount: { amount: '12.50', currencyId: LEDGER_TRY } },
             }],
+            tryEquivalent: { state: 'Calculated', rateDay: '2026-12-09', side: 'Debit',
+              amount: { amount: '12.50', currencyId: LEDGER_TRY } },
           }],
         })
       }
