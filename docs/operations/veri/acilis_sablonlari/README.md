@@ -76,6 +76,9 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 cd docs/operations/veri/acilis_sablonlari/uretici
 python3 xlsx_to_csv.py <dolu_cari.xlsx> counterparties <cari.csv>
 python3 xlsx_to_csv.py <dolu_stok.xlsx> Sayim <sayim.csv> --hazirlik-haric
+python3 xlsx_to_csv.py <dolu_finans.xlsx> Acik_Alacak <alacak.csv> --hazirlik-haric
+python3 xlsx_to_csv.py <dolu_finans.xlsx> Acik_Borc <borc.csv> --hazirlik-haric
+python3 xlsx_to_csv.py <dolu_limit.xlsx> Limitler <limit.csv> --hazirlik-haric
 ```
 
 Araç UTF-8 (BOM'suz), virgül ayraçlı CSV yazar; yalnız dolu satırları yazar, tarihleri
