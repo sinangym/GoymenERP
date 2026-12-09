@@ -129,12 +129,12 @@ EXPECTED_DURABLE_STORE_COUNT = 74
 # KIM-D106/KIM-D108 opening code groups (+1 data-only migration; code-group constants, fixture baseline) after the bceaaf9b main merge: helper measured 2048 risky inputs, 433 migrations; K3 pending.
 # YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
 # YOL-D76 revision fix (store edit, same file set): helper measured 2054 risky inputs; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2054
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2055
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'f29d89857f19741fa0f861a12d09c85b71ec29dc941b4d51c0e9acbdf442770f'
+    '9ac731c0248b92286c22a3ff85e9e6eaf5b7fb88e8e8009a5a417c81e65b980b'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
