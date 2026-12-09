@@ -28,7 +28,8 @@ public sealed class FinancePaymentAllocationService(
     IFinancePermissionPort permissions,
     IAuditEventCollector auditEvents,
     FinanceAuditEnvelope envelope,
-    TimeProvider timeProvider) : IFinancePaymentAllocationService
+    TimeProvider timeProvider,
+    IFinanceTryRateSourceV1? tryRates = null) : IFinancePaymentAllocationService
 {
     internal const string CreateCommandName = "finance.payment-allocation.create.v1";
     internal const string ReleaseCommandName = "finance.payment-allocation.release.v1";
@@ -157,6 +158,16 @@ public sealed class FinancePaymentAllocationService(
             EconomicDate = request.EconomicDate,
         };
         dbContext.PaymentAllocations.Add(allocation);
+        // FX-C (FNS-D158): the TL measurement of a foreign settlement rides the same SaveChanges; no money moves.
+        if (await FinanceRealizedExchangeDifferences.RecordAsync(tryRates,
+                FinanceRealizedExchangeDifferenceSources.PaymentAllocation, context.CompanyId, allocation.Id, openItem,
+                request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
+                allocation.AmountText, payment.OccurredOn, request.EconomicDate, context.ActorId, now,
+                cancellationToken) is { } difference)
+        {
+            dbContext.RealizedExchangeDifferences.Add(difference);
+        }
+
         var result = Succeeded(context, allocation);
         AddCommand(context, metadata, CreateCommandName, payloadHash, payment.Id, result, now);
         return await SaveAsync(context, metadata, CreateCommandName, payloadHash,
@@ -233,6 +244,13 @@ public sealed class FinancePaymentAllocationService(
         openItem.Version = checked(openItem.Version + 1);
         openItem.UpdatedBy = context.ActorId;
         openItem.UpdatedAtUtc = now;
+
+        if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                FinanceRealizedExchangeDifferenceSources.PaymentAllocation, allocation.Id, request.EconomicDate,
+                context.ActorId, now, cancellationToken) is { } reversal)
+        {
+            dbContext.RealizedExchangeDifferences.Add(reversal);
+        }
 
         var result = Succeeded(context, allocation);
         AddCommand(context, metadata, ReleaseCommandName, payloadHash, allocation.PaymentId, result, now);

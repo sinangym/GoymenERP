@@ -154,6 +154,13 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleaseReason = cancellation.Reason;
             allocation.ReleaseEconomicDate = cancellation.EconomicDate;
             allocation.ReleaseCancellationId = cancellation.CancellationId;
+            // FX-C: the released allocation's realized exchange difference is reversed in the same save (append-only).
+            if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                    FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, allocation.Id, cancellation.EconomicDate,
+                    context.ActorId, now, cancellationToken) is { } exchangeReversal)
+            {
+                dbContext.RealizedExchangeDifferences.Add(exchangeReversal);
+            }
             sourceState.UnallocatedAmountText = available.Add(amount).Text;
             sourceState.Version = checked(sourceState.Version + 1);
             sourceState.UpdatedBy = context.ActorId;
@@ -190,6 +197,13 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleaseReason = cancellation.Reason;
             allocation.ReleaseEconomicDate = cancellation.EconomicDate;
             allocation.ReleaseCancellationId = cancellation.CancellationId;
+            // FX-C: the released allocation's realized exchange difference is reversed in the same save (append-only).
+            if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                    FinanceRealizedExchangeDifferenceSources.PaymentAllocation, allocation.Id, cancellation.EconomicDate,
+                    context.ActorId, now, cancellationToken) is { } exchangeReversal)
+            {
+                dbContext.RealizedExchangeDifferences.Add(exchangeReversal);
+            }
             paymentState.UnallocatedAmountText = available.Add(amount).Text;
             paymentState.Version = checked(paymentState.Version + 1);
             paymentState.UpdatedBy = context.ActorId;

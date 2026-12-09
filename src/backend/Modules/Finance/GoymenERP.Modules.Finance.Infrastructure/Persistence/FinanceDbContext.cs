@@ -160,6 +160,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOutgoingMoneyEvents(modelBuilder);
         ConfigureCustomerInstruments(modelBuilder);
         ConfigureCustomerInstrumentMovements(modelBuilder);
+        ConfigureGivenInstruments(modelBuilder);
         ConfigurePaymentAllocations(modelBuilder);
         ConfigurePaymentAllocationStates(modelBuilder);
         ConfigurePaymentReversalProposals(modelBuilder);
@@ -174,6 +175,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureExpensePayments(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
+        ConfigureRealizedExchangeDifferences(modelBuilder);
         ConfigureCreditAccounts(modelBuilder);
         ConfigureCreditMovements(modelBuilder);
         ConfigureCreditLimits(modelBuilder);
@@ -2361,8 +2363,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     private void ApplyWriteGuards()
     {
         GuardCashExchangeBookValues();
+        GuardRealizedExchangeDifferences();
         GuardDocumentNumbers();
         GuardBankTransactionClaims();
+        GuardGivenInstrumentFacts();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -2529,6 +2533,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 {
                     throw new InvalidOperationException(
                         "Müşteri çeki/senedi yalnız izinli bir durum adımıyla, sürümü bir artarak değişir.");
+                }
+
+                if (entry.Entity is GivenInstrumentRow givenInstrument
+                    && !IsAllowedGivenInstrumentChange(entry, givenInstrument))
+                {
+                    throw new InvalidOperationException(
+                        "Verilen çek/senet yalnız karara bağlı bir durum adımıyla, sürümü bir artarak değişir.");
                 }
 
                 if (entry.Entity is FinanceOfficialSalesInvoiceRow officialSalesInvoice
@@ -2777,6 +2788,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(CustomerInstrumentRow.Status), nameof(CustomerInstrumentRow.TreasuryAccountId),
                         nameof(CustomerInstrumentRow.CollectionSourceId), nameof(CustomerInstrumentRow.StatusChangedOn),
                         nameof(CustomerInstrumentRow.UpdatedBy), nameof(CustomerInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // P2-f1b: the facts never change; only the decided status step. Movements are append-only.
+                    GivenInstrumentRow =>
+                    [
+                        nameof(GivenInstrumentRow.Status), nameof(GivenInstrumentRow.StatusChangedOn),
+                        nameof(GivenInstrumentRow.UpdatedBy), nameof(GivenInstrumentRow.UpdatedAtUtc),
                     ],
                     _ => [],
                 };

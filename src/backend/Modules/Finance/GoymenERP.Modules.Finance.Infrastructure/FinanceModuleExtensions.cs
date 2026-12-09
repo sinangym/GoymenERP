@@ -185,6 +185,7 @@ public static class FinanceModuleExtensions
         services.AddScoped<IFinanceAllocationReadService, FinanceAllocationReadService>();
         // F3a / API-20: a recorded payment applied to payable items, behind the same allocation permissions.
         services.AddScoped<IFinancePaymentAllocationService>(CreatePaymentAllocationService);
+        services.AddScoped<IFinanceRealizedExchangeCompletionServiceV1>(CreateRealizedExchangeCompletionService);
         services.AddScoped<IFinancePaymentAllocationReadService, FinancePaymentAllocationReadService>();
         services.AddScoped<IFinanceOpenItemReadServiceV1, FinanceOpenItemReadService>();
         services.AddScoped<IFinanceSalesInvoiceSettlementPortV1, FinanceSalesInvoiceSettlementReaderV1>();
@@ -202,6 +203,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceOfficialSalesInvoiceReadPortV1>()));
         // DEC-FIN-016 first release: the customer cheque / note portfolio, on the same owners and period rule.
         services.AddScoped<ICustomerInstrumentService>(CreateCustomerInstrumentService);
+        // P2-f1b (FNS-D134): the given (own) cheque / note register; issue closes the supplier's debt, pay is the bank outflow.
+        services.AddScoped<IGivenInstrumentService>(CreateGivenInstrumentService);
         // The first-release party ledger (cari hesap ekstresi): a read over the recorded facts above, no writer.
         services.AddScoped<IPartyLedgerService>(CreatePartyLedgerService);
         // B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port (Cari Hesaplar list, one account's summary and open
@@ -567,6 +570,10 @@ public static class FinanceModuleExtensions
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
+    /// <summary>FX-A/FX-C: the Settings TCMB forex selling rate source, or null when the host composes no rate record.</summary>
+    private static SettingsFinanceTryRateSourceV1? TryRateSource(IServiceProvider provider) =>
+        provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates ? new SettingsFinanceTryRateSourceV1(rates) : null;
+
     private static FinanceAllocationService CreateAllocationService(IServiceProvider provider)
     {
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
@@ -577,7 +584,22 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
+    }
+
+    private static FinanceRealizedExchangeCompletionService CreateRealizedExchangeCompletionService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new FinanceRealizedExchangeCompletionService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IAuditEventCollector>(),
+            Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
     }
 
     private static FinancePaymentAllocationService CreatePaymentAllocationService(IServiceProvider provider)
@@ -590,7 +612,8 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
     }
 
     private static CustomerInstrumentService CreateCustomerInstrumentService(IServiceProvider provider)
@@ -619,6 +642,33 @@ public static class FinanceModuleExtensions
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+    }
+
+    private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new GivenInstrumentService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IFinancePartyAccountPortV2>(),
+            provider.GetRequiredService<ISettingsPrerequisiteProvider>(),
+            provider.GetRequiredService<IFinanceRecordPeriodRule>(),
+            provider.GetRequiredService<IAuditEventCollector>(),
+            // The instrument is paid from a bank account, so its face value is judged by the bank payment's profile.
+            new GivenInstrumentBinding(FinanceMoneyOperations.ManualBankPaymentV1),
+            new GivenInstrumentAuditEnvelopes(
+                Envelope(provider, FinancePermissionNames.GivenInstrumentIssue, permissions,
+                    FinanceAction.IssueGivenInstrument),
+                Envelope(provider, FinancePermissionNames.GivenInstrumentPay, permissions,
+                    FinanceAction.PayGivenInstrument),
+                Envelope(provider, FinancePermissionNames.GivenInstrumentStatusChange, permissions,
+                    FinanceAction.ChangeGivenInstrumentStatus)),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IFinanceTreasuryBalanceGuard>(),
+            provider.GetService<IAuditTransactionWriterV1>(),
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 

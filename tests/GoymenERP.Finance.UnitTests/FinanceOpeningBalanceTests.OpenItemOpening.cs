@@ -6,36 +6,32 @@ namespace GoymenERP.Finance.UnitTests;
 
 /// <summary>
 /// P2-e review A/B P1: a party account's opening in one currency is recorded once, as one balance or as open items. The open
-/// item batch refuses a line while a party balance exists; these facts prove the reverse on the party balance's propose and
-/// approve. The SQL acceptance test proves the same against SQL Server. SENTETIK.
+/// item batch refuses a line while a party balance exists; these facts prove the reverse on the party balance's approve
+/// (a proposal made before SINAN-CEVAP 7560779188) and that a new party balance proposal is refused as closed. The SQL acceptance test proves the same against SQL Server. SENTETIK.
 /// </summary>
 public sealed partial class FinanceOpeningBalanceTests
 {
+    // SINAN-CEVAP 7560779188 (YOL-D52): a new party balance proposal is refused as closed whether or not an open item opening
+    // holds the account and currency; the closed refusal comes first and nothing is stored. The exclusion keeps working on
+    // the approval of a party proposal made before the decision (the next fact) and on the batch side.
     [Theory]
-    [InlineData("live-line", true)]
-    [InlineData("released-line", false)]
-    [InlineData("opening-item", true)]
-    [InlineData("sales-item", false)]
-    [InlineData("other-currency-line", false)]
-    [InlineData("other-account-item", false)]
-    public async Task A_party_opening_balance_is_refused_while_an_open_item_opening_holds_the_account_and_currency(
-        string holder, bool refused)
+    [InlineData("live-line")]
+    [InlineData("released-line")]
+    [InlineData("opening-item")]
+    [InlineData("sales-item")]
+    [InlineData("other-currency-line")]
+    [InlineData("other-account-item")]
+    public async Task A_party_opening_balance_proposal_is_refused_as_closed_whether_or_not_an_open_item_opening_holds_the_account(
+        string holder)
     {
         await using var run = new Run();
         await SeedOpenItemOpeningAsync(run, holder);
 
         var result = await run.ProposeAsync(Specialist, PartyRequest());
 
-        if (refused)
-        {
-            AssertIssue(result, CommandOutcome.ValidationFailed, "targetId", FinanceOpeningBalanceService.OpeningOpenItemsExist);
-            Assert.Empty(await run.AllRowsAsync());
-            Assert.Empty(await run.CommandsAsync());
-        }
-        else
-        {
-            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
-        }
+        AssertIssue(result, CommandOutcome.ValidationFailed, "targetKind", FinanceOpeningBalanceService.PartyTargetClosed);
+        Assert.Empty(await run.AllRowsAsync());
+        Assert.Empty(await run.CommandsAsync());
     }
 
     [Theory]
@@ -45,7 +41,7 @@ public sealed partial class FinanceOpeningBalanceTests
         string holder)
     {
         await using var run = new Run();
-        var proposed = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        var proposed = await ExistingPartyProposalAsync(run);
         await SeedOpenItemOpeningAsync(run, holder);
 
         var result = await run.ApproveAsync(Manager, new OpeningBalanceApproveRequest(proposed.Id, proposed.Version));

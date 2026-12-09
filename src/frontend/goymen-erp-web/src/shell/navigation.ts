@@ -126,6 +126,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
    */
   'finance.receipts.list',
   'finance.customer-instruments.list',
+  'finance.given-instruments.list',
   'finance.official-invoice-import.upload',
   'finance.official-invoice-import.approve',
   'finance.receipts.reverse.approve',
@@ -326,6 +327,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'manufacturing.scrap-prices.list': '',
   'finance.receipts.list': 'Tahsilat Taslakları',
   'finance.customer-instruments.list': 'Müşteri Çekleri ve Senetleri',
+  'finance.given-instruments.list': 'Verilen Çek ve Senetler',
   'finance.official-invoice-import.upload': 'Onaylı fatura taksit kaynağı yükle',
   'finance.official-invoice-import.approve': 'Resmî fatura aktarım onayları',
   'finance.allocations.list': 'Finansal Dağıtımlar',
@@ -835,6 +837,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.cash-transfers.workspace',
       'finance.bank-accounts.list',
       'finance.customer-instruments.list',
+      'finance.given-instruments.list',
       'finance.open-items.list',
       'finance.allocations.list',
       'finance.official-invoice-import.upload',
