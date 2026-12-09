@@ -3155,7 +3155,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "FinancePartyCreditPanelService.cs"] =
                     new(
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (ff17932e… -> 6a44e4bb…).
-                        "152e087591c2378e207e78d7d567330262a08380645a0425e7cec6e87b60b2c2",
+                        // Re-fingerprinted for SAT-D492 (#1240): the panel keeps the per-currency net through netPayments; comment only (152e0875… -> 0bf238d8…).
+                        "0bf238d82679615b63a5245db705142b1e5afb0d059faaa87ae9fcd75971e8fe",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // tren-1 wave 2 trial integration: construction-only surfaces (target-typed sites); no provider token. Pending K3 review.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceImportDocumentsV2.cs"] =
