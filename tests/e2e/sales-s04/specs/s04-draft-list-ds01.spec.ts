@@ -48,7 +48,7 @@ test('SALES-DS-01 real list keeps exact Cari, cursor retry, context fence and 39
   await signInAs(page, preparerActor)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(LIST_ROUTE)
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible({ timeout: 30_000 })
 
   const firstPageAnswer = page.waitForResponse((response) => isPreparingList(response, false))
   await page.getByLabel('İç onay durumu').selectOption('Preparing')
@@ -101,7 +101,7 @@ test('SALES-DS-01 real list keeps exact Cari, cursor retry, context fence and 39
   const leaveCompanyA = page.getByRole('dialog')
   if (await leaveCompanyA.count()) await leaveCompanyA.getByRole('button', { name: 'Değişiklikleri bırak' }).click()
   await expect(companyPicker).toHaveValue(COMPANY_B)
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible()
   const companyBFirstPage = page.waitForResponse((response) => isPreparingList(response, false))
   await page.getByLabel('İç onay durumu').selectOption('Preparing')
   const companyBAnswer = await companyBFirstPage
@@ -120,7 +120,7 @@ test('SALES-DS-01 real list keeps exact Cari, cursor retry, context fence and 39
   const leaveCompanyB = page.getByRole('dialog')
   if (await leaveCompanyB.count()) await leaveCompanyB.getByRole('button', { name: 'Değişiklikleri bırak' }).click()
   await expect(companyPicker).toHaveValue(COMPANY_A)
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible()
   const companyAFirstPage = page.waitForResponse((response) => isPreparingList(response, false))
   await page.getByLabel('İç onay durumu').selectOption('Preparing')
   expect((await companyAFirstPage).status()).toBe(200)
@@ -130,7 +130,7 @@ test('SALES-DS-01 real list keeps exact Cari, cursor retry, context fence and 39
   // A fresh actor context must not retain the previous actor's published Cari link.
   await signInAs(page, readerActor)
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible({ timeout: 30_000 })
   const readerParty = page.getByTestId(`sales-row-party-${row.id}`)
   await expect(readerParty).toHaveText(exactParty)
   await expect(readerParty.getByRole('link')).toHaveCount(0)
