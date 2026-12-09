@@ -1,9 +1,11 @@
+using System.Globalization;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GoymenERP.Api.Endpoints;
 
@@ -74,8 +76,9 @@ public static class FinanceOpenItemReadEndpoints
     /// service. Nothing is written.
     /// </summary>
     /// <summary>
-    /// FX-B (FNS-D158, FNS-D161): the "bugünün kuruyla" unrealized exchange difference report of the company's open
-    /// foreign-currency items. A report only: nothing is written or posted. Authenticated and company-bound here; the
+    /// FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report of the company's open foreign-currency
+    /// items — today's ("anlık", no <c>rateDay</c>) or a past day's (<c>rateDay=yyyy-MM-dd</c>, recomputed on request).
+    /// A report only: nothing is written or posted. Authenticated and company-bound here; the
     /// party ledger's two authorities are measured by the service.
     /// </summary>
     private static void MapFxValuationEndpoint(IEndpointRouteBuilder endpoints)
@@ -84,13 +87,24 @@ public static class FinanceOpenItemReadEndpoints
             .WithTags("Finance")
             .RequireAuthorization()
             .RequireCompanyContext()
-            .MapGet("", async (HttpContext http, IFinanceFxValuationServiceV1 service, ICompanyContext company,
-                ICurrentUser actor, ICorrelationContext correlation, CancellationToken cancellationToken) =>
+            .MapGet("", async ([FromQuery] string? rateDay, HttpContext http, IFinanceFxValuationServiceV1 service,
+                ICompanyContext company, ICurrentUser actor, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
             {
                 PrivateNoStore(http);
-                if (http.Request.Query.Count != 0)
+                DateOnly? day = null;
+                if (http.Request.Query.Any(pair => pair.Key != "rateDay" || pair.Value.Count != 1))
                     return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
-                var result = await service.ValueAuthorizedAsync(Context(company, actor, correlation), cancellationToken);
+                if (rateDay is not null)
+                {
+                    if (!DateOnly.TryParseExact(rateDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
+                            out var parsed))
+                        return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                    day = parsed;
+                }
+
+                var result = await service.ValueAuthorizedAsync(Context(company, actor, correlation), day,
+                    cancellationToken);
                 return result.Outcome switch
                 {
                     FxValuationOutcome.Found when result.Report is not null =>
@@ -99,6 +113,7 @@ public static class FinanceOpenItemReadEndpoints
                     FxValuationOutcome.Unavailable =>
                         Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable),
                     FxValuationOutcome.TooManyOpenItems => Unprocessable(FxValuationRules.TooManyOpenItemsCode),
+                    FxValuationOutcome.Invalid => Unprocessable(FxValuationRules.FutureDayCode),
                     _ => throw new InvalidOperationException(
                         "FX valuation returned an invalid outcome/resource combination."),
                 };
@@ -107,7 +122,7 @@ public static class FinanceOpenItemReadEndpoints
             .Produces<FxValuationReportV1>()
             .ProducesErpBadRequest()
             .AllowsCodeLessErpBadRequestBody()
-            .ProducesErpUnprocessableEntity(FxValuationRules.TooManyOpenItemsCode)
+            .ProducesErpUnprocessableEntity(FxValuationRules.FutureDayCode, FxValuationRules.TooManyOpenItemsCode)
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
     }

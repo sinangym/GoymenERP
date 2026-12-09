@@ -625,7 +625,8 @@ public static class FinanceModuleExtensions
             provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates
                 ? new SettingsFinanceTryRateSourceV1(rates)
                 : null,
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IFinanceOpenItemReadServiceV1>());
 
     private static PartyLedgerReadService CreatePartyLedgerReadService(IServiceProvider provider) =>
         new PartyLedgerReadService(

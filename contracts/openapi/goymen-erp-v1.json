@@ -133522,6 +133522,13 @@
         "operationId": "GetFinanceFxValuationV1",
         "parameters": [
           {
+            "name": "rateDay",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "description": "Optional client correlation identifier; the server creates one when absent.",
@@ -133678,6 +133685,7 @@
               }
             },
             "x-erp-problem-codes": [
+              "finance_fx_valuation_future_day",
               "finance_fx_valuation_too_many_open_items"
             ]
           },
@@ -338709,6 +338717,12 @@
           }
         }
       },
+      "FxValuationBasis": {
+        "enum": [
+          "Current",
+          "Historical"
+        ]
+      },
       "FxValuationLineState": {
         "enum": [
           "Calculated",
@@ -338814,6 +338828,7 @@
         "required": [
           "companyId",
           "rateDay",
+          "basis",
           "lines",
           "totalGain",
           "totalLoss",
@@ -338830,6 +338845,9 @@
           "rateDay": {
             "type": "string",
             "format": "date"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/FxValuationBasis"
           },
           "lines": {
             "type": "array",

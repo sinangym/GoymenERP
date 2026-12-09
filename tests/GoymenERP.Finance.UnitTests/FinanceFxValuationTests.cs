@@ -82,11 +82,11 @@ public sealed class FinanceFxValuationTests
 
         var rates = new Rates((Usd, 35.1234m));
         await using var scope = run.Read(Company, rates: rates);
-        var result = await scope.Service.ValueAuthorizedAsync(scope.Context, CancellationToken.None);
+        var result = await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None);
 
         Assert.Equal(FxValuationOutcome.Found, result.Outcome);
         var report = result.Report!;
-        Assert.Equal((Company, Today), (report.CompanyId, report.RateDay));
+        Assert.Equal((Company, Today, FxValuationBasis.Current), (report.CompanyId, report.RateDay, report.Basis));
         Assert.Equal(new[] { gain, loss, noBase, noRate }.Order(), report.Lines.Select(line => line.OpenItemId).Order());
 
         var gainLine = Assert.Single(report.Lines, line => line.OpenItemId == gain);
@@ -124,13 +124,13 @@ public sealed class FinanceFxValuationTests
         await using (var scope = run.Read(Company, new DenyAmount(), rates))
         {
             Assert.Equal(new FxValuationResultV1(FxValuationOutcome.Denied, null),
-                await scope.Service.ValueAuthorizedAsync(scope.Context, CancellationToken.None));
+                await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None));
         }
 
         await using (var scope = run.Read(Company, new UnavailableAll(), rates))
         {
             Assert.Equal(FxValuationOutcome.Unavailable,
-                (await scope.Service.ValueAuthorizedAsync(scope.Context, CancellationToken.None)).Outcome);
+                (await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None)).Outcome);
         }
 
         Assert.Empty(rates.Asked);
@@ -138,14 +138,14 @@ public sealed class FinanceFxValuationTests
         await using (var scope = run.Read(Company))
         {
             Assert.Equal(FxValuationOutcome.Unavailable,
-                (await scope.Service.ValueAuthorizedAsync(scope.Context, CancellationToken.None)).Outcome);
+                (await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None)).Outcome);
         }
 
         await using (var scope = run.Read(Company, rates: rates))
         {
             var foreign = scope.Context with { CompanyId = OtherCompany };
             Assert.Equal(FxValuationOutcome.Denied,
-                (await scope.Service.ValueAuthorizedAsync(foreign, CancellationToken.None)).Outcome);
+                (await scope.Service.ValueAuthorizedAsync(foreign, null, CancellationToken.None)).Outcome);
         }
     }
 
@@ -157,7 +157,7 @@ public sealed class FinanceFxValuationTests
 
         await using (var scope = run.Read(Company, rates: new FailingRates()))
         {
-            var report = (await scope.Service.ValueAuthorizedAsync(scope.Context, CancellationToken.None)).Report!;
+            var report = (await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None)).Report!;
             Assert.Equal(FxValuationLineState.RateUnavailable, Assert.Single(report.Lines).State);
             Assert.Equal(new FxDifferenceV1(FxDifferenceEffect.Zero, new MoneyText("0.00", Try)), report.Net);
         }
@@ -166,8 +166,89 @@ public sealed class FinanceFxValuationTests
         await using (var scope = run.Read(Company, rates: new Rates((Usd, 35m))))
         {
             Assert.Equal(new FxValuationResultV1(FxValuationOutcome.Unavailable, null),
-                await scope.Service.ValueAuthorizedAsync(scope.Context, CancellationToken.None));
+                await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None));
         }
+    }
+
+    private static readonly DateOnly MonthEnd = new(2026, 11, 30);
+
+    [Fact]
+    public async Task A_past_day_values_the_open_amount_of_that_day_so_a_later_partial_collection_does_not_reduce_it()
+    {
+        // SINAN-CEVAP 2026-12-09: a 1000 USD invoice of 10 November, 400 collected on 3 December. On 30 November the
+        // whole 1000 was open; today only 600 is.
+        await using var run = new Run();
+        var item = await run.SeedAsync(Company, Usd, FinanceOpenItemDirectionCodes.Receivable, "600", "34.25",
+            original: "1000", economicDate: new DateOnly(2026, 11, 10), version: 2);
+        await run.SeedCollectionAsync(item, Usd, "400", new DateOnly(2026, 12, 3));
+        var rates = new Rates((Usd, 35.1234m)) { [MonthEnd] = 35m };
+
+        await using (var scope = run.Read(Company, rates: rates))
+        {
+            var report = (await scope.Service.ValueAuthorizedAsync(scope.Context, MonthEnd, CancellationToken.None)).Report!;
+            Assert.Equal((MonthEnd, FxValuationBasis.Historical), (report.RateDay, report.Basis));
+            var line = Assert.Single(report.Lines);
+            // 1000 × 34.25 = 34250.00 base; 1000 × 35 = 35000.00 value; gain 750.00.
+            Assert.Equal(new MoneyText("1000", Usd), line.Outstanding);
+            Assert.Equal(new MoneyText("34250.00", Try), line.BaseTry);
+            Assert.Equal(new MoneyText("35000.00", Try), line.ValuedTry);
+            Assert.Equal("35", line.ValuationRate);
+            Assert.Equal(new FxDifferenceV1(FxDifferenceEffect.Gain, new MoneyText("750.00", Try)), line.Difference);
+            Assert.Contains((MonthEnd, Usd), rates.Asked);
+        }
+
+        await using (var scope = run.Read(Company, rates: rates))
+        {
+            var report = (await scope.Service.ValueAuthorizedAsync(scope.Context, null, CancellationToken.None)).Report!;
+            var line = Assert.Single(report.Lines);
+            // Today: 600 × 34.25 = 20550.00; 600 × 35.1234 = 21074.04; gain 524.04.
+            Assert.Equal(new MoneyText("600", Usd), line.Outstanding);
+            Assert.Equal(new FxDifferenceV1(FxDifferenceEffect.Gain, new MoneyText("524.04", Try)), line.Difference);
+        }
+    }
+
+    [Fact]
+    public async Task A_past_day_leaves_out_an_invoice_dated_after_it_and_takes_in_one_entered_late_with_an_earlier_date()
+    {
+        await using var run = new Run();
+        var dated = await run.SeedAsync(Company, Usd, FinanceOpenItemDirectionCodes.Payable, "100", "34",
+            economicDate: new DateOnly(2026, 11, 20));
+        await run.SeedAsync(Company, Usd, FinanceOpenItemDirectionCodes.Payable, "500", "35.5",
+            economicDate: new DateOnly(2026, 12, 5));
+        // Entered on 8 December with a 25 November invoice date: it changes the 30 November report (late entry).
+        var late = await run.SeedAsync(Company, Usd, FinanceOpenItemDirectionCodes.Receivable, "10", "34.1",
+            economicDate: new DateOnly(2026, 11, 25), createdAtUtc: new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero));
+        await run.SeedAsync(Company, Try, FinanceOpenItemDirectionCodes.Receivable, "999", null,
+            economicDate: new DateOnly(2026, 11, 1));
+
+        await using var scope = run.Read(Company, rates: new Rates { [MonthEnd] = 35m });
+        var result = await scope.Service.ValueAuthorizedAsync(scope.Context, MonthEnd, CancellationToken.None);
+        Assert.Equal(FxValuationOutcome.Found, result.Outcome);
+        var report = result.Report!;
+
+        Assert.Equal(new[] { dated, late }.Order(), report.Lines.Select(line => line.OpenItemId).Order());
+        // Payable 100: base 3400.00, value 3500.00 → loss 100.00. Receivable 10: base 341.00, value 350.00 → gain 9.00.
+        Assert.Equal(new FxDifferenceV1(FxDifferenceEffect.Loss, new MoneyText("100.00", Try)),
+            Assert.Single(report.Lines, line => line.OpenItemId == dated).Difference);
+        Assert.Equal(new FxDifferenceV1(FxDifferenceEffect.Gain, new MoneyText("9.00", Try)),
+            Assert.Single(report.Lines, line => line.OpenItemId == late).Difference);
+        Assert.Equal(new FxDifferenceV1(FxDifferenceEffect.Loss, new MoneyText("91.00", Try)), report.Net);
+    }
+
+    [Fact]
+    public async Task A_future_day_is_invalid_and_an_item_without_a_known_date_withholds_a_past_report()
+    {
+        await using var run = new Run();
+        await run.SeedAsync(Company, Usd, FinanceOpenItemDirectionCodes.Receivable, "10", "34");
+
+        await using var scope = run.Read(Company, rates: new Rates((Usd, 35m)));
+        Assert.Equal(new FxValuationResultV1(FxValuationOutcome.Invalid, null),
+            await scope.Service.ValueAuthorizedAsync(scope.Context, Today.AddDays(1), CancellationToken.None));
+        // The seeded item has no economic date: its open amount on a past day is unknown, so nothing is guessed.
+        Assert.Equal(new FxValuationResultV1(FxValuationOutcome.Unavailable, null),
+            await scope.Service.ValueAuthorizedAsync(scope.Context, MonthEnd, CancellationToken.None));
+        Assert.Equal(FxValuationOutcome.Found,
+            (await scope.Service.ValueAuthorizedAsync(scope.Context, Today, CancellationToken.None)).Outcome);
     }
 
     private static decimal D(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
@@ -187,16 +268,19 @@ public sealed class FinanceFxValuationTests
         public Scope Read(Guid company, IFinancePermissionPort? permissions = null, IFinanceTryRateSourceV1? rates = null)
         {
             var context = Context(company, out var companyContext);
-            var service = new FinanceFxValuationService(context, companyContext, new User(Actor, company),
-                permissions ?? new AllowAll(), rates, new FixedClock());
+            var user = new User(Actor, company);
+            var port = permissions ?? new AllowAll();
+            var service = new FinanceFxValuationService(context, companyContext, user, port, rates, new FixedClock(),
+                new FinanceOpenItemReadService(context, companyContext, user, port));
             return new Scope(context, service, new FinanceContext(company, Actor, $"fx-{Guid.NewGuid():N}", null));
         }
 
         public async Task<Guid> SeedAsync(Guid company, Guid currency, int direction, string outstanding, string? rate,
-            int status = FinanceOpenItemStatuses.Open)
+            int status = FinanceOpenItemStatuses.Open, string? original = null, DateOnly? economicDate = null,
+            DateTimeOffset? createdAtUtc = null, long version = 1)
         {
             await using var context = Context(company, out _);
-            var admitted = new DateTimeOffset(2026, 9, 10, 10, 0, 0, TimeSpan.Zero);
+            var admitted = createdAtUtc ?? new DateTimeOffset(2026, 9, 10, 10, 0, 0, TimeSpan.Zero);
             var row = new FinanceOpenItemRow
             {
                 Direction = direction,
@@ -207,14 +291,36 @@ public sealed class FinanceFxValuationTests
                 SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(), SourceVersion = "1",
                 SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "synthetic-v1", SourceBatchChecksum = new string('f', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = currency,
-                OriginalAmountText = outstanding, OutstandingAmountText = outstanding,
+                OriginalAmountText = original ?? outstanding, OutstandingAmountText = outstanding, EconomicDate = economicDate,
                 ExchangeRateText = rate, FunctionalAmountText = rate is null ? null : "0",
-                DueOn = new DateOnly(2026, 10, 10), Status = status, Version = 1,
+                DueOn = new DateOnly(2026, 10, 10), Status = status, Version = version,
                 CreatedBy = "synthetic", CreatedAtUtc = admitted, UpdatedBy = "synthetic", UpdatedAtUtc = admitted,
             };
             context.OpenItems.Add(row);
             await context.SaveChangesAsync();
             return row.Id;
+        }
+
+        /// <summary>A recorded receipt allocated to the item on <paramref name="economicDate"/>.</summary>
+        public async Task SeedCollectionAsync(Guid openItemId, Guid currency, string amount, DateOnly economicDate)
+        {
+            await using var context = Context(Company, out _);
+            var receiptId = Guid.NewGuid();
+            var at = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+            context.ReceiptDrafts.Add(new ReceiptDraftRow
+            {
+                Id = receiptId, CompanyId = Company, PartyId = Party, CompanyAccountId = Account,
+                TreasuryAccountId = Guid.NewGuid(), CurrencyId = currency, AmountText = amount, Stage = ReceiptStages.Recorded,
+                Version = 3, ProfileId = "SENTETIK", ProfileVersion = "1", OccurredOn = economicDate, CreatedBy = "synthetic",
+                UpdatedBy = "synthetic", CreatedAtUtc = at, UpdatedAtUtc = at,
+            });
+            context.Allocations.Add(new FinanceAllocationRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, SourceId = receiptId, OpenItemId = openItemId, CurrencyId = currency,
+                AmountText = amount, Reason = "SENTETIK", Status = FinanceAllocationStatuses.Active, Version = 1,
+                CreatedBy = "synthetic", CreatedAtUtc = at, EconomicDate = economicDate,
+            });
+            await context.SaveChangesAsync();
         }
 
         public async ValueTask DisposeAsync()
@@ -238,16 +344,23 @@ public sealed class FinanceFxValuationTests
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
     }
 
+    /// <summary>Today's rates per currency, and (indexer) a USD rate for a named past day.</summary>
     private sealed class Rates(params (Guid Currency, decimal Rate)[] rates) : IFinanceTryRateSourceV1
     {
+        private readonly Dictionary<DateOnly, decimal> pastUsd = [];
+
         public List<(DateOnly Day, Guid Currency)> Asked { get; } = [];
 
         public Guid TryCurrencyId => Try;
 
+        public decimal this[DateOnly day] { set => pastUsd[day] = value; }
+
         public Task<FinanceTryRateAnswerV1> ReadAsync(DateOnly rateDay, Guid currencyId, CancellationToken cancellationToken)
         {
             Asked.Add((rateDay, currencyId));
-            var found = rates.Where(rate => rate.Currency == currencyId).Select(rate => (decimal?)rate.Rate).FirstOrDefault();
+            var found = rateDay != Today
+                ? currencyId == Usd && pastUsd.TryGetValue(rateDay, out var past) ? past : (decimal?)null
+                : rates.Where(rate => rate.Currency == currencyId).Select(rate => (decimal?)rate.Rate).FirstOrDefault();
             return Task.FromResult(found is { } value
                 ? new FinanceTryRateAnswerV1(FinanceTryRateOutcomeV1.Resolved, value)
                 : FinanceTryRateAnswerV1.None);
@@ -264,6 +377,11 @@ public sealed class FinanceFxValuationTests
 
     private sealed class AllowAll : IFinancePermissionPort
     {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId,
+            CancellationToken cancellationToken) => Task.FromResult<FinanceOpenItemReadAuthorityV1?>(
+            new FinanceOpenItemReadAuthorityV1(context.CompanyId, context.ActorId, PermissionDecision.Allowed,
+                PermissionDecision.Allowed));
+
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
             CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }

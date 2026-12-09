@@ -2563,8 +2563,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured de11a83c -> 25e20ed9; semantic K3 acceptance remains pending.
                         // YOL-D76: registers the credit limit opening batch service; token counts unchanged (25e20ed9 -> a74056a2).
                         // FX-A (FNS-D163): the party-account read gets the Settings TCMB rate adapter and the clock; token counts unchanged (a74056a2 -> f5d0bebd).
-                        // FX-B (FNS-D158): registers the unrealized exchange difference report service; token counts unchanged (f5d0bebd -> 5f45518e).
-                        "5f45518e67c8ee19e76ac4a5cbab1443b0a970438ecd3e641dc6ad85e36a5dd3",
+                        // FX-B (FNS-D158): registers the unrealized exchange difference report service; token counts unchanged (f5d0bebd -> 5f45518e); passes the open-item owner dated read for past-day valuation (5f45518e -> ec5d4862).
+                        "ec5d4862a4a02b68d9a5188465fb39d2ac485653996c0dd31b2ae1983c3bc139",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -3147,8 +3147,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFxValuationService.cs"] =
                     new(
-                        // FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report reads open items through the tenant-filtered FinanceDbContext; no raw SQL, no write.
-                        "21bdc82c6ada84aafb5c0e48972bb40fc0e7b86a0a7a3335f5850c01bda50f9e",
+                        // FX-B (FNS-D158, FNS-D161): the unrealized exchange difference report reads open items through the tenant-filtered FinanceDbContext; no raw SQL, no write; past days through the owner dated read (21bdc82c -> eee09c77).
+                        "eee09c775cd4bff5126004aca02586b9f1dce1bdce9d899f650a8b1adb01a01c",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/PartyLedgerReadService.cs"] =
                     new(

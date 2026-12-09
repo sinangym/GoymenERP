@@ -9,6 +9,19 @@ namespace GoymenERP.Modules.Finance.Contracts;
 // posted or moved (FNS-D161: "değerleme para hareketi üretmez"); the official voucher stays in Mikro in the first year
 // (YOL-D3). Computed only by FxValuationCalculatorV1; screens never compute it.
 
+/// <summary>
+/// Which open amounts the report values. <c>Current</c> ("anlık", today): the items' open amounts now.
+/// <c>Historical</c> (a chosen past day, e.g. a month end): the open amounts as of that day, recomputed on request from the
+/// dated allocations, cancellations and credits (SINAN-CEVAP 2026-12-09: the report is not stored). A record entered late
+/// with an earlier business date changes a past report.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FxValuationBasis>))]
+public enum FxValuationBasis
+{
+    Current = 1,
+    Historical = 2,
+}
+
 /// <summary>What an open item's valuation line could give.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FxValuationLineState>))]
 public enum FxValuationLineState
@@ -69,6 +82,7 @@ public sealed record FxValuationLineV1(
 public sealed record FxValuationReportV1(
     Guid CompanyId,
     DateOnly RateDay,
+    FxValuationBasis Basis,
     IReadOnlyList<FxValuationLineV1> Lines,
     MoneyText TotalGain,
     MoneyText TotalLoss,
@@ -83,6 +97,8 @@ public enum FxValuationOutcome
     Found,
     /// <summary>The company has more open items than <see cref="FxValuationRules.MaximumOpenItems"/>.</summary>
     TooManyOpenItems,
+    /// <summary>The asked valuation day is not a calendar day up to today's business day.</summary>
+    Invalid,
 }
 
 public sealed record FxValuationResultV1(FxValuationOutcome Outcome, FxValuationReportV1? Report);
@@ -96,6 +112,9 @@ public static class FxValuationRules
     public const int MaximumOpenItems = PartyAccountReadRules.MaximumOpenItems;
 
     public const string TooManyOpenItemsCode = "finance_fx_valuation_too_many_open_items";
+
+    /// <summary>The asked valuation day is after today's business day.</summary>
+    public const string FutureDayCode = "finance_fx_valuation_future_day";
 }
 
 /// <summary>One line's inputs: direction, outstanding foreign amount, the item's invoice rate and the day's rate.</summary>
@@ -181,9 +200,15 @@ public static class FxValuationCalculatorV1
 
 /// <summary>
 /// The FX-B report port. Behind the party ledger's authorities (<c>ReadPartyLedger</c> and <c>ReadPartyLedgerAmount</c>,
-/// measured before and after the reads); refused without either. Nothing is written.
+/// measured before and after the reads); refused without either. A past valuation day also needs the open-item owner's
+/// dated read and its own authorities. Nothing is written.
 /// </summary>
 public interface IFinanceFxValuationServiceV1
 {
-    Task<FxValuationResultV1> ValueAuthorizedAsync(FinanceContext context, CancellationToken cancellationToken);
+    /// <summary>
+    /// <paramref name="valuationDay"/> null or today's business day: <c>Current</c>. A past day: <c>Historical</c>, valued at
+    /// that day's rate. A future day is <c>Invalid</c>.
+    /// </summary>
+    Task<FxValuationResultV1> ValueAuthorizedAsync(FinanceContext context, DateOnly? valuationDay,
+        CancellationToken cancellationToken);
 }
