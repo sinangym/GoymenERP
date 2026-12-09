@@ -2079,6 +2079,9 @@ public sealed partial class SalesDraftServiceTests
         /// <summary>SAT-D443: units the fake answers as a metre (length, scale 2) profile.</summary>
         public HashSet<Guid> MetreUnits { get; } = [];
 
+        /// <summary>Service order units (ton, sefer, saat) answered with their own code, dimension and profile scale.</summary>
+        public Dictionary<Guid, (string Code, string Dimension, int Scale)> ServiceUnits { get; } = [];
+
         public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -2090,6 +2093,10 @@ public sealed partial class SalesDraftServiceTests
                     new ProfileVersionV1(KgProfile, 4), 0, true, new DateOnly(2026, 9, 1), null)),
                 _ when MetreUnits.Contains(unitId) => Task.FromResult(new UnitProfileV1(Company, unitId, "m", "length", false,
                     new ProfileVersionV1(KgProfile, 4), 2, true, new DateOnly(2026, 9, 1), null)),
+                // B2c-1 (SINAN-CEVAP 2026-12-09, #1189 7564357876): a service unit answers its own code, dimension and scale.
+                _ when ServiceUnits.TryGetValue(unitId, out var service) => Task.FromResult(new UnitProfileV1(Company, unitId,
+                    service.Code, service.Dimension, false, new ProfileVersionV1(KgProfile, 4), service.Scale, true,
+                    new DateOnly(2026, 9, 1), null)),
                 _ => Task.FromResult(new UnitProfileV1(Fault == "unit-other-company" ? Guid.NewGuid() : Company, unitId, "kg", "weight", true,
                     new ProfileVersionV1(KgProfile, 4), 3, true, new DateOnly(2026, 9, 1), null)),
             };
@@ -2133,7 +2140,8 @@ public sealed partial class SalesDraftServiceTests
             if (Fault == "field-errors") return Task.FromResult(new ProductSalesEligibilityV1(null, [new("productId", ProductApiV1.LifecycleConflict)]));
             var unit = new ProductSalesUnitProfileV1(Company, Fault == "other-unit" ? Guid.NewGuid() : selection.OrderUnitId, KgProfile, "4");
             return Task.FromResult(new ProductSalesEligibilityV1(
-                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", unit, unit, unit, selection.EffectiveOn), []));
+                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", Fault == "service" ? null : unit, unit, unit,
+                    selection.EffectiveOn), []));
         }
     }
 

@@ -494,7 +494,15 @@ firm transaction; "Stok/planlama rolü onaylayabilir; yetki ayarlanabilir."
 - **Family before activation in stockable groups.** SINAN-CEVAP 2026-12-09 (#1189, "Aile gelmeden aktif olmasın";
   KIM-D108, DEC-PRD-010): a card of SAC, BRP, INS or HAD with no family is created and imported as a draft, but its
   activation is 422 `validation_failed` with `familyId` `product_family_required_for_activation`; it waits as a draft
-  until its family is assigned. HRD and HZM are not covered by the decision and keep the old semantics.
+  until its family is assigned. HRD and HZM are not covered by the decision and keep the old semantics. The same 422
+  answers a reactivation (Inactive -> Active) of such a family-less card, and nothing is written (SINAN-CEVAP 2026-12-09,
+  #1189 7560369948).
+- **Service cards (HZM).** SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D67, KIM-D108, KIM-D125): an HZM card has no
+  stock unit and no family (`ProductServiceCodeGroupV1`). A draft naming a stock unit or a family is refused on that
+  field (`invalid_reference`); its sales and purchase units must be among ton, sefer, saat and adet
+  (`ProductServiceTradeUnitsV1`). The sales eligibility does not ask the family policy for such a card, reads only its
+  sales unit profile and returns `ProductSalesSnapshotV1.StockUnit = null`. At this base only `adet` and `sefer` carry an
+  approved Settings profile; `ton` and `saat` are identities without one. Purchase eligibility is unchanged (B2c-2).
 - **No general completeness precondition.** Family-less cards outside those groups and the four released coil/slit
   families keep DEC-PRD-010 activation semantics. PRODUCT-TECH-FAMILY-02 adds only the exact cut-sheet/plate exception above;
   other eligibility reads (sales/stock) still judge the whole card at the moment of use.

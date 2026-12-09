@@ -88,12 +88,7 @@ internal static class ProductDraftOperation
             var beforeCard = Card(before, groupName);
             // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108, DEC-PRD-010): a card of a stockable group cannot be activated
             // without a family. The refusal is the activation's own 422 field error and changes nothing; the draft waits.
-            if (product.FamilyId is null
-                && ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds.Contains(row.GroupId))
-            {
-                throw new ProductActivationValidationException(
-                    [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RequiredForActivation)]);
-            }
+            RequireFamilyForActivation(product, row.GroupId);
             // PRODUCT-TECH-FAMILY-02 adds one exact activation prerequisite for the accepted cut-sheet/plate
             // family. The four legacy coil/slit families, and family-less cards outside the stockable groups, retain
             // DEC-PRD-010 activation semantics.
@@ -129,7 +124,16 @@ internal static class ProductDraftOperation
                 throw new ProductOperationException(ProductApiV1.LifecycleConflict, 409);
             var expectedVersion = ProductVersion.Parse(request.ExpectedVersion);
             if (deactivate) product.Deactivate(expectedVersion, clock.GetUtcNow());
-            else product.Reactivate(expectedVersion, clock.GetUtcNow());
+            else
+            {
+                // SINAN-CEVAP 2026-12-09 (#1189 7560369948): Inactive -> Active of a family-less SAC/BRP/INS/HAD card is
+                // refused exactly as its first activation is (422, nothing written). The stale version answers first,
+                // as on the activation path.
+                if (expectedVersion != product.Version)
+                    throw new ProductVersionConflictException(expectedVersion, product.Version);
+                RequireFamilyForActivation(product, row.GroupId);
+                product.Reactivate(expectedVersion, clock.GetUtcNow());
+            }
             var after = ProductStoredRecord.Capture(product, before.RestoreReferences());
             row.ApplyLifecycleChange(after, from, to);
             var groupName = await context.CodeGroups.AsNoTracking().Where(group => group.Id == row.GroupId)
@@ -140,6 +144,19 @@ internal static class ProductDraftOperation
                 deactivate ? DeactivatedEventType : ReactivatedEventType);
         }
         throw new InvalidOperationException("The frozen Product operation is unsupported.");
+    }
+
+    /// <summary>
+    /// A card of a stockable group (SAC, BRP, INS, HAD) is not made Active while it has no family, whether by its first
+    /// activation or by a reactivation (SINAN-CEVAP 2026-12-09 on Issue #1189; KIM-D108, DEC-PRD-010).
+    /// </summary>
+    private static void RequireFamilyForActivation(Domain.Products.Product product, Guid groupId)
+    {
+        if (product.FamilyId is null && ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds.Contains(groupId))
+        {
+            throw new ProductActivationValidationException(
+                [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RequiredForActivation)]);
+        }
     }
 
     public const string DeactivatedEventType = "product.card.deactivated.v1";

@@ -275,7 +275,8 @@
 /* <768px: one column, and the table scrolls horizontally inside its own box rather
    than pushing the page sideways (design system §9). */
 @media (max-width: 767px) {
-  .filters {
+  .filters,
+  .moreFiltersBody {
     flex-direction: column;
     align-items: stretch;
   }
