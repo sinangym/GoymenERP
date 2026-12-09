@@ -80,7 +80,8 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
 # P2-e: +1 durable store (finance.open-item-opening-batch-commands); K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 75
+# P2-f1b (#1266, tren-5): +1 durable store (finance.given-instrument-commands); re-derived on the B2c-1 branch; K3 pending.
+EXPECTED_DURABLE_STORE_COUNT = 76
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -140,7 +141,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2079
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '263d12d127231eba1474b868822483a2d1141148e5f40aeaee0d95ab18b34e39'
+    'e735137a038db5cc81fa8cd722523a3939e4ae58246c089db88c6b6379c9ae62'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -252,6 +253,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'CreditLimitOpeningBatchCommands'),
     ('finance', 'CustomerReturnCredits'),
     ('finance', 'ExpensePaymentCommands'),
+    ('finance', 'GivenInstrumentCommands'),
     ('finance', 'InvoiceCancellations'),
     ('finance', 'OfficialInvoiceImportCommands'),
     ('finance', 'OfficialSalesInvoiceCommands'),
@@ -893,6 +895,22 @@ DURABLE_STORE_SPECS = (
                       "dbContext.OpenItemOpeningBatchCommands.Add(new FinanceOpenItemOpeningBatchCommandRow", live_code=True),
         ),
     ),
+    # P2-f1b (#1266, tren-5): the given cheque / promissory-note command records (ADR-011 replay of issue, payment,
+    # return and cancel); re-derived on the B2c-1 branch so the claude/tren-6 head is self-consistent.
+    DurableStoreSpec(
+        "finance.given-instrument-commands", "Finance", "idempotency", "FinanceDbContext",
+        "GivenInstrumentCommandRow", "finance", "GivenInstrumentCommands", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.GivenInstruments.cs",
+                      "model.Entity<GivenInstrumentCommandRow>()", 'command.ToTable("GivenInstrumentCommands", Schema',
+                      "IdempotencyKeyHash"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209154235_AddGivenInstruments.cs",
+                      'name: "GivenInstrumentCommands"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
+                      "dbContext.GivenInstrumentCommands.Add(new GivenInstrumentCommandRow", live_code=True),
+        ),
+    ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
         "PartyCreditLimitCommandRow", "finance", "PartyCreditLimitCommands", FINANCE_CONTEXT,
@@ -1415,6 +1433,10 @@ WRITER_METHOD_SCOPES = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
     ): "AddCommand",
     (
+        "finance.given-instrument-commands",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
+    ): "AddCommand",
+    (
         "idempotency.group-shared-command-terminals",
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
     ): "FlushAsync",
@@ -1808,6 +1830,12 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
         "AddCommand",
     ): "5f6117de341b60bfb980cb659654daa26bd42eac8761e12d060ec5df71595a80",
+    # P2-f1b (#1266, tren-5): the given instrument command record writer; value from the generator's method
+    # fingerprint on the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
+    (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
+        "AddCommand",
+    ): "f1369a2540613fd8dd05d03f871664b41b729caa39e7881076c62ec07733b3f6",
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
@@ -1918,6 +1946,8 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     # YOL-D76 revision fix (applied line released with its limit): value from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": '5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": '529a4df616c340dd443b46dc48efdecb903f388002df5a18651fdaaf4201c61d',
+    # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",
