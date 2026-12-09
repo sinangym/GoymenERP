@@ -25,6 +25,7 @@
 | `10_PREMIUM_GLASS_LAB_BULGULARI_VE_CODEXR.md` | Kontrast ve FPS ölçümleri, kural önerileri, CodeXR lisans soruları |
 | `11_KALAN_KARARLAR.md` | 20 karar sorusu |
 | `12_NIHAI_ARASTIRMA_VE_KARAR_RAPORU.md` | **Nihai bütünleşik rapor** (#1268 + #1276 GitHub denetimi, teknik doğrulama, çelişkiler, uyumluluk, mükerrerlik, nihai araç listesi, Lab kapsamları, D-1…D-20 kararları). 01 §4 yol haritasının ve 11 karar listesinin güncel hali |
+| `13_KARAR_ESLESTIRMESI_VE_ASAMA_PLANI.md` | **A0 devir özeti** (9 Aralık 2026 kararları): dört PR'ın durumu, U-1…U-13 ↔ D/K/sicil eşleştirmesi (sicile işlenmedi), Lab çakışma/kaynak değerlendirmesi, A1–A9 aşama sırası, kalan D-10…D-20 seçenekleri |
 | `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
 
 ## İlk teslimat listesi (talimattaki 11 madde)
