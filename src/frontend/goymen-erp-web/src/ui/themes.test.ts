@@ -80,13 +80,18 @@ describe('A-PG2 themes/glass.css', () => {
     expect(soft.get('--goy-ds-glass-backdrop-1')).toBe('none')
     expect(soft.get('--goy-ds-glass-backdrop-2')).toMatch(/^blur\(var\(--goy-ds-glass-blur-2\)\)/)
     expect(soft.get('--goy-ds-glass-backdrop-3')).toMatch(/^blur\(var\(--goy-ds-glass-blur-3\)\)/)
-    // The docked sidebar, the top bar and the cards read no backdrop token at all.
+    // Every rule of the docked surfaces (the sidebar in all its modes, the drawer, the top bar), at-rules included,
+    // and the hub cards: no backdrop filter at all (#1301 review).
     const shell = read('src/shell/AppShell.module.css')
-    for (const selector of ['.sidebar', '.toolbar']) {
-      const at = shell.search(new RegExp(`(^|\\n)\\${selector} \\{`))
-      expect(shell.slice(at, shell.indexOf('}', at))).not.toMatch(/backdrop-filter/)
+    for (const [, selector, body] of shell.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/\.(sidebar|drawer|toolbar)\b/.test(selector)) expect(body, selector.trim()).not.toMatch(/backdrop-filter/)
     }
     expect(read('src/shell/SettingsCategoryPage.module.css')).not.toMatch(/backdrop-filter/)
+    // The command palette is an L2 surface (05 §3); the switch-company dialog L3.
+    const palette = read('src/shell/commandPalette/CommandPalette.module.css')
+    expect(palette).toMatch(/background: var\(--goy-ds-glass-l2-bg\)/)
+    expect(palette).toMatch(/backdrop-filter: var\(--goy-ds-glass-backdrop-2\)/)
+    expect(read('src/shell/SwitchConfirmDialog.module.css')).toMatch(/backdrop-filter: var\(--goy-ds-glass-backdrop-3\)/)
   })
 
   it('every read of a token whose L0 value is `initial` carries a fallback, so L0 never drops a declaration (#1299 review)', () => {
@@ -108,9 +113,27 @@ describe('A-PG2 themes/glass.css', () => {
     expect(reads).toBeGreaterThan(5)
   })
 
-  it('leaves the solid-only surfaces alone: tables, form controls and the state/conflict/trace views read no glass token', () => {
-    for (const file of ['src/ui/dataTable.module.css', 'src/ui/nativeControls.module.css', 'src/ui/SearchPicker.module.css', 'src/shell/StateBlock.module.css']) {
-      expect(read(file), file).not.toMatch(/--goy-ds-glass-|--goy-ds-shadow-[34]/)
+  it('only the shell frame reads glass tokens: tables, form controls, state/conflict/trace views and warnings stay solid (#1301 review)', () => {
+    const READERS = [
+      'shell/AppShell.module.css',
+      'shell/SettingsCategoryPage.module.css',
+      'shell/SwitchConfirmDialog.module.css',
+      'shell/commandPalette/CommandPalette.module.css',
+      'ui/primitives.module.css',
+      'ui/themes/glass.css',
+      'ui/tokens.css',
+    ]
+    const files = (fs as unknown as { readdirSync(dir: string, options: { recursive: true }): string[] })
+      .readdirSync(path.resolve(nodeProcess.cwd(), 'src'), { recursive: true })
+      .filter((file) => file.endsWith('.css'))
+      .map((file) => file.split('\\').join('/'))
+    const readers = files.filter((file) => /--goy-ds-glass-|--goy-ds-shadow-[34]/.test(read(`src/${file}`))).sort()
+    expect(readers).toEqual([...READERS].sort())
+    // In the shared primitives only the help bubble (a popover) reads glass; the status, conflict and trace views,
+    // buttons and fields do not.
+    const primitives = read('src/ui/primitives.module.css')
+    for (const [, selector, body] of primitives.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/--goy-ds-glass-|--goy-ds-shadow-[34]/.test(body)) expect(selector.trim()).toBe('.helpTipBubble')
     }
   })
 })

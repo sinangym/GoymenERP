@@ -86,6 +86,9 @@
   --goy-ds-glass-l2-bg: #ffffff;
   --goy-ds-glass-l3-bg: #ffffff;
   --goy-ds-glass-nav-bg: initial;
+  /* The sidebar's hover and selected rows (their own solid colours at L0). */
+  --goy-ds-glass-nav-hover: initial;
+  --goy-ds-glass-nav-active: initial;
   --goy-ds-glass-blur-1: 0px;
   --goy-ds-glass-blur-2: 0px;
   --goy-ds-glass-blur-3: 0px;
