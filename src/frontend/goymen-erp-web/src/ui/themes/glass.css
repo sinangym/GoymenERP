@@ -17,6 +17,9 @@
   --goy-ds-glass-l2-bg: rgb(255 255 255 / 0.78);
   --goy-ds-glass-l3-bg: rgb(255 255 255 / 0.72);
   --goy-ds-glass-nav-bg: rgb(15 31 61 / 0.88);
+  /* Light overlays on the translucent navy: the same contrast steps as the solid hover/selected colours. */
+  --goy-ds-glass-nav-hover: rgb(255 255 255 / 0.06);
+  --goy-ds-glass-nav-active: rgb(255 255 255 / 0.12);
   --goy-ds-glass-blur-1: 8px;
   --goy-ds-glass-blur-2: 14px;
   --goy-ds-glass-blur-3: 20px;
@@ -36,6 +39,8 @@
     --goy-ds-glass-l2-bg: #ffffff;
     --goy-ds-glass-l3-bg: #ffffff;
     --goy-ds-glass-nav-bg: initial;
+    --goy-ds-glass-nav-hover: initial;
+    --goy-ds-glass-nav-active: initial;
     --goy-ds-glass-blur-1: 0px;
     --goy-ds-glass-blur-2: 0px;
     --goy-ds-glass-blur-3: 0px;
@@ -56,6 +61,8 @@
     --goy-ds-glass-l2-bg: #ffffff;
     --goy-ds-glass-l3-bg: #ffffff;
     --goy-ds-glass-nav-bg: initial;
+    --goy-ds-glass-nav-hover: initial;
+    --goy-ds-glass-nav-active: initial;
     --goy-ds-glass-blur-1: 0px;
     --goy-ds-glass-blur-2: 0px;
     --goy-ds-glass-blur-3: 0px;

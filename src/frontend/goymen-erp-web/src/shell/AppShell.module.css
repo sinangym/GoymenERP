@@ -90,7 +90,7 @@
   cursor: pointer;
 }
 .closeButton:hover {
-  background: var(--shell-nav-hover);
+  background: var(--goy-ds-glass-nav-hover, var(--shell-nav-hover));
 }
 
 .nav {
@@ -203,12 +203,12 @@
 .topLink:hover,
 .groupButton:hover,
 .navLink:hover {
-  background: var(--shell-nav-hover);
+  background: var(--goy-ds-glass-nav-hover, var(--shell-nav-hover));
 }
 
 .topLinkActive,
 .navLinkActive {
-  background: var(--shell-nav-active);
+  background: var(--goy-ds-glass-nav-active, var(--shell-nav-active));
   font-weight: 600;
   box-shadow: inset 3px 0 0 var(--shell-nav-accent);
 }
@@ -518,7 +518,7 @@
   cursor: pointer;
 }
 .collapseButton:hover {
-  background: var(--shell-nav-hover);
+  background: var(--goy-ds-glass-nav-hover, var(--shell-nav-hover));
 }
 .collapseButton:focus-visible {
   outline: 2px solid var(--shell-nav-accent);
