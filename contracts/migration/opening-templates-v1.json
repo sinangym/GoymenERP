@@ -677,7 +677,7 @@
           "name": "branchName",
           "type": "text",
           "required": false,
-          "description": "Şube (isteğe bağlı)."
+          "description": "Muhatap bankanın şubesi (alınan evrakta isteğe bağlı, çekin banka adıyla birlikte saklanır; verilende boş). Tahsile verildiği kendi banka hesabımız ayrıca collectionBankAccountCode kolonundadır."
         },
         {
           "name": "partyCode",

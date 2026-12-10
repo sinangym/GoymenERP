@@ -132,7 +132,7 @@ describe('çek/senet açılış partisi sözleşmesi', () => {
       'field_not_allowed', 'date_after_opening', 'party_unknown', 'party_ambiguous', 'party_inactive', 'account_inactive',
       'party_role_missing', 'endorsee_same_account', 'currency_unknown', 'currency_ambiguous', 'money_profile_unavailable',
       'amount_scale_invalid', 'bank_account_unknown', 'bank_account_ineligible', 'serial_duplicate_in_file', 'serial_in_use',
-      'serial_in_open_batch', 'line_not_pending', 'line_not_blocked', 'line_not_applied', 'instrument_moved',
+      'serial_in_open_batch', 'as_of_date_mismatch', 'line_not_pending', 'line_not_blocked', 'line_not_applied', 'instrument_moved',
       'due_before_opening', 'matched_by_sales_code', 'matched_by_purchase_code', 'functional_amount_differs',
     ]
     expect(backendCodes.filter((code) => !INSTRUMENT_OPENING_MAPPED_CODES.includes(code))).toEqual([])

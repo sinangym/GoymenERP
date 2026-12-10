@@ -258,6 +258,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 columns: new[] { "CompanyId", "SourceSystem", "SourceId" },
                 unique: true,
                 filter: "[Released] = 0");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_OpenItems_Direction",
+                schema: "finance",
+                table: "OpenItems");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_OpenItems_Direction",
+                schema: "finance",
+                table: "OpenItems",
+                sql: "[Direction] IN (1, 2) AND ([SourceKind] <> 'official.invoice-installment.v1' OR [Direction] = 1) AND ([SourceKind] <> 'official.incoming-invoice-installment.v1' OR [Direction] = 2) AND ([SourceKind] NOT IN ('opening.receivable-invoice.v1', 'opening.supplier-advance.v1', 'opening.supplier-overpayment.v1', 'opening.instrument-reopened-receivable.v1') OR [Direction] = 1) AND ([SourceKind] NOT IN ('opening.payable-invoice.v1', 'opening.customer-advance.v1', 'opening.customer-overpayment.v1') OR [Direction] = 2)");
         }
 
         /// <inheritdoc />
@@ -267,6 +278,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 IF EXISTS (SELECT 1 FROM [finance].[InstrumentOpeningBatches])
                     OR EXISTS (SELECT 1 FROM [finance].[CustomerInstruments] WHERE [OpeningOn] IS NOT NULL OR [OpeningStatus] IS NOT NULL)
                     OR EXISTS (SELECT 1 FROM [finance].[GivenInstruments] WHERE [OpeningOn] IS NOT NULL)
+                    OR EXISTS (SELECT 1 FROM [finance].[OpenItems] WHERE [SourceKind] = 'opening.instrument-reopened-receivable.v1')
                 BEGIN
                     THROW 52575, 'Instrument opening batches or opening instruments exist; AddInstrumentOpeningBatches is not rolled back (forward fix).', 1;
                 END;
@@ -360,6 +372,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 schema: "finance",
                 table: "CustomerInstrumentMovements",
                 sql: "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_OpenItems_Direction",
+                schema: "finance",
+                table: "OpenItems");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_OpenItems_Direction",
+                schema: "finance",
+                table: "OpenItems",
+                sql: "[Direction] IN (1, 2) AND ([SourceKind] <> 'official.invoice-installment.v1' OR [Direction] = 1) AND ([SourceKind] <> 'official.incoming-invoice-installment.v1' OR [Direction] = 2) AND ([SourceKind] NOT IN ('opening.receivable-invoice.v1', 'opening.supplier-advance.v1', 'opening.supplier-overpayment.v1') OR [Direction] = 1) AND ([SourceKind] NOT IN ('opening.payable-invoice.v1', 'opening.customer-advance.v1', 'opening.customer-overpayment.v1') OR [Direction] = 2)");
         }
     }
 }

@@ -23,10 +23,12 @@ namespace GoymenERP.Api.IntegrationTests;
 /// authority are ISOLATED SYNTHETIC ports: no grant is implied, so these tests prove the store, its constraints and its
 /// rules, not a user outcome. Every code, name, amount and currency below is SENTETIK / NOT_ENV test data.
 /// </summary>
-public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTests
 {
     private const string Preparer = "SENTETIK-hazirlayan";
     private const string Approver = "SENTETIK-onaylayan";
+    private const string SecondApprover = "SENTETIK-ikinci-onaylayan";
+    private const string Unauthorized = "SENTETIK-yetkisiz";
     private const int DownGuardNumber = 52575;
     private const string Header =
         "sourceSystem,sourceId,direction,instrumentKind,status,serialNumber,drawer,bankName,branchName,partyCode,"
@@ -54,18 +56,20 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
                 "MIKRO,X-1,Received,Cheque,InPortfolio,SNT-C-1,SENTETIK Keşideci,SENTETIK Banka,,120.01.SNT999,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,",
                 "MIKRO,X-2,Given,Cheque,Issued,SNT-V-1,,,,CAR-000303,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,SNT-BNK-TL-01",
                 "MIKRO,X-3,Received,Note,Bounced,SNT-C-2,SENTETIK Keşideci,,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,",
-                "MIKRO,X-4,Given,Cheque,Issued,SNT-V-2,SENTETIK,,,CAR-000302,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,SNT-BNK-TL-01",
+                "MIKRO,X-4,Given,Cheque,Issued,SNT-V-2,SENTETIK,,SENTETIK Şube,CAR-000302,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,SNT-BNK-TL-01",
                 "MIKRO,X-5,Received,Cheque,AtBank,SNT-C-3,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2027-01-02,2026-12-31,2027-01-15,TRY,10,,,SNT-YOK,,",
                 "MIKRO,X-6,Received,Cheque,InPortfolio,SNT-C-4,,,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10.005,2,20,,,",
                 "MIKRO,X-7,Given,Cheque,Issued,SNT-V-3,,,,CAR-000302,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,SNT-BNK-TL-IBANSIZ",
                 "MIKRO,X-8,Received,Cheque,Endorsed,SNT-C-5,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,CAR-000301,",
                 "MIKRO,X-9,Received,Cheque,InPortfolio,SNT-C-6,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,",
-                "MIKRO,X-10,Received,Cheque,InPortfolio,SNT-C-6,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,11,,,,,");
+                "MIKRO,X-10,Received,Cheque,InPortfolio,SNT-C-6,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,11,,,,,",
+                "MIKRO,X-11,Received,Cheque,InPortfolio,SNT-C-7,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-30,2027-01-15,TRY,10,,,,,");
             var bad = await scope.Service.PreviewAsync("SENTETIK-hatali.csv", refused, default);
             Assert.Equal([
                     (2, "partyCode", FinanceInstrumentOpeningBatchCodesV1.PartyUnknown),
                     (3, "partyCode", FinanceInstrumentOpeningBatchCodesV1.PartyRoleMissing),
                     (4, "status", FinanceInstrumentOpeningBatchCodesV1.StatusNotAllowed),
+                    (5, "branchName", FinanceInstrumentOpeningBatchCodesV1.FieldNotAllowed),
                     (5, "drawer", FinanceInstrumentOpeningBatchCodesV1.FieldNotAllowed),
                     (6, "collectionBankAccountCode", FinanceInstrumentOpeningBatchCodesV1.BankAccountUnknown),
                     (6, "issuedOrReceivedOn", FinanceInstrumentOpeningBatchCodesV1.DateAfterOpening),
@@ -76,7 +80,8 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
                     (7, "tlKarsiligi", FinanceInstrumentOpeningBatchCodesV1.LiraValueNotAllowed),
                     (8, "ownBankAccountCode", FinanceInstrumentOpeningBatchCodesV1.BankAccountIneligible),
                     (9, "endorseePartyCode", FinanceInstrumentOpeningBatchCodesV1.PartyRoleMissing),
-                    (11, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialDuplicate)],
+                    (11, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialDuplicate),
+                    (12, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateMismatch)],
                 bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal(422, (await Assert.ThrowsAsync<FinanceInstrumentOpeningBatchException>(() => scope.Service.SubmitAsync(
                 "SENTETIK-hatali.csv", refused, bad.ContentSha256, scope.Context, Key("bad"), default))).Status);
@@ -117,6 +122,13 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.CustomerInstruments WHERE CurrencyId = @eur AND OpeningStatus = 1 AND ReceivedOn = '2026-12-15'",
             ("@eur", Eur)));
+        // SINAN-CEVAP 7591553851 item 5: the cheque's own bank and branch and the company's collection bank account are kept
+        // apart on the instrument (the at-bank cheque names both; the portfolio cheque its branch, no collection account).
+        Assert.Equal("SNT-C-101|SENTETIK Banka|Merkez|0;SNT-C-102|SENTETIK Banka||1", await run.ScalarAsync<string>("""
+            SELECT STRING_AGG(CONCAT(SerialNumber, '|', BankName, '|', BranchName, '|', IIF(TreasuryAccountId = @bank, 1, 0)), ';')
+                WITHIN GROUP (ORDER BY SerialNumber)
+            FROM finance.CustomerInstruments WHERE SerialNumber IN (N'SNT-C-101', N'SNT-C-102')
+            """, ("@bank", tlBank)));
         Assert.Equal("1|2026-12-10|2026-12-31|700", await run.ScalarAsync<string>(
             "SELECT CONCAT(Status, '|', CONVERT(char(10), IssuedOn, 23), '|', CONVERT(char(10), OpeningOn, 23), '|', AmountText) FROM finance.GivenInstruments"));
         Assert.Equal(7, await run.ScalarAsync<int>("""
@@ -144,14 +156,20 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
                 "MIKRO,A-9,Received,Cheque,InPortfolio,SNT-C-101,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,",
                 "MIKRO,A-10,Received,Cheque,InPortfolio,SNT-C-200,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,",
                 "MIKRO,A-11,Given,Cheque,Issued,SNT-V-106,,,,CAR-000302,2026-12-10,2026-12-31,2027-02-10,TRY,1,,,,,SNT-BNK-TL-01",
-                "MIKRO,A-12,Received,Cheque,InPortfolio,SNT-C-200,SENTETIK Başka Keşideci,SENTETIK Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,"),
+                "MIKRO,A-12,Received,Cheque,InPortfolio,SNT-C-200,SENTETIK Başka Keşideci,SENTETIK Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,",
+                // #1307 review B P3: the same instrument written in another case is the same instrument (the identity index's
+                // case-insensitive collation), caught here and not only when it is written.
+                "MIKRO,A-13,Received,Cheque,InPortfolio,snt-c-101,SENTETIK Keşideci,Sentetik Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,"),
                 default);
             Assert.Equal([(2, "sourceId", FinanceInstrumentOpeningBatchCodesV1.SourceLoaded),
                     (3, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInOpenBatch),
                     (3, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse),
                     (4, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse),
                     (5, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInOpenBatch),
-                    (5, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse)],
+                    (5, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse),
+                    (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialDuplicate),
+                    (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInOpenBatch),
+                    (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse)],
                 again.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
         }
 
@@ -301,6 +319,20 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
         public SqlServerRelationalApiFactory Factory { get; }
         public string Correlation { get; } = $"p2f2-{Guid.NewGuid():N}";
 
+        /// <summary>The synthetic Settings opening period's answer (a test switch).</summary>
+        public OpeningPeriodState Period { get; set; } = OpeningPeriodState.Open;
+
+        /// <summary>When set, the synthetic Cari port throws it (a test switch).</summary>
+        public Exception? PartyFailure { get; set; }
+
+        /// <summary>Company accounts the synthetic Cari port answers as inactive (a test switch).</summary>
+        public HashSet<Guid> Inactive { get; } = [];
+
+        /// <summary>Called with the running count before each Cari answer (a test hook for "after the re-check").</summary>
+        public Action<int>? OnResolve { get; set; }
+
+        private int resolveCalls;
+
         public static async Task<Run> StartAsync()
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
@@ -331,8 +363,16 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
             return party;
         }
 
-        public Task<IReadOnlyList<FinanceOpeningPartyCodeV1>> ResolveAsync(IReadOnlyCollection<string> codes) =>
-            Task.FromResult<IReadOnlyList<FinanceOpeningPartyCodeV1>>([.. accounts.Where(account => codes.Contains(account.Code))]);
+        public Task<IReadOnlyList<FinanceOpeningPartyCodeV1>> ResolveAsync(IReadOnlyCollection<string> codes)
+        {
+            OnResolve?.Invoke(++resolveCalls);
+            if (PartyFailure is { } failure) throw failure;
+            return Task.FromResult<IReadOnlyList<FinanceOpeningPartyCodeV1>>([.. accounts.Where(account => codes.Contains(account.Code))
+                .Select(account => Inactive.Contains(account.CompanyAccountId) ? account with { AccountIsActive = false } : account)]);
+        }
+
+        /// <summary>The count of Cari answers so far (a test hook reference point).</summary>
+        public int ResolveCalls => resolveCalls;
 
         /// <summary>An approved, money-movement-eligible Finance bank account named by its code (SENTETIK).</summary>
         public async Task<Guid> SeedBankAsync(string name, Guid currency, string? iban = "TR330006100519786457841326")
@@ -397,11 +437,12 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
             return result.Ledger!.Currencies;
         }
 
-        public Scope Open(string actor)
+        public Scope Open(string actor, Guid? company = null, bool authenticated = true)
         {
+            var companyId = company ?? CompanyA;
             var companyContext = new CompanyContext();
-            companyContext.Set(CompanyA);
-            var currentUser = new FixedCurrentUser(actor, CompanyA);
+            companyContext.Set(companyId);
+            var currentUser = new FixedCurrentUser(actor, companyId, authenticated);
             var collector = new AuditEventCollector();
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
@@ -412,9 +453,9 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
             var correlation = new CorrelationContext();
             correlation.Set(Correlation, null, "Web", null, null);
             var service = new FinanceInstrumentOpeningBatchService(dbContext, new SyntheticParties(this), new SyntheticCandidates(),
-                new SyntheticProfiles(), new SyntheticPeriod(), companyContext, currentUser, new SyntheticAuthority(actor), collector,
+                new SyntheticProfiles(), new SyntheticPeriod(this), companyContext, currentUser, new SyntheticAuthority(actor), collector,
                 correlation, TimeProvider.System);
-            return new Scope(dbContext, companyContext, service, new FinanceContext(CompanyA, actor, Correlation, null));
+            return new Scope(dbContext, companyContext, service, new FinanceContext(companyId, actor, Correlation, null));
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
@@ -476,11 +517,11 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
             CancellationToken cancellationToken) => run.ResolveAsync(codes);
     }
 
-    /// <summary>SENTETIK: the opening period is open. Not a Settings source.</summary>
-    private sealed class SyntheticPeriod : IFinanceOpeningPeriodReader
+    /// <summary>SENTETIK: the opening period as the run says (open by default). Not a Settings source.</summary>
+    private sealed class SyntheticPeriod(Run run) : IFinanceOpeningPeriodReader
     {
         public Task<FinanceOpeningPeriodAnswer> ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
-            Task.FromResult(new FinanceOpeningPeriodAnswer(OpeningPeriodState.Open, "1"));
+            Task.FromResult(new FinanceOpeningPeriodAnswer(run.Period, "1"));
     }
 
     /// <summary>SENTETIK: two currency candidates. Not a Settings source.</summary>
@@ -527,14 +568,14 @@ public sealed class FinanceInstrumentOpeningBatchSqlServerRelationalAcceptanceTe
         private bool Granted(string permission) => actor switch
         {
             Preparer => permission is ErpPermissions.FinanceOpeningBalancesPropose or ErpPermissions.FinanceOpeningBalancesApprove,
-            Approver => permission == ErpPermissions.FinanceOpeningBalancesApprove,
+            Approver or SecondApprover => permission == ErpPermissions.FinanceOpeningBalancesApprove,
             _ => false,
         };
     }
 
-    private sealed class FixedCurrentUser(string userId, Guid company) : ICurrentUser
+    private sealed class FixedCurrentUser(string userId, Guid company, bool authenticated = true) : ICurrentUser
     {
-        public bool IsAuthenticated => true;
+        public bool IsAuthenticated => authenticated;
         public string? UserId => userId;
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
         public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);

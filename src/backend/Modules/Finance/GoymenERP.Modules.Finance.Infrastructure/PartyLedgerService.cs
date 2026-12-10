@@ -125,6 +125,7 @@ public sealed partial class PartyLedgerService(
             .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
             .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.SourceKind != ReopenedOpeningReceivableKind
                 && row.CreatedAtUtc >= admittedFrom && row.CreatedAtUtc < admittedBefore)
             .OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.Id)
             .Take(take)
@@ -354,7 +355,8 @@ public sealed partial class PartyLedgerService(
             .Take(take)
             .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
-            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId)
+            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.SourceKind != ReopenedOpeningReceivableKind)
             .OrderBy(row => row.Id)
             .Take(take)
             .Select(row => new

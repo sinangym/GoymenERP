@@ -228,7 +228,11 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             // An opening receivable invoice (P2-e, Mikro 120 at 31.12, gross like the official invoice) is open exposure.
             if (row.CurrencyId == Guid.Empty
                 || row.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
-                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice)
+                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice
+                    // P2-f2 (SINAN-CEVAP 7591553851 item 2): the receivable an opening instrument re-opened on its dishonour
+                    // or return is an open item like the invoice a normal dishonoured cheque leaves open — counted once, here,
+                    // at its outstanding amount (a collection allocated to it reduces it).
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
                 || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
                     itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
@@ -238,19 +242,6 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             }
 
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
-        }
-
-        // P2-f2 (SINAN-CEVAP 7545199574 item 1 (4)): an opening instrument whose receivable the opening closed, and which was
-        // dishonoured or returned since, re-opened that receivable in the party ledger only (no open item carries it), so
-        // its face value is an open receivable here — once, on the instrument's own account.
-        if (await ReopenedOpeningReceivablesAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } reopened)
-        {
-            return Unavailable();
-        }
-
-        foreach (var (currencyId, amount) in reopened)
-        {
-            sums[currencyId] = sums.TryGetValue(currencyId, out var sum) ? sum.Add(amount) : amount;
         }
 
         if (!netPayments)
@@ -358,40 +349,6 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         }
 
         return Figure(sums, BalanceDeductionsSource, OpenItemUnreadable);
-    }
-
-    /// <summary>
-    /// P2-f2: per currency, the face value of the account's opening instruments whose receivable the opening closed and
-    /// which are now bounced, protested or returned (<see cref="CustomerInstrumentOpening.ReopenedReceivable"/>). Null when a
-    /// row cannot be read.
-    /// </summary>
-    private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReopenedOpeningReceivablesAsync(Guid companyId,
-        Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
-    {
-        const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
-        const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
-        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
-        const int bounced = (int)CustomerInstrumentStatus.Bounced;
-        const int protested = (int)CustomerInstrumentStatus.Protested;
-        const int returned = (int)CustomerInstrumentStatus.ReturnedToCustomer;
-        var rows = await dbContext.CustomerInstruments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
-                && (row.OpeningStatus == inPortfolio || row.OpeningStatus == atBank || row.OpeningStatus == endorsed)
-                && (row.Status == bounced || row.Status == protested || row.Status == returned))
-            .Select(row => new { row.CurrencyId, row.AmountText })
-            .ToListAsync(cancellationToken);
-        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
-        foreach (var row in rows)
-        {
-            if (row.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(row.AmountText, out var amount))
-            {
-                return null;
-            }
-
-            sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(amount) : amount;
-        }
-
-        return sums;
     }
 
     /// <summary>

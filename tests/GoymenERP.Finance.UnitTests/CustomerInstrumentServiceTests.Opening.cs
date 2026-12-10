@@ -99,11 +99,112 @@ public sealed partial class CustomerInstrumentServiceTests
                 PartyLedgerEntryKind.OpeningInstrumentReopened],
             ledger.Entries.Select(entry => entry.Kind).Order());
         Assert.Equal((PartyLedgerBalanceSide.Debit, "1000.00"), (ledger.ClosingBalance.Side, ledger.ClosingBalance.Amount.Money!.Amount));
-        // The re-opened receivable is an open receivable for the risk (no open item carries it), once; a returned
-        // instrument leaves the documentary risk.
+        // SINAN-CEVAP 7591553851 item 2: the re-opened receivable is ONE open item (due date the instrument's, economic
+        // date the step's), which the party ledger does not read again; the risk counts it once, as an open receivable; a
+        // returned instrument leaves the documentary risk.
+        var item = await ReopenedItemAsync(run, id);
+        Assert.Equal((DateOnly?)new DateOnly(2026, 10, 15), item.DueOn);
+        Assert.Equal((DateOnly?)new DateOnly(2026, 9, 25), item.EconomicDate);
         var risk = await RiskAsync(run);
         Assert.Equal([1000.00m], risk.OpenReceivables.Amounts.Select(amount => amount.Amount));
         Assert.Empty(risk.DocumentaryRisk!.Amounts);
+    }
+
+    [Fact]
+    public async Task An_opening_cheque_at_the_bank_bounced_reopens_one_open_item_that_a_collection_settles_and_the_risk_reads_once()
+    {
+        await using var run = new Run();
+        var id = await SeedOpeningAsync(run, CustomerInstrumentStatus.AtBankForCollection);
+        await SeedBankAsync(run);
+        var bounced = new DateOnly(2026, 10, 20);
+        await using (var clerk = run.Instruments("clerk", Company))
+        {
+            var changed = await clerk.Service.ChangeStatusAsync(clerk.Context, Key("bank-bounce"),
+                Change(id, "1", CustomerInstrumentTransition.Dishonour, null) with { OccurredOn = bounced }, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, changed.Outcome);
+            // A replay of the same command writes no second open item.
+            var replay = await clerk.Service.ChangeStatusAsync(clerk.Context, Key("bank-bounce"),
+                Change(id, "1", CustomerInstrumentTransition.Dishonour, null) with { OccurredOn = bounced }, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, replay.Outcome);
+        }
+
+        var item = await ReopenedItemAsync(run, id);
+        Assert.Equal(((DateOnly?)bounced, (DateOnly?)new DateOnly(2026, 10, 15)), (item.EconomicDate, item.DueOn));
+        var ledger = await LedgerAsync(run, Party, Account);
+        Assert.Equal(3, ledger.Entries.Count);
+        Assert.Equal((PartyLedgerBalanceSide.Debit, "1000.00"), (ledger.ClosingBalance.Side, ledger.ClosingBalance.Amount.Money!.Amount));
+        // Bounced, it stays in the documentary risk beside its open receivable (SINAN-CEVAP 7551598203: not netted).
+        var risk = await RiskAsync(run);
+        Assert.Equal([1000.00m], risk.OpenReceivables.Amounts.Select(amount => amount.Amount));
+        Assert.Equal([1000.00m], risk.DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
+
+        // A collection allocated to the open item (its outstanding falls) is what the risk reads; the face value is never
+        // added on top of it.
+        await using (var db = run.Context(Company))
+        {
+            var row = await db.OpenItems.SingleAsync(candidate => candidate.Id == item.Id);
+            row.OutstandingAmountText = "400.00";
+            row.Version = 2;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal([400.00m], (await RiskAsync(run)).OpenReceivables.Amounts.Select(amount => amount.Amount));
+        // Moved since the opening: the opening reversal stays refused (the write guard admits only version 1).
+        await using (var db = run.Context(Company))
+        {
+            var row = await db.CustomerInstruments.SingleAsync(candidate => candidate.Id == id);
+            row.Status = (int)CustomerInstrumentStatus.OpeningReversed;
+            row.Version = 3;
+            Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
+        }
+    }
+
+    [Fact]
+    public async Task A_closed_period_refuses_the_reopening_step_and_writes_no_open_item()
+    {
+        await using var run = new Run();
+        var id = await SeedOpeningAsync(run, CustomerInstrumentStatus.InPortfolio);
+        await using (var clerk = run.Instruments("clerk", Company, period: new ClosedPeriod()))
+        {
+            var changed = await clerk.Service.ChangeStatusAsync(clerk.Context, Key("closed-reopen"),
+                Change(id, "1", CustomerInstrumentTransition.ReturnToCustomer, null), CancellationToken.None);
+            Assert.NotEqual(CommandOutcome.Succeeded, changed.Outcome);
+        }
+
+        await using var db = run.Context(Company);
+        Assert.Empty(await db.OpenItems.ToListAsync());
+        Assert.Equal((int)CustomerInstrumentStatus.InPortfolio, (await db.CustomerInstruments.SingleAsync(row => row.Id == id)).Status);
+    }
+
+    [Fact]
+    public async Task A_plain_instrument_dishonour_writes_no_open_item()
+    {
+        await using var run = new Run();
+        var plain = await run.ReceiveAsync(Receive());
+        await using (var clerk = run.Instruments("clerk", Company))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("plain-bounce"),
+                Change(plain.Id, "1", CustomerInstrumentTransition.Dishonour, null), CancellationToken.None)).Outcome);
+        }
+
+        await using var db = run.Context(Company);
+        Assert.Empty(await db.OpenItems.ToListAsync());
+    }
+
+    /// <summary>The one open item a re-opening step wrote for the instrument, with its fixed source facts.</summary>
+    private static async Task<FinanceOpenItemRow> ReopenedItemAsync(Run run, Guid instrumentId)
+    {
+        await using var db = run.Context(Company);
+        var item = await db.OpenItems.AsNoTracking().SingleAsync();
+        Assert.Equal((FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable, FinanceOpenItemDirectionCodes.Receivable,
+                instrumentId, Party, Account, Currency, "1000.00", "1000.00", FinanceOpenItemStatuses.Open, 1L),
+            (item.SourceKind, item.Direction, item.SourceId, item.PartyId, item.CompanyAccountId, item.CurrencyId,
+                item.OriginalAmountText, item.OutstandingAmountText, item.Status, item.Version));
+        var movement = await db.CustomerInstrumentMovements.AsNoTracking().SingleAsync(row => row.Id == item.SourceLineId);
+        Assert.Equal(instrumentId, movement.InstrumentId);
+        var receipt = await db.OpenItemSourceBatches.AsNoTracking().SingleAsync();
+        Assert.Equal((receipt.Id, CustomerInstrumentService.ReopenedReceivableReceiptKind), (item.SourceBatchId, receipt.SourceKind));
+        return item;
     }
 
     [Fact]
@@ -226,6 +327,8 @@ public sealed partial class CustomerInstrumentServiceTests
             (await EntriesAsync(run, Party, Account)).Select(entry => (entry.Kind, entry.Side)));
         Assert.Equal([(PartyLedgerEntryKind.EndorsedInstrumentToSupplierReversal, PartyLedgerSide.Credit)],
             (await EntriesAsync(run, SupplierParty, SupplierAccount)).Select(entry => (entry.Kind, entry.Side)));
+        // SINAN-CEVAP 7591553851 item 2: the customer's receivable is an open item too (read once by the risk).
+        await ReopenedItemAsync(run, id);
         var reopened = await RiskAsync(run);
         Assert.Equal([1000.00m], reopened.OpenReceivables.Amounts.Select(amount => amount.Amount));
         Assert.Equal([1000.00m], reopened.DocumentaryRiskCovering!.Amounts.Select(amount => amount.Amount));

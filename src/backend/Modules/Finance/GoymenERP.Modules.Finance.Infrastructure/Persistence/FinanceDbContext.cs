@@ -627,6 +627,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 // P2-e (YOL-D52, YOL-D81): each opening kind carries its own fixed direction.
                 + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningReceivableInvoice + "', '"
                 + FinanceOpenItemSourceKinds.OpeningSupplierAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningSupplierOverpayment
+                // P2-f2: the receivable an opening instrument re-opens on its dishonour or return.
+                + "', '" + FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
                 + "') OR [Direction] = 1) AND "
                 + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningPayableInvoice + "', '"
                 + FinanceOpenItemSourceKinds.OpeningCustomerAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningCustomerOverpayment

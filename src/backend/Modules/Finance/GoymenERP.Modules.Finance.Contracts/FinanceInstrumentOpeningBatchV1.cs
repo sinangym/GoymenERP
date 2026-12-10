@@ -104,8 +104,10 @@ public static class CustomerInstrumentOpening
     public static bool EndorsedBeforeOpening(int? openingStatus) => openingStatus == (int)CustomerInstrumentStatus.Endorsed;
 
     /// <summary>
-    /// The receivable re-opened in the ERP only (its party ledger debit), never as an open item: an instrument that closed
-    /// its receivable before the opening and is now dishonoured or returned. The risk port counts it as an open receivable.
+    /// The receivable re-opened by a dishonour or return of an instrument that closed its receivable before the opening
+    /// (SINAN-CEVAP 7591553851 item 2): its party ledger debit is the movement's own row, and the same step writes one open
+    /// item (<see cref="FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable"/>) that collections settle and aging
+    /// and risk read; the party ledger does not read that open item again.
     /// </summary>
     public static bool ReopenedReceivable(int? openingStatus, int status) => ClosedReceivable(openingStatus)
         && status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
@@ -197,6 +199,9 @@ public static class FinanceInstrumentOpeningBatchCodesV1
 
     /// <summary>Item 8: a live line of another batch already carries this instrument.</summary>
     public const string SerialInOpenBatch = "serial_in_open_batch";
+
+    /// <summary>#1307 review B P3: the line's opening date differs from the file's (the first line's): one cut-off per file.</summary>
+    public const string AsOfDateMismatch = "as_of_date_mismatch";
 
     public const string LineNotPending = "line_not_pending";
     public const string LineNotBlocked = "line_not_blocked";

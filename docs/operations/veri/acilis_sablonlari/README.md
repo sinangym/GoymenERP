@@ -55,8 +55,7 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 | Stok `Sayim` | Evet, yalnız 1 Mikro kodu = 1 ERP kartı olan satırlar | `--hazirlik-haric` ile CSV'ye dönüştürülür (10 kolon, `InventoryOpeningBatchFormatV1`). `productLegacyCode`, ürün kartına kayıtlı eski kod olmalıdır. Birden çok karta düşen Mikro kodlarının satırları (KIM-D90) açılış biçimine ERP ürün kodu kolonu eklenince yüklenir. |
 | Stok `Dis_Depo_Emanet` | Hayır | Hazırlık sekmesi; v1 sistem dış depo (`location_external`) ve emanet (`owner_party_not_supported`) kabul etmez. Alanlar eklenince yüklenir. |
 | Stok `Maliyet` | Hayır | Açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b). |
-| Finans `Cek_Senet` | Evet (şablon v2, P2-f2) | `--hazirlik-haric` ile CSV'ye dönüştürülür (20 kolon, `FinanceInstrumentOpeningBatchFormatV1`); Açılış bakiyeleri ekranındaki "Açılış çek/senet dosyası" bölümünden önizlenir, gönderilir, başka bir yetkili onaylar. `collectionBankAccountCode` ve `ownBankAccountCode` banka hesabının sistemdeki adıyla (görünen ad) eşleşir; hesap önce tanımlanmış ve onaylı olmalıdır. |
-| Finans (diğer sekmeler) | Hayır | Açık alacak/borç P2-e dosya türüyle; banka/kasa hesabı, bakiye ve kredi tek tek girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. |
+| Finans (bütün sekmeler) | Hayır | Dosya türleri yapılıyor (P2-d, P2-e, P2-f). Bugün banka/kasa hesabı, bakiye ve kredi tek tek girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. |
 | Kredi limiti | Hayır | Dosya türü yapılıyor (YOL-D76). |
 
 - Türkçe Excel'in "Farklı kaydet → CSV" çıktısı `;` ayraçlı olur; sistem bu dosyayı reddeder.
@@ -75,12 +74,11 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 cd docs/operations/veri/acilis_sablonlari/uretici
 python3 xlsx_to_csv.py <dolu_cari.xlsx> counterparties <cari.csv>
 python3 xlsx_to_csv.py <dolu_stok.xlsx> Sayim <sayim.csv> --hazirlik-haric
-python3 xlsx_to_csv.py <dolu_finans.xlsx> Cek_Senet <cek_senet.csv> --hazirlik-haric
 ```
 
 Araç UTF-8 (BOM'suz), virgül ayraçlı CSV yazar; yalnız dolu satırları yazar, tarihleri
-YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties`,
-`Sayim` ve `Cek_Senet` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
+YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties` ve
+`Sayim` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
 `Dis_Depo_Emanet` ve `Banka_Kasa_Hesaplari` sekmelerini çevirmez (exit 1).
 
 ## Hazırlık biçimindeki alanlar

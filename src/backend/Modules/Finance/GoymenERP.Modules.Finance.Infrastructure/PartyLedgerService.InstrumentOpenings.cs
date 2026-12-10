@@ -11,7 +11,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// Its later collection writes no money event, so it credits nothing; an endorsement after the opening writes only the
 /// supplier's row (the customer's credit happened at the opening, see <see cref="EndorsementFactsOf"/>).</item>
 /// <item>When such an instrument is dishonoured or returned from the portfolio / bank, the receivable re-opens (debit) on
-/// the step's date; after an endorsement the endorsed dishonour's own reversal rows re-open it instead.</item>
+/// the step's date; after an endorsement the endorsed dishonour's own reversal rows re-open it instead. The same step
+/// writes one open item for it (aging, collections, risk); this ledger never reads that open item.</item>
 /// <item>An opening own given cheque / note: the supplier's opening debt (credit) on the opening date beside the issue's
 /// debit row (the balance does not move); its payment is a bank outflow only.</item>
 /// <item>An opening endorsed or bounced / protested instrument writes no opening row (its balances stay as Mikro's: the
@@ -22,6 +23,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 public sealed partial class PartyLedgerService
 {
     private const int OpeningInPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+
+    /// <summary>
+    /// SINAN-CEVAP 7591553851 item 2: the open item a re-opening step writes beside its ledger row. The ledger's fact is the
+    /// movement's own row (<see cref="PartyLedgerEntryKind.OpeningInstrumentReopened"/>, or the endorsed dishonour's
+    /// reversal), so the open item reads are not turned into a second debit.
+    /// </summary>
+    private const string ReopenedOpeningReceivableKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
     private const int OpeningAtBank = (int)CustomerInstrumentStatus.AtBankForCollection;
 
     /// <summary>

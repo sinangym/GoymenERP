@@ -298,7 +298,10 @@ public sealed class CustomerInstrumentService(
             throw new InvalidOperationException("Ciro edilmiş çek/senedin ciro edildiği cari okunamadı.");
         }
 
-        if (partyStep && await PeriodAsync(context, action, row.Id, request.OccurredOn, "occurredOn",
+        // P2-f2 (SINAN-CEVAP 7591553851 item 2): an instrument whose receivable the opening closed re-opens it when it is
+        // dishonoured or returned — a party fact of its own date (its period must be open) and one open item.
+        var reopensOpening = ReopensOpeningReceivable(row.OpeningStatus, from, to);
+        if ((partyStep || reopensOpening) && await PeriodAsync(context, action, row.Id, request.OccurredOn, "occurredOn",
                 timeProvider.GetUtcNow(), cancellationToken) is { } periodRefusal)
         {
             return periodRefusal;
@@ -347,8 +350,12 @@ public sealed class CustomerInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.OccurredOn, movementBank, null,
-            request.Note, now, partyStep ? row.EndorseePartyId : null, partyStep ? row.EndorseeCompanyAccountId : null));
+        var movement = Movement(context, row, from, request.OccurredOn, movementBank, null,
+            request.Note, now, partyStep ? row.EndorseePartyId : null, partyStep ? row.EndorseeCompanyAccountId : null);
+        dbContext.CustomerInstrumentMovements.Add(movement);
+        var reopenedItem = reopensOpening
+            ? await AddReopenedOpeningReceivableAsync(context, row, movement, request.OccurredOn, now, cancellationToken)
+            : null;
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
@@ -366,7 +373,10 @@ public sealed class CustomerInstrumentService(
             request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
             partyStep
                 ? $"Ciro edilmiş müşteri çeki/senedi karşılıksız döndü: {from} → {to} (müşteri alacağı ve tedarikçi borcu yeniden açıldı; banka etkisi yok)"
-                : $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
+                    + (reopenedItem is null ? string.Empty : $"; açılışta kapanan alacak açık kalem oldu ({reopenedItem.Id:D}, vade {reopenedItem.DueOn:yyyy-MM-dd})")
+                : reopenedItem is not null
+                    ? $"Açılış çeki/senedi {from} → {to}: açılışta kapanan müşteri alacağı yeniden açıldı, açık kalem {reopenedItem.Id:D} (vade {reopenedItem.DueOn:yyyy-MM-dd}; para etkisi yok)"
+                    : $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
         foreach (var (allocation, allocationBefore) in reversed)
         {
             Audit(context, metadata, envelopes.StatusChange, CustomerInstrumentAllocationService.EntityType, allocation.Id,
@@ -1561,6 +1571,72 @@ public sealed class CustomerInstrumentService(
         && string.Equals(currentUser.UserId, context.ActorId, StringComparison.Ordinal)
         && companyContext.IsResolved && companyContext.CompanyId != Guid.Empty
         && companyContext.CompanyId == context.CompanyId && currentUser.CanAccessCompany(context.CompanyId);
+
+    /// <summary>The open item source kind written for a re-opened opening receivable (its receipt's kind).</summary>
+    internal const string ReopenedReceivableReceiptKind = "finance.customer-instrument.opening-reopen.v1";
+
+    private const string ReopenedReceivableSourceVersion = "v1";
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7591553851 item 2): the step re-opens a receivable the opening closed — the instrument closed it
+    /// before the opening (in the portfolio, at the bank or endorsed) and now goes from the portfolio or the bank to bounced,
+    /// protested or returned, or from endorsed to bounced or protested. The same steps the party ledger reads as the
+    /// re-opening row (<see cref="PartyLedgerService"/>), so the open item and that row come together, once.
+    /// </summary>
+    internal static bool ReopensOpeningReceivable(int? openingStatus, CustomerInstrumentStatus from, CustomerInstrumentStatus to) =>
+        CustomerInstrumentOpening.ClosedReceivable(openingStatus)
+        && (from is CustomerInstrumentStatus.InPortfolio or CustomerInstrumentStatus.AtBankForCollection
+            ? to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested or CustomerInstrumentStatus.ReturnedToCustomer
+            : from == CustomerInstrumentStatus.Endorsed && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested);
+
+    /// <summary>
+    /// P2-f2: the re-opened receivable as ONE open item, in the status change's own save — like a normal dishonoured cheque,
+    /// whose customer invoice simply stays open: initial and outstanding amount the face value, economic date the step's date,
+    /// due date the instrument's own due date (the payment date agreed for that receivable; Mikro's invoice due date is not
+    /// carried), a foreign-currency item with the opening line's rate and ERP TL value (YOL-D103/D105). Its receipt and id
+    /// derive from the movement, so the step writes it once. The party ledger does not read it (the movement's row is the
+    /// ledger fact); collections settle it, aging and the sales risk read it.
+    /// </summary>
+    private async Task<FinanceOpenItemRow> AddReopenedOpeningReceivableAsync(FinanceContext context, CustomerInstrumentRow row,
+        CustomerInstrumentMovementRow movement, DateOnly occurredOn, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var line = await dbContext.InstrumentOpeningBatchLines.AsNoTracking()
+            .Where(candidate => candidate.InstrumentId == row.Id)
+            .Select(candidate => new { candidate.ExchangeRateText, candidate.FunctionalAmountText })
+            .SingleOrDefaultAsync(cancellationToken);
+        var checksum = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
+            $"goymenerp.opening-instrument-reopen.v1|{row.Id:N}|{movement.Id:N}|{row.CurrencyId:N}|{row.AmountText}|{occurredOn:yyyy-MM-dd}"))));
+        var receipt = new FinanceOpenItemSourceBatchRow
+        {
+            Id = FinanceInstrumentOpeningBatchService.Derive(movement.Id, "reopen-receipt", 1), CompanyId = context.CompanyId,
+            SourceKind = ReopenedReceivableReceiptKind, SourceVersion = ReopenedReceivableSourceVersion, SourceChecksum = checksum,
+            IdempotencyKeyHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"goymenerp.opening-instrument-reopen.v1|receipt|{movement.Id:N}"))),
+            PayloadHash = checksum, ActorId = context.ActorId,
+            ResultJson = JsonSerializer.Serialize(new
+            {
+                rule = "SINAN-CEVAP 7591553851 item 2", instrumentId = row.Id, movementId = movement.Id,
+                fromStatus = movement.FromStatus, toStatus = movement.ToStatus, openingStatus = row.OpeningStatus,
+            }),
+            CorrelationId = context.CorrelationId.Trim(), CausationId = context.CausationId, AdmittedAtUtc = now,
+        };
+        dbContext.OpenItemSourceBatches.Add(receipt);
+        var item = new FinanceOpenItemRow
+        {
+            Id = FinanceInstrumentOpeningBatchService.Derive(movement.Id, "reopen-open-item", 1), CompanyId = context.CompanyId,
+            SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable,
+            Direction = FinanceOpenItemDirectionCodes.Receivable,
+            SourceId = row.Id, SourceLineId = movement.Id, SourceVersion = ReopenedReceivableSourceVersion,
+            SourceBatchId = receipt.Id, SourceBatchVersion = ReopenedReceivableSourceVersion, SourceBatchChecksum = checksum,
+            PartyId = row.PartyId, CompanyAccountId = row.CompanyAccountId, CurrencyId = row.CurrencyId,
+            OriginalAmountText = row.AmountText, OutstandingAmountText = row.AmountText,
+            ExchangeRateText = line?.ExchangeRateText, FunctionalAmountText = line?.FunctionalAmountText,
+            EconomicDate = occurredOn, DueOn = row.DueOn, Status = FinanceOpenItemStatuses.Open, Version = 1,
+            CreatedBy = context.ActorId, CreatedAtUtc = now, UpdatedBy = context.ActorId, UpdatedAtUtc = now,
+        };
+        dbContext.OpenItems.Add(item);
+        return item;
+    }
 
     private static CustomerInstrumentMovementRow Movement(FinanceContext context, CustomerInstrumentRow row,
         CustomerInstrumentStatus? from, DateOnly occurredOn, Guid? treasuryAccountId, Guid? collectionSourceId,

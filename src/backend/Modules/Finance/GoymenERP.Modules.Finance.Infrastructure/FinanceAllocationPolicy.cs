@@ -297,12 +297,13 @@ internal static class FinanceAllocationPolicy
             crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, instrument.AmountText);
     }
 
+    /// <summary>P2-f2: the endorsement of an opening instrument whose customer was credited before the ERP is not a source.</summary>
+    public const string OpeningInstrumentNotAllocatable = "finance_allocation_source_opening_instrument";
+
     /// <summary>
     /// The endorsement allocation's refusals that depend on neither the amount nor the currency pair (see
     /// <see cref="Preflight"/>); FX-D runs them before the cross-currency plan reads a rate.
     /// </summary>
-    /// <summary>P2-f2: the endorsement of an opening instrument whose customer was credited before the ERP is not a source.</summary>
-    public const string OpeningInstrumentNotAllocatable = "finance_allocation_source_opening_instrument";
 
     public static void PreflightEndorsement(
         CustomerInstrumentRow instrument,

@@ -1261,10 +1261,26 @@ ve ters kayıt yapamaz, Settings açılış dönemi açık olmalıdır.
 Kural (SINAN-CEVAP 7555933914 madde 4–8, 7545199574 madde 1): açılış cari bakiyeyi Mikro'ya göre değiştirmez. Portföydeki veya
 bankadaki müşteri çeki cari defterine `OpeningInstrumentReceivable` (borç) ve `OpeningInstrumentClosure` (alacak) çifti yazar;
 tahsili yalnız banka girişidir (tahsil kaynağı ve para olayı yok), karşılıksız/iade `OpeningInstrumentReopened` ile alacağı yeniden
-açar ve satış riski bu tutarı alacağa ekler. Açılıştan sonraki ciro yalnız tedarikçi borcunu yazar; bu çekle ciro dağıtımı
+açar. SINAN-CEVAP 7591553851 madde 2: aynı adım (portföy/bankadan karşılıksız, protesto veya iade; açılışta ya da sonradan ciro
+edilmişse cirodan karşılıksız/protesto) yeniden açılan alacağı bir açık kalem olarak da yazar
+(`opening.instrument-reopened-receivable.v1`, yön alacak; `CK_OpenItems_Direction` genişler): başlangıç ve açık tutar evrakın
+tutarı, ekonomik tarih adımın tarihi, vade evrakın kendi vadesidir (normal karşılıksız çekte açık kalan fatura gibi; Mikro'nun fatura
+vadesi taşınmaz). Dövizli evrakta açılış satırının kuru ve ERP TL karşılığı açık kaleme yazılır. Kalemin makbuzu ve kimliği hareketten
+türetilir, adım tekrarında ikinci kalem yazılmaz; açılış dönemi kapalıysa adım reddedilir. Tahsilat bu kaleme dağıtılır, geçmiş
+tarihli okuma ve yaşlandırma onu karşılıksız tarihinden görür, satış riski açık tutarını bir kez sayar (ayrı ekleme kaldırıldı).
+Cari defter bu açık kalemi okumaz: borç satırı hareketin kendi satırıdır, aynı tutar ikinci kez yazılmaz. Açılıştan sonraki ciro yalnız tedarikçi borcunu yazar; bu çekle ciro dağıtımı
 reddedilir (`finance_allocation_source_opening_instrument`). Ciro edilmiş açılış evrakı satır yazmaz (takip ve evraklı risk),
 karşılıksız/protestolu açılış evrakı da satır yazmaz (alacak P2-e açık kalemiyle taşınır, evraklı risk sayılır). Verilen açılış
-çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Kapanmış tedarikçi borcu, dağıtılmamış ciro
+çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Alınan çekte çekin bankası ve şubesi (`bankName`, `branchName`) ile tahsile
+verildiği kendi banka hesabımız (`collectionBankAccountCode`, yalnız AtBank) ayrı ayrı saklanır (SINAN-CEVAP 7591553851 madde 5);
+verilen evrakta banka adı ve şube boş kalır (dolu satır `field_not_allowed`). Bir dosyada tek kesim tarihi vardır: ilk satırın `asOfDate`'inden farklı tarihli
+satır `as_of_date_mismatch` ile durur. Seri anahtarı veritabanının kimlik indeksleriyle aynı karşılaştırılır (büyük/küçük harf ve
+sondaki boşluk farkı yok sayılır), böylece "AKBANK"/"Akbank" çakışması önizlemede yakalanır.
+
+Bilinen ve temkinli asimetri (#1307 review B P3): açılış verilen çeki iade/iptal olunca yeniden açılan tedarikçi borcu açık kalem
+değildir, yalnız cari defter satırıdır (`GivenInstrumentReversal`); çift rollü firmanın müşteri riskinden düşülmez (risk olduğundan
+fazla görünür). Cari devri: karşılıksız devirden önceyse yeniden açılan alacak açık kalem olarak devirle halefe geçer; devirden
+sonraysa alacak açılışta eski hesapta kapandığı için eski hesapta açılır (SINAN-CEVAP 7587202918 madde 3'teki tahsilat kuralı). Kapanmış tedarikçi borcu, dağıtılmamış ciro
 kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
 silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
 (alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.

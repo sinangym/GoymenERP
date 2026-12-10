@@ -201,6 +201,7 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   serial_duplicate_in_file: 'Aynı çek/senet dosyada birden çok satırda.',
   serial_in_use: 'Bu çek/senet ERP\'de zaten kayıtlı.',
   serial_in_open_batch: 'Bu çek/senet onay bekleyen veya onaylanmış başka bir dosyada.',
+  as_of_date_mismatch: 'Açılış tarihi dosyanın açılış tarihinden (ilk satır) farklı; bir dosyada tek kesim tarihi olur.',
   line_not_pending: 'Satır bekleyen satır değil.',
   line_not_blocked: 'Satırı şu an engelleyen bir şey yok.',
   line_not_applied: 'Satırın çek/senedi kaydedilmemiş veya zaten ters kaydedilmiş.',

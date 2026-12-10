@@ -11,8 +11,7 @@ Kullanım:
   Stok, finans ve limit dosyalarında kullanılır; cari dosyasının ilk sayfasında bu kolonlar yoktur.
 - Formül içeren bir hücre yazılacak kolondaysa dönüştürme durur: CSV'ye formül değil değer girer.
 - Bugün yüklenen iki sayfada başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
-  counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon), Sayim (InventoryOpeningBatchFormatV1, 10 kolon) ve
-  Cek_Senet (FinanceInstrumentOpeningBatchFormatV1, şablon v2, 20 kolon).
+  counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon) ve Sayim (InventoryOpeningBatchFormatV1, 10 kolon).
 - Hazırlık sekmeleri (Dis_Depo_Emanet, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
 
 Türkçe Excel'in "CSV" kaydı ";" ayraçlı olur; sistem bu dosyayı reddeder. Bu araç her zaman virgül kullanır.
@@ -31,9 +30,6 @@ CONTRACTS = {
                        "city", "postalCode", "countryCode", "phone", "email"],
     "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
               "quantityKg", "baseQuantity", "ownerPartyCode"],
-    "Cek_Senet": ["sourceSystem", "sourceId", "direction", "instrumentKind", "status", "serialNumber", "drawer", "bankName",
-                  "branchName", "partyCode", "issuedOrReceivedOn", "asOfDate", "dueOn", "currencyCode", "amount", "kur",
-                  "tlKarsiligi", "collectionBankAccountCode", "endorseePartyCode", "ownBankAccountCode"],
 }
 NOT_CONVERTED = {"Dis_Depo_Emanet", "Banka_Kasa_Hesaplari"}
 

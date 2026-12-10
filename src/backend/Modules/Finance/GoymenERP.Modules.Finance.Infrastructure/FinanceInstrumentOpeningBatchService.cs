@@ -385,6 +385,10 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var loaded = await LoadedSourcesAsync([.. usable.Select(line => line.SourceId).Distinct(StringComparer.Ordinal)], cancellationToken);
         foreach (var line in usable.Where(line => loaded.Contains((line.SourceSystem, line.SourceId))))
             Add(issues, line.LineNumber, "sourceId", FinanceInstrumentOpeningBatchCodesV1.SourceLoaded);
+        // #1307 review B P3: one cut-off per file — the first line's opening date is the batch's; another date is refused.
+        var cutOff = parsed.Select(line => line.AsOfDate).FirstOrDefault(date => date is not null);
+        foreach (var line in parsed.Where(line => line.AsOfDate is { } date && date != cutOff))
+            Add(issues, line.LineNumber, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateMismatch);
 
         var codes = parsed.SelectMany(line => new[] { line.PartyCode, line.EndorseePartyCode })
             .Where(code => code.Length is > 0 and <= CodeMaximumLength && !code.Any(char.IsControl))
@@ -622,6 +626,9 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             // account is required (the account it is paid from at maturity).
             Forbid(line.Drawer, "drawer");
             Forbid(line.BankName, "bankName");
+            // SINAN-CEVAP 7591553851 item 5: the drawee bank and branch belong to a received cheque (kept on it beside the
+            // collection bank account); a given instrument has neither, so a branch there would be dropped silently.
+            Forbid(line.BranchName, "branchName");
             Forbid(line.EndorseePartyCode, "endorseePartyCode");
             Forbid(line.CollectionBankAccountCode, "collectionBankAccountCode");
             Require(line.OwnBankAccountCode, "ownBankAccountCode", BankAccountNameMaximumLength);
@@ -672,12 +679,18 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
     /// <summary>
     /// The item 8 identity of a line, hashed: a received instrument's kind, serial, drawer and bank (the ERP's own identity
     /// index, <c>UX_CustomerInstruments_Identity</c>); a given one's own bank account, kind and serial
-    /// (<c>UX_GivenInstruments_LiveSerial</c>).
+    /// (<c>UX_GivenInstruments_LiveSerial</c>). #1307 review B P3: the texts are compared the way those indexes' columns are
+    /// (the database default collation, <c>SQL_Latin1_General_CP1_CI_AS</c>: case-insensitive, trailing spaces ignored), so
+    /// "AKBANK" and "Akbank" are one instrument at preview and approval, not only when the instrument is written. Upper-casing
+    /// with the invariant culture may join a few more pairs than the collation (for example a dotless ı with I): the batch then
+    /// refuses early, never admits a clash.
     /// </summary>
     internal static string SerialKey(int direction, int kind, string serial, string? drawer, string? bankName, Guid? bankAccountId) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(direction == ReceivedDirection
-            ? $"received\n{kind}\n{serial}\n{drawer}\n{bankName ?? "\u0000"}"
-            : $"given\n{bankAccountId:N}\n{kind}\n{serial}")));
+            ? $"received\n{kind}\n{Normal(serial)}\n{Normal(drawer)}\n{(bankName is null ? "\u0000" : Normal(bankName))}"
+            : $"given\n{bankAccountId:N}\n{kind}\n{Normal(serial)}")));
+
+    private static string Normal(string? value) => (value ?? string.Empty).TrimEnd(' ').ToUpperInvariant();
 
     private static string SerialKeyOf(ParsedLine line, BankAccountRow? bank) => line.Direction == FinanceInstrumentOpeningBatchFormatV1.Received
         ? SerialKey(ReceivedDirection, line.Kind == FinanceInstrumentOpeningBatchFormatV1.Cheque ? ChequeKind : NoteKind, line.SerialNumber,
@@ -740,8 +753,13 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         }
         catch (FinanceCreditLimitOpeningBatchException exception)
         {
-            throw new FinanceInstrumentOpeningBatchException(exception.Status == 503 ? 503 : exception.Status,
-                exception.Status == 503 ? FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable : exception.Code, innerException: exception);
+            // #1307 review A P3-4: the Cari port's refusal is told in this batch's own words — an authority answer stays a
+            // (code-less on the wire) 401/403; anything else is this batch's owner being unavailable, never another batch's code.
+            await RequireStillAsync(scope, cancellationToken);
+            throw exception.Status is 401 or 403
+                ? new FinanceInstrumentOpeningBatchException(exception.Status, exception.Status == 401 ? "unauthenticated" : "forbidden",
+                    innerException: exception)
+                : new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable, innerException: exception);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
