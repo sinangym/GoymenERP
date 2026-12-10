@@ -583,6 +583,17 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     /// actor, time and non-blank reason. That the line is a general line and the events alternate (close, reopen, close…) is the
     /// domain's rule, measured again on every rebuild.
     /// </summary>
+    /// <summary>
+    /// SINAN-CEVAP 7581557712: the invoiced service quantity held back by a closure is positive and only on a closure (never on a
+    /// reopening).
+    /// </summary>
+    internal const string LineClosureInvoicedServiceCheck =
+        "[InvoicedServiceQuantity] IS NULL OR ([InvoicedServiceQuantity] > 0 AND [Closed] = 1)";
+
+    /// <summary>SINAN-CEVAP 7581557712: the invoiced service quantities held back by a cancel are a JSON document.</summary>
+    internal const string CancellationInvoicedServiceCheck =
+        "[InvoicedServiceLinesJson] IS NULL OR ISJSON([InvoicedServiceLinesJson]) = 1";
+
     private void ConfigureLineClosureEvents(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<PurchaseOrderLineClosureEventRow>();
@@ -593,7 +604,9 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
             table.HasCheckConstraint("CK_PurchaseOrderLineClosureEvents_Version", "[OrderVersionAfter] >= 3");
             table.HasCheckConstraint("CK_PurchaseOrderLineClosureEvents_Text",
                 "LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_PurchaseOrderLineClosureEvents_InvoicedService", LineClosureInvoicedServiceCheck);
         });
+        entity.Property(x => x.InvoicedServiceQuantity).HasPrecision(18, 3);
         entity.HasKey(x => new { x.CompanyId, x.OrderId, x.OrderVersionAfter });
         entity.HasIndex(x => new { x.CompanyId, x.OrderId, x.LineId, x.OrderVersionAfter })
             .HasDatabaseName("IX_PurchaseOrderLineClosureEvents_OrderLineVersion");

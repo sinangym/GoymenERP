@@ -74,8 +74,12 @@ public sealed partial class PurchasingDbContext
 
         var cancellation = modelBuilder.Entity<PurchaseOrderCancellationHistoryRow>();
         cancellation.ToTable("PurchaseOrderCancellationHistory", Schema, table =>
+        {
             table.HasCheckConstraint("CK_PurchaseOrderCancellationHistory_Facts",
-                "[OrderVersionAfter] >= 2 AND LEN([RecordedBy]) > 0 AND LEN([Reason]) > 0"));
+                "[OrderVersionAfter] >= 2 AND LEN([RecordedBy]) > 0 AND LEN([Reason]) > 0");
+            table.HasCheckConstraint("CK_PurchaseOrderCancellationHistory_InvoicedService", CancellationInvoicedServiceCheck);
+        });
+        cancellation.Property(x => x.InvoicedServiceLinesJson).HasColumnType("nvarchar(max)");
         cancellation.HasKey(x => new { x.CompanyId, x.OrderId, x.OrderVersionAfter });
         cancellation.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
         cancellation.Property(x => x.Reason).HasMaxLength(4000).IsRequired();

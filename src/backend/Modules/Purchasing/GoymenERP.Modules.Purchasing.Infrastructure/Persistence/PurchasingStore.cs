@@ -823,8 +823,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             }
         }
 
+        // SINAN-CEVAP 7581557712: each cancel row keeps what it held back on invoiced service lines, replayed on every rebuild.
         foreach (var change in order.CancellationHistory.Where(change => change.OrderVersionAfter > versionBefore))
-            dbContext.CancellationHistory.Add(CancellationRow(companyId, order.Id, change));
+            dbContext.CancellationHistory.Add(CancellationRow(companyId, order.Id, change, InvoicedServiceLinesJson(invoicedServiceLines)));
 
         foreach (var line in reclosed)
         {
@@ -847,6 +848,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 RecordedBy = change.RecordedBy,
                 RecordedAtUtc = change.RecordedAtUtc,
                 CorrelationId = envelope.CorrelationId.Trim(),
+                // SINAN-CEVAP 7581557712: what the closure held back on an invoiced service line, replayed on every rebuild.
+                InvoicedServiceQuantity = change.Closed && invoicedServiceLines?.GetValueOrDefault(line.Id) is > 0m and var held ? held : null,
             });
             dbContext.OutboxMessages.Add(LineClosedMessage(companyId, order, line.Id, change.Closed, audit, envelope, now));
         }
@@ -1599,6 +1602,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 orderedCancellations.Dequeue();
                 if (cancellation.CompanyId != row.CompanyId || cancellation.OrderId != row.Id)
                     throw new InvalidOperationException("Cancellation history belongs to another order.");
+                // SINAN-CEVAP 7581557712: the cancel's own held-back invoiced service quantities (never the current bindings).
+                order.BindInvoicedServiceQuantities(InvoicedServiceLinesOf(cancellation, lines));
                 order.Cancel(order.Version, cancellation.RecordedBy, cancellation.Reason, cancellation.RecordedAtUtc);
                 continue;
             }
@@ -1666,14 +1671,18 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                     new PurchaseOrderLineTheoreticalKilograms(kilogramsPerUnit, line.TheoreticalKilogramsSourceVersion!));
         }
 
+        // SINAN-CEVAP 7581557712: the replayed held-back quantities belong to their events only; a rebuilt order holds none.
+        order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity>());
         return order;
     }
 
-    internal static PurchaseOrderCancellationHistoryRow CancellationRow(Guid companyId, Guid orderId, PurchaseOrderCancellationEvent change) => new PurchaseOrderCancellationHistoryRow()
+    internal static PurchaseOrderCancellationHistoryRow CancellationRow(Guid companyId, Guid orderId, PurchaseOrderCancellationEvent change,
+        string? invoicedServiceLinesJson = null) => new PurchaseOrderCancellationHistoryRow()
     {
         CompanyId = companyId, OrderId = orderId, OrderVersionAfter = change.OrderVersionAfter,
         RecordedBy = change.Cancellation.CancelledBy, Reason = change.Cancellation.Reason,
         RecordedAtUtc = change.Cancellation.CancelledAtUtc,
+        InvoicedServiceLinesJson = invoicedServiceLinesJson,
     };
 
     private static void ReplayReceiptAdjustment(PurchaseOrder order, PurchaseOrderRow row, IReadOnlyList<PurchaseOrderLineRow> lines,
@@ -1750,7 +1759,16 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         if (closure.Closed)
         {
+            // SINAN-CEVAP 7581557712: the closure's own held-back invoiced quantity (never the current bindings).
+            var closedLine = lines.Single(candidate => candidate.LineId == closure.LineId);
+            order.BindInvoicedServiceQuantities(closure.InvoicedServiceQuantity is { } held
+                ? new Dictionary<Guid, Quantity> { [closure.LineId] = Quantity.Of(held, UnitOf(closedLine.UnitIsKilogram, closedLine.UnitIsMeasure)) }
+                : new Dictionary<Guid, Quantity>());
             order.CloseLine(order.Version, closure.LineId, closure.RecordedBy, closure.Reason, closure.RecordedAtUtc);
+        }
+        else if (closure.InvoicedServiceQuantity is not null)
+        {
+            throw new InvalidOperationException("Yeniden açma kaydı faturalanan hizmet miktarı taşımaz.");
         }
         else
         {

@@ -663,7 +663,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (56d2d0b4 -> 38db15b0).
                 // Re-fingerprinted for #1293 A P2-2: B2c-2a facts + #1293 A P2-1 fact, ordinal-sorted (38db15b0… -> a445c5fe…).
                 // Re-fingerprinted for SINAN-CEVAP 7581557712: the #1293 A P2-1 service-line fact renamed (close/cancel the uninvoiced remainder), ordinal-sorted (a445c5fe… -> 080da16d…).
-                "080da16dab1b583ffc38cf45848a29e7bd476bdcc0abefe23c2d48152f4b7676",
+                // Re-fingerprinted for #1293 B review 3 P1-1: +2 facts (rebuild/replay of held-back invoiced service quantities, the 52555 Down guard), ordinal-sorted (080da16d… -> bc538954…).
+                "bc5389547c0ef6a967235b94bc0404e8002cb549c31d298a171fdacdc5286a8b",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -1074,7 +1075,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-3b + AK-8b as merged on the session branch: bulk receipt piece facts and the variance check's piece branch (AK-3b) together with the AK-8b supplier-return change already in the file; tenant filters unchanged; value from guard_fingerprint.py (8fc7fbaa… -> 303271cf…).
                 // Source candidate cf039b3eb: measured 968944ab -> 2cde776a; semantic K3 acceptance remains pending.
                 // Re-fingerprinted: #1293 A P3-4: OrderLineServiceCheck comment (bfd704e6… -> 7b0412d0…).
-                "7b0412d09c72af60d3413e60576e29431bbc98d9f406e0a92b15de8ce6fd2e9c",
+                // Re-fingerprinted for #1293 B review 3 P1-1: the closure-event held-back invoiced service column and its check (7b0412d0… -> 1805a0d4…).
+                "1805a0d41c77e64165ec1277efd5657f9f7dfaa1ce68eb33fd6618873c68eb39",
             // ERP-000G / AT-065: company-scoped like Organization; every tenant row (blobs, documents, versions, links,
             // attempts) and AuditEvent carries the CompanyId filter, and the write guard refuses any update or delete.
             // A standard entry, not an exception.
@@ -3793,7 +3795,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Measured closure source: df77edde -> e8a92490; existing API counts retained; full K3 pending.
                         // Re-fingerprinted: #1293 A P2-1: cancel/close refuse an invoiced service line; API count unchanged (3d47d6c3… -> 30a2038b…).
                         // Re-fingerprinted for SINAN-CEVAP 7581557712: close/cancel bind the invoiced service quantities instead of refusing; API count unchanged (30a2038b… -> b6cb92cf…).
-                        "b6cb92cfa4468b0f9ab9ccd28accf58514167df65849640b4b57b78278a2c19f",
+                        // Re-fingerprinted for #1293 B review 3 P1-1: closures/cancels store and replay their held-back invoiced service quantities; API count unchanged (b6cb92cf… -> 35c4b6ed…).
+                        "35c4b6edecf912ee3b40b2342dd43e213146985792e37788c88076a8adecc4dd",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
@@ -5089,6 +5092,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // #1293 A P3-3: the guard reads hold UPDLOCK, HOLDLOCK (7198f5d1… -> ee8d1323…); restored after the train merge; same number, same Sql count.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261209225330_AddPurchaseServiceProductLines.cs"] =
                     new("ee8d13236805dca00b1b231c96654db53bbee368be33d560d7379dd1226ee09f", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // #1293 B review 3 P1-1 (SINAN-CEVAP 7581557712): held-back invoiced service quantities on closure events and cancellation history; Down refuses (52555, used by no other migration) while any is stored (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call; real SQL executed locally.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel.cs"] =
+                    new("c9db4a00d999109ee821c848c35e16a161622ec0aca5490752c962d4efae71eb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129203930_BaseUnitTransferPhysicalLabelSplits.cs"] =
                     new("d2cb0b6388b70be4a736dc0ddadbaef3a45d38eb52f936d5396d816d71d134ef", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Generated receipt-line identity; Down refuses collapsing distinct native physical cost shares with THROW 52539. SQL/K3 pending.

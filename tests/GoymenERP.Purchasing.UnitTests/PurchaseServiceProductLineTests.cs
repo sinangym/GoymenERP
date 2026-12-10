@@ -214,7 +214,7 @@ public sealed class PurchaseServiceProductLineTests
     {
         using var db = Database();
         Assert.False(db.Database.HasPendingModelChanges());
-        Assert.Equal("20261209225330_AddPurchaseServiceProductLines", db.Database.GetMigrations().Last());
+        Assert.Equal(["20261209225330_AddPurchaseServiceProductLines", "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel"], db.Database.GetMigrations().TakeLast(2));
         var model = db.GetService<IDesignTimeModel>().Model;
         var requestLines = model.FindEntityType(typeof(PurchaseRequestLineRow))!;
         var orderLines = model.FindEntityType(typeof(PurchaseOrderLineRow))!;
@@ -241,6 +241,58 @@ public sealed class PurchaseServiceProductLineTests
             StringComparison.Ordinal);
         Assert.Contains("[purchasing].[PurchaseRequestLines] WITH (UPDLOCK, HOLDLOCK) WHERE [UnitIsMeasure] = 1", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
+    public void The_held_back_invoiced_service_columns_and_their_forward_fix_Down_match_the_runtime_model()
+    {
+        // SINAN-CEVAP 7581557712 (#1293 B review 3 P1-1): a closure or cancel stores what it held back, so the rebuild replays it.
+        using var db = Database();
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var closures = model.FindEntityType(typeof(PurchaseOrderLineClosureEventRow))!;
+        var cancellations = model.FindEntityType(typeof(PurchaseOrderCancellationHistoryRow))!;
+        var held = closures.FindProperty(nameof(PurchaseOrderLineClosureEventRow.InvoicedServiceQuantity))!;
+        Assert.Equal((true, 18, 3), (held.IsNullable, held.GetPrecision(), held.GetScale()));
+        var json = cancellations.FindProperty(nameof(PurchaseOrderCancellationHistoryRow.InvoicedServiceLinesJson))!;
+        Assert.Equal((true, "nvarchar(max)"), (json.IsNullable, json.GetColumnType()));
+        Assert.Equal(PurchasingDbContext.LineClosureInvoicedServiceCheck,
+            Assert.Single(closures.GetCheckConstraints(), check => check.Name == "CK_PurchaseOrderLineClosureEvents_InvoicedService").Sql);
+        Assert.Equal(PurchasingDbContext.CancellationInvoicedServiceCheck,
+            Assert.Single(cancellations.GetCheckConstraints(), check => check.Name == "CK_PurchaseOrderCancellationHistory_InvoicedService").Sql);
+
+        var migration = new RecordInvoicedServiceQuantitiesOnClosureAndCancel();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52555", guard, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[PurchaseOrderLineClosureEvents] WITH (UPDLOCK, HOLDLOCK) WHERE [InvoicedServiceQuantity] IS NOT NULL", guard,
+            StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[PurchaseOrderCancellationHistory] WITH (UPDLOCK, HOLDLOCK) WHERE [InvoicedServiceLinesJson] IS NOT NULL", guard,
+            StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
+    public void The_held_back_invoiced_service_lines_round_trip_and_a_foreign_or_malformed_entry_is_refused()
+    {
+        var serviceLine = Guid.NewGuid(); var goodsLine = Guid.NewGuid();
+        PurchaseOrderLineRow Row(Guid id, bool service) => new()
+        {
+            LineId = id, IsService = service, Kind = (int)PurchaseOrderLineKind.General, UnitIsMeasure = service,
+        };
+        var lines = new[] { Row(serviceLine, true), Row(goodsLine, false) };
+        var json = PurchasingStore.InvoicedServiceLinesJson(new Dictionary<Guid, decimal> { [serviceLine] = 6m });
+        Assert.Null(PurchasingStore.InvoicedServiceLinesJson(new Dictionary<Guid, decimal>()));
+
+        var read = PurchasingStore.InvoicedServiceLinesOf(new PurchaseOrderCancellationHistoryRow { InvoicedServiceLinesJson = json }, lines);
+
+        Assert.Equal(Quantity.Of(6m, QuantityUnit.Measure), Assert.Single(read).Value);
+        Assert.Empty(PurchasingStore.InvoicedServiceLinesOf(new PurchaseOrderCancellationHistoryRow(), lines));
+        foreach (var bad in new[] { PurchasingStore.InvoicedServiceLinesJson(new Dictionary<Guid, decimal> { [goodsLine] = 1m }), "[]", "{}",
+            $"[{{\"LineId\":\"{serviceLine}\",\"Quantity\":0}}]" })
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                PurchasingStore.InvoicedServiceLinesOf(new PurchaseOrderCancellationHistoryRow { InvoicedServiceLinesJson = bad }, lines));
+        }
     }
 
     [Theory]

@@ -307,6 +307,13 @@ public interface IPurchasingStore
     Task<StoredPurchaseOrder?> FindOrderAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// #1293 B review 3 P2-1 (SINAN-CEVAP 7581557712): the order as <see cref="FindOrderAsync"/> reads it, with each service (HZM)
+    /// line's current invoiced quantity bound, so <see cref="GoymenERP.Modules.Purchasing.Domain.Orders.PurchaseOrderLine.UninvoicedRemainder"/>
+    /// is what a remainder cancel would move. For the cancel-impact preview only; nothing is written or locked.
+    /// </summary>
+    Task<StoredPurchaseOrder?> FindOrderForCancelImpactAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// AK-3b (SAT-D436 TK6): the goods receipt shares of the company's supplier invoices that count toward the realization of
     /// <paramref name="orderId"/> (<c>PurchaseInvoiceRealizationRule</c>), read untracked from Purchasing's own invoice revisions and
     /// receipt bindings. Nothing is written. Null means the store does not answer it (the realization is then not shown); a stored

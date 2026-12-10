@@ -566,10 +566,17 @@ public sealed partial class PurchaseOrder
     /// SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): the owner store gives, under the order's line locks and just
     /// before a remainder cancel or a line closure, the quantity incoming invoices already bound to each service (HZM) line. Those
     /// commands then move only the uninvoiced remainder (6 of 10 saat invoiced → 4 cancelled or closed); the invoiced part stays, the
-    /// line ends complete at it, and nothing invoice- or accounting-side happens. A line not named keeps zero.
+    /// line ends complete at it, and nothing invoice- or accounting-side happens. Every call replaces the whole set: a service line
+    /// not named is reset to zero. The rebuild calls it with each stored closure's or cancel's own quantities (never the current
+    /// bindings) and resets it once the history is replayed.
     /// </summary>
     internal void BindInvoicedServiceQuantities(IReadOnlyDictionary<Guid, Quantity> invoiced)
     {
+        foreach (var line in lines.Where(line => line.IsService && line.Kind == PurchaseOrderLineKind.General))
+        {
+            line.BindInvoicedServiceQuantity(Quantity.Zero(line.Quantity.Unit));
+        }
+
         foreach (var (lineId, quantity) in invoiced)
         {
             var line = lines.SingleOrDefault(candidate => candidate.Id == lineId)

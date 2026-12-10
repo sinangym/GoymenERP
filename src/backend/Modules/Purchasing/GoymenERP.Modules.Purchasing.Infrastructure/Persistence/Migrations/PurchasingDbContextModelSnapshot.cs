@@ -1220,6 +1220,9 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.Property<long>("OrderVersionAfter")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("InvoicedServiceLinesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -1238,6 +1241,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.ToTable("PurchaseOrderCancellationHistory", "purchasing", t =>
                         {
                             t.HasCheckConstraint("CK_PurchaseOrderCancellationHistory_Facts", "[OrderVersionAfter] >= 2 AND LEN([RecordedBy]) > 0 AND LEN([Reason]) > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderCancellationHistory_InvoicedService", "[InvoicedServiceLinesJson] IS NULL OR ISJSON([InvoicedServiceLinesJson]) = 1");
                         });
                 });
 
@@ -1325,6 +1330,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<decimal?>("InvoicedServiceQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1349,6 +1358,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.ToTable("PurchaseOrderLineClosureEvents", "purchasing", t =>
                         {
                             t.HasCheckConstraint("CK_PurchaseOrderLineClosureEvents_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OrderId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLineClosureEvents_InvoicedService", "[InvoicedServiceQuantity] IS NULL OR ([InvoicedServiceQuantity] > 0 AND [Closed] = 1)");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLineClosureEvents_Text", "LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
 

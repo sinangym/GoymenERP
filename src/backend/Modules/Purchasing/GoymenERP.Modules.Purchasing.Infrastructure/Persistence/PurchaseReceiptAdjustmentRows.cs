@@ -49,4 +49,11 @@ internal sealed class PurchaseOrderCancellationHistoryRow : IPurchasingTenantRow
     public string RecordedBy { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712 (#1293 B review 3 P1-1): the quantities incoming invoices had bound to the order's service (HZM) lines
+    /// at the cancel — the parts the cancel did not move — as a JSON array of <c>{"LineId","Quantity"}</c>. The rebuild gives them
+    /// back to the domain so the replayed cancel moves exactly what it moved then. Null when no service line was invoiced.
+    /// </summary>
+    public string? InvoicedServiceLinesJson { get; set; }
 }

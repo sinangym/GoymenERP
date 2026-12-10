@@ -137,6 +137,73 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             await run.ScalarAsync<int>("SELECT Status FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", fullOrder))));
     }
 
+    [SqlServerFact]
+    public async Task A_partly_invoiced_service_line_closure_and_cancel_rebuild_and_replay_their_own_held_back_quantities()
+    {
+        // #1293 B review 3 P1-1 (SINAN-CEVAP 7581557712): the rebuild replays each closure or cancel with the invoiced quantity it held
+        // back then (stored on its history row), never the current bindings, so the order loads again after a partial close or cancel.
+        await using var run = await Run.StartAsync();
+        var (closedOrder, closedLine, _) = await ServiceLineOrderAsync(run);
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 6m, 600m), closedOrder, closedLine, "6", "SENTETIK-rebuild-close-6");
+        PurchasingOrderStoreResult? closed;
+        await using (var scope = run.Store(CompanyA)) closed = await CloseServiceLineAsync(scope, run, closedOrder, closedLine, "SENTETIK-rebuild-close");
+        Assert.Equal(6m, await run.ScalarAsync<decimal>(
+            "SELECT InvoicedServiceQuantity FROM purchasing.PurchaseOrderLineClosureEvents WHERE LineId=@id", ("@id", closedLine)));
+        await using (var scope = run.Store(CompanyA))
+        {
+            var loaded = Assert.Single((await scope.Store.FindOrderAsync(closedOrder))!.Order.Lines);
+            Assert.Equal((4m, 0m, true), (loaded.ClosedQuantity.Value, loaded.CancelledQuantity.Value, loaded.IsClosed));
+            Assert.True(loaded.InvoicedServiceQuantity.IsZero);
+            var replay = await CloseServiceLineAsync(scope, run, closedOrder, closedLine, "SENTETIK-rebuild-close");
+            Assert.Equal((PurchasingWriteOutcome.Replayed, closed!.Order.Order.Version, 4m),
+                (replay!.Outcome, replay.Order.Order.Version, replay.Order.Order.Lines[0].ClosedQuantity.Value));
+        }
+
+        // Close → reopen → a new invoice (2 more) → close again: the first closure replays with 6, the second with 8.
+        await using (var scope = run.Store(CompanyA))
+            await scope.Store.MutateOrderAsync(run.Envelope("SENTETIK-rebuild-reopen"), Hash("SENTETIK-rebuild-reopen"), PurchasingCommands.OrderLineReopenV1,
+                closedOrder, (candidate, now) => candidate.ReopenLine(candidate.Version, closedLine, OrderApprover, "SENTETIK yeniden aç", now),
+                new PurchasingMutationAudit("purchasing.purchase-order.line-reopened.v1", "ReopenLine", "SENTETIK yeniden aç"));
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 2m, 200m), closedOrder, closedLine, "2", "SENTETIK-rebuild-close-2");
+        await using (var scope = run.Store(CompanyA)) await CloseServiceLineAsync(scope, run, closedOrder, closedLine, "SENTETIK-rebuild-close-again");
+        Assert.Equal(2m, await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", closedLine)));
+        await using (var scope = run.Store(CompanyA))
+        {
+            var loaded = Assert.Single((await scope.Store.FindOrderAsync(closedOrder))!.Order.Lines);
+            Assert.Equal((2m, true), (loaded.ClosedQuantity.Value, loaded.IsClosed));
+        }
+
+        var (cancelledOrder, cancelledLine, _) = await ServiceLineOrderAsync(run);
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 6m, 600m), cancelledOrder, cancelledLine, "6",
+            "SENTETIK-rebuild-cancel-6");
+        await using (var scope = run.Store(CompanyA)) await CancelServiceOrderAsync(scope, run, cancelledOrder, "SENTETIK-rebuild-cancel");
+        await using (var scope = run.Store(CompanyA))
+        {
+            var loaded = (await scope.Store.FindOrderAsync(cancelledOrder))!.Order;
+            Assert.Equal((PurchaseOrderStatus.Cancelled, 4m), (loaded.Status, Assert.Single(loaded.Lines).CancelledQuantity.Value));
+            var replay = await CancelServiceOrderAsync(scope, run, cancelledOrder, "SENTETIK-rebuild-cancel");
+            Assert.Equal(PurchasingWriteOutcome.Replayed, replay!.Outcome);
+        }
+    }
+
+    [SqlServerFact]
+    public async Task The_held_back_invoiced_service_migrations_Down_passes_with_no_held_back_quantity_and_refuses_while_one_exists()
+    {
+        await using var run = await Run.StartAsync();
+        var (order, line, _) = await ServiceLineOrderAsync(run);
+        await using (var scope = run.Store(CompanyA)) await CloseServiceLineAsync(scope, run, order, line, "SENTETIK-guard-close-unbilled");
+        var guard = Assert.IsType<SqlOperation>(new RecordInvoicedServiceQuantitiesOnClosureAndCancel().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+
+        var (heldOrder, heldLine, _) = await ServiceLineOrderAsync(run);
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 6m, 600m), heldOrder, heldLine, "6", "SENTETIK-guard-6");
+        await using (var scope = run.Store(CompanyA)) await CloseServiceLineAsync(scope, run, heldOrder, heldLine, "SENTETIK-guard-close");
+
+        Assert.Equal(52555, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(6m, await run.ScalarAsync<decimal>(
+            "SELECT InvoicedServiceQuantity FROM purchasing.PurchaseOrderLineClosureEvents WHERE LineId=@id", ("@id", heldLine)));
+    }
+
     private static Task<PurchasingOrderStoreResult?> CancelServiceOrderAsync(StoreScope scope, Run run, Guid order, string key) =>
         scope.Store.MutateOrderAsync(run.Envelope(key), Hash(key), PurchasingCommands.OrderCancelV1, order,
             (candidate, now) => candidate.Cancel(candidate.Version, OrderApprover, "SENTETIK iptal", now),

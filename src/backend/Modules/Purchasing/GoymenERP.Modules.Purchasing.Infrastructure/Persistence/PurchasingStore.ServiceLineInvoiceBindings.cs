@@ -1,3 +1,5 @@
+using System.Text.Json;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
@@ -90,5 +92,53 @@ public sealed partial class PurchasingStore
             if (InvoiceableServiceQuantity(line.Quantity.Value, line.CancelledQuantity.Value, line.ClosedQuantity.Value) < quantity)
                 throw new InvalidOperationException("Faturalanan hizmet miktarı iptal veya kapanışa girdi.");
         }
+    }
+
+    private sealed record InvoicedServiceLineJsonV1(Guid LineId, decimal Quantity);
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712: the cancel's held-back invoiced service quantities as stored JSON (ordered by line id), or null when no
+    /// service line was invoiced.
+    /// </summary>
+    internal static string? InvoicedServiceLinesJson(IReadOnlyDictionary<Guid, decimal>? invoiced) =>
+        invoiced is null || !invoiced.Any(pair => pair.Value > 0m) ? null
+            : JsonSerializer.Serialize(invoiced.Where(pair => pair.Value > 0m).OrderBy(pair => pair.Key)
+                .Select(pair => new InvoicedServiceLineJsonV1(pair.Key, pair.Value)).ToArray());
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712: reads a stored cancel's held-back invoiced service quantities back for the replay, fail-closed: each
+    /// names a distinct general service line of this order with a positive quantity in that line's unit; anything else is not a
+    /// history this store wrote.
+    /// </summary>
+    internal static IReadOnlyDictionary<Guid, Quantity> InvoicedServiceLinesOf(PurchaseOrderCancellationHistoryRow cancellation,
+        IReadOnlyList<PurchaseOrderLineRow> lines)
+    {
+        if (cancellation.InvoicedServiceLinesJson is null) return new Dictionary<Guid, Quantity>();
+        InvoicedServiceLineJsonV1[]? entries;
+        try { entries = JsonSerializer.Deserialize<InvoicedServiceLineJsonV1[]>(cancellation.InvoicedServiceLinesJson); }
+        catch (JsonException) { entries = null; }
+        if (entries is null || entries.Length == 0 || entries.Select(entry => entry.LineId).Distinct().Count() != entries.Length)
+            throw new InvalidOperationException("Kayıtlı iptalin faturalanan hizmet miktarları okunamadı.");
+        var result = new Dictionary<Guid, Quantity>();
+        foreach (var entry in entries)
+        {
+            var line = lines.SingleOrDefault(candidate => candidate.LineId == entry.LineId);
+            if (line is null || !line.IsService || line.Kind != (int)PurchaseOrderLineKind.General || entry.Quantity <= 0m)
+                throw new InvalidOperationException("Kayıtlı iptalin faturalanan hizmet miktarı bu siparişin hizmet satırına ait değil.");
+            result[entry.LineId] = Quantity.Of(entry.Quantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// #1293 B review 3 P2-1, SINAN-CEVAP 7581557712: the order with each service line's CURRENT invoiced quantity bound, for the
+    /// cancel-impact preview only (read untracked, no lock, nothing written), so the preview shows what the cancel would move.
+    /// </summary>
+    public async Task<StoredPurchaseOrder?> FindOrderForCancelImpactAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var stored = await FindOrderAsync(orderId, cancellationToken);
+        if (stored is not null) await BindInvoicedServiceQuantitiesAsync(stored.Order, cancellationToken);
+        return stored;
     }
 }
