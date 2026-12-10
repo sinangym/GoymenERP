@@ -68,9 +68,10 @@ class _BoundedJUnitTreeBuilder(ET.TreeBuilder):
         self._depth -= 1
         return element
 
-SUITES = ("smoke", "c03", "org03", "u02", "s03", "mfg", "fin01", "s04", "acc01", "l04", "pur01", "r14", "c02")
+SUITES = ("smoke", "c03", "org03", "u02", "s03", "mfg", "fin01", "s04", "acc01", "l04", "pur01", "r14", "c02", "glass")
 # s03 writes since S03 (#327): V2A-02 attempts a POST (nothing is stored, but it is no read-only run).
-READ_ONLY_SUITES = ("smoke", "c03")
+# glass (Premium Glass A-PG3): axe and contrast over the shell; it writes nothing.
+READ_ONLY_SUITES = ("smoke", "c03", "glass")
 _SUITE_PATTERN = re.compile(r"^[a-z0-9]+$")
 
 PROFILES = ("c01-list-only", "cari-staged", "normal")
@@ -100,6 +101,9 @@ SUITE_PROFILES = {
     "pur01": "normal",
     # R14 (STOK): real opening-stock create/reopen against Product and Organization owner reads.
     "r14": "normal",
+    # Premium Glass A-PG3 (SINAN-CEVAP #1189, 10 Dec 2026): the shell frame in three glass states, read-only; the
+    # C-01 list-only host is enough, as for the plumbing smoke.
+    "glass": "c01-list-only",
 }
 PROFILE_COMPOSE_FILES = {
     "c01-list-only": "infra/docker-compose.c01-e2e.yml",
