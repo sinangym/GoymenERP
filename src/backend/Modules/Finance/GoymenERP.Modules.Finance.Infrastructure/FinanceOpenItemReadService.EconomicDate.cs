@@ -7,7 +7,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 public sealed partial class FinanceOpenItemReadService
 {
     private sealed record HistoricalRow(FinanceOpenItemRow Row, List<HistoricalCredit> Credits,
-        List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers,
+        List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations,
+        List<HistoricalAllocation> EndorsementAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers,
         List<HistoricalOffset> Offsets);
     /// <summary>FX-F: an approved party offset touching this item (either leg); dated by its own occurred-on day.</summary>
     private sealed record HistoricalOffset(Guid Id, Guid CompanyId, Guid PartyId, Guid AccountId, Guid CurrencyId,
@@ -58,8 +59,10 @@ public sealed partial class FinanceOpenItemReadService
         var cancellation = evidence.Cancellations.SingleOrDefault();
         if (cancellation is not null && !ValidHistoricalCancellation(cancellation, row)) return false;
         var releasedCount = 0;
-        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations).ToArray();
-        if ((evidence.ReceiptAllocations.Count != 0 && row.Direction != FinanceOpenItemDirectionCodes.Receivable)
+        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations)
+            .Concat(evidence.EndorsementAllocations).ToArray();
+        if ((evidence.ReceiptAllocations.Count + evidence.EndorsementAllocations.Count != 0
+                && row.Direction != FinanceOpenItemDirectionCodes.Receivable)
             || (evidence.PaymentAllocations.Count != 0 && row.Direction != FinanceOpenItemDirectionCodes.Payable)
             || allocations.Select(value => value.Id).Distinct().Count() != allocations.Length) return false;
         foreach (var allocation in allocations)

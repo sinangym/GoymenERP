@@ -157,8 +157,9 @@ public sealed class FinanceBankAccountTests
                 "20261209190237_AddCrossCurrencyAllocations",
                 "20261209193646_AddCustomerInstrumentEndorsement",
                 "20261209235741_AddPartyOffsets",
-                "20261210073544_WidenRealizedExchangeSourcesForOffsets" },
-            migrations.TakeLast(21));
+                "20261210073544_WidenRealizedExchangeSourcesForOffsets",
+                "20261210073605_AddCustomerInstrumentAllocations" },
+            migrations.TakeLast(22));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
