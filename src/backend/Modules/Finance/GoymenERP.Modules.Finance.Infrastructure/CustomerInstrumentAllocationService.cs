@@ -97,7 +97,9 @@ public sealed class CustomerInstrumentAllocationService(
         }
 
         // #1292 review A P3-3: one allocation id per open item across the three allocation tables (the dated open-item read
-        // proves an item's allocations together). Client ids are random UUIDs; a reuse is refused, never merged.
+        // proves an item's allocations together). Client ids are random UUIDs; a reuse is refused, never merged. The receipt
+        // writer checks this table in turn; the check-then-insert race on one item is closed by the open item's version
+        // token, which both writers bump (a cross-table unique index is not possible).
         if (await dbContext.Allocations.AsNoTracking().AnyAsync(row => row.Id == request.AllocationId, cancellationToken)
             || await dbContext.PaymentAllocations.AsNoTracking().AnyAsync(row => row.Id == request.AllocationId, cancellationToken))
         {

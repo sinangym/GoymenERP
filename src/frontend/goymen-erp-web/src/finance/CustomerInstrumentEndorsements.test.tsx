@@ -110,7 +110,7 @@ afterEach(() => {
 
 describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
   it('settles the selected instruments in one request and shows every item its own outcome', async () => {
-    const items = [endorsed({ serialNumber: 'SENTETIK-CEK-1' }), endorsed({ id: SECOND_ID, serialNumber: 'SENTETIK-CEK-2' })]
+    let items = [endorsed({ serialNumber: 'SENTETIK-CEK-1' }), endorsed({ id: SECOND_ID, serialNumber: 'SENTETIK-CEK-2' })]
     const { port, commands } = overduePort(() => items)
     renderFinance(<OverdueEndorsementsPanel />, { port })
     const panel = await screen.findByRole('region', { name: OVERDUE.title })
@@ -132,21 +132,49 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
       note: null,
     })
 
-    // No answer: the same key is sent again.
+    // No answer: the same key AND the first request are sent again (#1292 review P3-1); the inputs are frozen meanwhile.
     await commands[0].resolve(NO_REPLY)
     await within(panel).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
+    expect(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll })).toHaveProperty('disabled', true)
+    expect(within(panel).getByRole('checkbox', { name: `${OVERDUE.select}: SENTETIK-CEK-2` })).toHaveProperty('disabled', true)
+    expect(within(panel).getByLabelText(OVERDUE.occurredOn)).toHaveProperty('readOnly', true)
+    expect(within(panel).getByLabelText(OVERDUE.note)).toHaveProperty('readOnly', true)
     fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
     await waitFor(() => expect(commands).toHaveLength(2))
     expect(commands[1].key).toBe(commands[0].key)
+    expect(commands[1].request).toEqual(commands[0].request)
 
-    // A definite answer: one settled, one stale — each reported on its own line.
+    // A definite answer: one settled, one stale — each reported on its own line, even though the refreshed list (the
+    // settled row gone, the stale one at a new version) remounts the form (#1292 review A P2-2).
+    items = [endorsed({ id: SECOND_ID, serialNumber: 'SENTETIK-CEK-2', version: '4' })]
     await commands[1].resolve(bulkResult([settledItem(INSTRUMENT_ID, 'SENTETIK-CEK-1'),
       refusedItem(SECOND_ID, 'VersionConflict', 'version_conflict')]))
+    await waitFor(() => expect(within(panel).queryByRole('checkbox', { name: `${OVERDUE.select}: SENTETIK-CEK-1` })).toBeNull())
     const result = await screen.findByRole('status', { name: OVERDUE.resultTitle })
     const lines = within(result).getAllByRole('listitem')
     expect(lines.map((line) => line.getAttribute('data-outcome'))).toEqual(['Succeeded', 'VersionConflict'])
     expect(lines[0].textContent).toBe(`SENTETIK-CEK-1: ${OVERDUE.succeeded}`)
     expect(lines[1].textContent).toContain('Kayıt başka bir işlemle değişti; listeyi yenileyip tekrar deneyin.')
+    // The remounted form is a fresh request: unlocked, nothing selected.
+    expect(within(panel).getByRole('checkbox', { name: `${OVERDUE.select}: SENTETIK-CEK-2` })).toHaveProperty('disabled', false)
+  })
+
+  it('keeps the bulk result when every item settles and the list empties', async () => {
+    let items = [endorsed({ serialNumber: 'SENTETIK-CEK-1' })]
+    const { port, commands } = overduePort(() => items)
+    renderFinance(<OverdueEndorsementsPanel />, { port })
+    const panel = await screen.findByRole('region', { name: OVERDUE.title })
+    await within(panel).findByRole('table', { name: OVERDUE.caption })
+    fireEvent.click(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll }))
+    fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+
+    items = []
+    await commands[0].resolve(bulkResult([settledItem(INSTRUMENT_ID, 'SENTETIK-CEK-1')]))
+    await within(panel).findByText(OVERDUE.empty)
+    const result = within(panel).getByRole('status', { name: OVERDUE.resultTitle })
+    expect(within(result).getAllByRole('listitem').map((line) => line.textContent))
+      .toEqual([`SENTETIK-CEK-1: ${OVERDUE.succeeded}`])
   })
 
   it('shows the empty list, hides itself without the grant and refuses an answer for another day', async () => {

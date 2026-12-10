@@ -48,8 +48,11 @@ SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
   afresh on replay). The bulk settlement records its request (`CustomerInstrumentBulkSettlements`: key hash, actor, hash of
   the whole request) so the same key with another list, date or note is a request-level `IdempotencyConflict`; its items run
   under their own command name `finance.customer-instrument.bulk-settle.item`, never sharing a single status change's key
-  space. An endorsement allocation id already used by a receipt or payment allocation is refused
-  (`finance_allocation_id_in_use`). An invoice cancellation writes its own date on a released endorsement allocation when it
+  space; its request-level conflict is the declared 409 JSON `CustomerInstrumentBulkSettleResult`. An endorsement allocation id
+  already used by a receipt or payment allocation is refused (`finance_allocation_id_in_use`), and a receipt allocation id
+  already used by an endorsement allocation likewise (payment allocations close payable items only). A cross-table unique
+  index is not possible; the check-then-insert race on one item is closed by the open item's version token, which both
+  writers bump. An invoice cancellation writes its own date on a released endorsement allocation when it
   is on or after the allocation's; otherwise (a legacy request without a date, or an earlier date) the allocation's own date,
   because a release is never dated before its allocation (CHECK); the dated read refuses both shapes alike, as for receipts.
 - #1285 review P3: a missing endorsement date is `endorsedOn` / `instrument_endorsed_on_required`.

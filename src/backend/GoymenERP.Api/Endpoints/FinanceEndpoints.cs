@@ -880,9 +880,11 @@ public static partial class FinanceEndpoints
             .WithTags("Finance")
             .RequireAuthorization()
             .RequireCompanyContext()
-            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status422UnprocessableEntity)
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
             .Accepts<CustomerInstrumentBulkSettleRequest>("application/json")
             .Produces<CustomerInstrumentBulkSettleResult>(StatusCodes.Status200OK)
+            .Produces<CustomerInstrumentBulkSettleResult>(StatusCodes.Status409Conflict)
             .Produces<CustomerInstrumentBulkSettleResult>(StatusCodes.Status422UnprocessableEntity)
             .ProducesErpAuthenticatedProblems()
             .ProducesErpBadRequest()

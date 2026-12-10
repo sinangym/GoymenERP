@@ -25,6 +25,7 @@ import {
   type CustomerInstrumentAllocationView,
   type CreateCustomerInstrumentAllocationRequest,
   type ReleaseCustomerInstrumentAllocationRequest,
+  type CustomerInstrumentBulkSettleRequest,
   type CustomerInstrumentBulkSettleResult,
   type CustomerInstrumentView,
 } from './customerInstrumentContract'
@@ -121,8 +122,17 @@ function useKeyedCommand<T>(decode: (body: unknown, companyId: string) => Decode
 // Overdue endorsed instruments (madde 1)
 // ---------------------------------------------------------------------------------
 
+/**
+ * #1292 review A P2-2: a definite bulk answer refreshes the list, settled rows leave it and the form remounts (its key is
+ * the listed versions) or disappears; the answer is therefore kept HERE, outside the form, with the serials it named.
+ */
+type BulkAnswer =
+  | { readonly kind: 'result'; readonly result: CustomerInstrumentBulkSettleResult; readonly serials: ReadonlyMap<string, string> }
+  | { readonly kind: 'refused'; readonly message: string }
+
 export function OverdueEndorsementsPanel() {
   const [asOf, setAsOf] = useState(today)
+  const [answer, setAnswer] = useState<BulkAnswer | null>(null)
   const valid = isDateOnly(asOf)
   const list = useFinanceRead('customer-instrument-overdue', [valid ? asOf : null],
     (port, scope, signal) => port.overdueEndorsements(scope, { asOf }, signal),
@@ -137,7 +147,7 @@ export function OverdueEndorsementsPanel() {
     const page = list.state.data
     if (page.items.length === 0) return <p role="status">{OVERDUE.empty}</p>
     return <OverdueSettlementForm key={`${page.asOf}-${page.items.map((item) => item.version).join('.')}`} items={page.items}
-      windowFull={page.windowFull} defaultDate={page.asOf} />
+      windowFull={page.windowFull} defaultDate={page.asOf} onAnswer={setAnswer} />
   })()
 
   return (
@@ -148,6 +158,22 @@ export function OverdueEndorsementsPanel() {
         <label htmlFor="overdue-endorsements-as-of">{OVERDUE.asOf}</label>
         <input id="overdue-endorsements-as-of" type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} />
       </div>
+      {answer === null ? null : answer.kind === 'refused' ? <p role="status">{answer.message}</p> : (
+        <div role="status" aria-label={OVERDUE.resultTitle}>
+          <h3>{OVERDUE.resultTitle}</h3>
+          <ul>
+            {answer.result.items.map((item) => (
+              <li key={item.instrumentId} data-outcome={item.outcome}>
+                {answer.serials.get(item.instrumentId) ?? item.instrumentId}
+                {': '}
+                {item.outcome === 'Succeeded'
+                  ? (item.isReplay ? OVERDUE.replayed : OVERDUE.succeeded)
+                  : outcomeText(item.outcome, item.issues)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {body}
     </section>
   )
@@ -157,16 +183,20 @@ function OverdueSettlementForm({
   items,
   windowFull,
   defaultDate,
+  onAnswer,
 }: {
   readonly items: readonly CustomerInstrumentView[]
   readonly windowFull: boolean
   readonly defaultDate: string
+  readonly onAnswer: (answer: BulkAnswer | null) => void
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [date, setDate] = useState(defaultDate)
   const [note, setNote] = useState('')
   const [message, setMessage] = useState<string | null>(null)
-  const [result, setResult] = useState<CustomerInstrumentBulkSettleResult | null>(null)
+  // #1292 review A/B P3-1: an unknown outcome keeps the FIRST request (selection, versions, date, note) with its key, so
+  // the resend is the same request and replays instead of a request-level conflict; the inputs stay frozen meanwhile.
+  const [pending, setPending] = useState<CustomerInstrumentBulkSettleRequest | null>(null)
   const requested = useRef<readonly string[]>([])
   const command = useKeyedCommand((body, companyId) =>
     decodeCustomerInstrumentBulkSettleResult(body, companyId, requested.current))
@@ -182,49 +212,41 @@ function OverdueSettlementForm({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (command.busy) return
-    const chosen = items.filter((item) => selected.has(item.id))
-    if (chosen.length === 0) {
-      setMessage(OVERDUE.nothingSelected)
-      return
+    let request = pending
+    if (request === null) {
+      const chosen = items.filter((item) => selected.has(item.id))
+      if (chosen.length === 0) {
+        setMessage(OVERDUE.nothingSelected)
+        return
+      }
+      if (!isDateOnly(date)) {
+        setMessage(MESSAGE.invalid)
+        return
+      }
+      request = {
+        occurredOn: date,
+        items: chosen.map((item) => ({ instrumentId: item.id, expectedVersion: item.version })),
+        note: note.trim() === '' ? null : note.trim(),
+      }
     }
-    if (!isDateOnly(date)) {
-      setMessage(MESSAGE.invalid)
-      return
-    }
-    requested.current = chosen.map((item) => item.id)
-    const request = {
-      occurredOn: date,
-      items: chosen.map((item) => ({ instrumentId: item.id, expectedVersion: item.version })),
-      note: note.trim() === '' ? null : note.trim(),
-    }
-    const answer = await command.send((port, scope, key) => port.settleEndorsements(scope, key, request))
+    const sent = request
+    requested.current = sent.items.map((item) => item.instrumentId)
+    onAnswer(null)
+    const answer = await command.send((port, scope, key) => port.settleEndorsements(scope, key, sent))
+    setPending(answer.kind === 'unknown' ? sent : null)
     if (answer.kind === 'unbound') setMessage(MESSAGE.unavailable)
     else if (answer.kind === 'unknown') setMessage(MESSAGE.unknown)
-    else if (answer.value.outcome !== 'Succeeded') setMessage(outcomeText(answer.value.outcome, answer.value.issues))
     else {
       setMessage(null)
-      setResult(answer.value)
+      onAnswer(answer.value.outcome !== 'Succeeded'
+        ? { kind: 'refused', message: outcomeText(answer.value.outcome, answer.value.issues) }
+        : { kind: 'result', result: answer.value, serials })
     }
   }
 
+  const locked = pending !== null
   return (
     <>
-      {result === null ? null : (
-        <div role="status" aria-label={OVERDUE.resultTitle}>
-          <h3>{OVERDUE.resultTitle}</h3>
-          <ul>
-            {result.items.map((item) => (
-              <li key={item.instrumentId} data-outcome={item.outcome}>
-                {serials.get(item.instrumentId) ?? item.instrumentId}
-                {': '}
-                {item.outcome === 'Succeeded'
-                  ? (item.isReplay ? OVERDUE.replayed : OVERDUE.succeeded)
-                  : outcomeText(item.outcome, item.issues)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-label={OVERDUE.submit}>
         <WithCurrencyCodes>
           {(codes) => (
@@ -233,7 +255,7 @@ function OverdueSettlementForm({
               <thead>
                 <tr>
                   <th scope="col">
-                    <input type="checkbox" aria-label={OVERDUE.selectAll} checked={selected.size === items.length}
+                    <input type="checkbox" aria-label={OVERDUE.selectAll} checked={selected.size === items.length} disabled={locked}
                       onChange={(event) => setSelected(event.target.checked ? new Set(items.map((item) => item.id)) : new Set())} />
                   </th>
                   <th scope="col">{COLUMN.serial}</th>
@@ -251,7 +273,7 @@ function OverdueSettlementForm({
                     <tr key={item.id}>
                       <td>
                         <input type="checkbox" aria-label={`${OVERDUE.select}: ${item.serialNumber}`}
-                          checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
+                          checked={selected.has(item.id)} disabled={locked} onChange={() => toggle(item.id)} />
                       </td>
                       <th scope="row">{item.serialNumber}</th>
                       <td>{KIND_LABEL[item.kind]}</td>
@@ -269,11 +291,12 @@ function OverdueSettlementForm({
         {windowFull ? <p role="note">{OVERDUE.windowFull}</p> : null}
         <div className={styles.field}>
           <label htmlFor="overdue-endorsements-date">{OVERDUE.occurredOn}</label>
-          <input id="overdue-endorsements-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <input id="overdue-endorsements-date" type="date" value={date} readOnly={locked}
+            onChange={(event) => setDate(event.target.value)} />
         </div>
         <div className={styles.field}>
           <label htmlFor="overdue-endorsements-note">{OVERDUE.note}</label>
-          <input id="overdue-endorsements-note" value={note} onChange={(event) => setNote(event.target.value)} />
+          <input id="overdue-endorsements-note" value={note} readOnly={locked} onChange={(event) => setNote(event.target.value)} />
         </div>
         <div className={styles.actions}>
           <button type="submit" disabled={command.busy || !command.ready}>

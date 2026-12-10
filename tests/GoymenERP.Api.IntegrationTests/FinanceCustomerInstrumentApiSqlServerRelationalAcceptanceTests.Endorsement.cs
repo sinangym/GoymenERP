@@ -199,6 +199,19 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
             Assert.Equal(["Succeeded", "VersionConflict"], items.Select(row => row.GetProperty("outcome").GetString()));
         }
 
+        // #1292 review B v2 P2-1: the same key with another list is the declared 409 JSON result, with no item attempted
+        // (the allocated cheque stays endorsed and no item command is recorded for it under this key).
+        using (var conflict = await clerk.SendAsync(Post($"{FinanceEndpoints.CustomerInstrumentsPath}/endorsement-settlements",
+                   "SENTETIK-bulk", Guid.NewGuid().ToString("N"), bulk with { Items = [new(allocated, "2")] })))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            Assert.Equal("application/json", conflict.Content.Headers.ContentType?.MediaType);
+            Assert.False(conflict.Headers.Contains("Idempotency-Replayed"));
+            var body = await Json(conflict);
+            Assert.Equal("IdempotencyConflict", body.GetProperty("outcome").GetString());
+            Assert.Equal(0, body.GetProperty("items").GetArrayLength());
+        }
+
         using (var empty = await clerk.SendAsync(Post($"{FinanceEndpoints.CustomerInstrumentsPath}/endorsement-settlements",
                    "SENTETIK-bulk-empty", Guid.NewGuid().ToString("N"), bulk with { Items = [] })))
         {
@@ -206,6 +219,8 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
         }
 
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CustomerInstruments WHERE [Status] = 8"));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            $"SELECT COUNT(*) FROM finance.CustomerInstruments WHERE [Status] = 7 AND Id = '{allocated:D}'"));
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.customer-instrument.allocation.created.v1' "
             + "AND PermissionCode = N'finance.allocation.write'"));
