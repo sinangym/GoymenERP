@@ -59,10 +59,13 @@ internal sealed class InvoiceLineRow : ISalesTenantRow
     public Guid InvoiceId { get; set; }
     public int LineNo { get; set; }
     public Guid LineId { get; set; }
-    public Guid ShipmentId { get; set; }
-    public Guid DispatchNoteId { get; set; }
-    public string DispatchNoteNumber { get; set; } = string.Empty;
-    public int NoteLineNo { get; set; }
+    /// <summary>B2c-3: the four dispatch facts are all null on a service (HZM) line, which then has <see cref="ServiceUnitIsKilogram"/>.</summary>
+    public Guid? ShipmentId { get; set; }
+    public Guid? DispatchNoteId { get; set; }
+    public string? DispatchNoteNumber { get; set; }
+    public int? NoteLineNo { get; set; }
+
+    /// <summary>The shipment day of a share; B2c-3: the invoice preparation day of a service line.</summary>
     public DateOnly ShipmentDate { get; set; }
     public Guid SalesOrderId { get; set; }
     public Guid SalesOrderLineId { get; set; }
@@ -96,6 +99,9 @@ internal sealed class InvoiceLineRow : ISalesTenantRow
     public decimal? TheoreticalKg { get; set; }
 
     public decimal? ActualKg { get; set; }
+
+    /// <summary>B2c-3: on a service line only — whether its order unit is the kilogram (it weighs its quantity in the kg price).</summary>
+    public bool? ServiceUnitIsKilogram { get; set; }
 }
 
 /// <summary>The invoice commands' own attempt table (ADR-011 §2, ADR-SAL-001 §2): the request attempt's shape, append-only.</summary>
@@ -261,6 +267,7 @@ internal static class SalesInvoiceRows
                 QuantityText = share.QuantityText,
                 TheoreticalKg = share.TheoreticalKilograms,
                 ActualKg = share.ActualKilograms,
+                ServiceUnitIsKilogram = share.ServiceUnitIsKilogram,
                 UnitPrice = share.Commercial.UnitPrice,
                 PriceUnitId = share.Commercial.PriceUnitId,
                 DiscountPercent = share.Commercial.DiscountPercent,
@@ -442,7 +449,7 @@ internal static class SalesInvoiceRows
                 line.UnitId, line.Quantity, line.QuantityText,
                 SalesLinePricingJson.Restore(line.UnitPrice, line.PriceUnitId, line.DiscountPercent, line.PricingJson),
                 SalesTaxJson.RestoreLine(line.TaxJson) ?? throw new InvalidOperationException("Fatura satırının vergi kaydı okunamadı."),
-                line.TheoreticalKg, line.ActualKg);
+                line.TheoreticalKg, line.ActualKg, line.ServiceUnitIsKilogram);
             var amounts = SalesInvoiceCalculator.Set(Money.Of(line.NetAmount, row.CurrencyId, row.AmountScale),
                 Money.Of(line.VatAmount, row.CurrencyId, row.AmountScale), Money.Of(line.WithholdingAmount, row.CurrencyId, row.AmountScale));
             SalesInvoiceFunctionalLine? functional = null;

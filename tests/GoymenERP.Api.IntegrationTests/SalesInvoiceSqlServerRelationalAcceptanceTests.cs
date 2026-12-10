@@ -747,8 +747,8 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
                 Assert.Equal(frozen.Id, line.GetProperty("lineId").GetGuid());
                 var source = System.Text.Json.JsonSerializer.Deserialize<SalesInvoiceShipmentSourceV1>(
                     line.GetProperty("shipmentSource").GetRawText(), SalesDraftJson.Options);
-                Assert.Equal(new SalesInvoiceShipmentSourceV1(frozen.Share.ShipmentId, frozen.Share.DispatchNoteId,
-                    frozen.Share.NoteLineNo, frozen.Share.SalesOrderId, frozen.Share.SalesOrderLineId,
+                Assert.Equal(new SalesInvoiceShipmentSourceV1(frozen.Share.ShipmentId!.Value, frozen.Share.DispatchNoteId!.Value,
+                    frozen.Share.NoteLineNo!.Value, frozen.Share.SalesOrderId, frozen.Share.SalesOrderLineId,
                     frozen.Share.PriceBasisRevision, frozen.Share.ProductId, frozen.Share.UnitId, frozen.Share.QuantityText), source);
                 Assert.Equal(frozen.Share.Quantity, line.GetProperty("quantity").GetDecimal());
             }

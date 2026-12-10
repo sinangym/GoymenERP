@@ -546,7 +546,12 @@ public sealed class SalesInvoiceHttpAcceptanceTests(GoymenErpApiFactory factory)
         public Func<SalesInvoiceListQuery, Task<SalesInvoiceListResponse>> List { get; set; } = _ => throw new InvalidOperationException("not called");
         public Func<string, Guid, Task<SalesInvoiceCommandResult>> State { get; set; } = (_, _) => throw new InvalidOperationException("not called");
         public Func<SalesInvoiceExportQuery, Task<SalesInvoiceExportV1>> Export { get; set; } = _ => throw new InvalidOperationException("not called");
+        public Func<Guid, Task<SalesInvoiceServiceLineCandidatesResponse>> ServiceLineCandidates { get; set; } =
+            _ => throw new InvalidOperationException("not called");
         public int ExportCalls { get; private set; }
+
+        public Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId,
+            CancellationToken cancellationToken = default) => ServiceLineCandidates(companyAccountId);
         public List<string> Keys { get; } = [];
         public List<string> StateBodies { get; } = [];
 

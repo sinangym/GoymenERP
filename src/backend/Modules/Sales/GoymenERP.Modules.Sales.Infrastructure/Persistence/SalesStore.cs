@@ -1328,6 +1328,10 @@ public sealed partial class SalesStore(
             throw new InvalidOperationException("İptal tam olarak bir sürüm ilerletir; revizyonu, onay eksenini ve satırları değiştirmez.");
         }
 
+        // B2c-3: what the cancellation keeps as invoiced of each service line is checked again under the invoice counter.
+        await RequireServiceLinesStillInvoicedAsync(companyId, draft,
+            (facts.InvoicedServiceLines ?? []).ToDictionary(item => item.LineId, item => item.Quantity), now, cancellationToken);
+
         var impactJson = JsonSerializer.Serialize(new { token = facts.Impact.Token, sources = facts.Impact.Sources }, Json);
         dbContext.DraftCancellations.Add(new DraftCancellationRow
         {
@@ -1341,6 +1345,7 @@ public sealed partial class SalesStore(
             ImpactToken = facts.Impact.Token,
             ImpactJson = impactJson,
             CorrelationId = envelope.CorrelationId.Trim(),
+            InvoicedServiceLinesJson = InvoicedServiceLinesJson(facts),
         });
         row.State = (int)draft.State;
         row.Version = draft.Version;
@@ -1508,6 +1513,13 @@ public sealed partial class SalesStore(
         {
             throw new InvalidOperationException("Zorla kapatma tam olarak bir sürüm ilerletir; revizyonu, onay eksenini ve satır miktarlarını değiştirmez.");
         }
+
+        // B2c-3: a service line's "shipped" total at the closure is what active invoices held; checked again under the counter.
+        var serviceLineIds = draft.ServiceLines.Select(line => line.Id).ToHashSet();
+        await RequireServiceLinesStillInvoicedAsync(companyId, draft,
+            facts.Lines.Where(line => serviceLineIds.Contains(line.LineId)).ToDictionary(line => line.LineId,
+                line => decimal.Parse(line.Shipped, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture)),
+            now, cancellationToken);
 
         var impactJson = JsonSerializer.Serialize(new { token = facts.Impact.Token, sources = facts.Impact.Sources }, Json);
         var linesJson = JsonSerializer.Serialize(facts.Lines, Json);
@@ -2534,7 +2546,7 @@ public sealed partial class SalesStore(
             if (cancellation is not null)
             {
                 draft.RestoreCancellation(new CancellationFacts(cancellation.Revision, cancellation.CancelledBy, cancellation.CancelledAtUtc,
-                    cancellation.Reason, CancellationImpact(cancellation)));
+                    cancellation.Reason, CancellationImpact(cancellation), RestoreInvoicedServiceLines(cancellation.InvoicedServiceLinesJson)));
             }
 
             if (forceClosure is not null)

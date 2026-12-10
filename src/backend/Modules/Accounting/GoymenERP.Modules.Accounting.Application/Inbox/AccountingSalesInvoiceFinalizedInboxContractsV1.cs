@@ -57,7 +57,14 @@ public sealed record AccountingSalesInvoiceFinalizedLineV1(
     decimal? FunctionalVat,
     decimal? FunctionalWithholding,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AccountingSalesInvoiceShipmentSourceV1? ShipmentSource = null);
+    AccountingSalesInvoiceShipmentSourceV1? ShipmentSource = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AccountingSalesInvoiceServiceLineSourceV1? ServiceLineSource = null);
+
+/// <summary>
+/// B2c-3: Sales' source of a service (HZM) line invoiced without a dispatch note (no goods moved, no inventory cost evidence).
+/// </summary>
+public sealed record AccountingSalesInvoiceServiceLineSourceV1(Guid SalesOrderId, Guid SalesOrderLineId);
 
 /// <summary>Sales' whole-dispatch-line claim; the commercial quantity is not an Inventory cost allocation ratio.</summary>
 public sealed record AccountingSalesInvoiceShipmentSourceV1(Guid ShipmentId, Guid DispatchNoteId, int DispatchNoteLineNo,

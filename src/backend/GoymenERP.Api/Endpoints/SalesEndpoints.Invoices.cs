@@ -24,6 +24,7 @@ public static partial class SalesEndpoints
 {
     public const string InvoicesPath = SalesInvoiceApiV1.InvoicesPath;
     private static readonly HashSet<string> InvoiceListQueryNames = new(["pageSize", "cursor"], StringComparer.Ordinal);
+    private static readonly HashSet<string> ServiceLineCandidateQueryNames = new(["companyAccountId"], StringComparer.Ordinal);
     private static readonly HashSet<string> InvoiceExportQueryNames = new(["format", "from", "to"], StringComparer.Ordinal);
 
     private static void MapInvoiceEndpoints(IEndpointRouteBuilder endpoints)
@@ -88,7 +89,39 @@ public static partial class SalesEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(SalesInvoiceProblemCodesV1.InvoiceNotReady, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
-                SalesDraftProblemCodesV1.ConcurrentChange)
+                SalesDraftProblemCodesV1.ConcurrentChange, SalesInvoiceProblemCodesV1.ServiceLineOverInvoiced)
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // B2c-3 (SINAN-CEVAP #1189 7592231410): the service (HZM) order lines of one customer account ready to invoice without a
+        // dispatch note. A read under `sales.invoices.read`; exactly one `companyAccountId`, else 400; no amount is answered.
+        invoices.MapGet("/service-line-candidates", async (
+            [FromQuery] string? companyAccountId,
+            HttpContext httpContext,
+            [FromServices] ISalesInvoiceService service,
+            ICorrelationContext correlation,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            if (!HasOnlySingleQuery(httpContext.Request.Query, ServiceLineCandidateQueryNames, ["companyAccountId"])
+                || !Guid.TryParseExact(companyAccountId, "D", out var accountId) || accountId == Guid.Empty)
+            {
+                return DraftProblem(StatusCodes.Status400BadRequest, "validation_failed", correlation);
+            }
+
+            try
+            {
+                return Results.Json(await service.GetServiceLineCandidatesAsync(accountId, cancellationToken), SalesDraftJson.Options);
+            }
+            catch (SalesDraftServiceException exception)
+            {
+                return DraftProblem(exception, correlation);
+            }
+        })
+            .WithName("GetSalesInvoiceServiceLineCandidatesV1")
+            .Produces<SalesInvoiceServiceLineCandidatesResponse>()
+            .ProducesErpBadRequest("validation_failed")
+            .AllowsEmptyErpBadRequestBody()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 

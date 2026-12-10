@@ -178,9 +178,10 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
             var normal = await (from line in db.InvoiceLines.AsNoTracking()
                                 join header in db.Invoices.AsNoTracking() on new { line.CompanyId, Id = line.InvoiceId }
                                     equals new { header.CompanyId, header.Id }
-                                where line.CompanyId == companyId && line.SalesOrderId == salesOrderId
+                                // B2c-3: a service (HZM) line has no shipment claim; this read stays the shipment-share evidence.
+                                where line.CompanyId == companyId && line.SalesOrderId == salesOrderId && line.ShipmentId != null
                                 orderby line.InvoiceId, line.LineNo
-                                select new NormalLine(line.InvoiceId, line.LineId, line.ShipmentId,
+                                select new NormalLine(line.InvoiceId, line.LineId, line.ShipmentId!.Value,
                                     line.ReleasedAtUtc, header.State, header.Version)).Take(MaximumEvidenceLines + 1).ToArrayAsync(cancellationToken);
             await Fence();
             var subcontract = await db.SubcontractServiceInvoices.AsNoTracking()

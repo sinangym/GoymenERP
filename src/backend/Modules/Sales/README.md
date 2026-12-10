@@ -1169,6 +1169,36 @@ converted to kilograms; a service line asks no theoretical kg/unit at the approv
 `20261209175541_AllowServiceLineWithoutStockUnit`: Down refuses with **THROW 52553** while any line has no stock unit
 (forward fix); a store of only stocked lines rolls back freely.
 
+### Service (HZM) line invoicing (B2c-3)
+
+SINAN-CEVAP on Issue #1189 7567469098 item 2 and 7592231410: a service line needs no dispatch note; after the order approval
+it is invoiced directly (`POST /api/v1/sales/invoices` takes optional `serviceLines: [{ salesOrderId, salesOrderLineId,
+quantity }]` beside `shares`; `GET /api/v1/sales/invoices/service-line-candidates?companyAccountId=` lists what is left,
+under `sales.invoices.read`, no amount). Stock lines still go through dispatch notes.
+
+1. The service line's due date and rate day are the invoice preparation day ("Fatura hazırlama günü": the server's business
+   day of the create) — the shipment date's place in SAT-D54/D170; point-due orders are unchanged; no service date field.
+2. Partial invoicing: each invoice takes a chosen quantity (in the order unit's scale); at most ordered − cancelled − closed −
+   already on active invoices (`SalesOrderDraft.ServiceLineInvoiceCap`). Above it: 409 `service_line_over_invoiced` (not
+   recorded under the key). The store re-checks under the company's invoice number counter (`SalesStore.ServiceLineInvoicing`):
+   every invoice create moves it and an order close/cancel with service lines moves its version, so racing writers lose with
+   409 `concurrent_change` instead of over-invoicing — no lock hint, no raw SQL.
+3. A service line shares an invoice with the customer's shipment shares under SAT-D101 (one customer, currency, rate, due).
+   On a foreign-currency invoice every share beside a service line must have shipped on the preparation day (USD:
+   `usd_shipment_day_mismatch`, another currency: `rate_mismatch`); a TL invoice has no day condition. A line that is not a
+   service line of the customer's order is `service_line_not_invoiceable`.
+4. Order cancel / force-close keeps the invoiced part: the cancellation stores `InvoicedServiceLinesJson`, the force-closure's
+   "shipped" total of a service line is its active invoiced quantity (closed remainder = ordered − invoiced); both are read
+   back on restore and decide the cap.
+5. Rejection, cancellation and the proved official cancellation release the quantity like a shipment share (the line's
+   release stamp; `UX_InvoiceLines_ActiveShipment` now skips service lines, `IX_InvoiceLines_CompanyId_SalesOrderLineId`
+   serves the sum).
+
+The finalized event carries `serviceLineSource` instead of `shipmentSource` for such a line (stock-only events are byte
+identical); Accounting skips it for inventory cost and COGS. A customer return of a service line is refused (not decided).
+`20261210163805_AllowServiceLineInvoicing`: Down refuses with **THROW 52556** while a service invoice line or a cancellation
+keeping invoiced service quantities exists (forward fix).
+
 ### Service (HZM) line controls and physical consumers (B2c-2b)
 
 SINAN-CEVAP on Issue #1189 7567469098: (1) a service line has no margin, price-floor or discount-exception control; (2) it

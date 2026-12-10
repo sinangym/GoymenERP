@@ -1,0 +1,160 @@
+using System.Globalization;
+using System.Text.Json;
+using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain;
+using GoymenERP.Modules.Sales.Domain.Drafts;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
+
+/// <summary>
+/// B2c-3 (SINAN-CEVAP on Issue #1189 7567469098 item 2 and 7592231410): the service (HZM) line invoicing reads and checks. The
+/// company's invoice number counter (<see cref="InvoiceSeries"/>) is the serialisation point: every invoice create moves it, and an
+/// order close or cancel of an order with service lines moves its version in the same save. Each of them reads the counter FIRST
+/// and the service quantities AFTER it; a write that commits in between makes the later save's counter update a concurrency
+/// conflict (nothing is saved), so the cap and the quantity a close or cancel keeps are never decided on a stale sum — no lock
+/// hint and no raw SQL.
+/// </summary>
+public sealed partial class SalesStore
+{
+    public async Task<IReadOnlyDictionary<Guid, decimal>> FindActiveServiceInvoicedQuantitiesAsync(IReadOnlyCollection<Guid> salesOrderLineIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(salesOrderLineIds);
+        RequireResolvedCompany();
+        var ids = salesOrderLineIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, decimal>();
+        }
+
+        var sums = await dbContext.InvoiceLines.AsNoTracking()
+            .Where(line => line.ReleasedAtUtc == null && line.ShipmentId == null && ids.Contains(line.SalesOrderLineId))
+            .GroupBy(line => line.SalesOrderLineId)
+            .Select(group => new { LineId = group.Key, Quantity = group.Sum(line => line.Quantity) })
+            .ToListAsync(cancellationToken);
+        return sums.ToDictionary(item => item.LineId, item => item.Quantity);
+    }
+
+    public async Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit,
+        CancellationToken cancellationToken = default)
+    {
+        RequireResolvedCompany();
+        if (companyAccountId == Guid.Empty || limit < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "Hizmet satırlı sipariş okuması müşteri hesabı ve pozitif sınır ister.");
+        }
+
+        var rows = await dbContext.Drafts
+            .Where(draft => draft.CompanyAccountId == companyAccountId
+                && dbContext.DraftLines.Any(line => line.DraftId == draft.Id && line.StockUnitId == null))
+            .OrderBy(draft => draft.CreatedAtUtc).ThenBy(draft => draft.Id)
+            .Take(limit + 1)
+            .ToListAsync(cancellationToken);
+        var drafts = await RestoreAsync([.. rows.Take(limit)], cancellationToken);
+        return new SalesServiceLineOrderPage(drafts, rows.Count > limit);
+    }
+
+    /// <summary>
+    /// The create's re-check after the counter read: the order versions and the active invoiced quantities are still those the
+    /// service read (else a concurrent change), and every new quantity fits its cap (else the over-invoiced rule).
+    /// </summary>
+    private async Task RequireServiceLineGuardsAsync(IReadOnlyList<SalesServiceLineInvoiceGuardV1> guards,
+        CancellationToken cancellationToken)
+    {
+        if (guards.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var orderGuard in guards.GroupBy(guard => guard.SalesOrderId))
+        {
+            var orderId = orderGuard.Key;
+            var versions = orderGuard.Select(guard => guard.OrderVersion).Distinct().ToArray();
+            var stored = await dbContext.Drafts.AsNoTracking().Where(draft => draft.Id == orderId).Select(draft => (long?)draft.Version)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (versions.Length != 1 || stored != versions[0])
+            {
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sipariş, hizmet satırı okunduktan sonra değişti; hiçbir şey kaydedilmedi.");
+            }
+        }
+
+        var held = await FindActiveServiceInvoicedQuantitiesAsync([.. guards.Select(guard => guard.SalesOrderLineId)], cancellationToken);
+        foreach (var guard in guards)
+        {
+            var current = held.TryGetValue(guard.SalesOrderLineId, out var quantity) ? quantity : 0m;
+            if (current != guard.PreviouslyInvoiced)
+            {
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange,
+                    "Hizmet satırının faturalı miktarı okunduktan sonra değişti; hiçbir şey kaydedilmedi.");
+            }
+
+            if (guard.Quantity <= 0m || current + guard.Quantity > guard.Cap)
+            {
+                throw new SalesRuleException(SalesRuleCodes.InvoiceServiceLineOverInvoiced,
+                    "Hizmet satırının faturalanmamış kalanı bu miktara yetmiyor.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// An order close or cancel of an order with service lines moves the invoice counter's version in its own save (the counter
+    /// is created at 1 when the company has none yet, so a racing first invoice meets its key), then checks that what active
+    /// invoices hold of each service line is still <paramref name="expected"/> (absent = zero).
+    /// </summary>
+    private async Task RequireServiceLinesStillInvoicedAsync(Guid companyId, SalesOrderDraft draft,
+        IReadOnlyDictionary<Guid, decimal> expected, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var serviceLines = draft.ServiceLines;
+        if (serviceLines.Count == 0)
+        {
+            return;
+        }
+
+        var counter = await dbContext.DocumentCounters.SingleOrDefaultAsync(row => row.Series == InvoiceSeries, cancellationToken);
+        if (counter is null)
+        {
+            dbContext.DocumentCounters.Add(new DocumentCounterRow { CompanyId = companyId, Series = InvoiceSeries, Next = 1, Version = 1, UpdatedAtUtc = now });
+        }
+        else
+        {
+            counter.Version = checked(counter.Version + 1);
+            counter.UpdatedAtUtc = now;
+        }
+
+        var held = await FindActiveServiceInvoicedQuantitiesAsync([.. serviceLines.Select(line => line.Id)], cancellationToken);
+        foreach (var line in serviceLines)
+        {
+            var current = held.TryGetValue(line.Id, out var quantity) ? quantity : 0m;
+            var kept = expected.TryGetValue(line.Id, out var value) ? value : 0m;
+            if (current != kept)
+            {
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange,
+                    "Hizmet satırının faturalı miktarı kapatma/iptal okunduktan sonra değişti; hiçbir şey kaydedilmedi.");
+            }
+        }
+    }
+
+    private static string? InvoicedServiceLinesJson(CancellationFacts facts) => facts.InvoicedServiceLines is { Count: > 0 } items
+        ? JsonSerializer.Serialize(items.Select(item => new StoredServiceLineQuantity(item.LineId,
+            (item.Quantity / 1.000000000000000000000000000m).ToString(CultureInfo.InvariantCulture))), Json)
+        : null;
+
+    private static IReadOnlyList<ServiceLineInvoicedQuantity>? RestoreInvoicedServiceLines(string? json)
+    {
+        if (json is null)
+        {
+            return null;
+        }
+
+        var items = JsonSerializer.Deserialize<List<StoredServiceLineQuantity>>(json, Json)
+            ?? throw new InvalidOperationException("Kayıtlı iptalin faturalı hizmet miktarları okunamadı.");
+        return [.. items.Select(item => item is not null && item.LineId != Guid.Empty
+                && decimal.TryParse(item.Quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
+                && quantity > 0m
+            ? new ServiceLineInvoicedQuantity(item.LineId, quantity)
+            : throw new InvalidOperationException("Kayıtlı iptalin faturalı hizmet miktarı geçersiz."))];
+    }
+
+    private sealed record StoredServiceLineQuantity(Guid LineId, string Quantity);
+}

@@ -68,16 +68,19 @@ public sealed record SalesInvoiceHeader(
     SalesInvoiceRateSnapshot? Rate);
 
 /// <summary>
-/// One shipment share an invoice line takes (MOD-06, AT-055 per share, SAT-D94): the approved dispatch note line, its shipment and
-/// the Sales order line it serves, the price basis revision (SAT-D103/D114/D115 gate) with its commercial fields and tax snapshot,
-/// and the WHOLE shipped quantity (partial quantities, SAT-D87, are a later slice).
+/// One share an invoice line takes: EITHER a shipment share (MOD-06, AT-055 per share, SAT-D94: the approved dispatch note line,
+/// its shipment and the Sales order line it serves, the WHOLE shipped quantity) OR — B2c-3 (SINAN-CEVAP #1189 7567469098 item 2,
+/// 7592231410) — a chosen quantity of a service (HZM) order line, which needs no dispatch note: then <see cref="ShipmentId"/>,
+/// <see cref="DispatchNoteId"/>, <see cref="DispatchNoteNumber"/> and <see cref="NoteLineNo"/> are all null and
+/// <see cref="ShipmentDate"/> is the invoice preparation day ("Fatura hazırlama günü": the due date and the rate day basis of the
+/// line). Both carry the price basis revision (SAT-D103/D114/D115 gate) with its commercial fields and tax snapshot.
 /// </summary>
 public sealed record SalesInvoiceShareInput(
     Guid LineId,
-    Guid ShipmentId,
-    Guid DispatchNoteId,
-    string DispatchNoteNumber,
-    int NoteLineNo,
+    Guid? ShipmentId,
+    Guid? DispatchNoteId,
+    string? DispatchNoteNumber,
+    int? NoteLineNo,
     DateOnly ShipmentDate,
     Guid SalesOrderId,
     Guid SalesOrderLineId,
@@ -89,7 +92,8 @@ public sealed record SalesInvoiceShareInput(
     CommercialDraftFields Commercial,
     SalesLineTaxSnapshot Tax,
     decimal? TheoreticalKilograms = null,
-    decimal? ActualKilograms = null)
+    decimal? ActualKilograms = null,
+    bool? ServiceUnitIsKilogram = null)
 {
     /// <summary>
     /// SAT-D434 / SAT-D435 (AK-4): a piece line is invoiced as pieces × piece price (<see cref="Quantity"/> is whole pieces); its
@@ -98,6 +102,28 @@ public sealed record SalesInvoiceShareInput(
     /// SAT-D473: a piece line approved without a kg/unit carries its actual kg only; its theoretical kg (and kg price) is unavailable.
     /// </summary>
     public bool CarriesKilogramInformation => TheoreticalKilograms is not null || ActualKilograms is not null;
+
+    /// <summary>B2c-3: a service-line share (no shipment, no dispatch note); <see cref="ShipmentDate"/> is the preparation day.</summary>
+    public bool IsServiceLine => ShipmentId is null;
+
+    /// <summary>
+    /// The kilograms this share weighs for the kg price (TK4/TK6): a piece share its kg information (theoretical or actual, by
+    /// <paramref name="actual"/>), a kg share its quantity; a service share its quantity only in a kg unit (SINAN-CEVAP 7578572430
+    /// item 3: a saat/sefer/adet service line has no kg, so it is unavailable).
+    /// </summary>
+    public decimal? KilogramsFor(bool actual) => CarriesKilogramInformation
+        ? actual ? ActualKilograms : TheoreticalKilograms
+        : IsServiceLine && ServiceUnitIsKilogram != true ? null : Quantity;
+
+    /// <summary>
+    /// B2c-3 (SINAN-CEVAP 7592231410): a chosen quantity of a service (HZM) order line on the invoice prepared on
+    /// <paramref name="preparationDay"/>; no dispatch facts and no kg information (it was never weighed).
+    /// </summary>
+    public static SalesInvoiceShareInput ServiceLine(Guid lineId, DateOnly preparationDay, Guid salesOrderId, Guid salesOrderLineId,
+        int priceBasisRevision, Guid productId, Guid unitId, bool unitIsKilogram, decimal quantity, string quantityText,
+        CommercialDraftFields commercial, SalesLineTaxSnapshot tax) =>
+        new(lineId, null, null, null, null, preparationDay, salesOrderId, salesOrderLineId, priceBasisRevision, productId, unitId,
+            quantity, quantityText, commercial, tax, ServiceUnitIsKilogram: unitIsKilogram);
 }
 
 /// <summary>One instalment of the invoice's payable amount (SAT-D124: the last takes the remainder) with its due date (SAT-D129).</summary>
@@ -138,7 +164,8 @@ public sealed class SalesInvoiceLine
 /// <summary>
 /// A sales invoice draft (S5 API-32; SAT-D7 manual flow: the ERP prepares and checks, the official invoice is issued in the
 /// external program — there is no "Fatura Kes" here). One company (server-resolved, immutable), one customer, one currency, one
-/// rate, one due plan (SAT-D101), 1–500 whole shipment shares, each at most once on an active invoice (AT-055, SAT-D94). Amounts
+/// rate, one due plan (SAT-D101), 1–500 shares — whole shipment shares, each at most once on an active invoice (AT-055, SAT-D94),
+/// and (B2c-3) chosen quantities of service order lines, each line once per invoice and never above its cap. Amounts
 /// come from <see cref="SalesInvoiceCalculator"/> once, at creation, and are frozen; the instalments split the payable amount
 /// (SAT-D124). The document number is a technical display identifier (Ö8), never the official invoice number.
 /// </summary>
@@ -234,6 +261,7 @@ public sealed partial class SalesInvoice
 
         var lineIds = new HashSet<Guid>();
         var shipments = new HashSet<Guid>();
+        var serviceLines = new HashSet<Guid>();
         foreach (var share in shares)
         {
             ArgumentNullException.ThrowIfNull(share);
@@ -243,9 +271,15 @@ public sealed partial class SalesInvoice
                 throw new SalesRuleException(SalesRuleCodes.DuplicateLineId, "Aynı satır kimliği ikinci kez verilemez.");
             }
 
-            if (!shipments.Add(share.ShipmentId))
+            if (share.ShipmentId is { } shipmentId && !shipments.Add(shipmentId))
             {
                 throw new SalesRuleException(SalesRuleCodes.InvoiceShareDuplicated, "Aynı sevk payı bir faturada iki kez yer alamaz.");
+            }
+
+            if (share.IsServiceLine && !serviceLines.Add(share.SalesOrderLineId))
+            {
+                throw new SalesRuleException(SalesRuleCodes.InvoiceServiceLineDuplicated,
+                    "Aynı hizmet satırı bir faturada iki kez yer alamaz; miktarı tek satırda verilir.");
             }
         }
 
@@ -493,17 +527,35 @@ public sealed partial class SalesInvoice
     private static void RequireShare(SalesInvoiceShareInput share)
     {
         Identity.Require(share.LineId, nameof(share.LineId));
-        Identity.Require(share.ShipmentId, nameof(share.ShipmentId));
-        Identity.Require(share.DispatchNoteId, nameof(share.DispatchNoteId));
         Identity.Require(share.SalesOrderId, nameof(share.SalesOrderId));
         Identity.Require(share.SalesOrderLineId, nameof(share.SalesOrderLineId));
         Identity.Require(share.ProductId, nameof(share.ProductId));
         Identity.Require(share.UnitId, nameof(share.UnitId));
-        RequireText(share.DispatchNoteNumber, MaximumDispatchNumberLength, nameof(share.DispatchNoteNumber));
         RequireText(share.QuantityText, 128, nameof(share.QuantityText));
         ArgumentNullException.ThrowIfNull(share.Commercial);
         ArgumentNullException.ThrowIfNull(share.Tax);
-        if (share.Quantity <= 0m || share.NoteLineNo < 1 || share.PriceBasisRevision < 0)
+        if (share.IsServiceLine)
+        {
+            // B2c-3: exactly one source — a service-line share carries no dispatch fact at all and no kg information.
+            if (share.DispatchNoteId is not null || share.DispatchNoteNumber is not null || share.NoteLineNo is not null
+                || share.CarriesKilogramInformation || share.ServiceUnitIsKilogram is null || share.Quantity <= 0m
+                || share.PriceBasisRevision < 0)
+            {
+                throw new ArgumentException("Hizmet satırı payı irsaliye bilgisi ya da kg bilgisi taşımaz; miktarı pozitiftir.", nameof(share));
+            }
+
+            return;
+        }
+
+        if (share.ServiceUnitIsKilogram is not null)
+        {
+            throw new ArgumentException("Sevk payı hizmet birimi bilgisi taşımaz.", nameof(share));
+        }
+
+        Identity.Require(share.ShipmentId!.Value, nameof(share.ShipmentId));
+        Identity.Require(share.DispatchNoteId ?? Guid.Empty, nameof(share.DispatchNoteId));
+        RequireText(share.DispatchNoteNumber, MaximumDispatchNumberLength, nameof(share.DispatchNoteNumber));
+        if (share.Quantity <= 0m || share.NoteLineNo is not >= 1 || share.PriceBasisRevision < 0)
         {
             throw new ArgumentException("Sevk payının miktarı, irsaliye satırı ya da revizyonu geçersiz.", nameof(share));
         }

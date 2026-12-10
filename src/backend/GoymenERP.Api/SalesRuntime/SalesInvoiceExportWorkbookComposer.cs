@@ -108,7 +108,7 @@ public sealed class SalesInvoiceExportWorkbookComposer(IStringLocalizer<SalesInv
     {
         var cells = new List<Cell>
         {
-            Cell.Integer(line.LineNo), Cell.Text(line.DispatchNoteNumber), Cell.Integer(line.NoteLineNo), Cell.Date(line.ShipmentDate),
+            Cell.Integer(line.LineNo), Cell.Text(line.DispatchNoteNumber), line.NoteLineNo is { } noteLineNo ? Cell.Integer(noteLineNo) : Cell.Empty, Cell.Date(line.ShipmentDate),
             Cell.Text(line.SalesOrderNo), Cell.Id(line.ProductId), Cell.Id(line.UnitId), Cell.Number(line.Quantity),
             Cell.Number(line.NetUnitPrice), Cell.Number(line.DiscountPercent), Cell.Number(line.DiscountAmount),
             Cell.Number(line.SurchargePercent), Cell.Number(line.SurchargeAmount), Cell.Number(line.VatPercent),

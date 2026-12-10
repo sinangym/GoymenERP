@@ -292,6 +292,22 @@ public interface ISalesOrderDraftStore
         throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Staged acceptance is not supported.");
 
     /// <summary>
+    /// B2c-3: the quantity of each service order line among <paramref name="salesOrderLineIds"/> on ACTIVE invoice lines of this
+    /// company — what an order close or cancel keeps as invoiced (the rest is closed). Absent lines hold nothing.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> FindActiveServiceInvoicedQuantitiesAsync(IReadOnlyCollection<Guid> salesOrderLineIds,
+        CancellationToken cancellationToken = default) =>
+        throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Service line invoicing is not supported.");
+
+    /// <summary>
+    /// B2c-3: this company's orders of <paramref name="companyAccountId"/> that hold at least one service (HZM) line, oldest first,
+    /// at most <paramref name="limit"/>, and whether more exist. The caller decides the gate and what is left to invoice.
+    /// </summary>
+    Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit,
+        CancellationToken cancellationToken = default) =>
+        throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Service line orders are not supported.");
+
+    /// <summary>
     /// F-018 / plan S1: the limit warnings recorded on the company's draft, newest first and at most
     /// <see cref="SalesDraftRiskWarningsApiV1.MaximumListed"/> + 1 (so the caller knows whether more exist; append-only, no
     /// amount). Another company's draft, or none, is null (never 403).
@@ -741,3 +757,6 @@ public sealed record SalesOrderRiskWarningRecord(
     DateTimeOffset RecordedAtUtc,
     DateOnly CheckBusinessDay,
     string RiskSourceContract);
+
+/// <summary>B2c-3: the orders holding service lines of one customer account and whether more exist.</summary>
+public sealed record SalesServiceLineOrderPage(IReadOnlyList<SalesOrderDraft> Items, bool HasMore);
