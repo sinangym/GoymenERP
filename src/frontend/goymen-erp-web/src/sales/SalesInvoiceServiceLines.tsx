@@ -31,11 +31,19 @@ export function SalesInvoiceServiceLines({
   canCreate,
   onCreated,
   onConflict,
+  loadingMore = false,
+  moreFailed = false,
+  onLoadMore,
 }: {
   readonly companyAccountId: string
-  /** The service-line read of the account; undefined while the first read is in flight. */
+  /** The service-line read of the account (the pages read so far); undefined while the first read is in flight. */
   readonly read: ViewOutcome<InvoiceServiceLineCandidates> | undefined
   readonly onRetry: () => void
+  /** The next page (the server's `nextCursor`) is being read / its read failed; the shown lines stay. */
+  readonly loadingMore?: boolean
+  readonly moreFailed?: boolean
+  /** Reads the next page with the server's cursor; a failed page is retried with the SAME cursor, never automatically. */
+  readonly onLoadMore?: () => void
   readonly drafts: ServiceLineDrafts
   readonly onDraftsChange: (next: ServiceLineDrafts) => void
   readonly canCreate: boolean
@@ -64,14 +72,22 @@ export function SalesInvoiceServiceLines({
   return (
     <section className={styles.section} aria-labelledby={headingId} data-testid="sales-invoice-service-lines">
       {header}
-      {data.hasMore ? (
-        <p className={styles.notice} role="status" data-testid="sales-invoice-service-lines-has-more">{ST.hasMore}</p>
-      ) : null}
-      {data.items.length === 0 ? (
+      {data.items.length === 0 && data.nextCursor === null ? (
         <StateBlock state={{ kind: 'empty-filtered' }} subject={ST.subject} />
-      ) : (
+      ) : data.items.length === 0 ? null : (
         <ServiceLineTable lines={data.items} drafts={drafts} onDraftsChange={onDraftsChange} editable={canCreate} />
       )}
+      {moreFailed ? (
+        <p role="alert" className={styles.notice} data-testid="sales-invoice-service-lines-more-failed">{ST.moreFailed}</p>
+      ) : null}
+      {data.nextCursor !== null && onLoadMore !== undefined ? (
+        <div className={styles.actions}>
+          <Button type="button" variant="secondary" disabled={loadingMore} onClick={onLoadMore}
+            data-testid="sales-invoice-service-lines-load-more">
+            {loadingMore ? ST.loadingMore : ST.loadMore}
+          </Button>
+        </div>
+      ) : null}
       {canCreate && data.items.length > 0 ? (
         <ServiceOnlyCreate
           companyAccountId={companyAccountId}

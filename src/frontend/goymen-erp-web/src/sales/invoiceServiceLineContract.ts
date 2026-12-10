@@ -1,7 +1,8 @@
 /**
  * B2c-3 (SINAN-CEVAP on Issue #1189 7567469098 item 2 and 7592231410): the service (HZM) order lines of one customer account
  * that can be invoiced without a dispatch note, pinned to
- * `GET /api/v1/sales/invoices/service-line-candidates?companyAccountId=<id>` (`sales.invoices.read`, no amount).
+ * `GET /api/v1/sales/invoices/service-line-candidates?companyAccountId=<id>[&cursor=<next>]` (`sales.invoices.read`, no amount).
+ * The server pages the account's orders newest first; `nextCursor` reads the next page (null on the last).
  *
  * A line is listed with what the server says is still uninvoiced (`remaining`, > 0); the screen proposes that quantity and
  * never computes a cap itself — a larger quantity is the server's 409 `service_line_over_invoiced`. Strict decoder: exact keys,
@@ -32,8 +33,8 @@ export interface InvoiceServiceLineCandidate {
 
 export interface InvoiceServiceLineCandidates {
   readonly items: readonly InvoiceServiceLineCandidate[]
-  /** More service-line orders exist than one read lists (the server's bound); the screen says so. */
-  readonly hasMore: boolean
+  /** The server's cursor of the next page; null on the last. Opaque: sent back as it came, never built here. */
+  readonly nextCursor: string | null
 }
 
 /** One service line as the person chose it for an invoice draft: the order line and the canonical quantity text. */
@@ -55,6 +56,8 @@ function exact(value: unknown, keys: readonly string[]): Wire | null {
 
 const DECIMAL_RE = /^(0|[1-9]\d*)(\.\d*[1-9])?$/
 const TEXT_MAX = 512
+const CURSOR_MAX = 512
+const isCursor = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v.length > 0 && v.length <= CURSOR_MAX)
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= TEXT_MAX
 const isDecimal = (v: unknown): v is string => typeof v === 'string' && v.length <= 64 && DECIMAL_RE.test(v)
 const isPositiveDecimal = (v: unknown): v is string => isDecimal(v) && /[1-9]/.test(v)
@@ -80,8 +83,8 @@ function decodeItem(value: unknown): InvoiceServiceLineCandidate | null {
 
 /** `SalesInvoiceServiceLineCandidatesResponse`: each order line once. */
 export function decodeInvoiceServiceLineCandidates(value: unknown): InvoiceServiceLineCandidates | null {
-  const o = exact(value, ['items', 'hasMore'])
-  if (o === null || !Array.isArray(o.items) || typeof o.hasMore !== 'boolean') return null
+  const o = exact(value, ['items', 'nextCursor'])
+  if (o === null || !Array.isArray(o.items) || !isCursor(o.nextCursor)) return null
   const seen = new Set<string>()
   const items: InvoiceServiceLineCandidate[] = []
   for (const entry of o.items) {
@@ -90,18 +93,21 @@ export function decodeInvoiceServiceLineCandidates(value: unknown): InvoiceServi
     seen.add(item.salesOrderLineId.toLowerCase())
     items.push(item)
   }
-  return { items, hasMore: o.hasMore }
+  return { items, nextCursor: o.nextCursor }
 }
 
-export const invoiceServiceLineCandidatesPath = (companyAccountId: string) =>
-  `${SALES_INVOICE_SERVICE_LINE_CANDIDATES_PATH}?${new URLSearchParams({ companyAccountId }).toString()}`
+export const invoiceServiceLineCandidatesPath = (companyAccountId: string, cursor: string | null = null) =>
+  `${SALES_INVOICE_SERVICE_LINE_CANDIDATES_PATH}?${new URLSearchParams(
+    cursor === null ? { companyAccountId } : { companyAccountId, cursor },
+  ).toString()}`
 
 export async function fetchInvoiceServiceLineCandidates(
   companyId: string,
   companyAccountId: string,
   signal?: AbortSignal,
+  cursor: string | null = null,
 ): Promise<ViewOutcome<InvoiceServiceLineCandidates>> {
-  const raw = await request(invoiceServiceLineCandidatesPath(companyAccountId), { headers: headers(companyId) }, signal)
+  const raw = await request(invoiceServiceLineCandidatesPath(companyAccountId, cursor), { headers: headers(companyId) }, signal)
   if ('failure' in raw) return readFailure(raw.failure)
   if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
   const candidates = decodeInvoiceServiceLineCandidates(raw.body)

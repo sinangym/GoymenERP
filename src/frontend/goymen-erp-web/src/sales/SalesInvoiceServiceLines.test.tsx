@@ -59,7 +59,7 @@ const serviceItem = (over: Json = {}): Json => ({
   ...over,
 })
 const serviceLines = (items: Json[] = [serviceItem(), serviceItem({ salesOrderLineId: LINE_2, lineNo: 3, invoiced: '0', remaining: '1.5' })],
-  hasMore = false): Json => ({ items, hasMore })
+  nextCursor: string | null = null): Json => ({ items, nextCursor })
 
 /** The sample with its first group made invoiceable (a due date and an invoice type, nothing unresolved). */
 function invoiceable(): Json {
@@ -107,6 +107,12 @@ describe('B2c-3 service line contract', () => {
   it('decodes the candidates strictly: exact keys, canonical decimals, each order line once', () => {
     expect(decodeInvoiceServiceLineCandidates(serviceLines())?.items.map((item) => item.remaining)).toEqual(['6', '1.5'])
     expect(decodeInvoiceServiceLineCandidates({ ...serviceLines(), extra: 1 })).toBeNull()
+    // The server's cursor: a non-empty opaque string or null on the last page; the old `hasMore` shape is refused.
+    expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem()], 'SENTETIK-next'))?.nextCursor).toBe('SENTETIK-next')
+    expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem()], ''))).toBeNull()
+    expect(decodeInvoiceServiceLineCandidates({ items: [serviceItem()], hasMore: false })).toBeNull()
+    const { nextCursor: _nextCursor, ...withoutCursor } = serviceLines() as { nextCursor: unknown } & Json
+    expect(decodeInvoiceServiceLineCandidates(withoutCursor)).toBeNull()
     expect(decodeInvoiceServiceLineCandidates(serviceLines([{ ...serviceItem(), price: '1' }]))).toBeNull()
     expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem(), serviceItem()]))).toBeNull()
     expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ remaining: '0' })]))).toBeNull()
@@ -233,6 +239,59 @@ describe('B2c-3 service lines on S-08', () => {
     expect(fetch.posts()).toHaveLength(0)
   })
 
+  it('refuses a quantity with more than three decimals with a Turkish field message and sends nothing', async () => {
+    const user = userEvent.setup()
+    const fetch = serve(() => problem(500))
+    renderPool(FILTERED)
+    const section = await serviceSection()
+    await user.click(await within(section).findByTestId(`sales-invoice-service-line-${LINE_1}-select`))
+    const quantity = within(section).getByTestId(`sales-invoice-service-line-${LINE_1}-quantity`)
+    await user.clear(quantity)
+    await user.type(quantity, '1,0005')
+    expect(document.getElementById(quantity.getAttribute('aria-describedby') ?? '')?.textContent).toBe(ST.quantityError.scale)
+    expect(ST.quantityError.scale).toBe('Miktar en fazla 3 ondalık basamak olabilir.')
+    await user.click(within(section).getByTestId('sales-invoice-service-only-draft-create'))
+    expect(within(section).getByTestId('sales-invoice-service-only-draft-error').textContent).toBe(CT.serviceLinesInvalid)
+    expect(fetch.posts()).toHaveLength(0)
+
+    // Three decimals are the server's kg scale: accepted here, the server decides the rest.
+    await user.clear(quantity)
+    await user.type(quantity, '1,005')
+    expect(quantity.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('reads the next page with the server cursor, appends it and retries a failed page with the same cursor', async () => {
+    const user = userEvent.setup()
+    let pageReads = 0
+    const fetch = installPoolFetch((call) => {
+      if (isServiceLines(call) && call.url.includes('cursor=')) {
+        pageReads += 1
+        return pageReads === 1 ? problem(503) : json(serviceLines([serviceItem({ salesOrderLineId: LINE_2, lineNo: 3 })]))
+      }
+      if (isServiceLines(call)) return json(serviceLines([serviceItem()], 'SENTETIK-next'))
+      if (isCandidates(call)) return json(invoiceable())
+      throw new Error(`unexpected ${call.method} ${call.url}`)
+    }, WRITE)
+    renderPool(FILTERED)
+    const section = await serviceSection()
+    await within(section).findByTestId(`sales-invoice-service-line-${LINE_1}-select`)
+    expect(within(section).queryByTestId(`sales-invoice-service-line-${LINE_2}-select`)).toBeNull()
+
+    await user.click(within(section).getByTestId('sales-invoice-service-lines-load-more'))
+    expect((await within(section).findByTestId('sales-invoice-service-lines-more-failed')).textContent).toBe(ST.moreFailed)
+    expect(within(section).getByTestId(`sales-invoice-service-line-${LINE_1}-select`)).toBeTruthy()
+
+    await user.click(within(section).getByTestId('sales-invoice-service-lines-load-more'))
+    await within(section).findByTestId(`sales-invoice-service-line-${LINE_2}-select`)
+    expect(within(section).getByTestId(`sales-invoice-service-line-${LINE_1}-select`)).toBeTruthy()
+    expect(within(section).queryByTestId('sales-invoice-service-lines-load-more')).toBeNull()
+    expect(within(section).queryByTestId('sales-invoice-service-lines-more-failed')).toBeNull()
+    const cursorReads = fetch.calls.filter((call) => isServiceLines(call) && call.url.includes('cursor='))
+    expect(cursorReads.map((call) => new URL(call.url, 'http://sentetik.invalid').searchParams.get('cursor')))
+      .toEqual(['SENTETIK-next', 'SENTETIK-next'])
+    expect(cursorReads.every((call) => call.url.includes(`companyAccountId=${ACCOUNT}`))).toBe(true)
+  })
+
   it('explains service_line_over_invoiced with the line and reads both lists again', async () => {
     const user = userEvent.setup()
     const fetch = serve(() => problem(409, {
@@ -269,7 +328,7 @@ describe('B2c-3 service lines on S-08', () => {
     ])
   })
 
-  it('shows the read states: none to invoice, more than one read lists, unavailable and malformed', async () => {
+  it('shows the read states: none to invoice, a next page to read, unavailable and malformed', async () => {
     serve(() => problem(500), () => json(serviceLines([])))
     renderPool(FILTERED)
     let section = await serviceSection()
@@ -277,10 +336,10 @@ describe('B2c-3 service lines on S-08', () => {
     expect(within(section).queryByTestId('sales-invoice-service-only-draft-create')).toBeNull()
     cleanup()
 
-    serve(() => problem(500), () => json(serviceLines([serviceItem()], true)))
+    serve(() => problem(500), () => json(serviceLines([serviceItem()], 'SENTETIK-next')))
     renderPool(FILTERED)
     section = await serviceSection()
-    expect((await within(section).findByTestId('sales-invoice-service-lines-has-more')).textContent).toBe(ST.hasMore)
+    expect((await within(section).findByTestId('sales-invoice-service-lines-load-more')).textContent).toBe(ST.loadMore)
     cleanup()
 
     serve(() => problem(500), () => problem(503))
@@ -290,7 +349,7 @@ describe('B2c-3 service lines on S-08', () => {
     expect(within(section).queryByTestId('sales-invoice-service-only-draft-create')).toBeNull()
     cleanup()
 
-    serve(() => problem(500), () => json({ items: [serviceItem({ remaining: '-1' })], hasMore: false }))
+    serve(() => problem(500), () => json({ items: [serviceItem({ remaining: '-1' })], nextCursor: null }))
     renderPool(FILTERED)
     section = await serviceSection()
     await waitFor(() => expect(within(section).queryByTestId('sales-invoice-service-only-draft-create')).toBeNull())

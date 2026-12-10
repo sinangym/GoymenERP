@@ -16,7 +16,7 @@
  * group's draft or make a service-only draft. Both lists are read again after a draft is prepared or a conflict.
  */
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { fetchInvoiceCandidates } from './dispatchApi'
@@ -30,7 +30,12 @@ import {
   SALES_ROUTE,
 } from './capabilities'
 import { INVOICE_DRAFT_CREATE_TEXT as CT, INVOICE_SERVICE_LINE_TEXT as ST } from './invoiceDraftText'
-import { fetchInvoiceServiceLineCandidates, serviceLineLabel } from './invoiceServiceLineContract'
+import {
+  fetchInvoiceServiceLineCandidates,
+  serviceLineLabel,
+  type InvoiceServiceLineCandidate,
+  type InvoiceServiceLineCandidates,
+} from './invoiceServiceLineContract'
 import { serviceLineSelection, type ServiceLineDrafts, type ServiceLineSelection } from './invoiceServiceLines'
 import { SalesInvoiceServiceLines } from './SalesInvoiceServiceLines'
 import type { SalesInvoiceDetail } from './invoiceFinalizationContract'
@@ -42,7 +47,7 @@ import { isReferenceId } from './wirePrimitives'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
-import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
+import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { StatusIndicator } from '../ui/StatusIndicator'
@@ -96,7 +101,45 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
       return outcome
     },
   })
-  const serviceItems = services.data?.type === 'ok-single' ? services.data.data.items : []
+  // The next pages of the service lines belong to the first page they continue: a read again drops them (the server's
+  // cursor is sent back as it came; a failed page keeps the shown lines and is retried with the same cursor).
+  const [serviceMore, setServiceMore] = useState<{
+    readonly base: number
+    readonly items: readonly InvoiceServiceLineCandidate[]
+    readonly cursor: string | null
+  } | null>(null)
+  const [serviceMoreState, setServiceMoreState] = useState<{ readonly base: number; readonly phase: 'loading' | 'failed' } | null>(null)
+  const loadingServiceMore = useRef(false)
+  const firstService = services.data?.type === 'ok-single' ? services.data.data : null
+  const moreService = serviceMore !== null && serviceMore.base === services.dataUpdatedAt ? serviceMore : null
+  const moreServiceState = serviceMoreState !== null && serviceMoreState.base === services.dataUpdatedAt ? serviceMoreState.phase : null
+  const serviceItems: readonly InvoiceServiceLineCandidate[] =
+    firstService === null ? [] : [...firstService.items, ...(moreService?.items ?? [])]
+  const serviceNextCursor = firstService === null ? null : moreService !== null ? moreService.cursor : firstService.nextCursor
+  const serviceRead: ViewOutcome<InvoiceServiceLineCandidates> | undefined =
+    firstService === null ? services.data : { type: 'ok-single', data: { items: serviceItems, nextCursor: serviceNextCursor } }
+  const loadMoreServices = async () => {
+    if (loadingServiceMore.current || serviceNextCursor === null || companyId === null || companyAccountId === null) return
+    const base = services.dataUpdatedAt
+    loadingServiceMore.current = true
+    setServiceMoreState({ base, phase: 'loading' })
+    const snapshot = boundary.capture()
+    const outcome = await fetchInvoiceServiceLineCandidates(companyId, companyAccountId, undefined, serviceNextCursor)
+    loadingServiceMore.current = false
+    if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
+    if (outcome.type !== 'ok-single') {
+      setServiceMoreState({ base, phase: 'failed' })
+      return
+    }
+    // A line already shown is not listed twice.
+    const seen = new Set(serviceItems.map((item) => item.salesOrderLineId.toLowerCase()))
+    setServiceMore({
+      base,
+      items: [...(moreService?.items ?? []), ...outcome.data.items.filter((item) => !seen.has(item.salesOrderLineId.toLowerCase()))],
+      cursor: outcome.data.nextCursor,
+    })
+    setServiceMoreState(null)
+  }
   const serviceSelection: ServiceLineSelection = serviceLineSelection(serviceItems, serviceDrafts)
   const serviceLabelOf = (salesOrderLineId: string) => {
     const line = serviceItems.find((item) => item.salesOrderLineId.toLowerCase() === salesOrderLineId.toLowerCase())
@@ -160,8 +203,11 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
     ) : (
       <SalesInvoiceServiceLines
         companyAccountId={companyAccountId}
-        read={services.data}
+        read={serviceRead}
         onRetry={() => void services.refetch()}
+        loadingMore={moreServiceState === 'loading'}
+        moreFailed={moreServiceState === 'failed'}
+        onLoadMore={() => void loadMoreServices()}
         drafts={serviceDrafts}
         onDraftsChange={setServiceDrafts}
         canCreate={canCreate}
