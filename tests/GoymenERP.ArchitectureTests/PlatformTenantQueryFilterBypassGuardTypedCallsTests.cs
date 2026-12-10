@@ -161,7 +161,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
             // B2c-2b: a service (HZM) line is not a below-floor line (ff77af82 -> 63723f9e); DbException count unchanged.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("63723f9e2e74eaa5531c2f39841deac3f813937e84f5e47ac147f22295b1a155",
+            // #1293 B P1-1: the floor read validates a service line with the shared rule (63723f9e -> 97c23ac7); DbException count unchanged.
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("97c23ac7a170e478d3b58d71e2c073f33f5f79b2f9f02d4fca14de0a8e2685af",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
