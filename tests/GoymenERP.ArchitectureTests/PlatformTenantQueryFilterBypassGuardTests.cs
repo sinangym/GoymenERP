@@ -794,7 +794,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
                 // Re-fingerprinted for #1293 A P2-2: B2c-1/B2c-2b facts + #1293 B P1-1 facts, ordinal-sorted (43f8e878… -> dd2f1acf…).
-                "dd2f1acf0ffde64bad3944cf6558d66a6cacd39e3f1782712c2421a09208c26b",
+                // B2c-3 (service line invoicing): +4 SalesInvoice facts (store, counter race, release, Down 52556), ordinal-sorted (dd2f1acf… -> 5ddbbf75…).
+                "5ddbbf7595917fdba59a1f29a429097c9b61e3d8d323ebe3f6ddda85504df821",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1017,7 +1018,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (cedf03b1… -> f8d28845…).
                 // Source candidate cf039b3eb: measured b17d4e58 -> 89074627; semantic K3 acceptance remains pending.
                 // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change) (3689fb39… -> 31aec6fd…).
-                "31aec6fd0ea34052bfe1d192264c33d04cfbf9e356adea1b2a7281dcf6ebb1cb",
+                // B2c-3: invoice lines of a service line (nullable dispatch facts, CK_InvoiceLines_Source, ServiceUnitIsKilogram, the active-share
+                // index filtered to shipment lines, an order-line index) and DraftCancellations.InvoicedServiceLinesJson; no query-filter bypass (31aec6fd… -> 540446ed…).
+                "540446ed718b4e03220a5832041c8bf37240b3a8650a380a9ec99e4f7c2746bc",
             // LOG-4a: company-scoped like Organization; every tenant row (instructions, lines, shares, attempts) and
             // AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/"
@@ -1705,7 +1708,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1210 (Sinan 2026-12-02): only the preparer is excluded from an order decision; no API count change (10ea43ff -> bb756f69).
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("bb756f6992bb41819f5797ab43eff00ac9b2048e35eb14f7f28780a658dcd610", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("2d136b1f9d4195e505f3805b4382eba443c4194dccee59ce0d692533f618b177", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // B2c-3: the shipment-claim discovery reads shipment lines only (ShipmentId != null); no API count change (2d136b1f -> 536f2119).
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("536f2119fbccfcfe925e7923895d5b039f5ce0b97aead5f07eea06eeeb81a2b5", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesFinalizedInvoiceIdentityReadPortV1.cs"] = new("34d86053b97a2ff597158abcb462d12cf83bf55b63f4b3ef0584ac39f024082e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -3971,7 +3975,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // nullable columns of the same filtered row); no SQL, connection or bypass added; SqlClient count unchanged.
                 // Source candidate cf039b3eb: measured 1c406892 -> be5d0a40; semantic K3 acceptance remains pending.
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (b5b85967… -> 05525465…).
-                        "05525465460e59c4b78663d9c882f7a95ea3e7c1d3cf40f87141696a71b6460a",
+                        // B2c-3: the order cancel and force-close keep the invoiced service quantities (InvoicedServiceLinesJson, the counter-serialised
+                        // re-check through the filtered context); no SQL, connection or bypass added; SqlClient count unchanged (05525465… -> 4ae127ab…).
+                        "4ae127abdebae298de1bc6dc0452e28488cd8c1f5af34d70c82953ba1082b484",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                          {
                              ["Microsoft.Data.SqlClient"] = 1
@@ -5095,6 +5101,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // #1293 B review 3 P1-1 (SINAN-CEVAP 7581557712): held-back invoiced service quantities on closure events and cancellation history; Down refuses (52555, used by no other migration) while any is stored (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call; real SQL executed locally.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel.cs"] =
                     new("c9db4a00d999109ee821c848c35e16a161622ec0aca5490752c962d4efae71eb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // B2c-3 (SINAN-CEVAP #1189 7567469098 item 2, 7592231410): service line invoicing. Up re-creates the owner's own invoice line guard
+                // trigger (51224) with ServiceUnitIsKilogram in its immutable column list; Down refuses (52556, used by no other migration) while a
+                // service invoice line or a cancellation keeping invoiced service quantities exists, then restores the AddSalesPieceLineKilograms
+                // trigger body verbatim (forward fix). 3 lexical Sql calls; real SQL executed locally.
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261210163805_AllowServiceLineInvoicing.cs"] =
+                    new("76f63bbab2af660593b6b80081c308484e6e4b86756df3b04439d73f491cc99a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 3 }),
+                // B2c-3: the trigger body and the Down guard AllowServiceLineInvoicing runs through its Sql calls (ALTER TRIGGER
+                // [sales].[TR_InvoiceLines_Guard], THROW 52556) and the unchanged invoice line checks it drops and re-adds around the column
+                // alters. No Sql call of its own; pinned so the trigger text cannot change without a reviewed fingerprint drift.
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/SalesServiceLineInvoiceGuards.cs"] =
+                    new("da4ff7f58cfd6137e2e2629a1cf9af95f11bf587c7446517c5cdf25a23063aee", new Dictionary<string, int>(StringComparer.Ordinal)),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129203930_BaseUnitTransferPhysicalLabelSplits.cs"] =
                     new("d2cb0b6388b70be4a736dc0ddadbaef3a45d38eb52f936d5396d816d71d134ef", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Generated receipt-line identity; Down refuses collapsing distinct native physical cost shares with THROW 52539. SQL/K3 pending.
