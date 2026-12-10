@@ -37,7 +37,7 @@ public static partial class FinanceEndpoints
                 return http.Request.HasJsonContentType() ? Results.Problem(statusCode: 400) : Results.StatusCode(415);
             return PartyOffsetCommand(http, await service.ProposeAsync(Context(company, user, correlation), new(key), body, token));
         }).WithName("ProposeFinancePartyOffsetV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
-            .WithIdempotencyContract(StatusCodes.Status200OK)
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict)
             .Accepts<ProposeFinancePartyOffsetV1>("application/json").Produces<FinancePartyOffsetCommandResultV1>()
             .Produces<FinancePartyOffsetCommandResultV1>(409).Produces<FinancePartyOffsetCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
@@ -61,7 +61,7 @@ public static partial class FinanceEndpoints
                 : await service.RejectAsync(context, new(key), offsetId, body, token);
             return PartyOffsetCommand(http, result);
         }).WithName(name).WithTags("Finance").RequireAuthorization().RequireCompanyContext()
-            .WithIdempotencyContract(StatusCodes.Status200OK)
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict)
             .Accepts<DecideFinancePartyOffsetV1>("application/json").Produces<FinancePartyOffsetCommandResultV1>()
             .Produces<FinancePartyOffsetCommandResultV1>(409).Produces<FinancePartyOffsetCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
