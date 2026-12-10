@@ -41,7 +41,7 @@
           "const": 21
         },
         "migrations": {
-          "const": 445
+          "const": 450
         },
         "durableStores": {
           "const": 76
@@ -79,8 +79,8 @@
     },
     "migrations": {
       "type": "array",
-      "minItems": 445,
-      "maxItems": 445,
+      "minItems": 450,
+      "maxItems": 450,
       "uniqueItems": true,
       "items": {
         "type": "object",
