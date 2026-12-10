@@ -144,7 +144,8 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
                    "SENTETIK-allocate", allocationCorrelation, allocation)))
         {
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-            Assert.Equal("600.00", (await Json(created)).GetProperty("resource").GetProperty("amount").GetString());
+            Assert.Equal("600.00", (await Json(created)).GetProperty("resource").GetProperty("amount").GetProperty("money")
+                .GetProperty("amount").GetString());
         }
 
         using (var replay = await clerk.SendAsync(Post($"{FinanceEndpoints.CustomerInstrumentsPath}/{allocated:D}/allocations",
@@ -157,8 +158,9 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
         {
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             var body = await Json(page);
-            Assert.Equal(("1000.00", "400.00"), (body.GetProperty("originalAmount").GetString(),
-                body.GetProperty("unallocatedAmount").GetString()));
+            Assert.Equal(("1000.00", "400.00"), (
+                body.GetProperty("originalAmount").GetProperty("money").GetProperty("amount").GetString(),
+                body.GetProperty("unallocatedAmount").GetProperty("money").GetProperty("amount").GetString()));
             Assert.Single(body.GetProperty("items").EnumerateArray());
         }
 

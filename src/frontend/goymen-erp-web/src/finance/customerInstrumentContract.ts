@@ -515,7 +515,8 @@ export interface CustomerInstrumentAllocationView {
   readonly instrumentId: string
   readonly openItemId: string
   readonly currencyId: string
-  readonly amount: string
+  /** #1292 review A P2-1: shown only with the instrument amount grant (`Redacted` / `Unavailable` otherwise). */
+  readonly amount: AmountView
   readonly status: CustomerInstrumentAllocationStatus
   readonly version: string
   readonly reason: string
@@ -535,8 +536,9 @@ export interface CustomerInstrumentAllocationPage {
   readonly instrumentVersion: string
   readonly instrumentStatus: CustomerInstrumentStatus
   readonly currencyId: string
-  readonly originalAmount: string
-  readonly unallocatedAmount: string
+  readonly originalAmount: AmountView
+  /** The server's figure; a visible zero when nothing is left (or the instrument is no longer endorsed). */
+  readonly unallocatedAmount: AmountView
   readonly items: readonly CustomerInstrumentAllocationView[]
 }
 
@@ -676,10 +678,12 @@ export function decodeCustomerInstrumentAllocation(
   if (!isRecord(value) || !hasExactKeys(value, ALLOCATION_KEYS)) return FAIL
   const v = value
   if (!isBoundUuid(v.id) || v.companyId !== companyId || !isBoundUuid(v.instrumentId) || !isBoundUuid(v.openItemId)
-    || !isBoundUuid(v.currencyId) || !isPositiveDecimalText(v.amount) || !isOpaqueVersion(v.version)
+    || !isBoundUuid(v.currencyId) || !isOpaqueVersion(v.version)
     || !isText(v.reason) || !isDate(v.economicDate) || !isText(v.createdBy) || !isInstant(v.createdAtUtc)) {
     return FAIL
   }
+  const amount = decodeAmount(v.amount, v.currencyId)
+  if (amount === null) return FAIL
   // The database's CK_CustomerInstrumentAllocations_Status / _Release, read back.
   if (v.status === 'Active') {
     if (v.releaseKind !== null || v.releasedBy !== null || v.releasedAtUtc !== null || v.releaseReason !== null
@@ -701,7 +705,7 @@ export function decodeCustomerInstrumentAllocation(
     instrumentId: v.instrumentId,
     openItemId: v.openItemId,
     currencyId: v.currencyId,
-    amount: v.amount,
+    amount,
     status: v.status as CustomerInstrumentAllocationStatus,
     version: v.version,
     reason: v.reason,
@@ -727,8 +731,13 @@ export function decodeCustomerInstrumentAllocationPage(
   const v = value
   if (v.companyId !== companyId || v.instrumentId !== instrumentId || !isOpaqueVersion(v.instrumentVersion)
     || typeof v.instrumentStatus !== 'string' || !STATUSES.includes(v.instrumentStatus) || !isBoundUuid(v.currencyId)
-    || !isPositiveDecimalText(v.originalAmount) || !isNonNegativeDecimalText(v.unallocatedAmount)
     || !Array.isArray(v.items)) {
+    return FAIL
+  }
+  const originalAmount = decodeAmount(v.originalAmount, v.currencyId)
+  // Zero is a real figure for what is left (non-negative), never a placeholder; both follow one disclosure decision.
+  const unallocatedAmount = decodeRiskAmount(v.unallocatedAmount, v.currencyId)
+  if (originalAmount === null || unallocatedAmount === null || originalAmount.disclosure !== unallocatedAmount.disclosure) {
     return FAIL
   }
   const items: CustomerInstrumentAllocationView[] = []
@@ -743,8 +752,8 @@ export function decodeCustomerInstrumentAllocationPage(
     instrumentVersion: v.instrumentVersion,
     instrumentStatus: v.instrumentStatus as CustomerInstrumentStatus,
     currencyId: v.currencyId,
-    originalAmount: v.originalAmount,
-    unallocatedAmount: v.unallocatedAmount,
+    originalAmount,
+    unallocatedAmount,
     items,
   })
 }

@@ -201,6 +201,7 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
   finance_allocation_cross_currency_unsupported: 'Ciro, yalnız evrakla aynı para birimindeki fatura satırına dağıtılır.',
   finance_allocation_economic_date_invalid: 'Dağıtım tarihi ciro tarihinden önce olamaz.',
   finance_allocation_state_invalid: 'Dağıtım bu durumdayken değiştirilemez.',
+  finance_allocation_id_in_use: 'Bu dağıtım kimliği başka bir dağıtımda kullanılmış; formu yeniden açıp tekrar deneyin.',
 }
 
 // Risk view (user decision 2026-09-27): facts only, no limit or warning (OPEN-010).

@@ -338094,10 +338094,10 @@
             "format": "uuid"
           },
           "originalAmount": {
-            "type": "string"
+            "$ref": "#/components/schemas/AmountView"
           },
           "unallocatedAmount": {
-            "type": "string"
+            "$ref": "#/components/schemas/AmountView"
           },
           "items": {
             "type": "array",
@@ -338158,7 +338158,7 @@
             "format": "uuid"
           },
           "amount": {
-            "type": "string"
+            "$ref": "#/components/schemas/AmountView"
           },
           "status": {
             "$ref": "#/components/schemas/FinanceAllocationStatus"

@@ -66,19 +66,27 @@ function overduePort(items: () => readonly unknown[], outcome: 'Found' | 'Denied
   })
 }
 
+function money(amount: string) {
+  return { disclosure: 'Visible', money: { amount, currencyId: INSTRUMENT_CURRENCY } }
+}
+
 function allocation(overrides: Record<string, unknown> = {}) {
+  const shaped = typeof overrides.amount === 'string' ? { ...overrides, amount: money(overrides.amount) } : overrides
   return {
     id: ALLOCATION_ID, companyId: INSTRUMENT_COMPANY, instrumentId: INSTRUMENT_ID, openItemId: OPEN_ITEM,
-    currencyId: INSTRUMENT_CURRENCY, amount: '400.00', status: 'Active', version: '1', reason: 'SENTETIK dağıtım',
+    currencyId: INSTRUMENT_CURRENCY, amount: money('400.00'), status: 'Active', version: '1', reason: 'SENTETIK dağıtım',
     economicDate: '2026-09-28', createdBy: 'SENTETIK-clerk', createdAtUtc: '2026-09-28T09:00:00+00:00',
     releaseKind: null, releasedBy: null, releasedAtUtc: null, releaseReason: null, releaseEconomicDate: null,
-    ...overrides,
+    ...shaped,
   }
 }
 
-function allocationPage(items: readonly unknown[], unallocated: string, status = 'Endorsed') {
+function allocationPage(items: readonly unknown[], unallocated: string | null, status = 'Endorsed') {
+  // `null`: the reader has no amount grant — every amount is masked (#1292 review A P2-1).
+  const masked = { disclosure: 'Redacted', money: null }
   return { companyId: INSTRUMENT_COMPANY, instrumentId: INSTRUMENT_ID, instrumentVersion: '2', instrumentStatus: status,
-    currencyId: INSTRUMENT_CURRENCY, originalAmount: '1000.00', unallocatedAmount: unallocated, items }
+    currencyId: INSTRUMENT_CURRENCY, originalAmount: unallocated === null ? masked : money('1000.00'),
+    unallocatedAmount: unallocated === null ? masked : money(unallocated), items }
 }
 
 function openItem(overrides: Record<string, unknown> = {}) {
@@ -241,7 +249,55 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
       releaseEconomicDate: '2026-09-01' })], '600.00'), INSTRUMENT_COMPANY, INSTRUMENT_ID).ok).toBe(false)
     expect(decodeCustomerInstrumentAllocationPage(allocationPage([allocation({ currencyId: 'e1000000-0000-4000-8000-000000000001' })],
       '600.00'), INSTRUMENT_COMPANY, INSTRUMENT_ID).ok).toBe(false)
-    expect(decodeCustomerInstrumentAllocationPage({ ...page, unallocatedAmount: '-1' }, INSTRUMENT_COMPANY, INSTRUMENT_ID).ok)
+    expect(decodeCustomerInstrumentAllocationPage({ ...page, unallocatedAmount: money('-1') }, INSTRUMENT_COMPANY, INSTRUMENT_ID).ok)
       .toBe(false)
+    // One disclosure decision for the page: a visible face value with a masked remainder is not an answer.
+    expect(decodeCustomerInstrumentAllocationPage({ ...page, unallocatedAmount: { disclosure: 'Redacted', money: null } },
+      INSTRUMENT_COMPANY, INSTRUMENT_ID).ok).toBe(false)
+    expect(decodeCustomerInstrumentAllocationPage(allocationPage([allocation({ amount: '400.00' })], null),
+      INSTRUMENT_COMPANY, INSTRUMENT_ID).ok).toBe(true)
+  })
+
+  it('shows every amount masked without the amount grant and still offers the allocation the server measures', async () => {
+    vi.mocked(fetchOpenItems).mockResolvedValue({ type: 'ok-single', data: { companyId: INSTRUMENT_COMPANY, items: [],
+      nextCursor: null } } as never)
+    const page = allocationPage([allocation({ amount: { disclosure: 'Redacted', money: null } })], null)
+    const { port } = recordingPort((method) => method === 'customerInstrumentAllocations' ? found(page) : NO_REPLY)
+    const instrument = decodeCustomerInstrument(endorsed(), INSTRUMENT_COMPANY)
+    if (!instrument.ok) throw new Error('fixture')
+    renderFinance(<EndorsementAllocations instrument={instrument.value} />, { port })
+    const section = await screen.findByRole('region', { name: ALLOCATION.title })
+    expect(within(section).queryByText(/1\.000|400/)).toBeNull()
+    expect(within(section).getByText(ALLOCATION.unallocated).nextElementSibling?.getAttribute('data-unallocated')).toBe('Redacted')
+    within(section).getByRole('form', { name: ALLOCATION.submit })
+  })
+
+  it('keeps the first release payload, item version included, across an unknown answer', async () => {
+    vi.mocked(fetchOpenItem).mockResolvedValueOnce({ type: 'ok-single', data: openItem({ version: '4' }) } as never)
+      .mockResolvedValue({ type: 'ok-single', data: openItem({ version: '5' }) } as never)
+    vi.mocked(fetchOpenItems).mockResolvedValue({ type: 'ok-single', data: { companyId: INSTRUMENT_COMPANY, items: [],
+      nextCursor: null } } as never)
+    const page = allocationPage([allocation()], '600.00')
+    const { port, commands } = recordingPort((method) => method === 'customerInstrumentAllocations' ? found(page) : NO_REPLY)
+    const instrument = decodeCustomerInstrument(endorsed(), INSTRUMENT_COMPANY)
+    if (!instrument.ok) throw new Error('fixture')
+    renderFinance(<EndorsementAllocations instrument={instrument.value} />, { port })
+    const section = await screen.findByRole('region', { name: ALLOCATION.title })
+    fireEvent.click(within(section).getByRole('button', { name: ALLOCATION.release }))
+    const form = within(section).getByRole('form', { name: ALLOCATION.release })
+    fireEvent.change(within(form).getByLabelText(ALLOCATION.releaseReason), { target: { value: 'SENTETIK yanlış fatura' } })
+    fireEvent.change(within(form).getByLabelText(ALLOCATION.releaseDate), { target: { value: '2026-09-29' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    expect(commands[0].request).toEqual({ allocationId: ALLOCATION_ID, expectedAllocationVersion: '1',
+      expectedOpenItemVersion: '4', reason: 'SENTETIK yanlış fatura', economicDate: '2026-09-29' })
+    await commands[0].resolve(NO_REPLY)
+    await within(form).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
+    // The item moved meanwhile (version 5): the resend is still the first request, under the same key.
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
+    await waitFor(() => expect(commands).toHaveLength(2))
+    expect(commands[1].request).toEqual(commands[0].request)
+    expect(commands[1].key).toBe(commands[0].key)
+    expect(vi.mocked(fetchOpenItem)).toHaveBeenCalledTimes(1)
   })
 })

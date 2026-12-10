@@ -32,7 +32,7 @@ public sealed partial class CustomerInstrumentServiceTests
         {
             var created = await allocator.Service.CreateAsync(allocator.Context, Key("allocate-1"), first, CancellationToken.None);
             Assert.Equal((CommandOutcome.Succeeded, "600.00", FinanceAllocationStatus.Active, "1"),
-                (created.Outcome, created.Resource!.Amount, created.Resource.Status, created.Resource.Version));
+                (created.Outcome, created.Resource!.Amount.Money!.Amount, created.Resource.Status, created.Resource.Version));
             var replay = await allocator.Service.CreateAsync(allocator.Context, Key("allocate-1"), first, CancellationToken.None);
             Assert.Equal((CommandOutcome.Succeeded, true, created.OriginalCorrelationId),
                 (replay.Outcome, replay.IsReplay, replay.OriginalCorrelationId));
@@ -81,7 +81,7 @@ public sealed partial class CustomerInstrumentServiceTests
         await using (var reader = run.EndorsementAllocations("reader"))
         {
             var page = (await reader.Service.ListAuthorizedAsync(reader.Context, instrument.Id, CancellationToken.None)).Resource!;
-            Assert.Equal(("1000.00", "0.00", 2), (page.OriginalAmount, page.UnallocatedAmount, page.Items.Count));
+            Assert.Equal(("1000.00", "0.00", 2), (page.OriginalAmount.Money!.Amount, page.UnallocatedAmount.Money!.Amount, page.Items.Count));
         }
 
         // The endorsed cheque came back unpaid: the dishonour re-opens the receivable AND reverses both allocations.
@@ -125,7 +125,7 @@ public sealed partial class CustomerInstrumentServiceTests
             Assert.Equal((CommandOutcome.ValidationFailed, "finance_allocation_source_not_endorsed"),
                 (afterBounce.Outcome, afterBounce.Issues.Single().Code));
             var page = (await allocator.Service.ListAuthorizedAsync(allocator.Context, instrument.Id, CancellationToken.None)).Resource!;
-            Assert.Equal("0", page.UnallocatedAmount);
+            Assert.Equal("0", page.UnallocatedAmount.Money!.Amount);
         }
     }
 
@@ -355,13 +355,17 @@ public sealed partial class CustomerInstrumentServiceTests
             var replay = await clerk.Service.SettleEndorsementsAsync(clerk.Context, Key("bulk"), bulk, CancellationToken.None);
             Assert.Equal([true, true, false, false], replay.Items.Select(item => item.IsReplay));
             Assert.Equal(settled.Items[0].OriginalCorrelationId, replay.Items[0].OriginalCorrelationId);
+            // #1292 review B P3-1 (ADR-011): the same key with another date or another list is a request-level conflict; no
+            // item is attempted (the stale item is not settled under the old key).
             var conflict = await clerk.Service.SettleEndorsementsAsync(clerk.Context, Key("bulk"),
                 bulk with { OccurredOn = new DateOnly(2026, 10, 21) }, CancellationToken.None);
-            Assert.Equal(CommandOutcome.IdempotencyConflict, conflict.Items[0].Outcome);
-            var onlyFirst = await clerk.Service.SettleEndorsementsAsync(clerk.Context, Key("bulk"),
-                bulk with { Items = [new(first.Id, "2")] }, CancellationToken.None);
-            Assert.Equal((true, true, settled.Items[0].OriginalCorrelationId),
-                (onlyFirst.IsReplay, onlyFirst.Items.Single().IsReplay, onlyFirst.OriginalCorrelationId));
+            Assert.Equal((CommandOutcome.IdempotencyConflict, 0), (conflict.Outcome, conflict.Items.Count));
+            var otherList = await clerk.Service.SettleEndorsementsAsync(clerk.Context, Key("bulk"),
+                bulk with { Items = [new(stale.Id, "2")] }, CancellationToken.None);
+            Assert.Equal((CommandOutcome.IdempotencyConflict, 0), (otherList.Outcome, otherList.Items.Count));
+            var otherActor = await run.Instruments("other", Company).UseAsync(scope =>
+                scope.Service.SettleEndorsementsAsync(scope.Context, Key("bulk"), bulk, CancellationToken.None));
+            Assert.Equal(CommandOutcome.IdempotencyConflict, otherActor.Outcome);
 
             var empty = await clerk.Service.SettleEndorsementsAsync(clerk.Context, Key("bulk-empty"),
                 bulk with { Items = [] }, CancellationToken.None);
@@ -391,11 +395,70 @@ public sealed partial class CustomerInstrumentServiceTests
         }
 
         await using var db = run.Context(Company);
+        // One request record per bulk key (the refused shapes record none); the items under their own command name.
+        Assert.Equal(2, await db.CustomerInstrumentBulkSettlements.CountAsync());
+        Assert.Equal(0, await db.Commands.CountAsync(row => row.CommandName == CustomerInstrumentService.StatusChangeCommand
+            && row.IdempotencyKeyHash.Length > 0 && row.ResultJson.Contains("EndorsementSettled")));
+        Assert.Equal(2, await db.Commands.CountAsync(row => row.CommandName == CustomerInstrumentService.BulkSettleItemCommand
+            && row.ResultJson.Contains("EndorsementSettled")));
         // Each settlement is its own command record and its own audit event; no party fact, no money event.
         Assert.Equal(2, await db.CustomerInstruments.CountAsync(row => row.Status == (int)CustomerInstrumentStatus.EndorsementSettled));
         Assert.Equal(2, await db.Set<AuditEvent>().CountAsync(audit => audit.EventType == "finance.customer-instrument.status-changed.v1"
             && audit.Operation == nameof(CustomerInstrumentTransition.SettleEndorsement)));
         Assert.Empty(await db.MoneyEvents.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Without_the_amount_grant_no_endorsement_allocation_answer_carries_an_amount()
+    {
+        await using var run = new Run();
+        var item = await SeedItemAsync(run, FinanceOpenItemDirectionCodes.Receivable,
+            FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, Account, Currency, "1000.00");
+        var instrument = await EndorsedAsync(run, Receive());
+        var request = Allocate(instrument.Id, item, "1", "600.00");
+        var created = await run.EndorsementAllocations("allocator", permissions: new DenyAmount()).UseAsync(scope =>
+            scope.Service.CreateAsync(scope.Context, Key("blind-allocate"), request, CancellationToken.None));
+        Assert.Equal((CommandOutcome.Succeeded, AmountDisclosure.Redacted), (created.Outcome, created.Resource!.Amount.Disclosure));
+        Assert.Null(created.Resource.Amount.Money);
+        // The replay is disclosed afresh: with the grant it shows the stored amount, without it nothing.
+        var replay = await run.EndorsementAllocations("allocator").UseAsync(scope =>
+            scope.Service.CreateAsync(scope.Context, Key("blind-allocate"), request, CancellationToken.None));
+        Assert.Equal((true, "600.00"), (replay.IsReplay, replay.Resource!.Amount.Money!.Amount));
+        var page = (await run.EndorsementAllocations("reader", permissions: new DenyAmount()).UseAsync(scope =>
+            scope.Service.ListAuthorizedAsync(scope.Context, instrument.Id, CancellationToken.None))).Resource!;
+        Assert.All(new[] { page.OriginalAmount, page.UnallocatedAmount }.Concat(page.Items.Select(row => row.Amount)),
+            view => Assert.Equal((AmountDisclosure.Redacted, (MoneyText?)null), (view.Disclosure, view.Money)));
+        var release = await run.EndorsementAllocations("allocator", permissions: new DenyAmount()).UseAsync(scope =>
+            scope.Service.ReleaseAsync(scope.Context, Key("blind-release"), new ReleaseCustomerInstrumentAllocationRequest(
+                created.Resource.Id, "1", "2", "SENTETIK", new DateOnly(2026, 9, 29)), CancellationToken.None));
+        Assert.Equal((CommandOutcome.Succeeded, (MoneyText?)null), (release.Outcome, release.Resource!.Amount.Money));
+    }
+
+    [Fact]
+    public async Task An_endorsement_allocation_id_used_by_a_receipt_allocation_is_refused()
+    {
+        await using var run = new Run();
+        var item = await SeedItemAsync(run, FinanceOpenItemDirectionCodes.Receivable,
+            FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, Account, Currency, "1000.00");
+        var instrument = await EndorsedAsync(run, Receive());
+        var taken = Guid.NewGuid();
+        await using (var db = run.Context(Company))
+        {
+            db.Allocations.Add(new FinanceAllocationRow
+            {
+                Id = taken, CompanyId = Company, SourceId = Guid.NewGuid(), OpenItemId = Guid.NewGuid(), CurrencyId = Currency,
+                AmountText = "1", Reason = "SENTETIK", Status = FinanceAllocationStatuses.Active, Version = 1,
+                CreatedBy = "SENTETIK", CreatedAtUtc = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var refused = await run.EndorsementAllocations("allocator").UseAsync(scope => scope.Service.CreateAsync(scope.Context,
+            Key("taken"), Allocate(instrument.Id, item, "1", "100.00") with { AllocationId = taken }, CancellationToken.None));
+        Assert.Equal((CommandOutcome.ValidationFailed, "allocationId", CustomerInstrumentAllocationService.IdInUseCode),
+            (refused.Outcome, refused.Issues.Single().Field, refused.Issues.Single().Code));
+        await using var check = run.Context(Company);
+        Assert.Empty(await check.CustomerInstrumentAllocations.ToListAsync());
     }
 
     [Fact]

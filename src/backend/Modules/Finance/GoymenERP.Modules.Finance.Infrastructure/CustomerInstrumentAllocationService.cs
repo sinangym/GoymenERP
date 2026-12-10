@@ -42,6 +42,7 @@ public sealed class CustomerInstrumentAllocationService(
     public const string CreateCommand = "finance.customer-instrument.allocation.create.v1";
     public const string ReleaseCommand = "finance.customer-instrument.allocation.release.v1";
     internal const string EntityType = "Finance.CustomerInstrumentAllocation";
+    internal const string IdInUseCode = "finance_allocation_id_in_use";
     private const int IdentityMaximumLength = 128;
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
@@ -49,6 +50,21 @@ public sealed class CustomerInstrumentAllocationService(
         CreateCustomerInstrumentAllocationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var result = await CreateCoreAsync(context, metadata, request, cancellationToken);
+        return await DiscloseAsync(context, result, request.InstrumentId, cancellationToken);
+    }
+
+    public async Task<CustomerInstrumentAllocationCommandResult> ReleaseAsync(FinanceContext context,
+        CommandMetadata metadata, ReleaseCustomerInstrumentAllocationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var result = await ReleaseCoreAsync(context, metadata, request, cancellationToken);
+        return await DiscloseAsync(context, result, result.Resource?.InstrumentId, cancellationToken);
+    }
+
+    private async Task<CustomerInstrumentAllocationCommandResult> CreateCoreAsync(FinanceContext context,
+        CommandMetadata metadata, CreateCustomerInstrumentAllocationRequest request, CancellationToken cancellationToken)
+    {
         if (await StartAsync(context, metadata, request.AllocationId, request.InstrumentId, cancellationToken) is { } refused)
         {
             return refused;
@@ -65,16 +81,28 @@ public sealed class CustomerInstrumentAllocationService(
             Amount = FinanceExactDecimalText.TryParsePositive(request.Amount, out var amount) ? amount.Text : request.Amount,
             Reason = NormalizeReason(request.Reason),
         };
+        // #1292 review A P1-1: the state row (the race fence) is read and tracked FIRST, before the instrument whose status
+        // decides. A dishonour committed before this read is seen in the instrument read below (Bounced: refused); one
+        // committed after it changes the state's version (or inserts its key), so this save loses with concurrent_change.
+        var state = await dbContext.CustomerInstrumentAllocationStates
+            .SingleOrDefaultAsync(row => row.InstrumentId == request.InstrumentId, cancellationToken);
         var instrument = await dbContext.CustomerInstruments.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == request.InstrumentId, cancellationToken);
         var openItem = await dbContext.OpenItems.SingleOrDefaultAsync(row => row.Id == request.OpenItemId, cancellationToken);
-        var state = await dbContext.CustomerInstrumentAllocationStates
-            .SingleOrDefaultAsync(row => row.InstrumentId == request.InstrumentId, cancellationToken);
         if (instrument is null || openItem is null)
         {
             return await TerminalAsync(context, metadata, CreateCommand, payloadHash, instrument?.Id, request.InstrumentId,
                 Refused(context, CommandOutcome.ValidationFailed, Issue(instrument is null ? "instrumentId" : "openItemId",
                     "finance_allocation_reference_not_found")), cancellationToken);
+        }
+
+        // #1292 review A P3-3: one allocation id per open item across the three allocation tables (the dated open-item read
+        // proves an item's allocations together). Client ids are random UUIDs; a reuse is refused, never merged.
+        if (await dbContext.Allocations.AsNoTracking().AnyAsync(row => row.Id == request.AllocationId, cancellationToken)
+            || await dbContext.PaymentAllocations.AsNoTracking().AnyAsync(row => row.Id == request.AllocationId, cancellationToken))
+        {
+            return await TerminalAsync(context, metadata, CreateCommand, payloadHash, instrument.Id, instrument.Id,
+                Refused(context, CommandOutcome.ValidationFailed, Issue("allocationId", IdInUseCode)), cancellationToken);
         }
 
         // The endorsement's own business date: an allocation is never dated before the credit it distributes.
@@ -152,10 +180,9 @@ public sealed class CustomerInstrumentAllocationService(
                 "Ciro edilen müşteri çeki/senedi faturaya dağıtıldı (para olayı yok; ciro müşteri alacağını bir kez kapatır)"));
     }
 
-    public async Task<CustomerInstrumentAllocationCommandResult> ReleaseAsync(FinanceContext context,
+    private async Task<CustomerInstrumentAllocationCommandResult> ReleaseCoreAsync(FinanceContext context,
         CommandMetadata metadata, ReleaseCustomerInstrumentAllocationRequest request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
         if (await StartAsync(context, metadata, request.AllocationId, null, cancellationToken) is { } refused)
         {
             return refused;
@@ -237,6 +264,10 @@ public sealed class CustomerInstrumentAllocationService(
             ? null
             : await dbContext.CustomerInstrumentAllocationStates.AsNoTracking()
                 .SingleOrDefaultAsync(row => row.InstrumentId == instrument.Id, cancellationToken);
+        // #1292 review A P2-1: every amount (face value, unallocated, each allocation) only with a fresh amount grant, as
+        // the portfolio, the detail and the overdue list show the instrument's face value.
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, instrumentId,
+            cancellationToken);
         var again = await permissions.CheckAsync(context, FinanceAction.ReadAllocation, instrumentId, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context))
         {
@@ -257,11 +288,13 @@ public sealed class CustomerInstrumentAllocationService(
             return new ReadResult<CustomerInstrumentAllocationPage>(ReadOutcome.Unavailable, null);
         }
 
+        var disclosure = Disclosure(amount);
         return new ReadResult<CustomerInstrumentAllocationPage>(ReadOutcome.Found, new CustomerInstrumentAllocationPage(
             context.CompanyId, instrument.Id, CustomerInstrumentService.VersionText(instrument.Version),
-            (CustomerInstrumentStatus)instrument.Status, instrument.CurrencyId, instrument.AmountText,
-            allocatable ? state?.UnallocatedAmountText ?? instrument.AmountText : "0",
-            [.. rows.Select(View)]));
+            (CustomerInstrumentStatus)instrument.Status, instrument.CurrencyId,
+            Amount(instrument.AmountText, instrument.CurrencyId, disclosure),
+            Amount(allocatable ? state?.UnallocatedAmountText ?? instrument.AmountText : "0", instrument.CurrencyId, disclosure),
+            [.. rows.Select(row => View(row, disclosure))]));
     }
 
     /// <summary>
@@ -295,14 +328,47 @@ public sealed class CustomerInstrumentAllocationService(
         }
     }
 
-    internal static CustomerInstrumentAllocationView View(CustomerInstrumentAllocationRow row) =>
+    internal static CustomerInstrumentAllocationView View(CustomerInstrumentAllocationRow row,
+        AmountDisclosure disclosure = AmountDisclosure.Visible) =>
         new CustomerInstrumentAllocationView(row.Id, row.CompanyId, row.InstrumentId, row.OpenItemId, row.CurrencyId,
-            row.AmountText, (FinanceAllocationStatus)row.Status, row.Version.ToString(CultureInfo.InvariantCulture),
+            Amount(row.AmountText, row.CurrencyId, disclosure), (FinanceAllocationStatus)row.Status, row.Version.ToString(CultureInfo.InvariantCulture),
             row.Reason, row.EconomicDate, row.CreatedBy, row.CreatedAtUtc,
             row.ReleaseKind is { } kind ? (CustomerInstrumentAllocationReleaseKind)kind : null,
             row.ReleasedBy, row.ReleasedAtUtc, row.ReleaseReason, row.ReleaseEconomicDate);
 
     internal static string AuditView(CustomerInstrumentAllocationRow row) => JsonSerializer.Serialize(View(row), Json);
+
+    private static AmountView Amount(string amount, Guid currencyId, AmountDisclosure disclosure) =>
+        disclosure == AmountDisclosure.Visible
+            ? new AmountView(AmountDisclosure.Visible, new MoneyText(amount, currencyId))
+            : new AmountView(disclosure, null);
+
+    private static AmountDisclosure Disclosure(PermissionDecision decision) => decision switch
+    {
+        PermissionDecision.Allowed => AmountDisclosure.Visible,
+        PermissionDecision.Denied => AmountDisclosure.Redacted,
+        _ => AmountDisclosure.Unavailable,
+    };
+
+    /// <summary>
+    /// #1292 review A P2-1: a command answer (first or replayed) shows the allocation's amount only with a FRESH
+    /// <c>ReadCustomerInstrumentAmount</c> decision; the stored result keeps the fact, the disclosure is decided now.
+    /// </summary>
+    private async Task<CustomerInstrumentAllocationCommandResult> DiscloseAsync(FinanceContext context,
+        CustomerInstrumentAllocationCommandResult result, Guid? instrumentId, CancellationToken cancellationToken)
+    {
+        if (result.Resource is not { } resource)
+        {
+            return result;
+        }
+
+        var decision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount,
+            instrumentId ?? resource.InstrumentId, cancellationToken);
+        var disclosure = Disclosure(decision);
+        return disclosure == AmountDisclosure.Visible
+            ? result
+            : result with { Resource = resource with { Amount = new AmountView(disclosure, null) } };
+    }
 
     private async Task<CustomerInstrumentAllocationCommandResult?> StartAsync(FinanceContext context,
         CommandMetadata metadata, Guid targetId, Guid? instrumentId, CancellationToken cancellationToken)

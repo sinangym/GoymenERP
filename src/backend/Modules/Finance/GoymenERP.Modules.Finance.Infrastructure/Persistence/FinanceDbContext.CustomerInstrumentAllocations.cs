@@ -50,8 +50,27 @@ internal sealed class CustomerInstrumentAllocationStateRow : IFinanceTenantRow
     public DateTimeOffset UpdatedAtUtc { get; set; }
 }
 
+/// <summary>
+/// #1292 review B P3-1: one accepted bulk settlement request (ADR-011): its key's hash, actor and the hash of its whole
+/// content. Its items are ordinary status changes with their own command records; this row only makes "the same key with
+/// another request" a conflict. Append-only.
+/// </summary>
+internal sealed class CustomerInstrumentBulkSettlementRow : IFinanceTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public string IdempotencyKeyHash { get; set; } = string.Empty;
+    public string ActorId { get; set; } = string.Empty;
+    public string PayloadHash { get; set; } = string.Empty;
+    public int ItemCount { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
+    public DateTimeOffset RecordedAtUtc { get; set; }
+}
+
 public sealed partial class FinanceDbContext
 {
+    internal DbSet<CustomerInstrumentBulkSettlementRow> CustomerInstrumentBulkSettlements =>
+        Set<CustomerInstrumentBulkSettlementRow>();
+
     internal DbSet<CustomerInstrumentAllocationRow> CustomerInstrumentAllocations => Set<CustomerInstrumentAllocationRow>();
 
     internal DbSet<CustomerInstrumentAllocationStateRow> CustomerInstrumentAllocationStates =>
@@ -138,6 +157,24 @@ public sealed partial class FinanceDbContext
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
         state.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        var bulk = model.Entity<CustomerInstrumentBulkSettlementRow>();
+        bulk.ToTable("CustomerInstrumentBulkSettlements", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_CustomerInstrumentBulkSettlements_Identity",
+                "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([IdempotencyKeyHash]) = 64 "
+                + "AND LEN([PayloadHash]) = 64 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_CustomerInstrumentBulkSettlements_Items",
+                "[ItemCount] BETWEEN 1 AND " + CustomerInstrumentRules.BulkSettleMaximumItems);
+        });
+        bulk.HasKey(x => new { x.CompanyId, x.IdempotencyKeyHash });
+        bulk.Property(x => x.IdempotencyKeyHash).HasMaxLength(64).IsUnicode(false);
+        bulk.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
+        bulk.Property(x => x.ActorId).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        bulk.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        bulk.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        bulk.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     /// <summary>

@@ -14,7 +14,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
-import type { Decoded } from './contract'
+import type { AmountView, Decoded } from './contract'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
 import {
   decodeCustomerInstrumentAllocationCommandResult,
@@ -23,6 +23,8 @@ import {
   decodeCustomerInstrumentOverdueEndorsementPage,
   type CustomerInstrumentAllocationCommandResult,
   type CustomerInstrumentAllocationView,
+  type CreateCustomerInstrumentAllocationRequest,
+  type ReleaseCustomerInstrumentAllocationRequest,
   type CustomerInstrumentBulkSettleResult,
   type CustomerInstrumentView,
 } from './customerInstrumentContract'
@@ -38,7 +40,7 @@ import {
   openItemChoiceLabel,
 } from './customerInstrumentText'
 import { isDateOnly } from './dateOnly'
-import { formatDecimalTextTr, parseAmountInput } from './decimalText'
+import { parseAmountInput } from './decimalText'
 import { useFinanceBinding, useFinancePort, useFinanceRead } from './financePort'
 import { fetchOpenItem, fetchOpenItems } from './openItemReadHttp'
 import type { OpenItem } from './openItemReadContract'
@@ -301,7 +303,10 @@ export function EndorsementAllocations({ instrument }: { readonly instrument: Cu
   }
   const data = page.state.data
   const allocatable = data.instrumentStatus === 'Endorsed' || data.instrumentStatus === 'EndorsementSettled'
-  const shown = (text: string) => formatDecimalTextTr(text) ?? text
+  // #1292 review A P2-1: every amount as disclosed by the server (the instrument amount grant), never computed here.
+  const shown = (view: AmountView) => amountText(amountShown(view))
+  const unallocated = data.unallocatedAmount
+  const left = unallocated.disclosure !== 'Visible' || /[1-9]/.test(unallocated.money.amount)
   return (
     <section aria-label={ALLOCATION.title}>
       <h4>{ALLOCATION.title}</h4>
@@ -309,11 +314,13 @@ export function EndorsementAllocations({ instrument }: { readonly instrument: Cu
       <dl className={styles.facts}>
         <div>
           <dt>{ALLOCATION.original}</dt>
-          <dd>{shown(data.originalAmount)}</dd>
+          <dd data-amount-kind={amountShown(data.originalAmount).kind}>{shown(data.originalAmount)}</dd>
         </div>
         <div>
           <dt>{ALLOCATION.unallocated}</dt>
-          <dd data-unallocated={data.unallocatedAmount}>{shown(data.unallocatedAmount)}</dd>
+          <dd data-unallocated={unallocated.disclosure === 'Visible' ? unallocated.money.amount : unallocated.disclosure}>
+            {shown(unallocated)}
+          </dd>
         </div>
       </dl>
       {data.items.length === 0 ? <p role="status">{ALLOCATION.empty}</p> : (
@@ -336,8 +343,8 @@ export function EndorsementAllocations({ instrument }: { readonly instrument: Cu
           </tbody>
         </table>
       )}
-      {allocatable && /[1-9]/.test(data.unallocatedAmount)
-        ? <AllocateForm key={`${data.instrumentVersion}-${data.unallocatedAmount}`} instrument={instrument}
+      {allocatable && left
+        ? <AllocateForm key={`${data.instrumentVersion}-${data.items.length}`} instrument={instrument}
             instrumentVersion={data.instrumentVersion} onDone={setMessage} />
         : null}
       {message === null ? null : <p role="status">{message}</p>}
@@ -388,27 +395,36 @@ function ReleaseForm({
   const [reason, setReason] = useState('')
   const [date, setDate] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  // #1292 review B P3-2: an unknown outcome keeps the FIRST payload (the item version included) with its key, so the
+  // resend is the same request and replays; the inputs stay frozen until a definite answer.
+  const [pending, setPending] = useState<ReleaseCustomerInstrumentAllocationRequest | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (command.busy || bound === null) return
-    if (reason.trim() === '' || !isDateOnly(date)) {
-      setMessage(MESSAGE.invalid)
-      return
+    let request = pending
+    if (request === null) {
+      if (reason.trim() === '' || !isDateOnly(date)) {
+        setMessage(MESSAGE.invalid)
+        return
+      }
+      // The item's current version is the server's: read it right before the first request (never guessed here).
+      const item = await fetchOpenItemVersion(bound.binding.companyId, allocation.openItemId)
+      if (item === null) {
+        setMessage(ALLOCATION.openItemsUnavailable)
+        return
+      }
+      request = {
+        allocationId: allocation.id,
+        expectedAllocationVersion: allocation.version,
+        expectedOpenItemVersion: item,
+        reason: reason.trim(),
+        economicDate: date,
+      }
     }
-    // The item's current version is the server's: read it right before the request (never guessed here).
-    const item = await fetchOpenItemVersion(bound.binding.companyId, allocation.openItemId)
-    if (item === null) {
-      setMessage(ALLOCATION.openItemsUnavailable)
-      return
-    }
-    const answer = await command.send((port, scope, key) => port.releaseCustomerInstrumentAllocation(scope, key, {
-      allocationId: allocation.id,
-      expectedAllocationVersion: allocation.version,
-      expectedOpenItemVersion: item,
-      reason: reason.trim(),
-      economicDate: date,
-    }))
+    const sent = request
+    const answer = await command.send((port, scope, key) => port.releaseCustomerInstrumentAllocation(scope, key, sent))
+    setPending(answer.kind === 'unknown' ? sent : null)
     settle(answer, ALLOCATION.released, onDone, setMessage)
   }
 
@@ -416,11 +432,13 @@ function ReleaseForm({
     <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-label={ALLOCATION.release}>
       <div className={styles.field}>
         <label htmlFor={`release-reason-${allocation.id}`}>{ALLOCATION.releaseReason}</label>
-        <input id={`release-reason-${allocation.id}`} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <input id={`release-reason-${allocation.id}`} value={reason} readOnly={pending !== null}
+          onChange={(event) => setReason(event.target.value)} />
       </div>
       <div className={styles.field}>
         <label htmlFor={`release-date-${allocation.id}`}>{ALLOCATION.releaseDate}</label>
-        <input id={`release-date-${allocation.id}`} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        <input id={`release-date-${allocation.id}`} type="date" value={date} readOnly={pending !== null}
+          onChange={(event) => setDate(event.target.value)} />
       </div>
       <div className={styles.actions}>
         <button type="submit" disabled={command.busy || !command.ready}>{ACTION_FORM.confirm}</button>
@@ -484,7 +502,8 @@ function AllocateForm({
   const [date, setDate] = useState('')
   const [reason, setReason] = useState('')
   const [message, setMessage] = useState<string | null>(null)
-  const allocationId = useRef<string | null>(null)
+  // #1292 review B P3-2: an unknown outcome keeps the first payload (its allocation id and item version) with its key.
+  const [pending, setPending] = useState<CreateCustomerInstrumentAllocationRequest | null>(null)
   const items = useCustomerOpenItems(bound?.binding.companyId ?? null, instrument, cursor)
   const outcome = items.data
   const options = outcome?.type === 'ok-single' ? outcome.data.items.filter((item) => matches(item, instrument)) : []
@@ -493,25 +512,28 @@ function AllocateForm({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (command.busy) return
-    const chosen = options.find((item) => item.id === openItemId)
-    const parsed = parseAmountInput(amount)
-    if (chosen === undefined || !parsed.ok || !isDateOnly(date) || reason.trim() === '') {
-      setMessage(MESSAGE.invalid)
-      return
+    let request = pending
+    if (request === null) {
+      const chosen = options.find((item) => item.id === openItemId)
+      const parsed = parseAmountInput(amount)
+      if (chosen === undefined || !parsed.ok || !isDateOnly(date) || reason.trim() === '') {
+        setMessage(MESSAGE.invalid)
+        return
+      }
+      request = {
+        allocationId: globalThis.crypto.randomUUID(),
+        instrumentId: instrument.id,
+        expectedInstrumentVersion: instrumentVersion,
+        openItemId: chosen.id,
+        expectedOpenItemVersion: chosen.version,
+        amount: parsed.wire,
+        reason: reason.trim(),
+        economicDate: date,
+      }
     }
-    // One allocation id per attempt: kept with the key while the outcome is unknown.
-    const id = (allocationId.current ??= globalThis.crypto.randomUUID())
-    const answer = await command.send((port, scope, key) => port.allocateCustomerInstrument(scope, key, {
-      allocationId: id,
-      instrumentId: instrument.id,
-      expectedInstrumentVersion: instrumentVersion,
-      openItemId: chosen.id,
-      expectedOpenItemVersion: chosen.version,
-      amount: parsed.wire,
-      reason: reason.trim(),
-      economicDate: date,
-    }))
-    if (answer.kind === 'answer') allocationId.current = null
+    const sent = request
+    const answer = await command.send((port, scope, key) => port.allocateCustomerInstrument(scope, key, sent))
+    setPending(answer.kind === 'unknown' ? sent : null)
     settle(answer, ALLOCATION.done, onDone, setMessage)
   }
 
@@ -526,7 +548,7 @@ function AllocateForm({
       <div className={styles.field}>
         <label htmlFor="endorsement-allocation-item">{ALLOCATION.openItem}</label>
         <select id="endorsement-allocation-item" value={options.some((item) => item.id === openItemId) ? openItemId : ''}
-          disabled={options.length === 0} onChange={(event) => setOpenItemId(event.target.value)}>
+          disabled={options.length === 0 || pending !== null} onChange={(event) => setOpenItemId(event.target.value)}>
           <option value="">{ALLOCATION.openItemPlaceholder}</option>
           {options.map((item) => {
             const outstanding = amountShown(item.outstandingAmount)
@@ -542,15 +564,15 @@ function AllocateForm({
       )}
       <div className={styles.field}>
         <label htmlFor="endorsement-allocation-amount">{ALLOCATION.amount}</label>
-        <input id="endorsement-allocation-amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <input id="endorsement-allocation-amount" value={amount} readOnly={pending !== null} onChange={(event) => setAmount(event.target.value)} />
       </div>
       <div className={styles.field}>
         <label htmlFor="endorsement-allocation-date">{ALLOCATION.date}</label>
-        <input id="endorsement-allocation-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        <input id="endorsement-allocation-date" type="date" value={date} readOnly={pending !== null} onChange={(event) => setDate(event.target.value)} />
       </div>
       <div className={styles.field}>
         <label htmlFor="endorsement-allocation-reason">{ALLOCATION.reason}</label>
-        <input id="endorsement-allocation-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <input id="endorsement-allocation-reason" value={reason} readOnly={pending !== null} onChange={(event) => setReason(event.target.value)} />
       </div>
       <div className={styles.actions}>
         <button type="submit" disabled={command.busy || !command.ready}>{ALLOCATION.submit}</button>

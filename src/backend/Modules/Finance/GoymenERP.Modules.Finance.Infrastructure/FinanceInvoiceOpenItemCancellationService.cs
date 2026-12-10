@@ -238,6 +238,11 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 endorsementStates.Add(allocation.InstrumentId, endorsementState);
             }
 
+            // #1292 review A P3-2: the receipt / payment releases write the cancellation's date as it is (null for a legacy
+            // request, possibly before the allocation). An endorsement allocation's release carries a date that is never
+            // before the allocation's own (CK_CustomerInstrumentAllocations_Release), so the cancellation's date is used when
+            // it is on or after the allocation's and the allocation's own date otherwise. The dated open-item read refuses a
+            // release whose date differs from its cancellation's in both paths alike (fail closed, never a guessed history).
             FinanceAllocationMutation mutation;
             try
             {

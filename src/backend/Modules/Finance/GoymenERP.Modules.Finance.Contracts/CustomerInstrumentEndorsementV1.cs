@@ -109,7 +109,7 @@ public sealed record CustomerInstrumentAllocationView(
     Guid InstrumentId,
     Guid OpenItemId,
     Guid CurrencyId,
-    string Amount,
+    AmountView Amount,
     FinanceAllocationStatus Status,
     string Version,
     string Reason,
@@ -132,6 +132,7 @@ public sealed record CustomerInstrumentAllocationCommandResult(
 /// <summary>
 /// One instrument's endorsement allocations (newest first) and what of its face value is still unallocated. An
 /// instrument that is not (or no longer) endorsed has nothing allocatable: <paramref name="UnallocatedAmount"/> is "0".
+/// Every amount follows the instrument amount grant (<c>ReadCustomerInstrumentAmount</c>), as the portfolio's face value.
 /// </summary>
 public sealed record CustomerInstrumentAllocationPage(
     Guid CompanyId,
@@ -139,8 +140,8 @@ public sealed record CustomerInstrumentAllocationPage(
     string InstrumentVersion,
     CustomerInstrumentStatus InstrumentStatus,
     Guid CurrencyId,
-    string OriginalAmount,
-    string UnallocatedAmount,
+    AmountView OriginalAmount,
+    AmountView UnallocatedAmount,
     IReadOnlyList<CustomerInstrumentAllocationView> Items);
 
 /// <summary>The endorsement allocation boundary (the allocation permissions, as for a receipt's F-03 allocation).</summary>

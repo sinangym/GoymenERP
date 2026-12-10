@@ -127,7 +127,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
             "20261209171501_AddRealizedExchangeDifferences",
                 "20261209190237_AddCrossCurrencyAllocations",
                 "20261209193646_AddCustomerInstrumentEndorsement",
-                "20261209233642_AddCustomerInstrumentAllocations" },
+                "20261210073605_AddCustomerInstrumentAllocations" },
             context.Database.GetMigrations().TakeLast(18));
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new BindOfficialInvoiceClaimsToAdmissionReceipts();

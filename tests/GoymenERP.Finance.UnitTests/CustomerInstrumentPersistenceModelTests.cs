@@ -277,6 +277,10 @@ public sealed class CustomerInstrumentPersistenceModelTests
             Assert.DoesNotContain(entity.GetProperties(), property => property.ClrType == typeof(decimal));
             Assert.True(entity.FindProperty("Version")!.IsConcurrencyToken);
         }
+        var bulk = context.Model.FindEntityType(typeof(CustomerInstrumentBulkSettlementRow))!;
+        Assert.Equal(FinanceDbContext.Schema, bulk.GetSchema());
+        Assert.Single(bulk.GetDeclaredQueryFilters());
+        Assert.Equal(["CompanyId", "IdempotencyKeyHash"], bulk.FindPrimaryKey()!.Properties.Select(property => property.Name));
 
         var allocations = design.FindEntityType(typeof(CustomerInstrumentAllocationRow))!;
         Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_Release"
@@ -297,6 +301,7 @@ public sealed class CustomerInstrumentPersistenceModelTests
         Assert.Contains("THROW 52573", guard, StringComparison.Ordinal);
         Assert.Contains("[finance].[CustomerInstrumentAllocations]", guard, StringComparison.Ordinal);
         Assert.Contains("[finance].[CustomerInstrumentAllocationStates]", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentBulkSettlements]", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
         Assert.False(context.Database.HasPendingModelChanges());
     }

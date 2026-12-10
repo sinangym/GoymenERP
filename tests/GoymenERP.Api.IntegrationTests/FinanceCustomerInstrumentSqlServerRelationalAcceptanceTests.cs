@@ -9,6 +9,7 @@ using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -519,9 +520,10 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         }
 
         public Scope<ICustomerInstrumentService> Instruments(Guid company, Owners owners, string? actor = null,
-            string? correlation = null, IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null)
+            string? correlation = null, IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null,
+            IInterceptor? probe = null)
         {
-            var (dbContext, companyContext, collector) = Tracked(company);
+            var (dbContext, companyContext, collector) = Tracked(company, probe);
             var user = new FixedCurrentUser(actor ?? Actor, company);
             var service = new CustomerInstrumentService(dbContext, companyContext, user,
                 permissions ?? new SyntheticPermissions(), new SyntheticBank(owners), new SyntheticParty(owners),
@@ -573,9 +575,10 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
                 new FinanceContext(company, Actor, $"dec-fin-016-f03-{Guid.NewGuid():N}", null));
         }
 
-        public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(Guid company, string? actor = null)
+        public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(Guid company, string? actor = null,
+            IInterceptor? probe = null)
         {
-            var (dbContext, companyContext, collector) = Tracked(company);
+            var (dbContext, companyContext, collector) = Tracked(company, probe);
             var service = new CustomerInstrumentAllocationService(dbContext, companyContext,
                 new FixedCurrentUser(actor ?? Actor, company), new SyntheticPermissions(), collector,
                 new FinanceAuditEnvelope(FinancePermissionNames.AllocationWrite, ["SENTETIK-FINANCE"], "Web"),
@@ -694,15 +697,17 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             await command.ExecuteNonQueryAsync();
         }
 
-        private (FinanceDbContext Context, CompanyContext Company, AuditEventCollector Collector) Tracked(Guid company)
+        private (FinanceDbContext Context, CompanyContext Company, AuditEventCollector Collector) Tracked(Guid company,
+            IInterceptor? probe = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
-            return (new FinanceDbContext(Options(companyContext, collector), companyContext), companyContext, collector);
+            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext), companyContext, collector);
         }
 
-        private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector)
+        private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector,
+            IInterceptor? probe = null)
         {
             var builder = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
@@ -710,6 +715,11 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             if (collector is not null)
             {
                 builder.AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext));
+            }
+
+            if (probe is not null)
+            {
+                builder.AddInterceptors(probe);
             }
 
             return builder.Options;

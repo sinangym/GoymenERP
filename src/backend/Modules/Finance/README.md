@@ -40,9 +40,21 @@ SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
   nothing is allocated, so the closed supplier debt keeps the whole face value; it is read by the account the instrument
   names (instruments are not balance-assignment sources, so the open supplier invoices' `OpenItemsOf` + `Share` path cannot
   apply — pinned by a test).
+- **#1292 review fixes:** the allocation and the endorsed dishonour read (and track) the state row FIRST, before the instrument
+  / the allocation list, so whatever commits after that read changes the state's version or key and the later save loses
+  (`concurrent_change`; a dishonour that finds an allocation committed after its state read answers the same) — proven by
+  deterministic real-SQL probes that run the other command inside the read window, both orders. Every amount of the
+  allocation read and of the allocation command answers follows `ReadCustomerInstrumentAmount` (masked `AmountView`, decided
+  afresh on replay). The bulk settlement records its request (`CustomerInstrumentBulkSettlements`: key hash, actor, hash of
+  the whole request) so the same key with another list, date or note is a request-level `IdempotencyConflict`; its items run
+  under their own command name `finance.customer-instrument.bulk-settle.item`, never sharing a single status change's key
+  space. An endorsement allocation id already used by a receipt or payment allocation is refused
+  (`finance_allocation_id_in_use`). An invoice cancellation writes its own date on a released endorsement allocation when it
+  is on or after the allocation's; otherwise (a legacy request without a date, or an earlier date) the allocation's own date,
+  because a release is never dated before its allocation (CHECK); the dated read refuses both shapes alike, as for receipts.
 - #1285 review P3: a missing endorsement date is `endorsedOn` / `instrument_endorsed_on_required`.
-- Migration `20261209233642_AddCustomerInstrumentAllocations` (two tables, pure DDL Up). Down guard **THROW 52573** while an
-  allocation or a state row exists (forward fix).
+- Migration `20261210073605_AddCustomerInstrumentAllocations` (three tables, pure DDL Up). Down guard **THROW 52573** while an
+  allocation, a state row or a bulk settlement record exists (forward fix).
 
 ## P2-f1a: endorsing a customer instrument to a supplier ("ciro")
 

@@ -111,6 +111,33 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "CustomerInstrumentBulkSettlements",
+                schema: "finance",
+                columns: table => new
+                {
+                    CompanyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    IdempotencyKeyHash = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: false),
+                    ActorId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    PayloadHash = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: false),
+                    ItemCount = table.Column<int>(type: "int", nullable: false),
+                    CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    RecordedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_CustomerInstrumentBulkSettlements", x => new { x.CompanyId, x.IdempotencyKeyHash });
+                    table.CheckConstraint("CK_CustomerInstrumentBulkSettlements_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([IdempotencyKeyHash]) = 64 AND LEN([PayloadHash]) = 64 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0");
+                    table.CheckConstraint("CK_CustomerInstrumentBulkSettlements_Items", "[ItemCount] BETWEEN 1 AND 100");
+                    table.ForeignKey(
+                        name: "FK_CustomerInstrumentBulkSettlements_Companies_CompanyId",
+                        column: x => x.CompanyId,
+                        principalSchema: "organization",
+                        principalTable: "Companies",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_CustomerInstrumentAllocations_CompanyId_InstrumentId_Status",
                 schema: "finance",
@@ -133,12 +160,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Forward fix (P2-f1c): an endorsement allocation closed (or, released, re-opened) a customer invoice item, and
-            // its state fences the endorsement's dishonour; the rollback refuses before any drop while either exists. A store
-            // with no endorsement allocation rolls back freely.
+            // Forward fix (P2-f1c): an endorsement allocation closed (or, released, re-opened) a customer invoice item, its
+            // state fences the endorsement's dishonour, and a bulk settlement record holds a request's idempotency; the
+            // rollback refuses before any drop while any of them exists. A store with none rolls back freely.
             migrationBuilder.Sql("""
                 IF EXISTS (SELECT 1 FROM [finance].[CustomerInstrumentAllocations])
                     OR EXISTS (SELECT 1 FROM [finance].[CustomerInstrumentAllocationStates])
+                    OR EXISTS (SELECT 1 FROM [finance].[CustomerInstrumentBulkSettlements])
                 BEGIN
                     THROW 52573, 'Customer instrument endorsement allocations exist; AddCustomerInstrumentAllocations is not rolled back (forward fix).', 1;
                 END;
@@ -150,6 +178,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "CustomerInstrumentAllocationStates",
+                schema: "finance");
+
+            migrationBuilder.DropTable(
+                name: "CustomerInstrumentBulkSettlements",
                 schema: "finance");
         }
     }
