@@ -31,6 +31,18 @@ internal sealed class CustomerInstrumentAllocationRow : IFinanceTenantRow
     public string? ReleaseReason { get; set; }
     public DateOnly? ReleaseEconomicDate { get; set; }
     public Guid? ReleaseCancellationId { get; set; }
+
+    /// <summary>P2-f1d (FX-D): the open item's side of a cross-currency allocation; null for a same-currency one.</summary>
+    public Guid? ItemCurrencyId { get; set; }
+    public string? ItemAmountText { get; set; }
+
+    /// <summary>The TCMB forex selling rate of <see cref="RateDay"/> (the endorsement day) a cross-currency pair used.</summary>
+    public string? ExchangeRateText { get; set; }
+    public DateOnly? RateDay { get; set; }
+
+    /// <summary>P2-f1d (item 2): the beneficiary account that allocated a transferred credit; null for the instrument's own.</summary>
+    public Guid? AllocationPartyId { get; set; }
+    public Guid? AllocationAccountId { get; set; }
 }
 
 /// <summary>
@@ -104,7 +116,11 @@ public sealed partial class FinanceDbContext
             table.HasCheckConstraint("CK_CustomerInstrumentAllocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_CustomerInstrumentAllocations_Status", AllocationStatusCheck);
             table.HasCheckConstraint("CK_CustomerInstrumentAllocations_Release", CustomerInstrumentAllocationReleaseCheck);
+            // P2-f1d: the receipt allocation's cross-currency shape and beneficiary pair, unchanged.
+            table.HasCheckConstraint("CK_CustomerInstrumentAllocations_CrossCurrency", AllocationCrossCurrencyCheck);
+            table.HasCheckConstraint("CK_CustomerInstrumentAllocations_Beneficiary", AllocationBeneficiaryCheck);
         });
+        ConfigureCrossCurrencyAllocation(entity);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -199,6 +215,9 @@ public sealed partial class FinanceDbContext
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
             && current.ReleaseEconomicDate is { } releasedOn && releasedOn >= current.EconomicDate
-            && !string.IsNullOrWhiteSpace(current.ReleaseReason);
+            && !string.IsNullOrWhiteSpace(current.ReleaseReason)
+            && CrossCurrencySideUnchanged(entry)
+            && !entry.Property(nameof(CustomerInstrumentAllocationRow.AllocationPartyId)).IsModified
+            && !entry.Property(nameof(CustomerInstrumentAllocationRow.AllocationAccountId)).IsModified;
     }
 }

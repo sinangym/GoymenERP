@@ -939,12 +939,22 @@ public sealed class CustomerInstrumentService(
                 return Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", exception.Code));
             }
 
+            // P2-f1d: the amounts return to the beneficiary that spent them (item 2) and the allocation's realized exchange
+            // difference is reversed in this same save (item 1), as a receipt release does.
+            await CustomerInstrumentAllocationService.RestoreBeneficiaryAsync(dbContext, allocation, row.CompanyAccountId,
+                item, true, cancellationToken);
             CustomerInstrumentAllocationService.Release(allocation, item, state, mutation,
                 CustomerInstrumentAllocationReleaseKind.Dishonour, context.ActorId, now, DishonourReleaseReason, occurredOn,
                 null);
+            await CustomerInstrumentAllocationService.ReverseExchangeAsync(dbContext, allocation, occurredOn, context.ActorId,
+                now, cancellationToken);
             reversed.Add((allocation, before));
         }
 
+        // P2-f1d (item 2): the dishonour re-opened the customer's receivable, so the endorsement's unallocated credit is gone
+        // from every account a balance transfer moved it to (the positions are zeroed, never deleted).
+        await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Endorsement, row.Id,
+            cancellationToken);
         state.Version = checked(state.Version + 1);
         state.UpdatedBy = context.ActorId;
         state.UpdatedAtUtc = now;

@@ -108,6 +108,14 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
         }
 
         var itemIds = items.Select(row => row.Id).ToArray();
+        // FX-F: an item with a proposed or approved party offset is not cancelled here; the offset is decided (or, once
+        // the reversal slice exists, reversed) first. The refusal names the offset instead of an unknown stored shape.
+        if (await dbContext.PartyOffsets.AsNoTracking().AnyAsync(row => row.Status != FinancePartyOffsetStatuses.Rejected
+                && (itemIds.Contains(row.ReceivableOpenItemId) || itemIds.Contains(row.PayableOpenItemId)), cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("invoiceId", FinancePartyOffsetCodesV1.OpenItemHasOffset));
+        }
         var allocations = await dbContext.Allocations
             .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
             .OrderBy(row => row.Id)
@@ -257,12 +265,22 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                     new ValidationIssue("invoiceId", StoredStateNotUnderstoodCode));
             }
 
+            // P2-f1d (item 2): the endorsement credit returns to the beneficiary that spent it (the item's own positions are
+            // cleared with the cancellation below, as for a receipt).
+            var instrumentAccount = await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(row => row.Id == allocation.InstrumentId).Select(row => row.CompanyAccountId)
+                .SingleAsync(cancellationToken);
+            await CustomerInstrumentAllocationService.RestoreBeneficiaryAsync(dbContext, allocation, instrumentAccount, item,
+                false, cancellationToken);
+            var endorsementReleasedOn = cancellation.EconomicDate is { } cancelledOn && cancelledOn >= allocation.EconomicDate
+                ? cancelledOn : allocation.EconomicDate;
             // The cancellation's own version step covers its automatic releases (the item is not bumped per release).
             CustomerInstrumentAllocationService.Release(allocation, item, endorsementState, mutation,
                 CustomerInstrumentAllocationReleaseKind.InvoiceCancellation, context.ActorId, now, cancellation.Reason,
-                cancellation.EconomicDate is { } cancelledOn && cancelledOn >= allocation.EconomicDate
-                    ? cancelledOn : allocation.EconomicDate,
-                cancellation.CancellationId, bumpOpenItem: false);
+                endorsementReleasedOn, cancellation.CancellationId, bumpOpenItem: false);
+            // P2-f1d (item 1): the released allocation's realized exchange difference is reversed in the same save.
+            await CustomerInstrumentAllocationService.ReverseExchangeAsync(dbContext, allocation, endorsementReleasedOn, context.ActorId,
+                now, cancellationToken);
         }
 
         foreach (var endorsementState in endorsementStates.Values)

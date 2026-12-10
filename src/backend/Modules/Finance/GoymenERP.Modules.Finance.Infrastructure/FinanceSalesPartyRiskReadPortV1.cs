@@ -354,9 +354,10 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// <para>
     /// P2-f1c (#1285 review P3, pinned by a test): the open supplier invoices are read through the FX-D balance-assignment
     /// path (<see cref="FinancePartyBalanceAssignment.OpenItemsOf"/> + <see cref="Share"/>), but these instruments are read
-    /// by the account they NAME (the given instrument's payee, the endorsee). They are not balance-assignment sources (no
-    /// <see cref="FinanceBalanceAssignmentKinds"/> kind exists for an instrument), so a balance transfer never moves them
-    /// and the same path cannot be applied: an instrument stays with the account it names, as its party ledger row does.
+    /// by the account they NAME (the given instrument's payee, the endorsee). They are not balance-assignment sources on
+    /// this side (P2-f1d: <see cref="FinanceBalanceAssignmentKinds.Endorsement"/> moves only the ENDORSER's unallocated
+    /// customer credit), so a balance transfer never moves them and the same path cannot be applied: an instrument stays
+    /// with the account it names, as its party ledger row does.
     /// </para>
     /// </summary>
     private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ClosedSupplierDebtAsync(Guid companyId, Guid partyId,
@@ -554,12 +555,19 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         // twice. Without an allocation state the whole face value is unallocated. It stays so after the endorsement is
         // settled; a dishonour after the endorsement re-opens the receivable (and reverses its allocations; the instrument is
         // Bounced / Protested again), so it is no longer counted. A state Finance cannot reconcile → null (Unavailable).
+        // P2-f1d (SINAN-CEVAP 7578572430 item 2): a party balance transfer moves that unallocated credit like a receipt's —
+        // it counts on the account that holds it now (the instrument's own account keeps only what was not moved), read
+        // through the same assignment path as a transferred receipt, so it is counted once and on one account. The
+        // instrument itself and its documentary risk stay with the account it names (DocumentaryRiskAsync is unchanged).
         const int endorsedStatus = (int)CustomerInstrumentStatus.Endorsed;
         const int settledStatus = (int)CustomerInstrumentStatus.EndorsementSettled;
+        const int endorsementAssignment = FinanceBalanceAssignmentKinds.Endorsement;
         var endorsedInstruments = await dbContext.CustomerInstruments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
-                && (row.Status == endorsedStatus || row.Status == settledStatus))
-            .Select(row => new { row.Id, row.CurrencyId, row.AmountText })
+            .Where(row => row.CompanyId == companyId && (row.Status == endorsedStatus || row.Status == settledStatus)
+                && (row.PartyId == partyId && row.CompanyAccountId == companyAccountId
+                    || dbContext.PartyBalanceAssignments.Any(a => a.CompanyId == companyId && a.Kind == endorsementAssignment
+                        && a.SourceId == row.Id && a.CurrentPartyId == partyId && a.CurrentAccountId == companyAccountId)))
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
         var endorsedIds = endorsedInstruments.Select(row => row.Id).ToList();
         var endorsementStates = endorsedIds.Count == 0
@@ -568,6 +576,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 .Where(row => row.CompanyId == companyId && endorsedIds.Contains(row.InstrumentId))
                 .Select(row => new { row.InstrumentId, row.CurrencyId, row.OriginalAmountText, row.UnallocatedAmountText })
                 .ToListAsync(cancellationToken)).ToDictionary(row => row.InstrumentId);
+        var endorsementAssignments = await AssignmentsAsync(companyId, endorsementAssignment, endorsedIds, cancellationToken);
         foreach (var endorsedInstrument in endorsedInstruments)
         {
             if (endorsedInstrument.CurrencyId == Guid.Empty
@@ -589,8 +598,15 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 endorsedAmount = notAllocated;
             }
 
+            if (Share(endorsedInstrument.PartyId, endorsedInstrument.CompanyAccountId, endorsedInstrument.CurrencyId,
+                    endorsedAmount.Text, endorsementAssignments[endorsedInstrument.Id].ToArray(), partyId, companyAccountId)
+                is not { } endorsedShare)
+            {
+                return null;
+            }
+
             sums[endorsedInstrument.CurrencyId] = sums.TryGetValue(endorsedInstrument.CurrencyId, out var sum)
-                ? sum.Add(endorsedAmount) : endorsedAmount;
+                ? sum.Add(endorsedShare) : endorsedShare;
         }
 
         // P2-e SAT-D486 (SAT-D52; down to zero is the implementation detail): an opening customer advance or overpayment (Mikro 340 at 31.12, an open

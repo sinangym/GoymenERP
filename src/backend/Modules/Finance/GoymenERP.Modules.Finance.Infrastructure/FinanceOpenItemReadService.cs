@@ -117,12 +117,14 @@ public sealed partial class FinanceOpenItemReadService(
                         dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
                             && source.CurrencyId == value.CurrencyId && source.Status == ManualBankPaymentStatuses.Recorded)
                         && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList(),
-                // P2-f1c: an endorsed customer instrument's F-03 allocations (receivable items only, same currency).
+                // P2-f1c: an endorsed customer instrument's F-03 allocations (receivable items only). P2-f1d: the item's side
+                // of a cross-currency one (as for a receipt) and the beneficiary that allocated a transferred credit.
                 dbContext.CustomerInstrumentAllocations.AsNoTracking()
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
-                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.ItemCurrencyId ?? value.CurrencyId,
+                        value.ItemAmountText ?? value.AmountText,
                         value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
-                        null, null,
+                        value.AllocationPartyId, value.AllocationAccountId,
                         dbContext.CustomerInstruments.Any(source => source.CompanyId == value.CompanyId
                             && source.Id == value.InstrumentId && source.CurrencyId == value.CurrencyId
                             && source.EndorseePartyId != null))).ToList(),
@@ -138,7 +140,13 @@ public sealed partial class FinanceOpenItemReadService(
                      && (transfer.Id == assignment.LastTransferId
                          || transfer.PredecessorAccountId == assignment.CurrentAccountId && transfer.PredecessorPartyId == assignment.CurrentPartyId
                          || transfer.SuccessorAccountId == assignment.CurrentAccountId && transfer.SuccessorPartyId == assignment.CurrentPartyId)
-                 select new HistoricalTransfer(assignment, transfer)).ToList()))
+                 select new HistoricalTransfer(assignment, transfer)).ToList(),
+                dbContext.PartyOffsets.AsNoTracking()
+                    .Where(offset => offset.CompanyId == context.CompanyId && offset.Status == FinancePartyOffsetStatuses.Approved
+                        && (offset.ReceivableOpenItemId == row.Id || offset.PayableOpenItemId == row.Id))
+                    .Select(offset => new HistoricalOffset(offset.Id, offset.CompanyId, offset.PartyId, offset.CompanyAccountId,
+                        offset.CurrencyId, offset.ReceivableOpenItemId, offset.PayableOpenItemId, offset.AmountText,
+                        offset.OccurredOn)).ToList()))
                 .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
         }

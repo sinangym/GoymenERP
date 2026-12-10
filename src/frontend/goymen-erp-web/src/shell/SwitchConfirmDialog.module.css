@@ -10,12 +10,13 @@
 }
 
 .dialog {
-  background: #fff;
-  border: 1px solid #d5dbe6;
+  background: var(--goy-ds-glass-l3-bg);
+  border: 1px solid var(--goy-ds-glass-border, #d5dbe6);
   border-radius: 8px;
   padding: 20px;
   width: min(100%, 32rem);
-  box-shadow: 0 12px 32px rgba(15, 31, 61, 0.25);
+  box-shadow: var(--goy-ds-glass-highlight), var(--goy-ds-shadow-4, 0 12px 32px rgba(15, 31, 61, 0.25));
+  backdrop-filter: var(--goy-ds-glass-backdrop-3);
 }
 
 .title {

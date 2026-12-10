@@ -13,6 +13,9 @@ import { POOL_TEXT } from './poolText'
 import { PROBLEM_CODE_TEXT } from './salesText'
 import { SALES_PROBLEM_CODE } from './contract'
 import { resetPendingPoolAttempts } from './pendingPoolAttempts'
+import { istanbulToday } from './orderDraftForm'
+import { OPTIONS_A } from './testHarness'
+import type { UseReferenceOptions } from './referenceSource'
 import {
   ALL_POOL,
   COMPANY_A,
@@ -51,6 +54,14 @@ afterEach(() => {
 
 const notFound = (call: PoolCall) => {
   throw new Error(`unexpected ${call.method} ${call.url}`)
+}
+
+
+/** Screen review C4: the customer is one search-and-choose box; open it and click the account in its list. */
+async function chooseCustomer(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(await screen.findByRole('combobox', { name: POOL_TEXT.form.customer }))
+  const list = await screen.findByRole('listbox', { name: POOL_TEXT.form.customerPicker.listLabel })
+  await user.click(await within(list).findByRole('option', { name: label }))
 }
 
 describe('the production map: the ids the backend publishes (Sales shell 1.9)', () => {
@@ -155,6 +166,30 @@ describe('Talepler', () => {
 })
 
 describe('Yeni talep', () => {
+  it('one search-and-choose box for the customer: the term goes to the source, and the chosen account stays when a later page lacks it (C4)', async () => {
+    const user = userEvent.setup()
+    const terms: string[] = []
+    const searching: UseReferenceOptions = (companyId, _businessDate, accountSearch = '') => {
+      terms.push(accountSearch)
+      return companyId === COMPANY_A
+        ? { status: 'ready', options: { ...OPTIONS_A, accounts: OPTIONS_A.accounts.filter((a) => accountSearch === '' || a.label.includes(accountSearch)) } }
+        : { status: 'unavailable' }
+    }
+    installPoolFetch(() => json({ items: [], nextCursor: null }))
+    renderPool('/satis/talepler/yeni', undefined, searching)
+    await chooseCustomer(user, 'ABC Demir — B hesabı')
+    const box = screen.getByRole('combobox', { name: POOL_TEXT.form.customer }) as HTMLInputElement
+    expect(box.value).toBe('ABC Demir — B hesabı')
+    await user.clear(box)
+    await user.type(box, 'A hesabı{Enter}')
+    expect(terms.at(-1)).toBe('A hesabı')
+    const list = screen.getByRole('listbox', { name: POOL_TEXT.form.customerPicker.listLabel })
+    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual(['ABC Demir — A hesabı', 'ABC Demir — B hesabı'])
+    await user.keyboard('{Escape}')
+    expect(box.value).toBe('ABC Demir — B hesabı')
+    expect(box.getAttribute('data-value')).toContain('|55555555-5555-5555-5555-555555555556')
+  })
+
   it('keeps the key on an unknown outcome, retries the SAME snapshot, then opens the recorded request', async () => {
     const user = userEvent.setup()
     let attempts = 0
@@ -171,7 +206,7 @@ describe('Yeni talep', () => {
       return notFound(call)
     })
     const { router } = renderPool('/satis/talepler/yeni')
-    await user.selectOptions(await screen.findByLabelText(POOL_TEXT.form.customer), 'ABC Demir — A hesabı')
+    await chooseCustomer(user, 'ABC Demir — A hesabı')
     fireEvent.change(screen.getByLabelText(POOL_TEXT.form.businessDate), { target: { value: '2026-10-20' } })
     await user.selectOptions(screen.getByLabelText(POOL_TEXT.form.product), PRODUCT)
     await user.selectOptions(screen.getByLabelText(POOL_TEXT.form.unit), KG)
@@ -205,7 +240,7 @@ describe('Yeni talep', () => {
       return json(requestDetail())
     })
     const { router } = renderPool('/satis/talepler/yeni')
-    await user.selectOptions(await screen.findByLabelText(POOL_TEXT.form.customer), 'ABC Demir — A hesabı')
+    await chooseCustomer(user, 'ABC Demir — A hesabı')
     fireEvent.change(screen.getByLabelText(POOL_TEXT.form.businessDate), { target: { value: '2026-10-20' } })
     await user.selectOptions(screen.getByLabelText(POOL_TEXT.form.product), PRODUCT)
     await user.selectOptions(screen.getByLabelText(POOL_TEXT.form.unit), KG)
@@ -346,6 +381,17 @@ describe('Yeni teklif', () => {
     // The server's whole-line rule lands on the row; the values stay.
     expect(await screen.findByText(POOL_TEXT.form.serverFieldError, { selector: 'p' })).toBeTruthy()
     expect((screen.getByLabelText(POOL_TEXT.form.discount) as HTMLInputElement).value).toBe('150')
+  })
+
+  it('opens the quote with today as its date, so the currency can be chosen at once (screen review C5)', async () => {
+    installPoolFetch((call) => {
+      if (call.method === 'GET' && call.url.includes(`/sales/requests/${REQUEST_ID}`)) return json(requestDetail({ state: 'Approved', version: '2' }))
+      return notFound(call)
+    })
+    renderPool(`/satis/teklifler/yeni?talep=${REQUEST_ID}`)
+    expect(await screen.findByTestId('pool-quote-covered-requests')).toBeTruthy()
+    expect((screen.getByLabelText(POOL_TEXT.form.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
+    await waitFor(() => expect((screen.getByLabelText(POOL_TEXT.form.currency) as HTMLSelectElement).disabled).toBe(false))
   })
 
   it('does not offer a quote over a rejected request, or over requests of two customers', async () => {

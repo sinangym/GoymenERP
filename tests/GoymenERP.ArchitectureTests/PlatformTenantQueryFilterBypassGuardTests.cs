@@ -7124,11 +7124,23 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Down refuses (52573, used by no other migration) while any of their rows exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073605_AddCustomerInstrumentAllocations.cs"] =
                     new("36f74048dd7318b8b256297f1a74d6665fbbe9530bb4f110b5700f38de5046aa", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-f1d: cross-currency / beneficiary endorsement allocation columns and the widened source / assignment kinds
+                // (pure DDL Up); Down refuses (52574, used by no other migration) while such a row exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210103102_AddEndorsementAllocationFxAndTransfer.cs"] =
+                    new("37fba513c6384507f3cd611867c9ff3158225bc6ca252b1c478f0a03eb264360", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.
                 // FX-D (FNS-D159): the Down refuses (52583, used by no other migration) while a cross-currency allocation or a rounding
                 // difference exists; Up widens CK_RealizedExchangeDifferences_Shape with State 4 (SINAN-CEVAP #1189).
+                // FX-F1b (SINAN-CEVAP #1189 7578712468): widens CK_RealizedExchangeDifferences_Shape with the offset legs; the Down
+                // refuses (52585, used by no other migration) while an offset leg fact exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073544_WidenRealizedExchangeSourcesForOffsets.cs"] =
+                    new("426ceece178c8912c00f5f7ab0083a1ad1bdd658551bdffa4067d03474d6bee9", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
+                // offset or a receipt exists (forward fix). Up is pure DDL.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =
+                    new("20af5333e5846c9ee3f83b67a9494cb9b7e6b86a08e595cdbd68f5aaedb31406", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209190237_AddCrossCurrencyAllocations.cs"] =
                     new("0cb7996ed6227bc808ce1bc3f50c612d130478396a26b103fba887f2cd3dea12", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209171501_AddRealizedExchangeDifferences.cs"] =

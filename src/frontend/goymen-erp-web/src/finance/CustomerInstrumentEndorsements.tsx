@@ -7,6 +7,9 @@
  * - `EndorsementAllocations`: the endorsement as an allocatable source, like a collection — its allocations to the
  *   customer's open invoice items, what is still unallocated (the server's figure, never computed here), a form to
  *   allocate and an explicit release. A dishonour of the endorsed instrument reverses them on the server.
+ *   P2-f1d (SINAN-CEVAP 7578572430 madde 1): an item in another currency is allocated like a cross-currency receipt; the
+ *   user names the amount and its (foreign) currency, the server converts it at the endorsement day's TCMB forex selling
+ *   rate and answers both sides and the rate, which the table shows as given (never converted here).
  *
  * Every command keeps its Idempotency-Key until a definite answer (ADR-011), so a resend after "no answer" is the same
  * attempt; a definite answer retires it.
@@ -156,7 +159,11 @@ export function OverdueEndorsementsPanel() {
       <p className={styles.notice}>{OVERDUE.notice}</p>
       <div className={styles.field}>
         <label htmlFor="overdue-endorsements-as-of">{OVERDUE.asOf}</label>
-        <input id="overdue-endorsements-as-of" type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} />
+        <input id="overdue-endorsements-as-of" type="date" value={asOf} onChange={(event) => {
+          // #1292 review A P3: a bulk answer belongs to the list it was made from; another day clears it.
+          setAsOf(event.target.value)
+          setAnswer(null)
+        }} />
       </div>
       {answer === null ? null : answer.kind === 'refused' ? <p role="status">{answer.message}</p> : (
         <div role="status" aria-label={OVERDUE.resultTitle}>
@@ -347,24 +354,33 @@ export function EndorsementAllocations({ instrument }: { readonly instrument: Cu
         </div>
       </dl>
       {data.items.length === 0 ? <p role="status">{ALLOCATION.empty}</p> : (
-        <table>
-          <caption>{ALLOCATION.caption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{ALLOCATION.columnOpenItem}</th>
-              <th scope="col">{ALLOCATION.columnDate}</th>
-              <th scope="col">{ALLOCATION.columnAmount}</th>
-              <th scope="col">{ALLOCATION.columnStatus}</th>
-              <th scope="col">{ALLOCATION.columnAction}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((allocation) => (
-              <AllocationRow key={allocation.id} allocation={allocation} amount={shown(allocation.amount)}
-                onDone={setMessage} />
-            ))}
-          </tbody>
-        </table>
+        <WithCurrencyCodes>
+          {(codes) => (
+            <table>
+              <caption>{ALLOCATION.caption}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{ALLOCATION.columnOpenItem}</th>
+                  <th scope="col">{ALLOCATION.columnDate}</th>
+                  <th scope="col">{ALLOCATION.columnAmount}</th>
+                  <th scope="col">{ALLOCATION.columnItemSide}</th>
+                  <th scope="col">{ALLOCATION.columnStatus}</th>
+                  <th scope="col">{ALLOCATION.columnAction}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((allocation) => (
+                  <AllocationRow key={allocation.id} allocation={allocation} amount={shown(allocation.amount)}
+                    itemSide={allocation.itemCurrencyId === null || allocation.itemAmount === null
+                      ? '—'
+                      : `${shown(allocation.itemAmount)} ${currencyShown(allocation.itemCurrencyId, codes)} · `
+                        + ALLOCATION.rate(allocation.exchangeRate ?? '', allocation.rateDay ?? '')}
+                    onDone={setMessage} />
+                ))}
+              </tbody>
+            </table>
+          )}
+        </WithCurrencyCodes>
       )}
       {allocatable && left
         ? <AllocateForm key={`${data.instrumentVersion}-${data.items.length}`} instrument={instrument}
@@ -378,10 +394,12 @@ export function EndorsementAllocations({ instrument }: { readonly instrument: Cu
 function AllocationRow({
   allocation,
   amount,
+  itemSide,
   onDone,
 }: {
   readonly allocation: CustomerInstrumentAllocationView
   readonly amount: string
+  readonly itemSide: string
   readonly onDone: (message: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -390,6 +408,7 @@ function AllocationRow({
       <th scope="row">{`…${allocation.openItemId.slice(-8)}`}</th>
       <td>{allocation.economicDate}</td>
       <td>{amount}</td>
+      <td data-item-currency={allocation.itemCurrencyId ?? ''}>{itemSide}</td>
       <td>
         {allocation.status === 'Active' ? ALLOCATION.active
           : `${RELEASE_KIND_LABEL[allocation.releaseKind ?? 'Command']} (${allocation.releaseEconomicDate ?? ''})`}
@@ -486,8 +505,9 @@ async function fetchOpenItemVersion(companyId: string, openItemId: string): Prom
 }
 
 /**
- * The customer's open receivable items in the instrument's currency, one server page at a time (newest first). The
- * screen only filters what the server listed; the allocation command checks every rule again.
+ * The customer's open receivable items (P2-f1d: in any currency — another currency is a cross-currency allocation), one
+ * server page at a time (newest first). The screen only filters what the server listed; the allocation command checks
+ * every rule again (a pair of two foreign currencies, for example, is refused there).
  */
 function useCustomerOpenItems(companyId: string | null, instrument: CustomerInstrumentView, cursor: string | null) {
   const boundary = useAuthBoundary()
@@ -505,7 +525,7 @@ function useCustomerOpenItems(companyId: string | null, instrument: CustomerInst
 
 function matches(item: OpenItem, instrument: CustomerInstrumentView): boolean {
   return item.direction === 'Receivable' && item.status === 'Open' && item.partyId === instrument.partyId
-    && item.companyAccountId === instrument.companyAccountId && item.currencyId === instrument.currencyId
+    && item.companyAccountId === instrument.companyAccountId
 }
 
 function AllocateForm({
@@ -524,6 +544,7 @@ function AllocateForm({
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState('')
   const [reason, setReason] = useState('')
+  const [amountCurrencyId, setAmountCurrencyId] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   // #1292 review B P3-2: an unknown outcome keeps the first payload (its allocation id and item version) with its key.
   const [pending, setPending] = useState<CreateCustomerInstrumentAllocationRequest | null>(null)
@@ -531,6 +552,9 @@ function AllocateForm({
   const outcome = items.data
   const options = outcome?.type === 'ok-single' ? outcome.data.items.filter((item) => matches(item, instrument)) : []
   const nextCursor = outcome?.type === 'ok-single' ? outcome.data.nextCursor : null
+  const selectedItem = options.find((item) => item.id === openItemId)
+  // P2-f1d: another currency than the instrument's is a cross-currency pair; the user names which side the amount is in.
+  const crossCurrency = selectedItem !== undefined && selectedItem.currencyId !== instrument.currencyId
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -539,7 +563,9 @@ function AllocateForm({
     if (request === null) {
       const chosen = options.find((item) => item.id === openItemId)
       const parsed = parseAmountInput(amount)
-      if (chosen === undefined || !parsed.ok || !isDateOnly(date) || reason.trim() === '') {
+      const cross = chosen !== undefined && chosen.currencyId !== instrument.currencyId
+      if (chosen === undefined || !parsed.ok || !isDateOnly(date) || reason.trim() === ''
+        || (cross && amountCurrencyId !== instrument.currencyId && amountCurrencyId !== chosen.currencyId)) {
         setMessage(MESSAGE.invalid)
         return
       }
@@ -552,6 +578,7 @@ function AllocateForm({
         amount: parsed.wire,
         reason: reason.trim(),
         economicDate: date,
+        ...(cross ? { amountCurrencyId } : {}),
       }
     }
     const sent = request
@@ -567,40 +594,59 @@ function AllocateForm({
   })()
 
   return (
-    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-label={ALLOCATION.submit}>
-      <div className={styles.field}>
-        <label htmlFor="endorsement-allocation-item">{ALLOCATION.openItem}</label>
-        <select id="endorsement-allocation-item" value={options.some((item) => item.id === openItemId) ? openItemId : ''}
-          disabled={options.length === 0 || pending !== null} onChange={(event) => setOpenItemId(event.target.value)}>
-          <option value="">{ALLOCATION.openItemPlaceholder}</option>
-          {options.map((item) => {
-            const outstanding = amountShown(item.outstandingAmount)
-            return (
-              <option key={item.id} value={item.id}>{openItemChoiceLabel(item.dueOn, amountText(outstanding))}</option>
-            )
-          })}
-        </select>
-      </div>
-      {listState}
-      {nextCursor === null ? null : (
-        <button type="button" onClick={() => setCursor(nextCursor)}>{ALLOCATION.openItemsMore}</button>
+    <WithCurrencyCodes>
+      {(codes) => (
+        <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-label={ALLOCATION.submit}>
+          <div className={styles.field}>
+            <label htmlFor="endorsement-allocation-item">{ALLOCATION.openItem}</label>
+            <select id="endorsement-allocation-item" value={options.some((item) => item.id === openItemId) ? openItemId : ''}
+              disabled={options.length === 0 || pending !== null} onChange={(event) => setOpenItemId(event.target.value)}>
+              <option value="">{ALLOCATION.openItemPlaceholder}</option>
+              {options.map((item) => {
+                const outstanding = amountShown(item.outstandingAmount)
+                return (
+                  <option key={item.id} value={item.id}>
+                    {openItemChoiceLabel(item.dueOn, `${amountText(outstanding)} ${currencyShown(item.currencyId, codes)}`)}
+                  </option>
+                )
+              })}
+            </select>
+          </div>
+          {!crossCurrency || selectedItem === undefined ? null : (
+            <div className={styles.field}>
+              <label htmlFor="endorsement-allocation-amount-currency">{ALLOCATION.amountCurrency}</label>
+              <select id="endorsement-allocation-amount-currency" value={amountCurrencyId} disabled={pending !== null}
+                aria-describedby="endorsement-allocation-amount-currency-hint"
+                onChange={(event) => setAmountCurrencyId(event.target.value)}>
+                <option value="">{ALLOCATION.amountCurrency}</option>
+                <option value={instrument.currencyId}>{currencyShown(instrument.currencyId, codes)}</option>
+                <option value={selectedItem.currencyId}>{currencyShown(selectedItem.currencyId, codes)}</option>
+              </select>
+              <p id="endorsement-allocation-amount-currency-hint" className={styles.notice}>{ALLOCATION.amountCurrencyHint}</p>
+            </div>
+          )}
+          {listState}
+          {nextCursor === null ? null : (
+            <button type="button" onClick={() => setCursor(nextCursor)}>{ALLOCATION.openItemsMore}</button>
+          )}
+          <div className={styles.field}>
+            <label htmlFor="endorsement-allocation-amount">{ALLOCATION.amount}</label>
+            <input id="endorsement-allocation-amount" value={amount} readOnly={pending !== null} onChange={(event) => setAmount(event.target.value)} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="endorsement-allocation-date">{ALLOCATION.date}</label>
+            <input id="endorsement-allocation-date" type="date" value={date} readOnly={pending !== null} onChange={(event) => setDate(event.target.value)} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="endorsement-allocation-reason">{ALLOCATION.reason}</label>
+            <input id="endorsement-allocation-reason" value={reason} readOnly={pending !== null} onChange={(event) => setReason(event.target.value)} />
+          </div>
+          <div className={styles.actions}>
+            <button type="submit" disabled={command.busy || !command.ready}>{ALLOCATION.submit}</button>
+          </div>
+          {message === null ? null : <p role="status">{message}</p>}
+        </form>
       )}
-      <div className={styles.field}>
-        <label htmlFor="endorsement-allocation-amount">{ALLOCATION.amount}</label>
-        <input id="endorsement-allocation-amount" value={amount} readOnly={pending !== null} onChange={(event) => setAmount(event.target.value)} />
-      </div>
-      <div className={styles.field}>
-        <label htmlFor="endorsement-allocation-date">{ALLOCATION.date}</label>
-        <input id="endorsement-allocation-date" type="date" value={date} readOnly={pending !== null} onChange={(event) => setDate(event.target.value)} />
-      </div>
-      <div className={styles.field}>
-        <label htmlFor="endorsement-allocation-reason">{ALLOCATION.reason}</label>
-        <input id="endorsement-allocation-reason" value={reason} readOnly={pending !== null} onChange={(event) => setReason(event.target.value)} />
-      </div>
-      <div className={styles.actions}>
-        <button type="submit" disabled={command.busy || !command.ready}>{ALLOCATION.submit}</button>
-      </div>
-      {message === null ? null : <p role="status">{message}</p>}
-    </form>
+    </WithCurrencyCodes>
   )
 }

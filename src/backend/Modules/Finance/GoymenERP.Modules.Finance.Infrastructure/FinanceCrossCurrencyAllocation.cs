@@ -19,7 +19,8 @@ internal sealed record FinanceCrossCurrencyPlan(
     string? RoundingDifference = null);
 
 /// <summary>
-/// FX-D (FNS-D159, FNS-D160, FNS-D164, DEC-FIN-010): a TRY receipt or payment may settle a foreign open item and a
+/// FX-D (FNS-D159, FNS-D160, FNS-D164, DEC-FIN-010): a TRY receipt or payment (P2-f1d, SINAN-CEVAP 7578572430 item 1: or an
+/// endorsed customer instrument, at the endorsement day's rate) may settle a foreign open item and a
 /// foreign one a TRY item, without an exchange record first. The caller names the foreign side's amount; the TRY side is
 /// that amount at the source day's TCMB forex selling rate (the Settings rate record of that day; DEC-FIN-010 rate day)
 /// rounded to kuruş, half away from zero, the same rule as every TL figure (FNS-D164). No foreign amount is ever rounded.
@@ -120,4 +121,8 @@ internal static class FinanceAllocationSides
     public static Guid ItemCurrency(FinancePaymentAllocationRow row) => row.ItemCurrencyId ?? row.CurrencyId;
 
     public static string ItemAmount(FinancePaymentAllocationRow row) => row.ItemAmountText ?? row.AmountText;
+
+    public static Guid ItemCurrency(CustomerInstrumentAllocationRow row) => row.ItemCurrencyId ?? row.CurrencyId;
+
+    public static string ItemAmount(CustomerInstrumentAllocationRow row) => row.ItemAmountText ?? row.AmountText;
 }

@@ -1,5 +1,52 @@
 # Finance module
 
+## P2-f1d: cross-currency endorsement allocation and the endorsement credit on a balance transfer
+
+SINAN-CEVAP 7578572430 items 1 and 2 (P2-f1c below is the base).
+
+- **Cross-currency endorsement (item 1, "Tahsilat gibi, ciro günü kuru"):** a TRY / foreign pair (a USD cheque to a TRY
+  invoice, and the reverse) is allocated like an FX-D cross-currency receipt (`FinanceCrossCurrencyAllocation.PlanAsync`,
+  unchanged): the caller names the FOREIGN side's amount and its currency (`amountCurrencyId`, left out of the idempotency
+  hash when null, so P2-f1c requests replay as before); the TRY side is that amount at the TCMB forex selling rate of the
+  **endorsement day** (the endorsement movement's date — never the allocation's date) rounded to kuruş; a foreign instrument
+  closing a TRY item within one hundredth of the currency closes it and the remainder is a rounding exchange difference
+  (FNS-D172). The allocation row stores both sides, the rate and the rate day (`ItemCurrencyId`, `ItemAmountText`,
+  `ExchangeRateText`, `RateDay`; the receipt allocation's `CK_..._CrossCurrency` and write guard). Two foreign currencies
+  stay refused (`finance_allocation_cross_currency_unsupported`).
+- **Realized exchange difference (FX-C, source kind 5 `EndorsementAllocation`; 3/4 are FX-F1b's offset legs):** a foreign
+  item closed by an endorsement (same currency or cross) records its TL measurement in the allocation's save with the
+  endorsement day as the settlement day; a missing settlement rate records a pending fact (`RateUnavailable`) that the
+  completion command completes once the rate is in the record (FNS-D170); the report and the invoice candidates name the
+  source `Endorsement`. **ASSUMPTION (conservative, reversible):** as for a receipt, a cross pair whose CONVERSION rate is
+  missing is refused (`finance_allocation_rate_unavailable`) — its TRY side cannot be known; only the measurement waits for a
+  rate (NEEDS-SINAN candidate).
+- **Reverse entries:** the explicit release, the dishonour of the endorsed instrument and an invoice cancellation each
+  reverse the allocation's exchange-difference fact in their own save (the completing fact when one exists), append-only.
+- **Endorsement credit on a balance transfer (item 2, "Tahsilat kredisi gibi aktarılsın"):** the endorsed instrument's
+  UNALLOCATED credit is a balance-assignment source (kind 4 `Endorsement`, `CK_PartyBalanceAssignments_Identity`): the
+  transfer snapshot lists the endorsed (or settled) instruments of the predecessor account, or whose credit an earlier
+  transfer moved to it, and moves the position like a receipt's (`EndorsementCount` in the preview). The instrument itself,
+  its documentary risk and its supplier-side effect stay with the account it names. The instrument's allocation state is
+  the race fence: the transfer steps it (or creates it), so a concurrent allocation, release or dishonour that read it first
+  loses with `concurrent_change`, and the transfer loses to one that committed first. FX-F1's rules are unchanged (a transfer
+  refuses an item with a proposed or approved offset).
+- **The beneficiary allocates it:** `allocationPartyId` / `allocationAccountId` (both or neither) select the positions of the
+  endorsement credit and of the item the allocating account holds (the receipt's `FinanceAllocationPositions` resolver); a
+  release returns each side to the account that spent it, never to a newer successor. The dishonour reverses every
+  allocation (each back to its beneficiary) and zeroes the endorsement's transferred credit positions (the receivable is
+  open again; nothing is deleted).
+- **Each amount once, on the right account:** the Sales risk port counts the endorsement's unallocated credit through the
+  same assignment path as a transferred receipt (`Share`), so the old account keeps only what was not moved; the owner
+  settlement port proves an endorsement-closed invoice on its item side and resolved beneficiary positions; the dated
+  open-item read replays the item side and the beneficiary of each endorsement allocation (version arithmetic unchanged:
+  one step per allocation, release and transfer).
+- **Frontend:** the allocation form offers the customer's open items in any currency and asks the amount's currency for a
+  cross pair; the table shows the server's item side and rate as given. The overdue panel clears its bulk result when the
+  as-of day changes (#1292 review A P3). The beneficiary allocation has no screen yet (API only).
+- Migration `20261210094911_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
+  allocation checks, the widened source-kind and assignment-kind checks). Down guard **THROW 52574** while a cross-currency
+  or beneficiary endorsement allocation, a source-kind-5 fact or a kind-4 assignment exists (forward fix).
+
 ## P2-f1c: overdue endorsed instruments and the endorsement as an allocatable source
 
 SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
@@ -21,7 +68,7 @@ SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
   `POST …/allocations/{allocationId}/release`, `GET …/{id}/allocations` (the allocations and the server's unallocated
   figure). An Endorsed or EndorsementSettled instrument's face value is allocated to an open RECEIVABLE item of its own
   customer account, same currency, dated on or after the endorsement, with the receipt allocation's arithmetic, scale rule
-  and codes (`FinanceAllocationPolicy.CreateEndorsement` / `ReleaseEndorsement`). Own tables
+  and codes (`FinanceAllocationPolicy.CreateEndorsement` / `ReleaseEndorsement`; P2-f1d above adds the cross-currency pair). Own tables
   `CustomerInstrumentAllocations` and `CustomerInstrumentAllocationStates` (the receipt allocation's keys and foreign keys
   keep their meaning, like the payment allocation's); no money event and no party ledger row — the endorsement stays the
   customer's one credit (P2-f1a), the allocation only says which invoice it closed. A cross-currency pair is refused
@@ -657,6 +704,24 @@ below; the "same currency as the item" rule above holds when `AmountCurrencyId` 
 | Readers | The item side is used by release, invoice cancellation, the dated open-item read, the balance transfer history, the detail reads, the sales invoice settlement proof and the official reversal proof; the realized exchange difference is measured on the item side |
 | Ledger | `CurrencyConversionDebit` / `CurrencyConversionCredit` rows derived from the allocation (and the `…Reversal…` pair on release) keep each currency's balance equal to its open items; no money event |
 | Migration `20261209190237_AddCrossCurrencyAllocations` | Columns, the two checks, and `CK_RealizedExchangeDifferences_Shape` widened with `State = 4`. `Down` refuses with `THROW 52583` while a cross-currency allocation or a rounding row exists (forward fix) |
+
+## FX-F: approved party offset (cari mahsup) — FNS-D157, FNS-D156, FNS-D144
+
+A party account's receivable open item is closed against the same account's payable open item by an offset that another
+authorised user approves. No money event, allocation or second movement is produced; approval lowers both items' stored
+outstanding by the offset amount in one save with the receipts and the audit events.
+
+| Part | What |
+|---|---|
+| HTTP | `POST /api/v1/finance/party-offsets` (`ProposeFinancePartyOffsetV1`), `POST …/{offsetId}/approval` (`ApproveFinancePartyOffsetV1`), `POST …/{offsetId}/rejection` (`RejectFinancePartyOffsetV1`), `GET …/pending`, `GET …/{offsetId}`. `Idempotency-Key` required; 200 / 403 / 409 (version, not pending, idempotency) / 422 (rule) / 503; replay headers |
+| Authority | New names `finance.party-offsets.propose` / `.approve` (registered, company-wide only, not Critical, **not granted** to any role or seed; grant is a human gate), plus `finance.party-ledger.read` and `.amount.read` because the offset shows amounts. No shell capability yet (the screen is FX-F2) |
+| Rules | One receivable and one payable item, both `Open`, same party and company account, same currency; the amount is positive and not above either outstanding; the offset day is not before either item's economic date and passes the period rule; expected item versions at proposal and the offset version at decision; one open proposal per item (`finance_party_offset_already_pending`, filtered unique indexes); an item with a balance-transfer position is refused (`finance_party_offset_item_transferred`); the approver is not the proposer (`finance_approver_is_proposer`, also `CK_PartyOffsets_Decision`); a rejection needs a reason and may come from the proposer (withdraw) |
+| Currency | FX-F1b (SINAN-CEVAP Issue #1189 7578712468, "Kur farkı kaydedilsin"): a foreign-currency offset records, per leg, the realized exchange difference between the item's invoice rate and the offset day's TCMB forex selling rate in the approval's save (`RealizedExchangeDifferences.SourceKind` 3 = receivable leg, 4 = payable leg, `AllocationId` = the offset id); kuruş rounding per item; it appears in the realized exchange report and invoice candidates as `OffsetReceivable` / `OffsetPayable`. A missing rate records a pending fact the completion command completes later (FNS-D170). A lira offset records none. Without a composed rate source nothing is offset (`finance_party_offset_rate_source_unavailable`) |
+| Migration `20261210073544_WidenRealizedExchangeSourcesForOffsets` | Widens `CK_RealizedExchangeDifferences_Shape` to `SourceKind IN (1, 2, 3, 4)`. `Down` refuses with `THROW 52585` while an offset leg fact exists (forward fix) |
+| Readers | The dated open-item read (aging, FX valuation, AI due items) and the sales invoice settlement proof count approved offsets dated by their own day; the stored-outstanding readers (party accounts, balance summary, risk) need no change. An invoice with a proposed or approved offset is not cancelled (`finance_open_item_has_party_offset`), and a balance transfer refuses an account whose open item has one (`finance_balance_transfer_item_has_party_offset`); the offset reversal is a later slice. Only Proposed → Approved / Rejected is ever written (write guard) |
+| Ledger | No ledger rows: the party's net balance per currency does not change (the receivable and payable item rows are already there) |
+| Persistence | `PartyOffsets` (both legs on one row; status Proposed/Approved/Rejected; only the decision columns are ever updated; never deleted) and `PartyOffsetCommands` (immutable receipts, key per command name) |
+| Migration `20261209235741_AddPartyOffsets` | Two tables, checks and indexes. `Down` refuses with `THROW 52584` while any offset or receipt is stored (forward fix) |
 
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 

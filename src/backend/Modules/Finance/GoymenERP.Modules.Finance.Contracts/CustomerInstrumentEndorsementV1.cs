@@ -67,9 +67,17 @@ public sealed record CustomerInstrumentBulkSettleResult(
     IReadOnlyList<ValidationIssue> Issues);
 
 /// <summary>
-/// Allocate part of an endorsed instrument's face value to one open RECEIVABLE item of the instrument's own customer
-/// account, in the instrument's currency (F-03; a cross-currency pair is refused, see the module README). The instrument
-/// must be Endorsed or EndorsementSettled; <paramref name="EconomicDate"/> is on or after the endorsement date.
+/// Allocate part of an endorsed instrument's face value to one open RECEIVABLE item (F-03). The instrument must be Endorsed
+/// or EndorsementSettled; <paramref name="EconomicDate"/> is on or after the endorsement date.
+/// <list type="bullet">
+/// <item>P2-f1d (SINAN-CEVAP 7578572430 item 1): a TRY / foreign pair is allocated like a cross-currency receipt (FX-D): the
+/// caller names the FOREIGN side's amount and its currency in <paramref name="AmountCurrencyId"/>; the TRY side is that amount
+/// at the endorsement day's TCMB forex selling rate. A same-currency allocation names no currency (or its own).</item>
+/// <item>P2-f1d (item 2): after a party balance transfer moved the endorsement's unallocated credit, the beneficiary
+/// account that holds it allocates it (<paramref name="AllocationPartyId"/> and <paramref name="AllocationAccountId"/>, both or
+/// neither), like a transferred receipt.</item>
+/// </list>
+/// The optional fields are left out of the request's idempotency hash when null, so an earlier request replays as before.
 /// </summary>
 public sealed record CreateCustomerInstrumentAllocationRequest(
     Guid AllocationId,
@@ -79,7 +87,10 @@ public sealed record CreateCustomerInstrumentAllocationRequest(
     string ExpectedOpenItemVersion,
     string Amount,
     string Reason,
-    DateOnly EconomicDate);
+    DateOnly EconomicDate,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AmountCurrencyId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationPartyId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null);
 
 /// <summary>Release (unallocate) one active endorsement allocation explicitly, on or after its own date.</summary>
 public sealed record ReleaseCustomerInstrumentAllocationRequest(
@@ -103,6 +114,12 @@ public enum CustomerInstrumentAllocationReleaseKind
     InvoiceCancellation = 3,
 }
 
+/// <summary>
+/// One endorsement allocation. <see cref="Amount"/> is the instrument's side (its currency). P2-f1d: a cross-currency
+/// allocation also names the open item's side (<c>ItemCurrencyId</c>, <c>ItemAmount</c>), the TCMB forex selling rate and its
+/// day (the endorsement day); all four are null for a same-currency one. <c>AllocationPartyId</c> / <c>AllocationAccountId</c>
+/// name the beneficiary account that allocated a transferred credit (null: the instrument's own account).
+/// </summary>
 public sealed record CustomerInstrumentAllocationView(
     Guid Id,
     Guid CompanyId,
@@ -120,7 +137,13 @@ public sealed record CustomerInstrumentAllocationView(
     string? ReleasedBy,
     DateTimeOffset? ReleasedAtUtc,
     string? ReleaseReason,
-    DateOnly? ReleaseEconomicDate);
+    DateOnly? ReleaseEconomicDate,
+    Guid? ItemCurrencyId = null,
+    AmountView? ItemAmount = null,
+    string? ExchangeRate = null,
+    DateOnly? RateDay = null,
+    Guid? AllocationPartyId = null,
+    Guid? AllocationAccountId = null);
 
 public sealed record CustomerInstrumentAllocationCommandResult(
     CommandOutcome Outcome,
