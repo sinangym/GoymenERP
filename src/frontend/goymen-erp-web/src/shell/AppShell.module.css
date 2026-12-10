@@ -238,6 +238,9 @@
   flex-wrap: wrap;
   gap: 8px 16px;
   padding: 12px 20px;
+  /* A-PG4: the user menu's panel anchors to the bar, so it stays inside the viewport wherever the button wraps to.
+     Positioned without a z-index: no stacking context, so page modals later in the DOM still paint over it. */
+  position: relative;
   background: var(--goy-ds-glass-l2-bg);
   border-bottom: 1px solid var(--goy-ds-glass-border, var(--shell-border));
 }
@@ -289,9 +292,77 @@
   text-overflow: ellipsis;
 }
 
-.user {
-  font-size: 0.9rem;
+/* A-PG4: the user menu — the name as a quiet button, and a small popover holding the glass switch (an L2 surface).
+   The panel is placed against the top bar (not the button): the button can wrap to the start of a row, where a panel
+   hung from its right edge would leave the screen (#1304 review P2). */
+.userMenu {
+  position: static;
+}
+.userMenuShort {
+  display: none;
+}
+.userMenuButton {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: #55607a;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.userMenuButton:hover {
+  border-color: var(--shell-border);
+}
+.userMenuButton:focus-visible,
+.glassSwitch:focus-visible {
+  outline: 2px solid var(--goy-ds-color-accent);
+  outline-offset: 2px;
+}
+.userMenuPanel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 20px;
+  z-index: 12;
+  width: min(320px, calc(100% - 40px));
+  padding: 12px;
+  border: 1px solid var(--goy-ds-glass-border, var(--shell-border));
+  border-radius: 8px;
+  background: var(--goy-ds-glass-l2-bg);
+  box-shadow: var(--goy-ds-glass-highlight), var(--goy-ds-shadow-3, var(--goy-ds-shadow-1));
+  backdrop-filter: var(--goy-ds-glass-backdrop-2);
+  color: var(--goy-ds-color-text);
+}
+.glassSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--goy-ds-color-border-control);
+  border-radius: 6px;
+  background: var(--goy-ds-color-surface);
+  color: var(--goy-ds-color-text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.glassSwitch[aria-checked='true'] {
+  border-color: var(--goy-ds-color-accent);
+}
+.glassSwitchState {
+  font-weight: 600;
+  color: var(--goy-ds-color-accent-text);
+}
+.userMenuHint {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--goy-ds-color-text-secondary);
 }
 
 .workArea {
@@ -409,7 +480,7 @@
     padding: 8px 16px;
   }
   /* UX v1.2 phone bar: the company picker shares the row with "Menü"; its label stays its
-     accessible name without taking width, and the user's name gives the row back. */
+     accessible name without taking width. The user menu shows a short label instead of the name (A-PG4). */
   .companyPicker {
     flex: 1 1 0;
   }
@@ -421,8 +492,16 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .user {
+  .userMenuName {
     display: none;
+  }
+  .userMenuShort {
+    display: inline;
+  }
+  .userMenuPanel {
+    right: 16px;
+    left: 16px;
+    width: auto;
   }
 }
 

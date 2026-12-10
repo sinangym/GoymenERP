@@ -95,7 +95,8 @@ describe('EK-46 LF-07 token contrast', () => {
 // against the WORST background each surface can sit over, with the glass alpha-composited onto it. A floating surface
 // (menu, help bubble, palette, dialog) can float over anything, its scrim included, so its worst background is black
 // for dark text. A docked surface (top bar, sidebar, card) is in the page flow and never scrolls over content: its
-// background is the shell's own (#f4f6fa or white), and both are measured. No exception list: every pair passes.
+// background is the shell's own (#f4f6fa or white), and both are measured. The mobile drawer floats, but over a scrim
+// darker than white, so white still bounds its light text. No exception list: every pair passes.
 type Rgb = readonly [number, number, number]
 
 const glassCss = read('src/ui/themes/glass.css').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -134,6 +135,8 @@ const DOCKED_BACKDROPS = ['#f4f6fa', '#ffffff']
 // [surface, glass level, backdrops, foreground (a token name or the hex the surface's CSS writes), minimum]
 const GLASS_PAIRS: ReadonlyArray<readonly [string, string, readonly string[], string, number]> = [
   ['new-record menu item', 'l2', FLOATING_WORST, 'text', TEXT_MINIMUM],
+  ['user menu glass hint (A-PG4)', 'l2', FLOATING_WORST, 'text-secondary', TEXT_MINIMUM],
+  ['user menu switch focus outline (A-PG4)', 'l2', FLOATING_WORST, 'accent', NON_TEXT_MINIMUM],
   ['help bubble', 'l2', FLOATING_WORST, 'text', TEXT_MINIMUM],
   ['palette text', 'l2', FLOATING_WORST, 'text', TEXT_MINIMUM],
   ['palette group label, context and footer', 'l2', FLOATING_WORST, 'text-secondary', TEXT_MINIMUM],
@@ -142,6 +145,7 @@ const GLASS_PAIRS: ReadonlyArray<readonly [string, string, readonly string[], st
   ['switch dialog detail', 'l3', FLOATING_WORST, '#35405c', TEXT_MINIMUM],
   ['switch dialog button focus outline', 'l3', FLOATING_WORST, '#0f1f3d', NON_TEXT_MINIMUM],
   ['top bar buttons', 'l2', DOCKED_BACKDROPS, '#1a2233', TEXT_MINIMUM],
+  ['top bar user menu button (A-PG4)', 'l2', DOCKED_BACKDROPS, '#55607a', TEXT_MINIMUM],
   ['top bar company label and user', 'l2', DOCKED_BACKDROPS, '#55607a', TEXT_MINIMUM],
   ['hub card', 'l1', DOCKED_BACKDROPS, 'text', TEXT_MINIMUM],
   ['sidebar text', 'nav', DOCKED_BACKDROPS, '#e8edf7', TEXT_MINIMUM],
@@ -169,16 +173,51 @@ describe('A-PG3 contrast on the soft glass surfaces (worst background, alpha-com
     }
   })
 
-  it('measures every text colour the floating glass surfaces write (or the text sits on its own solid background)', () => {
-    const OWN_SOLID_BACKGROUND = ['#fff', '#6b4415', 'var(--goy-ds-color-on-accent)'] // dialog/menu buttons with their own fill
+  it('measures every text colour the glass surfaces write (or the text sits on its own solid background)', () => {
+    // Text on a fill of its own in the palette and dialog files: their buttons (#fff, #6b4415 on white, on-accent).
+    const OWN_SOLID_BACKGROUND = ['#fff', '#6b4415', 'var(--goy-ds-color-on-accent)']
     const measured = new Set(GLASS_PAIRS.map(([, , , foreground]) => (foreground.startsWith('#') ? foreground : `var(--goy-ds-color-${foreground})`)))
-    const files = ['src/shell/commandPalette/CommandPalette.module.css', 'src/shell/SwitchConfirmDialog.module.css']
-    for (const file of files) {
-      const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '')
-      for (const match of css.matchAll(/(?:^|[\s;{])color:\s*([^;]+);/g)) {
-        const value = match[1].trim()
-        expect(measured.has(value) || OWN_SOLID_BACKGROUND.includes(value), `${file}: color ${value} is not measured on glass`).toBe(true)
+    const strip = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '')
+    const colours = (css: string) => [...css.matchAll(/(?:^|[\s;{])color:\s*([^;]+);/g)].map((match) => match[1].trim())
+    const checked: Array<[string, string]> = []
+    for (const file of ['src/shell/commandPalette/CommandPalette.module.css', 'src/shell/SwitchConfirmDialog.module.css']) {
+      for (const value of colours(strip(file))) checked.push([file, value])
+    }
+    // #1302 review: the shell's own glass surfaces are read from AppShell and the help bubble from the primitives,
+    // so a colour changed there is measured too. The sidebar's light text reads the --shell-* tokens defined there.
+    const shell = strip('src/shell/AppShell.module.css')
+    const shellVars = new Map([...shell.matchAll(/(--shell-[\w-]+):\s*([^;]+);/g)].map((match) => [match[1], match[2].trim()]))
+    for (const [, selector, body] of shell.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.(toolbar|menuButton|companyPicker\w*|aiToggle|paletteButton|paletteShortcut|newMenu\w*|userMenu\w*|glassSwitch\w*|sidebar\w*|nav\w*|topLink\w*|groupButton|groupLabel|subheading|brand\w*|closeButton|collapseButton)\b/.test(selector)) continue
+      // Top-bar buttons draw their text on their own white fill (their base rule says background: #fff), not on
+      // glass; the shortcut hint sits inside the palette button.
+      // The glass switch's state text sits on the switch's own surface fill (#1304 review: bound to that element).
+      const ownFill = new Map([
+        ['aiToggle', ['aiToggle', '#fff']], ['menuButton', ['menuButton', '#fff']], ['paletteButton', ['paletteButton', '#fff']],
+        ['paletteShortcut', ['paletteButton', '#fff']], ['glassSwitchState', ['glassSwitch', 'var(--goy-ds-color-surface)']],
+      ])
+      const owner = ownFill.get(/^\s*\.(\w+)/.exec(selector)?.[1] ?? '')
+      // A rule that sets a background of its own is not covered by its owner's fill: it is measured like any other.
+      if (owner !== undefined && !/background/.test(body)) {
+        const [element, fill] = owner
+        expect(new RegExp(`\\.${element} \\{[^}]*background: ${fill.replace(/[()]/g, '\\$&')};`).test(shell), `${element} has its own fill`).toBe(true)
+        continue
+      }
+      for (const value of colours(body)) {
+        const resolved = value.replace(/^var\((--shell-[\w-]+)\)$/, (_all, name: string) => shellVars.get(name) ?? value)
+        checked.push([`AppShell ${selector.trim().split('\n').join(' ')}`, resolved])
       }
     }
+    const primitives = strip('src/ui/primitives.module.css')
+    // Every rule of the help bubble, its descendants and states included (#1304 review).
+    for (const [, selector, body] of primitives.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.helpTipBubble\b/.test(selector) || /background/.test(body) && !/glass/.test(body)) continue
+      for (const value of colours(body)) checked.push([`primitives ${selector.trim()}`, value])
+    }
+    expect(checked.length).toBeGreaterThan(10)
+    for (const [where, value] of checked) {
+      expect(measured.has(value) || OWN_SOLID_BACKGROUND.includes(value), `${where}: color ${value} is not measured on glass`).toBe(true)
+    }
   })
+
 })

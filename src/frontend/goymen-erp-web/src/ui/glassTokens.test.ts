@@ -75,6 +75,11 @@ const SURFACES: readonly (readonly [string, string, string, string | null])[] = 
   ['src/shell/AppShell.module.css', '.newMenuList', 'border', '1px solid var(--shell-border)'],
   ['src/shell/AppShell.module.css', '.newMenuList', 'box-shadow', `${EMPTY_HIGHLIGHT}, 0 1px 2px rgba(20, 25, 32, 0.06)`],
   ['src/shell/AppShell.module.css', '.newMenuList', 'backdrop-filter', null],
+  // A-PG4: the user menu's popover (the glass switch) is an L2 surface, like the new-record menu.
+  ['src/shell/AppShell.module.css', '.userMenuPanel', 'background', '#ffffff'],
+  ['src/shell/AppShell.module.css', '.userMenuPanel', 'border', '1px solid var(--shell-border)'],
+  ['src/shell/AppShell.module.css', '.userMenuPanel', 'box-shadow', `${EMPTY_HIGHLIGHT}, 0 1px 2px rgba(20, 25, 32, 0.06)`],
+  ['src/shell/AppShell.module.css', '.userMenuPanel', 'backdrop-filter', null],
   ['src/ui/primitives.module.css', '.helpTipBubble', 'background', '#ffffff'],
   ['src/ui/primitives.module.css', '.helpTipBubble', 'border', '1px solid #e1e4e9'],
   ['src/ui/primitives.module.css', '.helpTipBubble', 'box-shadow', `${EMPTY_HIGHLIGHT}, 0 1px 2px rgba(20, 25, 32, 0.06)`],
