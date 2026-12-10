@@ -25,9 +25,9 @@ async function open(page: Page, state: GlassState): Promise<void> {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })
   }
-  // The saved choice, written before the app starts, exactly as the switch stores it (A-PG4).
-  const saved = state === 'default' ? 'off' : 'soft'
-  await page.addInitScript((value) => window.localStorage.setItem('goy.ui.glass', value), saved)
+  // The saved choice, written before the app starts, exactly as the switch stores it (A-PG4). The default state is a
+  // user who never chose: no key at all (#1304 review).
+  if (state !== 'default') await page.addInitScript(() => window.localStorage.setItem('goy.ui.glass', 'soft'))
   await page.goto('/')
   await expect(page.locator('header').first()).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('navigation', { name: 'Modül navigasyonu' })).toBeVisible({ timeout: 30_000 })
@@ -144,3 +144,19 @@ for (const state of STATES) {
     }
   })
 }
+
+test('GLASS-PG3 phone: the user menu panel stays inside a 375 px screen and its switch is reachable (#1304 review)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto('/')
+  await expect(page.locator('header').first()).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('shell-user-menu').click()
+  const glass = page.getByRole('switch')
+  await expect(glass).toBeVisible()
+  const box = await page.locator('[data-testid="shell-user-menu"] + [role="group"]').boundingBox()
+  expect(box, 'panel not laid out').not.toBeNull()
+  expect(box!.x).toBeGreaterThanOrEqual(0)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375)
+  await glass.click()
+  await expect(glass).toHaveAttribute('aria-checked', 'true')
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-goy-glass'))).toBe('soft')
+})

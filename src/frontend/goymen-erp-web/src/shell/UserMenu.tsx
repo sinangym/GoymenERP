@@ -48,13 +48,14 @@ export function UserMenu({ displayName }: { readonly displayName: string | null 
         type="button"
         ref={buttonRef}
         className={styles.userMenuButton}
-        aria-label={displayName === null ? undefined : T.button(displayName)}
+        aria-label={displayName === null ? T.buttonPending : T.button(displayName)}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((current) => !current)}
         data-testid="shell-user-menu"
       >
-        {name}
+        <span className={styles.userMenuName}>{name}</span>
+        <span className={styles.userMenuShort} aria-hidden="true">{T.buttonShort}</span>
       </button>
       {open ? (
         <div id={panelId} role="group" aria-label={T.panelLabel} className={styles.userMenuPanel}>

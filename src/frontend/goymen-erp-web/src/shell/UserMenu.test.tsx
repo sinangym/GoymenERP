@@ -18,7 +18,9 @@ describe('A-PG4 user menu', () => {
   it('shows the user name as a closed disclosure button; the switch is off by default', async () => {
     render(<UserMenu displayName="SENTETIK Kullanıcı" />)
     const button = screen.getByRole('button', { name: T.button('SENTETIK Kullanıcı') })
-    expect(button.textContent).toBe('SENTETIK Kullanıcı')
+    // The name shows on wide screens; the short label replaces it on the phone bar (CSS), and both live in the name.
+    expect(button.textContent).toBe(`SENTETIK Kullanıcı${T.buttonShort}`)
+    expect(T.button('SENTETIK Kullanıcı').toLocaleLowerCase('tr-TR')).toContain(T.buttonShort.toLocaleLowerCase('tr-TR'))
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('switch')).toBeNull()
     await userEvent.click(button)
@@ -67,8 +69,8 @@ describe('A-PG4 user menu', () => {
     expect(screen.queryByRole('group')).toBeNull()
   })
 
-  it('shows a placeholder until the identity answers', () => {
+  it('keeps a real accessible name until the identity answers (#1304 review)', () => {
     render(<UserMenu displayName={null} />)
-    expect(screen.getByTestId('shell-user-menu').textContent).toBe('…')
+    expect(screen.getByRole('button', { name: T.buttonPending })).toBe(screen.getByTestId('shell-user-menu'))
   })
 })

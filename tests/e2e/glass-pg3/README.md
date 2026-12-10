@@ -5,9 +5,11 @@ with axe (WCAG 2.0–2.2 A/AA, no rule disabled), and every text node on a glass
 
 | State | How |
 |---|---|
-| default | no `data-goy-glass`: every surface solid |
+| default | a user who never chose (no `goy.ui.glass`): every surface solid |
 | glass | the saved choice `goy.ui.glass` = `soft` (what the A-PG4 switch stores), applied before the first paint |
 | reduced transparency | glass asked for, `prefers-reduced-transparency: reduce` emulated through CDP: solid again |
+
+A phone check (375 × 800) keeps the user menu panel inside the screen and turns the switch on.
 
 The contrast check measures text against the worst background the surface can sit over, with the glass
 alpha-composited onto it. That is black for the floating palette and user menu, and the shell's own backgrounds for
