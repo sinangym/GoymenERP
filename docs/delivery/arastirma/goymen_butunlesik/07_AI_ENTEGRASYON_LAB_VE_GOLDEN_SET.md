@@ -58,4 +58,6 @@ Bu maddeler veri sınıflandırıcısının dış adaya göndermeyi engellemesin
 }
 ```
 
+**Düzeltme (9 Aralık 2026):** `EV-P-001` mevcut şema desenine (`^EV-[KS]-[0-9]{3}$`) uymaz; id deseni de şema değişikliğidir. Güncel spesifikasyon: `19` §3–§4.
+
 `expected_behavior` için yeni değer (`refused_pre_egress`) ve `expected_reason_code` alanı şema değişikliğidir → Codex AI-2 paketi + `tools/evaluate_ai_eval_set.py` güncellemesi.
