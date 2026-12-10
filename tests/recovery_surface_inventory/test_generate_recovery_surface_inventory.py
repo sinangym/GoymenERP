@@ -714,7 +714,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
 
     def test_current_source_inventory_is_exact_and_schema_valid(self) -> None:
         self.assertEqual(
-            {"dbContexts": 21, "migrations": 449, "durableStores": 76},
+            {"dbContexts": 21, "migrations": 449, "durableStores": 77},
             self.inventory["counts"],
         )
         actual = {

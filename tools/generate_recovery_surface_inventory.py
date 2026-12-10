@@ -85,7 +85,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
 # P2-e: +1 durable store (finance.open-item-opening-batch-commands); K3 pending.
 # P2-f1b (#1266, tren-5): +1 durable store (finance.given-instrument-commands); re-derived on the B2c-1 branch; K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 76
+EXPECTED_DURABLE_STORE_COUNT = 77
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -259,6 +259,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'Commands'),
     ('finance', 'CreditAccountCommands'),
     ('finance', 'CreditLimitOpeningBatchCommands'),
+    ('finance', 'CustomerInstrumentBulkSettlements'),
     ('finance', 'CustomerReturnCredits'),
     ('finance', 'ExpensePaymentCommands'),
     ('finance', 'GivenInstrumentCommands'),
@@ -919,6 +920,22 @@ DURABLE_STORE_SPECS = (
                       "dbContext.GivenInstrumentCommands.Add(new GivenInstrumentCommandRow", live_code=True),
         ),
     ),
+    # P2-f1c (#1292, tren-7 -> tren-8): the bulk "paid" request record for endorsed customer instruments (ADR-011 replay
+    # of the whole bulk request); classified on the tren-8 combined tree.
+    DurableStoreSpec(
+        "finance.customer-instrument-bulk-settlements", "Finance", "idempotency", "FinanceDbContext",
+        "CustomerInstrumentBulkSettlementRow", "finance", "CustomerInstrumentBulkSettlements", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.CustomerInstrumentAllocations.cs",
+                      "model.Entity<CustomerInstrumentBulkSettlementRow>()", 'bulk.ToTable("CustomerInstrumentBulkSettlements", Schema',
+                      "IdempotencyKeyHash"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073605_AddCustomerInstrumentAllocations.cs",
+                      'name: "CustomerInstrumentBulkSettlements"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
+                      "dbContext.CustomerInstrumentBulkSettlements.Add(new CustomerInstrumentBulkSettlementRow", live_code=True),
+        ),
+    ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
         "PartyCreditLimitCommandRow", "finance", "PartyCreditLimitCommands", FINANCE_CONTEXT,
@@ -1445,6 +1462,10 @@ WRITER_METHOD_SCOPES = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
     ): "AddCommand",
     (
+        "finance.customer-instrument-bulk-settlements",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
+    ): "BulkRecordAsync",
+    (
         "idempotency.group-shared-command-terminals",
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
     ): "FlushAsync",
@@ -1844,6 +1865,11 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
         "AddCommand",
     ): "f1369a2540613fd8dd05d03f871664b41b729caa39e7881076c62ec07733b3f6",
+    # P2-f1c (#1292): the bulk settlement record writer; value from the generator's method fingerprint on the tren-8 combined tree.
+    (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
+        "BulkRecordAsync",
+    ): "f08b2317e70e02ff81c80ca59d11c02b35a59d1b884c5093e6d4117bfe60c81f",
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
@@ -1956,6 +1982,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": '529a4df616c340dd443b46dc48efdecb903f388002df5a18651fdaaf4201c61d',
     # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '03bf9858f81419d444258cc9b546f8f8ed797da3185fd0892f9e780d0d7fdcb3',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",
