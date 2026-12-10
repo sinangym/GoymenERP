@@ -544,7 +544,8 @@ public sealed partial class PurchaseOrder
                 $"İptal gerekçesi en fazla {MaximumReasonLength} karakterdir; fazlası kesilmez, reddedilir.");
         }
 
-        if (lines.All(line => line.RemainingQuantity.IsZero))
+        // SINAN-CEVAP 7581557712: a service line's invoiced part is not a cancellable remainder.
+        if (lines.All(line => line.UninvoicedRemainder.IsZero))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.OrderNothingToCancel,
                 "Siparişin kabul edilmemiş kalanı yok; iptal edilecek miktar bulunmuyor.");
@@ -559,6 +560,22 @@ public sealed partial class PurchaseOrder
         cancellationHistory.Add(new(checked(Version + 1), Cancellation));
         Status = PurchaseOrderStatus.Cancelled;
         Touch(now);
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): the owner store gives, under the order's line locks and just
+    /// before a remainder cancel or a line closure, the quantity incoming invoices already bound to each service (HZM) line. Those
+    /// commands then move only the uninvoiced remainder (6 of 10 saat invoiced → 4 cancelled or closed); the invoiced part stays, the
+    /// line ends complete at it, and nothing invoice- or accounting-side happens. A line not named keeps zero.
+    /// </summary>
+    internal void BindInvoicedServiceQuantities(IReadOnlyDictionary<Guid, Quantity> invoiced)
+    {
+        foreach (var (lineId, quantity) in invoiced)
+        {
+            var line = lines.SingleOrDefault(candidate => candidate.Id == lineId)
+                ?? throw new PurchasingRuleException(PurchasingRuleCodes.InternalInvariant, "İç tutarsızlık: faturalanan hizmet satırı siparişte yok.");
+            line.BindInvoicedServiceQuantity(quantity);
+        }
     }
 
     /// <summary>
@@ -589,7 +606,8 @@ public sealed partial class PurchaseOrder
         RequireClosureReason(reason, PurchasingRuleCodes.LineClosureReasonRequired, "Satır kapanışı gerekçe ister.",
             PurchasingRuleCodes.LineClosureReasonTooLong, "Kapanış gerekçesi");
         var slices = TechnicalSlicesOf(line.Id);
-        if (line.RemainingQuantity.IsZero && slices.All(slice => slice.RemainingQuantity.IsZero))
+        // SINAN-CEVAP 7581557712: a fully invoiced service line has nothing left to close.
+        if (line.UninvoicedRemainder.IsZero && slices.All(slice => slice.RemainingQuantity.IsZero))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.LineNothingToClose,
                 "Satırın kabul edilmemiş kalanı yok; kapatılacak miktar bulunmuyor.");

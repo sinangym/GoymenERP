@@ -88,38 +88,59 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task An_invoiced_service_line_refuses_cancel_and_close_and_a_closed_service_remainder_is_never_invoiced()
+    public async Task A_partly_invoiced_service_line_closes_or_cancels_only_its_uninvoiced_remainder_and_takes_no_further_invoice()
     {
-        // #1293 A P2-1 (Uygulama ayrıntısı, geri alınabilir): 6 of 10 hours invoiced; closing or cancelling the line would record
-        // the invoiced hours as closed/cancelled, so both are refused under the line locks and nothing is written.
+        // SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): 6 of 10 hours invoiced; a line closure or an order cancel
+        // records only the 4 uninvoiced hours, the invoiced 6 stay, and the cap (ordered − cancelled − closed = 6) takes no more.
         await using var run = await Run.StartAsync();
-        var (order, line, _) = await ServiceLineOrderAsync(run);
-        var partial = await StoreServiceLineInvoiceAsync(run, 6m, 600m);
-        await MatchServiceLineInvoiceAsync(run, partial, order, line, "6", "SENTETIK-service-line-partial");
+        var (closedOrder, closedLine, _) = await ServiceLineOrderAsync(run);
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 6m, 600m), closedOrder, closedLine, "6",
+            "SENTETIK-service-line-close-partial");
+        await using (var scope = run.Store(CompanyA)) await CloseServiceLineAsync(scope, run, closedOrder, closedLine, "SENTETIK-service-line-close");
+        Assert.Equal((4m, 0m, (int)PurchaseOrderStatus.Approved), (
+            await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", closedLine)),
+            await run.ScalarAsync<decimal>("SELECT Cancelled FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", closedLine)),
+            await run.ScalarAsync<int>("SELECT Status FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", closedOrder))));
+        var afterClose = await Assert.ThrowsAsync<PurchasingServiceException>(async () => await MatchServiceLineInvoiceAsync(run,
+            await StoreServiceLineInvoiceAsync(run, 1m, 100m), closedOrder, closedLine, "1", "SENTETIK-service-line-after-close"));
+        Assert.Equal((409, PurchaseIncomingInvoice.ServiceLineOverInvoiced), (afterClose.Status, afterClose.Code));
+        Assert.Equal(6m, await run.ScalarAsync<decimal>("SELECT SUM(Quantity) FROM purchasing.InvoiceServiceLineBindings WHERE OrderLineId=@id",
+            ("@id", closedLine)));
+
+        var (cancelledOrder, cancelledLine, _) = await ServiceLineOrderAsync(run);
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 6m, 600m), cancelledOrder, cancelledLine, "6",
+            "SENTETIK-service-line-cancel-partial");
+        await using (var scope = run.Store(CompanyA)) await CancelServiceOrderAsync(scope, run, cancelledOrder, "SENTETIK-service-line-cancel");
+        Assert.Equal((0m, 4m, (int)PurchaseOrderStatus.Cancelled), (
+            await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", cancelledLine)),
+            await run.ScalarAsync<decimal>("SELECT Cancelled FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", cancelledLine)),
+            await run.ScalarAsync<int>("SELECT Status FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", cancelledOrder))));
+        Assert.Equal(409, (await Assert.ThrowsAsync<PurchasingServiceException>(async () => await MatchServiceLineInvoiceAsync(run,
+            await StoreServiceLineInvoiceAsync(run, 1m, 100m), cancelledOrder, cancelledLine, "1", "SENTETIK-service-line-after-cancel"))).Status);
+        Assert.Equal(6m, await run.ScalarAsync<decimal>("SELECT SUM(Quantity) FROM purchasing.InvoiceServiceLineBindings WHERE OrderLineId=@id",
+            ("@id", cancelledLine)));
+
+        // A fully invoiced line has nothing left: close and cancel keep their nothing-to-close/cancel refusals and write nothing.
+        var (fullOrder, fullLine, _) = await ServiceLineOrderAsync(run);
+        await MatchServiceLineInvoiceAsync(run, await StoreServiceLineInvoiceAsync(run, 10m, 1000m), fullOrder, fullLine, "10",
+            "SENTETIK-service-line-full");
         await using (var scope = run.Store(CompanyA))
         {
-            Assert.Equal(PurchasingRuleCodes.ServiceLineInvoiced, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
-                CloseServiceLineAsync(scope, run, order, line, "SENTETIK-service-line-close-invoiced"))).Code);
-            Assert.Equal(PurchasingRuleCodes.ServiceLineInvoiced, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
-                scope.Store.MutateOrderAsync(run.Envelope("SENTETIK-service-line-cancel-invoiced"), Hash("SENTETIK-service-line-cancel-invoiced"),
-                    PurchasingCommands.OrderCancelV1, order, (candidate, now) => candidate.Cancel(candidate.Version, OrderApprover, "SENTETIK iptal", now),
-                    new PurchasingMutationAudit("purchasing.purchase-order.remainder-cancelled.v1", "Cancel", "SENTETIK iptal")))).Code);
+            Assert.Equal(PurchasingRuleCodes.LineNothingToClose, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
+                CloseServiceLineAsync(scope, run, fullOrder, fullLine, "SENTETIK-service-line-close-full"))).Code);
+            Assert.Equal(PurchasingRuleCodes.OrderNothingToCancel, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
+                CancelServiceOrderAsync(scope, run, fullOrder, "SENTETIK-service-line-cancel-full"))).Code);
         }
         Assert.Equal((0m, 0m, (int)PurchaseOrderStatus.Approved), (
-            await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", line)),
-            await run.ScalarAsync<decimal>("SELECT Cancelled FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", line)),
-            await run.ScalarAsync<int>("SELECT Status FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", order))));
-
-        // An unbilled service line may be closed; its closed remainder is then never invoiced (cap = ordered − cancelled − closed).
-        var (closedOrder, closedLine, _) = await ServiceLineOrderAsync(run);
-        await using (var scope = run.Store(CompanyA)) await CloseServiceLineAsync(scope, run, closedOrder, closedLine, "SENTETIK-service-line-close");
-        Assert.Equal(10m, await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", closedLine)));
-        var late = await StoreServiceLineInvoiceAsync(run, 1m, 100m);
-        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() =>
-            MatchServiceLineInvoiceAsync(run, late, closedOrder, closedLine, "1", "SENTETIK-service-line-closed-invoice"));
-        Assert.Equal((409, PurchaseIncomingInvoice.ServiceLineOverInvoiced), (refused.Status, refused.Code));
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceServiceLineBindings WHERE OrderLineId=@id", ("@id", closedLine)));
+            await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", fullLine)),
+            await run.ScalarAsync<decimal>("SELECT Cancelled FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", fullLine)),
+            await run.ScalarAsync<int>("SELECT Status FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", fullOrder))));
     }
+
+    private static Task<PurchasingOrderStoreResult?> CancelServiceOrderAsync(StoreScope scope, Run run, Guid order, string key) =>
+        scope.Store.MutateOrderAsync(run.Envelope(key), Hash(key), PurchasingCommands.OrderCancelV1, order,
+            (candidate, now) => candidate.Cancel(candidate.Version, OrderApprover, "SENTETIK iptal", now),
+            new PurchasingMutationAudit("purchasing.purchase-order.remainder-cancelled.v1", "Cancel", "SENTETIK iptal"));
 
     private static Task<PurchasingOrderStoreResult?> CloseServiceLineAsync(StoreScope scope, Run run, Guid order, Guid line, string key) =>
         scope.Store.MutateOrderAsync(run.Envelope(key), Hash(key), PurchasingCommands.OrderLineCloseV1, order,

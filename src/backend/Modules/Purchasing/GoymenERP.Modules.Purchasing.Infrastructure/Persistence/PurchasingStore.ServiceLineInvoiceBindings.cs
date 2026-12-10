@@ -47,8 +47,8 @@ public sealed partial class PurchasingStore
     }
 
     /// <summary>
-    /// #1293 A P2-1. Uygulama ayrıntısı (geri alınabilir): a service line is invoiced at most up to its ordered − cancelled − closed
-    /// quantity (it has no accepted share), so a cancelled or closed remainder is never billed.
+    /// #1293 A P2-1, SINAN-CEVAP 7581557712: a service line is invoiced at most up to its ordered − cancelled − closed quantity (it
+    /// has no accepted share), so a cancelled or closed remainder is never billed; after a cancel or closure it equals the invoiced quantity.
     /// </summary>
     internal static decimal InvoiceableServiceQuantity(decimal ordered, decimal cancelled, decimal closed) => ordered - cancelled - closed;
 
@@ -60,21 +60,35 @@ public sealed partial class PurchasingStore
         unitIsKilogram ? QuantityUnit.Kilogram : unitIsMeasure ? QuantityUnit.Measure : QuantityUnit.Piece);
 
     /// <summary>
-    /// #1293 A P2-1. Uygulama ayrıntısı (geri alınabilir): under the order's general-line locks (the same locks the invoice match
-    /// takes), a remainder cancel or a line closure that would move any part of an already invoiced service line's remainder into
-    /// its cancelled or closed share is refused before anything is written; an invoiced quantity is never recorded as cancelled or
-    /// closed. A reopening (closed share back to the remainder) is not refused.
+    /// SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): reads, under the order's general-line locks (the same locks the
+    /// invoice match takes), the quantity incoming invoices bound to each of the order's service lines and gives it to the aggregate,
+    /// so a remainder cancel or a line closure moves only the uninvoiced remainder. Returns what it gave.
     /// </summary>
-    private async Task RefuseInvoicedServiceRemainderAsync(PurchaseOrder order, IReadOnlyList<PurchaseOrderLineRow> before, CancellationToken token)
+    private async Task<IReadOnlyDictionary<Guid, decimal>> BindInvoicedServiceQuantitiesAsync(PurchaseOrder order, CancellationToken token)
     {
-        var moved = order.Lines.Where(line => line.IsService).Select(line => (line, row: before.Single(row => row.LineId == line.Id)))
-            .Where(x => x.line.CancelledQuantity.Value > x.row.Cancelled || x.line.ClosedQuantity.Value > x.row.Closed)
-            .Select(x => x.line.Id).ToArray();
-        if (moved.Length == 0) return;
+        var serviceLines = order.Lines.Where(line => line.IsService && line.Kind == PurchaseOrderLineKind.General).Select(line => line.Id).ToArray();
+        if (serviceLines.Length == 0) return new Dictionary<Guid, decimal>();
         var invoiced = await dbContext.InvoiceServiceLineBindings.AsNoTracking()
-            .AnyAsync(row => row.OrderId == order.Id && moved.Contains(row.OrderLineId), token);
-        if (invoiced)
-            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineInvoiced,
-                "Faturası bağlanmış hizmet satırının kalanı iptal edilemez veya kapatılamaz.");
+            .Where(row => row.OrderId == order.Id && serviceLines.Contains(row.OrderLineId))
+            .GroupBy(row => row.OrderLineId)
+            .Select(group => new { LineId = group.Key, Quantity = group.Sum(row => row.Quantity) })
+            .ToDictionaryAsync(row => row.LineId, row => row.Quantity, token);
+        order.BindInvoicedServiceQuantities(invoiced.ToDictionary(pair => pair.Key,
+            pair => Quantity.Of(pair.Value, order.Lines.Single(line => line.Id == pair.Key).Quantity.Unit)));
+        return invoiced;
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712: fail-closed re-check after the domain ran — no service line's invoice cap (ordered − cancelled − closed)
+    /// fell below its invoiced quantity, so an invoiced quantity is never recorded as cancelled or closed.
+    /// </summary>
+    private static void RequireInvoicedServiceQuantitiesKept(PurchaseOrder order, IReadOnlyDictionary<Guid, decimal> invoiced)
+    {
+        foreach (var (lineId, quantity) in invoiced)
+        {
+            var line = order.Lines.Single(candidate => candidate.Id == lineId);
+            if (InvoiceableServiceQuantity(line.Quantity.Value, line.CancelledQuantity.Value, line.ClosedQuantity.Value) < quantity)
+                throw new InvalidOperationException("Faturalanan hizmet miktarı iptal veya kapanışa girdi.");
+        }
     }
 }

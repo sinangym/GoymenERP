@@ -147,6 +147,50 @@ public sealed class PurchaseServiceProductLineTests
     }
 
     [Fact]
+    public void A_partly_invoiced_service_line_closes_only_its_uninvoiced_remainder_and_its_cap_equals_the_invoiced_quantity()
+    {
+        // SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): 6 of 10 saat invoiced → the closure records 4.
+        var (order, line) = ApprovedService(Quantity.Of(10m, QuantityUnit.Measure));
+        order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity> { [line.Id] = Quantity.Of(6m, QuantityUnit.Measure) });
+
+        order.CloseLine(order.Version, line.Id, Approver, "SENTETIK kalan gelmeyecek", T0);
+
+        Assert.Equal((4m, 0m, 6m), (line.ClosedQuantity.Value, line.CancelledQuantity.Value, line.RemainingQuantity.Value));
+        Assert.True(line.IsClosed);
+        Assert.True(line.UninvoicedRemainder.IsZero);
+        Assert.Equal(6m, PurchasingStore.InvoiceableServiceQuantity(line.Quantity.Value, line.CancelledQuantity.Value, line.ClosedQuantity.Value));
+    }
+
+    [Fact]
+    public void A_partly_invoiced_service_line_cancels_only_its_uninvoiced_remainder_with_the_order()
+    {
+        var (order, line) = ApprovedService(Quantity.Of(10m, QuantityUnit.Measure));
+        order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity> { [line.Id] = Quantity.Of(6m, QuantityUnit.Measure) });
+
+        order.Cancel(order.Version, Approver, "SENTETIK iptal", T0);
+
+        Assert.Equal((PurchaseOrderStatus.Cancelled, 4m, 0m), (order.Status, line.CancelledQuantity.Value, line.ClosedQuantity.Value));
+        Assert.Equal(6m, PurchasingStore.InvoiceableServiceQuantity(line.Quantity.Value, line.CancelledQuantity.Value, line.ClosedQuantity.Value));
+    }
+
+    [Fact]
+    public void A_fully_invoiced_service_line_has_nothing_left_to_close_or_cancel_and_an_impossible_invoiced_quantity_is_refused()
+    {
+        var (order, line) = ApprovedService(Quantity.Of(10m, QuantityUnit.Measure));
+        order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity> { [line.Id] = Quantity.Of(10m, QuantityUnit.Measure) });
+
+        Assert.Equal(PurchasingRuleCodes.LineNothingToClose, CodeOf(() => order.CloseLine(order.Version, line.Id, Approver, "SENTETIK", T0)));
+        Assert.Equal(PurchasingRuleCodes.OrderNothingToCancel, CodeOf(() => order.Cancel(order.Version, Approver, "SENTETIK", T0)));
+        Assert.Equal((3L, 0m, 0m), (order.Version, line.ClosedQuantity.Value, line.CancelledQuantity.Value));
+
+        var (other, otherLine) = ApprovedService(Quantity.Of(10m, QuantityUnit.Measure));
+        Assert.Equal(PurchasingRuleCodes.InternalInvariant, CodeOf(() => other.BindInvoicedServiceQuantities(
+            new Dictionary<Guid, Quantity> { [otherLine.Id] = Quantity.Of(10.5m, QuantityUnit.Measure) })));
+        Assert.Equal(PurchasingRuleCodes.InternalInvariant, CodeOf(() => other.BindInvoicedServiceQuantities(
+            new Dictionary<Guid, Quantity> { [Guid.NewGuid()] = Quantity.Of(1m, QuantityUnit.Measure) })));
+    }
+
+    [Fact]
     public void A_foreign_currency_invoice_refuses_a_service_line_share_because_its_control_rate_day_is_undecided()
     {
         var invoice = Invoice(quantity: 10m, net: 1000m, official: true);

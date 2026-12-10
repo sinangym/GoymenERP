@@ -707,6 +707,10 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         if (requireStillAuthorized is not null) await requireStillAuthorized(cancellationToken);
         if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Şirket bağlamı değişti.");
         if (freshDecisionFence is not null) await freshDecisionFence(cancellationToken);
+        // SINAN-CEVAP 7581557712: a remainder cancel or a line closure moves only a service line's uninvoiced remainder; the invoiced
+        // quantities are read under the same line locks the invoice match takes, so no binding can land between this read and the save.
+        var invoicedServiceLines = PurchasingCommands.IsOrderCancellation(commandName) || PurchasingCommands.IsLineClosure(commandName)
+            ? await BindInvoicedServiceQuantitiesAsync(order, cancellationToken) : null;
         mutate(order, now);
         if (order.Version != versionBefore + 1 || order.Id != row.Id || order.CompanyId != companyId || order.Lines.Count != lineRows.Count
             || order.Acceptances.Count != acceptanceRows.Count || (admission is null ? order.ServiceMemberships.Count != membershipCountBefore : !admission.MatchesAdded(order, membershipCountBefore))
@@ -717,9 +721,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir; satır ve kabul payı eklemez.");
         }
 
-        // #1293 A P2-1: an invoiced service line's remainder is never cancelled or closed (refused under the same line locks).
-        if (PurchasingCommands.IsOrderCancellation(commandName) || PurchasingCommands.IsLineClosure(commandName))
-            await RefuseInvoicedServiceRemainderAsync(order, lineRows, cancellationToken);
+        // SINAN-CEVAP 7581557712: after the command every service line still covers what was invoiced (its cap equals it at most).
+        if (invoicedServiceLines is not null) RequireInvoicedServiceQuantitiesKept(order, invoicedServiceLines);
 
         // A3 API-30: the schedule command replaces exactly one line's schedule; every other command replaces none.
         var rescheduled = order.Lines.Where(line => !ReferenceEquals(schedulesBefore[line.Id], line.DeliverySchedule)).ToArray();

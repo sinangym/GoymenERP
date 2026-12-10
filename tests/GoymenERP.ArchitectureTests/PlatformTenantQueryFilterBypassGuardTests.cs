@@ -662,7 +662,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Repair wrapper regressions: +2 methods / +5 executions, ordinal-sorted (c645f0fe -> 56d2d0b4).
                 // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (56d2d0b4 -> 38db15b0).
                 // Re-fingerprinted for #1293 A P2-2: B2c-2a facts + #1293 A P2-1 fact, ordinal-sorted (38db15b0… -> a445c5fe…).
-                "a445c5fe48eb19e9288b3ff19cfa1828dc961e5e0c4132936005491fbcc9968d",
+                // Re-fingerprinted for SINAN-CEVAP 7581557712: the #1293 A P2-1 service-line fact renamed (close/cancel the uninvoiced remainder), ordinal-sorted (a445c5fe… -> 080da16d…).
+                "080da16dab1b583ffc38cf45848a29e7bd476bdcc0abefe23c2d48152f4b7676",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -3791,7 +3792,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // A10: native approved schedule-only mutation, unchanged GetDbConnection/SqlClient counts; full K3 pending.
                         // Measured closure source: df77edde -> e8a92490; existing API counts retained; full K3 pending.
                         // Re-fingerprinted: #1293 A P2-1: cancel/close refuse an invoiced service line; API count unchanged (3d47d6c3… -> 30a2038b…).
-                        "30a2038bb6211dc3de4b044148c781d95ee9764b4695f0b0fa2fcf4a52e40a3b",
+                        // Re-fingerprinted for SINAN-CEVAP 7581557712: close/cancel bind the invoiced service quantities instead of refusing; API count unchanged (30a2038b… -> b6cb92cf…).
+                        "b6cb92cfa4468b0f9ab9ccd28accf58514167df65849640b4b57b78278a2c19f",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
