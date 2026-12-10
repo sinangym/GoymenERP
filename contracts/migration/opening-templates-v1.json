@@ -623,7 +623,7 @@
     {
       "id": "cheques-notes",
       "owner": "Finance",
-      "currentPath": "Yok; yeni açılış yolu P2-f",
+      "currentPath": "Çek/senet açılış partisi P2-f2 (/api/v1/finance/instrument-opening-batches); şablon v2 (Cek_Senet sekmesi, 20 kolon)",
       "columns": [
         {
           "name": "sourceSystem",
@@ -650,22 +650,52 @@
           "description": "Çek veya senet."
         },
         {
+          "name": "status",
+          "type": "enum:InPortfolio|AtBank|Endorsed|Bounced|Protested|Issued",
+          "required": true,
+          "description": "Açılış tarihindeki durum. Alınan: InPortfolio (portföyde), AtBank (tahsil için bankada), Endorsed (ciro edildi), Bounced (karşılıksız; yalnız çek), Protested (protestolu; yalnız senet). Verilen: yalnız Issued (verildi)."
+        },
+        {
           "name": "serialNumber",
           "type": "text",
           "required": true,
           "description": "Çek/senet no."
         },
         {
+          "name": "drawer",
+          "type": "text",
+          "required": false,
+          "description": "Keşideci (alınan çek/senette zorunlu; verilende boş)."
+        },
+        {
           "name": "bankName",
           "type": "text",
           "required": false,
-          "description": "Banka adı (çekte)."
+          "description": "Muhatap banka adı (alınan çekte zorunlu, alınan senette isteğe bağlı; verilende boş)."
+        },
+        {
+          "name": "branchName",
+          "type": "text",
+          "required": false,
+          "description": "Şube (isteğe bağlı)."
         },
         {
           "name": "partyCode",
           "type": "code",
           "required": true,
-          "description": "İlgili cari kodu."
+          "description": "Alınan: müşteri cari kodu (ERP kodu veya Mikro 120 satış kodu, müşteri rolü). Verilen: tedarikçi cari kodu (ERP kodu veya Mikro 320 alış kodu, tedarikçi rolü)."
+        },
+        {
+          "name": "issuedOrReceivedOn",
+          "type": "date",
+          "required": true,
+          "description": "Alış (alınan) veya veriliş (verilen) tarihi; açılış tarihinden sonra olamaz."
+        },
+        {
+          "name": "asOfDate",
+          "type": "date",
+          "required": true,
+          "description": "Açılış tarihi (provada kesim tarihi); kayıt bu tarihte açılır."
         },
         {
           "name": "dueOn",
@@ -683,18 +713,43 @@
           "name": "amount",
           "type": "decimal",
           "required": true,
-          "description": "Tutar."
+          "description": "Tutar (pozitif, Ayarlar para profilinin ondalık hanesini aşmaz)."
         },
         {
-          "name": "status",
-          "type": "enum:InPortfolio|AtBank|Endorsed",
-          "required": true,
-          "description": "Açılış tarihindeki durum."
+          "name": "kur",
+          "type": "decimal",
+          "required": false,
+          "description": "Döviz çek/senette kur (YOL-D103); TL'de boş. Yalnız karşılaştırma içindir."
+        },
+        {
+          "name": "tlKarsiligi",
+          "type": "decimal",
+          "required": false,
+          "description": "Döviz çek/senette Mikro TL karşılığı (YOL-D105); TL'de boş. Fark uyarıdır."
+        },
+        {
+          "name": "collectionBankAccountCode",
+          "type": "code",
+          "required": false,
+          "description": "Bankadaki (AtBank) çekin tahsil banka hesabı kodu (sistemdeki banka hesabının adı); başka durumda boş."
+        },
+        {
+          "name": "endorseePartyCode",
+          "type": "code",
+          "required": false,
+          "description": "Ciro edilen (Endorsed) çekin tedarikçi cari kodu; başka durumda boş."
+        },
+        {
+          "name": "ownBankAccountCode",
+          "type": "code",
+          "required": false,
+          "description": "Verilen çek/senedin bankamızdaki hesap kodu (sistemdeki banka hesabının adı); alınanda boş."
         }
       ],
       "reconciliation": {
         "key": [
           "direction",
+          "status",
           "currencyCode"
         ],
         "measures": [
@@ -703,7 +758,9 @@
         ]
       },
       "decisions": [
-        "YOL-D53"
+        "YOL-D53",
+        "YOL-D103",
+        "YOL-D105"
       ]
     },
     {

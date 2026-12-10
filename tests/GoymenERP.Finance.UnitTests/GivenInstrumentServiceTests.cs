@@ -19,7 +19,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// stale version, the authority fence, the supplier role, the live serial and the amount scale are refused as decided.
 /// SENTETIK / NOT_ENV; not SQL evidence (that is <c>FinanceGivenInstrumentSqlServerRelationalAcceptanceTests</c>).
 /// </summary>
-public sealed class GivenInstrumentServiceTests
+public sealed partial class GivenInstrumentServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");

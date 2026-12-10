@@ -170,6 +170,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigurePartyCreditLimits(modelBuilder);
         ConfigureCreditLimitOpeningBatches(modelBuilder);
         ConfigureOpenItemOpeningBatches(modelBuilder);
+        ConfigureInstrumentOpeningBatches(modelBuilder);
         ConfigurePartyCollaterals(modelBuilder);
         ConfigureOpeningBalances(modelBuilder);
         ConfigureOfficialSalesInvoices(modelBuilder);
@@ -1504,7 +1505,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// EndorsementSettled (8) name the endorsee and hold no bank or collection; a dishonoured or returned instrument may
     /// keep the endorsee it came back from.
     /// </summary>
-    internal const string CustomerInstrumentStateCheck =
+    internal const string CustomerInstrumentEndorsementStateCheck =
         "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
         + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
@@ -1512,6 +1513,37 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL)";
+
+    /// <summary>
+    /// P2-f2 (AddInstrumentOpeningBatches): the P2-f1a rule with the opening instruments. A collected instrument names its
+    /// receipt source exactly when its customer was not credited before: one whose receivable the opening closed (opening
+    /// status 1 or 2; SINAN-CEVAP 7545199574 item 1) is collected as a bank inflow only and names none, so the customer is
+    /// never credited twice. OpeningReversed (9) is reached only by an opening instrument and holds no collection.
+    /// </summary>
+    internal const string CustomerInstrumentStateCheck =
+        "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND ("
+        + "([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR "
+        + "([CollectionSourceId] IS NULL AND [OpeningStatus] IN (1, 2)))) OR "
+        + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR "
+        + "([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)";
+
+    /// <summary>
+    /// P2-f2: an opening instrument names its opening date and opening status together (1, 2, 4, 5 or 7; a cheque bounces,
+    /// a note is protested), and was received on or before its opening date; every other instrument names neither.
+    /// </summary>
+    internal const string CustomerInstrumentOpeningCheck =
+        "([OpeningOn] IS NULL AND [OpeningStatus] IS NULL) OR ([OpeningOn] IS NOT NULL AND [ReceivedOn] <= [OpeningOn] "
+        + "AND ([OpeningStatus] IN (1, 2, 7) OR ([OpeningStatus] = 4 AND [Kind] = 1) OR ([OpeningStatus] = 5 AND [Kind] = 2)))";
+
+    /// <summary>
+    /// P2-f2: the instrument identity index covers every instrument but an opening reversal (its serial is free again).
+    /// </summary>
+    internal const string CustomerInstrumentIdentityFilter = "[Status] <> 9";
 
     /// <summary>P2-f1a: the endorsee is both ids or neither, never empty, and never the instrument's own account.</summary>
     internal const string CustomerInstrumentEndorseeCheck =
@@ -1525,8 +1557,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         "[ToStatus] IN (1, 2, 3, 4, 5, 6) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6))";
 
     /// <summary>P2-f1a: the movement statuses, Endorsed (7) and EndorsementSettled (8) included.</summary>
-    internal const string CustomerInstrumentMovementStatusCheck =
+    internal const string CustomerInstrumentMovementEndorsementStatusCheck =
         "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
+
+    /// <summary>P2-f2: the movement statuses, the opening reversal (9) included (never a step out of it).</summary>
+    internal const string CustomerInstrumentMovementStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
 
     /// <summary>
     /// P2-f1a: exactly the PARTY steps name the endorsee — the endorsement (1 → 7) and the dishonour of an endorsed
@@ -1562,6 +1598,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CustomerInstruments_Bank", CustomerInstrumentBankCheck);
             table.HasCheckConstraint("CK_CustomerInstruments_State", CustomerInstrumentStateCheck);
             table.HasCheckConstraint("CK_CustomerInstruments_Endorsee", CustomerInstrumentEndorseeCheck);
+            table.HasCheckConstraint("CK_CustomerInstruments_Opening", CustomerInstrumentOpeningCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1574,6 +1611,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.DueOn).HasColumnType("date");
         entity.Property(x => x.ReceivedOn).HasColumnType("date");
         entity.Property(x => x.StatusChangedOn).HasColumnType("date");
+        entity.Property(x => x.OpeningOn).HasColumnType("date");
         // No local digit limit: the shared ExactPositiveDecimalV1 contract sets none.
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileId).HasMaxLength(36).IsUnicode(false).IsRequired();
@@ -1586,8 +1624,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         // so a note is covered too. The filter is on the non-nullable CompanyId, i.e. true for every row: it exists only
         // because Finance's hand-written migrations carry no target model, and without an explicit filter EF's SQL
         // Server generator adds the legacy "[BankName] IS NOT NULL" filter, which would exempt every note (#501 SQL).
+        // P2-f2: the filter leaves out only an opening reversal (status 9; still true for every note otherwise).
         entity.HasIndex(x => new { x.CompanyId, x.Kind, x.SerialNumber, x.Drawer, x.BankName },
-            "UX_CustomerInstruments_Identity").IsUnique().HasFilter("[CompanyId] IS NOT NULL");
+            "UX_CustomerInstruments_Identity").IsUnique().HasFilter(CustomerInstrumentIdentityFilter);
         // Exactly once: a receipt source is the collection of at most one instrument.
         entity.HasIndex(x => new { x.CompanyId, x.CollectionSourceId }, "UX_CustomerInstruments_CollectionSource")
             .HasFilter("[CollectionSourceId] IS NOT NULL").IsUnique();
@@ -2733,6 +2772,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceOpenItemOpeningBatchRow.ReceiptId), nameof(FinanceOpenItemOpeningBatchRow.ApplyFailureCode),
                     ],
                     FinanceOpenItemOpeningBatchLineRow => [nameof(FinanceOpenItemOpeningBatchLineRow.Released)],
+                    // P2-f2: the instrument opening batch likewise (its one decision and its application outcome); a line
+                    // only by its release. A command record is append-only (no entry here).
+                    FinanceInstrumentOpeningBatchRow =>
+                    [
+                        nameof(FinanceInstrumentOpeningBatchRow.Status), nameof(FinanceInstrumentOpeningBatchRow.DecidedBy),
+                        nameof(FinanceInstrumentOpeningBatchRow.DecidedAtUtc),
+                        nameof(FinanceInstrumentOpeningBatchRow.DecisionReason),
+                        nameof(FinanceInstrumentOpeningBatchRow.ApplyFailureCode),
+                    ],
+                    FinanceInstrumentOpeningBatchLineRow => [nameof(FinanceInstrumentOpeningBatchLineRow.Released)],
                     // FIN-S9 (FNS-D23): only the one decision (and FNS-D85's reversed mark); the opening's values never
                     // change. A movement is append-only (no entry here).
                     OpeningBalanceRow =>
@@ -3061,11 +3110,18 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             ? originalEndorsee is null && originalEndorseeAccount is null
                 && current.EndorseePartyId is not null && current.EndorseeCompanyAccountId is not null
             : current.EndorseePartyId == originalEndorsee && current.EndorseeCompanyAccountId == originalEndorseeAccount;
+        // P2-f2: the opening facts never change; an opening instrument untouched since its opening (version 1, in its
+        // opening status) may be reversed once.
+        var openingHolds = Equals(entry.OriginalValues[nameof(CustomerInstrumentRow.OpeningOn)], current.OpeningOn)
+            && Equals(entry.OriginalValues[nameof(CustomerInstrumentRow.OpeningStatus)], current.OpeningStatus);
+        var openingReversal = to == CustomerInstrumentStatus.OpeningReversed && current.OpeningStatus is { } openingStatus
+            && originalVersion == 1 && originalStatus == openingStatus && current.CollectionSourceId is null;
         return originalCollection is null
             && endorseeHolds
+            && openingHolds
             && current.Version == checked(originalVersion + 1)
             && Enum.IsDefined(kind) && Enum.IsDefined(from) && Enum.IsDefined(to)
-            && CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to);
+            && (openingReversal || CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to));
     }
 
     private static bool IsAllowedAllocationRelease(

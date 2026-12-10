@@ -301,6 +301,9 @@ internal static class FinanceAllocationPolicy
     /// The endorsement allocation's refusals that depend on neither the amount nor the currency pair (see
     /// <see cref="Preflight"/>); FX-D runs them before the cross-currency plan reads a rate.
     /// </summary>
+    /// <summary>P2-f2: the endorsement of an opening instrument whose customer was credited before the ERP is not a source.</summary>
+    public const string OpeningInstrumentNotAllocatable = "finance_allocation_source_opening_instrument";
+
     public static void PreflightEndorsement(
         CustomerInstrumentRow instrument,
         FinanceOpenItemRow openItem,
@@ -320,6 +323,13 @@ internal static class FinanceAllocationPolicy
         if (instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled))
         {
             throw Failure("instrumentId", "finance_allocation_source_not_endorsed");
+        }
+
+        // P2-f2: an opening instrument whose receivable the opening closed (or that was endorsed before the opening) gave
+        // the customer no credit in the ERP when endorsed, so there is nothing to allocate.
+        if (CustomerInstrumentOpening.ClosedReceivable(instrument.OpeningStatus))
+        {
+            throw Failure("instrumentId", OpeningInstrumentNotAllocatable);
         }
 
         if (request.EconomicDate == default || request.EconomicDate < endorsedOn)

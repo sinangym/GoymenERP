@@ -528,6 +528,15 @@ public sealed class CustomerInstrumentService(
             return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
                 Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
                     ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        if (CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus))
+        {
+            // P2-f2 (SINAN-CEVAP 7545199574 item 1 (2)): the opening already closed this instrument's receivable (Mikro's
+            // way), so its collection is the bank inflow only — no receipt source, no money event, no customer credit.
+            // The collection movement (to Collected, at the bank account) is the treasury's one inflow for it.
+            return await CollectOpeningAsync(context, metadata, action, keyHash, payloadHash, row, from, request, now,
+                cancellationToken);
+        }
+
         var source = new ReceiptDraftRow
         {
             Id = Guid.NewGuid(),
@@ -593,6 +602,47 @@ public sealed class CustomerInstrumentService(
             "Record", null, source.Version, "{}", CollectionSourceAudit(source, row),
             "Müşteri çeki/senedi tahsilatı kesin kaynak olarak kaydedildi (tek para olayı)");
 
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
+        {
+            dbContext.ChangeTracker.Clear();
+            return beforeSave;
+        }
+
+        if (await SaveAsync(context, CollectCommand, action, keyHash, payloadHash, cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
+        return Disclose(result, amountDecision);
+    }
+
+    /// <summary>
+    /// P2-f2: the collection of an opening instrument whose receivable the opening closed — in ONE save the instrument turns
+    /// <c>Collected</c> at the bank account with its movement (no collection source: the schema allows it only for such an
+    /// instrument), the staged bank claim, the command record and the audit event. The treasury ledger reads the movement
+    /// as the bank inflow; the party ledger writes nothing (the customer was credited at the opening).
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult> CollectOpeningAsync(FinanceContext context, CommandMetadata metadata,
+        FinanceAction action, string keyHash, string payloadHash, CustomerInstrumentRow row, CustomerInstrumentStatus from,
+        CustomerInstrumentCollectRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var versionBefore = row.Version;
+        var before = InstrumentAudit(row);
+        row.Status = (int)CustomerInstrumentStatus.Collected;
+        row.TreasuryAccountId = request.TreasuryAccountId;
+        row.StatusChangedOn = request.CollectedOn;
+        row.UpdatedBy = context.ActorId;
+        row.UpdatedAtUtc = now;
+        row.Version = checked(row.Version + 1);
+        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.CollectedOn,
+            request.TreasuryAccountId, null, null, now));
+        var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
+            cancellationToken);
+        var result = Succeeded(context, row);
+        AddCommand(context, CollectCommand, keyHash, payloadHash, row.Id, result, now);
+        Audit(context, metadata, envelopes.Collect, EntityType, row.Id, "finance.customer-instrument.collected.v1",
+            "Collect", versionBefore, row.Version, before, InstrumentAudit(row),
+            "Açılış çeki/senedi tahsil edildi (yalnız banka girişi; müşteri alacağı açılışta çekle kapanmıştı)");
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
         {
             dbContext.ChangeTracker.Clear();
@@ -1183,6 +1233,8 @@ public sealed class CustomerInstrumentService(
         var facts = await (
                 from instrument in instruments
                 join movement in latest on instrument.Id equals movement.InstrumentId
+                // P2-f2: an opening reversal never existed for the risk.
+                where movement.ToStatus != (int)CustomerInstrumentStatus.OpeningReversed
                 select new CustomerInstrumentRiskFact(instrument.PartyId, instrument.CompanyAccountId,
                     instrument.CurrencyId, movement.ToStatus, instrument.DueOn, instrument.AmountText))
             .ToListAsync(cancellationToken);

@@ -43,7 +43,7 @@ SINAN-CEVAP 7578572430 items 1 and 2 (P2-f1c below is the base).
 - **Frontend:** the allocation form offers the customer's open items in any currency and asks the amount's currency for a
   cross pair; the table shows the server's item side and rate as given. The overdue panel clears its bulk result when the
   as-of day changes (#1292 review A P3). The beneficiary allocation has no screen yet (API only).
-- Migration `20261210094911_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
+- Migration `20261210103102_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
   allocation checks, the widened source-kind and assignment-kind checks). Down guard **THROW 52574** while a cross-currency
   or beneficiary endorsement allocation, a source-kind-5 fact or a kind-4 assignment exists (forward fix).
 

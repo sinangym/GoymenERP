@@ -38,9 +38,9 @@ public sealed class CustomerInstrumentPersistenceModelTests
         Assert.True(instruments.FindProperty(nameof(CustomerInstrumentRow.Version))!.IsConcurrencyToken);
         var identity = Assert.Single(instruments.GetIndexes(), index => index.GetDatabaseName() == "UX_CustomerInstruments_Identity");
         Assert.True(identity.IsUnique);
-        // Covers every row, so a note (no bank) is covered as well: the only filter is on the non-nullable CompanyId
-        // (true for every row), which stops EF's legacy "[BankName] IS NOT NULL" filter in the model-less migration.
-        Assert.Equal("[CompanyId] IS NOT NULL", identity.GetFilter());
+        // Covers every row but an opening reversal (P2-f2), so a note (no bank) is covered as well: the filter is on the
+        // non-nullable Status, which stops EF's legacy "[BankName] IS NOT NULL" filter in the model-less migration.
+        Assert.Equal("[Status] <> 9", identity.GetFilter());
         Assert.False(instruments.FindProperty("CompanyId")!.IsNullable);
         var collection = Assert.Single(instruments.GetIndexes(),
             index => index.GetDatabaseName() == "UX_CustomerInstruments_CollectionSource");
@@ -210,7 +210,7 @@ public sealed class CustomerInstrumentPersistenceModelTests
         var migration = new AddCustomerInstrumentEndorsement();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
         Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(),
-            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentStateCheck);
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentEndorsementStateCheck);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("THROW 52572", guard, StringComparison.Ordinal);
         Assert.Contains("[finance].[CustomerInstruments]", guard, StringComparison.Ordinal);
