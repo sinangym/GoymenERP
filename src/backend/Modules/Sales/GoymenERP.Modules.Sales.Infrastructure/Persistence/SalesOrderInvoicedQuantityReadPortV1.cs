@@ -182,8 +182,10 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
         async Task<bool> HoldsServiceLinesAsync()
         {
             await Fence();
+            // A subcontract (fason, SAT-D175) order keeps its own invoice evidence; B2c-3 service lines are on the other orders.
             var holds = await db.DraftLines.AsNoTracking().AnyAsync(line => line.CompanyId == companyId && line.DraftId == salesOrderId
-                    && line.StockUnitId == null, cancellationToken)
+                    && line.StockUnitId == null && db.Drafts.Any(draft => draft.CompanyId == companyId && draft.Id == salesOrderId
+                        && !draft.IsSubcontractService), cancellationToken)
                 || await db.InvoiceLines.AsNoTracking().AnyAsync(line => line.CompanyId == companyId && line.SalesOrderId == salesOrderId
                     && line.ShipmentId == null, cancellationToken);
             await Fence();
