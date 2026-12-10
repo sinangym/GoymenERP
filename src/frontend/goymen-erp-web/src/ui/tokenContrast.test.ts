@@ -174,8 +174,8 @@ describe('A-PG3 contrast on the soft glass surfaces (worst background, alpha-com
   })
 
   it('measures every text colour the glass surfaces write (or the text sits on its own solid background)', () => {
-    // Fills of their own: menu/dialog buttons, the switch (surface), the active nav row's text, the skip link.
-    const OWN_SOLID_BACKGROUND = ['#fff', '#6b4415', 'var(--goy-ds-color-on-accent)', 'var(--goy-ds-color-accent-text)']
+    // Text on a fill of its own in the palette and dialog files: their buttons (#fff, #6b4415 on white, on-accent).
+    const OWN_SOLID_BACKGROUND = ['#fff', '#6b4415', 'var(--goy-ds-color-on-accent)']
     const measured = new Set(GLASS_PAIRS.map(([, , , foreground]) => (foreground.startsWith('#') ? foreground : `var(--goy-ds-color-${foreground})`)))
     const strip = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '')
     const colours = (css: string) => [...css.matchAll(/(?:^|[\s;{])color:\s*([^;]+);/g)].map((match) => match[1].trim())
@@ -191,10 +191,16 @@ describe('A-PG3 contrast on the soft glass surfaces (worst background, alpha-com
       if (!/\.(toolbar|menuButton|companyPicker\w*|aiToggle|paletteButton|paletteShortcut|newMenu\w*|userMenu\w*|glassSwitch\w*|sidebar\w*|nav\w*|topLink\w*|groupButton|groupLabel|subheading|brand\w*|closeButton|collapseButton)\b/.test(selector)) continue
       // Top-bar buttons draw their text on their own white fill (their base rule says background: #fff), not on
       // glass; the shortcut hint sits inside the palette button.
-      const ownFill = new Map([['aiToggle', 'aiToggle'], ['menuButton', 'menuButton'], ['paletteButton', 'paletteButton'], ['paletteShortcut', 'paletteButton']])
+      // The glass switch's state text sits on the switch's own surface fill (#1304 review: bound to that element).
+      const ownFill = new Map([
+        ['aiToggle', ['aiToggle', '#fff']], ['menuButton', ['menuButton', '#fff']], ['paletteButton', ['paletteButton', '#fff']],
+        ['paletteShortcut', ['paletteButton', '#fff']], ['glassSwitchState', ['glassSwitch', 'var(--goy-ds-color-surface)']],
+      ])
       const owner = ownFill.get(/^\s*\.(\w+)/.exec(selector)?.[1] ?? '')
-      if (owner !== undefined) {
-        expect(new RegExp(`\\.${owner} \\{[^}]*background: #fff;`).test(shell), `${owner} has its own white fill`).toBe(true)
+      // A rule that sets a background of its own is not covered by its owner's fill: it is measured like any other.
+      if (owner !== undefined && !/background/.test(body)) {
+        const [element, fill] = owner
+        expect(new RegExp(`\\.${element} \\{[^}]*background: ${fill.replace(/[()]/g, '\\$&')};`).test(shell), `${element} has its own fill`).toBe(true)
         continue
       }
       for (const value of colours(body)) {
@@ -203,8 +209,11 @@ describe('A-PG3 contrast on the soft glass surfaces (worst background, alpha-com
       }
     }
     const primitives = strip('src/ui/primitives.module.css')
-    const bubble = /\.helpTipBubble \{([^{}]*)\}/.exec(primitives)?.[1] ?? ''
-    for (const value of colours(bubble)) checked.push(['primitives .helpTipBubble', value])
+    // Every rule of the help bubble, its descendants and states included (#1304 review).
+    for (const [, selector, body] of primitives.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.helpTipBubble\b/.test(selector) || /background/.test(body) && !/glass/.test(body)) continue
+      for (const value of colours(body)) checked.push([`primitives ${selector.trim()}`, value])
+    }
     expect(checked.length).toBeGreaterThan(10)
     for (const [where, value] of checked) {
       expect(measured.has(value) || OWN_SOLID_BACKGROUND.includes(value), `${where}: color ${value} is not measured on glass`).toBe(true)
