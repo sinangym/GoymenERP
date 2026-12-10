@@ -37,7 +37,8 @@ class GlassBrowserSuiteContractTests(unittest.TestCase):
         self.assertIn("['default', 'glass', 'reduced-transparency']", spec)
         self.assertIn("prefers-reduced-transparency", spec)
         self.assertNotIn("disableRules", spec)
-        self.assertIn("expect(results.violations", spec)
+        self.assertRegex(spec, r"expect\(\w+\.violations")
+        self.assertIn(".analyze()", spec)
 
 
 if __name__ == "__main__":
