@@ -111,13 +111,23 @@ public static class SalesPriceFloorDecisionBindingV1
         // This exact command changes only FloorException approval fields/version. Its genuine original result retains the unchanged header/line identities.
         var lines = receipt.OriginalResult.Visible.Lines.Select(line => new SalesPriceFloorDecisionSourceLineV1(line.LineId, line.LineNo,
             line.ProductId, line.ProductVersion, line.ProductCode, line.ProductName, line.OrderUnitId, line.Quantity,
-            receipt.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo).Before)).ToArray();
+            receipt.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo).Before,
+            UndecidedServiceLine(receipt.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo)))).ToArray();
         return new(receipt.CompanyId, receipt.DraftId, h.DocumentNo, receipt.ExpectedVersion, revision, h.State, h.ApprovalState,
             h.PartyId, h.CompanyAccountId, h.CurrencyId, h.BusinessDate, Array.AsReadOnly(lines));
     }
     private static SalesWorkInboxDraftLineV1[] Below(SalesPriceFloorDecisionSourceV1 source) => source.Lines
-        .Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial)).OrderBy(x => x.LineNo)
-        .Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode, x.ProductName, x.Commercial)).ToArray();
+        .Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)).OrderBy(x => x.LineNo)
+        .Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode, x.ProductName, x.Commercial,
+            x.IsServiceLine)).ToArray();
+
+    /// <summary>
+    /// B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a recorded decision names every below-floor line, and the domain refuses one
+    /// without an exception request; a below-floor line with none, unchanged, was not part of it — a service (HZM) line, which has
+    /// no floor control. The receipt carries no stock unit, so this is how its source line is marked (the restore applies the same rule).
+    /// </summary>
+    private static bool UndecidedServiceLine(SalesPriceFloorOriginalLineV1 line) =>
+        SalesOrderDraft.IsBelowPriceFloor(line.Before) && line.Before.FloorException is null && line.After == line.Before;
     public static bool TryVersion(string? value, out long version) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out version)
         && version > 0 && version.ToString(CultureInfo.InvariantCulture) == value;
     public static string DecisionKeyHash(string key) => SalesStore.IdempotencyKeyHash(key);

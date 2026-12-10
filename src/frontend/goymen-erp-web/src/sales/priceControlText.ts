@@ -80,6 +80,7 @@ export const PRICE_CONTROL_TEXT = {
       AmountOutOfRange: 'Marj tutarı gösterilebilir aralığın dışında',
       CostRepinPolicyPending: 'Bu satırın maliyetini yeniden sabitleme kararı bekleniyor',
       FormulaGoldenPending: 'Marj formülünün bağımsız örnek doğrulaması bekleniyor',
+      ServiceLine: 'Hizmet satırı: marj kontrolü yok',
     },
   },
   source: {

@@ -144,7 +144,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountDecisionRead.cs"] = new("af2b89ba52a998ff9b6ec0479f01e53c06a2e0172f0a9835c9d940f94f03dab0",
+            // B2c-2b: a service (HZM) line is not a discount-exception line (af2b89ba -> 7013a82b); DbException count unchanged.
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountDecisionRead.cs"] = new("7013a82bfe9e902212669367967832631e4029c411b747788847e2e9d566762a",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
@@ -159,7 +160,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("ff77af829777b65750ce1365de964ae807d4340ac9be60113de6472b079579bf",
+            // B2c-2b: a service (HZM) line is not a below-floor line (ff77af82 -> 63723f9e); DbException count unchanged.
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("63723f9e2e74eaa5531c2f39841deac3f813937e84f5e47ac147f22295b1a155",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),

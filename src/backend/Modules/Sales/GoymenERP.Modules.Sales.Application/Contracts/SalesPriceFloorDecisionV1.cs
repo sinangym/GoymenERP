@@ -45,7 +45,10 @@ public sealed record SalesPriceFloorDecisionSourceV1(Guid CompanyId, Guid DraftI
     int Revision, string State, string ApprovalState, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly BusinessDate,
     IReadOnlyList<SalesPriceFloorDecisionSourceLineV1> Lines);
 public sealed record SalesPriceFloorDecisionSourceLineV1(Guid LineId, int LineNo, Guid ProductId, string ProductVersion,
-    string ProductCode, string ProductName, Guid OrderUnitId, string Quantity, CommercialDraftFields Commercial);
+    string ProductCode, string ProductName, Guid OrderUnitId, string Quantity, CommercialDraftFields Commercial,
+    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): the stored "no stock unit" fact; omitted for a goods line so its digests stay as before.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsServiceLine = false);
 
 /// <summary>
 /// Private proof of the original command, its two stored disclosure variants and its immutable commercial Audit facts.

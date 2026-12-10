@@ -80,7 +80,8 @@ public sealed partial class SalesDraftService
         {
             result = await store.ReviseDraftLinesAsync(envelope, requestHash, commandName, draftId,
                 (draft, now) => draft.ReviseLines(expectedVersion,
-                    [.. inputs.Select(input => input.Commercial is { } commercial && !subcontract
+                    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no discount-exception control.
+                    [.. inputs.Select(input => input.Commercial is { } commercial && !subcontract && input.Product.StockUnit is not null
                         ? input with { Commercial = SalesOrderDraft.WithDiscountLimitCheck(commercial, SalesDiscountLimit.Undefined, scope.ActorId, now) }
                         : input)],
                     [.. removed.Select(removal => new LineRemovalInput(removal.LineId, removal.ReplacedByLineId))],

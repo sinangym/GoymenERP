@@ -1168,3 +1168,23 @@ converted to kilograms; a service line asks no theoretical kg/unit at the approv
 `adet` only). Delivery, dispatch and invoicing of a service line are not opened by this change.
 `20261209175541_AllowServiceLineWithoutStockUnit`: Down refuses with **THROW 52553** while any line has no stock unit
 (forward fix); a store of only stocked lines rolls back freely.
+
+### Service (HZM) line controls and physical consumers (B2c-2b)
+
+SINAN-CEVAP on Issue #1189 7567469098: (1) a service line has no margin, price-floor or discount-exception control; (2) it
+needs no dispatch or waybill and is ready for invoicing after the order approval.
+
+- **Margin** (#1279 A P3-2): no cost is read or pinned for a service line (`PrepareMarginCostsAsync` skips it, the domain
+  `PinMarginCosts` refuses one) and it never takes the kilogram cost unit (`CostUnitOf`). The margin read answers
+  `Unavailable` with the new reason `ServiceLine` (15). The reason is never stored: `CK_*MarginCosts` keeps 1–14.
+- **Floor / discount**: a service line gets no discount check at create, line revision or commercial revision, and no floor
+  exception. The submission gates, `ApprovePriceFloorExceptions` / `ApproveDiscountExceptions`, the work inbox sources and the
+  decision reads use the line-aware predicates (`IsBelowPriceFloor(line)`, `NeedsDiscountExceptionApproval(line)`; readers pass
+  the stored "no stock unit" fact). A goods line is unchanged. A recorded decision's receipt carries no stock unit, so a
+  checkless, unchanged line in it is read as the undecided service line (the domain refuses a goods line that waits without a
+  check or request), and a "decision" made only of such lines is still refused.
+- **Physical consumers** (#1279 A P3-4): `SalesOrderLineReferencePort.ShippableLines` leaves out a service line of a normal
+  order, so loading planning, allocation, linked supply and the Inventory future demand read answer `NotFound` for it and the
+  loading page does not list it. A subcontract service order (SAT-D175) keeps its own delivery flow.
+- **Invoicing without dispatch is not built yet**: the Sales invoice is composed from dispatch shares; a service-line invoice
+  source (order line based) is a separate slice (see the B2c-2b hand-off).

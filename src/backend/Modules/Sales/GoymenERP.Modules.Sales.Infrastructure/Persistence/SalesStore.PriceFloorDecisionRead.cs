@@ -33,7 +33,9 @@ public sealed partial class SalesStore : ISalesPriceFloorDecisionReadStoreV1
             ((InternalApprovalState)h.ApprovalState).ToString(), h.PartyId, h.CompanyAccountId, h.CurrencyId, h.BusinessDate,
             Array.AsReadOnly(rows.Select(x => x.Line!).Select(x => new SalesPriceFloorDecisionSourceLineV1(x.LineId, x.LineNo,
                 x.ProductId, x.ProductVersion, x.ProductCode, x.ProductName, x.OrderUnitId, x.QuantityText,
-                SalesLinePricingJson.Restore(x.UnitPrice, x.PriceUnitId, x.DiscountPercent, x.PricingJson))).ToArray()));
+                SalesLinePricingJson.Restore(x.UnitPrice, x.PriceUnitId, x.DiscountPercent, x.PricingJson),
+                // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no stock unit and no floor/discount control.
+                x.StockUnitId == null)).ToArray()));
 
         async Task Fence()
         {

@@ -42,6 +42,8 @@ public sealed partial class SalesDraftServiceTests
     [InlineData("permission")] [InlineData("missing-result")] [InlineData("unknown-result")]
     [InlineData("private-result")] [InlineData("unknown-audit")]
     [InlineData("changed-price")] [InlineData("changed-requester")] [InlineData("changed-reason")]
+    // B2c-2b: an unrequested, unchanged below-floor line is the undecided service-line shape; a "decision" of only such lines is none.
+    [InlineData("dropped-exception")]
     public async Task Floor_original_receipt_rejects_unproven_or_changed_native_attempt_Audit_and_result(string fault)
     {
         var f = await FloorReceiptFixture(); var audit = f.Audit;
@@ -71,6 +73,12 @@ public sealed partial class SalesDraftServiceTests
             if (fault == "changed-requester") after["lines"]![0]!["floorException"]!["requestedBy"] = "other";
             if (fault == "changed-reason") after["lines"]![0]!["floorException"]!["reason"] = "";
             audit = audit with { AfterJson = after.ToJsonString() };
+        }
+        if (fault == "dropped-exception")
+        {
+            var before = JsonNode.Parse(audit.BeforeJson)!; var after = JsonNode.Parse(audit.AfterJson)!;
+            before["lines"]![0]!["floorException"] = null; after["lines"]![0]!["floorException"] = null;
+            audit = audit with { BeforeJson = before.ToJsonString(), AfterJson = after.ToJsonString() };
         }
         var stored = AuditEvent.Create(new(audit, AuditEventIntegrity.Compute(audit)));
         IReadOnlyList<AuditEvent> events = fault == "missing-audit" ? [] : fault == "duplicate-audit" ? [stored, stored] : [stored];

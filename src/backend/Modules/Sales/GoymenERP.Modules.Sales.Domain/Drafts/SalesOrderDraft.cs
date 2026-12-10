@@ -1074,8 +1074,9 @@ public sealed partial class SalesOrderDraft
             }
 
             // SAT-D195: a subcontract service price is approved by the order's internal approval, never through a discount check.
-            replacements.Add((line, IsSubcontractService
-                ? fields with { DiscountCheck = null }
+            // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no floor or discount-exception control either.
+            replacements.Add((line, IsSubcontractService || line.IsServiceLine
+                ? fields with { DiscountCheck = null, FloorException = null }
                 : WithDiscountLimitCheck(PrepareFloorException(fields, actor, now), limit, actor, now)));
         }
 
@@ -1163,7 +1164,7 @@ public sealed partial class SalesOrderDraft
             throw StateConflict("Fiyat istisnası yalnız hazırlanan veya reddedilmiş taslakta onaylanır.");
         }
 
-        var belowFloor = lines.Where(line => IsBelowFloor(line.Commercial)).ToArray();
+        var belowFloor = lines.Where(line => IsBelowPriceFloor(line)).ToArray();
         if (belowFloor.Length == 0 || inputs.Count != belowFloor.Length
             || inputs.Select(input => input.LineId).Distinct().Count() != inputs.Count
             || inputs.Any(input => belowFloor.All(line => line.Id != input.LineId)))
@@ -1236,7 +1237,7 @@ public sealed partial class SalesOrderDraft
             RequirePriceReferenceQuantity(line, line.Quantity.Value);
         }
 
-        if (lines.Any(line => IsBelowFloor(line.Commercial) && line.Commercial.FloorException?.IsApproved != true))
+        if (lines.Any(line => IsBelowPriceFloor(line) && line.Commercial.FloorException?.IsApproved != true))
         {
             throw new SalesRuleException(SalesRuleCodes.PriceFloorExceptionPending,
                 "Taban fiyatın altındaki her satır farklı yetkili tarafından gerekçeli onaylanmalıdır.");

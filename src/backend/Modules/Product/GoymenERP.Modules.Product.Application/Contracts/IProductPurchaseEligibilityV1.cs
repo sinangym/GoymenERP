@@ -4,7 +4,7 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// Current purchase eligibility under the server company and fresh operational-selection.read.
 /// Active + Purchasable, exact version, the stored purchase unit, accepted family policy and
 /// Settings effective profile are all required. This is neither master authorization nor a conversion.
-/// A service (HZM) card (B2c-2) asks no family policy: its purchase unit must be one of ton, sefer, saat or adet
+/// A service (HZM) card (B2c-2) asks no family policy: its purchase unit must be one of kg, sefer, saat or adet
 /// (references.units.purchase invalid_reference otherwise) and its snapshot says IsService; a stored stock unit or family on
 /// it is refused (references.units.stock / familyId invalid_reference). The unordered acceptance surface refuses it
 /// (productId service_not_receivable): a service is never physically received.
@@ -31,7 +31,7 @@ public sealed record ProductPurchaseEligibilityV1(ProductPurchaseSnapshotV1? Sna
     IReadOnlyList<ProductFieldError> Errors);
 /// <summary>
 /// <see cref="IsService"/> (B2c-2; SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4 "Mal kabul atlansın"): the
-/// card is a service (HZM) card — no stock unit and no family; its purchase unit is one of ton, sefer, saat or adet. A purchase of
+/// card is a service (HZM) card — no stock unit and no family; its purchase unit is one of kg, sefer, saat or adet. A purchase of
 /// it has no goods receipt and no stock entry. False for every stockable card (the default keeps older callers unchanged).
 /// </summary>
 public sealed record ProductPurchaseSnapshotV1(Guid ProductId, string ProductVersion, string Code, string Name,

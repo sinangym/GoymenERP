@@ -104,6 +104,64 @@ public sealed class SalesOrderDraftServiceUnitTests
         Assert.Empty(draft.Lines);
     }
 
+    private static SalesDraftLineInput Priced(SalesDraftLineInput input, bool checkedDiscount) =>
+        input with
+        {
+            Commercial = checkedDiscount
+                ? SalesOrderDraft.WithDiscountLimitCheck(new CommercialDraftFields("100.00", input.OrderUnit.UnitId, null),
+                    SalesDiscountLimit.Undefined, "seller", T0)
+                : new CommercialDraftFields("100.00", input.OrderUnit.UnitId, null),
+        };
+
+    [Fact]
+    public void B2c_2b_a_mixed_draft_names_only_its_goods_line_for_the_discount_exception_and_the_service_line_needs_none()
+    {
+        // SINAN-CEVAP #1189 7567469098 (1): the service line is priced by hand with no check; the goods line keeps SAT-D2/SAT-D43.
+        var draft = Draft();
+        var goods = draft.AddLine(draft.Version, Priced(Line(Unit(KgUnit, "kg", "weight", 3, kilogram: true), 2m, service: false),
+            checkedDiscount: true), T0);
+        var service = draft.AddLine(draft.Version, Priced(Line(Unit(HourUnit, "saat", "time", 2), 7.25m), checkedDiscount: false), T0);
+
+        Assert.True(SalesOrderDraft.NeedsDiscountExceptionApproval(goods));
+        Assert.False(SalesOrderDraft.NeedsDiscountExceptionApproval(service));
+        Assert.True(SalesOrderDraft.NeedsDiscountExceptionApproval(service.Commercial));
+        Assert.False(SalesOrderDraft.IsBelowPriceFloor(service));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, "seller", T0)));
+
+        draft.ApproveDiscountExceptions(draft.Version, [new LineDiscountExceptionApprovalInput(goods.Id, "Sentetik onay")], "approver", T0);
+        draft.Submit(draft.Version, "seller", T0);
+
+        Assert.Equal(InternalApprovalState.PendingApproval, draft.ApprovalState);
+        Assert.Null(service.Commercial.DiscountCheck);
+    }
+
+    [Fact]
+    public void B2c_2b_naming_the_service_line_in_a_discount_exception_is_refused()
+    {
+        var draft = Draft();
+        var goods = draft.AddLine(draft.Version, Priced(Line(Unit(KgUnit, "kg", "weight", 3, kilogram: true), 2m, service: false),
+            checkedDiscount: true), T0);
+        var service = draft.AddLine(draft.Version, Priced(Line(Unit(HourUnit, "saat", "time", 2), 7.25m), checkedDiscount: false), T0);
+
+        Assert.Equal(SalesRuleCodes.DiscountExceptionLinesMismatch, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new LineDiscountExceptionApprovalInput(goods.Id, "a"), new LineDiscountExceptionApprovalInput(service.Id, "b")], "approver", T0)));
+    }
+
+    [Fact]
+    public void B2c_2b_a_service_line_never_pins_a_margin_cost()
+    {
+        var draft = Draft();
+        var service = draft.AddLine(draft.Version, Line(Unit(HourUnit, "saat", "time", 2), 7.25m), T0);
+        draft.Submit(draft.Version, "seller", T0);
+        draft.Approve(draft.Version, "approver", T0);
+        var snapshot = new SalesMarginCostSnapshot(service.Id, draft.Revision, service.Product.ProductId, service.OrderUnit.UnitId,
+            service.Quantity.Value, null, null, SalesLineMarginUnavailableReason.CostSourceMissing, "{\"synthetic\":true}",
+            (DateTimeOffset)draft.Approval.DecidedAtUtc!);
+
+        Assert.Throws<InvalidOperationException>(() => draft.PinMarginCosts([snapshot]));
+        Assert.Empty(draft.MarginCosts);
+    }
+
     [Fact]
     public void The_service_measure_carries_at_most_three_decimals()
     {

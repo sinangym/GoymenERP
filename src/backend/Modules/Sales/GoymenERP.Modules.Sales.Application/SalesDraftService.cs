@@ -226,7 +226,8 @@ public sealed partial class SalesDraftService(
                 foreach (var input in lineInputs)
                 {
                     // SAT-D195: a subcontract service price carries no discount check (the order's internal approval decides it).
-                    draft.AddLine(draft.Version, input.Commercial is { } commercial && !subcontract
+                    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no discount-exception control.
+                    draft.AddLine(draft.Version, input.Commercial is { } commercial && !subcontract && input.Product.StockUnit is not null
                         ? input with { Commercial = SalesOrderDraft.WithDiscountLimitCheck(commercial, discountLimit, scope.ActorId, now) }
                         : input, now);
                 }

@@ -29,8 +29,9 @@ public sealed partial class SalesDraftService
     private static Guid CostUnitOf(SalesOrderDraftLine line) => CostUnitOf(line, PieceMarginGoldenAccepted);
 
     /// <summary>The same choice with the AK-6 switch named (closed: the order unit, exactly as before AK-6).</summary>
+    /// B2c-2b (#1279 A P3-2): a service line never takes the kilogram cost unit; it has no cost at all (<see cref="SalesLineMarginUnavailableReason.ServiceLine"/>).
     internal static Guid CostUnitOf(SalesOrderDraftLine line, bool pieceMarginOpen) =>
-        pieceMarginOpen && !line.OrderUnit.IsKilogram ? SettingsUnitIdentitiesV1.Kilogram : line.OrderUnit.UnitId;
+        pieceMarginOpen && !line.OrderUnit.IsKilogram && !line.IsServiceLine ? SettingsUnitIdentitiesV1.Kilogram : line.OrderUnit.UnitId;
 
     private static SalesMarginCostSnapshot? LastMarginCost(SalesOrderDraft draft, Guid lineId) =>
         draft.MarginCosts.Where(cost => cost.LineId == lineId && cost.Revision <= draft.Revision)
@@ -65,6 +66,8 @@ public sealed partial class SalesDraftService
         (SalesOrderDraftLine Line, SalesMarginCostSnapshot Cost)? carrier = null;
         foreach (var line in draft.Lines.OrderBy(item => item.LineNo))
         {
+            // B2c-2b (SINAN-CEVAP #1189 7567469098 (1), #1279 A P3-2): a service line has no margin control — nothing is read or pinned.
+            if (line.IsServiceLine) continue;
             var previous = LastMarginCost(draft, line.Id);
             // The same product/quantity reinstated after customer rejection keeps its original immutable cost.
             if (previous is not null && SameCostBasis(draft, line, previous))
@@ -210,6 +213,13 @@ public sealed partial class SalesDraftService
     private async Task<ResolvedLineMargin> ResolveLineMarginAsync(Scope scope, SalesOrderDraft draft, SalesOrderTotals totals,
         SalesOrderDraftLine line, CancellationToken cancellationToken)
     {
+        // B2c-2b (SINAN-CEVAP #1189 7567469098 (1), #1279 A P3-2): a service line shows no margin and reads no cost.
+        if (line.IsServiceLine)
+        {
+            var none = UnavailableCost(draft, line, SalesLineMarginUnavailableReason.ServiceLine);
+            return new ResolvedLineMargin(none, NotCalculated(SalesLineMarginUnavailableReason.ServiceLine));
+        }
+
         var cost = LastMarginCost(draft, line.Id);
         if (cost is not null && !SameCostBasis(draft, line, cost)
             && draft.ApprovalState == InternalApprovalState.Approved)

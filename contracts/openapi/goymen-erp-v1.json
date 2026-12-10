@@ -371995,6 +371995,15 @@
             "items": {
               "$ref": "#/components/schemas/PurchaseInvoiceAdditionalCostSelectionV1"
             }
+          },
+          "serviceLines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PurchaseInvoiceServiceLineSelectionV1"
+            }
           }
         },
         "additionalProperties": false
@@ -373806,6 +373815,33 @@
             "format": "uuid"
           },
           "acceptanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PurchaseInvoiceServiceLineSelectionV1": {
+        "required": [
+          "invoiceLineId",
+          "purchaseOrderId",
+          "purchaseOrderLineId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchaseOrderLineId": {
             "type": "string",
             "format": "uuid"
           },

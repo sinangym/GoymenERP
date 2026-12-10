@@ -176,8 +176,8 @@ public sealed partial class PurchaseOrder
 
     /// <summary>
     /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4): a general line that buys a service (HZM) card when
-    /// <paramref name="isService"/> — never in kilograms (<see cref="PurchasingRuleCodes.ServiceLineUnitInvalid"/>); a service measure
-    /// (ton, saat) only on such a line. Every other rule is the goods line's.
+    /// <paramref name="isService"/>, in kg, saat, sefer or adet (SINAN-CEVAP 7568477609 "Hizmette de kg olsun"); a service measure
+    /// (saat) only on such a line (<see cref="PurchasingRuleCodes.ServiceLineUnitInvalid"/>). Every other rule is the goods line's.
     /// </summary>
     public PurchaseOrderLine AddLine(long expectedVersion, Guid lineId, Guid productId, Guid unitId, Quantity ordered, Guid? sourceRequestLineId,
         PurchaseOrderLinePrice? price, bool isService, DateTimeOffset now)
