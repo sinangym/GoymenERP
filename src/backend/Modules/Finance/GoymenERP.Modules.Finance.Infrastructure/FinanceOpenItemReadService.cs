@@ -129,7 +129,13 @@ public sealed partial class FinanceOpenItemReadService(
                      && (transfer.Id == assignment.LastTransferId
                          || transfer.PredecessorAccountId == assignment.CurrentAccountId && transfer.PredecessorPartyId == assignment.CurrentPartyId
                          || transfer.SuccessorAccountId == assignment.CurrentAccountId && transfer.SuccessorPartyId == assignment.CurrentPartyId)
-                 select new HistoricalTransfer(assignment, transfer)).ToList()))
+                 select new HistoricalTransfer(assignment, transfer)).ToList(),
+                dbContext.PartyOffsets.AsNoTracking()
+                    .Where(offset => offset.CompanyId == context.CompanyId && offset.Status == FinancePartyOffsetStatuses.Approved
+                        && (offset.ReceivableOpenItemId == row.Id || offset.PayableOpenItemId == row.Id))
+                    .Select(offset => new HistoricalOffset(offset.Id, offset.CompanyId, offset.PartyId, offset.CompanyAccountId,
+                        offset.CurrencyId, offset.ReceivableOpenItemId, offset.PayableOpenItemId, offset.AmountText,
+                        offset.OccurredOn)).ToList()))
                 .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
         }
