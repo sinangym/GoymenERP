@@ -64,11 +64,19 @@ public sealed partial class SalesDraftServiceTests
             ? Task.FromResult(read(salesOrderLineIds))
             : throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "not wired");
 
-        public Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit,
+        /// <summary>The cursors the service passed (the in-memory page cursor is the next index as text).</summary>
+        public List<string?> ServiceLineCursors { get; } = [];
+
+        public Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor,
             CancellationToken cancellationToken = default)
         {
-            var orders = Drafts.Where(draft => draft.Header.CompanyAccountId == companyAccountId && draft.ServiceLines.Count > 0).ToList();
-            return Task.FromResult(new SalesServiceLineOrderPage([.. orders.Take(limit)], orders.Count > limit));
+            ServiceLineCursors.Add(cursor);
+            var orders = Drafts.Where(draft => draft.Header.CompanyAccountId == companyAccountId && draft.ServiceLines.Count > 0)
+                .Reverse().ToList();
+            var skip = cursor is null ? 0 : int.Parse(cursor, System.Globalization.CultureInfo.InvariantCulture);
+            var page = orders.Skip(skip).Take(limit).ToList();
+            var next = orders.Count > skip + limit ? (skip + limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            return Task.FromResult(new SalesServiceLineOrderPage(page, next));
         }
     }
 }

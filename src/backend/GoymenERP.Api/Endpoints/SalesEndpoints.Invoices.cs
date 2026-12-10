@@ -24,7 +24,7 @@ public static partial class SalesEndpoints
 {
     public const string InvoicesPath = SalesInvoiceApiV1.InvoicesPath;
     private static readonly HashSet<string> InvoiceListQueryNames = new(["pageSize", "cursor"], StringComparer.Ordinal);
-    private static readonly HashSet<string> ServiceLineCandidateQueryNames = new(["companyAccountId"], StringComparer.Ordinal);
+    private static readonly HashSet<string> ServiceLineCandidateQueryNames = new(["companyAccountId", "cursor"], StringComparer.Ordinal);
     private static readonly HashSet<string> InvoiceExportQueryNames = new(["format", "from", "to"], StringComparer.Ordinal);
 
     private static void MapInvoiceEndpoints(IEndpointRouteBuilder endpoints)
@@ -94,9 +94,11 @@ public static partial class SalesEndpoints
             .ProducesErpAuthenticatedProblems();
 
         // B2c-3 (SINAN-CEVAP #1189 7592231410): the service (HZM) order lines of one customer account ready to invoice without a
-        // dispatch note. A read under `sales.invoices.read`; exactly one `companyAccountId`, else 400; no amount is answered.
+        // dispatch note. A read under `sales.invoices.read`; exactly one `companyAccountId` and at most one `cursor` (the previous
+        // page's `nextCursor`), else 400 (a foreign or stale cursor: 400 `invalid_cursor`); no amount is answered.
         invoices.MapGet("/service-line-candidates", async (
             [FromQuery] string? companyAccountId,
+            [FromQuery] string? cursor,
             HttpContext httpContext,
             [FromServices] ISalesInvoiceService service,
             ICorrelationContext correlation,
@@ -104,14 +106,15 @@ public static partial class SalesEndpoints
         {
             SetPrivateNoStore(httpContext.Response);
             if (!HasOnlySingleQuery(httpContext.Request.Query, ServiceLineCandidateQueryNames, ["companyAccountId"])
-                || !Guid.TryParseExact(companyAccountId, "D", out var accountId) || accountId == Guid.Empty)
+                || !Guid.TryParseExact(companyAccountId, "D", out var accountId) || accountId == Guid.Empty
+                || cursor is { Length: 0 or > MaximumCursorLength })
             {
                 return DraftProblem(StatusCodes.Status400BadRequest, "validation_failed", correlation);
             }
 
             try
             {
-                return Results.Json(await service.GetServiceLineCandidatesAsync(accountId, cancellationToken), SalesDraftJson.Options);
+                return Results.Json(await service.GetServiceLineCandidatesAsync(accountId, cursor, cancellationToken), SalesDraftJson.Options);
             }
             catch (SalesDraftServiceException exception)
             {
@@ -120,7 +123,7 @@ public static partial class SalesEndpoints
         })
             .WithName("GetSalesInvoiceServiceLineCandidatesV1")
             .Produces<SalesInvoiceServiceLineCandidatesResponse>()
-            .ProducesErpBadRequest("validation_failed")
+            .ProducesErpBadRequest("validation_failed", SalesDraftProblemCodesV1.InvalidCursor)
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();

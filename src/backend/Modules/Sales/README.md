@@ -1173,23 +1173,31 @@ converted to kilograms; a service line asks no theoretical kg/unit at the approv
 
 SINAN-CEVAP on Issue #1189 7567469098 item 2 and 7592231410: a service line needs no dispatch note; after the order approval
 it is invoiced directly (`POST /api/v1/sales/invoices` takes optional `serviceLines: [{ salesOrderId, salesOrderLineId,
-quantity }]` beside `shares`; `GET /api/v1/sales/invoices/service-line-candidates?companyAccountId=` lists what is left,
-under `sales.invoices.read`, no amount). Stock lines still go through dispatch notes.
+quantity }]` beside `shares`; `GET /api/v1/sales/invoices/service-line-candidates?companyAccountId=[&cursor=]` lists what is
+left, under `sales.invoices.read`, no amount). Stock lines still go through dispatch notes. A subcontract (fason, SAT-D175)
+order is never invoiced here (`service_line_not_invoiceable`, not listed): it keeps its own subcontract invoice flow.
 
 1. The service line's due date and rate day are the invoice preparation day ("Fatura hazırlama günü": the server's business
    day of the create) — the shipment date's place in SAT-D54/D170; point-due orders are unchanged; no service date field.
-2. Partial invoicing: each invoice takes a chosen quantity (in the order unit's scale); at most ordered − cancelled − closed −
-   already on active invoices (`SalesOrderDraft.ServiceLineInvoiceCap`). Above it: 409 `service_line_over_invoiced` (not
-   recorded under the key). The store re-checks under the company's invoice number counter (`SalesStore.ServiceLineInvoicing`):
+2. Partial invoicing: each invoice takes a chosen quantity (in the order unit's scale, at most 3 decimals); at most the
+   line's quantity in the SAME revision the invoice prices on (SAT-D103 basis: the current revision, or the archived approved
+   one for a rejected re-approval or a customer-rejected revision — a rejected 10→15 stays capped at 10) minus what active
+   invoices hold (`SalesOrderDraft.ServiceLineInvoiceCap`); the candidate read shows the same basis quantity as "ordered".
+   Above it: 409 `service_line_over_invoiced` (not recorded under the key). The store re-checks under the company's invoice number counter (`SalesStore.ServiceLineInvoicing`):
    every invoice create moves it and an order close/cancel with service lines moves its version, so racing writers lose with
    409 `concurrent_change` instead of over-invoicing — no lock hint, no raw SQL.
 3. A service line shares an invoice with the customer's shipment shares under SAT-D101 (one customer, currency, rate, due).
    On a foreign-currency invoice every share beside a service line must have shipped on the preparation day (USD:
    `usd_shipment_day_mismatch`, another currency: `rate_mismatch`); a TL invoice has no day condition. A line that is not a
    service line of the customer's order is `service_line_not_invoiceable`.
-4. Order cancel / force-close keeps the invoiced part: the cancellation stores `InvoicedServiceLinesJson`, the force-closure's
-   "shipped" total of a service line is its active invoiced quantity (closed remainder = ordered − invoiced); both are read
-   back on restore and decide the cap.
+4. Order cancel / force-close / user close keeps the invoiced part and takes nothing new: the cancellation stores
+   `InvoicedServiceLinesJson`, the force-closure's per-line "shipped" total of a service line is its active invoiced quantity
+   (the closure snapshot reuses that column for service lines; closed remainder = ordered − invoiced); the force-close
+   preview's `shipped` of a service line is likewise its invoiced quantity. A cancelled or closed order (or a closed line) has
+   no invoiceable remainder: quantity a later rejected, cancelled or officially cancelled invoice releases is NOT invoiceable
+   again (Sinan, Issue #1189: "Siparişin geri açılması gerekir") — the candidate read hides it and a create is refused
+   (`service_line_not_invoiceable`; the store answers `service_line_over_invoiced` under the counter). Only a reopened order
+   could invoice it again; Sales has no reopen path today, so it is refused.
 5. Rejection, cancellation and the proved official cancellation release the quantity like a shipment share (the line's
    release stamp; `UX_InvoiceLines_ActiveShipment` now skips service lines, `IX_InvoiceLines_CompanyId_SalesOrderLineId`
    serves the sum).
@@ -1199,6 +1207,13 @@ under `sales.invoices.read`, no amount). Stock lines still go through dispatch n
    at a re-approval `removedLines[i].lineId` under 409 `sales_revision_blocked`), not recorded. The store re-checks a lowered
    or removed service line under the invoice number counter in the same save. The candidate read shows the order document
    number, line number, product code and name and order unit code as the order line recorded them.
+7. The candidate read is paged in SQL (`ListServiceLineOrdersAsync`): open, non-subcontract orders of the account whose gate can
+   be open (approved, or rejected with an archived revision) and that hold a service line with something left, newest first
+   (`createdAtUtc desc, id desc`), with an account-bound `nextCursor` (`invalid_cursor` for another list's cursor) — old fully
+   invoiced orders never starve a new one.
+8. The order invoiced-quantity read (`ISalesOrderInvoicedQuantityReadPortV1`, delivery progress and the owner axes) is
+   `Unavailable` for an order holding a service line or a service invoice line: what "fully invoiced" means for a service line
+   on those axes (against the ordered quantity, no shipment) is not decided, so it is never answered as a shipment-only total.
 
 The finalized event carries `serviceLineSource` instead of `shipmentSource` for such a line (stock-only events are byte
 identical); Accounting skips it for inventory cost and COGS. A customer return of a service line is refused (not decided).

@@ -4,48 +4,32 @@ namespace GoymenERP.Modules.Sales.Domain.Drafts;
 
 /// <summary>
 /// B2c-3 (SINAN-CEVAP on Issue #1189 7567469098 item 2 and 7592231410): a service (HZM) line needs no dispatch note; after the
-/// order's approval it is invoiced directly, partly if wanted. What it may still take is its CAP minus what active invoices hold:
-/// <list type="bullet">
-/// <item>an open order: the line's ordered quantity (the current revision's);</item>
-/// <item>a cancelled order: what active invoices held at the cancellation (only the uninvoiced rest was cancelled, item 4);</item>
-/// <item>a force-closed order: the line's shipped total at the closure — for a service line the invoiced quantity at the closure
-/// (the closed remainder is ordered − invoiced, item 4);</item>
-/// <item>a line closure (not applicable to a service line today, kept for a stored one): its shipped total at the closure.</item>
-/// </list>
-/// A rejected or cancelled invoice releases its quantity (item 5); the cap does not move with it.
+/// order's approval it is invoiced directly, partly if wanted. What it may still take is its CAP minus what active invoices hold;
+/// the cap is the line's quantity in the revision the invoice's price basis uses (the current approved revision, or — a newer
+/// revision rejected internally or by the customer — the last approved / customer-accepted archive; the caller passes it, the same
+/// revision whose prices the invoice takes, never an unapproved quantity).
+/// A cancelled or closed order (cancel, force-close, user closure, or a closed line) keeps what active invoices held at that moment
+/// (item 4; recorded on the cancellation / closure) and takes NOTHING new: a quantity a later rejected, cancelled or officially
+/// cancelled invoice releases (item 5) is not invoiceable again — SINAN-CEVAP on #1189 "Siparişin geri açılması gerekir": only a
+/// reopened order could take it, and Sales has no reopen path today, so it is refused.
 /// </summary>
 public sealed partial class SalesOrderDraft
 {
     /// <summary>
-    /// The most a service line of this order may ever hold on active invoices; null when the line is not a current service line of
-    /// the order (unknown, removed or a stock line).
+    /// The most a service line of this order may ever hold on active invoices; null when the line is not invoiceable: not a current
+    /// service line of the order (unknown, removed or a stock line), or the order is cancelled or closed, or the line is closed.
+    /// <paramref name="basisQuantity"/> is the line's quantity in the invoice basis revision.
     /// </summary>
-    public decimal? ServiceLineInvoiceCap(Guid lineId)
+    public decimal? ServiceLineInvoiceCap(Guid lineId, decimal basisQuantity)
     {
         var line = lines.FirstOrDefault(candidate => candidate.Id == lineId);
-        if (line is null || !line.IsServiceLine)
+        if (line is null || !line.IsServiceLine || State != SalesDraftState.Draft || Cancellation is not null || ForceClosure is not null
+            || UserClosure is not null || lineClosures.Any(item => item.LineId == lineId))
         {
             return null;
         }
 
-        if (Cancellation is { } cancellation)
-        {
-            return cancellation.InvoicedServiceLines?.FirstOrDefault(item => item.LineId == lineId)?.Quantity ?? 0m;
-        }
-
-        if (ForceClosure is { } closure)
-        {
-            return closure.Lines.FirstOrDefault(item => item.LineId == lineId) is { } snapshot
-                ? decimal.Parse(snapshot.Shipped, NumberStyles.Number, CultureInfo.InvariantCulture)
-                : 0m;
-        }
-
-        if (lineClosures.FirstOrDefault(item => item.LineId == lineId) is { } lineClosure)
-        {
-            return decimal.Parse(lineClosure.ShippedAtClosure, NumberStyles.Number, CultureInfo.InvariantCulture);
-        }
-
-        return line.Quantity.Value;
+        return basisQuantity;
     }
 
     /// <summary>The current service lines of the order (the ones a dispatch note never carries).</summary>

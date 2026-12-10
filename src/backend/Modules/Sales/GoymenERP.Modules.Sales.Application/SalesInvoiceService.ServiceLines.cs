@@ -13,7 +13,8 @@ namespace GoymenERP.Modules.Sales.Application;
 /// the order's approval it is invoiced directly, with the quantity the user chooses:
 /// <list type="number">
 /// <item>its due date and rate day are the invoice preparation day (the server's business day of the create), SAT-D54/D170 unchanged;</item>
-/// <item>the quantity is at most ordered − cancelled − closed − already on active invoices (else 409
+/// <item>the quantity is at most ordered (in the revision the invoice's price basis uses, never an unapproved or rejected
+/// quantity) − cancelled − closed − already on active invoices (else 409
 /// <c>service_line_over_invoiced</c>, not recorded);</item>
 /// <item>it may share an invoice with the customer's shipment shares under the SAT-D101 key (on a foreign-currency invoice only with
 /// shares shipped on the preparation day);</item>
@@ -81,7 +82,9 @@ public sealed partial class SalesInvoiceService
         {
             var field = string.Create(CultureInfo.InvariantCulture, $"serviceLines[{index}]");
             var request = requests[index];
-            if (serviceOrders[request.SalesOrderId] is not { } order)
+            // Review A P1-2: a subcontract (fason, SAT-D175) order is invoiced only through the subcontract invoice path (LOJ-D12:
+            // after the delivery weighing, its own lines); its service lines are never invoiced here.
+            if (serviceOrders[request.SalesOrderId] is not { IsSubcontractService: false } order)
             {
                 reasons.Add(new(field, SalesInvoiceReasonCodesV1.ServiceLineNotInvoiceable));
                 continue;
@@ -101,8 +104,8 @@ public sealed partial class SalesInvoiceService
             }
 
             var current = order.Lines.FirstOrDefault(line => line.Id == request.SalesOrderLineId);
-            if (current is null || order.ServiceLineInvoiceCap(current.Id) is not { } cap
-                || !basis.Lines.TryGetValue(current.Id, out var line) || line.OrderUnitId != current.OrderUnit.UnitId)
+            if (current is null || !basis.Lines.TryGetValue(current.Id, out var line) || line.OrderUnitId != current.OrderUnit.UnitId
+                || order.ServiceLineInvoiceCap(current.Id, line.Quantity) is not { } cap)
             {
                 reasons.Add(new(field, SalesInvoiceReasonCodesV1.ServiceLineNotInvoiceable));
                 continue;
@@ -142,7 +145,7 @@ public sealed partial class SalesInvoiceService
             item.Line.ProductId, item.Line.OrderUnitId, item.Line.IsKilogram, item.Quantity,
             (item.Quantity / 1.000000000000000000000000000m).ToString(CultureInfo.InvariantCulture), item.Line.Commercial, item.Line.Tax!);
 
-    public async Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId,
+    public async Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId, string? cursor = null,
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(ReadPermission, cancellationToken);
@@ -151,11 +154,17 @@ public sealed partial class SalesInvoiceService
             throw new SalesDraftServiceException(400, "validation_failed", [new("companyAccountId", "required")]);
         }
 
+        if (cursor is { Length: 0 or > MaximumCursorLength })
+        {
+            throw new SalesDraftServiceException(400, "validation_failed", [new("cursor", "invalid")]);
+        }
+
         var page = await StoreAsync(scope,
-            () => orders.ListServiceLineOrdersAsync(companyAccountId, SalesInvoiceApiV1.MaximumServiceLineCandidateOrders, cancellationToken),
+            () => orders.ListServiceLineOrdersAsync(companyAccountId, SalesInvoiceApiV1.MaximumServiceLineCandidateOrders, cursor,
+                cancellationToken),
             cancellationToken, ReadPermission);
-        var candidates = page.Items.Where(order => order.CompanyId == scope.CompanyId && GateReason(order) is null
-            && Basis(order).CompanyAccountId == companyAccountId).ToList();
+        var candidates = page.Items.Where(order => order.CompanyId == scope.CompanyId && !order.IsSubcontractService
+            && GateReason(order) is null && Basis(order).CompanyAccountId == companyAccountId).ToList();
         var lineIds = candidates.SelectMany(order => order.ServiceLines.Select(line => line.Id)).ToList();
         var invoicedByLine = lineIds.Count == 0
             ? new Dictionary<Guid, decimal>()
@@ -167,8 +176,8 @@ public sealed partial class SalesInvoiceService
             var basis = Basis(order);
             foreach (var line in order.ServiceLines.OrderBy(line => line.LineNo))
             {
-                if (order.ServiceLineInvoiceCap(line.Id) is not { } cap || !basis.Lines.TryGetValue(line.Id, out var basisLine)
-                    || basisLine.OrderUnitId != line.OrderUnit.UnitId)
+                if (!basis.Lines.TryGetValue(line.Id, out var basisLine) || basisLine.OrderUnitId != line.OrderUnit.UnitId
+                    || order.ServiceLineInvoiceCap(line.Id, basisLine.Quantity) is not { } cap)
                 {
                     continue;
                 }
@@ -181,13 +190,13 @@ public sealed partial class SalesInvoiceService
                 }
 
                 items.Add(new SalesInvoiceServiceLineCandidateView(order.Id, order.DocumentNo, line.Id, line.LineNo,
-                    line.Product.ProductId, line.Product.Code, line.Product.Name, line.OrderUnit.UnitId, line.OrderUnit.UnitCode, QuantityText(line.Quantity.Value), QuantityText(invoicedQuantity),
-                    QuantityText(remaining)));
+                    line.Product.ProductId, line.Product.Code, line.Product.Name, line.OrderUnit.UnitId, line.OrderUnit.UnitCode,
+                    QuantityText(basisLine.Quantity), QuantityText(invoicedQuantity), QuantityText(remaining)));
             }
         }
 
         await RequireStillAsync(scope, ReadPermission, cancellationToken);
-        return new SalesInvoiceServiceLineCandidatesResponse(items, page.HasMore);
+        return new SalesInvoiceServiceLineCandidatesResponse(items, page.NextCursor);
     }
 
     private static string QuantityText(decimal value) => (value / 1.000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);

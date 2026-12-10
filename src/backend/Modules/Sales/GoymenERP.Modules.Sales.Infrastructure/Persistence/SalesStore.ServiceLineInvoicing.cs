@@ -36,24 +36,48 @@ public sealed partial class SalesStore
         return sums.ToDictionary(item => item.LineId, item => item.Quantity);
     }
 
-    public async Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit,
+    public async Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor,
         CancellationToken cancellationToken = default)
     {
-        RequireResolvedCompany();
+        var companyId = RequireResolvedCompany();
         if (companyAccountId == Guid.Empty || limit < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(limit), "Hizmet satırlı sipariş okuması müşteri hesabı ve pozitif sınır ister.");
         }
 
-        var rows = await dbContext.Drafts
-            .Where(draft => draft.CompanyAccountId == companyAccountId
-                && dbContext.DraftLines.Any(line => line.DraftId == draft.Id && line.StockUnitId == null))
-            .OrderBy(draft => draft.CreatedAtUtc).ThenBy(draft => draft.Id)
+        var ordering = ServiceLineOrderOrdering(companyAccountId);
+        const int approved = (int)InternalApprovalState.Approved;
+        const int rejected = (int)InternalApprovalState.Rejected;
+        // A cancelled or closed order takes nothing new (SINAN-CEVAP #1189 "Siparişin geri açılması gerekir").
+        const int open = (int)SalesDraftState.Draft;
+        var query = dbContext.Drafts
+            .Where(draft => draft.CompanyAccountId == companyAccountId && !draft.IsSubcontractService && draft.State == open
+                && (draft.ApprovalState == approved
+                    || (draft.ApprovalState == rejected && dbContext.DraftRevisions.Any(revision => revision.DraftId == draft.Id)))
+                && dbContext.DraftLines.Any(line => line.DraftId == draft.Id && line.StockUnitId == null && line.RemovedInRevision == null
+                    && (dbContext.DraftRevisions.Any(revision => revision.DraftId == draft.Id)
+                        || (dbContext.InvoiceLines
+                            .Where(invoiced => invoiced.ReleasedAtUtc == null && invoiced.ShipmentId == null
+                                && invoiced.SalesOrderLineId == line.LineId)
+                            .Sum(invoiced => (decimal?)invoiced.Quantity) ?? 0m) < line.Quantity)));
+        if (cursor is not null)
+        {
+            var (createdAtUtc, id) = ListCursor.Decode(cursor, companyId, ordering);
+            query = query.Where(row => row.CreatedAtUtc < createdAtUtc || (row.CreatedAtUtc == createdAtUtc && row.Id.CompareTo(id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(draft => draft.CreatedAtUtc).ThenByDescending(draft => draft.Id)
             .Take(limit + 1)
             .ToListAsync(cancellationToken);
-        var drafts = await RestoreAsync([.. rows.Take(limit)], cancellationToken);
-        return new SalesServiceLineOrderPage(drafts, rows.Count > limit);
+        var page = rows.Take(limit).ToList();
+        var drafts = await RestoreAsync(page, cancellationToken);
+        var next = rows.Count > limit ? ListCursor.Encode(companyId, page[^1].CreatedAtUtc, page[^1].Id, ordering) : null;
+        return new SalesServiceLineOrderPage(drafts, next);
     }
+
+    /// <summary>The service-line order page's cursor label: bound to the account, so a cursor never pages another list.</summary>
+    private static string ServiceLineOrderOrdering(Guid companyAccountId) =>
+        string.Create(CultureInfo.InvariantCulture, $"service-line-orders {companyAccountId:N}: createdAtUtc desc, id desc");
 
     /// <summary>
     /// The create's re-check after the counter read: the order versions and the active invoiced quantities are still those the
@@ -71,11 +95,21 @@ public sealed partial class SalesStore
         {
             var orderId = orderGuard.Key;
             var versions = orderGuard.Select(guard => guard.OrderVersion).Distinct().ToArray();
-            var stored = await dbContext.Drafts.AsNoTracking().Where(draft => draft.Id == orderId).Select(draft => (long?)draft.Version)
+            var stored = await dbContext.Drafts.AsNoTracking().Where(draft => draft.Id == orderId)
+                .Select(draft => new { draft.Version, draft.State, draft.IsSubcontractService })
                 .SingleOrDefaultAsync(cancellationToken);
-            if (versions.Length != 1 || stored != versions[0])
+            if (versions.Length != 1 || stored is null || stored.Version != versions[0])
             {
                 throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sipariş, hizmet satırı okunduktan sonra değişti; hiçbir şey kaydedilmedi.");
+            }
+
+            // Issue #1189 ("Siparişin geri açılması gerekir"): a cancelled or closed order keeps what it invoiced and has no new
+            // remainder — quantity a later rejection or cancellation released stays out of reach; a subcontract (fason) order is
+            // never invoiced here. The store keeps this under the counter whatever cap the caller computed.
+            if (stored.State != (int)SalesDraftState.Draft || stored.IsSubcontractService)
+            {
+                throw new SalesRuleException(SalesRuleCodes.InvoiceServiceLineOverInvoiced,
+                    "Sipariş iptal edildi veya kapandı; hizmet satırının yeni faturalanabilir kalanı yok.");
             }
         }
 

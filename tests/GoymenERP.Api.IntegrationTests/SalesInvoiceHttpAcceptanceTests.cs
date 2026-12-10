@@ -476,6 +476,111 @@ public sealed class SalesInvoiceHttpAcceptanceTests(GoymenErpApiFactory factory)
         }
     }
 
+    [Fact]
+    public async Task The_service_line_candidates_answer_200_with_the_page_shape_private_no_store_and_pass_the_account_and_cursor()
+    {
+        var orderId = Guid.NewGuid();
+        var service = new StubInvoiceService
+        {
+            ServiceLineCandidates = (_, _) => Task.FromResult(new SalesInvoiceServiceLineCandidatesResponse(
+                [new SalesInvoiceServiceLineCandidateView(orderId, "SIP-2026-000001", Guid.NewGuid(), 1, Guid.NewGuid(), "HZM-001",
+                    "Sentetik hizmet", Guid.NewGuid(), "kg", "10", "4", "6")], "SENTETIK-next")),
+        };
+        using var host = CreateHost(service);
+        using var client = CreateClient(host);
+
+        using var response = await client.GetAsync($"{ServiceLineCandidatesPath}?companyAccountId={Account:D}&cursor=SENTETIK-cursor");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl is { NoStore: true, Private: true });
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(["items", "nextCursor"], body.RootElement.EnumerateObject().Select(item => item.Name));
+        Assert.Equal("SENTETIK-next", body.RootElement.GetProperty("nextCursor").GetString());
+        var item = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(["salesOrderId", "salesOrderNo", "salesOrderLineId", "lineNo", "productId", "productCode", "productName", "unitId",
+            "unitCode", "ordered", "invoiced", "remaining"], item.EnumerateObject().Select(member => member.Name));
+        Assert.Equal((orderId, "10", "4", "6"), (item.GetProperty("salesOrderId").GetGuid(), item.GetProperty("ordered").GetString(),
+            item.GetProperty("invoiced").GetString(), item.GetProperty("remaining").GetString()));
+        Assert.Equal(1, service.ServiceLineCandidateCalls);
+        Assert.Equal((Account, (string?)"SENTETIK-cursor"), service.LastServiceLineCandidateQuery!.Value);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?companyAccountId=")]
+    [InlineData("?companyAccountId=00000000-0000-0000-0000-000000000000")]
+    [InlineData("?companyAccountId=44444444444444448444444444444444")]
+    [InlineData("?companyAccountId={44444444-4444-4444-8444-444444444444}")]
+    [InlineData("?companyAccountId=SENTETIK")]
+    [InlineData("?companyAccountId=44444444-4444-4444-8444-444444444444&companyAccountId=44444444-4444-4444-8444-444444444444")]
+    [InlineData("?companyAccountId=44444444-4444-4444-8444-444444444444&pageSize=10")]
+    [InlineData("?companyAccountId=44444444-4444-4444-8444-444444444444&cursor=")]
+    [InlineData("?companyAccountId=44444444-4444-4444-8444-444444444444&cursor=a&cursor=b")]
+    public async Task A_service_line_candidates_query_that_is_not_strict_answers_400_before_the_service(string query)
+    {
+        var service = new StubInvoiceService();
+        using var host = CreateHost(service);
+        using var client = CreateClient(host);
+
+        using var response = await client.GetAsync(ServiceLineCandidatesPath + query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, service.ServiceLineCandidateCalls);
+    }
+
+    [Theory]
+    [InlineData(403, "forbidden")]
+    [InlineData(400, "invalid_cursor")]
+    [InlineData(503, "permission_unregistered")]
+    public async Task A_service_line_candidates_refusal_of_the_service_keeps_its_status_and_403_and_503_stay_code_less(int status, string code)
+    {
+        // The service refuses a caller without sales.invoices.read (403) before it reads anything; the read itself is unit-tested.
+        var service = new StubInvoiceService { ServiceLineCandidates = (_, _) => throw new SalesDraftServiceException(status, code) };
+        using var host = CreateHost(service);
+        using var client = CreateClient(host);
+
+        using var response = await client.GetAsync($"{ServiceLineCandidatesPath}?companyAccountId={Account:D}");
+
+        Assert.Equal(status, (int)response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        if (status == 400)
+        {
+            using var body = JsonDocument.Parse(text);
+            Assert.Equal(code, body.RootElement.GetProperty("code").GetString());
+        }
+        else if (code != "forbidden")
+        {
+            Assert.DoesNotContain(code, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"salesOrderId\":\"11111111-1111-4111-8111-111111111111\",\"salesOrderLineId\":\"22222222-2222-4222-8222-222222222222\",\"quantity\":null}")]
+    [InlineData("{\"salesOrderId\":\"11111111-1111-4111-8111-111111111111\",\"salesOrderLineId\":\"22222222-2222-4222-8222-222222222222\"}")]
+    [InlineData("{\"salesOrderId\":\"11111111-1111-4111-8111-111111111111\",\"salesOrderLineId\":\"22222222-2222-4222-8222-222222222222\",\"quantity\":4}")]
+    [InlineData("null")]
+    public async Task A_service_line_of_the_create_body_that_is_not_strict_answers_400_before_the_service(string serviceLine)
+    {
+        var service = new StubInvoiceService();
+        using var host = CreateHost(service);
+        using var client = CreateClient(host);
+        using var request = new HttpRequestMessage(HttpMethod.Post, SalesEndpoints.InvoicesPath)
+        {
+            Content = new StringContent("{\"companyAccountId\":\"" + Account + "\",\"shares\":[],\"serviceLines\":[" + serviceLine + "]}",
+                Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Idempotency-Key", "SENTETIK-service-line-strict");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("validation_failed", body.RootElement.GetProperty("code").GetString());
+        Assert.Empty(service.Keys);
+    }
+
+    private const string ServiceLineCandidatesPath = SalesEndpoints.InvoicesPath + "/service-line-candidates";
+
     private static SalesInvoiceExportV1 ExportAnswer()
     {
         var amounts = new SalesInvoiceAmountsView("10.00", "2.00", "0.00", "12.00", "12.00");
@@ -546,12 +651,19 @@ public sealed class SalesInvoiceHttpAcceptanceTests(GoymenErpApiFactory factory)
         public Func<SalesInvoiceListQuery, Task<SalesInvoiceListResponse>> List { get; set; } = _ => throw new InvalidOperationException("not called");
         public Func<string, Guid, Task<SalesInvoiceCommandResult>> State { get; set; } = (_, _) => throw new InvalidOperationException("not called");
         public Func<SalesInvoiceExportQuery, Task<SalesInvoiceExportV1>> Export { get; set; } = _ => throw new InvalidOperationException("not called");
-        public Func<Guid, Task<SalesInvoiceServiceLineCandidatesResponse>> ServiceLineCandidates { get; set; } =
-            _ => throw new InvalidOperationException("not called");
+        public Func<Guid, string?, Task<SalesInvoiceServiceLineCandidatesResponse>> ServiceLineCandidates { get; set; } =
+            (_, _) => throw new InvalidOperationException("not called");
+        public int ServiceLineCandidateCalls { get; private set; }
+        public (Guid AccountId, string? Cursor)? LastServiceLineCandidateQuery { get; private set; }
         public int ExportCalls { get; private set; }
 
-        public Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId,
-            CancellationToken cancellationToken = default) => ServiceLineCandidates(companyAccountId);
+        public Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId, string? cursor = null,
+            CancellationToken cancellationToken = default)
+        {
+            ServiceLineCandidateCalls++;
+            LastServiceLineCandidateQuery = (companyAccountId, cursor);
+            return ServiceLineCandidates(companyAccountId, cursor);
+        }
         public List<string> Keys { get; } = [];
         public List<string> StateBodies { get; } = [];
 

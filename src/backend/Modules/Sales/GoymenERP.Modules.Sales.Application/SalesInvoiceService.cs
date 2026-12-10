@@ -800,7 +800,7 @@ public sealed partial class SalesInvoiceService(
             return new InvoiceBasis(order.Revision, order.Header.PartyId, order.Header.CompanyAccountId, order.Header.CurrencyId,
                 order.Money.ProfileId, order.Money.ProfileVersion, order.Money.Scale, order.Header.DueTerms, order.Header.BuyerTax,
                 order.Lines.ToDictionary(line => line.Id, line => new BasisLine(line.OrderUnit.UnitId, line.Commercial, line.Tax,
-                    line.OrderUnit.IsKilogram, line.Product.ProductId)));
+                    line.OrderUnit.IsKilogram, line.Product.ProductId, line.Quantity.Value)));
         }
 
         var header = archived.Header
@@ -808,7 +808,7 @@ public sealed partial class SalesInvoiceService(
         return new InvoiceBasis(archived.Revision, header.PartyId, header.CompanyAccountId, header.CurrencyId, archived.MoneyProfileId,
             archived.MoneyProfileVersion, archived.MoneyScale, header.DueTerms, header.BuyerTax,
             archived.Lines.ToDictionary(line => line.LineId, line => new BasisLine(line.OrderUnitId, line.Commercial, line.Tax,
-                IsKilogramUnit(order, line.LineId, line.OrderUnitId), line.ProductId)));
+                IsKilogramUnit(order, line.LineId, line.OrderUnitId), line.ProductId, ArchivedQuantity(line.QuantityText))));
     }
 
     // ---- mapping ------------------------------------------------------------------------------------------------------------
@@ -1059,8 +1059,15 @@ public sealed partial class SalesInvoiceService(
 
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes);
 
+    /// <summary>B2c-3: <see cref="Quantity"/> is the line's quantity in the basis revision (a service line's open-order cap).</summary>
     private sealed record BasisLine(Guid OrderUnitId, CommercialDraftFields Commercial, SalesLineTaxSnapshot? Tax, bool IsKilogram,
-        Guid ProductId);
+        Guid ProductId, decimal Quantity);
+
+    /// <summary>An archived line's exact quantity text; an unreadable one is an invalid basis (fail-closed, nothing is invoiced).</summary>
+    private static decimal ArchivedQuantity(string text) =>
+        decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && value > 0m
+            ? value
+            : throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
 
     /// <summary>One share or service line as the SAT-D101 invoice key sees it: its day (shipment or preparation), customer and basis.</summary>
     private sealed record InvoiceKeyItem(string Field, DateOnly Day, Guid PartyId, InvoiceBasis Basis, IReadOnlyList<SalesDueDate> DueDates,

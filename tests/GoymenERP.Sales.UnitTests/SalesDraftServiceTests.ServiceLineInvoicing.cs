@@ -17,15 +17,20 @@ public sealed partial class SalesDraftServiceTests
 
     /// <summary>The invoice world's stock order (one kg share) plus an approved, customer-accepted kg service order of the same customer.</summary>
     private static async Task<(InvoiceWorld Invoicing, SalesOrderDraftDetailView Service)> ServiceInvoicingAsync(string key,
-        string quantity = "10", string price = "60.00")
+        string quantity = "10", string price = "60.00", bool subcontract = false)
     {
         var invoicing = await InvoiceWorld.CreateAsync();
         var world = invoicing.World;
         world.Products.ServiceProducts.Add(ServiceProduct);
         world.Store.ServiceInvoiced = invoicing.Invoices.ServiceHeld;
+        if (subcontract)
+        {
+            world.ItemTypes = new FakeItemTypes();
+        }
+
         var created = (await world.Service().CreateDraftAsync(new CreateSalesOrderDraftRequest("Order", Party, Account, Day, Currency,
             [new SalesOrderDraftLineRequest(Guid.NewGuid(), ServiceProduct, "7", KgUnit, quantity, UnitPrice: price, PriceUnitId: KgUnit)],
-            DueTerms: TestDueTerms.PointDue30Wire), Metadata($"{key}-create"))).Detail;
+            DueTerms: TestDueTerms.PointDue30Wire) { SubcontractService = subcontract ? true : null }, Metadata($"{key}-create"))).Detail;
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("2"), Metadata($"{key}-submit"));
         var approved = (await WithIndependentApproverAsync(world,
             () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata($"{key}-approve")))).Detail;
@@ -193,19 +198,21 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
-    public async Task An_order_cancel_or_force_close_keeps_only_the_invoiced_service_part_as_the_cap()
+    public async Task An_order_cancel_or_force_close_keeps_the_invoiced_service_part_and_takes_nothing_new()
     {
         var (invoicing, service) = await ServiceInvoicingAsync("svc-inv-close");
         var lineId = service.Lines[0].LineId;
         var draft = invoicing.World.Store.Drafts.Single(candidate => candidate.Id == service.Draft.Id);
-        Assert.Equal(10m, draft.ServiceLineInvoiceCap(lineId));
-        Assert.Null(draft.ServiceLineInvoiceCap(Guid.NewGuid()));
+        Assert.Equal(10m, draft.ServiceLineInvoiceCap(lineId, 10m));
+        Assert.Null(draft.ServiceLineInvoiceCap(Guid.NewGuid(), 10m));
+        Assert.Equal(7m, draft.ServiceLineInvoiceCap(lineId, 7m));
 
         var cancelled = draft.Cancel(draft.Version, "synthetic-canceller", "SENTETIK", new CancellationImpactSnapshot("token", [new("source", "None")]),
             DateTimeOffset.UnixEpoch, [new ServiceLineInvoicedQuantity(lineId, 4m)]);
 
         Assert.Equal([new ServiceLineInvoicedQuantity(lineId, 4m)], cancelled.InvoicedServiceLines);
-        Assert.Equal(4m, draft.ServiceLineInvoiceCap(lineId));
+        // SINAN-CEVAP #1189 "Siparişin geri açılması gerekir": a cancelled order keeps its invoiced part and takes nothing new.
+        Assert.Null(draft.ServiceLineInvoiceCap(lineId, 10m));
         Assert.Throws<ArgumentException>(() => SalesOrderDraftCancellationProbe(invoicing, service, [new(Guid.NewGuid(), 1m)]));
 
         // A force-closure records the invoiced part as the service line's shipped total; the closed remainder is the rest.
@@ -215,7 +222,7 @@ public sealed partial class SalesDraftServiceTests
             new ForceClosureImpactSnapshot("token", [new("source", "None", false)]),
             [new ForceClosureLineInput(closingOrder.Lines[0].LineId, 4m)], DateTimeOffset.UnixEpoch);
         Assert.Equal(("10", "4", "6"), (facts.Lines[0].Ordered, facts.Lines[0].Shipped, facts.Lines[0].ClosedRemainder));
-        Assert.Equal(4m, closable.ServiceLineInvoiceCap(closingOrder.Lines[0].LineId));
+        Assert.Null(closable.ServiceLineInvoiceCap(closingOrder.Lines[0].LineId, 10m));
     }
 
     private static CancellationFacts SalesOrderDraftCancellationProbe(InvoiceWorld invoicing, SalesOrderDraftDetailView service,

@@ -561,8 +561,11 @@ public sealed record SalesServiceLineInvoiceGuardV1(Guid SalesOrderId, long Orde
 public sealed record SalesInvoiceServiceLineCandidateView(Guid SalesOrderId, string SalesOrderNo, Guid SalesOrderLineId, int LineNo,
     Guid ProductId, string ProductCode, string ProductName, Guid UnitId, string UnitCode, string Ordered, string Invoiced, string Remaining);
 
-/// <summary>B2c-3: the service lines of one customer account ready to invoice (oldest order first) and whether more orders exist.</summary>
-public sealed record SalesInvoiceServiceLineCandidatesResponse(IReadOnlyList<SalesInvoiceServiceLineCandidateView> Items, bool HasMore);
+/// <summary>
+/// B2c-3: one page of the service lines of one customer account ready to invoice (newest order first); <c>nextCursor</c> reads
+/// the next page (null on the last). A page may hold fewer lines than its orders (an order with nothing left shows none).
+/// </summary>
+public sealed record SalesInvoiceServiceLineCandidatesResponse(IReadOnlyList<SalesInvoiceServiceLineCandidateView> Items, string? NextCursor);
 
 /// <summary>What the store did for an invoice create: the invoice, recorded now or replayed, and the first correlation.</summary>
 public sealed record SalesInvoiceStoreResult(SalesInvoice Invoice, SalesDraftWriteOutcome Outcome, string OriginalCorrelationId);
@@ -701,9 +704,9 @@ public interface ISalesInvoiceService
 
     /// <summary>
     /// B2c-3: the service (HZM) order lines of one customer account that can be invoiced now (invoicing gate open, quantity left).
-    /// Needs <c>sales.invoices.read</c>; no amount is answered.
+    /// Needs <c>sales.invoices.read</c>; no amount is answered. <paramref name="cursor"/> is the previous page's <c>nextCursor</c>.
     /// </summary>
-    Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId,
+    Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId, string? cursor = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>API-33: sends the draft to approval. Needs <c>sales.invoices.write</c> and price read.</summary>

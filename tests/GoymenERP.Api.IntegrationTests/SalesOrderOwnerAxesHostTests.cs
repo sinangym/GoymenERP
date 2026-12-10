@@ -51,6 +51,7 @@ public sealed partial class SalesOrderOwnerAxesHostTests
     [InlineData("wrong-stock-source")]
     [InlineData("wrong-kilograms")]
     [InlineData("wrong-invoice-quantity")]
+    [InlineData("invoiced-quantity-unavailable")]
     [InlineData("cancelled-invoice")]
     [InlineData("wrong-admission")]
     [InlineData("wrong-invoice-version")]
@@ -167,7 +168,10 @@ public sealed partial class SalesOrderOwnerAxesHostTests
             return Task.FromResult(new SalesShipmentClaimBatchV1(CompanyId, SalesShipmentClaimReadOutcomeV1.Available, result, "batch:1"));
         }
         Task<SalesOrderInvoicedQuantityReadV1> ISalesOrderInvoicedQuantityReadPortV1.ReadAsync(Guid companyId, Guid salesOrderId, Func<CancellationToken, Task> fence, CancellationToken cancellationToken) =>
-            Task.FromResult(ComposeSubcontract ? SubcontractQuantities() : new SalesOrderInvoicedQuantityReadV1(CompanyId, Order, SalesOrderInvoicedQuantityReadOutcomeV1.Available,
+            Task.FromResult(ComposeSubcontract ? SubcontractQuantities()
+                // B2c-3 (PR #1308 P2-2): the Sales read is Unavailable for an order holding a service line; the axes never complete.
+                : Fault == "invoiced-quantity-unavailable" ? new SalesOrderInvoicedQuantityReadV1(CompanyId, Order, SalesOrderInvoicedQuantityReadOutcomeV1.Unavailable, [], null)
+                : new SalesOrderInvoicedQuantityReadV1(CompanyId, Order, SalesOrderInvoicedQuantityReadOutcomeV1.Available,
                 Shares.Select(x => new SalesOrderInvoicedQuantityLineV1(x.ShipmentId == shipment ? Invoice : OtherInvoice,
                     x.ShipmentId == shipment ? invoiceLine : otherInvoiceLine, Line, Unit, x.Quantity, "Normal", "billed:1")).ToArray(), "billed:1", CancelledProofs is { Length: > 0 } || Fault == "historical-cancelled" ? true : Fault == "missing-invoice-history" ? null : false, CancelledProofs));
         public Task<SalesOrderAllocationReadAnswerV2> ReadOrderAllocationsAsync(Guid orderId, CancellationToken cancellationToken) =>

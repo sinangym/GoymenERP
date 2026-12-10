@@ -9,7 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
 
-/// <summary>Reads only Sales-owned invoice evidence. No amount, external document query, stock or invoice mutation.</summary>
+/// <summary>
+/// Reads only Sales-owned invoice evidence. No amount, external document query, stock or invoice mutation. B2c-3 (review P2-2):
+/// an order that holds a service (HZM) line — or any invoice line without a shipment — is <c>Unavailable</c> (fail-closed): a
+/// service line has no shipment claim, and what "fully invoiced" means for it on the delivery-progress and closure axes (against
+/// the ordered quantity, not a shipped one) is not decided, so this read never answers it as zero invoiced.
+/// </summary>
 public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICompanyContext company,
     ISalesSubcontractServiceInvoiceStore subcontractInvoices, ISalesFinalizedShipmentClaimReadPortV1? normalClaims = null)
     : ISalesOrderInvoicedQuantityReadPortV1
@@ -25,6 +30,7 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
         if (companyId == Guid.Empty || salesOrderId == Guid.Empty || freshConsumerFence is null) return Unavailable();
         try
         {
+            if (await HoldsServiceLinesAsync()) return Unavailable();
             var before = await DiscoverAsync();
             if (before.Normal.Length > 0 && normalClaims is null) return Unavailable();
             var lines = new List<SalesOrderInvoicedQuantityLineV1>();
@@ -143,6 +149,7 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
             if (!cancelled.Keys.Order().SequenceEqual(expectedCancelled)) return Unavailable();
             var cancelledProofs = cancelled.Values.OrderBy(x => x.InvoiceId).ToArray();
             var after = await DiscoverAsync();
+            if (await HoldsServiceLinesAsync()) return Unavailable();
             if (JsonSerializer.Serialize(before, Json) != JsonSerializer.Serialize(after, Json)
                 || lines.Any(line => line.InvoiceId == Guid.Empty || line.InvoiceLineId == Guid.Empty
                     || line.SalesOrderLineId == Guid.Empty || line.UnitId == Guid.Empty || line.Quantity <= 0m)
@@ -172,13 +179,23 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
             await freshConsumerFence(cancellationToken);
             if (!company.IsResolved || company.CompanyId != companyId) throw new UnauthorizedAccessException();
         }
+        async Task<bool> HoldsServiceLinesAsync()
+        {
+            await Fence();
+            var holds = await db.DraftLines.AsNoTracking().AnyAsync(line => line.CompanyId == companyId && line.DraftId == salesOrderId
+                    && line.StockUnitId == null, cancellationToken)
+                || await db.InvoiceLines.AsNoTracking().AnyAsync(line => line.CompanyId == companyId && line.SalesOrderId == salesOrderId
+                    && line.ShipmentId == null, cancellationToken);
+            await Fence();
+            return holds;
+        }
         async Task<Discovery> DiscoverAsync()
         {
             await Fence();
             var normal = await (from line in db.InvoiceLines.AsNoTracking()
                                 join header in db.Invoices.AsNoTracking() on new { line.CompanyId, Id = line.InvoiceId }
                                     equals new { header.CompanyId, header.Id }
-                                // B2c-3: a service (HZM) line has no shipment claim; this read stays the shipment-share evidence.
+                                // B2c-3: a service (HZM) line has no shipment claim; an order holding one is Unavailable above.
                                 where line.CompanyId == companyId && line.SalesOrderId == salesOrderId && line.ShipmentId != null
                                 orderby line.InvoiceId, line.LineNo
                                 select new NormalLine(line.InvoiceId, line.LineId, line.ShipmentId!.Value,

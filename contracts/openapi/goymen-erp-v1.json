@@ -179029,6 +179029,13 @@
             }
           },
           {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "description": "Optional client correlation identifier; the server creates one when absent.",
@@ -179155,6 +179162,7 @@
             "x-erp-problem-codes": [
               "company_context_invalid",
               "correlation_metadata_invalid",
+              "invalid_cursor",
               "validation_failed"
             ],
             "x-erp-empty-body-possible": true
@@ -397014,7 +397022,7 @@
       "SalesInvoiceServiceLineCandidatesResponse": {
         "required": [
           "items",
-          "hasMore"
+          "nextCursor"
         ],
         "type": "object",
         "properties": {
@@ -397024,8 +397032,11 @@
               "$ref": "#/components/schemas/SalesInvoiceServiceLineCandidateView"
             }
           },
-          "hasMore": {
-            "type": "boolean"
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

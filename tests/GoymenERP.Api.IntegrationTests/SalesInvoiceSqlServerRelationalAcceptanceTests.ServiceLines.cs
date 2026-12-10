@@ -319,11 +319,11 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>A stored kg SERVICE (HZM, no stock unit) order of the company, submitted and approved through the real Sales store.</summary>
-    private static async Task<SalesOrderDraft> ApprovedServiceOrderAsync(Run run, Guid company, string key)
+    private static async Task<SalesOrderDraft> ApprovedServiceOrderAsync(Run run, Guid company, string key, Guid? account = null)
     {
         var money = new MoneyProfileSnapshot(company, Usd, SalesOrderDraft.MoneyOperation, Guid.NewGuid(), "3", Day, true, Day.AddDays(-30),
             null, 2);
-        var header = new SalesDraftHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Day, Day.AddDays(10), DueTerms: TestDueTerms.PointDue30);
+        var header = new SalesDraftHeader(Guid.NewGuid(), account ?? Guid.NewGuid(), Usd, Day, Day.AddDays(10), DueTerms: TestDueTerms.PointDue30);
         var unitProfile = Guid.NewGuid();
         var unit = new UnitProfileSnapshot(company, Kg, "kg", "weight", unitProfile, "4", true, 3, 3, true, Day.AddDays(-30), null);
         var binding = new UnitBindingSnapshot(company, Kg, unitProfile, "4");

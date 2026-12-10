@@ -23,7 +23,9 @@ public sealed record SalesDraftForceCloseImpactSourceV1(string Source, string St
 /// One order line in the force-close preview: the cancellation preview's owner members (allocations from Inventory, loading
 /// totals from Logistics in the line's order unit; NULL when the owner could not be read — never zero) and
 /// <c>closedRemainder</c>, the remainder a closure WOULD record (ordered − shipped, exact; null when the loading owner is
-/// unreadable).
+/// unreadable). B2c-3: a service (HZM) line never ships — its <c>shipped</c> is what active invoices hold of it (the part the
+/// closure keeps), its loading members are zero, and its <c>closedRemainder</c> is ordered − invoiced (documented, not renamed:
+/// no field is added, the V1 shape stays).
 /// </summary>
 public sealed record SalesDraftForceCloseImpactLineV1(
     Guid LineId,
@@ -55,7 +57,10 @@ public sealed record SalesOrderDraftForceCloseImpactResponse(
 /// <summary>No 30: POST …/{id}/force-close — the expected version (text), the reason (required, ≤ 4000) and the preview token.</summary>
 public sealed record SalesDraftForceCloseRequest(string ExpectedVersion, string Reason, string ImpactToken);
 
-/// <summary>One line as closed: the ordered quantity text, the shipped total and the closed ("iptal edilen") remainder.</summary>
+/// <summary>
+/// One line as closed: the ordered quantity text, the shipped total and the closed ("iptal edilen") remainder. For a service
+/// (HZM) line <c>shipped</c> is the invoiced quantity kept at the closure (B2c-3).
+/// </summary>
 public sealed record SalesDraftForceClosureLineV1(Guid LineId, int LineNo, string Ordered, string Shipped, string ClosedRemainder);
 
 /// <summary>
