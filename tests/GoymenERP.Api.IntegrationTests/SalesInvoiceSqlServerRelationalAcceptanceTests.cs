@@ -416,12 +416,13 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
 
     /// <summary>Stores an invoice and takes it to Approved by another actor (version 3), through the real store.</summary>
     private static async Task<SalesInvoice> ApprovedAsync(Run run, string prefix, string approver,
-        Func<Guid, string, SalesInvoice>? build = null)
+        Func<Guid, string, SalesInvoice>? build = null, IReadOnlyList<SalesServiceLineInvoiceGuardV1>? serviceLineGuards = null)
     {
         var invoiceId = Guid.NewGuid();
         await using var scope = run.Store(CompanyA);
         await scope.Invoices.StoreInvoiceAsync(run.Envelope(prefix + "-create"), Hash('a'),
-            number => build is null ? Invoice(invoiceId, number, run.Actor, Guid.NewGuid(), Guid.NewGuid()) : build(invoiceId, number));
+            number => build is null ? Invoice(invoiceId, number, run.Actor, Guid.NewGuid(), Guid.NewGuid()) : build(invoiceId, number),
+            serviceLineGuards ?? []);
         await scope.Invoices.DecideInvoiceAsync(run.Envelope(prefix + "-submit"), Hash('b'), SalesInvoiceCommands.SubmitV1, invoiceId,
             (invoice, now) => invoice.Submit(1, run.Actor, now), new SalesDraftStateAudit("sales.invoice.submitted.v1", "Submit", "SENTETIK"));
         var approved = await scope.Invoices.DecideInvoiceAsync(run.Envelope(prefix + "-approve", actor: approver,
@@ -938,9 +939,9 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
     /// company (UX_InvoiceMatches_OfficialNo, UX_InvoiceMatches_Ettn).
     /// </summary>
     private static async Task<SalesInvoice> FinalizedAsync(Run run, string prefix, string officialNo, string ettn, string approver,
-        string finalizer, Func<Guid, string, SalesInvoice>? build = null)
+        string finalizer, Func<Guid, string, SalesInvoice>? build = null, IReadOnlyList<SalesServiceLineInvoiceGuardV1>? serviceLineGuards = null)
     {
-        var approved = await ApprovedAsync(run, prefix, approver, build);
+        var approved = await ApprovedAsync(run, prefix, approver, build, serviceLineGuards);
         var matcher = "SENTETIK-matcher-" + Guid.NewGuid().ToString("N");
         var official = new SalesOfficialInvoiceFacts(officialNo, ettn, approved.Header.PartyId, approved.Header.CurrencyId,
             approved.PayableFunctionalAmount, approved.PayableFunctionalAmount, approved.VatFunctionalAmount,
