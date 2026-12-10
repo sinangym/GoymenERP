@@ -815,6 +815,14 @@ public static class ErpPermissions
     public const string FinancePartyBalanceTransfersRecord = "finance.party-balance-transfers.record";
 
     /// <summary>
+    /// FX-F (FNS-D157, FNS-D156, FNS-D144): propose and decide an offset of a party's receivable open item against the same
+    /// party account's payable open item; no money movement. The preparer never approves (service rule). Registered,
+    /// not granted. Company-wide only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinancePartyOffsetsPropose = "finance.party-offsets.propose";
+    public const string FinancePartyOffsetsApprove = "finance.party-offsets.approve";
+
+    /// <summary>
     /// WP12 (FNS-D13/D52): reserve a bank statement import for a Finance bank account and parse its uploaded file into
     /// control lines (a line never creates a movement). Registered, not granted. Company-wide only; not Critical.
     /// </summary>
@@ -2159,6 +2167,8 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinancePartyOffsetsPropose,
+        FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
@@ -2500,6 +2510,8 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinancePartyOffsetsPropose,
+        FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
