@@ -249,7 +249,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
     if (chosen === null || pageAccounts.some((a) => a.partyId === chosen.partyId && a.companyAccountId === chosen.companyAccountId)) return pageAccounts
     return [...pageAccounts, chosen]
   }, [pageAccounts, chosenAccount, values.partyId, values.companyAccountId])
-  const accountsOffer = source.status === 'ready' ? null : (source.header?.accountsOffer ?? null)
+  const accountsOffer = source.status === 'ready' ? (source.accountsOffer ?? null) : (source.header?.accountsOffer ?? null)
   const currencyState: CurrencyReadState | null = source.status === 'ready' ? null : (source.header?.currencies ?? null)
   const missing: readonly MissingReference[] | null = source.status === 'unavailable' ? (source.missing ?? null) : null
   const currencyOptions = useMemo<OrderDraftOptions['currencies']>(
@@ -615,7 +615,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                 return true
               }} />
               </div>
-              {accountsOffer !== null ? (
+              {/* While a new term is read the old page has no continuation; "end of list" would be wrong then. */}
+              {accountsOffer !== null && accountsOffer.searching !== true ? (
                 <p className={styles.readStatus} data-testid="sales-customer-more-status">
                   {accountsOffer.nextCursor !== null ? (
                     <Button

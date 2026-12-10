@@ -115,8 +115,10 @@ export function SearchPicker({
         break
       case 'Enter':
         event.preventDefault()
-        if (open && activeIndex >= 0) choose(activeIndex)
-        else {
+        // While the list is read its options are hidden, so none of them can be chosen (#1294 review N4); a newly typed
+        // term is still sent at once.
+        if (!loading && open && activeIndex >= 0) choose(activeIndex)
+        else if (!loading || draft !== null) {
           searchNow(draft ?? '')
           setOpen(true)
         }
