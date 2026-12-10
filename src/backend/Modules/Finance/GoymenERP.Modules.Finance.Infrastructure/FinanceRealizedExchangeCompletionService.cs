@@ -82,6 +82,9 @@ public sealed class FinanceRealizedExchangeCompletionService(
         var active = FinanceAllocationStatuses.Active;
         var receiptSource = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation;
         var paymentSource = FinanceRealizedExchangeDifferenceSources.PaymentAllocation;
+        var offsetReceivable = FinanceRealizedExchangeDifferenceSources.OffsetReceivable;
+        var offsetPayable = FinanceRealizedExchangeDifferenceSources.OffsetPayable;
+        var approvedOffset = FinancePartyOffsetStatuses.Approved;
         // Pending, never superseded, and its allocation still active (a release, by the allocation command or by an invoice
         // cancellation, reverses the fact instead).
         var pendingQuery = dbContext.RealizedExchangeDifferences.AsNoTracking()
@@ -92,7 +95,10 @@ public sealed class FinanceRealizedExchangeCompletionService(
                 && ((x.SourceKind == receiptSource
                         && dbContext.Allocations.Any(a => a.Id == x.AllocationId && a.Status == active))
                     || (x.SourceKind == paymentSource
-                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))));
+                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    // FX-F1b: an approved offset's leg (an offset has no release yet; its reversal slice reverses the fact).
+                    || ((x.SourceKind == offsetReceivable || x.SourceKind == offsetPayable)
+                        && dbContext.PartyOffsets.Any(o => o.Id == x.AllocationId && o.Status == approvedOffset))));
         var pendingCount = await pendingQuery.CountAsync(cancellationToken);
         var batch = await pendingQuery.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .Take(RealizedExchangeCompletionRules.MaximumPerCommand)

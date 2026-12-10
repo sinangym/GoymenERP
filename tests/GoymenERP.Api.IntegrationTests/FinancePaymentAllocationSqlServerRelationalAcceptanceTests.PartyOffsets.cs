@@ -77,6 +77,46 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
     }
 
     [SqlServerFact]
+    public async Task A_foreign_offset_records_both_legs_realized_differences_and_the_widened_check_Down_refuses_while_they_exist()
+    {
+        // FX-F1b (SINAN-CEVAP #1189 7578712468): actual admission of a USD sales invoice at 34.00 and a USD purchase invoice at
+        // 36.00; the offset of 100.00 USD is approved on a day the synthetic TCMB rate is 35. Each leg records its own
+        // realized difference (both gains of 100.00) in the approval's save; no money event.
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new WidenRealizedExchangeSourcesForOffsets().DownOperations[0]).Sql;
+        await run.ScalarAsync<int>(guard + "\nSELECT 1;");
+        var day = new DateOnly(2026, 11, 1);
+        var receivable = (await run.AdmitForeignAsync(FinanceInvoiceProducerV1.Sales, "250.00", "34.00", "8500.00", day))
+            .Installments[0].OpenItemId;
+        var payable = (await run.AdmitForeignAsync(FinanceInvoiceProducerV1.Purchasing, "100.00", "36.00", "3600.00", day))
+            .Installments[0].OpenItemId;
+        var request = new ProposeFinancePartyOffsetV1(Guid.NewGuid(), receivable, "1", payable, "1", "100.00",
+            new DateOnly(2026, 11, 20), "SENTETIK dovizli mahsup");
+        Assert.Equal(CommandOutcome.Succeeded, (await run.OffsetAsync(Actor, service => service.ProposeAsync(run.OffsetContext(Actor),
+            new CommandMetadata("fx-f1b-propose"), request, CancellationToken.None))).Outcome);
+        Assert.Equal(CommandOutcome.Succeeded, (await run.OffsetAsync(OffsetApprover, service => service.ApproveAsync(
+            run.OffsetContext(OffsetApprover), new CommandMetadata("fx-f1b-approve"), request.OffsetId, new("1", null),
+            CancellationToken.None))).Outcome);
+
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND SourceKind = 3 AND OpenItemId = @item "
+            + "AND BaseTryText = '3400.00' AND SettledTryText = '3500.00' AND Effect = 1 AND DifferenceText = '100.00' AND State = 1",
+            ("@id", request.OffsetId), ("@item", receivable)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND SourceKind = 4 AND OpenItemId = @item "
+            + "AND BaseTryText = '3600.00' AND SettledTryText = '3500.00' AND Effect = 1 AND DifferenceText = '100.00' AND State = 1",
+            ("@id", request.OffsetId), ("@item", payable)));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT (SELECT COUNT(*) FROM finance.MoneyEvents) + (SELECT COUNT(*) FROM finance.OutgoingMoneyEvents)"));
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "\nSELECT 1;"));
+        Assert.Equal(52585, refused.Number);
+        var unknownSource = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+            "UPDATE finance.RealizedExchangeDifferences SET SourceKind = 5 WHERE AllocationId = @id; SELECT 1;", ("@id", request.OffsetId)));
+        Assert.NotEqual(0, unknownSource.Number);
+    }
+
+    [SqlServerFact]
     public async Task Two_proposals_racing_for_the_same_item_store_one()
     {
         await using var run = await Run.StartAsync();
@@ -114,6 +154,24 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
 
     private sealed partial class Run
     {
+        public async Task<FinanceInvoiceOpenItemAdmissionV1> AdmitForeignAsync(FinanceInvoiceProducerV1 producer, string amount,
+            string rate, string functional, DateOnly economicDate)
+        {
+            var invoice = new FinanceInvoiceOpenItemAdmissionV1(Guid.NewGuid(), producer, Guid.NewGuid(), "invoice-v1", Party, Account,
+                FxDollar, rate, [new FinanceInvoiceInstallmentV1(Guid.NewGuid(), Guid.NewGuid(), 1, new DateOnly(2026, 12, 1), amount, functional)],
+                EconomicDate: economicDate);
+            var (companyContext, collector) = Scope(CompanyA);
+            await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
+            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+                new FixedCurrentUser(Actor, CompanyA), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
+                new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            var result = await service.AdmitAsync(new FinanceContext(CompanyA, Actor, $"fx-f1b-{Guid.NewGuid():N}", null),
+                new CommandMetadata($"fx-f1b-admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+            return invoice;
+        }
+
         public FinanceContext OffsetContext(string actor) => new(CompanyA, actor, $"fx-f-{Guid.NewGuid():N}", null);
 
         public async Task<FinancePartyOffsetCommandResultV1> OffsetAsync(string actor,

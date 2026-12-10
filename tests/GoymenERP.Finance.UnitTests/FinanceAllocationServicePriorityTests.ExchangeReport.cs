@@ -130,6 +130,29 @@ public sealed partial class FinanceAllocationServicePriorityTests
             (await denied.ReadAuthorizedAsync(deniedContext, ReportDay, ReportDay, default)).Outcome);
     }
 
+    [Fact]
+    public async Task An_offsets_two_legs_are_reported_as_their_own_sources_and_candidates_per_side()
+    {
+        // FX-F1b: one offset id carries a receivable-leg and a payable-leg fact; each is its own line and candidate side.
+        var company = Guid.NewGuid();
+        var (db, service, context) = ReportFixture(company);
+        var party = Guid.NewGuid(); var account = Guid.NewGuid(); var offset = Guid.NewGuid();
+        db.RealizedExchangeDifferences.AddRange(
+            Fact(company, offset, party, account, FinanceRealizedExchangeDifferenceStates.Calculated, "100.00",
+                FinanceRealizedExchangeDifferenceEffects.Gain, sourceKind: FinanceRealizedExchangeDifferenceSources.OffsetReceivable),
+            Fact(company, offset, party, account, FinanceRealizedExchangeDifferenceStates.Calculated, "40.00",
+                FinanceRealizedExchangeDifferenceEffects.Loss, sourceKind: FinanceRealizedExchangeDifferenceSources.OffsetPayable));
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+
+        var report = (await service.ReadAuthorizedAsync(context, ReportDay, ReportDay, default)).Report!;
+
+        Assert.Equal(new[] { RealizedExchangeDifferenceSourceV1.OffsetReceivable, RealizedExchangeDifferenceSourceV1.OffsetPayable }.Order(),
+            report.Lines.Select(x => x.Source).Order());
+        Assert.All(report.Lines, line => Assert.Equal(offset, line.AllocationId));
+        Assert.Equal(("100.00", "40.00"), (report.GainTry, report.LossTry));
+        Assert.Equal(2, report.Candidates.Count);
+    }
+
     private static (FinanceDbContext Db, FinanceRealizedExchangeDifferenceReportService Service, FinanceContext Context)
         ReportFixture(Guid company, bool deny = false, string? database = null, IFinancePermissionPort? permissions = null)
     {

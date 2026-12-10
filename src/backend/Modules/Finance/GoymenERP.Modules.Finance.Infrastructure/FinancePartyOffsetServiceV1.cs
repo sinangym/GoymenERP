@@ -17,8 +17,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// FX-F (FNS-D157, FNS-D156, FNS-D144): the approved party offset (cari mahsup). A proposal names one receivable and one
 /// payable open item of the same party account and currency and an amount no larger than either outstanding; approval
 /// by someone other than the proposer lowers both items' stored outstanding by that amount in one save with the
-/// command receipt and the audit event. No money event, allocation or second movement is produced. Until the
-/// exchange-difference treatment of an offset is decided (NEEDS-SINAN, Issue #1189) only Turkish lira items are offset.
+/// command receipt and the audit event. No money event, allocation or second movement is produced.
+/// FX-F1b (SINAN-CEVAP Issue #1189 7578712468, "Kur farkı kaydedilsin"): a foreign-currency offset also records, per leg,
+/// the realized exchange difference between the item's invoice rate and the offset day's TCMB forex selling rate, the same
+/// fact a receipt or payment allocation records (kuruş rounding per item, invoice candidate list; a missing rate stays
+/// pending until completed, FNS-D170). Without a composed rate source a foreign offset is refused, never stored unmeasured.
 /// </summary>
 public sealed class FinancePartyOffsetServiceV1(
     FinanceDbContext database,
@@ -180,6 +183,15 @@ public sealed class FinancePartyOffsetServiceV1(
                 || receivable.CurrencyId != row.CurrencyId)
                 return Refused(context, CommandOutcome.Unavailable, FinancePartyOffsetCodesV1.Unavailable);
             if (await PeriodAsync(context, row.OccurredOn, now, cancellationToken) is { } period) return period;
+            // FX-F1b: each leg's realized exchange difference at the offset day's rate (none for a lira item), in this save.
+            foreach (var (item, kind) in new[] { (receivable, FinanceRealizedExchangeDifferenceSources.OffsetReceivable),
+                (payable, FinanceRealizedExchangeDifferenceSources.OffsetPayable) })
+            {
+                if (await FinanceRealizedExchangeDifferences.RecordAsync(rates, kind, context.CompanyId, row.Id, item,
+                        row.PartyId, row.CompanyAccountId, row.AmountText, row.OccurredOn, row.OccurredOn, context.ActorId, now,
+                        cancellationToken) is { } fact)
+                    database.RealizedExchangeDifferences.Add(fact);
+            }
             Reduce(receivable, amount, context.ActorId, now);
             Reduce(payable, amount, context.ActorId, now);
             row.Status = FinancePartyOffsetStatuses.Approved;
@@ -215,9 +227,8 @@ public sealed class FinancePartyOffsetServiceV1(
         if (receivable.PartyId != payable.PartyId || receivable.CompanyAccountId != payable.CompanyAccountId)
             return FinancePartyOffsetCodesV1.AccountMismatch;
         if (receivable.CurrencyId != payable.CurrencyId) return FinancePartyOffsetCodesV1.CurrencyMismatch;
-        // Without the Settings rate source the lira cannot be named, so nothing is offset (fail-closed).
-        if (rates is null || rates.TryCurrencyId == Guid.Empty || receivable.CurrencyId != rates.TryCurrencyId)
-            return FinancePartyOffsetCodesV1.ForeignCurrencyPending;
+        // Without the Settings rate source neither the lira nor a foreign offset's difference can be named (fail-closed).
+        if (rates is null || rates.TryCurrencyId == Guid.Empty) return FinancePartyOffsetCodesV1.RateSourceUnavailable;
         if (!FinanceExactDecimalText.TryParseNonNegative(receivable.OutstandingAmountText, out var receivableLeft)
             || !FinanceExactDecimalText.TryParseNonNegative(payable.OutstandingAmountText, out var payableLeft)
             || amount.CompareTo(receivableLeft) > 0 || amount.CompareTo(payableLeft) > 0)

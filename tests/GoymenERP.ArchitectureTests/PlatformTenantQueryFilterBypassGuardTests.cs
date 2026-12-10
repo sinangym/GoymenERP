@@ -7078,6 +7078,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // used by no other migration.
                 // FX-D (FNS-D159): the Down refuses (52583, used by no other migration) while a cross-currency allocation or a rounding
                 // difference exists; Up widens CK_RealizedExchangeDifferences_Shape with State 4 (SINAN-CEVAP #1189).
+                // FX-F1b (SINAN-CEVAP #1189 7578712468): widens CK_RealizedExchangeDifferences_Shape with the offset legs; the Down
+                // refuses (52585, used by no other migration) while an offset leg fact exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073544_WidenRealizedExchangeSourcesForOffsets.cs"] =
+                    new("426ceece178c8912c00f5f7ab0083a1ad1bdd658551bdffa4067d03474d6bee9", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =
