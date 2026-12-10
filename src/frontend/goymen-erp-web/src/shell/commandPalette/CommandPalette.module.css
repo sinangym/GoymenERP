@@ -15,12 +15,12 @@
   max-height: 70vh;
   display: flex;
   flex-direction: column;
-  background: var(--goy-ds-glass-l3-bg);
+  background: var(--goy-ds-glass-l2-bg);
   color: var(--goy-ds-color-text);
   border: 1px solid var(--goy-ds-glass-border, var(--goy-ds-color-border-control));
   border-radius: 8px;
   box-shadow: var(--goy-ds-glass-highlight), var(--goy-ds-shadow-4, 0 16px 40px rgb(15 23 42 / 25%));
-  backdrop-filter: var(--goy-ds-glass-backdrop-3);
+  backdrop-filter: var(--goy-ds-glass-backdrop-2);
 }
 
 @media (prefers-reduced-motion: no-preference) {
