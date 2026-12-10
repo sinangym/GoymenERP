@@ -796,7 +796,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for #1293 A P2-2: B2c-1/B2c-2b facts + #1293 B P1-1 facts, ordinal-sorted (43f8e878… -> dd2f1acf…).
                 // B2c-3 (service line invoicing): +4 SalesInvoice facts (store, counter race, release, Down 52556), ordinal-sorted (dd2f1acf… -> 5ddbbf75…).
                 // B2c-3 follow-up: +1 service-line revision floor fact (sales_revision_below_invoiced), ordinal-sorted (5ddbbf75… -> 2da977d9…).
-                "2da977d9b24ad585f490f14feb84ca531b003cbe58fe0b7bcaa3e0a81967e365",
+                "770a6c1038bd2667d3c071d5d81007b00ee85a7a61edffaeb905d8891a5c6cea",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1710,7 +1710,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("bb756f6992bb41819f5797ab43eff00ac9b2048e35eb14f7f28780a658dcd610", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // B2c-3: the shipment-claim discovery reads shipment lines only (ShipmentId != null); no API count change (2d136b1f -> 536f2119).
-                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("536f2119fbccfcfe925e7923895d5b039f5ce0b97aead5f07eea06eeeb81a2b5", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("de511f473c96056f3e8498a96249483fe8d695d07753ead8222bf4350f3c4a06", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesFinalizedInvoiceIdentityReadPortV1.cs"] = new("34d86053b97a2ff597158abcb462d12cf83bf55b63f4b3ef0584ac39f024082e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
