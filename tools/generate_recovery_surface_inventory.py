@@ -149,7 +149,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2109
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'c690baec244be2b333b99e88e21ec06c9dc09b6f317c84e883d671ab02534463'
+    '36a859d87a23a981d6a45729ec3faa5811de5fb7d6a0f5db0ae62a3c77e6fc95'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1940,7 +1940,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs": "3f7ba4e6a381dfc4d6c94655c866e027153f6a7e669a4ffc20bde33d7829d6bd",
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": '1158c9ed371775c078448529fc9a3e674951c0564ba3c54455443b211185608f',
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": '35c4b6edecf912ee3b40b2342dd43e213146985792e37788c88076a8adecc4dd',
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": '4ae127abdebae298de1bc6dc0452e28488cd8c1f5af34d70c82953ba1082b484',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": '9cb711a81d78db6dc60219f399deee670e55b480a048f131cf09ce06fe5ac1c6',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": 'c7a49addb71fd16d8ac9a8509f35992283e16a40987f70692fd9b8bdbd4e29a8',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": '1019c0782edb4333666d05a9a3aea1e035796c80dd6134de33d0a11091b8a42a',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs": 'cfc495cb4791125737e101493b706493c3b6aa443e7e4ac81cbe00bfa048b9c0',
