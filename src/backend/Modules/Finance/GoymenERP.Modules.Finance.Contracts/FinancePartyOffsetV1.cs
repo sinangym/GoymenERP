@@ -22,11 +22,8 @@ public static class FinancePartyOffsetCodesV1
     public const string SidesInvalid = "finance_party_offset_sides_invalid";
     public const string AccountMismatch = "finance_party_offset_account_mismatch";
     public const string CurrencyMismatch = "finance_party_offset_currency_mismatch";
-    /// <summary>
-    /// Foreign-currency offsets wait for the decision whether an offset realizes an exchange difference
-    /// (NEEDS-SINAN on Issue #1189); only Turkish lira items are offset until then.
-    /// </summary>
-    public const string ForeignCurrencyPending = "finance_party_offset_foreign_currency_pending";
+    /// <summary>No Settings rate source is composed: the lira and a foreign offset's exchange difference cannot be named.</summary>
+    public const string RateSourceUnavailable = "finance_party_offset_rate_source_unavailable";
     public const string AmountExceedsOutstanding = "finance_party_offset_amount_exceeds_outstanding";
     public const string ItemTransferred = "finance_party_offset_item_transferred";
     public const string BeforeItem = "finance_party_offset_before_item";

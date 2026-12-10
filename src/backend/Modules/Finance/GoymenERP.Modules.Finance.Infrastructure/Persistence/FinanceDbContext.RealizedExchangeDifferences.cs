@@ -56,6 +56,12 @@ internal static class FinanceRealizedExchangeDifferenceSources
 {
     public const int ReceiptAllocation = 1;
     public const int PaymentAllocation = 2;
+
+    /// <summary>FX-F1b (SINAN-CEVAP #1189 7578712468): the receivable leg of an approved party offset; AllocationId is the offset id.</summary>
+    public const int OffsetReceivable = 3;
+
+    /// <summary>FX-F1b: the payable leg of the same approved party offset.</summary>
+    public const int OffsetPayable = 4;
 }
 
 internal static class FinanceRealizedExchangeDifferenceEvents
@@ -112,7 +118,7 @@ internal static class FinanceRealizedExchangeDifferenceEffects
 public sealed partial class FinanceDbContext
 {
     internal const string RealizedExchangeDifferenceCheck =
-        "[SourceKind] IN (1, 2) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
+        "[SourceKind] IN (1, 2, 3, 4) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
         + " AND (([EventKind] = 1 AND [ReversesId] IS NULL) OR ([EventKind] IN (2, 3) AND [ReversesId] IS NOT NULL))"
         + " AND ([EventKind] <> 3 OR [State] = 1)"
         + " AND (([State] = 1 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NOT NULL"

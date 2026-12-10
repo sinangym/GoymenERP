@@ -382495,7 +382495,9 @@
       "RealizedExchangeDifferenceSourceV1": {
         "enum": [
           "Receipt",
-          "Payment"
+          "Payment",
+          "OffsetReceivable",
+          "OffsetPayable"
         ]
       },
       "RealizedExchangeDifferenceStatusV1": {
