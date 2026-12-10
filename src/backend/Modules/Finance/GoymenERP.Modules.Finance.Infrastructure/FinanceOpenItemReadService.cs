@@ -117,6 +117,15 @@ public sealed partial class FinanceOpenItemReadService(
                         dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
                             && source.CurrencyId == value.CurrencyId && source.Status == ManualBankPaymentStatuses.Recorded)
                         && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList(),
+                // P2-f1c: an endorsed customer instrument's F-03 allocations (receivable items only, same currency).
+                dbContext.CustomerInstrumentAllocations.AsNoTracking()
+                    .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
+                        null, null,
+                        dbContext.CustomerInstruments.Any(source => source.CompanyId == value.CompanyId
+                            && source.Id == value.InstrumentId && source.CurrencyId == value.CurrencyId
+                            && source.EndorseePartyId != null))).ToList(),
                 (from reversal in dbContext.InvoiceCancellationItems.AsNoTracking()
                  join cancellation in dbContext.InvoiceCancellations.AsNoTracking()
                      on new { reversal.CompanyId, Id = reversal.CancellationId } equals new { cancellation.CompanyId, cancellation.Id }

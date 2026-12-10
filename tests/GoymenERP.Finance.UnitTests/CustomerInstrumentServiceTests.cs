@@ -622,6 +622,15 @@ public sealed partial class CustomerInstrumentServiceTests
             return new Scope<IFinanceAllocationService>(context, service, Finance(Company, actor));
         }
 
+        public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(string actor, Guid? company = null,
+            IFinancePermissionPort? permissions = null)
+        {
+            var (context, companyContext, collector) = Tracked(company ?? Company);
+            var service = new CustomerInstrumentAllocationService(context, companyContext, new User(actor, company ?? Company),
+                permissions ?? new AllowAll(), collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System);
+            return new Scope<ICustomerInstrumentAllocationService>(context, service, Finance(company ?? Company, actor));
+        }
+
         public Scope<IReversalProposalService> Reversals(string actor)
         {
             var (context, companyContext, collector) = Tracked(Company);

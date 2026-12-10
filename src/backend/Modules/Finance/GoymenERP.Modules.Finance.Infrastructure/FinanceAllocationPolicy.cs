@@ -270,6 +270,124 @@ internal static class FinanceAllocationPolicy
     }
 
     /// <summary>
+    /// P2-f1c (SINAN-CEVAP 7568133617 item 2): an ENDORSED customer instrument allocated to an open RECEIVABLE item of its
+    /// own customer account, like a receipt (the same arithmetic, scale rule and refusal codes). The instrument must be
+    /// Endorsed or EndorsementSettled (a dishonoured one re-opened its receivable: nothing is allocatable), the item open
+    /// and in the instrument's currency, and the date on or after the endorsement. <paramref name="itemAvailable"/> is what
+    /// the instrument's account can still reach of the item (its outstanding less any amount transferred away).
+    /// </summary>
+    public static FinanceAllocationMutation CreateEndorsement(
+        CustomerInstrumentRow instrument,
+        FinanceOpenItemRow openItem,
+        CustomerInstrumentAllocationStateRow? state,
+        CreateCustomerInstrumentAllocationRequest request,
+        DateOnly endorsedOn,
+        string itemAvailable)
+    {
+        ArgumentNullException.ThrowIfNull(instrument);
+        ArgumentNullException.ThrowIfNull(openItem);
+        ArgumentNullException.ThrowIfNull(request);
+        RequireIdentity(request.AllocationId, request.InstrumentId, request.OpenItemId);
+        RequireVersion(request.ExpectedInstrumentVersion, instrument.Version);
+        RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
+        RequireReason(request.Reason);
+        if (instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled))
+        {
+            throw Failure("instrumentId", "finance_allocation_source_not_endorsed");
+        }
+
+        if (request.EconomicDate == default || request.EconomicDate < endorsedOn)
+        {
+            throw Failure("economicDate", "finance_allocation_economic_date_invalid");
+        }
+
+        if (instrument.Id != request.InstrumentId || openItem.Id != request.OpenItemId
+            || instrument.CompanyId != openItem.CompanyId
+            || instrument.PartyId != openItem.PartyId || instrument.CompanyAccountId != openItem.CompanyAccountId
+            || openItem.Status != FinanceOpenItemStatuses.Open)
+        {
+            throw Failure("request", "finance_allocation_reference_invalid");
+        }
+
+        // MOD-15 / ALS-D42: like a receipt, the endorsement (customer credit) closes only a receivable.
+        if (openItem.Direction != FinanceOpenItemDirectionCodes.Receivable)
+        {
+            throw Failure("openItemId", "finance_allocation_direction_mismatch");
+        }
+
+        // A cross-currency pair needs the FX-D realized-exchange measurement of its own source kind: not in this slice.
+        if (openItem.CurrencyId != instrument.CurrencyId)
+        {
+            throw Failure("openItemId", FinanceCrossCurrencyAllocation.UnsupportedCode);
+        }
+
+        if (state is not null
+            && (state.CompanyId != instrument.CompanyId || state.InstrumentId != instrument.Id
+                || state.CurrencyId != instrument.CurrencyId
+                || !FinanceExactDecimalText.Equal(state.OriginalAmountText, instrument.AmountText)))
+        {
+            throw Failure("instrumentId", "finance_allocation_state_invalid");
+        }
+
+        var mutation = Apply(state?.UnallocatedAmountText ?? instrument.AmountText, openItem.OutstandingAmountText,
+            request.Amount, request.Amount, instrument.AmountText);
+        if (!FinanceExactDecimalText.TryParseNonNegative(itemAvailable, out var reachable)
+            || !FinanceExactDecimalText.TryParsePositive(request.Amount, out var amount)
+            || amount.CompareTo(reachable) > 0)
+        {
+            throw Failure("amount", "finance_allocation_exceeds_transferred_amount");
+        }
+
+        return mutation;
+    }
+
+    /// <summary>
+    /// P2-f1c: the release of one active endorsement allocation (the command, the dishonour's reverse entry or the invoice
+    /// cancellation): the amount returns to the instrument's unallocated amount and the item's outstanding amount.
+    /// <paramref name="request"/> is null for a release the system makes in another command's save (no caller versions).
+    /// </summary>
+    public static FinanceAllocationMutation ReleaseEndorsement(
+        CustomerInstrumentAllocationRow allocation,
+        FinanceOpenItemRow openItem,
+        CustomerInstrumentAllocationStateRow state,
+        ReleaseCustomerInstrumentAllocationRequest? request,
+        DateOnly releasedOn)
+    {
+        ArgumentNullException.ThrowIfNull(allocation);
+        ArgumentNullException.ThrowIfNull(openItem);
+        ArgumentNullException.ThrowIfNull(state);
+        if (request is not null)
+        {
+            RequireIdentity(request.AllocationId);
+            RequireVersion(request.ExpectedAllocationVersion, allocation.Version);
+            RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
+            RequireReason(request.Reason);
+            if (allocation.Id != request.AllocationId)
+            {
+                throw Failure("allocationId", "finance_allocation_state_invalid");
+            }
+        }
+
+        if (releasedOn == default || releasedOn < allocation.EconomicDate)
+        {
+            throw Failure("economicDate", "finance_allocation_economic_date_invalid");
+        }
+
+        if (allocation.Status != FinanceAllocationStatuses.Active
+            || allocation.CompanyId != openItem.CompanyId || allocation.CompanyId != state.CompanyId
+            || allocation.OpenItemId != openItem.Id || allocation.InstrumentId != state.InstrumentId
+            || allocation.CurrencyId != openItem.CurrencyId || allocation.CurrencyId != state.CurrencyId
+            || openItem.Direction != FinanceOpenItemDirectionCodes.Receivable
+            || openItem.Status == FinanceOpenItemStatuses.Cancelled)
+        {
+            throw Failure("allocationId", "finance_allocation_state_invalid");
+        }
+
+        return Restore(allocation.AmountText, allocation.AmountText, state.UnallocatedAmountText,
+            state.OriginalAmountText, openItem.OutstandingAmountText, openItem.OriginalAmountText);
+    }
+
+    /// <summary>
     /// FX-D (FNS-D159): the source side and the open item side of the allocation; the same text for a same-currency
     /// allocation, each in its own currency for a cross-currency one.
     /// </summary>
