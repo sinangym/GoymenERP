@@ -13,7 +13,7 @@ class C03BrowserSuiteContractTests(unittest.TestCase):
             package["scripts"]["browser:c03:ci"],
         )
         validator = (ROOT / "tools/validate_browser_acceptance.py").read_text(encoding="utf-8")
-        self.assertIn('READ_ONLY_SUITES = ("smoke", "c03")', validator)
+        self.assertIn('READ_ONLY_SUITES = ("smoke", "c03", "glass")', validator)
 
     def test_c03_binds_real_browser_api_sql_and_negative_edges(self):
         config = (ROOT / "tests/e2e/playwright.cari-c03.config.ts").read_text(encoding="utf-8")

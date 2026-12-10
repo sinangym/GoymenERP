@@ -104,6 +104,8 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
         {
             FinanceRealizedExchangeDifferenceSources.ReceiptAllocation => RealizedExchangeDifferenceSourceV1.Receipt,
             FinanceRealizedExchangeDifferenceSources.PaymentAllocation => RealizedExchangeDifferenceSourceV1.Payment,
+            FinanceRealizedExchangeDifferenceSources.OffsetReceivable => RealizedExchangeDifferenceSourceV1.OffsetReceivable,
+            FinanceRealizedExchangeDifferenceSources.OffsetPayable => RealizedExchangeDifferenceSourceV1.OffsetPayable,
             FinanceRealizedExchangeDifferenceSources.EndorsementAllocation => RealizedExchangeDifferenceSourceV1.Endorsement,
             _ => null,
         };

@@ -108,6 +108,14 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
         }
 
         var itemIds = items.Select(row => row.Id).ToArray();
+        // FX-F: an item with a proposed or approved party offset is not cancelled here; the offset is decided (or, once
+        // the reversal slice exists, reversed) first. The refusal names the offset instead of an unknown stored shape.
+        if (await dbContext.PartyOffsets.AsNoTracking().AnyAsync(row => row.Status != FinancePartyOffsetStatuses.Rejected
+                && (itemIds.Contains(row.ReceivableOpenItemId) || itemIds.Contains(row.PayableOpenItemId)), cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("invoiceId", FinancePartyOffsetCodesV1.OpenItemHasOffset));
+        }
         var allocations = await dbContext.Allocations
             .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
             .OrderBy(row => row.Id)

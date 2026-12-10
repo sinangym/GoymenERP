@@ -181,6 +181,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCreditMovements(modelBuilder);
         ConfigureCreditLimits(modelBuilder);
         ConfigurePartyBalanceTransfers(modelBuilder);
+        ConfigurePartyOffsets(modelBuilder);
         ConfigurePeriodCarry(modelBuilder);
         ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
@@ -2423,6 +2424,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         GuardDocumentNumbers();
         GuardBankTransactionClaims();
         GuardGivenInstrumentFacts();
+        GuardPartyOffsets();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -2852,6 +2854,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(CustomerInstrumentRow.CollectionSourceId), nameof(CustomerInstrumentRow.StatusChangedOn),
                         nameof(CustomerInstrumentRow.EndorseePartyId), nameof(CustomerInstrumentRow.EndorseeCompanyAccountId),
                         nameof(CustomerInstrumentRow.UpdatedBy), nameof(CustomerInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // FX-F: an offset's facts never change; only its single decision (approve or reject) is written.
+                    FinancePartyOffsetRow =>
+                    [
+                        nameof(FinancePartyOffsetRow.Status), nameof(FinancePartyOffsetRow.DecidedBy),
+                        nameof(FinancePartyOffsetRow.DecidedAtUtc), nameof(FinancePartyOffsetRow.DecisionReason),
                     ],
                     // P2-f1c: an endorsement allocation is only released (the guard above admits one version step).
                     CustomerInstrumentAllocationRow =>

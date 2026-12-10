@@ -51,9 +51,9 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
                 nameof(AddGivenInstruments),
                 nameof(AddRealizedExchangeDifferences),
                 nameof(AddCrossCurrencyAllocations),
-                nameof(AddCustomerInstrumentEndorsement),
+                nameof(AddCustomerInstrumentEndorsement), nameof(AddPartyOffsets), nameof(WidenRealizedExchangeSourcesForOffsets),
                 nameof(AddCustomerInstrumentAllocations),
                 nameof(AddEndorsementAllocationFxAndTransfer) },
-            db.Database.GetMigrations().TakeLast(16).Select(x => x.Split('_', 2)[1]));
+            db.Database.GetMigrations().TakeLast(18).Select(x => x.Split('_', 2)[1]));
     }
 }

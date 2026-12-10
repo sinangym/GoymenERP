@@ -10,17 +10,17 @@ import { ShellProvider } from '../shell/ShellProvider'
 import { AppShell } from '../shell/AppShell'
 import { salesRoutes } from './salesRoutes'
 import { SalesPoolCapabilityContext, type SalesPoolCapabilities } from './poolCapabilities'
-import { SalesContactInformationSourceContext, SalesCurrencySourceContext, SalesReferenceSourceContext } from './referenceSource'
+import { SalesContactInformationSourceContext, SalesCurrencySourceContext, SalesReferenceSourceContext, type UseReferenceOptions } from './referenceSource'
 import { controlledContactInformation, controlledCurrencies, controlledSource } from './testHarness'
 import { TEST_POOL } from './poolFixtures'
 
-export function renderPool(initialPath: string, pool: SalesPoolCapabilities = TEST_POOL) {
+export function renderPool(initialPath: string, pool: SalesPoolCapabilities = TEST_POOL, source: UseReferenceOptions = controlledSource) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, refetchOnWindowFocus: false } } })
   const router = createMemoryRouter([{ path: '/', element: <AppShell />, children: salesRoutes }], { initialEntries: [initialPath] })
   return {
     ...render(
       <SalesPoolCapabilityContext.Provider value={pool}>
-        <SalesReferenceSourceContext.Provider value={controlledSource}>
+        <SalesReferenceSourceContext.Provider value={source}>
           <SalesCurrencySourceContext.Provider value={controlledCurrencies}>
             <SalesContactInformationSourceContext.Provider value={controlledContactInformation}>
               <ShellProvider queryClient={queryClient}>

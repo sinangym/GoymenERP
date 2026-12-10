@@ -65,10 +65,17 @@ export const ORDER_DRAFT_TEXT = {
   notChosen: '— seçilmedi —',
   /** SALES-A2a: the header selects' own read states (each real answer, never a guessed option). */
   references: {
-    /** #361: the customer select is one page of the Cari owner's list; the search and the continuation are the server's own. */
-    accountSearch: 'Cari ara',
-    accountSearchHint: 'Kod ya da ada göre; eşleştirmeyi sunucu yapar.',
-    accountSearchSubmit: 'Ara',
+    /**
+     * Screen review C4: the one search-and-choose box for the customer (ui/SearchPicker). #361: the list is one page of
+     * the Cari owner's list; the search and the continuation are the server's own.
+     */
+    accountPicker: {
+      listLabel: 'Cari hesaplar',
+      empty: 'Aramaya uyan cari yok.',
+      loading: 'Cariler okunuyor…',
+      count: (count: number) => `${count} cari listelendi`,
+    },
+    accountPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
     accountsMore: 'Daha fazla cari',
     accountsMoreLoading: 'Yükleniyor…',
     accountsMoreFailed: (reason: string) => `Sonraki cariler okunamadı (${reason}); listelenenler yerinde kaldı.`,
