@@ -106,8 +106,11 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
             var cancellationItems = await Rows(db.InvoiceCancellationItems.AsNoTracking().Where(x => x.CompanyId == companyId
                 && (cancellationIds.Contains(x.CancellationId) || itemIds.Contains(x.OpenItemId)))
                 .OrderBy(x => x.CancellationId).ThenBy(x => x.OpenItemId));
+            // FX-F: approved offsets lower the receivable item's outstanding like a settlement (no money event).
+            var offsets = await Rows(db.PartyOffsets.AsNoTracking().Where(x => x.CompanyId == companyId
+                && itemIds.Contains(x.ReceivableOpenItemId) && x.Status == FinancePartyOffsetStatuses.Approved).OrderBy(x => x.Id));
             return new(items, admissions, allocations, sources, events, reversals, credits, reductions, cancellations,
-                states, assignments, cancellationItems, instruments, movements, bankClaims);
+                states, assignments, cancellationItems, instruments, movements, bankClaims, offsets);
         }
     }
 
@@ -122,7 +125,7 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         FinanceSourceAllocationStateRow[] States, FinancePartyBalanceAssignmentRow[] Assignments,
         FinanceInvoiceCancellationItemRow[]? CancellationItems = null,
         CustomerInstrumentRow[]? Instruments = null, CustomerInstrumentMovementRow[]? InstrumentMovements = null,
-        FinanceBankTransactionClaimRow[]? BankClaims = null);
+        FinanceBankTransactionClaimRow[]? BankClaims = null, FinancePartyOffsetRow[]? Offsets = null);
 
     internal static FinanceSalesInvoiceSettlementV1 Project(Guid companyId, Guid invoiceId, Snapshot proof)
     {
@@ -192,6 +195,14 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                     || outstanding.CompareTo(original) > 0 || (item.Status == FinanceOpenItemStatuses.Closed) != outstanding.IsZero)
                     return unknown;
                 var applied = reduced[item.Id];
+                foreach (var offset in proof.Offsets?.Where(x => x.ReceivableOpenItemId == item.Id) ?? [])
+                {
+                    if (offset.CompanyId != companyId || offset.Status != FinancePartyOffsetStatuses.Approved
+                        || offset.PartyId != item.PartyId || offset.CompanyAccountId != item.CompanyAccountId
+                        || offset.CurrencyId != item.CurrencyId
+                        || !FinanceExactDecimalText.TryParsePositive(offset.AmountText, out var offsetAmount)) return unknown;
+                    applied = applied.Add(offsetAmount);
+                }
                 foreach (var allocation in proof.Allocations.Where(x => x.OpenItemId == item.Id))
                 {
                     if (allocation.CompanyId != companyId || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId

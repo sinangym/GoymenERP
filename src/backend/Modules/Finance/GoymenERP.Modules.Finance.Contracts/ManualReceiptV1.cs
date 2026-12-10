@@ -138,6 +138,8 @@ public enum FinanceAction
     ChangeGivenInstrumentStatus,
     // P2-f1a (SINAN-CEVAP 7555933914 item 1): endorsing a customer instrument to a supplier; its own name.
     EndorseCustomerInstrument,
+    // FX-F (FNS-D157/D144): the approved party offset (cari mahsup); proposal and decision are separate names.
+    ProposePartyOffset, ApprovePartyOffset,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

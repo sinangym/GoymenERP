@@ -603,6 +603,23 @@ below; the "same currency as the item" rule above holds when `AmountCurrencyId` 
 | Ledger | `CurrencyConversionDebit` / `CurrencyConversionCredit` rows derived from the allocation (and the `…Reversal…` pair on release) keep each currency's balance equal to its open items; no money event |
 | Migration `20261209190237_AddCrossCurrencyAllocations` | Columns, the two checks, and `CK_RealizedExchangeDifferences_Shape` widened with `State = 4`. `Down` refuses with `THROW 52583` while a cross-currency allocation or a rounding row exists (forward fix) |
 
+## FX-F: approved party offset (cari mahsup) — FNS-D157, FNS-D156, FNS-D144
+
+A party account's receivable open item is closed against the same account's payable open item by an offset that another
+authorised user approves. No money event, allocation or second movement is produced; approval lowers both items' stored
+outstanding by the offset amount in one save with the receipts and the audit events.
+
+| Part | What |
+|---|---|
+| HTTP | `POST /api/v1/finance/party-offsets` (`ProposeFinancePartyOffsetV1`), `POST …/{offsetId}/approval` (`ApproveFinancePartyOffsetV1`), `POST …/{offsetId}/rejection` (`RejectFinancePartyOffsetV1`), `GET …/pending`, `GET …/{offsetId}`. `Idempotency-Key` required; 200 / 403 / 409 (version, not pending, idempotency) / 422 (rule) / 503; replay headers |
+| Authority | New names `finance.party-offsets.propose` / `.approve` (registered, company-wide only, not Critical, **not granted** to any role or seed; grant is a human gate), plus `finance.party-ledger.read` and `.amount.read` because the offset shows amounts. No shell capability yet (the screen is FX-F2) |
+| Rules | One receivable and one payable item, both `Open`, same party and company account, same currency; the amount is positive and not above either outstanding; the offset day is not before either item's economic date and passes the period rule; expected item versions at proposal and the offset version at decision; one open proposal per item (`finance_party_offset_already_pending`, filtered unique indexes); an item with a balance-transfer position is refused (`finance_party_offset_item_transferred`); the approver is not the proposer (`finance_approver_is_proposer`, also `CK_PartyOffsets_Decision`); a rejection needs a reason and may come from the proposer (withdraw) |
+| Currency | Only Turkish lira items are offset (`finance_party_offset_foreign_currency_pending`) until the decision whether an offset of foreign-currency items realizes an exchange difference (NEEDS-SINAN on Issue #1189) |
+| Readers | The dated open-item read (aging, FX valuation, AI due items) and the sales invoice settlement proof count approved offsets dated by their own day; the stored-outstanding readers (party accounts, balance summary, risk) need no change. An invoice with a proposed or approved offset is not cancelled (`finance_open_item_has_party_offset`), and a balance transfer refuses an account whose open item has one (`finance_balance_transfer_item_has_party_offset`); the offset reversal is a later slice. Only Proposed → Approved / Rejected is ever written (write guard) |
+| Ledger | No ledger rows: the party's net balance per currency does not change (the receivable and payable item rows are already there) |
+| Persistence | `PartyOffsets` (both legs on one row; status Proposed/Approved/Rejected; only the decision columns are ever updated; never deleted) and `PartyOffsetCommands` (immutable receipts, key per command name) |
+| Migration `20261209235741_AddPartyOffsets` | Two tables, checks and indexes. `Down` refuses with `THROW 52584` while any offset or receipt is stored (forward fix) |
+
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 
 A RECORDED manual bank payment is reversed only through a proposal that another authorised user approves (the same
