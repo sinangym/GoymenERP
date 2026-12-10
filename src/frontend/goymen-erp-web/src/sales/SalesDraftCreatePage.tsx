@@ -97,6 +97,7 @@ import { useCompanyDirectory } from '../shell/useShellOrchestrator'
 import { Button } from '../ui/Button'
 import { HelpTip } from '../ui/HelpTip'
 import { Field } from '../ui/Field'
+import { SearchPicker } from '../ui/SearchPicker'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { SalesDueTermsEditor } from './SalesDueTermsEditor'
 import { BuyerTaxFields } from './SalesTaxFields'
@@ -195,7 +196,6 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   // typed-through) or continues with the server's cursor. The chosen account is kept across searches in the STATE and
   // on the SCREEN: when the current page does not carry it, the option is merged back in with the label captured at
   // the choice (no extra read), so the select keeps showing it and the submit is validated against the list shown.
-  const [accountSearchInput, setAccountSearchInput] = useState('')
   const [accountSearch, setAccountSearch] = useState('')
   const [quickUnresolved, setQuickUnresolved] = useState(false)
   const [chosenAccount, setChosenAccount] = useState<AccountOption | null>(null)
@@ -579,50 +579,26 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
             <section className={styles.section} aria-labelledby="sales-create-customer">
               <h2 id="sales-create-customer">{PAGE.sections.customer}</h2>
               <div className={styles.customerRow}>
-              <Field id="sales-customer-search" label={T.references.accountSearch} help={T.references.accountSearchHint}
-                helpTipSubject={T.references.accountSearch}>
+              {/* Screen review C4: one box finds and chooses the customer; the list is the server's answer. */}
+              <Field id={ORDER_FIELD.customer} label={T.field.customer} error={errors[ORDER_FIELD.customer]}
+                help={T.references.accountPickerHint} helpTipSubject={T.field.customer}>
                 {(control) => (
-                  <div className={styles.searchRow}>
-                    <input
-                      {...control}
-                      className={styles.control}
-                      type="search"
-                      maxLength={200}
-                      value={accountSearchInput}
-                      onChange={(event) => setAccountSearchInput(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          setAccountSearch(accountSearchInput)
-                        }
-                      }}
-                      data-testid="sales-customer-search"
-                    />
-                    <Button type="button" onClick={() => setAccountSearch(accountSearchInput)} data-testid="sales-customer-search-button">
-                      {T.references.accountSearchSubmit}
-                    </Button>
-                  </div>
-                )}
-              </Field>
-              <Field id={ORDER_FIELD.customer} label={T.field.customer} error={errors[ORDER_FIELD.customer]}>
-                {(control) => (
-                  <select
-                    {...control}
-                    className={styles.control}
-                    value={values.partyId === '' ? '' : `${values.partyId}|${values.companyAccountId}`}
-                    onChange={(event) => {
-                      const [partyId = '', companyAccountId = ''] = event.target.value.split('|')
+                  <SearchPicker
+                    control={control}
+                    options={accounts.map((a) => ({ key: `${a.partyId}|${a.companyAccountId}`, label: a.label }))}
+                    selectedKey={values.partyId === '' ? '' : `${values.partyId}|${values.companyAccountId}`}
+                    selectedLabel={chosenCustomerLabel}
+                    onSearch={setAccountSearch}
+                    onSelect={(key) => {
+                      const [partyId = '', companyAccountId = ''] = key.split('|')
                       setChosenAccount(accounts.find((a) => a.partyId === partyId && a.companyAccountId === companyAccountId) ?? null)
                       setValues((v) => setAccount(v, partyId, companyAccountId))
                     }}
-                  >
-                    <option value="">{T.choose}</option>
-                    {accounts.map((a) => (
-                      <option key={`${a.partyId}|${a.companyAccountId}`} value={`${a.partyId}|${a.companyAccountId}`}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </select>
+                    loading={accountsOffer?.searching ?? false}
+                    text={T.references.accountPicker}
+                    maxLength={200}
+                    testId="sales-customer-picker"
+                  />
                 )}
               </Field>
               <CariQuickCreate onUnresolvedChange={setQuickUnresolved} initialRoles={PARTY_ROLE_FLAG.Customer} disabled={frozen} onCreated={async (record, signal) => {
