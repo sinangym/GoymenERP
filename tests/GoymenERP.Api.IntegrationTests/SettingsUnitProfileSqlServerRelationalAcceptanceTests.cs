@@ -62,10 +62,10 @@ public sealed class SettingsUnitProfileSqlServerRelationalAcceptanceTests
         using var viewer = run.Client(viewerSubject, CompanyA);
         using var editorB = run.Client(editorBSubject, CompanyB);
         var approvedA = ApprovedUnitProfileCatalog.Approved.Entries.Single(entry => entry.CompanyId == CompanyA && entry.UnitId == Kilogram);
-        // AK-1: company A's approved entries are kg and piece, and sefer, saat and ton since SINAN-CEVAP 2026-12-09 (#1189);
-        // every count below follows the catalog, not a literal.
+        // AK-1: company A's approved entries are kg and piece, and sefer and saat since SINAN-CEVAP 2026-12-09 (#1189; ton was
+        // removed again by SINAN-CEVAP 7568477609); every count below follows the catalog, not a literal.
         var approvedEntriesA = ApprovedUnitProfileCatalog.Approved.Entries.Count(entry => entry.CompanyId == CompanyA);
-        Assert.Equal(5, approvedEntriesA);
+        Assert.Equal(4, approvedEntriesA);
         var transfer = new TransferUnitProfileBaselineRequestV1("SENTETIK birim profili başlangıç aktarımı");
         var record = new RecordUnitProfileRequestV1("1", Kilogram, approvedA.Scale, approvedA.IsActive, "SENTETIK birim profili");
 
@@ -85,6 +85,15 @@ public sealed class SettingsUnitProfileSqlServerRelationalAcceptanceTests
         using (var forbidden = await viewer.SendAsync(Json(HttpMethod.Post, Transfer, "k-forbidden", transfer)))
         {
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        }
+
+        Assert.Equal((0, 0), (await run.ScalarAsync<int>(CountRows), await run.ScalarAsync<int>(CountMarkers)));
+
+        // #1293 B P3-4 (SINAN-CEVAP 7568477609): the editor refuses an active ton profile before anything is written.
+        using (var ton = await editor.SendAsync(Json(HttpMethod.Post, Versions, "k-ton",
+            record with { ExpectedVersion = "0", UnitId = SettingsUnitIdentitiesV1.Tonne, Scale = 0, IsActive = true })))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, ton.StatusCode);
         }
 
         Assert.Equal((0, 0), (await run.ScalarAsync<int>(CountRows), await run.ScalarAsync<int>(CountMarkers)));

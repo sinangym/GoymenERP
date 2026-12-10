@@ -18,12 +18,13 @@ internal static class SalesOrderUnitPolicy
         || (profile.UnitId == SettingsUnitIdentitiesV1.Piece && string.Equals(profile.DimensionCode, PieceDimensionCode, StringComparison.Ordinal));
 
     /// <summary>
-    /// SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876, continuing 7560369948; KIM-D125): a service (HZM) line — the Product
-    /// owner names no stock unit — is entered in the card's own sales unit, one of ton, sefer, saat or adet, each the Settings
-    /// standard identity in its own dimension. Never kilograms, and never applied to a stockable card (SAT-D443 stays as it is).
+    /// SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876, continuing 7560369948; KIM-D125) and SINAN-CEVAP 7568477609 ("Hizmette de
+    /// kg olsun"): a service (HZM) line — the Product owner names no stock unit — is entered in the card's own sales unit, one of kg,
+    /// sefer, saat or adet (kg by its profile, the others the Settings standard identity in its own dimension). Ton is used on no
+    /// card. Never applied to a stockable card (SAT-D443 stays as it is).
     /// </summary>
     internal static bool IsApprovedForService(UnitProfileV1 profile) =>
-        !profile.IsKilogram && ServiceUnits.Any(unit => unit.UnitId == profile.UnitId
+        profile.IsKilogram || ServiceUnits.Any(unit => unit.UnitId == profile.UnitId
             && string.Equals(unit.DimensionCode, profile.DimensionCode, StringComparison.Ordinal));
 
     /// <summary>The order unit a line's product allows: <see cref="IsApprovedForService"/> without a stock unit, else <see cref="IsApproved"/>.</summary>
@@ -32,7 +33,7 @@ internal static class SalesOrderUnitPolicy
 
     private static readonly (Guid UnitId, string DimensionCode)[] ServiceUnits =
     [
-        (SettingsUnitIdentitiesV1.Tonne, "weight"), (SettingsUnitIdentitiesV1.Trip, PieceDimensionCode),
+        (SettingsUnitIdentitiesV1.Trip, PieceDimensionCode),
         (SettingsUnitIdentitiesV1.Hour, "time"), (SettingsUnitIdentitiesV1.Piece, PieceDimensionCode),
     ];
 }

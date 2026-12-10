@@ -145,6 +145,8 @@ public sealed partial class PurchaseOrder
         var order = new PurchaseOrder(id, request.CompanyId, supplierPartyId, request.Id, now, preparedBy: preparedBy);
         foreach (var requestLine in request.Lines)
         {
+            // B2c-2: this copy makes goods lines only; a service measure (saat) needs the Product owner's service answer.
+            RequireServiceUnit(false, requestLine.Quantity.Unit);
             order.lines.Add(new PurchaseOrderLine(Identity.Require(lineIds(), nameof(lineIds)), requestLine.ProductId,
                 requestLine.UnitId, requestLine.Quantity, PurchaseOrderLineKind.General, null, requestLine.Id));
         }
@@ -169,7 +171,16 @@ public sealed partial class PurchaseOrder
     /// the line is "fiyat bekliyor" and the order is still approvable and receivable (ALS-D18).
     /// </summary>
     public PurchaseOrderLine AddLine(long expectedVersion, Guid lineId, Guid productId, Guid unitId, Quantity ordered, Guid? sourceRequestLineId,
-        PurchaseOrderLinePrice? price, DateTimeOffset now)
+        PurchaseOrderLinePrice? price, DateTimeOffset now) =>
+        AddLine(expectedVersion, lineId, productId, unitId, ordered, sourceRequestLineId, price, isService: false, now);
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4): a general line that buys a service (HZM) card when
+    /// <paramref name="isService"/>, in kg, saat, sefer or adet (SINAN-CEVAP 7568477609 "Hizmette de kg olsun"); a service measure
+    /// (saat) only on such a line (<see cref="PurchasingRuleCodes.ServiceLineUnitInvalid"/>). Every other rule is the goods line's.
+    /// </summary>
+    public PurchaseOrderLine AddLine(long expectedVersion, Guid lineId, Guid productId, Guid unitId, Quantity ordered, Guid? sourceRequestLineId,
+        PurchaseOrderLinePrice? price, bool isService, DateTimeOffset now)
     {
         RequireVersion(expectedVersion);
         RequireStatus(PurchaseOrderStatus.Draft, PurchasingRuleCodes.OrderNotDraft, "Yalnız taslak siparişe satır eklenebilir.");
@@ -198,12 +209,14 @@ public sealed partial class PurchaseOrder
         }
 
         RequireNewLineId(lineId);
+        RequireServiceUnit(isService, ordered.Unit);
         if (price is not null)
         {
             RequirePrice(price, unitId, ordered);
         }
 
-        var line = new PurchaseOrderLine(lineId, productId, unitId, ordered, PurchaseOrderLineKind.General, null, sourceRequestLineId, price);
+        var line = new PurchaseOrderLine(lineId, productId, unitId, ordered, PurchaseOrderLineKind.General, null, sourceRequestLineId, price,
+            isService);
         lines.Add(line);
         Touch(now);
         return line;
@@ -421,6 +434,12 @@ public sealed partial class PurchaseOrder
         // guard, its own code and its test (ORG #288 P3-1): a cancelled order is never reported as "not approved".
         RequireNotCancelled();
         var general = FindLine(generalLineId);
+        if (general.IsService)
+        {
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineNotBreakable,
+                "Hizmet satırı teknik kırılıma ayrılmaz.");
+        }
+
         if (general.Kind != PurchaseOrderLineKind.General)
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.TechnicalLineNotBreakable,
@@ -472,6 +491,13 @@ public sealed partial class PurchaseOrder
         }
 
         var line = FindLine(lineId);
+        if (line.IsService)
+        {
+            // B2c-2 (SINAN-CEVAP 2026-12-09, #1189 7560369948 item 4 "Mal kabul atlansın"): no goods receipt, no stock entry.
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineNotReceivable,
+                "Hizmet satırına mal kabul yapılmaz; hizmet alışı faturayla kapanır.");
+        }
+
         if (accepted.IsGreaterThan(line.RemainingQuantity))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.AcceptanceExceedsRemaining,
@@ -518,7 +544,8 @@ public sealed partial class PurchaseOrder
                 $"İptal gerekçesi en fazla {MaximumReasonLength} karakterdir; fazlası kesilmez, reddedilir.");
         }
 
-        if (lines.All(line => line.RemainingQuantity.IsZero))
+        // SINAN-CEVAP 7581557712: a service line's invoiced part is not a cancellable remainder.
+        if (lines.All(line => line.UninvoicedRemainder.IsZero))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.OrderNothingToCancel,
                 "Siparişin kabul edilmemiş kalanı yok; iptal edilecek miktar bulunmuyor.");
@@ -533,6 +560,29 @@ public sealed partial class PurchaseOrder
         cancellationHistory.Add(new(checked(Version + 1), Cancellation));
         Status = PurchaseOrderStatus.Cancelled;
         Touch(now);
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): the owner store gives, under the order's line locks and just
+    /// before a remainder cancel or a line closure, the quantity incoming invoices already bound to each service (HZM) line. Those
+    /// commands then move only the uninvoiced remainder (6 of 10 saat invoiced → 4 cancelled or closed); the invoiced part stays, the
+    /// line ends complete at it, and nothing invoice- or accounting-side happens. Every call replaces the whole set: a service line
+    /// not named is reset to zero. The rebuild calls it with each stored closure's or cancel's own quantities (never the current
+    /// bindings) and resets it once the history is replayed.
+    /// </summary>
+    internal void BindInvoicedServiceQuantities(IReadOnlyDictionary<Guid, Quantity> invoiced)
+    {
+        foreach (var line in lines.Where(line => line.IsService && line.Kind == PurchaseOrderLineKind.General))
+        {
+            line.BindInvoicedServiceQuantity(Quantity.Zero(line.Quantity.Unit));
+        }
+
+        foreach (var (lineId, quantity) in invoiced)
+        {
+            var line = lines.SingleOrDefault(candidate => candidate.Id == lineId)
+                ?? throw new PurchasingRuleException(PurchasingRuleCodes.InternalInvariant, "İç tutarsızlık: faturalanan hizmet satırı siparişte yok.");
+            line.BindInvoicedServiceQuantity(quantity);
+        }
     }
 
     /// <summary>
@@ -563,7 +613,8 @@ public sealed partial class PurchaseOrder
         RequireClosureReason(reason, PurchasingRuleCodes.LineClosureReasonRequired, "Satır kapanışı gerekçe ister.",
             PurchasingRuleCodes.LineClosureReasonTooLong, "Kapanış gerekçesi");
         var slices = TechnicalSlicesOf(line.Id);
-        if (line.RemainingQuantity.IsZero && slices.All(slice => slice.RemainingQuantity.IsZero))
+        // SINAN-CEVAP 7581557712: a fully invoiced service line has nothing left to close.
+        if (line.UninvoicedRemainder.IsZero && slices.All(slice => slice.RemainingQuantity.IsZero))
         {
             throw new PurchasingRuleException(PurchasingRuleCodes.LineNothingToClose,
                 "Satırın kabul edilmemiş kalanı yok; kapatılacak miktar bulunmuyor.");
@@ -860,9 +911,22 @@ public sealed partial class PurchaseOrder
         }
     }
 
-    /// <summary>What is still expected from the supplier in one unit: future supply, never stock.</summary>
+    /// <summary>
+    /// B2c-2: a service measure (<see cref="QuantityUnit.Measure"/>: saat) is used only on a service line. A service line may be in
+    /// kilograms (SINAN-CEVAP 7568477609 on Issue #1189, "Hizmette de kg olsun": e.g. contract painting is entered in kg).
+    /// </summary>
+    private static void RequireServiceUnit(bool isService, QuantityUnit unit)
+    {
+        if (!isService && unit == QuantityUnit.Measure)
+        {
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineUnitInvalid,
+                "Saat yalnız hizmet satırında kullanılır.");
+        }
+    }
+
+    /// <summary>What is still expected from the supplier in one unit: future supply, never stock. A service line is no supply (B2c-2).</summary>
     public Quantity RemainingCommitment(QuantityUnit unit) =>
-        lines.Where(line => line.Quantity.Unit == unit)
+        lines.Where(line => line.Quantity.Unit == unit && !line.IsService)
             .Aggregate(Quantity.Zero(unit), (sum, line) => sum.Add(line.RemainingQuantity));
 
     private PurchaseOrderLine RequireClosureTarget(Guid lineId, string notApprovedCode, string notApprovedMessage)

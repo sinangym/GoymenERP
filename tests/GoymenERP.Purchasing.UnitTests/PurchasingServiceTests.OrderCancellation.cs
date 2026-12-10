@@ -157,6 +157,27 @@ public sealed partial class PurchasingServiceTests
     }
 
     [Fact]
+    public async Task The_impact_preview_cancels_only_a_service_lines_uninvoiced_remainder_and_a_fully_invoiced_service_order_has_nothing()
+    {
+        // #1293 B review 3 P2-1, SINAN-CEVAP 7581557712: the preview moves what the cancel moves (6 of 10 saat invoiced → 4).
+        var world = new World();
+        var order = PurchaseOrder.Create(Guid.NewGuid(), Company, Guid.NewGuid(), DateTimeOffset.UtcNow, "SENTETIK-hazirlayan");
+        var line = order.AddLine(1, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Quantity.Of(10m, QuantityUnit.Measure), null, null,
+            isService: true, DateTimeOffset.UtcNow);
+        order.Approve(2, "SENTETIK-onaylayan", DateTimeOffset.UtcNow);
+        world.Store.PlantOrder(new StoredPurchaseOrder(order, Guid.NewGuid(), new DateOnly(2026, 12, 10),
+            new Dictionary<Guid, string> { [line.Id] = "1" }));
+
+        world.Store.InvoicedServiceQuantities[line.Id] = Quantity.Of(6m, QuantityUnit.Measure);
+        var partial = await world.Service().GetOrderCancelImpactAsync(order.Id);
+        Assert.Equal((true, (string?)null, "4"), (partial.Cancellable, partial.Blocker, Assert.Single(partial.Lines).ToCancel));
+
+        world.Store.InvoicedServiceQuantities[line.Id] = Quantity.Of(10m, QuantityUnit.Measure);
+        var full = await world.Service().GetOrderCancelImpactAsync(order.Id);
+        Assert.Equal((false, PurchasingRuleCodes.OrderNothingToCancel, "0"), (full.Cancellable, full.Blocker, Assert.Single(full.Lines).ToCancel));
+    }
+
+    [Fact]
     public async Task Once_the_bound_approved_order_is_cancelled_the_request_can_be_rejected_No161()
     {
         var world = new World();

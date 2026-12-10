@@ -51,9 +51,9 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.Created, stocked.StatusCode);
         await run.ExecuteAsync("BEGIN TRANSACTION; " + guard + " ROLLBACK TRANSACTION;");
 
-        // SINAN-CEVAP 2026-12-09 (#1189 7564357876): the service line is in the card's own sales unit (ton), never kilograms.
-        var ton = SettingsUnitIdentitiesV1.Tonne;
-        using var created = await client.SendAsync(Post("SENTETIK-service-line", Json(ServiceProduct, unitId: ton),
+        // SINAN-CEVAP 2026-12-09 (#1189 7564357876): the service line is in the card's own sales unit (here saat).
+        var hour = SettingsUnitIdentitiesV1.Hour;
+        using var created = await client.SendAsync(Post("SENTETIK-service-line", Json(ServiceProduct, unitId: hour),
             Guid.NewGuid().ToString("N")));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var draftId = (await Result(created)).GetProperty("detail").GetProperty("draft").GetProperty("id").GetGuid();
@@ -61,7 +61,7 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM sales.DraftLines WHERE DraftId = @id AND ProductId = @product AND StockUnitCompanyId IS NULL "
             + "AND StockUnitId IS NULL AND StockUnitProfileId IS NULL AND StockUnitProfileVersion IS NULL AND SalesUnitId = @unit",
-            ("@id", draftId), ("@product", ServiceProduct), ("@unit", ton)));
+            ("@id", draftId), ("@product", ServiceProduct), ("@unit", hour)));
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM sales.DraftLines WHERE ProductId = @product AND StockUnitId = @unit", ("@product", FixedProduct), ("@unit", FixedUnit)));
         Assert.Equal(inventoryBefore, await run.ScalarAsync<long>(InventoryRows));
@@ -82,7 +82,7 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task A_service_line_is_stored_in_ton_and_saat_at_the_unit_scale_while_a_stocked_card_in_ton_is_refused()
+    public async Task A_service_line_is_stored_in_kg_and_saat_at_the_unit_scale_while_ton_is_refused_on_every_card()
     {
         await using var run = await Run.StartAsync(services =>
         {
@@ -102,11 +102,11 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
         client.DefaultRequestHeaders.Remove("X-Correlation-Id");
         var inventoryBefore = await run.ScalarAsync<long>(InventoryRows);
 
-        // SINAN-CEVAP 2026-12-09 (#1189 7564357876): ton carries 3 decimals and saat 2, stored exactly.
-        foreach (var (unit, quantity, code, scale) in new[]
+        // SINAN-CEVAP 7568477609 ("Hizmette de kg olsun", replacing ton): kg carries 3 decimals and saat 2, stored exactly.
+        foreach (var (unit, quantity, code, scale, kilogram) in new[]
                  {
-                     (SettingsUnitIdentitiesV1.Tonne, "2.125", "t", 3),
-                     (SettingsUnitIdentitiesV1.Hour, "7.25", "saat", 2),
+                     (SettingsUnitIdentitiesV1.Kilogram, "2.125", "kg", 3, 1),
+                     (SettingsUnitIdentitiesV1.Hour, "7.25", "saat", 2, 0),
                  })
         {
             using var created = await client.SendAsync(Post($"SENTETIK-service-{code}", Json(ServiceProduct, unitId: unit, quantity: quantity),
@@ -115,9 +115,9 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
             var draftId = (await Result(created)).GetProperty("detail").GetProperty("draft").GetProperty("id").GetGuid();
             Assert.Equal(1, await run.ScalarAsync<int>(
                 "SELECT COUNT(*) FROM sales.DraftLines WHERE DraftId = @id AND StockUnitId IS NULL AND OrderUnitId = @unit "
-                + "AND OrderUnitCode = @code AND OrderUnitIsKilogram = 0 AND OrderUnitScale = @scale AND Quantity = @quantity "
+                + "AND OrderUnitCode = @code AND OrderUnitIsKilogram = @kilogram AND OrderUnitScale = @scale AND Quantity = @quantity "
                 + "AND QuantityText = @text",
-                ("@id", draftId), ("@unit", unit), ("@code", code), ("@scale", scale),
+                ("@id", draftId), ("@unit", unit), ("@code", code), ("@scale", scale), ("@kilogram", kilogram),
                 ("@quantity", decimal.Parse(quantity, System.Globalization.CultureInfo.InvariantCulture)), ("@text", quantity)));
             using var detail = await client.GetAsync($"{Api.Endpoints.SalesEndpoints.DraftsPath}/{draftId:D}");
             Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
@@ -129,6 +129,13 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
         using (var tooFine = await client.SendAsync(Post("SENTETIK-service-saat-too-fine",
                    Json(ServiceProduct, unitId: SettingsUnitIdentitiesV1.Hour, quantity: "7.255"), Guid.NewGuid().ToString("N"))))
             Assert.Equal(HttpStatusCode.UnprocessableEntity, tooFine.StatusCode);
+        // SINAN-CEVAP 7568477609: a ton answer (Settings has no ton profile any more) is refused on a service card too.
+        using (var serviceTon = await client.SendAsync(Post("SENTETIK-service-ton",
+                   Json(ServiceProduct, unitId: SettingsUnitIdentitiesV1.Tonne, quantity: "1"), Guid.NewGuid().ToString("N"))))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, serviceTon.StatusCode);
+            Assert.Equal("unsupported_unit", (await Result(serviceTon)).GetProperty("code").GetString());
+        }
         // SAT-D443 unchanged: a stocked card is never sold in ton.
         using (var stockedTon = await client.SendAsync(Post("SENTETIK-stocked-ton",
                    Json(FixedProduct, unitId: SettingsUnitIdentitiesV1.Tonne, quantity: "1"), Guid.NewGuid().ToString("N"))))

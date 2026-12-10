@@ -105,7 +105,8 @@ public sealed partial class LogisticsCustomerReturnStore(
     {
         RequireCompany();
         RequireSerializable();
-        if (sourceDeliveryId == Guid.Empty || !Enum.IsDefined(unit))
+        // #1279 A P3-3: a customer return is in kilograms or pieces only; the service measure (saat) is never returned.
+        if (sourceDeliveryId == Guid.Empty || unit is not (QuantityUnit.Kilogram or QuantityUnit.Piece))
             throw new ArgumentException("Kaynak teslimat ve birim zorunludur.");
         try
         {
@@ -403,7 +404,8 @@ public sealed partial class LogisticsCustomerReturnStore(
         var status = Enum.Parse<CustomerReturnStatus>(snapshot.Status, ignoreCase: false);
         var version = long.Parse(snapshot.Version, NumberStyles.None, CultureInfo.InvariantCulture);
         var unit = (QuantityUnit)snapshot.QuantityUnit;
-        if (!Enum.IsDefined(unit)) throw new InvalidOperationException("Iade denemesi gecerli miktar birimini tasimiyor.");
+        if (unit is not (QuantityUnit.Kilogram or QuantityUnit.Piece))
+            throw new InvalidOperationException("Iade denemesi gecerli miktar birimini tasimiyor.");
         var item = CustomerReturn.Request(snapshot.CustomerReturnId, snapshot.CompanyId, snapshot.LoadingInstructionId,
             snapshot.LoadingInstructionLineId, snapshot.SourceDeliveryId, snapshot.SourceShipmentId,
             snapshot.SourceOrderId, snapshot.SourceOrderLineId, snapshot.UnitId, Quantity.Positive(quantity, unit),

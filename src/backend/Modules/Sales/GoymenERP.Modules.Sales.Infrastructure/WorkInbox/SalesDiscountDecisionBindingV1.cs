@@ -109,13 +109,24 @@ public static class SalesDiscountDecisionBindingV1
         // This exact command changes only DiscountCheck approval fields/version. Its genuine original result retains the unchanged header/line identities.
         var lines = receipt.OriginalResult.Visible.Lines.Select(line => new SalesDiscountDecisionSourceLineV1(line.LineId, line.LineNo,
             line.ProductId, line.ProductVersion, line.ProductCode, line.ProductName, line.OrderUnitId, line.Quantity,
-            receipt.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo).Before)).ToArray();
+            receipt.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo).Before)
+            .WithServiceFact(UncontrolledAndUnchanged(receipt.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo)))).ToArray();
         return new(receipt.CompanyId, receipt.DraftId, h.DocumentNo, receipt.ExpectedVersion, revision, h.State, h.ApprovalState,
             h.PartyId, h.CompanyAccountId, h.CurrencyId, h.BusinessDate, h.SubcontractService == true, Array.AsReadOnly(lines));
     }
     private static SalesWorkInboxDraftLineV1[] Below(SalesDiscountDecisionSourceV1 source) => source.Lines
-        .Where(x => !source.IsSubcontractService && SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial)).OrderBy(x => x.LineNo)
-        .Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode, x.ProductName, x.Commercial)).ToArray();
+        .Where(x => !source.IsSubcontractService && SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial, x.IsServiceLine)).OrderBy(x => x.LineNo)
+        .Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode, x.ProductName, x.Commercial,
+            x.IsServiceLine)).ToArray();
+
+    /// <summary>
+    /// B2c-2b (SINAN-CEVAP #1189 7567469098 (1)) / #1293 B P1-1: a recorded decision names every line that waits by its price, and
+    /// the domain refuses one without its discount check; a line that would wait by its price yet carries none and is unchanged was not
+    /// part of it: a service (HZM) line. The receipt carries no stock unit, so this fact feeds the same
+    /// <c>WithServiceFact</c> rule the live store applies to "no stock unit" (equal digests on both paths).
+    /// </summary>
+    private static bool UncontrolledAndUnchanged(SalesDiscountOriginalLineV1 line) =>
+        line.Before.DiscountCheck is null && line.After == line.Before;
     public static bool TryVersion(string? value, out long version) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out version)
         && version > 0 && version.ToString(CultureInfo.InvariantCulture) == value;
     public static string DecisionKeyHash(string key) => SalesStore.IdempotencyKeyHash(key);

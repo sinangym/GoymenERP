@@ -38,7 +38,7 @@ public sealed class SharedQuantityTests
     {
         var kg = Quantity<TestRefusals>.Of(1m, QuantityUnit.Kilogram);
         var piece = Quantity<TestRefusals>.Of(1m, QuantityUnit.Piece);
-        Assert.Equal("unit:Miktar birimleri farklı; kg ile adet birlikte işlenemez.",
+        Assert.Equal("unit:Miktar birimleri farklı; farklı birimdeki miktarlar birlikte işlenemez.",
             Assert.Throws<InvalidOperationException>(() => kg.Add(piece)).Message);
         Assert.Equal("below:Çıkarılan miktar eldeki miktardan büyük olamaz.",
             Assert.Throws<InvalidOperationException>(() => kg.Subtract(Quantity<TestRefusals>.Of(2m, QuantityUnit.Kilogram))).Message);

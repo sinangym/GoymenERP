@@ -42,16 +42,34 @@ public sealed class ProductPurchaseEligibilityService(ICompanyContext company, I
         if (errors.Count > 0) return new(null, errors);
         var purchaseUnit = card.References.Units!.Purchase!.Value;
         if (selection.UnitId != purchaseUnit) return new(null, [new("unitId", "unsupported_purchase_unit")]);
+        // B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 items 1-4; KIM-D67, KIM-D108, KIM-D125): a service
+        // (HZM) card is purchasable by its code group, so the family policy is not asked; its purchase unit must be one of the
+        // service trade units. It is never physically received, so the unordered acceptance surface refuses it.
+        var service = ProductServiceCodeGroupV1.IsService(card.Product.GroupId);
+        if (service && fence.Purpose == ProductPurchaseReadPurpose.UnorderedAcceptance)
+            return new(null, [new("productId", ServiceNotReceivableCode)]);
+        if (service && !ProductServiceTradeUnitsV1.UnitIds.Contains(purchaseUnit))
+            return new(null, [new("references.units.purchase", "invalid_reference")]);
+        if (service) return await SnapshotAsync(scope, card, selection, purchaseUnit, isService: true, cancellationToken);
         var family = await fence.FencedAsync(() => ValidateFamilyAsync(card, selection, cancellationToken), scope, cancellationToken);
         if (family is null) throw new ProductOperationException("product_family_policy_invalid", 503);
         if (family.Count > 0) return new(null, family);
+        return await SnapshotAsync(scope, card, selection, purchaseUnit, isService: false, cancellationToken);
+    }
+
+    /// <summary>B2c-2: the unit profile of an HZM card's purchase unit is refused by this surface (no physical receipt).</summary>
+    public const string ServiceNotReceivableCode = "service_not_receivable";
+
+    private async Task<ProductPurchaseEligibilityV1> SnapshotAsync(ProductPurchaseReadScope scope, ProductCardView card,
+        ProductPurchaseSelectionV1 selection, Guid purchaseUnit, bool isService, CancellationToken cancellationToken)
+    {
         var unit = await fence.FencedAsync(() => units.ReadAsync(purchaseUnit, selection.EffectiveOn,
             requiresKilogram: false, cancellationToken), scope, cancellationToken);
         if (!unit.IsUsable) return new(null, [new("references.units.purchase", "invalid_reference")]);
         var profile = unit.Profile;
         return new(new(card.Product.Id, card.Product.Version, card.Product.Code, card.Product.Name,
             new(profile.CompanyId, profile.UnitId, profile.UnitCode, profile.Profile.ProfileId,
-                profile.Profile.Version.ToString(CultureInfo.InvariantCulture)), selection.EffectiveOn), []);
+                profile.Profile.Version.ToString(CultureInfo.InvariantCulture)), selection.EffectiveOn, isService), []);
     }
 
     private async Task<IReadOnlyList<ProductFieldError>> ValidateFamilyAsync(ProductCardView card,

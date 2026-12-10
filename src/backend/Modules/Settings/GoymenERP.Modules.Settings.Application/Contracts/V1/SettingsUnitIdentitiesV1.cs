@@ -15,7 +15,7 @@ public static class SettingsUnitIdentitiesV1
 {
     /// <summary>Kilogram; existing approved company profiles are unchanged.</summary>
     public static readonly Guid Kilogram = Guid.Parse("c5ef643e-a6e8-51f3-89f2-8e68b00cb983");
-    /// <summary>Metric tonne (Master §28.1). UUIDv5 name "unit:tonne"; company profiles since SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876; scale 3).</summary>
+    /// <summary>Metric tonne (Master §28.1). UUIDv5 name "unit:tonne"; identity only, no company profile (SINAN-CEVAP 7568477609: ton is used on no card).</summary>
     public static readonly Guid Tonne = Guid.Parse("ab3cea5c-850e-515f-8de5-16f192ad7771");
     /// <summary>Metre (ALS-D43/D51). UUIDv5 name "unit:metre"; identity only, no company profile.</summary>
     public static readonly Guid Metre = Guid.Parse("564b68b4-02a8-5e72-af2a-4f5cb9b91702");

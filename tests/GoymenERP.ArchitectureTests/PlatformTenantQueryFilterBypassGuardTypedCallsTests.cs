@@ -144,7 +144,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountDecisionRead.cs"] = new("af2b89ba52a998ff9b6ec0479f01e53c06a2e0172f0a9835c9d940f94f03dab0",
+            // B2c-2b: a service (HZM) line is not a discount-exception line (af2b89ba -> 7013a82b); DbException count unchanged.
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountDecisionRead.cs"] = new("7013a82bfe9e902212669367967832631e4029c411b747788847e2e9d566762a",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
@@ -159,7 +160,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("ff77af829777b65750ce1365de964ae807d4340ac9be60113de6472b079579bf",
+            // B2c-2b: a service (HZM) line is not a below-floor line (ff77af82 -> 63723f9e); DbException count unchanged.
+            // #1293 B P1-1: the floor read validates a service line with the shared rule (63723f9e -> 97c23ac7); DbException count unchanged.
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("97c23ac7a170e478d3b58d71e2c073f33f5f79b2f9f02d4fca14de0a8e2685af",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),

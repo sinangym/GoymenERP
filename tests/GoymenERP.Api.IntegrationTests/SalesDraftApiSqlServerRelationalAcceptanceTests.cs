@@ -562,7 +562,8 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
 
         public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
         {
-            // B2c-1 (SINAN-CEVAP 2026-12-09, #1189 7564357876): the service units answer their own dimension and scale.
+            // B2c-1 (SINAN-CEVAP 2026-12-09, #1189 7564357876): the service units answer their own dimension and scale; the ton
+            // answer is a stale non-kilogram weight profile Settings no longer gives (SINAN-CEVAP 7568477609), kept for the refusal.
             (string Code, string Dimension, bool Kilogram, int Scale) profile =
                 unitId == SettingsUnitIdentitiesV1.Tonne ? ("t", "weight", false, 3)
                 : unitId == SettingsUnitIdentitiesV1.Hour ? ("saat", "time", false, 2)

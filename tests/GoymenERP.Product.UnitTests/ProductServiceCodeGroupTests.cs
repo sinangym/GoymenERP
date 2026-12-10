@@ -9,7 +9,8 @@ namespace GoymenERP.Product.UnitTests;
 
 /// <summary>
 /// B2c-1, SINAN-CEVAP 2026-12-09 on Issue #1189 (comment 7560369948; KIM-D67, KIM-D108, KIM-D125): an HZM (service) card
-/// has no stock unit and no family; its sales and purchase units are among ton, sefer, saat and adet; it is sellable
+/// has no stock unit and no family; its sales and purchase units are among kg, sefer, saat and adet (SINAN-CEVAP 7568477609
+/// "Hizmette de kg olsun"; ton is used on no card); it is sellable
 /// by its code group, and its sales snapshot carries no stock unit. Other groups are unchanged.
 /// </summary>
 public sealed class ProductServiceCodeGroupTests
@@ -18,7 +19,7 @@ public sealed class ProductServiceCodeGroupTests
     private static readonly Guid Piece = SettingsUnitIdentitiesV1.Piece;
 
     [Fact]
-    public void The_service_group_is_HZM_its_trade_units_are_ton_sefer_saat_and_adet_and_it_needs_no_family()
+    public void The_service_group_is_HZM_its_trade_units_are_kg_sefer_saat_and_adet_and_it_needs_no_family()
     {
         Assert.Equal(ProductInitialCodeGroupV1.HzmGroupId, ProductServiceCodeGroupV1.HzmGroupId);
         Assert.Equal(Guid.Parse("06c8b876-2a0c-5abd-a210-bcb78c66c1fa"), ProductServiceCodeGroupV1.HzmGroupId);
@@ -26,30 +27,44 @@ public sealed class ProductServiceCodeGroupTests
         Assert.All(new[] { ProductInitialCodeGroupV1.SacGroupId, ProductInitialCodeGroupV1.BrpGroupId,
                 ProductInitialCodeGroupV1.InsGroupId, ProductInitialCodeGroupV1.HadGroupId, ProductInitialCodeGroupV1.HrdGroupId },
             group => Assert.False(ProductServiceCodeGroupV1.IsService(group)));
-        Assert.Equal(new HashSet<Guid> { SettingsUnitIdentitiesV1.Tonne, SettingsUnitIdentitiesV1.Trip,
+        Assert.Equal(new HashSet<Guid> { SettingsUnitIdentitiesV1.Kilogram, SettingsUnitIdentitiesV1.Trip,
             SettingsUnitIdentitiesV1.Hour, SettingsUnitIdentitiesV1.Piece }, ProductServiceTradeUnitsV1.UnitIds);
         Assert.DoesNotContain(ProductInitialCodeGroupV1.HzmGroupId, ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds);
     }
 
     [Fact]
-    public void Every_service_trade_unit_has_an_approved_non_kilogram_profile_in_every_company_from_the_decision_day()
+    public void Every_service_trade_unit_has_an_approved_profile_in_every_company_from_the_decision_day_and_ton_has_none()
     {
-        // SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876): saat (2 decimals) and ton (3) are opened like sefer, so an HZM card's
-        // sales unit among ton, sefer, saat and adet is usable in GDC, GSP and GIN.
+        // SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876): saat (2 decimals) is opened like sefer; SINAN-CEVAP 7568477609
+        // ("Hizmette de kg olsun"): kg replaces ton, which carries no profile. An HZM card's unit among kg, sefer, saat and adet is
+        // usable in GDC, GSP and GIN.
         var decision = new DateOnly(2026, 12, 9);
-        var scales = new Dictionary<Guid, int>
+        var expected = new Dictionary<Guid, (bool, int)>
         {
-            [SettingsUnitIdentitiesV1.Tonne] = 3, [SettingsUnitIdentitiesV1.Hour] = 2,
-            [SettingsUnitIdentitiesV1.Trip] = 0, [SettingsUnitIdentitiesV1.Piece] = 0,
+            [SettingsUnitIdentitiesV1.Kilogram] = (true, 3), [SettingsUnitIdentitiesV1.Hour] = (false, 2),
+            [SettingsUnitIdentitiesV1.Trip] = (false, 0), [SettingsUnitIdentitiesV1.Piece] = (false, 0),
         };
         foreach (var company in new[] { ApprovedUnitProfileCatalog.GdcCompanyId, ApprovedUnitProfileCatalog.GspCompanyId,
                      ApprovedUnitProfileCatalog.GinCompanyId })
-        foreach (var unit in ProductServiceTradeUnitsV1.UnitIds)
         {
-            var profile = ApprovedUnitProfileCatalog.Approved.VersionFor(company, unit, decision);
-            Assert.NotNull(profile);
-            Assert.Equal((false, true, scales[unit]), (profile!.IsKilogram, profile.IsActive, profile.Scale));
+            foreach (var unit in ProductServiceTradeUnitsV1.UnitIds)
+            {
+                var profile = ApprovedUnitProfileCatalog.Approved.VersionFor(company, unit, decision);
+                Assert.NotNull(profile);
+                Assert.True(profile!.IsActive);
+                Assert.Equal(expected[unit], (profile.IsKilogram, profile.Scale));
+            }
+            Assert.Null(ApprovedUnitProfileCatalog.Approved.VersionFor(company, SettingsUnitIdentitiesV1.Tonne, decision));
         }
+    }
+
+    [Fact]
+    public async Task A_catalog_that_does_not_answer_service_trade_units_refuses_every_one_of_them()
+    {
+        // #1279 B P3-3: the interface default is fail-closed (false), never a guessed yes.
+        IProductReferenceCatalog legacy = new LegacyCatalog();
+        foreach (var unit in ProductServiceTradeUnitsV1.UnitIds.Append(SettingsUnitIdentitiesV1.Tonne))
+            Assert.False(await legacy.IsServiceTradeUnitValidAsync(unit, default));
     }
 
     [Fact]
@@ -72,7 +87,7 @@ public sealed class ProductServiceCodeGroupTests
         var catalog = new Catalog(ProductServiceCodeGroupV1.HzmGroupId);
         var exception = await Assert.ThrowsAsync<ProductValidationException>(() => new ProductDraftValidator(catalog)
             .ValidateCreateAsync(new("SENTETIK hizmet", catalog.Group.Id, FamilyId: Guid.NewGuid(),
-                References: new(Units: new(Stock: Kilogram, Purchase: Kilogram, Sales: Piece)))));
+                References: new(Units: new(Stock: Kilogram, Purchase: SettingsUnitIdentitiesV1.Tonne, Sales: Piece)))));
 
         Assert.Contains(new ProductFieldError("familyId", "invalid_reference"), exception.Errors);
         Assert.Contains(new ProductFieldError("references.units.stock", "invalid_reference"), exception.Errors);
@@ -115,7 +130,7 @@ public sealed class ProductServiceCodeGroupTests
     [Theory]
     [InlineData("stock", "references.units.stock")]
     [InlineData("family", "familyId")]
-    [InlineData("kilogram-sales", "references.units.sales")]
+    [InlineData("tonne-sales", "references.units.sales")]
     [InlineData("other-order-unit", "orderUnitId")]
     public async Task A_service_card_that_is_not_what_the_decision_describes_is_refused_and_no_snapshot_is_made(
         string fault, string field)
@@ -124,11 +139,11 @@ public sealed class ProductServiceCodeGroupTests
         {
             "stock" => ServiceRecord(new(Stock: Kilogram, Sales: Piece)),
             "family" => ServiceRecord(new(Sales: Piece), familyId: Guid.NewGuid()),
-            "kilogram-sales" => ServiceRecord(new(Sales: Kilogram)),
+            "tonne-sales" => ServiceRecord(new(Sales: SettingsUnitIdentitiesV1.Tonne)),
             _ => ServiceRecord(new(Sales: Piece)),
         };
         var world = new ProductSalesEligibilityServiceTests.World { Record = record };
-        var orderUnit = fault switch { "kilogram-sales" => Kilogram, "other-order-unit" => SettingsUnitIdentitiesV1.Trip, _ => Piece };
+        var orderUnit = fault switch { "tonne-sales" => SettingsUnitIdentitiesV1.Tonne, "other-order-unit" => SettingsUnitIdentitiesV1.Trip, _ => Piece };
 
         var result = await world.Service().EvaluateAsync(
             ProductSalesEligibilityServiceTests.Selection with { OrderUnitId = orderUnit }, default);
@@ -187,6 +202,17 @@ public sealed class ProductServiceCodeGroupTests
             return Task.FromResult(ProductServiceTradeUnitsV1.UnitIds.Contains(id));
         }
         public Task<bool> IsTrackingPolicyValidAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<IReadOnlyList<ProductFieldError>> ValidateTemplateAsync(Guid? familyId, ProductReferences references,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ProductFieldError>>([]);
+    }
+
+    private sealed class LegacyCatalog : IProductReferenceCatalog
+    {
+        public Task<ProductCodeGroup?> GetCodeGroupAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<ProductCodeGroup?>(null);
+        public Task<bool> IsClassificationValidAsync(Guid groupId, Guid? classId, Guid? familyId, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+        public Task<bool> IsUnitValidAsync(Guid id, bool requiresKilogram, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> IsTrackingPolicyValidAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<IReadOnlyList<ProductFieldError>> ValidateTemplateAsync(Guid? familyId, ProductReferences references,
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ProductFieldError>>([]);
     }

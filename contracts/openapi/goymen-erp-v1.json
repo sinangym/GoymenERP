@@ -247520,6 +247520,8 @@
               "purchasing_invoice_maker_checker",
               "purchasing_invoice_match_required",
               "purchasing_invoice_piece_quantity_invalid",
+              "purchasing_invoice_service_line_over_invoiced",
+              "purchasing_invoice_service_line_rate_day_pending",
               "purchasing_invoice_source_mismatch",
               "purchasing_invoice_state_conflict",
               "purchasing_invoice_variance_approval_required",
@@ -376684,6 +376686,15 @@
             "items": {
               "$ref": "#/components/schemas/PurchaseInvoiceAdditionalCostSelectionV1"
             }
+          },
+          "serviceLines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PurchaseInvoiceServiceLineSelectionV1"
+            }
           }
         },
         "additionalProperties": false
@@ -378495,6 +378506,33 @@
             "format": "uuid"
           },
           "acceptanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PurchaseInvoiceServiceLineSelectionV1": {
+        "required": [
+          "invoiceLineId",
+          "purchaseOrderId",
+          "purchaseOrderLineId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchaseOrderLineId": {
             "type": "string",
             "format": "uuid"
           },

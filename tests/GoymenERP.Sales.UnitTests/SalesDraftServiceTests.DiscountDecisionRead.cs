@@ -189,7 +189,7 @@ public sealed partial class SalesDraftServiceTests
                 draft.DocumentNo, draft.Version, draft.Revision, draft.State.ToString(), draft.ApprovalState.ToString(), draft.Header.PartyId,
                 draft.Header.CompanyAccountId, draft.Header.CurrencyId, draft.Header.BusinessDate, draft.IsSubcontractService,
                 draft.Lines.Select(x => new SalesDiscountDecisionSourceLineV1(x.Id, x.LineNo, x.Product.ProductId, x.Product.ProductVersion,
-                    x.Product.Code, x.Product.Name, x.OrderUnit.UnitId, x.QuantityText, x.Commercial)).ToArray()));
+                    x.Product.Code, x.Product.Name, x.OrderUnit.UnitId, x.QuantityText, x.Commercial).WithServiceFact(x.IsServiceLine)).ToArray()));
             await fence(ct); return source;
         }
         internal SalesDraftReplayResult DiscountPurposeStoredResult(string key) => _attempts[(SalesDraftCommands.ApproveDiscountExceptionsV1, key)].Result!;
