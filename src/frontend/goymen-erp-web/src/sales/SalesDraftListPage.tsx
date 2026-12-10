@@ -158,16 +158,21 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
         <h1 id="sales-list-heading" className={styles.title}>
           {ORDER_LIST_TEXT.heading}
         </h1>
-        {/* A link styled as the primary action: it navigates, so it stays a link (no button inside it). */}
-        {canCreate ? (
-          <Link className={styles.createLink} to={SALES_ROUTE.create}>
-            {ORDER_LIST_TEXT.newDraft}
-          </Link>
-        ) : null}
-        {canOpenApprovals ? (
-          <Link to={SALES_ROUTE.approvals} data-testid="sales-open-approvals">
-            {SALES_APPROVALS_TEXT.openLink}
-          </Link>
+        {/* The actions sit together after the title: the approvals link, then the primary action last. */}
+        {canCreate || canOpenApprovals ? (
+          <div className={styles.titleActions} data-testid="sales-list-actions">
+            {canOpenApprovals ? (
+              <Link to={SALES_ROUTE.approvals} data-testid="sales-open-approvals">
+                {SALES_APPROVALS_TEXT.openLink}
+              </Link>
+            ) : null}
+            {/* A link styled as the primary action: it navigates, so it stays a link (no button inside it). */}
+            {canCreate ? (
+              <Link className={styles.createLink} to={SALES_ROUTE.create}>
+                {ORDER_LIST_TEXT.newDraft}
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </div>
       {allocationLabel === null ? null : (

@@ -225,6 +225,36 @@ describe('party ledger opening balance rows (FIN-S9)', () => {
   })
 })
 
+describe('party ledger cross-currency rows (FX-D)', () => {
+  const allocationId = 'e9000000-0000-4000-8000-0000000000a9'
+  /** The USD block's credit receipt turned into one credit-column side of a cross-currency allocation. */
+  const conversion = (kind: string, reversesSourceId: string | null) => {
+    const body = ledger({ withUsd: true })
+    const usd = currencies(body)[1].entries as Record<string, unknown>[]
+    Object.assign(usd[0], { kind, entryId: allocationId, reversesSourceId })
+    return { body, usd }
+  }
+
+  it('accepts a conversion credit and a released conversion\'s credit, the reversal naming the allocation', () => {
+    expect(decodePartyLedgerAnswer(conversion('CurrencyConversionCredit', null).body, COMPANY_A).ok).toBe(true)
+    expect(decodePartyLedgerAnswer(conversion('CurrencyConversionReversalCredit', allocationId).body, COMPANY_A).ok)
+      .toBe(true)
+  })
+
+  it('refuses a crossed column, a linked conversion and an unlinked reversal', () => {
+    expect(decodePartyLedgerAnswer(conversion('CurrencyConversionDebit', null).body, COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(conversion('CurrencyConversionCredit', allocationId).body, COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(conversion('CurrencyConversionReversalCredit', null).body, COMPANY_A).ok).toBe(false)
+  })
+
+  it('shows the conversion as its own row with its Turkish label', async () => {
+    const { container } = renderLedger(found(conversion('CurrencyConversionCredit', null).body))
+    await waitFor(() => expect(container.querySelectorAll('table[data-ledger-currency]')).toHaveLength(2))
+    const shown = row(container, 'CurrencyConversionCredit')
+    expect(within(shown).getByRole('rowheader').textContent).toBe('Farklı para birimiyle kapama (alacak)')
+  })
+})
+
 function renderLedger(reply: ReturnType<typeof found>, onRange = vi.fn()) {
   const { port, reads } = recordingPort(() => reply)
   const view = renderFinance(

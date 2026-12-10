@@ -2,7 +2,7 @@ import type { CariOpeningBatchAction, CariOpeningBatchLineState, CariOpeningBatc
 
 /** P2-c (YOL-D51, YOL-D54): Turkish texts of the Cari opening batch screens; the server's closed codes map to these. */
 export const CARI_OPENING_TEXT = {
-  eyebrow: 'P2-C-CARI-OPENING',
+  eyebrow: 'Cari açılışı',
   uploadTitle: 'Cari açılış dosyası',
   uploadIntro: 'ERP açılış şablonundaki (counterparties) CSV dosyasını seçin. Önizleme hiçbir şey yazmaz; aynı vergi kimliğini '
     + 'taşıyan satırlar tek cariye toplanır. Sorunsuz dosya gönderildikten sonra başka bir yetkili kişi dosyanın tamamını onaylar '

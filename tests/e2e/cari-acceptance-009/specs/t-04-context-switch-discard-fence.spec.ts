@@ -47,7 +47,7 @@ test('T-04 a dirty create form makes the switch ASK; Kal keeps everything; disca
   expect(lane.capabilityReads().length).toBe(capabilityReadsBefore)
 
   // Fill a valid form and send; the write is HELD at the transport.
-  await page.getByLabel('Taraf türü').selectOption('1')
+  await page.getByLabel('Cari türü').selectOption('1')
   await page.getByLabel('Hukuki ad').fill(LEGAL_NAME)
   await page.getByRole('checkbox', { name: 'Müşteri' }).check()
   await page.getByRole('button', { name: 'Cari oluştur' }).click()
@@ -61,7 +61,7 @@ test('T-04 a dirty create form makes the switch ASK; Kal keeps everything; disca
   await expect(picker).toHaveValue(B_ID, { timeout: 20_000 })
   await expect(page.getByRole('heading', { level: 1, name: 'Yeni Cari' })).toBeVisible()
   await expect(page.getByLabel('Hukuki ad')).toHaveValue('')
-  await expect(page.getByLabel('Taraf türü')).toHaveValue('')
+  await expect(page.getByLabel('Cari türü')).toHaveValue('')
   await expect(page.getByRole('checkbox', { name: 'Müşteri' })).not.toBeChecked()
   expect(lane.capabilityReads().some((r) => r.companyId === B_ID)).toBe(true)
   await shot(page, 'T', slug, 'after-discard-empty-under-B')

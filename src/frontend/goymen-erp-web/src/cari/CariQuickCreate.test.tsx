@@ -33,7 +33,7 @@ function mount(onCreated: (record: CounterpartyMutationResult, signal: AbortSign
 async function openAndFill() {
   await userEvent.click(await screen.findByRole('button', { name: T.open }))
   const dialog = screen.getByRole('dialog')
-  await userEvent.selectOptions(within(dialog).getByLabelText('Taraf türü'), '1')
+  await userEvent.selectOptions(within(dialog).getByLabelText('Cari türü'), '1')
   await userEvent.type(within(dialog).getByLabelText('Hukuki ad'), LEGAL_NAME)
   expect((within(dialog).getByRole('checkbox', { name: 'Müşteri' }) as HTMLInputElement).checked).toBe(true)
   await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Cari oluştur' }) as HTMLButtonElement).disabled).toBe(false))

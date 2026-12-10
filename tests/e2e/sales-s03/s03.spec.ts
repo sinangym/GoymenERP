@@ -69,7 +69,7 @@ function watchDrafts(page: Page): DraftTraffic {
 }
 
 async function expectEmptyList(page: Page, traffic: DraftTraffic): Promise<void> {
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-state="empty-no-data"]')).toBeVisible()
   await expect(page.getByRole('table')).toHaveCount(0)
   expect(traffic.reads, 'the empty list is the real API answer, not a local default').toBeGreaterThan(0)

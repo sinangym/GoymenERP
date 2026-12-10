@@ -67,6 +67,49 @@ internal static class FinanceRealizedExchangeDifferences
     }
 
     /// <summary>
+    /// SINAN-CEVAP Issue #1189 ("Yuvarlama farkı kur farkına"): a foreign receipt or payment closed a TRY item under the
+    /// closing rule; the item remainder it closed (base) against the TRY its foreign amount is worth (settled) is a
+    /// rounding difference with the same sign rule as every realized difference (receivable: settled − base; payable:
+    /// base − settled). Always calculated: the rate was known when the allocation was made.
+    /// </summary>
+    public static FinanceRealizedExchangeDifferenceRow Rounding(FinanceCrossCurrencyPlan plan, int sourceKind,
+        Guid companyId, Guid allocationId, FinanceOpenItemRow openItem, Guid partyId, Guid accountId, DateOnly settlementDay,
+        DateOnly? economicDate, string actor, DateTimeOffset now)
+    {
+        var closed = decimal.Parse(plan.ItemAmount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        var settled = decimal.Parse(plan.SettledTry!, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        var signed = openItem.Direction == FinanceOpenItemDirectionCodes.Payable ? closed - settled : settled - closed;
+        return new FinanceRealizedExchangeDifferenceRow
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = companyId,
+            SourceKind = sourceKind,
+            AllocationId = allocationId,
+            EventKind = FinanceRealizedExchangeDifferenceEvents.Recorded,
+            OpenItemId = openItem.Id,
+            PartyId = partyId,
+            CompanyAccountId = accountId,
+            CurrencyId = openItem.CurrencyId,
+            AmountText = plan.ItemAmount,
+            State = FinanceRealizedExchangeDifferenceStates.Rounding,
+            SettlementDay = settlementDay,
+            SettlementRateText = plan.ExchangeRate,
+            BaseTryText = Try(closed),
+            SettledTryText = Try(settled),
+            Effect = signed switch
+            {
+                > 0m => FinanceRealizedExchangeDifferenceEffects.Gain,
+                < 0m => FinanceRealizedExchangeDifferenceEffects.Loss,
+                _ => FinanceRealizedExchangeDifferenceEffects.Zero,
+            },
+            DifferenceText = Try(Math.Abs(signed)),
+            EconomicDate = economicDate,
+            CreatedBy = actor,
+            CreatedAtUtc = now,
+        };
+    }
+
+    /// <summary>
     /// SINAN-CEVAP 2026-12-09: the completing fact of a pending recorded fact at the same settlement day's rate, or null
     /// when that rate is still missing (the fact stays pending).
     /// </summary>

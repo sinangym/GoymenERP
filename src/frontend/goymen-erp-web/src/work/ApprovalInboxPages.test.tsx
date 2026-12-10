@@ -136,7 +136,7 @@ describe('the home entry', () => {
   it('is absent for an actor without that capability', async () => {
     installFetch([CAPABILITY.cariPartiesList])
     await renderAt('/')
-    await screen.findByRole('heading', { level: 1, name: 'Ortak kabuk hazır' })
+    await screen.findByRole('heading', { level: 1, name: 'Hoş geldiniz' })
     expect(screen.queryByTestId('home-approvals')).toBeNull()
   })
 })

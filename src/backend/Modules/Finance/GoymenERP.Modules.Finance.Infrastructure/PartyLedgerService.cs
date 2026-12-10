@@ -155,6 +155,8 @@ public sealed partial class PartyLedgerService(
 
         var transfers = await FinancePartyBalanceTransferLedger.ReadAsync(dbContext, partyId, accountId, from, to, cancellationToken);
         if (transfers is null) return Refused(PartyLedgerOutcome.Unavailable);
+        var conversions = await FinancePartyLedgerConversions.ReadAsync(dbContext, partyId, accountId, from, to, cancellationToken);
+        if (conversions is null) return Refused(PartyLedgerOutcome.Unavailable);
 
         PeriodCarryOpening? carry = null;
         if (includePeriodCarry)
@@ -236,6 +238,7 @@ public sealed partial class PartyLedgerService(
         }
 
         facts.AddRange(transfers);
+        facts.AddRange(conversions);
         if (facts.Count > maximumEntries)
             return await AfterReadAsync(context, PartyLedgerOutcome.TooManyEntries, cancellationToken);
 
@@ -358,6 +361,8 @@ public sealed partial class PartyLedgerService(
 
         var transfers = await FinancePartyBalanceTransferLedger.ReadAsync(dbContext, partyId, accountId, null, null, cancellationToken);
         if (transfers is null) return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
+        var conversions = await FinancePartyLedgerConversions.ReadAsync(dbContext, partyId, accountId, null, null, cancellationToken);
+        if (conversions is null) return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
         var currentOpenItems = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, accountId).AsNoTracking()
             .Where(row => row.Status == FinanceOpenItemStatuses.Open).OrderBy(row => row.Id).Take(take)
             .ToListAsync(cancellationToken);
@@ -446,6 +451,7 @@ public sealed partial class PartyLedgerService(
         }
 
         facts.AddRange(transfers);
+        facts.AddRange(conversions);
         foreach (var position in currentPositions.Where(x => x.Balance.PartyId == partyId && x.Balance.CompanyAccountId == accountId))
         {
             var row = position.Source;

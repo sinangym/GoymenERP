@@ -364,6 +364,20 @@ describe('ST-01 on the #597 opt-in contract', () => {
   })
 })
 
+describe('ST-01 header', () => {
+  it('lists the related stock screens as separate links in a labelled navigation, never run together', async () => {
+    stubViewport(false)
+    mount()
+    await screen.findByRole('link', { name: 'ROLL-1' })
+    const related = screen.getByRole('navigation', { name: 'İlgili stok ekranları' })
+    const items = within(related).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Tarihli eksik uyarılarını aç', 'Depolar arası transferleri aç', 'Eksi stok denemeleri',
+    ])
+    for (const item of items) expect(within(item).getAllByRole('link')).toHaveLength(1)
+  })
+})
+
 describe('ST-01 filters — only what #597 supports, from the URL', () => {
   it('keeps the "Etiket kodu" search and its ?etiket= parameter', async () => {
     const user = userEvent.setup()

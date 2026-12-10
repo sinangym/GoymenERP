@@ -15,6 +15,12 @@ internal sealed class FinancePaymentAllocationRow : IFinanceTenantRow
     public Guid? AllocationPartyId { get; set; }
     public Guid? AllocationAccountId { get; set; }
     public string AmountText { get; set; } = string.Empty;
+    // FX-D (FNS-D159): set together only when the open item's currency differs from the source's (AmountText and
+    // CurrencyId stay the source side); all null for a same-currency allocation.
+    public Guid? ItemCurrencyId { get; set; }
+    public string? ItemAmountText { get; set; }
+    public string? ExchangeRateText { get; set; }
+    public DateOnly? RateDay { get; set; }
     public string Reason { get; set; } = string.Empty;
     public int Status { get; set; }
     public long Version { get; set; }
