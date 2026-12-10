@@ -243,21 +243,31 @@ test('S04-06 the preparer creates and reopens one real Product draft; a stale Pr
   // database carries the C01 golden fixture (52 active GDC accounts) before the seed, so the seeded customer is NOT on
   // the first page of 50 (#361, first s04 run): the screen reaches it the two ways the API offers — the server's own
   // cursor ("Daha fazla cari") and the server's own search (`q`). Both are exercised; nothing is filtered on the client.
-  const customer = page.getByLabel('Cari ve şirket hesabı')
+  // Screen review C4: the customer is one search-and-choose box (a combobox whose listbox is the server's page).
+  const customer = page.getByRole('combobox', { name: 'Cari ve şirket hesabı' })
+  const accountList = page.getByRole('listbox', { name: 'Cari hesaplar' })
+  const seeded = accountList.getByRole('option', { name: /Teslimat müşterisi/ })
   const accountReads = watchRead(page, ACCOUNTS_PATH)
   await expect(page.getByTestId('sales-customer-more')).toBeVisible({ timeout: 30_000 })
-  await expect(customer.locator('option', { hasText: 'Teslimat müşterisi' })).toHaveCount(0)
+  await customer.click()
+  await customer.press('ArrowDown')
+  await expect(seeded).toHaveCount(0)
+  await customer.press('Escape')
   await page.getByTestId('sales-customer-more').click()
-  await expect(customer.locator('option', { hasText: 'Teslimat müşterisi' })).toHaveCount(1, { timeout: 15_000 })
+  await customer.click()
+  await customer.press('ArrowDown')
+  await expect(seeded).toHaveCount(1, { timeout: 15_000 })
+  await customer.press('Escape')
   expect(accountReads.some((answer) => new URL(answer.url()).searchParams.has('cursor')), 'the continuation sent the server cursor').toBe(true)
   // The search: a new first page from the server for `q`; the seeded customer is the one match.
-  await page.getByLabel('Cari ara').fill('Teslimat müşterisi')
-  await page.getByTestId('sales-customer-search-button').click()
-  await expect(customer.locator('option', { hasText: 'Teslimat müşterisi' })).toHaveCount(1, { timeout: 15_000 })
-  await expect(customer.locator('option')).toHaveCount(2)
+  await customer.fill('Teslimat müşterisi')
+  await customer.press('Enter')
+  await expect(seeded).toHaveCount(1, { timeout: 15_000 })
+  await expect(accountList.getByRole('option')).toHaveCount(1)
   expect(accountReads.some((answer) => new URL(answer.url()).searchParams.get('q') === 'Teslimat müşterisi'), 'the search sent the server q').toBe(true)
   for (const answer of accountReads) expect(answer.status()).toBe(200)
-  await customer.selectOption(`${realPartyId}|${realCompanyAccountId}`)
+  await accountList.locator(`[data-value="${realPartyId}|${realCompanyAccountId}"]`).click()
+  await expect(customer).toHaveAttribute('data-value', `${realPartyId}|${realCompanyAccountId}`)
 
   // Currency: the real Settings candidates revalidated for the BUSINESS DATE. Until a date is entered the screen keeps the
   // select idle and says so (run 35483437287 at 03815a6b: the spec expected TRY on the idle select — the spec's omission,
