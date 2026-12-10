@@ -20,7 +20,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// customer's open item, and refused by FIN-T06 reversal. Company fence, audit channel and amount redaction included.
 /// SENTETIK / NOT_ENV; not SQL or browser evidence (that is <c>FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests</c>).
 /// </summary>
-public sealed class CustomerInstrumentServiceTests
+public sealed partial class CustomerInstrumentServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");
@@ -450,7 +450,7 @@ public sealed class CustomerInstrumentServiceTests
                 CancellationToken.None)).Resource!;
             using var document = JsonDocument.Parse(JsonSerializer.Serialize(redacted, FinanceJson.CreateOptions()));
             var views = AmountViews(document.RootElement).ToList();
-            Assert.Equal(14, views.Count);
+            Assert.Equal(18, views.Count);
             Assert.All(views, amountView =>
             {
                 Assert.Equal("Redacted", amountView.GetProperty("disclosure").GetString());
@@ -580,7 +580,7 @@ public sealed class CustomerInstrumentServiceTests
         }
 
         public Scope<ICustomerInstrumentService> Instruments(string actor, Guid company,
-            IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null)
+            IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null, bool endorsable = true)
         {
             var (context, companyContext, collector) = Tracked(company);
             var service = new CustomerInstrumentService(context, companyContext, new User(actor, company),
@@ -588,8 +588,10 @@ public sealed class CustomerInstrumentServiceTests
                 period ?? new OpenPeriod(), collector, new FinanceReceiptDraftBinding(Operation),
                 new CustomerInstrumentAuditEnvelopes(Envelope(FinancePermissionNames.CustomerInstrumentReceive),
                     Envelope(FinancePermissionNames.CustomerInstrumentStatusChange),
-                    Envelope(FinancePermissionNames.CustomerInstrumentCollect)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                    Envelope(FinancePermissionNames.CustomerInstrumentCollect),
+                    endorsable ? Envelope(FinancePermissionNames.CustomerInstrumentEndorse) : null),
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                supplierParties: endorsable ? new SupplierPort() : null);
             return new Scope<ICustomerInstrumentService>(context, service, Finance(company, actor));
         }
 

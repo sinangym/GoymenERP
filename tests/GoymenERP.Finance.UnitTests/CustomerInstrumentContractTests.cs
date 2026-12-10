@@ -71,17 +71,25 @@ public sealed class CustomerInstrumentContractTests
             (note, CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.Collected),
             (note, CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.Protested),
             (note, CustomerInstrumentStatus.Protested, CustomerInstrumentStatus.ReturnedToCustomer),
+            // P2-f1a: only from the portfolio to Endorsed; from there back unpaid (the kind's own dishonour) or settled.
+            (cheque, CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.Endorsed),
+            (cheque, CustomerInstrumentStatus.Endorsed, CustomerInstrumentStatus.Bounced),
+            (cheque, CustomerInstrumentStatus.Endorsed, CustomerInstrumentStatus.EndorsementSettled),
+            (note, CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.Endorsed),
+            (note, CustomerInstrumentStatus.Endorsed, CustomerInstrumentStatus.Protested),
+            (note, CustomerInstrumentStatus.Endorsed, CustomerInstrumentStatus.EndorsementSettled),
         };
         Assert.Equal(expected.OrderBy(x => x.ToString()), allowed.OrderBy(x => x.ToString()));
         foreach (var kind in Enum.GetValues<CustomerInstrumentKind>())
         {
             Assert.Empty(CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.Collected));
             Assert.Empty(CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.ReturnedToCustomer));
+            Assert.Empty(CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.EndorsementSettled));
         }
 
-        // Endorsement (ciro) and bank collateral (teminat) are not offered anywhere: they wait for their decisions.
+        // Bank collateral (teminat) is not offered anywhere: it waits for its decision (OPEN-010).
         Assert.DoesNotContain(Enum.GetNames<CustomerInstrumentTransition>(), name =>
-            name.Contains("Endorse", StringComparison.Ordinal) || name.Contains("Collateral", StringComparison.Ordinal));
+            name.Contains("Collateral", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -89,13 +97,44 @@ public sealed class CustomerInstrumentContractTests
     {
         Assert.Equal(
             [CustomerInstrumentAction.DepositForCollection, CustomerInstrumentAction.Dishonour,
-                CustomerInstrumentAction.ReturnToCustomer, CustomerInstrumentAction.Collect],
+                CustomerInstrumentAction.ReturnToCustomer, CustomerInstrumentAction.Collect, CustomerInstrumentAction.Endorse],
             CustomerInstrumentRules.StateActions(CustomerInstrumentKind.Cheque, CustomerInstrumentStatus.InPortfolio));
         Assert.Equal(
             [CustomerInstrumentAction.WithdrawFromBank, CustomerInstrumentAction.Dishonour, CustomerInstrumentAction.Collect],
             CustomerInstrumentRules.StateActions(CustomerInstrumentKind.Cheque, CustomerInstrumentStatus.AtBankForCollection));
         Assert.Equal([CustomerInstrumentAction.ReturnToCustomer],
             CustomerInstrumentRules.StateActions(CustomerInstrumentKind.Cheque, CustomerInstrumentStatus.Bounced));
+        // P2-f1a: an endorsed instrument only comes back unpaid or is settled; never collected or endorsed again.
+        Assert.Equal([CustomerInstrumentAction.Dishonour, CustomerInstrumentAction.SettleEndorsement],
+            CustomerInstrumentRules.StateActions(CustomerInstrumentKind.PromissoryNote, CustomerInstrumentStatus.Endorsed));
+    }
+
+    [Fact]
+    public void Only_the_endorsement_and_the_dishonour_after_it_are_party_steps()
+    {
+        var statuses = Enum.GetValues<CustomerInstrumentStatus>();
+        var party = new List<string>();
+        Assert.False(CustomerInstrumentRules.IsEndorsementPartyStep(null, CustomerInstrumentStatus.InPortfolio));
+        foreach (var from in statuses)
+        {
+            foreach (var to in statuses)
+            {
+                if (CustomerInstrumentRules.IsEndorsementPartyStep(from, to))
+                {
+                    party.Add($"{from}>{to}");
+                }
+            }
+        }
+
+        Assert.Equal(new[] { "Endorsed>Bounced", "Endorsed>Protested", "InPortfolio>Endorsed" },
+            party.Order(StringComparer.Ordinal));
+        Assert.True(CustomerInstrumentRules.CanEndorse(CustomerInstrumentStatus.InPortfolio));
+        Assert.All(statuses.Where(status => status != CustomerInstrumentStatus.InPortfolio),
+            status => Assert.False(CustomerInstrumentRules.CanEndorse(status)));
+        Assert.Equal(CustomerInstrumentRiskState.Endorsed, CustomerInstrumentRisk.StateOf(CustomerInstrumentStatus.Endorsed,
+            new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1)));
+        Assert.True(CustomerInstrumentRisk.IsOpenExposure(CustomerInstrumentRiskState.Endorsed));
+        Assert.False(CustomerInstrumentRisk.IsOpenExposure(CustomerInstrumentRiskState.EndorsementSettled));
     }
 
     [Fact]

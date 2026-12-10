@@ -10,6 +10,9 @@ export const INSTRUMENT_ID = 'c1000000-0000-4000-8000-000000000001'
 export const INSTRUMENT_CURRENCY = EXAMPLE_CURRENCY
 export const INSTRUMENT_BANK = EXAMPLE_BANK
 export const INSTRUMENT_SOURCE = 'c4000000-0000-4000-8000-000000000004'
+/** P2-f1a: a SENTETIK supplier party and its company account (the endorsee). */
+export const SUPPLIER_PARTY = 'c7000000-0000-4000-8000-000000000007'
+export const SUPPLIER_ACCOUNT = 'c8000000-0000-4000-8000-000000000008'
 
 export function instrumentBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -34,6 +37,8 @@ export function instrumentBody(overrides: Record<string, unknown> = {}): Record<
     collectionSourceId: null,
     receivedBy: 'SENTETIK-clerk',
     receivedAtUtc: '2026-09-20T09:00:00+00:00',
+    endorseePartyId: null,
+    endorseeCompanyAccountId: null,
     ...overrides,
   }
 }
@@ -67,7 +72,7 @@ type Bucket = { readonly count: number; readonly amount: string | null }
 export function riskFigures(buckets: Partial<Record<string, Bucket>> = {}, currencyId = INSTRUMENT_CURRENCY) {
   const names = [
     'inPortfolioNotDue', 'inPortfolioOverdue', 'atBankForCollection', 'dishonoured', 'returnedToCustomer', 'collected',
-    'openExposure',
+    'endorsed', 'endorsementSettled', 'openExposure',
   ]
   const redacted = Object.values(buckets).some((bucket) => bucket?.amount === null)
   return Object.fromEntries(names.map((name) => {

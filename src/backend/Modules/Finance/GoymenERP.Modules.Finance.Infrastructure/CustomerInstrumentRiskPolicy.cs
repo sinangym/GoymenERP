@@ -112,6 +112,8 @@ internal static class CustomerInstrumentRiskPolicy
                 Of(CustomerInstrumentRiskState.Dishonoured),
                 Of(CustomerInstrumentRiskState.ReturnedToCustomer),
                 Of(CustomerInstrumentRiskState.Collected),
+                Of(CustomerInstrumentRiskState.Endorsed),
+                Of(CustomerInstrumentRiskState.EndorsementSettled),
                 exposure.Bucket(currencyId, scale, disclosure));
         }
 

@@ -2591,7 +2591,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FX-B (FNS-D158): registers the unrealized exchange difference report service with the rate source and the owner dated read; token counts unchanged (fb7d0296 -> 2581ddbb).
                         // FX-C (FNS-D158): both allocation services get the Settings TCMB rate source; token counts unchanged (2581ddbb -> 7c95981e).
                         // FX-C: registers the pending completion command service; combined with FX-B on the tren-4 head (7c95981e -> 33aa3a7d).
-                        "33aa3a7d3a24a144c148416e3c8c8ef3a5eb23a3c9d6fbafb20dd5902b41171f",
+                        // FX-E (FNS-D162): registers the read-only realized exchange difference report; combined with tren-6/7 (33aa3a7d -> 682a5ee3).
+                        "682a5ee37be51aaf7a1ffd2105fdc6afd979ef2e0afb86687734b9faff762967",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7068,6 +7069,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("6760404074a5f68ac28e1f7f43ecfe4c4b6bdd9ffa87d45b45ac8a200301c354", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-e2a: an opening line's invoice rate, ERP TL value and Mikro TL value; Down refuses (52551, used by no other
                 // migration) while a line carries a rate.
+                // P2-f1a: customer instrument endorsement (endorsee columns, widened state / movement checks, party-step
+                // indexes); Down refuses (52572, used by no other migration) while an endorsement exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209193646_AddCustomerInstrumentEndorsement.cs"] =
+                    new("adc82c2228e1fc96abd868c8aa39e3465cd5863d40bf8f15a6d4de8e8b0b394d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.

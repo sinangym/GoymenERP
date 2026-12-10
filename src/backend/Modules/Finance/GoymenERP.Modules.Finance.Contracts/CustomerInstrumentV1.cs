@@ -19,11 +19,16 @@ namespace GoymenERP.Modules.Finance.Contracts;
 //   Dishonour          InPortfolio | AtBankForCollection → Bounced (cheque, "karşılıksız") | Protested (note, "protesto");
 //                      no money effect, because nothing was credited before collection
 //   ReturnToCustomer   InPortfolio | Bounced | Protested → ReturnedToCustomer ("iade"); no money effect
+//   endorse            InPortfolio → Endorsed ("ciro", P2-f1a): no bank movement; ONE party fact closes the customer's
+//                      receivable (as if collected) and the endorsee supplier's debt (like an own cheque given)
+//   Dishonour          Endorsed → Bounced | Protested: the endorsed instrument came back unpaid; the same movement
+//                      re-opens BOTH (reverse party rows; nothing is deleted)
+//   SettleEndorsement  Endorsed → EndorsementSettled: the endorsed instrument matured and was paid to the endorsee; on
+//                      or after the due date only; no party or money effect — it only leaves the documentary risk
 //
 // Not here, each behind the blocker that holds it (see the module README):
 //  - "teminat" (bank collateral) and its risk/limit effect: OPEN-010 (haircut/risk policy) and no credit-facility master;
-//  - "ciro" (endorsement to a supplier): the supplier-side payment effect and the moment the customer is credited for an
-//    instrument that is never collected are not decided (NEEDS-BUSINESS, see README);
+//  - (P2-f1a, SINAN-CEVAP 7555933914 items 1 and 2: "ciro" is HERE now — see endorse above);
 //  - the reverse flow AFTER collection (a collected cheque returned by the bank): the collection's money event is a
 //    kind of its own, so FIN-T06's reversal refuses it (finance_reversal_source_not_original_receipt) until decided;
 //  - the journal (portfolio / bank / customer accounts): chart of accounts NEEDS-BUSINESS 5740501573 and voucher
@@ -41,7 +46,10 @@ public enum CustomerInstrumentKind
     PromissoryNote = 2,
 }
 
-/// <summary>The decided statuses the first release implements (DEC-FIN-016). Collected and ReturnedToCustomer are final.</summary>
+/// <summary>
+/// The decided statuses (DEC-FIN-016). Collected, ReturnedToCustomer and EndorsementSettled are final; Endorsed (P2-f1a)
+/// leaves only to Bounced/Protested (it came back unpaid) or EndorsementSettled.
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CustomerInstrumentStatus>))]
 public enum CustomerInstrumentStatus
 {
@@ -56,6 +64,12 @@ public enum CustomerInstrumentStatus
     Protested = 5,
 
     ReturnedToCustomer = 6,
+
+    /// <summary>P2-f1a: endorsed to a supplier ("ciro"); the customer's receivable and the supplier's debt are closed.</summary>
+    Endorsed = 7,
+
+    /// <summary>P2-f1a: an endorsed instrument that matured and was paid to the endorsee; it leaves the documentary risk.</summary>
+    EndorsementSettled = 8,
 }
 
 /// <summary>The status changes WITHOUT a money effect. Collection is its own command: it is the one money effect.</summary>
@@ -66,6 +80,9 @@ public enum CustomerInstrumentTransition
     WithdrawFromBank = 2,
     Dishonour = 3,
     ReturnToCustomer = 4,
+
+    /// <summary>P2-f1a: Endorsed → EndorsementSettled, on or after the due date (no party or money effect).</summary>
+    SettleEndorsement = 5,
 }
 
 /// <summary>What the reading actor may do next with an instrument: its state allows it AND a fresh grant allows it.</summary>
@@ -77,6 +94,10 @@ public enum CustomerInstrumentAction
     Dishonour = 3,
     ReturnToCustomer = 4,
     Collect = 5,
+
+    /// <summary>P2-f1a: endorse to a supplier (its own command and permission).</summary>
+    Endorse = 6,
+    SettleEndorsement = 7,
 }
 
 /// <summary>
@@ -119,6 +140,23 @@ public sealed record CustomerInstrumentCollectRequest(
     DateOnly CollectedOn,
     DateOnly? ValueOn);
 
+/// <summary>
+/// P2-f1a (SINAN-CEVAP 7555933914 item 1): endorse an instrument in the portfolio to a supplier's company account. The
+/// endorsement is at the face value in the instrument's own currency (a party account holds every currency, so there is
+/// nothing to convert); the period of <see cref="EndorsedOn"/> must be open because the endorsement is a party fact.
+/// </summary>
+public sealed record CustomerInstrumentEndorseRequest(
+    Guid InstrumentId,
+    string ExpectedVersion,
+    Guid EndorseePartyId,
+    Guid EndorseeCompanyAccountId,
+    DateOnly EndorsedOn,
+    string? Note);
+
+/// <summary>
+/// One instrument. P2-f1a: <paramref name="EndorseePartyId"/> / <paramref name="EndorseeCompanyAccountId"/> name the
+/// supplier account it was endorsed to (null when never endorsed; kept after a dishonour or a settlement).
+/// </summary>
 public sealed record CustomerInstrumentView(
     Guid Id,
     Guid CompanyId,
@@ -140,7 +178,9 @@ public sealed record CustomerInstrumentView(
     DateOnly StatusChangedOn,
     Guid? CollectionSourceId,
     string ReceivedBy,
-    DateTimeOffset ReceivedAtUtc);
+    DateTimeOffset ReceivedAtUtc,
+    Guid? EndorseePartyId = null,
+    Guid? EndorseeCompanyAccountId = null);
 
 /// <summary>One append-only step of an instrument's history; the first one is the receipt (no previous status).</summary>
 public sealed record CustomerInstrumentMovementView(
@@ -188,6 +228,12 @@ public enum CustomerInstrumentRiskState
     Dishonoured = 4,
     ReturnedToCustomer = 5,
     Collected = 6,
+
+    /// <summary>P2-f1a: endorsed to a supplier and not yet settled (its receivable is closed, the risk is not).</summary>
+    Endorsed = 7,
+
+    /// <summary>P2-f1a: an endorsed instrument paid to the endorsee.</summary>
+    EndorsementSettled = 8,
 }
 
 /// <summary>The risk view's scope: a date for the due split, and optionally one customer account (both ids or neither).</summary>
@@ -196,7 +242,10 @@ public sealed record CustomerInstrumentRiskRequest(DateOnly AsOf, Guid? PartyId,
 /// <summary>A count and the exact sum of face values, in the line's currency; the amount follows the amount grant.</summary>
 public sealed record CustomerInstrumentRiskBucket(int Count, AmountView Amount);
 
-/// <summary>Every risk state, plus the open exposure (not due + overdue + at bank + dishonoured).</summary>
+/// <summary>
+/// Every risk state, plus the open exposure (not due + overdue + at bank + dishonoured + endorsed and not yet settled —
+/// P2-f1a: an endorsed instrument stays in the customer's documentary risk until it is paid, SINAN-CEVAP 7555933914 item 2).
+/// </summary>
 public sealed record CustomerInstrumentRiskFigures(
     CustomerInstrumentRiskBucket InPortfolioNotDue,
     CustomerInstrumentRiskBucket InPortfolioOverdue,
@@ -204,6 +253,8 @@ public sealed record CustomerInstrumentRiskFigures(
     CustomerInstrumentRiskBucket Dishonoured,
     CustomerInstrumentRiskBucket ReturnedToCustomer,
     CustomerInstrumentRiskBucket Collected,
+    CustomerInstrumentRiskBucket Endorsed,
+    CustomerInstrumentRiskBucket EndorsementSettled,
     CustomerInstrumentRiskBucket OpenExposure);
 
 /// <summary>One customer account in one currency (amounts of different currencies are never added).</summary>
@@ -236,6 +287,10 @@ public interface ICustomerInstrumentService
     Task<CustomerInstrumentCommandResult> CollectAsync(FinanceContext context, CommandMetadata metadata,
         CustomerInstrumentCollectRequest request, CancellationToken cancellationToken);
 
+    /// <summary>P2-f1a: endorse an instrument in the portfolio to a supplier (one party fact on each side, no bank movement).</summary>
+    Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken);
+
     Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
         CancellationToken cancellationToken);
 
@@ -263,13 +318,20 @@ public static class CustomerInstrumentRisk
             CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested => CustomerInstrumentRiskState.Dishonoured,
             CustomerInstrumentStatus.ReturnedToCustomer => CustomerInstrumentRiskState.ReturnedToCustomer,
             CustomerInstrumentStatus.Collected => CustomerInstrumentRiskState.Collected,
+            CustomerInstrumentStatus.Endorsed => CustomerInstrumentRiskState.Endorsed,
+            CustomerInstrumentStatus.EndorsementSettled => CustomerInstrumentRiskState.EndorsementSettled,
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown customer instrument status."),
         };
 
-    /// <summary>Received and neither collected nor returned: the customer's debt it stands for is still open.</summary>
+    /// <summary>
+    /// Received and neither collected, returned nor settled after an endorsement: the documentary risk it stands for is
+    /// still open. P2-f1a: an endorsed instrument's receivable is closed, but it stays a risk until it is paid
+    /// (SINAN-CEVAP 7555933914 item 2).
+    /// </summary>
     public static bool IsOpenExposure(CustomerInstrumentRiskState state) =>
         state is CustomerInstrumentRiskState.InPortfolioNotDue or CustomerInstrumentRiskState.InPortfolioOverdue
-            or CustomerInstrumentRiskState.AtBankForCollection or CustomerInstrumentRiskState.Dishonoured;
+            or CustomerInstrumentRiskState.AtBankForCollection or CustomerInstrumentRiskState.Dishonoured
+            or CustomerInstrumentRiskState.Endorsed;
 }
 
 /// <summary>DEC-FIN-016's first-release state machine and the receive checks. Pure; no owner, clock or database.</summary>
@@ -293,6 +355,9 @@ public static class CustomerInstrumentRules
     public const string Duplicate = "instrument_duplicate";
     public const string NotFound = "instrument_not_found";
     public const string ValueDoesNotFit = "finance_value_does_not_fit";
+    public const string EndorseeNotSupplier = "instrument_endorsee_not_supplier";
+    public const string EndorseeSameAccount = "instrument_endorsee_same_account";
+    public const string EndorsementNotDue = "instrument_endorsement_not_due";
 
     /// <summary>
     /// The status a change leads to, or null when DEC-FIN-016's first release does not allow it from here. Collected
@@ -314,8 +379,25 @@ public static class CustomerInstrumentRules
             when kind == CustomerInstrumentKind.Cheque => CustomerInstrumentStatus.ReturnedToCustomer,
         (CustomerInstrumentTransition.ReturnToCustomer, CustomerInstrumentStatus.Protested)
             when kind == CustomerInstrumentKind.PromissoryNote => CustomerInstrumentStatus.ReturnedToCustomer,
+        // P2-f1a: an endorsed instrument that came back unpaid; the step re-opens the receivable and the supplier debt.
+        (CustomerInstrumentTransition.Dishonour, CustomerInstrumentStatus.Endorsed) =>
+            kind == CustomerInstrumentKind.Cheque ? CustomerInstrumentStatus.Bounced : CustomerInstrumentStatus.Protested,
+        (CustomerInstrumentTransition.SettleEndorsement, CustomerInstrumentStatus.Endorsed) =>
+            CustomerInstrumentStatus.EndorsementSettled,
         _ => null,
     };
+
+    /// <summary>P2-f1a: only an instrument in the portfolio is endorsed (not one at the bank, dishonoured or final).</summary>
+    public static bool CanEndorse(CustomerInstrumentStatus from) => from == CustomerInstrumentStatus.InPortfolio;
+
+    /// <summary>
+    /// P2-f1a: whether a step is a PARTY fact — the endorsement (the receivable and the endorsee's debt close) or the
+    /// dishonour of an endorsed instrument (both re-open). Every other step has no party effect.
+    /// </summary>
+    public static bool IsEndorsementPartyStep(CustomerInstrumentStatus? from, CustomerInstrumentStatus to) =>
+        (from == CustomerInstrumentStatus.InPortfolio && to == CustomerInstrumentStatus.Endorsed)
+        || (from == CustomerInstrumentStatus.Endorsed
+            && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested);
 
     /// <summary>Collection is allowed from the portfolio or from the bank it was deposited at.</summary>
     public static bool CanCollect(CustomerInstrumentStatus from) =>
@@ -325,6 +407,7 @@ public static class CustomerInstrumentRules
     public static bool IsAllowedStatusChange(CustomerInstrumentKind kind, CustomerInstrumentStatus from,
         CustomerInstrumentStatus to) =>
         (to == CustomerInstrumentStatus.Collected && CanCollect(from))
+        || (to == CustomerInstrumentStatus.Endorsed && CanEndorse(from))
         || Enum.GetValues<CustomerInstrumentTransition>().Any(transition => Target(kind, from, transition) == to);
 
     /// <summary>The actions the state allows, in a stable order; the caller intersects them with fresh grants.</summary>
@@ -336,7 +419,7 @@ public static class CustomerInstrumentRules
         {
             if (Target(kind, status, transition) is not null)
             {
-                actions.Add((CustomerInstrumentAction)(int)transition);
+                actions.Add(ActionOf(transition));
             }
         }
 
@@ -345,8 +428,24 @@ public static class CustomerInstrumentRules
             actions.Add(CustomerInstrumentAction.Collect);
         }
 
+        if (CanEndorse(status))
+        {
+            actions.Add(CustomerInstrumentAction.Endorse);
+        }
+
         return actions;
     }
+
+    /// <summary>The action that offers a status change (named one by one: the two enums do not share numbers).</summary>
+    public static CustomerInstrumentAction ActionOf(CustomerInstrumentTransition transition) => transition switch
+    {
+        CustomerInstrumentTransition.DepositForCollection => CustomerInstrumentAction.DepositForCollection,
+        CustomerInstrumentTransition.WithdrawFromBank => CustomerInstrumentAction.WithdrawFromBank,
+        CustomerInstrumentTransition.Dishonour => CustomerInstrumentAction.Dishonour,
+        CustomerInstrumentTransition.ReturnToCustomer => CustomerInstrumentAction.ReturnToCustomer,
+        CustomerInstrumentTransition.SettleEndorsement => CustomerInstrumentAction.SettleEndorsement,
+        _ => throw new ArgumentOutOfRangeException(nameof(transition), transition, "Unknown customer instrument transition."),
+    };
 
     /// <summary>The receive request's own shape: kind, required texts and the storage limits (never cut).</summary>
     public static IReadOnlyList<ValidationIssue> ValidateShape(CustomerInstrumentReceiveRequest request)

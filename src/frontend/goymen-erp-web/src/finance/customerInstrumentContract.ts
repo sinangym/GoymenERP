@@ -20,14 +20,24 @@ export type CustomerInstrumentStatus =
   | 'Bounced'
   | 'Protested'
   | 'ReturnedToCustomer'
-export type CustomerInstrumentTransition = 'DepositForCollection' | 'WithdrawFromBank' | 'Dishonour' | 'ReturnToCustomer'
-export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect'
+  | 'Endorsed'
+  | 'EndorsementSettled'
+export type CustomerInstrumentTransition =
+  | 'DepositForCollection'
+  | 'WithdrawFromBank'
+  | 'Dishonour'
+  | 'ReturnToCustomer'
+  | 'SettleEndorsement'
+export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect' | 'Endorse'
 
 const KINDS: readonly string[] = ['Cheque', 'PromissoryNote']
 const STATUSES: readonly string[] = [
-  'InPortfolio', 'AtBankForCollection', 'Collected', 'Bounced', 'Protested', 'ReturnedToCustomer',
+  'InPortfolio', 'AtBankForCollection', 'Collected', 'Bounced', 'Protested', 'ReturnedToCustomer', 'Endorsed',
+  'EndorsementSettled',
 ]
-const ACTIONS: readonly string[] = ['DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'Collect']
+const ACTIONS: readonly string[] = [
+  'DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'SettleEndorsement', 'Collect', 'Endorse',
+]
 
 export interface CustomerInstrumentView {
   readonly id: string
@@ -51,6 +61,9 @@ export interface CustomerInstrumentView {
   readonly collectionSourceId: string | null
   readonly receivedBy: string
   readonly receivedAtUtc: string
+  /** P2-f1a: the supplier account it was endorsed to; null when never endorsed (kept after a dishonour / settlement). */
+  readonly endorseePartyId: string | null
+  readonly endorseeCompanyAccountId: string | null
 }
 
 export interface CustomerInstrumentMovementView {
@@ -116,6 +129,16 @@ export interface CustomerInstrumentStatusChangeRequest {
   readonly note: string | null
 }
 
+/** P2-f1a: endorse to a supplier's company account, at face value in the instrument's own currency. */
+export interface CustomerInstrumentEndorseRequest {
+  readonly instrumentId: string
+  readonly expectedVersion: string
+  readonly endorseePartyId: string
+  readonly endorseeCompanyAccountId: string
+  readonly endorsedOn: string
+  readonly note: string | null
+}
+
 export interface CustomerInstrumentCollectRequest {
   readonly instrumentId: string
   readonly expectedVersion: string
@@ -171,7 +194,7 @@ function decodeAmount(value: unknown, currencyId: string): AmountView | null {
 const VIEW_KEYS = [
   'id', 'companyId', 'version', 'kind', 'status', 'partyId', 'companyAccountId', 'serialNumber', 'drawer', 'bankName',
   'branchName', 'dueOn', 'receivedOn', 'currencyId', 'amount', 'description', 'treasuryAccountId', 'statusChangedOn',
-  'collectionSourceId', 'receivedBy', 'receivedAtUtc',
+  'collectionSourceId', 'receivedBy', 'receivedAtUtc', 'endorseePartyId', 'endorseeCompanyAccountId',
 ] as const
 
 export function decodeCustomerInstrument(value: unknown, companyId: string): Decoded<CustomerInstrumentView> {
@@ -195,6 +218,15 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   if (collected !== (v.collectionSourceId !== null)) return FAIL
   if ((v.status === 'AtBankForCollection' || collected) !== (v.treasuryAccountId !== null)) return FAIL
   if (!isText(v.receivedBy) || !isInstant(v.receivedAtUtc)) return FAIL
+  // P2-f1a: the endorsee is both ids or neither, never the instrument's own account; an endorsed or settled instrument
+  // names it, and one in the portfolio, at the bank or collected never does (there is no way back from Endorsed).
+  if (!isNullableUuid(v.endorseePartyId) || !isNullableUuid(v.endorseeCompanyAccountId)) return FAIL
+  const endorsee = v.endorseePartyId !== null
+  if (endorsee !== (v.endorseeCompanyAccountId !== null) || (endorsee && v.endorseeCompanyAccountId === v.companyAccountId)) {
+    return FAIL
+  }
+  if ((v.status === 'Endorsed' || v.status === 'EndorsementSettled') && !endorsee) return FAIL
+  if ((v.status === 'InPortfolio' || v.status === 'AtBankForCollection' || collected) && endorsee) return FAIL
   const amount = decodeAmount(v.amount, v.currencyId)
   if (amount === null) return FAIL
   return ok({
@@ -219,6 +251,8 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
     collectionSourceId: v.collectionSourceId,
     receivedBy: v.receivedBy,
     receivedAtUtc: v.receivedAtUtc,
+    endorseePartyId: v.endorseePartyId,
+    endorseeCompanyAccountId: v.endorseeCompanyAccountId,
   })
 }
 
@@ -314,7 +348,8 @@ export function decodeCustomerInstrumentCommandResult(
 }
 
 // ---------------------------------------------------------------------------------
-// Risk view (user decision 2026-09-27): the debt closes at collection; the risk is tracked separately, facts only.
+// Risk view (user decision 2026-09-27): the debt closes at collection or endorsement (P2-f1a); the risk is tracked
+// separately, facts only — an endorsed instrument stays open exposure until it is settled.
 // ---------------------------------------------------------------------------------
 
 export interface CustomerInstrumentRiskBucket {
@@ -324,7 +359,7 @@ export interface CustomerInstrumentRiskBucket {
 
 export const RISK_BUCKETS = [
   'inPortfolioNotDue', 'inPortfolioOverdue', 'atBankForCollection', 'dishonoured', 'returnedToCustomer', 'collected',
-  'openExposure',
+  'endorsed', 'endorsementSettled', 'openExposure',
 ] as const
 export type CustomerInstrumentRiskBucketName = (typeof RISK_BUCKETS)[number]
 export type CustomerInstrumentRiskFigures = Readonly<Record<CustomerInstrumentRiskBucketName, CustomerInstrumentRiskBucket>>

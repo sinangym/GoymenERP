@@ -50,6 +50,10 @@
   --goy-ds-font-size-sm: 0.78125rem; /* 12.5px */
   --goy-ds-font-size-md: 0.84375rem; /* 13.5px */
   --goy-ds-font-size-base: 0.875rem; /* 14px */
+  /* Heading steps: a page title, a section and a sub-section, so a section never reads larger than its page. */
+  --goy-ds-font-size-h1: 1.25rem; /* 20px */
+  --goy-ds-font-size-h2: 1rem; /* 16px */
+  --goy-ds-font-size-h3: 0.875rem; /* 14px */
   --goy-ds-font-weight-regular: 400;
   --goy-ds-font-weight-medium: 500;
   --goy-ds-font-weight-semibold: 600;

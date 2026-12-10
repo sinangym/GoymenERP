@@ -268,7 +268,7 @@ describe('references', () => {
     renderProductApp(PATH)
 
     await cardVisible()
-    expect(screen.getByText(/Takip ayarları henüz bu ekrandan değiştirilemez/)).toBeTruthy()
+    expect(screen.getByText(/Takip politikası henüz değiştirilemez/)).toBeTruthy()
   })
 })
 

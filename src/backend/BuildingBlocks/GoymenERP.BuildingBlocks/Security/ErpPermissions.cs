@@ -780,6 +780,13 @@ public static class ErpPermissions
     public const string FinanceCustomerInstrumentCollect = "finance.customer-instrument.collect";
 
     /// <summary>
+    /// P2-f1a (SINAN-CEVAP 7555933914 items 1 and 2): endorsing a customer cheque / note to a supplier ("ciro") — the
+    /// Finance owner's name (FinancePermissionNames, same string). Registered, not granted: the real-user mapping stays
+    /// a human gate. Company-wide only. Not Critical: no source makes the endorsement a grant-time dual-control duty.
+    /// </summary>
+    public const string FinanceCustomerInstrumentEndorse = "finance.customer-instrument.endorse";
+
+    /// <summary>
     /// P2-f1b given (own) cheque / promissory-note register (FNS-D134; SINAN-CEVAP 7555933914 item 3): the Finance
     /// owner's names (FinancePermissionNames, same strings). Registered, not granted: the real-user mapping stays a
     /// human gate. Company-wide only: the register belongs to the server-resolved company. Not Critical: no source
@@ -2143,6 +2150,7 @@ public static class ErpPermissions
         FinanceCustomerInstrumentReceive,
         FinanceCustomerInstrumentStatusChange,
         FinanceCustomerInstrumentCollect,
+        FinanceCustomerInstrumentEndorse,
         FinanceGivenInstrumentRead,
         FinanceGivenInstrumentAmountRead,
         FinanceGivenInstrumentIssue,
@@ -2483,6 +2491,7 @@ public static class ErpPermissions
         FinanceCustomerInstrumentReceive,
         FinanceCustomerInstrumentStatusChange,
         FinanceCustomerInstrumentCollect,
+        FinanceCustomerInstrumentEndorse,
         FinanceGivenInstrumentRead,
         FinanceGivenInstrumentAmountRead,
         FinanceGivenInstrumentIssue,
