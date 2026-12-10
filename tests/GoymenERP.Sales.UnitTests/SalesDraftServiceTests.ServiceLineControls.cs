@@ -95,4 +95,41 @@ public sealed partial class SalesDraftServiceTests
         Assert.True(line.IsServiceLine);
         Assert.Equal(SettingsUnitIdentitiesV1.Trip, Modules.Sales.Application.SalesDraftService.CostUnitOf(line, pieceMarginOpen: true));
     }
+
+    /// <summary>
+    /// SINAN-CEVAP 7578572430 item 3 on Issue #1189 ("Hepsi birlikte", #1293 B P2-1): a service (HZM) line entered in kg counts in
+    /// the order's document kg price (AK-5) with its amount and its kg; a saat/sefer/adet service line has no kg, so the document
+    /// figure stays unavailable, as for any line without a kg.
+    /// </summary>
+    [Theory]
+    [InlineData("kg", "Shown", "55.00")]
+    [InlineData("saat", "DocumentNotAllKilogramLines", null)]
+    public void A_service_line_enters_the_document_kg_price_in_kg_and_leaves_it_unavailable_in_saat(string serviceUnit,
+        string expectedState, string? expectedValue)
+    {
+        var draft = SalesOrderDraft.Create(Guid.NewGuid(), Company, "SO-2026-000010",
+            new SalesDraftHeader(Party, Account, Currency, Day, DueTerms: TestDueTerms.PointDue30),
+            new MoneyProfileSnapshot(Company, Currency, SalesOrderDraft.MoneyOperation, Guid.NewGuid(), "3", Day, true,
+                new DateOnly(2026, 9, 1), null, 2), DateTimeOffset.UtcNow);
+        var kg = new UnitProfileSnapshot(Company, KgUnit, "kg", "weight", KgProfile, "4", true, 3, 3, true, new DateOnly(2026, 9, 1), null);
+        var kgBinding = new UnitBindingSnapshot(Company, kg.UnitId, kg.ProfileId, kg.ProfileVersion);
+        // 1000 kg goods at 100 TL/kg.
+        draft.AddLine(draft.Version, new SalesDraftLineInput(Guid.NewGuid(),
+            new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, kgBinding, kgBinding, kgBinding), kg, "1000", 1000m,
+            Commercial: new CommercialDraftFields("100.00", KgUnit, null)), DateTimeOffset.UtcNow);
+        var hour = new UnitProfileSnapshot(Company, SettingsUnitIdentitiesV1.Hour, "saat", "time", KgProfile, "4", false, 2, 2, true,
+            new DateOnly(2026, 9, 1), null);
+        var unit = serviceUnit == "kg" ? kg : hour;
+        var binding = new UnitBindingSnapshot(Company, unit.UnitId, unit.ProfileId, unit.ProfileVersion);
+        // 1000 kg (or 1000 saat) painting service at 10 TL per unit.
+        draft.AddLine(draft.Version, new SalesDraftLineInput(Guid.NewGuid(),
+            new ProductSnapshot(Guid.NewGuid(), "7", "HZM-BOYA", "Sentetik boya hizmeti", Day, null, binding, binding), unit, "1000", 1000m,
+            Commercial: new CommercialDraftFields("10.00", unit.UnitId, null)), DateTimeOffset.UtcNow);
+        Assert.True(draft.Lines.Single(x => x.LineNo == 2).IsServiceLine);
+
+        var read = Modules.Sales.Application.SalesDraftService.KilogramPrices(draft, []);
+
+        // (100 000 + 10 000) / (1000 + 1000) = 55 TL/kg.
+        Assert.Equal((expectedState, expectedValue), (read.DocumentTheoreticalPrice!.State, read.DocumentTheoreticalPrice.Value));
+    }
 }
