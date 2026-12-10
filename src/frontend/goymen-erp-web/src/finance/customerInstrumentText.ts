@@ -52,7 +52,7 @@ export function actionLabel(action: CustomerInstrumentAction, kind: CustomerInst
     case 'Endorse':
       return 'Tedarikçiye ciro et'
     case 'SettleEndorsement':
-      return 'Ciro edilen evrak ödendi olarak kaydet'
+      return 'Ciro edilen evrakı ödendi olarak kaydet'
   }
 }
 
@@ -184,6 +184,24 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
   instrument_endorsee_not_supplier: 'Seçilen cari hesap tedarikçi değil; ciro yalnız tedarikçiye yapılır.',
   instrument_endorsee_same_account: 'Evrak kendi müşterisinin cari hesabına ciro edilemez.',
   instrument_endorsement_not_due: 'Ciro edilen evrak vadesi gelmeden ödendi olarak kaydedilemez.',
+  identity_required: 'Zorunlu bir kimlik alanı eksik; seçimleri kontrol edin.',
+  instrument_identity_invalid: 'Çek/senet kimliği veya sürümü geçersiz; kaydı yeniden açıp tekrar deneyin.',
+  instrument_endorsed_on_required: 'Ciro tarihi zorunludur.',
+  instrument_date_before_allocation: 'Karşılıksız tarihi, ciro dağıtımının tarihinden önce olamaz.',
+  instrument_settlement_items_invalid: 'Toplu ödeme için 1 ile 100 arasında farklı evrak seçin.',
+  version_conflict: 'Kayıt başka bir işlemle değişti; listeyi yenileyip tekrar deneyin.',
+  finance_allocation_exceeds_source: 'Tutar, cironun dağıtılmamış kısmını aşıyor.',
+  finance_allocation_exceeds_open_item: 'Tutar, fatura satırının açık tutarını aşıyor.',
+  finance_allocation_exceeds_transferred_amount: 'Tutar, bu carinin fatura satırında ulaşabildiği açık tutarı aşıyor.',
+  finance_allocation_amount_invalid: 'Tutar geçersiz (ondalık hanesi kaynaktan fazla olamaz).',
+  finance_allocation_source_not_endorsed: 'Yalnız ciro edilmiş (karşılıksız dönmemiş) evrak faturaya dağıtılabilir.',
+  finance_allocation_reference_invalid: 'Fatura satırı bu evrakın müşteri cari hesabına ait ve açık olmalı.',
+  finance_allocation_reference_not_found: 'Evrak veya fatura satırı bulunamadı.',
+  finance_allocation_direction_mismatch: 'Ciro yalnız müşteri alacağı (satış faturası) satırına dağıtılır.',
+  finance_allocation_cross_currency_unsupported: 'Ciro, yalnız evrakla aynı para birimindeki fatura satırına dağıtılır.',
+  finance_allocation_economic_date_invalid: 'Dağıtım tarihi ciro tarihinden önce olamaz.',
+  finance_allocation_state_invalid: 'Dağıtım bu durumdayken değiştirilemez.',
+  finance_allocation_id_in_use: 'Bu dağıtım kimliği başka bir dağıtımda kullanılmış; formu yeniden açıp tekrar deneyin.',
 }
 
 // Risk view (user decision 2026-09-27): facts only, no limit or warning (OPEN-010).
@@ -207,4 +225,69 @@ export const RISK_LABEL: Readonly<Record<CustomerInstrumentRiskBucketName, strin
   endorsed: 'Tedarikçiye ciro edildi — ödenmesi bekleniyor',
   endorsementSettled: 'Ciro edildi — ödendi',
   openExposure: 'Açık risk (tahsil, iade veya ciro ödemesi tamamlanmamış)',
+}
+
+/** P2-f1c (SINAN-CEVAP 7568133617 madde 1): vadesi geçmiş cirolu evraklar listesi ve toplu "ödendi" işareti. */
+export const OVERDUE = {
+  title: 'Vadesi geçmiş cirolu evraklar',
+  notice: 'Tedarikçiye ciro edilmiş, vadesi seçilen günden önce olan ve henüz ödendi işaretlenmemiş evraklar. '
+    + 'Ödendi işareti her evrak için ayrı bir kayıttır; biri reddedilirse diğerleri etkilenmez.',
+  subject: 'vadesi geçmiş cirolu evrak listesi',
+  asOf: 'Vade şu günden önce',
+  occurredOn: 'Ödeme tarihi',
+  note: 'Not (opsiyonel)',
+  empty: 'Vadesi geçmiş, ödenmesi beklenen cirolu evrak yok.',
+  windowFull: 'Liste ilk 200 evrakı gösteriyor; işaretledikten sonra yenileyin.',
+  select: 'Seç',
+  selectAll: 'Tümünü seç',
+  submit: 'Seçilenleri ödendi olarak kaydet',
+  submitting: 'Kaydediliyor',
+  nothingSelected: 'Önce en az bir evrak seçin.',
+  resultTitle: 'Toplu ödeme sonucu',
+  succeeded: 'ödendi olarak kaydedildi',
+  replayed: 'daha önce kaydedilmişti (aynı istek)',
+  caption: 'Vadesi geçmiş cirolu evraklar',
+} as const
+
+/** P2-f1c (madde 2): ciro, tahsilat gibi faturaya dağıtılır; karşılıksız dönerse dağıtım ters kayıtla geri alınır. */
+export const ALLOCATION = {
+  title: 'Faturaya dağıtım',
+  subject: 'ciro dağıtımları',
+  notice: 'Ciro, tahsilat gibi müşterinin açık fatura satırlarına dağıtılır ve onları kapatır. Evrak karşılıksız '
+    + 'dönerse dağıtımlar ters kayıtla geri alınır; kayıt silinmez.',
+  original: 'Nominal tutar',
+  unallocated: 'Dağıtılmamış tutar',
+  empty: 'Bu ciro henüz faturaya dağıtılmadı.',
+  caption: 'Ciro dağıtımları',
+  columnOpenItem: 'Fatura satırı',
+  columnDate: 'Dağıtım tarihi',
+  columnAmount: 'Tutar',
+  columnStatus: 'Durum',
+  columnAction: 'İşlem',
+  active: 'Etkin',
+  release: 'Dağıtımı geri al',
+  releaseReason: 'Geri alma gerekçesi',
+  releaseDate: 'Geri alma tarihi',
+  openItem: 'Açık fatura satırı',
+  openItemPlaceholder: 'Fatura satırı seçin',
+  openItemsLoading: 'Açık fatura satırları yükleniyor',
+  openItemsEmpty: 'Bu sayfada müşterinin aynı para biriminde açık fatura satırı yok.',
+  openItemsUnavailable: 'Açık fatura satırları şu anda alınamıyor.',
+  openItemsMore: 'Sonraki fatura satırları',
+  amount: 'Dağıtılacak tutar',
+  date: 'Dağıtım tarihi',
+  reason: 'Gerekçe',
+  submit: 'Faturaya dağıt',
+  done: 'Dağıtım kaydedildi.',
+  released: 'Dağıtım geri alındı.',
+} as const
+
+export function openItemChoiceLabel(dueOn: string | null, outstanding: string): string {
+  return `Vade ${dueOn ?? '—'} · açık ${outstanding}`
+}
+
+export const RELEASE_KIND_LABEL: Readonly<Record<'Command' | 'Dishonour' | 'InvoiceCancellation', string>> = {
+  Command: 'Geri alındı',
+  Dishonour: 'Karşılıksız — ters kayıtla geri alındı',
+  InvoiceCancellation: 'Fatura iptaliyle geri alındı',
 }

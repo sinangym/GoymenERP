@@ -42,9 +42,12 @@ import type {
   RejectPaymentReversalRequest,
 } from './paymentReversalContract'
 import type {
+  CreateCustomerInstrumentAllocationRequest,
+  CustomerInstrumentBulkSettleRequest,
   CustomerInstrumentCollectRequest,
   CustomerInstrumentEndorseRequest,
   CustomerInstrumentReceiveRequest,
+  ReleaseCustomerInstrumentAllocationRequest,
   CustomerInstrumentStatusChangeRequest,
 } from './customerInstrumentContract'
 import type {
@@ -98,6 +101,9 @@ type CommandName =
   | 'changeCustomerInstrumentStatus'
   | 'collectCustomerInstrument'
   | 'endorseCustomerInstrument'
+  | 'settleEndorsements'
+  | 'allocateCustomerInstrument'
+  | 'releaseCustomerInstrumentAllocation'
   | 'issueGivenInstrument'
   | 'payGivenInstrument'
   | 'changeGivenInstrumentStatus'
@@ -117,6 +123,8 @@ type ReadName =
   | 'listCustomerInstruments'
   | 'customerInstrumentDetail'
   | 'customerInstrumentRisk'
+  | 'overdueEndorsements'
+  | 'customerInstrumentAllocations'
   | 'listGivenInstruments'
   | 'givenInstrumentDetail'
   | 'partyLedger'
@@ -145,6 +153,9 @@ export interface CommandCall {
     | CustomerInstrumentStatusChangeRequest
     | CustomerInstrumentCollectRequest
     | CustomerInstrumentEndorseRequest
+    | CustomerInstrumentBulkSettleRequest
+    | CreateCustomerInstrumentAllocationRequest
+    | ReleaseCustomerInstrumentAllocationRequest
     | GivenInstrumentIssueRequest
     | GivenInstrumentPayRequest
     | GivenInstrumentStatusChangeRequest
@@ -230,6 +241,11 @@ export function recordingPort(respond: ReadResponder) {
     changeCustomerInstrumentStatus: command('changeCustomerInstrumentStatus'),
     collectCustomerInstrument: command('collectCustomerInstrument'),
     endorseCustomerInstrument: command('endorseCustomerInstrument'),
+    overdueEndorsements: read('overdueEndorsements') as FinanceReceiptPort['overdueEndorsements'],
+    settleEndorsements: command('settleEndorsements'),
+    customerInstrumentAllocations: read('customerInstrumentAllocations') as FinanceReceiptPort['customerInstrumentAllocations'],
+    allocateCustomerInstrument: command('allocateCustomerInstrument'),
+    releaseCustomerInstrumentAllocation: command('releaseCustomerInstrumentAllocation'),
     listGivenInstruments: read('listGivenInstruments') as FinanceReceiptPort['listGivenInstruments'],
     givenInstrumentDetail: read('givenInstrumentDetail') as FinanceReceiptPort['givenInstrumentDetail'],
     issueGivenInstrument: command('issueGivenInstrument'),
