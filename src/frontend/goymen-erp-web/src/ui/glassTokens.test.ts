@@ -14,6 +14,7 @@ const tokens = new Map([...read('src/ui/tokens.css').matchAll(/(--goy-ds-[-\w]+)
 
 const GLASS_TOKENS = [
   '--goy-ds-glass-l1-bg', '--goy-ds-glass-l2-bg', '--goy-ds-glass-l3-bg', '--goy-ds-glass-nav-bg',
+  '--goy-ds-glass-nav-hover', '--goy-ds-glass-nav-active',
   '--goy-ds-glass-blur-1', '--goy-ds-glass-blur-2', '--goy-ds-glass-blur-3', '--goy-ds-glass-saturate',
   '--goy-ds-glass-backdrop-1', '--goy-ds-glass-backdrop-2', '--goy-ds-glass-backdrop-3',
   '--goy-ds-glass-border', '--goy-ds-glass-highlight', '--goy-ds-shadow-3', '--goy-ds-shadow-4',
@@ -45,13 +46,18 @@ function resolve(value: string): string {
   return out.replace(/\s+/g, ' ').trim()
 }
 
-/** The declarations of the first top-level rule with exactly this selector. */
+/** The declarations of every top-level rule whose selector list names exactly this selector, merged in source order
+ * (a later rule wins, as in the cascade). Rules inside an at-rule are indented and not read here. */
 function rule(file: string, selector: string): Map<string, string> {
   const css = read(file)
-  const at = css.search(new RegExp(`(^|\\n)${selector.replace('.', '\\.')} \\{`))
-  if (at === -1) throw new Error(`${selector} not found in ${file}`)
-  const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
-  return new Map([...body.matchAll(/([-\w]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+  const merged = new Map<string, string>()
+  for (const match of css.matchAll(/(?:^|\n)([^\s{}][^{}]*)\{([^{}]*)\}/g)) {
+    const selectors = match[1].split(',').map((part) => part.trim())
+    if (!selectors.includes(selector)) continue
+    for (const declaration of match[2].matchAll(/([-\w]+)\s*:\s*([^;]+);/g)) merged.set(declaration[1], declaration[2].trim())
+  }
+  if (merged.size === 0) throw new Error(`${selector} not found in ${file}`)
+  return merged
 }
 
 const EMPTY_HIGHLIGHT = '0 0 #0000'
@@ -61,6 +67,10 @@ const SURFACES: readonly (readonly [string, string, string, string | null])[] = 
   ['src/shell/AppShell.module.css', '.toolbar', 'background', '#ffffff'],
   ['src/shell/AppShell.module.css', '.toolbar', 'border-bottom', '1px solid var(--shell-border)'],
   ['src/shell/AppShell.module.css', '.sidebar', 'background', 'var(--shell-navy)'],
+  ['src/shell/AppShell.module.css', '.navLink:hover', 'background', 'var(--shell-nav-hover)'],
+  ['src/shell/AppShell.module.css', '.navLinkActive', 'background', 'var(--shell-nav-active)'],
+  ['src/shell/AppShell.module.css', '.closeButton:hover', 'background', 'var(--shell-nav-hover)'],
+  ['src/shell/AppShell.module.css', '.collapseButton:hover', 'background', 'var(--shell-nav-hover)'],
   ['src/shell/AppShell.module.css', '.newMenuList', 'background', '#ffffff'],
   ['src/shell/AppShell.module.css', '.newMenuList', 'border', '1px solid var(--shell-border)'],
   ['src/shell/AppShell.module.css', '.newMenuList', 'box-shadow', `${EMPTY_HIGHLIGHT}, 0 1px 2px rgba(20, 25, 32, 0.06)`],
@@ -91,7 +101,7 @@ describe('A-PG1 Premium Glass material tokens', () => {
     // `none`, not `blur(0px)`: a backdrop filter of any value makes a containing block and a compositor layer.
     expect(['--goy-ds-glass-backdrop-1', '--goy-ds-glass-backdrop-2', '--goy-ds-glass-backdrop-3'].map((n) => tokens.get(n))).toEqual(['none', 'none', 'none'])
     expect(tokens.get('--goy-ds-glass-highlight')).toBe(EMPTY_HIGHLIGHT)
-    for (const name of ['--goy-ds-glass-nav-bg', '--goy-ds-glass-border', '--goy-ds-shadow-3', '--goy-ds-shadow-4']) expect(tokens.get(name), name).toBe('initial')
+    for (const name of ['--goy-ds-glass-nav-bg', '--goy-ds-glass-nav-hover', '--goy-ds-glass-nav-active', '--goy-ds-glass-border', '--goy-ds-shadow-3', '--goy-ds-shadow-4']) expect(tokens.get(name), name).toBe('initial')
   })
 
   it.each(SURFACES)('%s %s: %s looks as before with the defaults', (file, selector, property, before) => {

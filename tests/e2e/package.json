@@ -24,9 +24,11 @@
     "browser:pur01:ci": "playwright test --config playwright.purchasing-pur01.config.ts",
     "browser:r14:ci": "playwright test --config playwright.inventory-r14.config.ts",
     "browser:org03:ci": "playwright test --config playwright.organization-org03.config.ts",
-    "browser:c02:ci": "playwright test --config playwright.cari-c02.config.ts"
+    "browser:c02:ci": "playwright test --config playwright.cari-c02.config.ts",
+    "browser:glass:ci": "playwright test --config playwright.glass-pg3.config.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.62.1",
     "mssql": "11.0.1"
   },
