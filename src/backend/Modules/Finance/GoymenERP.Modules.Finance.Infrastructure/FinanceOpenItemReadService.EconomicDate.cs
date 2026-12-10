@@ -7,7 +7,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 public sealed partial class FinanceOpenItemReadService
 {
     private sealed record HistoricalRow(FinanceOpenItemRow Row, List<HistoricalCredit> Credits,
-        List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers);
+        List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations,
+        List<HistoricalAllocation> EndorsementAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers);
     private sealed record HistoricalCancellation(FinanceInvoiceCancellationRow Row, Guid OpenItemId, string ReversedAmount);
     private sealed record HistoricalAllocation(Guid Id, Guid CompanyId, Guid CurrencyId, string Amount,
         int Status, long Version, DateOnly? EconomicDate, DateOnly? ReleaseEconomicDate, Guid? ReleaseCancellationId, Guid? PartyId, Guid? AccountId, bool SourceRecorded);
@@ -54,8 +55,10 @@ public sealed partial class FinanceOpenItemReadService
         var cancellation = evidence.Cancellations.SingleOrDefault();
         if (cancellation is not null && !ValidHistoricalCancellation(cancellation, row)) return false;
         var releasedCount = 0;
-        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations).ToArray();
-        if ((evidence.ReceiptAllocations.Count != 0 && row.Direction != FinanceOpenItemDirectionCodes.Receivable)
+        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations)
+            .Concat(evidence.EndorsementAllocations).ToArray();
+        if ((evidence.ReceiptAllocations.Count + evidence.EndorsementAllocations.Count != 0
+                && row.Direction != FinanceOpenItemDirectionCodes.Receivable)
             || (evidence.PaymentAllocations.Count != 0 && row.Direction != FinanceOpenItemDirectionCodes.Payable)
             || allocations.Select(value => value.Id).Distinct().Count() != allocations.Length) return false;
         foreach (var allocation in allocations)

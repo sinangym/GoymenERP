@@ -75,6 +75,7 @@ import { NEXT_PAGE, PREVIOUS_PAGE } from './financeText'
 import type { FinanceReceiptPort, FinanceScope, PortReply } from './port'
 import { amountShown, amountText } from './sourceView'
 import { CustomerInstrumentRiskBlock } from './CustomerInstrumentRisk'
+import { EndorsementAllocations, OverdueEndorsementsPanel } from './CustomerInstrumentEndorsements'
 import styles from './Finance.module.css'
 
 type Succeeded = Extract<CustomerInstrumentCommandResult, { outcome: 'Succeeded' }>
@@ -122,9 +123,9 @@ function useInstrumentCommand() {
     else keys.release(sentKey)
     const result = decoded.value
     await queryClient.invalidateQueries({
-      predicate: (query) => query.queryKey[1] === 'finance'
-        && (query.queryKey[2] === 'customer-instruments' || query.queryKey[2] === 'customer-instrument'
-          || query.queryKey[2] === 'customer-instrument-risk'),
+      // P2-f1c: the overdue list and the endorsement allocations follow the instrument too.
+      predicate: (query) => query.queryKey[1] === 'finance' && typeof query.queryKey[2] === 'string'
+        && query.queryKey[2].startsWith('customer-instrument'),
     })
     switch (result.outcome) {
       case 'Succeeded':
@@ -426,6 +427,8 @@ export function CustomerInstrumentPortfolio({
       {body}
       {/* User decision 2026-09-27: the debt closes at collection; the risk is tracked separately (company view). */}
       <CustomerInstrumentRiskBlock party={null} />
+      {/* P2-f1c (SINAN-CEVAP 7568133617 madde 1): overdue endorsed instruments, marked paid one command each. */}
+      <OverdueEndorsementsPanel />
       {selectedId === null ? null : (
         <CustomerInstrumentDetailPanel key={selectedId} instrumentId={selectedId} onClose={() => onSelect(null)} />
       )}
@@ -471,6 +474,8 @@ function CustomerInstrumentDetailPanel({
         </>
       )}
       <Movements detail={detail.state.data} />
+      {/* P2-f1c (madde 2): an endorsement is distributed to the customer's invoices like a collection. */}
+      {instrument.endorseePartyId === null ? null : <EndorsementAllocations instrument={instrument} />}
       <InstrumentActions detail={detail.state.data} />
       <details>
         <summary>{NOT_YET_TITLE}</summary>

@@ -1,5 +1,64 @@
 # Finance module
 
+## P2-f1c: overdue endorsed instruments and the endorsement as an allocatable source
+
+SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
+
+- **Overdue list** `GET /api/v1/finance/customer-instruments/overdue-endorsements?asOf=` (`ReadCustomerInstruments`,
+  amounts only with `ReadCustomerInstrumentAmount`): the Endorsed (not settled) instruments due before `asOf`, oldest due
+  first, optionally of one endorsee account (both ids or neither, a half-named scope is a 400), a bounded window of 200
+  with `windowFull`.
+- **Bulk "paid"** `POST …/endorsement-settlements` (`SettleFinanceCustomerInstrumentEndorsementsV1`, 1–100 distinct
+  instruments, one `occurredOn` and note): the request is only a carrier. Each item is ONE ordinary SettleEndorsement status
+  change (`ChangeStatusAsync`: its own fence, expected version, command record, audit and save) under the key
+  `settle:<sha256(request key)[..32]>:<instrument>`, so a repeated request replays each item it recorded and a stale item is
+  that item's own terminal 409 refusal. No bulk money event exists. **ASSUMPTION (technical, reversible):** outcomes are per
+  item, not all-or-nothing — one item's refusal never undoes another's settlement; the 200 answer lists every item's
+  outcome (`CustomerInstrumentBulkSettleResult`); `Idempotency-Replayed` is set only when every item replayed the same
+  original request. The status change now queues its audit drafts after the last fence (no stray draft in a bulk scope).
+- **Endorsement allocation** (`CustomerInstrumentAllocationService`, the F-03 skeleton of `FinanceAllocationService`, behind
+  the allocation permissions `finance.allocation.write` / `.read`): `POST …/{id}/allocations`,
+  `POST …/allocations/{allocationId}/release`, `GET …/{id}/allocations` (the allocations and the server's unallocated
+  figure). An Endorsed or EndorsementSettled instrument's face value is allocated to an open RECEIVABLE item of its own
+  customer account, same currency, dated on or after the endorsement, with the receipt allocation's arithmetic, scale rule
+  and codes (`FinanceAllocationPolicy.CreateEndorsement` / `ReleaseEndorsement`). Own tables
+  `CustomerInstrumentAllocations` and `CustomerInstrumentAllocationStates` (the receipt allocation's keys and foreign keys
+  keep their meaning, like the payment allocation's); no money event and no party ledger row — the endorsement stays the
+  customer's one credit (P2-f1a), the allocation only says which invoice it closed. A cross-currency pair is refused
+  (`finance_allocation_cross_currency_unsupported`): it would need the FX-D realized-exchange measurement with a source
+  kind of its own (not in this slice).
+- **Reverse entry on dishonour:** the dishonour of an endorsed instrument releases every active allocation of it in the
+  same save (Released, `ReleaseKind` Dishonour, the dishonour's date, a fixed reason; the item's outstanding amount returns;
+  nothing is deleted). A dishonour dated before an active allocation is refused (`instrument_date_before_allocation`). The
+  allocation state row is the race fence: every allocation, release and endorsed dishonour moves it (created by the
+  dishonour when the endorsement was never allocated), so a dishonour and a new allocation never both commit. An invoice
+  cancellation with `ReleaseActiveAllocations` releases them too (`ReleaseKind` InvoiceCancellation, its cancellation id).
+- **Each amount once:** the Sales risk port counts only the endorsement's UNALLOCATED part as customer credit (the allocated
+  part already reduced the invoice's outstanding amount); the owner settlement port proves an endorsement-closed invoice
+  Settled only while the endorsement stands and its whole aggregate reconciles; the dated open-item read replays endorsement
+  allocations and their releases on their own dates; the party ledger is unchanged by an allocation. On the endorsee side
+  nothing is allocated, so the closed supplier debt keeps the whole face value; it is read by the account the instrument
+  names (instruments are not balance-assignment sources, so the open supplier invoices' `OpenItemsOf` + `Share` path cannot
+  apply — pinned by a test).
+- **#1292 review fixes:** the allocation and the endorsed dishonour read (and track) the state row FIRST, before the instrument
+  / the allocation list, so whatever commits after that read changes the state's version or key and the later save loses
+  (`concurrent_change`; a dishonour that finds an allocation committed after its state read answers the same) — proven by
+  deterministic real-SQL probes that run the other command inside the read window, both orders. Every amount of the
+  allocation read and of the allocation command answers follows `ReadCustomerInstrumentAmount` (masked `AmountView`, decided
+  afresh on replay). The bulk settlement records its request (`CustomerInstrumentBulkSettlements`: key hash, actor, hash of
+  the whole request) so the same key with another list, date or note is a request-level `IdempotencyConflict`; its items run
+  under their own command name `finance.customer-instrument.bulk-settle.item`, never sharing a single status change's key
+  space; its request-level conflict is the declared 409 JSON `CustomerInstrumentBulkSettleResult`. An endorsement allocation id
+  already used by a receipt or payment allocation is refused (`finance_allocation_id_in_use`), and a receipt allocation id
+  already used by an endorsement allocation likewise (payment allocations close payable items only). A cross-table unique
+  index is not possible; the check-then-insert race on one item is closed by the open item's version token, which both
+  writers bump. An invoice cancellation writes its own date on a released endorsement allocation when it
+  is on or after the allocation's; otherwise (a legacy request without a date, or an earlier date) the allocation's own date,
+  because a release is never dated before its allocation (CHECK); the dated read refuses both shapes alike, as for receipts.
+- #1285 review P3: a missing endorsement date is `endorsedOn` / `instrument_endorsed_on_required`.
+- Migration `20261210073605_AddCustomerInstrumentAllocations` (three tables, pure DDL Up). Down guard **THROW 52573** while an
+  allocation, a state row or a bulk settlement record exists (forward fix).
+
 ## P2-f1a: endorsing a customer instrument to a supplier ("ciro")
 
 SINAN-CEVAP 7555933914 items 1 and 2. `CustomerInstrumentService.EndorseAsync` behind
@@ -38,11 +97,7 @@ settlement after it use the existing `/{id}/status-changes`. New statuses Endors
   port takes it off the open supplier invoices it deducts (per currency, down to zero — an excess is an advance, SAT-D494).
   A dishonour after the endorsement, or a returned / cancelled own cheque, re-opens it. Golden: receivable 40, supplier
   invoice 80, own cheque 80 to that supplier → the 80 is no longer deducted, risk 40 (endorsement variant the same).
-- **Next slice (SINAN-CEVAP 7568133617 items 1 and 2, not here yet):** the endorsement becomes an allocatable source like a
-  collection (allocated to the customer's invoice items and closing them; a dishonour reverses the allocation with a reverse
-  entry) — until then the open item stays open and its amount is netted as credit; and the overdue endorsed instruments
-  are listed for bulk "paid" marking (the settle step stays the only way out of the documentary risk). The journal is not
-  here.
+- **Next slice (SINAN-CEVAP 7568133617 items 1 and 2): done in P2-f1c** (see above). The journal is not here.
 - Permission (registered, not granted, company-wide, not Critical): `finance.customer-instrument.endorse`; the screen
   offers the action only when the server lists it in `availableActions`.
 - Migration `20261209193646_AddCustomerInstrumentEndorsement` (endorsee columns, widened state / movement checks, the two

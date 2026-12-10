@@ -69,6 +69,20 @@ public sealed class FinanceAllocationService(
             return await TerminalAsync(context, metadata, CreateCommandName, payloadHash,
                 source.Id, null, request.AllocationId, refusal, cancellationToken);
         }
+        // #1292 review B v2 P3-2: one allocation id per receivable item across the receipt and endorsement allocation
+        // tables (the dated open-item read proves an item's allocations together); an id an endorsement allocation already
+        // holds is refused, never merged. Payment allocations close payable items only, so they never share an item.
+        // A cross-table unique index is not possible; the check-then-insert race is closed where it matters by the open
+        // item's version token: two allocations of the same item (receipt or endorsement) both bump it, so the second
+        // save is a concurrent_change. Two allocations of different items with one id never meet in a dated item read.
+        if (await dbContext.CustomerInstrumentAllocations.AsNoTracking().AnyAsync(
+                row => row.Id == request.AllocationId, cancellationToken))
+        {
+            var refusal = Refused(context, CommandOutcome.ValidationFailed,
+                Issue("allocationId", CustomerInstrumentAllocationService.IdInUseCode));
+            return await TerminalAsync(context, metadata, CreateCommandName, payloadHash,
+                source.Id, null, request.AllocationId, refusal, cancellationToken);
+        }
 
         FinanceAllocationMutation mutation;
         FinanceCrossCurrencyPlan? crossCurrency = null;

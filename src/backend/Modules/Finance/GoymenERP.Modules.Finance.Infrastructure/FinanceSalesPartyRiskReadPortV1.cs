@@ -328,6 +328,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         // is not open any more, so it is not deducted from the customer's risk. Those instruments are not allocated to the
         // supplier invoices, so they are taken off the open supplier invoices here, per currency and down to zero: an excess is
         // an advance to the supplier, which never changes the customer's risk (SAT-D494). A row Finance cannot read → Unavailable.
+        // P2-f1c (#1285 review P3): an endorsement is allocatable only on the CUSTOMER side (the endorser's receivables); an
+        // allocation never touches the endorsee's supplier invoices, so on this side the whole face value is the part not yet
+        // closed against those invoices and nothing is deducted twice.
         if (await ClosedSupplierDebtAsync(companyId, partyId, companyAccountId, cancellationToken) is not { } closed)
         {
             return Unavailable(OpenItemUnreadable) with { Source = BalanceDeductionsSource };
@@ -348,6 +351,13 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// SINAN-CEVAP 7568133617 item 3: per currency, the supplier debt of the account closed by an instrument and not re-opened
     /// — own given cheques / notes Issued or Paid to it, and customer instruments Endorsed (or EndorsementSettled) to it.
     /// Null when a row cannot be read.
+    /// <para>
+    /// P2-f1c (#1285 review P3, pinned by a test): the open supplier invoices are read through the FX-D balance-assignment
+    /// path (<see cref="FinancePartyBalanceAssignment.OpenItemsOf"/> + <see cref="Share"/>), but these instruments are read
+    /// by the account they NAME (the given instrument's payee, the endorsee). They are not balance-assignment sources (no
+    /// <see cref="FinanceBalanceAssignmentKinds"/> kind exists for an instrument), so a balance transfer never moves them
+    /// and the same path cannot be applied: an instrument stays with the account it names, as its party ledger row does.
+    /// </para>
     /// </summary>
     private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ClosedSupplierDebtAsync(Guid companyId, Guid partyId,
         Guid companyAccountId, CancellationToken cancellationToken)
@@ -538,22 +548,45 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         }
 
         // P2-f1a (SINAN-CEVAP 7555933914 item 1): an instrument endorsed to a supplier closed the customer's receivable as if it
-        // had been collected — like a collected cheque's money event, its face value is customer credit not allocated to an
-        // invoice (not yet an F-03 source; SINAN-CEVAP 7568133617 item 2 makes it allocatable in the next slice). It stays so
-        // after the endorsement is settled; a dishonour after the endorsement re-opens the receivable (the instrument is Bounced / Protested again), so it is no longer counted.
+        // had been collected — like a collected cheque's money event, its face value is customer credit. P2-f1c (SINAN-CEVAP
+        // 7568133617 item 2): the endorsement is an F-03 source now, so like a receipt only its UNALLOCATED part counts here —
+        // the allocated part already reduced the invoice items' outstanding amount, and counting it again would deduct it
+        // twice. Without an allocation state the whole face value is unallocated. It stays so after the endorsement is
+        // settled; a dishonour after the endorsement re-opens the receivable (and reverses its allocations; the instrument is
+        // Bounced / Protested again), so it is no longer counted. A state Finance cannot reconcile → null (Unavailable).
         const int endorsedStatus = (int)CustomerInstrumentStatus.Endorsed;
         const int settledStatus = (int)CustomerInstrumentStatus.EndorsementSettled;
         var endorsedInstruments = await dbContext.CustomerInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                 && (row.Status == endorsedStatus || row.Status == settledStatus))
-            .Select(row => new { row.CurrencyId, row.AmountText })
+            .Select(row => new { row.Id, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
+        var endorsedIds = endorsedInstruments.Select(row => row.Id).ToList();
+        var endorsementStates = endorsedIds.Count == 0
+            ? []
+            : (await dbContext.CustomerInstrumentAllocationStates.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && endorsedIds.Contains(row.InstrumentId))
+                .Select(row => new { row.InstrumentId, row.CurrencyId, row.OriginalAmountText, row.UnallocatedAmountText })
+                .ToListAsync(cancellationToken)).ToDictionary(row => row.InstrumentId);
         foreach (var endorsedInstrument in endorsedInstruments)
         {
             if (endorsedInstrument.CurrencyId == Guid.Empty
                 || !FinanceExactDecimalText.TryParsePositive(endorsedInstrument.AmountText, out var endorsedAmount))
             {
                 return null;
+            }
+
+            if (endorsementStates.TryGetValue(endorsedInstrument.Id, out var endorsementState))
+            {
+                if (endorsementState.CurrencyId != endorsedInstrument.CurrencyId
+                    || !FinanceExactDecimalText.Equal(endorsementState.OriginalAmountText, endorsedInstrument.AmountText)
+                    || !FinanceExactDecimalText.TryParseNonNegative(endorsementState.UnallocatedAmountText, out var notAllocated)
+                    || notAllocated.CompareTo(endorsedAmount) > 0)
+                {
+                    return null;
+                }
+
+                endorsedAmount = notAllocated;
             }
 
             sums[endorsedInstrument.CurrencyId] = sums.TryGetValue(endorsedInstrument.CurrencyId, out var sum)

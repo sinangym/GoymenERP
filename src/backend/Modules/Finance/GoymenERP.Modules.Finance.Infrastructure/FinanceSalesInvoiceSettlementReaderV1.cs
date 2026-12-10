@@ -106,8 +106,19 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
             var cancellationItems = await Rows(db.InvoiceCancellationItems.AsNoTracking().Where(x => x.CompanyId == companyId
                 && (cancellationIds.Contains(x.CancellationId) || itemIds.Contains(x.OpenItemId)))
                 .OrderBy(x => x.CancellationId).ThenBy(x => x.OpenItemId));
+            // P2-f1c: an endorsed instrument's F-03 allocations, each endorsement's whole allocation aggregate and its state.
+            var endorsementAllocations = await Rows(db.CustomerInstrumentAllocations.AsNoTracking().Where(x => x.CompanyId == companyId
+                && itemIds.Contains(x.OpenItemId)).OrderBy(x => x.Id));
+            var endorsedIds = endorsementAllocations.Select(x => x.InstrumentId).Distinct().ToArray();
+            endorsementAllocations = await Rows(db.CustomerInstrumentAllocations.AsNoTracking().Where(x => x.CompanyId == companyId
+                && endorsedIds.Contains(x.InstrumentId)).OrderBy(x => x.Id));
+            var endorsementStates = await Rows(db.CustomerInstrumentAllocationStates.AsNoTracking().Where(x => x.CompanyId == companyId
+                && endorsedIds.Contains(x.InstrumentId)).OrderBy(x => x.InstrumentId));
+            var endorsed = await Rows(db.CustomerInstruments.AsNoTracking().Where(x => x.CompanyId == companyId
+                && endorsedIds.Contains(x.Id)).OrderBy(x => x.Id));
             return new(items, admissions, allocations, sources, events, reversals, credits, reductions, cancellations,
-                states, assignments, cancellationItems, instruments, movements, bankClaims);
+                states, assignments, cancellationItems, instruments, movements, bankClaims,
+                endorsementAllocations, endorsementStates, endorsed);
         }
     }
 
@@ -122,7 +133,10 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         FinanceSourceAllocationStateRow[] States, FinancePartyBalanceAssignmentRow[] Assignments,
         FinanceInvoiceCancellationItemRow[]? CancellationItems = null,
         CustomerInstrumentRow[]? Instruments = null, CustomerInstrumentMovementRow[]? InstrumentMovements = null,
-        FinanceBankTransactionClaimRow[]? BankClaims = null);
+        FinanceBankTransactionClaimRow[]? BankClaims = null,
+        CustomerInstrumentAllocationRow[]? EndorsementAllocations = null,
+        CustomerInstrumentAllocationStateRow[]? EndorsementStates = null,
+        CustomerInstrumentRow[]? EndorsedInstruments = null);
 
     internal static FinanceSalesInvoiceSettlementV1 Project(Guid companyId, Guid invoiceId, Snapshot proof)
     {
@@ -243,6 +257,8 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                         return unknown;
                     applied = applied.Add(amount);
                 }
+                if (EndorsementApplied(companyId, item, proof) is not { } endorsementApplied) return unknown;
+                applied = applied.Add(endorsementApplied);
                 if (outstanding.Add(applied).CompareTo(original) != 0) return unknown;
                 settled &= outstanding.IsZero;
             }
@@ -252,6 +268,48 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException
             or FormatException or FinanceAllocationPolicyException)
         { return unknown; }
+    }
+
+    /// <summary>
+    /// P2-f1c (SINAN-CEVAP 7568133617 item 2): what the ACTIVE endorsement allocations closed of one item. Each must belong to
+    /// an endorsement still standing (Endorsed / EndorsementSettled) of the item's own account and currency, and the
+    /// endorsement's whole aggregate must reconcile (unallocated + active = face value). Null when anything disagrees.
+    /// </summary>
+    private static FinanceExactDecimalText? EndorsementApplied(Guid companyId, FinanceOpenItemRow item, Snapshot proof)
+    {
+        var applied = new FinanceExactDecimalText();
+        foreach (var allocation in (proof.EndorsementAllocations ?? []).Where(x => x.OpenItemId == item.Id))
+        {
+            if (allocation.CompanyId != companyId || allocation.Id == Guid.Empty || allocation.CurrencyId != item.CurrencyId
+                || allocation.Version < 1
+                || allocation.Status is not (FinanceAllocationStatuses.Active or FinanceAllocationStatuses.Released)) return null;
+            if (allocation.Status == FinanceAllocationStatuses.Released) continue;
+            var instrument = (proof.EndorsedInstruments ?? []).Single(x => x.Id == allocation.InstrumentId);
+            var state = (proof.EndorsementStates ?? []).Single(x => x.InstrumentId == instrument.Id);
+            if (instrument.CompanyId != companyId
+                || instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled)
+                || instrument.EndorseePartyId is null || instrument.PartyId != item.PartyId
+                || instrument.CompanyAccountId != item.CompanyAccountId || instrument.CurrencyId != item.CurrencyId
+                || state.CompanyId != companyId || state.CurrencyId != instrument.CurrencyId || state.Version < 1
+                || !FinanceExactDecimalText.Equal(state.OriginalAmountText, instrument.AmountText)
+                || !FinanceExactDecimalText.TryParseNonNegative(state.UnallocatedAmountText, out var unallocated)
+                || allocation.ReleasedAtUtc is not null || allocation.ReleasedBy is not null || allocation.ReleaseKind is not null
+                || !FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)) return null;
+            var allocatedTotal = new FinanceExactDecimalText();
+            foreach (var sibling in (proof.EndorsementAllocations ?? []).Where(x => x.InstrumentId == instrument.Id))
+            {
+                if (sibling.CompanyId != companyId || sibling.CurrencyId != instrument.CurrencyId
+                    || sibling.Status is not (FinanceAllocationStatuses.Active or FinanceAllocationStatuses.Released)) return null;
+                if (sibling.Status == FinanceAllocationStatuses.Released) continue;
+                if (!FinanceExactDecimalText.TryParsePositive(sibling.AmountText, out var siblingAmount)) return null;
+                allocatedTotal = allocatedTotal.Add(siblingAmount);
+            }
+
+            if (!FinanceExactDecimalText.Equal(unallocated.Add(allocatedTotal).Text, instrument.AmountText)) return null;
+            applied = applied.Add(amount);
+        }
+
+        return applied;
     }
 
     private static bool RecordedCollection(Guid companyId, ReceiptDraftRow source, MoneyEventRow money, Snapshot proof)

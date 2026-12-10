@@ -128,7 +128,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
     within(panel).getByText('Portföyde → Tedarikçiye ciro edildi', { exact: false })
     expect(within(panel).getByRole('link', { name: ENDORSE_FORM.openSupplier }).getAttribute('href'))
       .toContain(`ekstreHesap=${SUPPLIER_ACCOUNT}`)
-    within(panel).getByRole('button', { name: 'Ciro edilen evrak ödendi olarak kaydet' })
+    within(panel).getByRole('button', { name: 'Ciro edilen evrakı ödendi olarak kaydet' })
     expect(within(panel).queryByRole('button', { name: ENDORSE })).toBeNull()
   })
 

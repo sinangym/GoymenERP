@@ -203,6 +203,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceOfficialSalesInvoiceReadPortV1>()));
         // DEC-FIN-016 first release: the customer cheque / note portfolio, on the same owners and period rule.
         services.AddScoped<ICustomerInstrumentService>(CreateCustomerInstrumentService);
+        // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsement as an F-03 source, behind the allocation permissions.
+        services.AddScoped<ICustomerInstrumentAllocationService>(CreateCustomerInstrumentAllocationService);
         // P2-f1b (FNS-D134): the given (own) cheque / note register; issue closes the supplier's debt, pay is the bank outflow.
         services.AddScoped<IGivenInstrumentService>(CreateGivenInstrumentService);
         // The first-release party ledger (cari hesap ekstresi): a read over the recorded facts above, no writer.
@@ -654,6 +656,19 @@ public static class FinanceModuleExtensions
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>(),
             // P2-f1a: the endorsee must carry the Supplier role (the V2 port's roles); without it endorsing is unavailable.
             supplierParties: provider.GetService<IFinancePartyAccountPortV2>());
+    }
+
+    private static CustomerInstrumentAllocationService CreateCustomerInstrumentAllocationService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new CustomerInstrumentAllocationService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IAuditEventCollector>(),
+            Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
+            provider.GetRequiredService<TimeProvider>());
     }
 
     private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)
