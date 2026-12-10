@@ -145,7 +145,7 @@ public sealed class FinanceInstrumentOpeningBatchFormatTests
         Assert.True(customer.FindProperty(nameof(CustomerInstrumentRow.OpeningStatus))!.IsNullable);
         Assert.Equal(FinanceDbContext.CustomerInstrumentOpeningCheck,
             Assert.Single(customer.GetCheckConstraints(), check => check.Name == "CK_CustomerInstruments_Opening").Sql);
-        Assert.Contains("([CollectionSourceId] IS NULL AND [OpeningStatus] IN (1, 2))", FinanceDbContext.CustomerInstrumentStateCheck,
+        Assert.Contains("([CollectionSourceId] IS NULL AND ISNULL([OpeningStatus], 0) IN (1, 2))", FinanceDbContext.CustomerInstrumentStateCheck,
             StringComparison.Ordinal);
         Assert.Contains("([Status] = 9 AND [OpeningStatus] IS NOT NULL", FinanceDbContext.CustomerInstrumentStateCheck, StringComparison.Ordinal);
         var given = design.FindEntityType(typeof(GivenInstrumentRow))!;

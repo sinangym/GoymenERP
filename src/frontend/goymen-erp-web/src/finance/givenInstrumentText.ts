@@ -27,6 +27,7 @@ export const STATUS_LABEL: Readonly<Record<GivenInstrumentStatus, string>> = {
   Paid: 'Ödendi',
   Returned: 'İade alındı',
   Cancelled: 'İptal',
+  OpeningReversed: 'Açılış ters kaydı',
 }
 
 export const ACTION_LABEL: Readonly<Record<GivenInstrumentAction, string>> = {

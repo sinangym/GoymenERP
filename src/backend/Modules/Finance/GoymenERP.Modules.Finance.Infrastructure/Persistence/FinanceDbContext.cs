@@ -1526,7 +1526,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
         + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND ("
         + "([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR "
-        + "([CollectionSourceId] IS NULL AND [OpeningStatus] IN (1, 2)))) OR "
+        + "([CollectionSourceId] IS NULL AND ISNULL([OpeningStatus], 0) IN (1, 2)))) OR "
         + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR "
@@ -1538,7 +1538,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// </summary>
     internal const string CustomerInstrumentOpeningCheck =
         "([OpeningOn] IS NULL AND [OpeningStatus] IS NULL) OR ([OpeningOn] IS NOT NULL AND [ReceivedOn] <= [OpeningOn] "
-        + "AND ([OpeningStatus] IN (1, 2, 7) OR ([OpeningStatus] = 4 AND [Kind] = 1) OR ([OpeningStatus] = 5 AND [Kind] = 2)))";
+        + "AND (ISNULL([OpeningStatus], 0) IN (1, 2, 7) OR (ISNULL([OpeningStatus], 0) = 4 AND [Kind] = 1) OR (ISNULL([OpeningStatus], 0) = 5 AND [Kind] = 2)))";
 
     /// <summary>
     /// P2-f2: the instrument identity index covers every instrument but an opening reversal (its serial is free again).

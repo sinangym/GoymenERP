@@ -210,13 +210,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 name: "CK_CustomerInstruments_Opening",
                 schema: "finance",
                 table: "CustomerInstruments",
-                sql: "([OpeningOn] IS NULL AND [OpeningStatus] IS NULL) OR ([OpeningOn] IS NOT NULL AND [ReceivedOn] <= [OpeningOn] AND ([OpeningStatus] IN (1, 2, 7) OR ([OpeningStatus] = 4 AND [Kind] = 1) OR ([OpeningStatus] = 5 AND [Kind] = 2)))");
+                sql: "([OpeningOn] IS NULL AND [OpeningStatus] IS NULL) OR ([OpeningOn] IS NOT NULL AND [ReceivedOn] <= [OpeningOn] AND (ISNULL([OpeningStatus], 0) IN (1, 2, 7) OR (ISNULL([OpeningStatus], 0) = 4 AND [Kind] = 1) OR (ISNULL([OpeningStatus], 0) = 5 AND [Kind] = 2)))");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_CustomerInstruments_State",
                 schema: "finance",
                 table: "CustomerInstruments",
-                sql: "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND (([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR ([CollectionSourceId] IS NULL AND [OpeningStatus] IN (1, 2)))) OR ([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR ([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)");
+                sql: "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND (([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR ([CollectionSourceId] IS NULL AND ISNULL([OpeningStatus], 0) IN (1, 2)))) OR ([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR ([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_CustomerInstrumentMovements_Status",

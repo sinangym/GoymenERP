@@ -43,6 +43,10 @@ export const PARTY_LEDGER_ENTRY_KINDS = [
   'EndorsedInstrumentToSupplier',
   'CustomerInstrumentEndorsementReversal',
   'EndorsedInstrumentToSupplierReversal',
+  'OpeningInstrumentReceivable',
+  'OpeningInstrumentClosure',
+  'OpeningInstrumentReopened',
+  'OpeningGivenInstrumentDebt',
 ] as const
 export type PartyLedgerEntryKind = (typeof PARTY_LEDGER_ENTRY_KINDS)[number]
 export type PartyLedgerSide = 'Debit' | 'Credit'
@@ -202,6 +206,13 @@ const SIDE_OF: Readonly<Record<PartyLedgerEntryKind, PartyLedgerSide>> = {
   EndorsedInstrumentToSupplier: 'Debit',
   CustomerInstrumentEndorsementReversal: 'Debit',
   EndorsedInstrumentToSupplierReversal: 'Credit',
+  // P2-f2: an opening cheque / note writes its opening receivable (debit) and its closure by the instrument (credit);
+  // a dishonour or return re-opens the receivable (debit); an opening given instrument writes the supplier's opening
+  // debt (credit) beside its issue.
+  OpeningInstrumentReceivable: 'Debit',
+  OpeningInstrumentClosure: 'Credit',
+  OpeningInstrumentReopened: 'Debit',
+  OpeningGivenInstrumentDebt: 'Credit',
 }
 
 /** A receivable or a payable open item (MOD-15): the two kinds that carry the invoice document and due date. */
@@ -219,6 +230,10 @@ const isOpeningReversalKind = (kind: PartyLedgerEntryKind) =>
 const isGivenInstrumentKind = (kind: PartyLedgerEntryKind) =>
   kind === 'GivenInstrumentIssue' || kind === 'GivenInstrumentReversal'
 
+/** P2-f2: an opening customer instrument's rows — the instrument is the source and the link. */
+export const isOpeningInstrumentKind = (kind: PartyLedgerEntryKind) =>
+  kind === 'OpeningInstrumentReceivable' || kind === 'OpeningInstrumentClosure' || kind === 'OpeningInstrumentReopened'
+
 /** P2-f1a: an endorsement step of a customer instrument, either side — the instrument is the source and the link. */
 export const isEndorsementKind = (kind: PartyLedgerEntryKind) =>
   kind === 'CustomerInstrumentEndorsement' || kind === 'EndorsedInstrumentToSupplier'
@@ -231,7 +246,7 @@ const isReversalKind = (kind: PartyLedgerEntryKind) =>
   kind === 'ManualReceiptReversal' || kind === 'ManualBankPaymentReversal' || isCancellationKind(kind) ||
   isOpeningReversalKind(kind) || kind === 'GivenInstrumentReversal' ||
   kind === 'CurrencyConversionReversalDebit' || kind === 'CurrencyConversionReversalCredit' ||
-  isEndorsementReversalKind(kind)
+  isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened'
 
 function decodeEntry(value: unknown, currencyId: string, from: string, to: string): PartyLedgerEntry | null {
   if (!isRecord(value) || !hasExactKeys(value, ENTRY_KEYS)) return null
@@ -245,10 +260,12 @@ function decodeEntry(value: unknown, currencyId: string, from: string, to: strin
   }
   // Each link belongs to its kind only.
   if ((value.reversesSourceId === null) === isReversalKind(kind)) return null
-  if (value.instrumentId !== null && kind !== 'CustomerInstrumentCollection' && !isGivenInstrumentKind(kind)
-    && !isEndorsementKind(kind)) return null
-  if ((isGivenInstrumentKind(kind) || isEndorsementKind(kind)) && value.instrumentId !== value.sourceId) return null
-  if ((kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind)) && value.reversesSourceId !== value.sourceId) {
+  const instrumentKind = isGivenInstrumentKind(kind) || isEndorsementKind(kind) || isOpeningInstrumentKind(kind)
+    || kind === 'OpeningGivenInstrumentDebt'
+  if (value.instrumentId !== null && kind !== 'CustomerInstrumentCollection' && !instrumentKind) return null
+  if (instrumentKind && value.instrumentId !== value.sourceId) return null
+  if ((kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened')
+    && value.reversesSourceId !== value.sourceId) {
     return null
   }
   if (!isOpenItemKind(kind) && value.dueOn !== null) return null
