@@ -79,7 +79,7 @@
   /*
    * Material — Premium Glass (A-PG1; docs/ui/premium-glass/05 §3, §4.3). These are the L0 (solid) defaults: every
    * shell surface reads them and looks exactly as before. Only src/ui/themes/glass.css (A-PG2) reassigns them.
-   * L1 = card, L2 = top bar and popover/menu, L3 = command palette and dialog; `nav` = the docked sidebar.
+   * L1 = card, L2 = top bar, popover/menu and command palette (05 §3), L3 = floating dialog; `nav` = the docked sidebar.
    * A value of `initial` means "the surface's own colour/shadow" (the reader's var() fallback).
    */
   --goy-ds-glass-l1-bg: #ffffff;

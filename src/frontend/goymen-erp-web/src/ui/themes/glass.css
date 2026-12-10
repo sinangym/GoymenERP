@@ -4,8 +4,9 @@
  * Only reassigns the --goy-ds-* material tokens of ../tokens.css, and only under :root[data-goy-glass="soft"]
  * (set by the "Görünüm: Cam efekti" switch, A-PG4; off by default). No element is styled here.
  *
- * - Surfaces: L1 card .88, L2 top bar / popover .78, L3 palette / dialog .72 (never below .72 under text).
- * - Live backdrop blur only on the small floating surfaces: popover/menu (level 2) and palette/dialog (level 3).
+ * - Surfaces: L1 card .88, L2 top bar / popover / palette .78, L3 dialog .72 (never below .72 under text).
+ * - Live backdrop blur only on the small floating surfaces: popover/menu and palette (level 2), dialog (level 3).
+ *   The menu opens from the top bar, which has no blur, so one stacking path holds one blur layer (05 §3.1.1).
  *   The docked sidebar, the top bar and the cards are semi-opaque without blur (backdrop-1 stays none).
  * - Tables, form fields, status/conflict/trace views, amounts and warning texts read no glass token: they stay solid.
  * - Back to solid (L0) when the user asks for less transparency, more contrast or forced colours, or when the

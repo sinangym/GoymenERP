@@ -89,6 +89,25 @@ describe('A-PG2 themes/glass.css', () => {
     expect(read('src/shell/SettingsCategoryPage.module.css')).not.toMatch(/backdrop-filter/)
   })
 
+  it('every read of a token whose L0 value is `initial` carries a fallback, so L0 never drops a declaration (#1299 review)', () => {
+    const initialTokens = [...L0].filter(([, value]) => value === 'initial').map(([name]) => name)
+    expect(initialTokens.length).toBeGreaterThan(0)
+    const files = (fs as unknown as { readdirSync(dir: string, options: { recursive: true }): string[] })
+      .readdirSync(path.resolve(nodeProcess.cwd(), 'src'), { recursive: true })
+      .filter((file) => file.endsWith('.css'))
+    const sources = files.map((file) => [file, read(`src/${file}`)] as const)
+    let reads = 0
+    for (const [file, raw] of sources) {
+      for (const name of initialTokens) {
+        for (const match of raw.matchAll(new RegExp(`var\\(${name}\\s*([,)])`, 'g'))) {
+          reads += 1
+          expect(match[1], `${file}: var(${name}) has no fallback`).toBe(',')
+        }
+      }
+    }
+    expect(reads).toBeGreaterThan(5)
+  })
+
   it('leaves the solid-only surfaces alone: tables, form controls and the state/conflict/trace views read no glass token', () => {
     for (const file of ['src/ui/dataTable.module.css', 'src/ui/nativeControls.module.css', 'src/ui/SearchPicker.module.css', 'src/shell/StateBlock.module.css']) {
       expect(read(file), file).not.toMatch(/--goy-ds-glass-|--goy-ds-shadow-[34]/)
