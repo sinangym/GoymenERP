@@ -53,7 +53,7 @@ import {
   PoolPartyCell
 } from './SalesPoolShared'
 import { cssId, serverFieldErrors } from './poolView'
-import { browserIds } from './orderDraftForm'
+import { browserIds, istanbulToday } from './orderDraftForm'
 import { orderAttemptBinding } from './orderAttempt'
 import { isDateOnly, isReferenceId } from './wirePrimitives'
 import { formatBusinessDate } from './format'
@@ -157,7 +157,9 @@ function CoveredRequests({
 }
 
 function initialValues(requests: readonly SalesRequestDetail[]): PoolFormValues {
-  const empty = emptyPoolForm(browserIds())
+  // Screen review C5: like the order (SAT-D493), the quote date starts as today (Europe/Istanbul), so the currency
+  // and the validity suggestion that hang on the date are offered at once. The user may change it.
+  const empty = { ...emptyPoolForm(browserIds()), businessDate: istanbulToday() }
   if (requests.length === 0) return empty
   const first = requests[0].request
   return {
