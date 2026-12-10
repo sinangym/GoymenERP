@@ -58,6 +58,8 @@ export function exchangeDownloaded(fileName: string): string {
 export const SOURCE_LABEL: Readonly<Record<RealizedExchangeSource, string>> = {
   Receipt: 'Tahsilat',
   Payment: 'Ödeme',
+  OffsetReceivable: 'Mahsup (alacak)',
+  OffsetPayable: 'Mahsup (borç)',
 }
 
 export const EFFECT_LABEL: Readonly<Record<RealizedExchangeEffect, string>> = {

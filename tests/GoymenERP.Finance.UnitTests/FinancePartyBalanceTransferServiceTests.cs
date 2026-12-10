@@ -216,6 +216,27 @@ public sealed class FinancePartyBalanceTransferServiceTests
         Assert.Equal(2, row.Version);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task An_open_item_with_a_proposed_or_approved_party_offset_is_not_transferred(int offsetStatus)
+    {
+        // FX-F (review A/B P2): the dated open-item read cannot prove an offset and a transfer together, so the transfer
+        // refuses with an explicit code instead of leaving the item's history unreadable.
+        await using var run = new Run();
+        var id = await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1));
+        run.Db.PartyOffsets.Add(new() { Id = Guid.NewGuid(), CompanyId = run.Company, PartyId = run.Party, CompanyAccountId = run.Account,
+            CurrencyId = run.Currency, ReceivableOpenItemId = id, PayableOpenItemId = Guid.NewGuid(), AmountText = "1", OccurredOn = new(2026, 11, 5),
+            Reason = "SENTETIK", Status = offsetStatus, ProposedBy = "SENTETIK-a", ProposedAtUtc = DateTimeOffset.UnixEpoch,
+            DecidedBy = offsetStatus == 2 ? "SENTETIK-b" : null, DecidedAtUtc = offsetStatus == 2 ? DateTimeOffset.UnixEpoch : null, Version = offsetStatus });
+        await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+
+        var result = await run.Service.RecordAsync(run.Context, new("offset-held"), run.Request(await run.PreviewAsync()), default);
+
+        Assert.Equal((CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.TransferHasOffset), (result.Outcome, result.Code));
+        Assert.Empty(await run.Db.PartyBalanceTransfers.ToArrayAsync());
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         public Guid Company { get; } = Guid.NewGuid();

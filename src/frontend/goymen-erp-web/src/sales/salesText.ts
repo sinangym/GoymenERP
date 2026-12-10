@@ -65,8 +65,10 @@ export const ORDER_DRAFT_TEXT = {
   notChosen: '— seçilmedi —',
   /** SALES-A2a: the header selects' own read states (each real answer, never a guessed option). */
   references: {
-    /** #361: the customer list is one page of the Cari owner's list; the search and the continuation are the server's own. */
-    /** Screen review C4: the one search-and-choose box for the customer (ui/SearchPicker). */
+    /**
+     * Screen review C4: the one search-and-choose box for the customer (ui/SearchPicker). #361: the list is one page of
+     * the Cari owner's list; the search and the continuation are the server's own.
+     */
     accountPicker: {
       listLabel: 'Cari hesaplar',
       empty: 'Aramaya uyan cari yok.',

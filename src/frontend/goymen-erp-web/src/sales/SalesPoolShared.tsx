@@ -4,6 +4,7 @@
  * and every wire check in ./poolApi.ts.
  */
 
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { OrderDraftOptions } from './orderDraftForm'
 import { poolLineFieldId, poolLineRowId, priceUnitChoices, withProduct, type PoolFormErrors, type PoolLineValues } from './poolForm'
@@ -19,6 +20,7 @@ import { StateBlock } from '../shell/StateBlock'
 import type { RemoteViewState } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { SearchPicker, type SearchPickerOption } from '../ui/SearchPicker'
 import styles from './SalesPool.module.css'
 
 const C = POOL_TEXT.common
@@ -402,14 +404,16 @@ export function PoolContinuation({
   )
 }
 
-/** The customer select: the Cari owner's authorized accounts (server search + server cursor), never a default. */
+/**
+ * The customer: one search-and-choose box (screen review C4) over the Cari owner's authorized accounts — the server's
+ * search and cursor, never a default. The chosen account stays offered when a later search page no longer carries it.
+ */
 export function PoolCustomerField({
   options,
   partyId,
   companyAccountId,
   error,
   disabled,
-  search,
   onSearch,
   onChoose,
 }: {
@@ -418,50 +422,41 @@ export function PoolCustomerField({
   readonly companyAccountId: string
   readonly error: string | undefined
   readonly disabled: boolean
-  readonly search: string
   readonly onSearch: (search: string) => void
   readonly onChoose: (partyId: string, companyAccountId: string) => void
 }) {
   const value = partyId === '' ? '' : `${partyId}|${companyAccountId}`
   const offer = options.accountsOffer
+  const page = options.accounts.map((account) => ({ key: `${account.partyId}|${account.companyAccountId}`, label: account.label }))
+  const [chosen, setChosen] = useState<SearchPickerOption | null>(null)
+  const onPage = page.find((option) => option.key === value) ?? null
+  const kept = onPage ?? (chosen !== null && chosen.key === value ? chosen : null)
+  const listed = kept === null || onPage !== null ? page : [...page, kept]
   return (
     <>
-      <Field id={cssId('customerSearch')} label={F.customerSearch}>
-        {(control) => (
-          <input
-            {...control}
-            className={styles.control}
-            type="search"
-            value={search}
-            disabled={disabled}
-            onChange={(event) => onSearch(event.target.value)}
-          />
-        )}
-      </Field>
       <Field
         id={cssId('customer')}
         label={F.customer}
         error={error}
-        help={options.accountsUnavailable === null ? undefined : F.referencesUnavailable(options.accountsUnavailable)}
+        help={options.accountsUnavailable === null ? F.customerPickerHint : F.referencesUnavailable(options.accountsUnavailable)}
       >
         {(control) => (
-          <select
-            {...control}
-            className={styles.control}
-            value={value}
-            disabled={disabled || options.loading}
-            onChange={(event) => {
-              const [party = '', account = ''] = event.target.value.split('|')
+          <SearchPicker
+            control={control}
+            options={options.loading ? null : listed}
+            loading={options.loading || offer?.searching === true}
+            selectedKey={value}
+            selectedLabel={kept?.label ?? null}
+            onSearch={onSearch}
+            onSelect={(key) => {
+              setChosen(listed.find((option) => option.key === key) ?? null)
+              const [party = '', account = ''] = key.split('|')
               onChoose(party, account)
             }}
-          >
-            <option value="">{options.loading ? F.referencesLoading : F.customerPlaceholder}</option>
-            {options.accounts.map((account) => (
-              <option key={`${account.partyId}|${account.companyAccountId}`} value={`${account.partyId}|${account.companyAccountId}`}>
-                {account.label}
-              </option>
-            ))}
-          </select>
+            text={F.customerPicker}
+            disabled={disabled || options.accountsUnavailable !== null}
+            testId="sales-pool-customer-picker"
+          />
         )}
       </Field>
       {offer !== null && offer.nextCursor !== null ? (

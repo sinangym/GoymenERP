@@ -207,8 +207,14 @@ export const POOL_TEXT = {
   },
   form: {
     customer: 'Cari',
-    customerPlaceholder: 'Cari seçin',
-    customerSearch: 'Cari ara',
+    /** Screen review C4: the one search-and-choose box for the customer (ui/SearchPicker), as on the order form. */
+    customerPicker: {
+      listLabel: 'Cari hesaplar',
+      empty: 'Aramaya uyan cari yok.',
+      loading: 'Cariler okunuyor…',
+      count: (count: number) => `${count} cari listelendi`,
+    },
+    customerPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
     customersMore: 'Daha fazla cari',
     businessDate: 'Tarih',
     currency: 'Para birimi',
