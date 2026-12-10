@@ -199,6 +199,57 @@ public sealed class FinancePartyOffsetServiceTests
         Assert.Equal(FinancePartyOffsetPermissionsV1.Approve, FinancePermissionPort.NameOf(FinanceAction.ApprovePartyOffset));
     }
 
+    [Fact]
+    public async Task A_decided_offset_is_never_decided_again_even_past_the_service()
+    {
+        await using var run = new Run();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "10.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "10.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("guard"), run.Request(receivable, payable, "10.00"), default);
+        await run.Approver.ApproveAsync(run.ApproverContext, new("guard-approve"), proposed.Resource!.Id, new("1", null), default);
+        run.Db.ChangeTracker.Clear();
+
+        var row = await run.Db.PartyOffsets.SingleAsync();
+        row.Status = FinancePartyOffsetStatuses.Rejected;
+        row.DecisionReason = "SENTETIK ikinci karar";
+        row.Version++;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.Db.SaveChangesAsync());
+    }
+
+    [Theory]
+    [InlineData(FinanceAction.ApprovePartyOffset)]
+    [InlineData(FinanceAction.ReadPartyLedgerAmount)]
+    public async Task Without_the_decision_or_amount_permission_the_offset_is_neither_decided_nor_read(FinanceAction denied)
+    {
+        await using var allowed = new Run();
+        var receivable = await allowed.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "10.00");
+        var payable = await allowed.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "10.00");
+        var proposed = await allowed.Proposer.ProposeAsync(allowed.ProposerContext, new("perm"), allowed.Request(receivable, payable, "10.00"), default);
+        var limited = allowed.ApproverWith(denied);
+
+        var decision = await limited.ApproveAsync(allowed.ApproverContext, new("perm-approve"), proposed.Resource!.Id, new("1", null), default);
+
+        Assert.Equal(CommandOutcome.Denied, decision.Outcome);
+        Assert.Equal(FinancePartyOffsetStatuses.Proposed, (await allowed.Db.PartyOffsets.AsNoTracking().SingleAsync()).Status);
+        if (denied == FinanceAction.ReadPartyLedgerAmount)
+            Assert.Equal(ReadOutcome.Denied, (await limited.GetAuthorizedAsync(allowed.ApproverContext, proposed.Resource.Id, default)).Outcome);
+    }
+
+    [Fact]
+    public async Task Another_companys_offset_is_not_found_and_its_items_are_not_offset()
+    {
+        await using var run = new Run();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "10.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "10.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("company"), run.Request(receivable, payable, "10.00"), default);
+        var other = run.InOtherCompany();
+
+        Assert.Equal(ReadOutcome.NotFound, (await other.Service.GetAuthorizedAsync(other.Context, proposed.Resource!.Id, default)).Outcome);
+        var foreign = await other.Service.ProposeAsync(other.Context, new("company-other"), run.Request(receivable, payable, "1.00"), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.ItemNotFound), (foreign.Outcome, foreign.Code));
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         public const string ProposerId = "SENTETIK-hazirlayan";
@@ -213,11 +264,12 @@ public sealed class FinancePartyOffsetServiceTests
         public FinancePartyOffsetServiceV1 Proposer { get; }
         public FinancePartyOffsetServiceV1 Approver { get; }
         public Collector Audit { get; } = new();
+        public string DatabaseName { get; } = Guid.NewGuid().ToString();
 
         public Run(FinanceAction? denied = null)
         {
             var company = new CompanyContext(); company.Set(Company);
-            Db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, company);
+            Db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase(DatabaseName).Options, company);
             ProposerContext = new(Company, ProposerId, "SENTETIK-correlation-1", null);
             ApproverContext = new(Company, ApproverId, "SENTETIK-correlation-2", null);
             var envelopes = new FinancePartyOffsetEnvelopes(
@@ -246,6 +298,26 @@ public sealed class FinancePartyOffsetServiceTests
                 CreatedBy = ProposerId, UpdatedBy = ProposerId, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch,
             });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
+        }
+
+        public FinancePartyOffsetServiceV1 ApproverWith(FinanceAction denied)
+        {
+            var company = new CompanyContext(); company.Set(Company);
+            return new(Db, company, new User(Company, ApproverId), new Permissions(denied), new Period(), new Rates(Lira), Audit,
+                new(new(FinancePartyOffsetPermissionsV1.Propose, ["SENTETIK-YETKI"], "Web"),
+                    new(FinancePartyOffsetPermissionsV1.Approve, ["SENTETIK-YETKI"], "Web")), TimeProvider.System);
+        }
+
+        /// <summary>The same store seen from another company: its query filters hide this company's rows.</summary>
+        public (FinancePartyOffsetServiceV1 Service, FinanceContext Context) InOtherCompany()
+        {
+            var otherCompany = Guid.NewGuid();
+            var company = new CompanyContext(); company.Set(otherCompany);
+            var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase(DatabaseName).Options, company);
+            return (new(db, company, new User(otherCompany, ProposerId), new Permissions(null), new Period(), new Rates(Lira), Audit,
+                new(new(FinancePartyOffsetPermissionsV1.Propose, ["SENTETIK-YETKI"], "Web"),
+                    new(FinancePartyOffsetPermissionsV1.Approve, ["SENTETIK-YETKI"], "Web")), TimeProvider.System),
+                new FinanceContext(otherCompany, ProposerId, "SENTETIK-correlation-3", null));
         }
 
         public ProposeFinancePartyOffsetV1 Request(Guid receivable, Guid payable, string amount) =>

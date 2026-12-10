@@ -93,7 +93,8 @@ public sealed partial class FinanceOpenItemReadService
             if (allocation.EconomicDate <= asOf) throughDate = throughDate.Add(amount);
         }
         // FX-F: each approved offset lowered the item once and stepped its version once. An offset history together with a
-        // cancellation or a balance transfer is not part of this bounded replay (the commands refuse those orders).
+        // cancellation or a balance transfer is not part of this bounded replay: the offset refuses a transferred item, and
+        // the cancellation and the balance transfer refuse an item with a proposed or approved offset (both orders).
         if (evidence.Offsets.Count != 0 && (cancellation is not null || evidence.Transfers.Count != 0)) return false;
         if (evidence.Offsets.Select(offset => offset.Id).Distinct().Count() != evidence.Offsets.Count) return false;
         foreach (var offset in evidence.Offsets)

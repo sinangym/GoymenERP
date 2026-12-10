@@ -117,6 +117,15 @@ public sealed partial class FinanceDbContext
 
     private void GuardPartyOffsets()
     {
+        // One decision per offset (review A P3): only Proposed → Approved / Rejected, one version step, never a second decision.
+        foreach (var entry in ChangeTracker.Entries<FinancePartyOffsetRow>().Where(x => x.State == EntityState.Modified))
+        {
+            var from = entry.Property(x => x.Status).OriginalValue;
+            var to = entry.Entity.Status;
+            if (from != FinancePartyOffsetStatuses.Proposed || to is not (FinancePartyOffsetStatuses.Approved or FinancePartyOffsetStatuses.Rejected)
+                || entry.Entity.Version != entry.Property(x => x.Version).OriginalValue + 1)
+                throw new InvalidOperationException("Cari mahsup bir kez karara bağlanır; karar değiştirilemez.");
+        }
         if (ChangeTracker.Entries<FinancePartyOffsetRow>().Any(x => x.State == EntityState.Deleted)
             || ChangeTracker.Entries<FinancePartyOffsetCommandRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Cari mahsup kayıtları silinmez; mahsup onaylanır veya reddedilir.");
