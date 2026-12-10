@@ -90,3 +90,77 @@ describe('EK-46 LF-07 token contrast', () => {
     expect(read('src/ui/StatusIndicator.tsx')).toMatch(/className=\{styles\.dot\} aria-hidden="true"/)
   })
 })
+
+// A-PG3 (docs/ui/premium-glass/05 §7.2): the same minimums on the soft glass surfaces of themes/glass.css, measured
+// against the WORST background each surface can sit over, with the glass alpha-composited onto it. A floating surface
+// (menu, help bubble, palette, dialog) can float over anything, its scrim included, so its worst background is black
+// for dark text. A docked surface (top bar, sidebar, card) is in the page flow and never scrolls over content: its
+// background is the shell's own (#f4f6fa or white), and both are measured. No exception list: every pair passes.
+type Rgb = readonly [number, number, number]
+
+const glassCss = read('src/ui/themes/glass.css').replace(/\/\*[\s\S]*?\*\//g, '')
+const softRule = glassCss.slice(glassCss.indexOf('{') + 1, glassCss.indexOf('}'))
+
+function glassLayer(level: string): { readonly rgb: Rgb; readonly alpha: number } {
+  const match = new RegExp(`--goy-ds-glass-${level}-bg\\s*:\\s*rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\)`).exec(softRule)
+  if (match === null) throw new Error(`--goy-ds-glass-${level}-bg is not an rgb(r g b / a) value in glass.css`)
+  return { rgb: [Number(match[1]), Number(match[2]), Number(match[3])], alpha: Number(match[4]) }
+}
+
+const hexRgb = (hex: string): Rgb => [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16)) as unknown as Rgb
+const rgbHex = (rgb: Rgb) => `#${rgb.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`
+const resolveColour = (value: string) => (value.startsWith('#') ? value : colour(value))
+
+function composite(level: string, backdrop: string): string {
+  const { rgb, alpha } = glassLayer(level)
+  const under = hexRgb(backdrop)
+  return rgbHex(rgb.map((channel, index) => alpha * channel + (1 - alpha) * under[index]) as unknown as Rgb)
+}
+
+function hexContrast(foreground: string, background: string): number {
+  const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+const FLOATING_WORST = ['#000000']
+const DOCKED_BACKDROPS = ['#f4f6fa', '#ffffff']
+
+// [surface, glass level, backdrops, foreground (a token name or the hex the surface's CSS writes), minimum]
+const GLASS_PAIRS: ReadonlyArray<readonly [string, string, readonly string[], string, number]> = [
+  ['new-record menu item', 'l2', FLOATING_WORST, 'text', TEXT_MINIMUM],
+  ['help bubble', 'l2', FLOATING_WORST, 'text', TEXT_MINIMUM],
+  ['palette text', 'l2', FLOATING_WORST, 'text', TEXT_MINIMUM],
+  ['palette group label, context and footer', 'l2', FLOATING_WORST, 'text-secondary', TEXT_MINIMUM],
+  ['palette input focus outline', 'l2', FLOATING_WORST, 'accent', NON_TEXT_MINIMUM],
+  ['switch dialog title (the shell text)', 'l3', FLOATING_WORST, '#1a2233', TEXT_MINIMUM],
+  ['switch dialog detail', 'l3', FLOATING_WORST, '#35405c', TEXT_MINIMUM],
+  ['switch dialog button focus outline', 'l3', FLOATING_WORST, '#0f1f3d', NON_TEXT_MINIMUM],
+  ['top bar buttons', 'l2', DOCKED_BACKDROPS, '#1a2233', TEXT_MINIMUM],
+  ['top bar company label and user', 'l2', DOCKED_BACKDROPS, '#55607a', TEXT_MINIMUM],
+  ['hub card', 'l1', DOCKED_BACKDROPS, 'text', TEXT_MINIMUM],
+  ['sidebar text', 'nav', DOCKED_BACKDROPS, '#e8edf7', TEXT_MINIMUM],
+  ['sidebar muted text', 'nav', DOCKED_BACKDROPS, '#a9b6d0', TEXT_MINIMUM],
+  ['sidebar active marker', 'nav', DOCKED_BACKDROPS, '#8fb4ff', NON_TEXT_MINIMUM],
+]
+
+describe('A-PG3 contrast on the soft glass surfaces (worst background, alpha-composited)', () => {
+  it.each(GLASS_PAIRS)('%s (%s) keeps its minimum on every backdrop', (_surface, level, backdrops, foreground, minimum) => {
+    for (const backdrop of backdrops) {
+      const ground = composite(level, backdrop)
+      expect(hexContrast(resolveColour(foreground), ground), `${foreground} on ${ground} (glass ${level} over ${backdrop})`).toBeGreaterThanOrEqual(minimum)
+    }
+  })
+
+  it('measures every text colour the floating glass surfaces write (or the text sits on its own solid background)', () => {
+    const OWN_SOLID_BACKGROUND = ['#fff', '#6b4415', 'var(--goy-ds-color-on-accent)'] // dialog/menu buttons with their own fill
+    const measured = new Set(GLASS_PAIRS.map(([, , , foreground]) => (foreground.startsWith('#') ? foreground : `var(--goy-ds-color-${foreground})`)))
+    const files = ['src/shell/commandPalette/CommandPalette.module.css', 'src/shell/SwitchConfirmDialog.module.css']
+    for (const file of files) {
+      const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '')
+      for (const match of css.matchAll(/(?:^|[\s;{])color:\s*([^;]+);/g)) {
+        const value = match[1].trim()
+        expect(measured.has(value) || OWN_SOLID_BACKGROUND.includes(value), `${file}: color ${value} is not measured on glass`).toBe(true)
+      }
+    }
+  })
+})
