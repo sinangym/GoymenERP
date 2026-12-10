@@ -10,6 +10,10 @@
  * all resolved says so and offers no draft. The draft create follows the `sales.invoices.write` control id (not published by
  * the shell yet, so it fails closed); the prepared draft opens below with its UI-64 controls. The official invoice is issued in
  * the external program — no "Fatura Kes" (SAT-D7).
+ *
+ * B2c-3 (SINAN-CEVAP #1189 7567469098 item 2, 7592231410): filtered to one customer, the page also lists that customer's
+ * service (HZM) lines that can be invoiced without a dispatch note (`SalesInvoiceServiceLines`); the chosen lines join a
+ * group's draft or make a service-only draft. Both lists are read again after a draft is prepared or a conflict.
  */
 
 import { useState } from 'react'
@@ -25,7 +29,10 @@ import {
   SALES_INVOICE_WRITE_CAPABILITY,
   SALES_ROUTE,
 } from './capabilities'
-import { INVOICE_DRAFT_CREATE_TEXT as CT } from './invoiceDraftText'
+import { INVOICE_DRAFT_CREATE_TEXT as CT, INVOICE_SERVICE_LINE_TEXT as ST } from './invoiceDraftText'
+import { fetchInvoiceServiceLineCandidates, serviceLineLabel } from './invoiceServiceLineContract'
+import { serviceLineSelection, type ServiceLineDrafts, type ServiceLineSelection } from './invoiceServiceLines'
+import { SalesInvoiceServiceLines } from './SalesInvoiceServiceLines'
 import type { SalesInvoiceDetail } from './invoiceFinalizationContract'
 import { SalesInvoiceDraftCreate } from './SalesInvoiceDraftCreate'
 import { SalesInvoiceFinalizationPanel } from './SalesInvoiceFinalization'
@@ -66,6 +73,7 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
   const canApprove = hasCapability(shell, SALES_INVOICE_APPROVE_CAPABILITY)
   // The draft this screen prepared: its group leaves the candidates, so the draft is shown at the page level.
   const [created, setCreated] = useState<SalesInvoiceDetail | null>(null)
+  const [serviceDrafts, setServiceDrafts] = useState<ServiceLineDrafts>({})
 
   const read = useQuery({
     queryKey: [namespace ?? 'no-context', shell.routeEntryGeneration, 'sales-invoice-candidates', companyAccountId ?? 'all'],
@@ -77,6 +85,27 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
       return outcome
     },
   })
+
+  const services = useQuery({
+    queryKey: [namespace ?? 'no-context', shell.routeEntryGeneration, 'sales-invoice-service-lines', companyAccountId ?? 'none'],
+    enabled: namespace !== null && companyId !== null && companyAccountId !== null,
+    queryFn: async ({ signal }) => {
+      const snapshot = boundary.capture()
+      const outcome = await fetchInvoiceServiceLineCandidates(companyId as string, companyAccountId as string, signal)
+      if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
+      return outcome
+    },
+  })
+  const serviceItems = services.data?.type === 'ok-single' ? services.data.data.items : []
+  const serviceSelection: ServiceLineSelection = serviceLineSelection(serviceItems, serviceDrafts)
+  const serviceLabelOf = (salesOrderLineId: string) => {
+    const line = serviceItems.find((item) => item.salesOrderLineId.toLowerCase() === salesOrderLineId.toLowerCase())
+    return line === undefined ? null : serviceLineLabel(line)
+  }
+  const readAgain = () => {
+    void read.refetch()
+    if (companyAccountId !== null) void services.refetch()
+  }
 
   const filtered = companyAccountId !== null
   const header = (
@@ -120,9 +149,29 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
           canApprove={canApprove}
           canMatch={hasCapability(shell, SALES_INVOICE_MATCH_CAPABILITY)}
           canApproveDifference={hasCapability(shell, SALES_INVOICE_MATCH_CAPABILITY) && canApprove}
-          onRecorded={() => void read.refetch()}
+          onRecorded={readAgain}
         />
       </section>
+    )
+
+  const serviceSection =
+    companyAccountId === null ? (
+      <p className={styles.muted} data-testid="sales-invoice-service-lines-filter-hint">{ST.filterHint}</p>
+    ) : (
+      <SalesInvoiceServiceLines
+        companyAccountId={companyAccountId}
+        read={services.data}
+        onRetry={() => void services.refetch()}
+        drafts={serviceDrafts}
+        onDraftsChange={setServiceDrafts}
+        canCreate={canCreate}
+        onCreated={(detail) => {
+          setCreated(detail)
+          setServiceDrafts({})
+          readAgain()
+        }}
+        onConflict={readAgain}
+      />
     )
 
   const data = read.data?.type === 'ok-single' ? read.data.data : null
@@ -134,6 +183,7 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
         {header}
         {createdDraft}
         <StateBlock state={state} subject={T.subject} onRetry={() => void read.refetch()} />
+        {serviceSection}
       </section>
     )
   }
@@ -158,14 +208,18 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
             index={index + 1}
             filtered={filtered}
             canCreate={canCreate}
+            serviceLines={serviceSelection}
+            serviceLabel={serviceLabelOf}
             onCreated={(detail) => {
               setCreated(detail)
-              void read.refetch()
+              setServiceDrafts({})
+              readAgain()
             }}
-            onConflict={() => void read.refetch()}
+            onConflict={readAgain}
           />
         ))
       )}
+      {serviceSection}
     </section>
   )
 }
@@ -192,6 +246,8 @@ function CandidateGroup({
   index,
   filtered,
   canCreate,
+  serviceLines,
+  serviceLabel,
   onCreated,
   onConflict,
 }: {
@@ -199,6 +255,8 @@ function CandidateGroup({
   readonly index: number
   readonly filtered: boolean
   readonly canCreate: boolean
+  readonly serviceLines: ServiceLineSelection
+  readonly serviceLabel: (salesOrderLineId: string) => string | null
   readonly onCreated: (detail: SalesInvoiceDetail) => void
   readonly onConflict: () => void
 }) {
@@ -320,7 +378,15 @@ function CandidateGroup({
           </p>
         ) : null
       ) : group.invoiceable ? (
-        <SalesInvoiceDraftCreate group={group} groupIdentity={groupKey(group)} index={index} onCreated={onCreated} onConflict={onConflict} />
+        <SalesInvoiceDraftCreate
+          group={group}
+          groupIdentity={groupKey(group)}
+          index={index}
+          onCreated={onCreated}
+          onConflict={onConflict}
+          serviceLines={filtered ? serviceLines : undefined}
+          serviceLabel={serviceLabel}
+        />
       ) : (
         <p className={styles.muted} data-testid={`sales-invoice-group-${index}-draft-blocked`}>
           {CT.notInvoiceableHint}

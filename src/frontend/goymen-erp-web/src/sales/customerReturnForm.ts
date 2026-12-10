@@ -41,14 +41,19 @@ export interface ShipmentOption {
 export function shipmentsOf(detail: SalesInvoiceDetail): readonly ShipmentOption[] {
   const seen = new Map<string, ShipmentOption>()
   for (const line of detail.lines) {
-    if (!seen.has(line.shipmentId)) seen.set(line.shipmentId, { shipmentId: line.shipmentId, dispatchNoteNumber: line.dispatchNoteNumber })
+    if (line.shipmentId !== null && line.dispatchNoteNumber !== null && !seen.has(line.shipmentId)) {
+      seen.set(line.shipmentId, { shipmentId: line.shipmentId, dispatchNoteNumber: line.dispatchNoteNumber })
+    }
   }
   return [...seen.values()]
 }
 
-/** The invoice lines a return may name: every line, or only the chosen shipment's lines (SAT-D293). */
+/**
+ * The invoice lines a return may name: every shipment line, or only the chosen shipment's lines (SAT-D293). A service (HZM)
+ * line has no shipment and the server refuses it on a return (B2c-3), so it is never offered.
+ */
 export function visibleLines(detail: SalesInvoiceDetail, shipmentId: string): readonly InvoiceLine[] {
-  return shipmentId === '' ? detail.lines : detail.lines.filter((line) => line.shipmentId === shipmentId)
+  return detail.lines.filter((line) => line.shipmentId !== null && (shipmentId === '' || line.shipmentId === shipmentId))
 }
 
 type Validation = { readonly ok: true; readonly payload: CreateCustomerReturnBody } | { readonly ok: false; readonly errors: CustomerReturnFormErrors }

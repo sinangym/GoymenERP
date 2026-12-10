@@ -1,5 +1,6 @@
 /**
- * API-32 / API-33 transport: create an invoice draft from shipment shares, and the draft's four state commands.
+ * API-32 / API-33 transport: create an invoice draft from shipment shares and service (HZM) lines, and the draft's four state
+ * commands.
  *
  *   POST /api/v1/sales/invoices                      → 201 SalesInvoiceDetailView (Draft)
  *   POST /api/v1/sales/invoices/{id}/submission      → 200 SalesInvoiceDetailView (PendingApproval)
@@ -15,18 +16,43 @@ import { headers, request, type Raw } from './api'
 import { CREATED_STATUS, STATE_COMMAND_STATUS, decodeProblem } from './contract'
 import { decodeSalesInvoiceDetail, salesInvoicePath, type InvoiceState, type SalesInvoiceDetail } from './invoiceFinalizationContract'
 import type { InvoiceCommandContext } from './invoiceApi'
+import type { InvoiceServiceLineChoice } from './invoiceServiceLineContract'
 import type { OrderCommandOutcome } from './orderAttempt'
 import { isReferenceId } from './wirePrimitives'
 
 export const SALES_INVOICES_PATH = '/sales/invoices'
 
-/** API-32's bound on the shares of one body (`SalesInvoiceApiV1.MaximumShares`, the candidate read's own bound). */
+/**
+ * API-32's bound on the lines of one body (`SalesInvoiceApiV1.MaximumShares`, the candidate read's own bound): shares and
+ * service lines together.
+ */
 export const MAX_INVOICE_DRAFT_SHARES = 500
 
-/** API-32 body as the person chose it: the customer account and the whole shares (shipments), in the screen's order. */
+/**
+ * API-32 body as the person chose it: the customer account, the whole shares (shipments) in the screen's order and, B2c-3,
+ * the chosen quantities of service (HZM) lines invoiced without a dispatch note.
+ */
 export interface CreateSalesInvoicePayload {
   readonly companyAccountId: string
   readonly shipmentIds: readonly string[]
+  readonly serviceLines?: readonly InvoiceServiceLineChoice[]
+}
+
+/** The exact wire body; `serviceLines` is sent only when a service line was chosen (the body of a shares-only draft is unchanged). */
+export function createSalesInvoiceBody(payload: CreateSalesInvoicePayload): Record<string, unknown> {
+  const shares = payload.shipmentIds.map((shipmentId) => ({ shipmentId }))
+  const serviceLines = payload.serviceLines ?? []
+  return serviceLines.length === 0
+    ? { companyAccountId: payload.companyAccountId, shares }
+    : {
+        companyAccountId: payload.companyAccountId,
+        shares,
+        serviceLines: serviceLines.map((line) => ({
+          salesOrderId: line.salesOrderId,
+          salesOrderLineId: line.salesOrderLineId,
+          quantity: line.quantity,
+        })),
+      }
 }
 
 export const INVOICE_DRAFT_COMMAND = {
@@ -111,12 +137,7 @@ export async function createSalesInvoice(
   context: KeyedContext,
   signal?: AbortSignal,
 ): Promise<OrderCommandOutcome<SalesInvoiceDetail>> {
-  const raw = await postJson(
-    SALES_INVOICES_PATH,
-    { companyAccountId: payload.companyAccountId, shares: payload.shipmentIds.map((shipmentId) => ({ shipmentId })) },
-    context,
-    signal,
-  )
+  const raw = await postJson(SALES_INVOICES_PATH, createSalesInvoiceBody(payload), context, signal)
   if ('failure' in raw) return failureOutcome(raw.failure)
   if (raw.status !== CREATED_STATUS) {
     if (raw.status >= 200 && raw.status < 300) return { type: 'malformed' }

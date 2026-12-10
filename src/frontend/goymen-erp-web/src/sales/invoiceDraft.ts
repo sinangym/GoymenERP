@@ -18,7 +18,13 @@ import {
 } from './invoiceDraftApi'
 import type { InvoiceCandidateShare } from './dispatchContract'
 import type { SalesInvoiceDetail } from './invoiceFinalizationContract'
-import { INVOICE_DRAFT_ACTIONS_TEXT as A, INVOICE_DRAFT_CREATE_TEXT as CT, invoiceNotReadyReasonText } from './invoiceDraftText'
+import {
+  INVOICE_DRAFT_ACTIONS_TEXT as A,
+  INVOICE_DRAFT_CREATE_TEXT as CT,
+  INVOICE_SERVICE_LINE_TEXT as ST,
+  invoiceNotReadyReasonText,
+} from './invoiceDraftText'
+import type { InvoiceServiceLineChoice } from './invoiceServiceLineContract'
 import { INVOICE_FINALIZATION_TEXT as T } from './invoiceText'
 import {
   abandon,
@@ -41,6 +47,8 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 
 /** API-32 409: the shares cannot be invoiced together now (not recorded under the key; the same key asks again). */
 export const INVOICE_NOT_READY_CODE = 'invoice_not_ready'
+/** B2c-3 409: a service line's quantity is more than what is still uninvoiced (not recorded under the key). */
+export const SERVICE_LINE_OVER_INVOICED_CODE = 'service_line_over_invoiced'
 /** API-33 409: the preparer or the submitter tried to approve or reject (recorded under the key). */
 export const INVOICE_SELF_APPROVAL_CODE = 'sales_invoice_self_approval'
 
@@ -285,15 +293,30 @@ export interface InvoiceDraftCreateNotice {
 }
 
 const SHARE_FIELD = /^shares\[(\d+)\]/
+const SERVICE_LINE_FIELD = /^serviceLines\[(\d+)\]/
 
-/** The server's `invoice_not_ready` field errors as "share: reason"; the share is named by the index of the sent body. */
+/** Names a sent service line by its order line id (B2c-3); null when the screen no longer knows it. */
+export type ServiceLineLabel = (salesOrderLineId: string) => string | null
+
+/**
+ * The server's `invoice_not_ready` field errors as "share: reason"; a share (or, B2c-3, a service line) is named by the index
+ * of the sent body.
+ */
 export function invoiceNotReadyItems(
   problem: SalesProblem | null,
   sentShipmentIds: readonly string[],
   shareLabel: (shipmentId: string) => string | null,
+  sentServiceLines: readonly InvoiceServiceLineChoice[] = [],
+  serviceLabel: ServiceLineLabel = () => null,
 ): readonly string[] {
   if (problem === null) return []
   return problem.errors.map((error) => {
+    const service = SERVICE_LINE_FIELD.exec(error.field)
+    if (service !== null) {
+      const line = sentServiceLines[Number(service[1])]
+      const label = line === undefined ? null : serviceLabel(line.salesOrderLineId)
+      return CT.notReadyItem(label ?? ST.unknownLine, invoiceNotReadyReasonText(error.code))
+    }
     const match = SHARE_FIELD.exec(error.field)
     const shipmentId = match === null ? undefined : sentShipmentIds[Number(match[1])]
     const label = shipmentId === undefined ? null : shareLabel(shipmentId)
@@ -305,6 +328,7 @@ export function invoiceDraftCreateNotice(
   state: OrderAttemptState<CreateSalesInvoicePayload, SalesInvoiceDetail>,
   blockedChange: boolean,
   shareLabel: (shipmentId: string) => string | null,
+  serviceLabel: ServiceLineLabel = () => null,
 ): InvoiceDraftCreateNotice | null {
   switch (state.phase) {
     case 'idle': return null
@@ -326,7 +350,12 @@ export function invoiceDraftCreateNotice(
       let reasons: readonly string[] = []
       if (state.failure === 'conflict' && code === INVOICE_NOT_READY_CODE) {
         text = CT.notReady
-        reasons = invoiceNotReadyItems(state.problem, state.snapshot.payload.shipmentIds, shareLabel)
+        reasons = invoiceNotReadyItems(state.problem, state.snapshot.payload.shipmentIds, shareLabel,
+          state.snapshot.payload.serviceLines ?? [], serviceLabel)
+      } else if (state.failure === 'conflict' && code === SERVICE_LINE_OVER_INVOICED_CODE) {
+        text = CT.serviceOverInvoiced
+        reasons = invoiceNotReadyItems(state.problem, state.snapshot.payload.shipmentIds, shareLabel,
+          state.snapshot.payload.serviceLines ?? [], serviceLabel)
       } else if (state.failure === 'conflict') {
         const codeText = code === SALES_PROBLEM_CODE.sameKeyPayloadMismatch ? A.sameKeyPayloadMismatch : null
         text = codeText === null ? CT.createConflict : `${CT.createConflict} ${codeText}`
