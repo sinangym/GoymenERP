@@ -2591,7 +2591,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // FX-B (FNS-D158): registers the unrealized exchange difference report service with the rate source and the owner dated read; token counts unchanged (fb7d0296 -> 2581ddbb).
                         // FX-C (FNS-D158): both allocation services get the Settings TCMB rate source; token counts unchanged (2581ddbb -> 7c95981e).
                         // FX-C: registers the pending completion command service; combined with FX-B on the tren-4 head (7c95981e -> 33aa3a7d).
-                        "33aa3a7d3a24a144c148416e3c8c8ef3a5eb23a3c9d6fbafb20dd5902b41171f",
+                        // FX-E (FNS-D162): registers the read-only realized exchange difference report; combined with tren-6/7 (33aa3a7d -> 682a5ee3).
+                        "682a5ee37be51aaf7a1ffd2105fdc6afd979ef2e0afb86687734b9faff762967",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

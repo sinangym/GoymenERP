@@ -122,7 +122,7 @@ describe('mounting', () => {
     const groups: ReadonlyArray<readonly [string, string]> = [
       [T.pricing.legend, T.pricing.help],
       [H.dueTerms, H.dueTermsHint],
-      [ORDER_TAX_TEXT.buyerSituationLabel, ORDER_TAX_TEXT.buyerSituationHint],
+      [ORDER_TAX_TEXT.buyerTaxLegend, ORDER_TAX_TEXT.buyerSituationHint],
     ]
     for (const [name, hint] of groups) {
       const group = screen.getAllByRole('group', { name })[0]
@@ -130,6 +130,16 @@ describe('mounting', () => {
       expect(describedText(group), name).toContain(hint)
     }
     expect(screen.queryAllByRole('group', { name: /Yardım:/ })).toHaveLength(0)
+  })
+
+  it('names the buyer tax group apart from its situation field, so the same words are not read twice', async () => {
+    installFetch({ capabilities: [...ALL_SALES, SALES_PRICE_WRITE_CAPABILITY] })
+    renderSalesApp(PATH)
+    await fillExample()
+    const group = screen.getAllByRole('group', { name: ORDER_TAX_TEXT.buyerTaxLegend })[0]
+    expect(within(group).getByLabelText(ORDER_TAX_TEXT.buyerSituationLabel)).toBeTruthy()
+    expect(ORDER_TAX_TEXT.buyerTaxLegend).not.toBe(ORDER_TAX_TEXT.buyerSituationLabel)
+    expect(screen.queryAllByRole('group', { name: ORDER_TAX_TEXT.buyerSituationLabel })).toHaveLength(0)
   })
 
   it('mounts nothing and calls nothing without the create capability', async () => {
