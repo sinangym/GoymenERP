@@ -72,7 +72,13 @@ export interface HeaderOptions {
 
 export type ReferenceSourceState =
   | { readonly status: 'unavailable'; readonly missing?: readonly MissingReference[]; readonly header?: HeaderOptions }
-  | { readonly status: 'ready'; readonly options: OrderDraftOptions; readonly productOffer?: ProductOffer }
+  | {
+      readonly status: 'ready'
+      readonly options: OrderDraftOptions
+      readonly productOffer?: ProductOffer
+      /** The accounts offer (continuation, `searching`) behind `options.accounts`; absent from test sources. */
+      readonly accountsOffer?: AccountsOffer
+    }
 
 /** Search values are the servers' own `q` parameters ('' = no search); the source re-reads when either changes. */
 export type UseReferenceOptions = (
@@ -148,14 +154,20 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
     const cursor = state.value.data.nextCursor
     if (cursor === null || (more.key === key && more.loading)) return
     setMore({ key, loading: true, failed: null })
-    const page = state.value.data
     fetchAccountOptions(companyId, undefined, { q, cursor }).then((outcome) => {
+      // #1294 review N2: a continuation that answers after another term was typed is dropped; it never writes its
+      // older key over the newer term's page.
       if (outcome.type === 'ready') {
-        setState({ key, value: { status: 'ready', data: { items: [...page.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } })
-        setMore({ key, loading: false, failed: null })
+        setState((current) =>
+          current === null || current.key !== key || current.value.status !== 'ready'
+            ? current
+            : { key, value: { status: 'ready', data: { items: [...current.value.data.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } },
+        )
+        setMore((current) => (current.key === key ? { key, loading: false, failed: null } : current))
         return
       }
-      setMore({ key, loading: false, failed: failureReason(outcome) ?? 'malformed' })
+      const failed = failureReason(outcome) ?? 'malformed'
+      setMore((current) => (current.key === key ? { key, loading: false, failed } : current))
     })
   }, [companyId, key, more.key, more.loading, q, state])
   if (key === null) return { status: 'idle' }
@@ -290,6 +302,7 @@ export const useHttpReferenceOptions: UseReferenceOptions = (
         products: products.data.items,
       },
       productOffer: products.data,
+      accountsOffer: accounts.data,
     }
   }
   return {

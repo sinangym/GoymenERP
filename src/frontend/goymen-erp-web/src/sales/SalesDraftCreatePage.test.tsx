@@ -574,6 +574,31 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     expect(body).toMatchObject({ partyId: PARTY, companyAccountId: OTHER_ACCOUNT })
   })
 
+  it('on the ready path, says the list is being read while a new term is read, and offers the continuation (#1294 review N1, N4)', async () => {
+    let searching = false
+    const loadMore = vi.fn()
+    const source: UseReferenceOptions = (companyId) =>
+      companyId === COMPANY_A
+        ? {
+            status: 'ready',
+            options: OPTIONS_A,
+            accountsOffer: { items: OPTIONS_A.accounts, nextCursor: searching ? null : 'c2', loadingMore: false, moreFailed: null, loadMore, searching },
+          }
+        : { status: 'unavailable' }
+    installFetch({ onCreate: () => deferred<Response>().promise })
+    renderSalesApp(PATH, source)
+    await fillExample()
+    await userEvent.click(screen.getByTestId('sales-customer-more'))
+    expect(loadMore).toHaveBeenCalledTimes(1)
+    // A new term is sent (Enter); the source now answers with the old page, marked as being searched.
+    searching = true
+    await userEvent.type(customerBox(), 'Demir{Enter}')
+    await waitFor(() => expect(within(accountList()).queryAllByRole('option')).toHaveLength(0))
+    expect(screen.getAllByRole('status').some((node) => node.textContent === T.references.accountPicker.loading)).toBe(true)
+    // The old page has no continuation while the new term is read; "end of list" would be wrong then.
+    expect(screen.queryByTestId('sales-customer-more-status')).toBeNull()
+  })
+
   it('sends null when nothing is chosen; choosing another account clears the chosen references', async () => {
     const fetch = installFetch({ onCreate: () => deferred<Response>().promise })
     renderSalesApp(PATH)

@@ -343,6 +343,37 @@ describe('useHttpReferenceOptions — the real source', () => {
     expect(result.current).toEqual({ status: 'unavailable' })
   })
 
+  it('drops a continuation that answers after another term was typed (#1294 review N2)', async () => {
+    const second = { partyId: '11111111-1111-1111-1111-111111111112', companyAccountId: '55555555-5555-5555-5555-555555555552', label: 'ZZ · Teslimat müşterisi' }
+    const late = { partyId: '11111111-1111-1111-1111-111111111113', companyAccountId: '55555555-5555-5555-5555-555555555553', label: 'ZZ · Geç sayfa' }
+    let releaseMore: () => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const params = new URL(url, 'http://x').searchParams
+        if (params.get('cursor') === 'c2') await new Promise<void>((resolve) => { releaseMore = resolve })
+        const body = params.get('cursor') === 'c2'
+          ? { companyId: COMPANY, accounts: [late], nextCursor: null }
+          : params.get('q') === 'Teslimat'
+            ? { companyId: COMPANY, accounts: [second], nextCursor: null }
+            : { ...ACCOUNTS_BODY, nextCursor: 'c2' }
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const { result, rerender } = renderHook(({ q }) => useHttpReferenceOptions(COMPANY, '', q), { initialProps: { q: '' } })
+    await waitFor(() => expect(result.current.status === 'unavailable' && result.current.header?.accountsOffer.nextCursor).toBe('c2'))
+    act(() => {
+      if (result.current.status === 'unavailable') result.current.header?.accountsOffer.loadMore()
+    })
+    rerender({ q: 'Teslimat' })
+    await waitFor(() => expect(result.current.status === 'unavailable' && result.current.header?.accounts).toEqual([second]))
+    await act(async () => { releaseMore() })
+    const offer = result.current.status === 'unavailable' ? result.current.header?.accountsOffer : undefined
+    expect(offer?.items).toEqual([second])
+    expect(offer?.searching).toBe(false)
+    expect(offer?.loadingMore).toBe(false)
+  })
+
   it('is unavailable until the answer arrives, then names what the owners do not offer and offers the header', async () => {
     respond(200, ACCOUNTS_BODY)
     const { result } = renderHook(() => useHttpReferenceOptions(COMPANY, ''))

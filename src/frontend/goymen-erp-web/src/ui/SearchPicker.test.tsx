@@ -17,7 +17,7 @@ const ALL: readonly SearchPickerOption[] = [
   { key: 'c', label: 'SENTETIK Gama' },
 ]
 
-function Harness({ onSearch, onSelect }: { onSearch: (term: string) => void; onSelect: (key: string) => void }) {
+function Harness({ onSearch, onSelect, loading = false }: { onSearch: (term: string) => void; onSelect: (key: string) => void; loading?: boolean }) {
   const [term, setTerm] = useState('')
   const [selected, setSelected] = useState('')
   const options = ALL.filter((option) => term === '' || option.label.includes(term))
@@ -27,6 +27,7 @@ function Harness({ onSearch, onSelect }: { onSearch: (term: string) => void; onS
         <SearchPicker
           control={control}
           options={options}
+          loading={loading}
           selectedKey={selected}
           selectedLabel={ALL.find((option) => option.key === selected)?.label ?? null}
           onSearch={(next) => { onSearch(next); setTerm(next) }}
@@ -102,6 +103,29 @@ describe('SearchPicker', () => {
     await userEvent.tab()
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(onSearch).not.toHaveBeenCalled()
+  })
+
+  it('Escape alone drops an unsent term (#1294 review)', async () => {
+    const onSearch = vi.fn()
+    render(<Harness onSearch={onSearch} onSelect={vi.fn()} />)
+    await userEvent.type(screen.getByRole('combobox', { name: 'Kayıt' }), 'Al')
+    await userEvent.keyboard('{Escape}')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(onSearch).not.toHaveBeenCalled()
+  })
+
+  it('while the list is read, says so and offers no option to announce or choose (#1294 review N4)', async () => {
+    const onSelect = vi.fn()
+    render(<Harness onSearch={vi.fn()} onSelect={onSelect} loading />)
+    const box = screen.getByRole('combobox', { name: 'Kayıt' })
+    await userEvent.click(box)
+    await userEvent.keyboard('{ArrowDown}')
+    expect(box.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(box.getAttribute('aria-activedescendant')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(TEXT.loading)
+    await userEvent.keyboard('{Enter}')
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('marks the highlighted option as selected and the chosen one apart (APG 1.2)', async () => {
