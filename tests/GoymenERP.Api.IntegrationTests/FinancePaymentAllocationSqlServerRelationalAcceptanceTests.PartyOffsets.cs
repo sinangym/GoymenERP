@@ -111,9 +111,15 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
 
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "\nSELECT 1;"));
         Assert.Equal(52585, refused.Number);
+        // Review B (#1296) P3: an INSERT reaches the widened check (an UPDATE would stop at the immutability trigger first).
         var unknownSource = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
-            "UPDATE finance.RealizedExchangeDifferences SET SourceKind = 5 WHERE AllocationId = @id; SELECT 1;", ("@id", request.OffsetId)));
-        Assert.NotEqual(0, unknownSource.Number);
+            "INSERT INTO finance.RealizedExchangeDifferences (Id, CompanyId, SourceKind, AllocationId, EventKind, OpenItemId, PartyId, "
+            + "CompanyAccountId, CurrencyId, AmountText, State, InvoiceRateText, SettlementDay, CreatedBy, CreatedAtUtc) "
+            + "SELECT NEWID(), CompanyId, 5, NEWID(), 1, OpenItemId, PartyId, CompanyAccountId, CurrencyId, AmountText, 3, NULL, SettlementDay, "
+            + "CreatedBy, CreatedAtUtc FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND SourceKind = 3; SELECT 1;",
+            ("@id", request.OffsetId)));
+        Assert.Equal(547, unknownSource.Number);
+        Assert.Contains("CK_RealizedExchangeDifferences_Shape", unknownSource.Message, StringComparison.Ordinal);
     }
 
     [SqlServerFact]

@@ -320,6 +320,43 @@ public sealed class FinancePartyOffsetServiceTests
         Assert.Empty(run.RateSource.Reads);
     }
 
+    [Fact]
+    public async Task The_completion_command_completes_an_approved_offsets_pending_legs_and_leaves_an_open_proposal_alone()
+    {
+        // Review B (#1296) P2: the completion command covers the legs of an approved offset only.
+        await using var run = new Run();
+        var dollar = Guid.NewGuid();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "100.00", dollar, invoiceRate: "34.00", functional: "3400.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "100.00", dollar, invoiceRate: "36.00", functional: "3600.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("complete"), run.Request(receivable, payable, "100.00"), default);
+        await run.Approver.ApproveAsync(run.ApproverContext, new("complete-approve"), proposed.Resource!.Id, new("1", null), default);
+        // A leg-shaped pending fact of a still proposed (never approved) offset is not a completion target.
+        var stray = Guid.NewGuid();
+        run.Db.PartyOffsets.Add(new() { Id = stray, CompanyId = run.Company, PartyId = run.Party, CompanyAccountId = run.Account,
+            CurrencyId = dollar, ReceivableOpenItemId = Guid.NewGuid(), PayableOpenItemId = Guid.NewGuid(), AmountText = "1",
+            OccurredOn = OffsetDay, Reason = "SENTETIK", Status = FinancePartyOffsetStatuses.Proposed, ProposedBy = "SENTETIK-a",
+            ProposedAtUtc = DateTimeOffset.UnixEpoch, Version = 1 });
+        run.Db.RealizedExchangeDifferences.Add(new() { Id = Guid.NewGuid(), CompanyId = run.Company,
+            SourceKind = FinanceRealizedExchangeDifferenceSources.OffsetReceivable, AllocationId = stray,
+            EventKind = FinanceRealizedExchangeDifferenceEvents.Recorded, OpenItemId = receivable, PartyId = run.Party,
+            CompanyAccountId = run.Account, CurrencyId = dollar, AmountText = "1", State = FinanceRealizedExchangeDifferenceStates.RateUnavailable,
+            InvoiceRateText = "34.00", SettlementDay = OffsetDay, CreatedBy = "SENTETIK", CreatedAtUtc = DateTimeOffset.UnixEpoch });
+        await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        run.RateSource.Rate = 35m;
+
+        var result = await run.CompletionAsync(OffsetDay);
+
+        Assert.Equal((CommandOutcome.Succeeded, 2, 0), (result.Outcome, result.Completed, result.StillPending));
+        run.Db.ChangeTracker.Clear();
+        var completed = await run.Db.RealizedExchangeDifferences
+            .Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed).OrderBy(x => x.SourceKind).ToArrayAsync();
+        Assert.Equal(new[] { FinanceRealizedExchangeDifferenceSources.OffsetReceivable, FinanceRealizedExchangeDifferenceSources.OffsetPayable },
+            completed.Select(x => x.SourceKind));
+        Assert.All(completed, fact => Assert.Equal((proposed.Resource.Id, "100.00", FinanceRealizedExchangeDifferenceEffects.Gain),
+            (fact.AllocationId, fact.DifferenceText, fact.Effect)));
+        Assert.DoesNotContain(completed, fact => fact.AllocationId == stray);
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         public const string ProposerId = "SENTETIK-hazirlayan";
@@ -395,6 +432,15 @@ public sealed class FinancePartyOffsetServiceTests
                 new FinanceContext(otherCompany, ProposerId, "SENTETIK-correlation-3", null));
         }
 
+        public async Task<RealizedExchangeCompletionResultV1> CompletionAsync(DateOnly day)
+        {
+            var company = new CompanyContext(); company.Set(Company);
+            var service = new FinanceRealizedExchangeCompletionService(Db, company, new User(Company, ApproverId), new Permissions(null),
+                Audit, new("synthetic.finance.realized-exchange.complete", ["SENTETIK-YETKI"], "Web"),
+                new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)), RateSource);
+            return await service.CompleteAsync(ApproverContext, new("complete-day"), new(day), default);
+        }
+
         public ProposeFinancePartyOffsetV1 Request(Guid receivable, Guid payable, string amount) =>
             new(Guid.NewGuid(), receivable, "1", payable, "1", amount, OffsetDay, "SENTETIK aynı cari mahsup");
 
@@ -438,6 +484,11 @@ public sealed class FinancePartyOffsetServiceTests
             return Task.FromResult(Rate is { } rate ? new FinanceTryRateAnswerV1(FinanceTryRateOutcomeV1.Resolved, rate)
                 : FinanceTryRateAnswerV1.None);
         }
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private sealed class Collector : IAuditEventCollector
