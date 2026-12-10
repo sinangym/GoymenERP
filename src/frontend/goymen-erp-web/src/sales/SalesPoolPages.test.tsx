@@ -13,6 +13,7 @@ import { POOL_TEXT } from './poolText'
 import { PROBLEM_CODE_TEXT } from './salesText'
 import { SALES_PROBLEM_CODE } from './contract'
 import { resetPendingPoolAttempts } from './pendingPoolAttempts'
+import { istanbulToday } from './orderDraftForm'
 import {
   ALL_POOL,
   COMPANY_A,
@@ -346,6 +347,17 @@ describe('Yeni teklif', () => {
     // The server's whole-line rule lands on the row; the values stay.
     expect(await screen.findByText(POOL_TEXT.form.serverFieldError, { selector: 'p' })).toBeTruthy()
     expect((screen.getByLabelText(POOL_TEXT.form.discount) as HTMLInputElement).value).toBe('150')
+  })
+
+  it('opens the quote with today as its date, so the currency can be chosen at once (screen review C5)', async () => {
+    installPoolFetch((call) => {
+      if (call.method === 'GET' && call.url.includes(`/sales/requests/${REQUEST_ID}`)) return json(requestDetail({ state: 'Approved', version: '2' }))
+      return notFound(call)
+    })
+    renderPool(`/satis/teklifler/yeni?talep=${REQUEST_ID}`)
+    expect(await screen.findByTestId('pool-quote-covered-requests')).toBeTruthy()
+    expect((screen.getByLabelText(POOL_TEXT.form.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
+    await waitFor(() => expect((screen.getByLabelText(POOL_TEXT.form.currency) as HTMLSelectElement).disabled).toBe(false))
   })
 
   it('does not offer a quote over a rejected request, or over requests of two customers', async () => {
