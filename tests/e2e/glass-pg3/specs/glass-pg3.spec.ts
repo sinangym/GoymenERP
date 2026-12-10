@@ -5,13 +5,14 @@ import { expect, test, type Page } from '@playwright/test'
  * Premium Glass A-PG3 — the shell's glass surfaces in three states. Nothing is mocked or intercepted.
  *
  * - default: no `data-goy-glass`; every glass surface is solid.
- * - glass: `data-goy-glass="soft"` on the loaded page (the A-PG4 switch will set it from the saved preference);
- *   the surfaces are translucent at the themes/glass.css levels.
+ * - glass: the saved choice `goy.ui.glass` = `soft` (what the A-PG4 "Görünüm: Cam efekti" switch stores), applied by
+ *   the app before its first paint; the surfaces are translucent at the themes/glass.css levels.
  * - reduced transparency: glass asked for, but prefers-reduced-transparency: reduce; everything is solid again.
  *
  * In each state the shell, with the command palette open, is scanned with axe (WCAG 2.0–2.2 A/AA, no rule
- * disabled), and every text node on a glass surface is measured against the worst background it can sit over:
- * black for a floating surface (it can float over anything), the shell's own backgrounds for a docked one.
+ * disabled), and every visible text node on a glass surface is measured against the worst background it can sit over:
+ * black for a floating surface (it can float over anything), the shell's own backgrounds for the docked top bar and
+ * sidebar (in the page flow; the mobile drawer floats over a scrim darker than white, so white still bounds it).
  */
 
 type GlassState = 'default' | 'glass' | 'reduced-transparency'
@@ -24,12 +25,12 @@ async function open(page: Page, state: GlassState): Promise<void> {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })
   }
+  // The saved choice, written before the app starts, exactly as the switch stores it (A-PG4).
+  const saved = state === 'default' ? 'off' : 'soft'
+  await page.addInitScript((value) => window.localStorage.setItem('goy.ui.glass', value), saved)
   await page.goto('/')
   await expect(page.locator('header').first()).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('navigation', { name: 'Modül navigasyonu' })).toBeVisible({ timeout: 30_000 })
-  // Glass is CSS only, so the attribute takes effect at once. Until the A-PG4 switch sets it from its saved
-  // preference, the suite sets it on the loaded page (an init script's attribute is lost when <html> is parsed).
-  if (state !== 'default') await page.evaluate(() => document.documentElement.setAttribute('data-goy-glass', 'soft'))
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-goy-glass'))).toBe(state === 'default' ? null : 'soft')
 }
 
@@ -37,9 +38,11 @@ async function open(page: Page, state: GlassState): Promise<void> {
 async function measure(page: Page) {
   return page.evaluate(() => {
     type Rgba = [number, number, number, number]
+    // Only rgb()/rgba() is understood; any other colour format fails loudly rather than being misread (#1302 review).
     const parse = (value: string): Rgba => {
-      const parts = value.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]
-      return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1]
+      const match = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(value.trim())
+      if (match === null) throw new Error(`unsupported colour format: ${value}`)
+      return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
     }
     const lin = (c: number) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
     const luminance = ([r, g, b]: Rgba) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
@@ -51,6 +54,7 @@ async function measure(page: Page) {
       ['sidebar', sidebar, [[244, 246, 250, 1], [255, 255, 255, 1]]],
       ['toolbar', document.querySelector('header'), [[244, 246, 250, 1], [255, 255, 255, 1]]],
       ['palette', document.querySelector('[role="dialog"][aria-modal="true"]'), [[0, 0, 0, 1]]],
+      ['user menu', document.querySelector('[data-testid="shell-user-menu"] + [role="group"]'), [[0, 0, 0, 1]]],
     ]
     return surfaces.map(([name, element, backdrops]) => {
       if (element === null) return { name, found: false, background: '', backdropFilter: '', worst: 0, failures: [] as string[] }
@@ -61,7 +65,10 @@ async function measure(page: Page) {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
         const holder = node.parentElement
-        if (holder === null || (node.textContent ?? '').trim() === '' || holder.closest('[hidden], [aria-hidden="true"]')) continue
+        // Visible text is measured whatever its accessibility role (1.4.3 is about what is seen): hidden-by-layout only.
+        if (holder === null || (node.textContent ?? '').trim() === '' || holder.closest('[hidden]')) continue
+        const seen = getComputedStyle(holder)
+        if (seen.visibility === 'hidden' || seen.display === 'none' || Number(seen.opacity) === 0) continue
         const box = holder.getBoundingClientRect()
         if (box.width === 0 || box.height === 0) continue
         // The nearest own background between the text and the surface (a button's or a field's fill) is what the text
@@ -89,31 +96,50 @@ async function measure(page: Page) {
 }
 
 for (const state of STATES) {
-  test(`GLASS-PG3 ${state}: axe finds no WCAG A/AA violation in the shell with the palette open`, async ({ page }) => {
+  test(`GLASS-PG3 ${state}: axe finds no WCAG A/AA violation in the shell with the palette and the user menu open`, async ({ page }) => {
     await open(page, state)
     await page.keyboard.press('Control+k')
     await expect(page.getByRole('dialog', { name: /./ })).toBeVisible()
-    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+    const withPalette = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+    expect(withPalette.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+    // A-PG4: the user menu with the glass switch, scanned open as well.
+    await page.keyboard.press('Escape')
+    await page.getByTestId('shell-user-menu').click()
+    await expect(page.getByRole('switch')).toBeVisible()
+    const withUserMenu = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+    expect(withUserMenu.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
   })
 
   test(`GLASS-PG3 ${state}: every text on a glass surface keeps its contrast over the worst background`, async ({ page }) => {
     await open(page, state)
     await page.keyboard.press('Control+k')
     await expect(page.getByRole('dialog', { name: /./ })).toBeVisible()
-    const surfaces = await measure(page)
+    const withPalette = await measure(page)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('shell-user-menu').click()
+    await expect(page.getByRole('switch')).toBeVisible()
+    const withUserMenu = await measure(page)
+    const surfaces = [
+      ...withPalette.filter((s) => s.name !== 'user menu'),
+      ...withUserMenu.filter((s) => s.name === 'user menu'),
+    ]
     for (const surface of surfaces) {
       expect(surface.found, `${surface.name} not found`).toBe(true)
       expect(surface.failures, `${surface.name} (${surface.background})`).toEqual([])
     }
+    // The switch tells the truth about the state (A-PG4).
+    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', state === 'default' ? 'false' : 'true')
     // The state really applied: translucent and blurred only in the glass state, solid otherwise.
     const palette = surfaces.find((s) => s.name === 'palette')
     const toolbar = surfaces.find((s) => s.name === 'toolbar')
+    const sidebar = surfaces.find((s) => s.name === 'sidebar')
     if (state === 'glass') {
       expect(toolbar?.background).toBe('rgba(255, 255, 255, 0.78)')
+      expect(sidebar?.background).toBe('rgba(15, 31, 61, 0.88)')
       expect(palette?.backdropFilter).toMatch(/^blur\(14px\)/)
     } else {
       expect(toolbar?.background).toBe('rgb(255, 255, 255)')
+      expect(sidebar?.background).toBe('rgb(15, 31, 61)')
       expect(palette?.backdropFilter).toBe('none')
     }
   })

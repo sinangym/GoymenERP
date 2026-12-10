@@ -6,12 +6,12 @@ with axe (WCAG 2.0–2.2 A/AA, no rule disabled), and every text node on a glass
 | State | How |
 |---|---|
 | default | no `data-goy-glass`: every surface solid |
-| glass | `data-goy-glass="soft"` on the loaded page (the A-PG4 switch will set it from the saved preference) |
+| glass | the saved choice `goy.ui.glass` = `soft` (what the A-PG4 switch stores), applied before the first paint |
 | reduced transparency | glass asked for, `prefers-reduced-transparency: reduce` emulated through CDP: solid again |
 
 The contrast check measures text against the worst background the surface can sit over, with the glass
-alpha-composited onto it. That is black for the floating palette, and the shell's own backgrounds for the docked
-sidebar and top bar. Text needs 4.5:1, or 3:1 when large. The token-level counterpart is the unit test
+alpha-composited onto it. That is black for the floating palette and user menu, and the shell's own backgrounds for
+the docked sidebar and top bar (the mobile drawer floats over a scrim darker than white, so white still bounds it). Text needs 4.5:1, or 3:1 when large. The token-level counterpart is the unit test
 `src/frontend/goymen-erp-web/src/ui/tokenContrast.test.ts`.
 
 - **Dependency:** `@axe-core/playwright` 4.14.1, pinned exactly, test-only, MPL-2.0. It pulls in `axe-core` 4.14.1
