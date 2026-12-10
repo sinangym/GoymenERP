@@ -8,6 +8,9 @@
 > prova sonrası sorulacak). Kod ancak onaydan sonra yazılır: DI-01 `IKpiCalculatorV1`, K3 (formül +
 > cross-module contract), iki bağımsız review.
 >
+> Şerit: DI-00, `18_…` ve `20_…`'de ChatGPT formül/golden şeridine verilmiştir. Bu taslağı araştırma oturumu
+> (Claude) Sinan'ın 10 Aralık isteğiyle hazırladı; golden satırları ChatGPT formül şeridi gözden geçirir ve onaylar.
+>
 > Golden örnekler **sentetik**. Gerçek şirket, cari, kişi veya tutar yoktur; sayılar elle hesaplanıp kontrol edildi.
 >
 > Etiketler: **[D]** kodda veya kararda doğrulandı (yol verilir) · **[Ön]** öneri · **Seçim** = onay gerektiren
@@ -21,38 +24,44 @@
 | No 128 | Zamanlanmış rapor: D-01/D-03/D-04 anlık görüntü; M-01/F-01 v1'de zamanlanmaz | aynı dosya [D] |
 | AGENTS.md | Formül, UI ve rapor aynı deterministik backend hesaplayıcısını kullanır; ekranda yeniden hesap yok | `AGENTS.md` "Mimari değişmezler" [D] |
 | Ortak servis planı | KPI sonuç sözleşmesi (`value`, `asOf`, `completeness`, `aiDataClass`…), DI-01…DI-08 | `18_ORTAK_DATA_INTELLIGENCE_PLANI.md` §3, §5 |
-| Mevcut hesaplayıcılar | OTIF (YOL-D29), alacak/borç yaşlandırma (YOL-D30), yüzde metni yardımcısı | `src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Domain/ReportingCalculatorsV1.cs` [D] |
+| Mevcut formül kataloğu | 83 FormulaId (MAT, SLT, WND, BAL, WGT, PRICE…) ve golden şablonu. KPI FormulaId'leri bu kataloğa **eklenecek** satırlardır; golden satırları `GOLDEN_TEST_SABLONU.csv` sütunlarına çevrilir (TestId, FormulaId, FormulaVersion, Senaryo, GirdiJSON, BeklenenCiktiJSON, Birimler, Yuvarlama, Tolerans, Kaynak, Onaylayan, Durum) | `docs/formulas/FORMUL_KATALOGU.csv`, `docs/formulas/GOLDEN_TEST_SABLONU.csv` [D] |
+| Kütle dengesi motoru | BAL-003 (kategorili kütle farkı), BAL-004 (fire %), URT-D6 (işaretli fark yüzdesi), master v3 §28.9 | `src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Domain/Engines/Balance/MassBalanceEngineV1.cs` [D] |
+| Mevcut hesaplayıcılar | OTIF (YOL-D29), alacak/borç yaşlandırma (YOL-D30), stok yaşlandırma (YOL-D39), yüzde metni yardımcısı | `src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Domain/ReportingCalculatorsV1.cs` [D] |
 
 ## 1. Ortak kurallar (her FormulaId için)
 
 1. **Kimlik.** `formulaId` sabit bir metindir; değişen her anlamda `formulaVersion` bir artar. Eski sürümün golden
    testleri silinmez. Ad biçimi `KPI-<ekran>-<kısa ad>` öneridir; `18_…` §4'teki yer tutucularla aynıdır. [Ön]
-2. **Şirket.** `CompanyId` sunucuda zorunlu filtredir. Her FormulaId için bir "başka şirket" negatif golden'ı vardır.
+2. **Şirket.** `CompanyId` sunucuda zorunlu filtredir. Her FormulaId için bir "başka şirket" negatif testi yazılır
+   (§4); tablolarda örnek olarak D-01 ve D-03'te gösterildi.
    Konsolide görünüm ayrı bir FormulaId'dir ve v1'de yoktur. [D: AGENTS.md]
 3. **"Yok" sıfır değildir.** Payda sıfırsa oran `null` olur, uydurma `0` ya da `100` verilmez. Bu davranış mevcut
    `ReportingOtifCalculatorV1.Percent` ile aynıdır. [D] Kaynak modül cevap vermezse sonuç `completeness = unavailable`,
    `value = null` olur. Kaynak çalışıyor ve kayıt yoksa tonaj ve sayaç için `0` geçerli bir değerdir
    (`completeness = complete`).
-4. **Yüzde yuvarlama.** İki ondalık, `MidpointRounding.AwayFromZero`. Mevcut `Percent` yardımcısı bu kuralı uygular.
-   [D] Yeni yüzde KPI'ları aynı yardımcıyı kullanır; ara değer yuvarlanmaz, yalnız sonuç yuvarlanır.
+4. **Yüzde yuvarlama.** İki ondalık, `MidpointRounding.AwayFromZero`. Mevcut `Percent(int part, int whole)` yardımcısı
+   bu kuralı sayı oranları için uygular ve metin döner. [D] Sayım oranları (D-04, OTIF) bu yardımcıyı kullanır. kg
+   oranları (PR-01) aynı yuvarlama kuralıyla decimal girdi alan bir karşılık ister; DI-01'de eklenir. Ara değer
+   yuvarlanmaz, yalnız sonuç yuvarlanır.
 5. **Tonaj.** Hesap kg cinsinden ve `decimal` ile yapılır, gösterim için t'ye çevrilir.
    **Seçim S-0:** t gösteriminde ondalık sayısı. Öneri 3 ondalık (kg hassasiyeti), `AwayFromZero`.
 6. **Birim çevrimi yok.** Hesaplayıcı birim çevirmez. kg olmayan satır için D-03'teki S-3 seçimi geçerlidir. Bu kural
    mevcut OTIF hesaplayıcısının "quantities are never converted" ilkesiyle aynıdır. [D]
-7. **Para.** Para birimleri çevrilmez ve toplanmaz; sonuç para birimi başına verilir (YOL-D30). [D: `18_…` §3]
-8. **İş günü.** `BusinessDate`, Europe/Istanbul takvim günüdür. Bu, mevcut yaşlandırma hesaplayıcısının kuralıdır. [D]
+7. **Para.** Para birimleri çevrilmez ve toplanmaz; sonuç para birimi başına verilir. [D: `18_…` §3]
+8. **İş günü.** `BusinessDate`, Europe/Istanbul takvim günüdür. Bu kural mevcut stok yaşlandırma hesaplayıcısında
+   (`ReportingStockAgingCalculatorV1`, P7) yazılıdır. [D]
 9. **AI sınıfı.** Tutar veya kişi adı içeren KPI `Confidential` sınıfındadır ve bulut rotasına girmez (AI-D64).
-   Tutardan türeyen oranlar için K-4 önerisi Confidential'dır; karar Sinan'dadır.
+   Tutardan türeyen oranlar için `20_…` §9 K-4 önerisi Confidential'dır; karar Sinan'dadır.
 
 ## 2. Katalog
 
 | FormulaId | Ekran (EK-26) | Kısa formül [Ön] | Birim | Sahip port (gerekli) | Mevcut dayanak | AI sınıfı |
 |---|---|---|---|---|---|---|
 | `KPI-D01-SHIP-T` v1 | D-01 Rol Bazlı Ana Sayfa | Σ iş günündeki sayılan sevklerin net kg'ı ÷ 1000 | t | Logistics toplama portu (yeni) | Sevk/irsaliye kayıtları; toplama portu yok | Internal |
-| `KPI-D03-OPENORD-T` v1 | D-03 Yönetim Özeti | Σ açık satırların max(0, sipariş kg − sevk kg) ÷ 1000 | t | Sales toplama portu | Sayfalı open-orders raporu ("KPI No 124") [D: `SalesReportContractsV1.cs`] | Internal |
-| `KPI-D04-WB-EXC` v1 | D-04 Operasyon Nabzı | istisnalı tartım sayısı ÷ tüm tartım sayısı × 100 | % | Logistics toplama portu | Tartım farkı kaydı ve tolerans ayarı [D: `LogisticsWeighingDifferenceStore.cs`, `SettingsUnitConversionPoliciesV1.cs`] | Internal |
+| `KPI-D03-OPENORD-T` v1 | D-03 Yönetim Özeti | Σ API-41 satır `RemainingQuantity` (kg) ÷ 1000 | t | Sales toplama portu | API-41 open-orders raporu ("KPI No 124"), sayfalı [D: `SalesReportContractsV1.cs`] | Internal |
+| `KPI-D04-WB-EXC` v1 | D-04 Operasyon Nabzı | istisnalı tartım sayısı ÷ tüm tartım sayısı × 100 | % | Logistics toplama portu | WGT-002 kantar farkı, tartım farkı kaydı ve tolerans ayarı [D: `FORMUL_KATALOGU.csv`, `LogisticsWeighingDifferenceStore.cs`, `SettingsUnitConversionPoliciesV1.cs`] | Internal |
 | `KPI-PR01-EFF` v1 | PR-01 Üretim Ana Bakış | gerçek çıktı kg ÷ plan kg × 100 | % | Manufacturing toplama portu | `manufacturing.reports.read` | Internal |
-| `KPI-PR01-MASSBAL` v1 | PR-01 | (girdi kg − çıktı kg − fire kg) ÷ girdi kg × 100 | % | Manufacturing toplama portu | Üretim tolerans profili ayarı var [D: `ISettingsManufacturingToleranceProviderV1.cs`]; KPI eşik uygulamaz | Internal |
+| `KPI-PR01-MASSBAL` v1 | PR-01 | Mevcut BAL-003 farklarının ve fiilî girdilerinin dönem toplamı üzerinden URT-D6 yüzdesi (Σ FarkKg × 100 ÷ Σ GirdiKg) | % | Manufacturing toplama portu | `MassBalanceEngineV1` BAL-003 + URT-D6 [D]; tolerans Settings profilinde (URT-D6), KPI eşik uygulamaz | Internal |
 | `KPI-F01-OVERDUE` v1 | F-01 Finans Genel Bakış (SRC) | Σ açık kalem kalan tutarı, yaşlandırmada "vadesi geçmiş" kovalarındakiler, para birimi başına | para | Finance (party-aging ile aynı kaynak, toplu) | `ReportingPartyAgingCalculatorV1` [D] | **Confidential** |
 | `KPI-M01-PENDING` v1 | M-01 Muhasebe Kontrol Merkezi (SRC) | hatalı aktarım sayısı; bekleyen değerleme sayısı; toplam | adet | Accounting `GetPostingQueuesAsync` | `PostingQueuesV1(Exceptions, Pending)` [D: `AccountingApiV1.cs`] | Internal |
 | `KPI-OTIF-30D` v1 (EK-26 dışı, öneri) | Yönetim (İP-21) | OTIF satır sayısı ÷ değerlendirilen satır sayısı × 100 | % | Reporting (mevcut OTIF verisi, toplu) | `ReportingOtifCalculatorV1` [D] | Internal |
@@ -83,17 +92,19 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 
 ### 3.2 `KPI-D03-OPENORD-T` — açık sipariş tonajı
 
-- **Formül:** her açık satır için `max(0, siparişKg − sevkKg)`; satırlar toplanır, sonuç ÷ 1000 → t. Fazla sevk
-  edilen satır eksiye düşmez.
-- **Seçim S-3a (açık satır):** iptal ve kapatılmış sipariş/satır sayılmaz; "elle kapatılan" kısmi satırın durumu Sales
-  modelindeki kapanış kuralına bağlıdır (mevcut open-orders raporunun tanımı esas alınır).
-- **Seçim S-3b (sevk sayımı):** S-1a ile aynı durum (tutarlılık için önerilir).
+- **Formül:** API-41'in satır başına `RemainingQuantity` değeri (kg) toplanır, sonuç ÷ 1000 → t. Kalan miktarı sahip
+  modül hesaplar: onaylı, kapanmamış ve iptal edilmemiş siparişler; müşterinin kabul ettiği revizyon (kabul gerekmiyorsa
+  son onaylı revizyon); SAT-D5 toleransı içinde kalan satır 0 sayılır; fazla sevk eksiye düşmez. Kabul bekleyen revizyonun
+  eklediği miktar (`AwaitingAcceptanceQuantity`) açık tonaja **girmez**, ayrı gösterilir. KPI bu tanımı yeniden yazmaz.
+  [D: `SalesReportContractsV1.cs`]
+- **Seçim S-3a:** kabul bekleyen miktar KPI kartında ayrı bir ikinci değer olarak mı gösterilsin, yoksa yalnız
+  açılır listede mi kalsın?
 - **Seçim S-3 (kg olmayan satır):** (a) satır hariç tutulur ve sonuç `partial` işaretlenir; (b) onaylı birim
   çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; öneri (a).
 
 | # | Girdi (Şirket-1) | Beklenen |
 |---|---|---|
-| G-D03-1 | L1 sipariş 10 000 kg, sevk 4 000 · L2 sipariş 5 000, sevk 5 200 · L3 iptal edilmiş sipariş 2 000, sevk 0 | 6 000 + 0 = 6 000 kg → **6,000 t**, `complete` |
+| G-D03-1 | API-41 kalanları: L1 6 000 kg · L2 0 kg (fazla sevk) · L3 iptal edilmiş sipariş, listede yok · L5 kalan 0, kabul bekleyen 1 500 kg | 6 000 kg → **6,000 t**, `complete`; kabul bekleyen 1 500 kg tonaja girmez |
 | G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (a): **6,000 t**, `partial` |
 | G-D03-3 | Açık satır yok | **0,000 t**, `complete` |
 | G-D03-4 | Şirket-2'de açık 7 000 kg | Şirket-1 sonucu değişmez |
@@ -128,19 +139,27 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 
 ### 3.5 `KPI-PR01-MASSBAL` — kütle dengesi sapması
 
-- **Formül:** `(girdi kg − çıktı kg − fire kg) ÷ girdi kg × 100`, iki ondalık.
-- **Seçim S-6a (işaret):** (a) işaret korunur, eksi = kayıtlı çıktı ve fire girdiden fazla; (b) mutlak değer.
-  Öneri (a): iki yöndeki hata farklı anlam taşır.
-- **Seçim S-6b (fire kaynağı):** kayıtlı fire hareketi. Tahmini fire kullanılmaz.
-- **Eşik yok.** KPI yalnız oranı verir. "Tolerans dışı" uyarısı Settings'teki mevcut üretim tolerans profilinden okunur
-  ve ayrı bir karardır (YOL-D70 uyarıları; eşikler tahminle seçilmez).
+- **Dayanak [D]:** kütle farkını mevcut `MassBalanceEngineV1` hesaplar (master v3 §28.9). KPI yeni bir kütle dengesi
+  tanımı **yazmaz**; motorun çıktısını toplar.
+  - BAL-003: `Fark = Fiilî Girdi − (İyi Ürün + İkinci Kalite + Geri Kazanılabilir Yan Ürün + Hurda + Stok Dışı Proses
+    Kaybı + Kalan WIP + Onaylı Ölçüm Düzeltmesi)`. İşaretlidir; açıklanamayan fark otomatik fire olmaz.
+  - URT-D6: `Fark × 100 ÷ Fiilî Girdi`, işaretli. İşaret motorda zaten korunuyor; ayrı bir seçim değildir.
+  - Kategorilerden biri eksikse motor "eksik" döner; 0 sayılmaz.
+- **Formül:** dönemdeki ölçüm birimleri (bobin/emir) için `Σ FarkKg × 100 ÷ Σ FiilîGirdiKg`, iki ondalık. Eksik sonuç
+  veren birim toplama girmez ve sonuç `partial` olur.
+- **Seçim S-6 (toplama):** (a) toplamlar üzerinden tek oran, girdi ağırlıklı (öneri); (b) birim yüzdelerinin basit
+  ortalaması. İkisi farklı sonuç verir (G-PR01M-1).
+- **Seçim S-6b (birim ve dönem):** bobin mi, üretim emri mi; dönemde kapanan mı, kaydı olan mı. `GetMassBalanceAsync`
+  bugün bobin bazında sunar.
+- **Kapsam dışı:** BAL-004 fire %. "Fire"nin hangi kategorileri kapsadığı ayrı bir iş kararıdır; bu KPI onu seçmez.
+- **Eşik yok.** KPI yalnız oranı verir. Tolerans Settings'teki üretim tolerans profilindedir (URT-D6) ve emir kapanışında
+  uygulanır; uyarı ayrı bir karardır (YOL-D70; eşikler tahminle seçilmez).
 
-| # | Girdi | Beklenen |
+| # | Girdi (BAL-003 kategorileri, kg) | Beklenen |
 |---|---|---|
-| G-PR01M-1 | Girdi 10 000, çıktı 9 420, fire 480 | 100 kg → **1,00 %** |
-| G-PR01M-2 | Girdi 10 000, çıktı 9 700, fire 400 | −100 kg → S-6a (a): **−1,00 %** · (b): **1,00 %** |
-| G-PR01M-3 | Girdi 3 000, çıktı 2 950, fire 49 | 1 kg → 0,0333… → **0,03 %** |
-| G-PR01M-4 | Girdi 0 | `value = null` |
+| G-PR01M-1 | Bobin A: girdi 10 000; iyi 9 000, ikinci 200, yan ürün 100, hurda 480, proses kaybı 50, WIP 0, düzeltme 0 → fark +170 (1,70 %) · Bobin B: girdi 5 000; iyi 4 700, hurda 250, WIP 100, düzeltme −20, diğerleri 0 → fark −30 (−0,60 %) | S-6 (a): 140 × 100 ÷ 15 000 = 0,9333… → **0,93 %** · (b): (1,70 + (−0,60)) ÷ 2 = **0,55 %** |
+| G-PR01M-2 | Bobin A + hurda bilgisi eksik bir bobin C | C toplama girmez → **1,70 %**, `partial` |
+| G-PR01M-3 | Dönemde ölçüm birimi yok | `value = null` |
 
 ### 3.6 `KPI-F01-OVERDUE` — vadesi geçmiş alacak (SRC, Confidential)
 
@@ -193,7 +212,12 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 - Her FormulaId ve sürüm için bu belgedeki bütün golden satırları birim testi olur. Seçimi yapılmayan alternatif
   satırlar silinir, seçilen sonuç kalır.
 - Her FormulaId için başka şirket negatif testi ve kaynak çalışmıyor (`unavailable`) testi yazılır.
-- Yüzde KPI'ları `ReportingOtifCalculatorV1.Percent` yardımcısını yeniden kullanır; ikinci bir yuvarlama kodu yazılmaz.
+- Sayım oranları `ReportingOtifCalculatorV1.Percent` yardımcısını yeniden kullanır; kg oranları aynı yuvarlama kuralını
+  decimal girdiyle uygular. Yuvarlama kuralı tek yerde kalır.
+- PR-01 kütle dengesi `MassBalanceEngineV1` sonuçlarını toplar; BAL-003/URT-D6 yeniden yazılmaz.
+- D-03, API-41'in `RemainingQuantity` değerini toplar; kalan miktar kuralı yeniden yazılmaz.
+- KPI FormulaId'leri `docs/formulas/FORMUL_KATALOGU.csv`'ye eklenir, golden satırları `GOLDEN_TEST_SABLONU.csv`
+  biçimine çevrilir (Onaylayan: ChatGPT formül şeridi + Sinan).
 - F-01 yaşlandırma kovasını `ReportingPartyAgingCalculatorV1.Bucket` ile alır; sınır kodu kopyalanmaz.
 - Ekranda, raporda ve AI katmanında hesap yapılmaz. Hepsi aynı `IKpiCalculatorV1` çağrısını kullanır (`18_…` §2).
 
@@ -203,10 +227,10 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 |---|---|---|
 | S-0 | Tonaj ondalık sayısı | 3 ondalık |
 | S-1a/b/c | Sevk tonajında sayılan durum, kg kaynağı, gün | Onaylı irsaliye; kantar neti, yoksa belge; irsaliye tarihi |
-| S-3 | kg olmayan açık satır | Hariç tut + `partial` |
+| S-3 / S-3a | kg olmayan açık satır; kabul bekleyen miktarın gösterimi | Hariç tut + `partial`; ayrı ikinci değer |
 | S-4a/b | Kantar istisnası tanımı ve dönemi | Tolerans dışı fark kaydı; iş günü |
 | S-5a/b/c | Verimde plan tabanı, kapsam, çıktı | Emir plan miktarı; tamamlanan emirler; yalnız mamul |
-| S-6a | Kütle dengesinde işaret | İşaret korunur |
+| S-6 / S-6b | Kütle dengesinde toplama yöntemi; ölçüm birimi ve dönem | Girdi ağırlıklı toplam; bobin, dönemde kapanan |
 | S-7 | Vadesi bugün olan alacak | Mevcut yaşlandırma kuralı (vadesi geçmiş sayılır) |
 | S-8 | M-01 değerleri | Üç değer |
 | S-9 | OTIF KPI'ı eklensin mi, penceresi | Eklenecekse söz günü son 30 gün |
