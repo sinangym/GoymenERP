@@ -47,9 +47,19 @@ public sealed record SalesDiscountDecisionSourceV1(Guid CompanyId, Guid DraftId,
     IReadOnlyList<SalesDiscountDecisionSourceLineV1> Lines);
 public sealed record SalesDiscountDecisionSourceLineV1(Guid LineId, int LineNo, Guid ProductId, string ProductVersion,
     string ProductCode, string ProductName, Guid OrderUnitId, string Quantity, CommercialDraftFields Commercial,
-    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): the stored "no stock unit" fact; omitted for a goods line so its digests stay as before.
+    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): set only by WithServiceFact; omitted when false so goods-line digests stay as before.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool IsServiceLine = false);
+    bool IsServiceLine = false)
+{
+    /// <summary>
+    /// #1293 B P1-1: a service (HZM) line (no stock unit) has no discount-exception control. The flag is set only where it changes the
+    /// discount-exception predicate — a service line that would wait by its price alone — which is exactly the line the decision receipt
+    /// marks (no control, unchanged by the decision). The live and the receipt-derived sources thus have equal digests, and the
+    /// Work host's post-commit receipt proof matches. Every live source (the store, and its test double) builds its lines here.
+    /// </summary>
+    public SalesDiscountDecisionSourceLineV1 WithServiceFact(bool hasNoStockUnit) =>
+        hasNoStockUnit && SalesOrderDraft.NeedsDiscountExceptionApproval(Commercial) ? this with { IsServiceLine = true } : this;
+}
 
 /// <summary>
 /// Private proof of the original command, its two stored disclosure variants and its immutable commercial Audit facts.

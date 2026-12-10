@@ -128,14 +128,22 @@ public sealed partial class SalesDraftServiceTests
 
     private static async Task<DiscountReceiptFixtureV1> DiscountReceiptFixture(bool creatorApproves = false, bool canonicalVersion = false)
     {
-        var (world, id) = await DiscountPurposeWorld(creatorApproves); var draft = Assert.Single(world.Store.Drafts);
+        var (world, id) = await DiscountPurposeWorld(creatorApproves);
+        return await DiscountReceiptFor(world, id, canonicalVersion);
+    }
+
+    /// <summary>The decision names exactly the lines the domain names (#1293 B P1-1: never a service line of a mixed draft).</summary>
+    private static async Task<DiscountReceiptFixtureV1> DiscountReceiptFor(World world, Guid id, bool canonicalVersion)
+    {
+        var draft = Assert.Single(world.Store.Drafts);
         var expected = draft.Version; var before = FloorAuditPicture(draft);
         var request = new SalesDraftDiscountExceptionApprovalRequest((canonicalVersion ? "" : "0") + expected.ToString(CultureInfo.InvariantCulture),
-            draft.Lines.Select(x => new SalesDraftDiscountExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
+            draft.Lines.Where(SalesOrderDraft.NeedsDiscountExceptionApproval)
+                .Select(x => new SalesDraftDiscountExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
         var response = await world.Service().ApproveDiscountExceptionsAsync(id, request, Metadata("SENTETIK-discount-receipt", correlation: "SENTETIK-discount-original"));
         var after = FloorAuditPicture(draft); var stored = world.Store.DiscountPurposeStoredResult("SENTETIK-discount-receipt");
         var hash = SalesDraftRequestHash.Compute(SalesDraftCommands.ApproveDiscountExceptionsV1, id, request);
-        var key = SalesStore.IdempotencyKeyHash("SENTETIK-discount-receipt"); var now = draft.Lines[0].Commercial.DiscountCheck!.ApprovedAtUtc!.Value;
+        var key = SalesStore.IdempotencyKeyHash("SENTETIK-discount-receipt"); var now = draft.Lines.First(x => x.Commercial.DiscountCheck?.ApprovedAtUtc is not null).Commercial.DiscountCheck!.ApprovedAtUtc!.Value;
         var envelope = new SalesDraftWriteEnvelope(world.User.Id, SalesPermissionManifestV1.OrdersDiscountExceptionApprove, [],
             "SENTETIK-discount-original", null, "SENTETIK-discount-receipt", "Web");
         var attempt = new DraftAttemptRow { CompanyId = Company, DraftId = id, CommandName = SalesDraftCommands.ApproveDiscountExceptionsV1,

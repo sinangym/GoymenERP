@@ -116,7 +116,7 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
             && !string.IsNullOrWhiteSpace(x.ProductVersion) && !string.IsNullOrWhiteSpace(x.ProductCode)
             && !string.IsNullOrWhiteSpace(x.ProductName) && !string.IsNullOrWhiteSpace(x.Quantity)
             && x.OrderUnitId != Guid.Empty && x.Commercial is not null
-            && SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(x.Commercial))
+            && SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(x.Commercial, x.IsServiceLine))
         && source.Lines.Select(x => x.LineId).Distinct().Count() == source.Lines.Count
         && source.Lines.Select(x => x.LineNo).Distinct().Count() == source.Lines.Count;
 }

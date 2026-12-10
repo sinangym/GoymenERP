@@ -2109,6 +2109,8 @@ public sealed partial class SalesDraftServiceTests
     private sealed class FakeProducts : IProductSalesEligibilityV1
     {
         public string Fault { get; set; } = "";
+        /// <summary>#1293 B P1-1: products answered as service (HZM) cards (no stock unit) beside goods cards in one draft.</summary>
+        public HashSet<Guid> ServiceProducts { get; } = [];
         public bool VersionConflict { get; set; }
         public int Calls { get; set; }
         public Action? BeforeErrorsEnumerated { get; set; }
@@ -2140,7 +2142,8 @@ public sealed partial class SalesDraftServiceTests
             if (Fault == "field-errors") return Task.FromResult(new ProductSalesEligibilityV1(null, [new("productId", ProductApiV1.LifecycleConflict)]));
             var unit = new ProductSalesUnitProfileV1(Company, Fault == "other-unit" ? Guid.NewGuid() : selection.OrderUnitId, KgProfile, "4");
             return Task.FromResult(new ProductSalesEligibilityV1(
-                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant", Fault == "service" ? null : unit, unit, unit,
+                new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant",
+                    Fault == "service" || ServiceProducts.Contains(selection.ProductId) ? null : unit, unit, unit,
                     selection.EffectiveOn), []));
         }
     }

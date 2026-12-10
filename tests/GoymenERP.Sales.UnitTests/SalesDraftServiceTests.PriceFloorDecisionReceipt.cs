@@ -128,14 +128,22 @@ public sealed partial class SalesDraftServiceTests
 
     private static async Task<FloorReceiptFixtureV1> FloorReceiptFixture(bool creatorApproves = false, bool canonicalVersion = false)
     {
-        var (world, id) = await FloorPurposeWorld(creatorApproves); var draft = Assert.Single(world.Store.Drafts);
+        var (world, id) = await FloorPurposeWorld(creatorApproves);
+        return await FloorReceiptFor(world, id, canonicalVersion);
+    }
+
+    /// <summary>The decision names exactly the lines the domain names (#1293 B P1-1: never a service line of a mixed draft).</summary>
+    private static async Task<FloorReceiptFixtureV1> FloorReceiptFor(World world, Guid id, bool canonicalVersion)
+    {
+        var draft = Assert.Single(world.Store.Drafts);
         var expected = draft.Version; var before = FloorAuditPicture(draft);
         var request = new SalesDraftPriceFloorExceptionApprovalRequest((canonicalVersion ? "" : "0") + expected.ToString(CultureInfo.InvariantCulture),
-            draft.Lines.Select(x => new SalesDraftPriceFloorExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
+            draft.Lines.Where(SalesOrderDraft.IsBelowPriceFloor)
+                .Select(x => new SalesDraftPriceFloorExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
         var response = await world.Service().ApprovePriceFloorExceptionsAsync(id, request, Metadata("SENTETIK-floor-receipt", correlation: "SENTETIK-floor-original"));
         var after = FloorAuditPicture(draft); var stored = world.Store.FloorPurposeStoredResult("SENTETIK-floor-receipt");
         var hash = SalesDraftRequestHash.Compute(SalesDraftCommands.ApprovePriceFloorExceptionsV1, id, request);
-        var key = SalesStore.IdempotencyKeyHash("SENTETIK-floor-receipt"); var now = draft.Lines[0].Commercial.FloorException!.ApprovedAtUtc!.Value;
+        var key = SalesStore.IdempotencyKeyHash("SENTETIK-floor-receipt"); var now = draft.Lines.First(SalesOrderDraft.IsBelowPriceFloor).Commercial.FloorException!.ApprovedAtUtc!.Value;
         var envelope = new SalesDraftWriteEnvelope(world.User.Id, SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove, [],
             "SENTETIK-floor-original", null, "SENTETIK-floor-receipt", "Web");
         var attempt = new DraftAttemptRow { CompanyId = Company, DraftId = id, CommandName = SalesDraftCommands.ApprovePriceFloorExceptionsV1,
