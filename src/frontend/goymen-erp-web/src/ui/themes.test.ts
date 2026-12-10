@@ -84,7 +84,10 @@ describe('A-PG2 themes/glass.css', () => {
     // and the hub cards: no backdrop filter at all (#1301 review).
     const shell = read('src/shell/AppShell.module.css')
     for (const [, selector, body] of shell.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (/\.(sidebar|drawer|toolbar)\b/.test(selector)) expect(body, selector.trim()).not.toMatch(/backdrop-filter/)
+      // `\w*` also catches .sidebarCollapsed, .sidebarFoot and the like (#1302 review); the sidebar's own items too.
+      if (/\.(sidebar\w*|drawer|toolbar|nav|navList|navLink\w*|topLink\w*|groupButton|groupList)\b/.test(selector)) {
+        expect(body, selector.trim()).not.toMatch(/backdrop-filter/)
+      }
     }
     expect(read('src/shell/SettingsCategoryPage.module.css')).not.toMatch(/backdrop-filter/)
     // The command palette is an L2 surface (05 §3); the switch-company dialog L3.

@@ -35,6 +35,7 @@ import { activeGroupOf } from './activeGroup'
 import { drawnGroups } from './navEntries'
 import { CommandPalette } from './commandPalette/CommandPalette'
 import { NewMenu } from './NewMenu'
+import { UserMenu } from './UserMenu'
 import { PALETTE_TEXT } from './commandPalette/paletteText'
 import { browserStorage } from './commandPalette/recentScreens'
 import { useRecentScreenTracker } from './commandPalette/useRecentScreens'
@@ -629,7 +630,8 @@ export function AppShell() {
             {AI_TEXT.toggle}
           </button>
 
-          <div className={styles.user}>{identity ? identity.displayName : '…'}</div>
+          {/* A-PG4: the user menu; its panel holds the "Görünüm: Cam efekti" switch (off by default). */}
+          <UserMenu displayName={identity ? identity.displayName : null} />
           {localAccount ? <LogoutControl onSignedOut={completeLogout} /> : null}
         </header>
 
