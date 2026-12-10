@@ -20,17 +20,19 @@ public sealed partial class SalesStore : ISalesInvoiceStore
     /// <summary>The display-number series of an invoice draft (<c>SF-&lt;UTC year&gt;-&lt;n&gt;</c>): technical text, never the official number (Ö8, SAT-D7).</summary>
     internal const string InvoiceSeries = "SF";
 
-    public Task<SalesInvoiceStoreResult> StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
-        Func<string, SalesInvoice> build, CancellationToken cancellationToken = default) =>
+    // B2c-3: the guard-less member delegates to the one operative create below (an explicit interface implementation, so the
+    // reviewed operative method stays a single declaration).
+    Task<SalesInvoiceStoreResult> ISalesInvoiceStore.StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        Func<string, SalesInvoice> build, CancellationToken cancellationToken) =>
         StoreInvoiceAsync(envelope, requestHash, build, [], cancellationToken);
 
     public async Task<SalesInvoiceStoreResult> StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
-        Func<string, SalesInvoice> build, IReadOnlyList<SalesServiceLineInvoiceGuardV1> serviceLineGuards,
+        Func<string, SalesInvoice> build, IReadOnlyList<SalesServiceLineInvoiceGuardV1>? serviceLineGuards = null,
         CancellationToken cancellationToken = default)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(build);
-        ArgumentNullException.ThrowIfNull(serviceLineGuards);
+        serviceLineGuards ??= [];
         RequireEnvelope(envelope);
         RequireHash(requestHash);
         var companyId = RequireResolvedCompany();
