@@ -270,11 +270,12 @@ internal static class FinanceAllocationPolicy
     }
 
     /// <summary>
-    /// P2-f1c (SINAN-CEVAP 7568133617 item 2): an ENDORSED customer instrument allocated to an open RECEIVABLE item of its
-    /// own customer account, like a receipt (the same arithmetic, scale rule and refusal codes). The instrument must be
-    /// Endorsed or EndorsementSettled (a dishonoured one re-opened its receivable: nothing is allocatable), the item open
-    /// and in the instrument's currency, and the date on or after the endorsement. <paramref name="itemAvailable"/> is what
-    /// the instrument's account can still reach of the item (its outstanding less any amount transferred away).
+    /// P2-f1c (SINAN-CEVAP 7568133617 item 2): an ENDORSED customer instrument allocated to an open RECEIVABLE item, like a
+    /// receipt (the same arithmetic, scale rule and refusal codes). The instrument must be Endorsed or EndorsementSettled (a
+    /// dishonoured one re-opened its receivable: nothing is allocatable), the item open and the date on or after the
+    /// endorsement. P2-f1d (SINAN-CEVAP 7578572430): a TRY / foreign pair carries its FX-D <paramref name="crossCurrency"/>
+    /// plan (item 1), and the instrument's and the item's account are the positions the allocating account holds - the
+    /// instrument's own account, or the beneficiary a balance transfer moved the credit to (item 2).
     /// </summary>
     public static FinanceAllocationMutation CreateEndorsement(
         CustomerInstrumentRow instrument,
@@ -282,7 +283,32 @@ internal static class FinanceAllocationPolicy
         CustomerInstrumentAllocationStateRow? state,
         CreateCustomerInstrumentAllocationRequest request,
         DateOnly endorsedOn,
-        string itemAvailable)
+        Guid? currentSourceAccountId = null,
+        Guid? currentOpenItemAccountId = null,
+        FinanceCrossCurrencyPlan? crossCurrency = null)
+    {
+        PreflightEndorsement(instrument, openItem, state, request, endorsedOn, currentSourceAccountId, currentOpenItemAccountId);
+        if (!CurrenciesMatch(instrument.CurrencyId, openItem.CurrencyId, crossCurrency))
+        {
+            throw Failure("request", "finance_allocation_reference_invalid");
+        }
+
+        return Apply(state?.UnallocatedAmountText ?? instrument.AmountText, openItem.OutstandingAmountText,
+            crossCurrency?.SourceAmount ?? request.Amount, crossCurrency?.ItemAmount ?? request.Amount, instrument.AmountText);
+    }
+
+    /// <summary>
+    /// The endorsement allocation's refusals that depend on neither the amount nor the currency pair (see
+    /// <see cref="Preflight"/>); FX-D runs them before the cross-currency plan reads a rate.
+    /// </summary>
+    public static void PreflightEndorsement(
+        CustomerInstrumentRow instrument,
+        FinanceOpenItemRow openItem,
+        CustomerInstrumentAllocationStateRow? state,
+        CreateCustomerInstrumentAllocationRequest request,
+        DateOnly endorsedOn,
+        Guid? currentSourceAccountId = null,
+        Guid? currentOpenItemAccountId = null)
     {
         ArgumentNullException.ThrowIfNull(instrument);
         ArgumentNullException.ThrowIfNull(openItem);
@@ -301,9 +327,16 @@ internal static class FinanceAllocationPolicy
             throw Failure("economicDate", "finance_allocation_economic_date_invalid");
         }
 
+        // Without a beneficiary the instrument's own account and party allocate; with one, the positions the caller
+        // selected (the same beneficiary on both sides) must name one account.
+        var ownAccount = currentSourceAccountId is null && currentOpenItemAccountId is null;
         if (instrument.Id != request.InstrumentId || openItem.Id != request.OpenItemId
             || instrument.CompanyId != openItem.CompanyId
-            || instrument.PartyId != openItem.PartyId || instrument.CompanyAccountId != openItem.CompanyAccountId
+            || currentSourceAccountId.HasValue != currentOpenItemAccountId.HasValue
+            || currentSourceAccountId == Guid.Empty || currentOpenItemAccountId == Guid.Empty
+            || (ownAccount
+                ? instrument.PartyId != openItem.PartyId || instrument.CompanyAccountId != openItem.CompanyAccountId
+                : currentSourceAccountId != currentOpenItemAccountId)
             || openItem.Status != FinanceOpenItemStatuses.Open)
         {
             throw Failure("request", "finance_allocation_reference_invalid");
@@ -315,12 +348,6 @@ internal static class FinanceAllocationPolicy
             throw Failure("openItemId", "finance_allocation_direction_mismatch");
         }
 
-        // A cross-currency pair needs the FX-D realized-exchange measurement of its own source kind: not in this slice.
-        if (openItem.CurrencyId != instrument.CurrencyId)
-        {
-            throw Failure("openItemId", FinanceCrossCurrencyAllocation.UnsupportedCode);
-        }
-
         if (state is not null
             && (state.CompanyId != instrument.CompanyId || state.InstrumentId != instrument.Id
                 || state.CurrencyId != instrument.CurrencyId
@@ -328,17 +355,6 @@ internal static class FinanceAllocationPolicy
         {
             throw Failure("instrumentId", "finance_allocation_state_invalid");
         }
-
-        var mutation = Apply(state?.UnallocatedAmountText ?? instrument.AmountText, openItem.OutstandingAmountText,
-            request.Amount, request.Amount, instrument.AmountText);
-        if (!FinanceExactDecimalText.TryParseNonNegative(itemAvailable, out var reachable)
-            || !FinanceExactDecimalText.TryParsePositive(request.Amount, out var amount)
-            || amount.CompareTo(reachable) > 0)
-        {
-            throw Failure("amount", "finance_allocation_exceeds_transferred_amount");
-        }
-
-        return mutation;
     }
 
     /// <summary>
@@ -376,14 +392,16 @@ internal static class FinanceAllocationPolicy
         if (allocation.Status != FinanceAllocationStatuses.Active
             || allocation.CompanyId != openItem.CompanyId || allocation.CompanyId != state.CompanyId
             || allocation.OpenItemId != openItem.Id || allocation.InstrumentId != state.InstrumentId
-            || allocation.CurrencyId != openItem.CurrencyId || allocation.CurrencyId != state.CurrencyId
+            || FinanceAllocationSides.ItemCurrency(allocation) != openItem.CurrencyId
+            || allocation.CurrencyId != state.CurrencyId
             || openItem.Direction != FinanceOpenItemDirectionCodes.Receivable
             || openItem.Status == FinanceOpenItemStatuses.Cancelled)
         {
             throw Failure("allocationId", "finance_allocation_state_invalid");
         }
 
-        return Restore(allocation.AmountText, allocation.AmountText, state.UnallocatedAmountText,
+        // P2-f1d: a cross-currency allocation returns each side in its own currency (the instrument's, the item's).
+        return Restore(allocation.AmountText, FinanceAllocationSides.ItemAmount(allocation), state.UnallocatedAmountText,
             state.OriginalAmountText, openItem.OutstandingAmountText, openItem.OriginalAmountText);
     }
 

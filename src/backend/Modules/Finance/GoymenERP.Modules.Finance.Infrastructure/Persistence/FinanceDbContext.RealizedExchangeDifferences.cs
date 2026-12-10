@@ -56,6 +56,12 @@ internal static class FinanceRealizedExchangeDifferenceSources
 {
     public const int ReceiptAllocation = 1;
     public const int PaymentAllocation = 2;
+
+    /// <summary>
+    /// P2-f1d (SINAN-CEVAP 7578572430 item 1): an endorsed customer instrument's allocation (3 and 4 are the party offset legs,
+    /// FX-F1b); AllocationId is the endorsement allocation id.
+    /// </summary>
+    public const int EndorsementAllocation = 5;
 }
 
 internal static class FinanceRealizedExchangeDifferenceEvents
@@ -112,7 +118,7 @@ internal static class FinanceRealizedExchangeDifferenceEffects
 public sealed partial class FinanceDbContext
 {
     internal const string RealizedExchangeDifferenceCheck =
-        "[SourceKind] IN (1, 2) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
+        "[SourceKind] IN (1, 2, 3, 4, 5) AND [EventKind] IN (1, 2, 3) AND [State] IN (1, 2, 3, 4)"
         + " AND (([EventKind] = 1 AND [ReversesId] IS NULL) OR ([EventKind] IN (2, 3) AND [ReversesId] IS NOT NULL))"
         + " AND ([EventKind] <> 3 OR [State] = 1)"
         + " AND (([State] = 1 AND [InvoiceRateText] IS NOT NULL AND [SettlementRateText] IS NOT NULL"

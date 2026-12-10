@@ -236,12 +236,23 @@ internal static class FinanceRealizedExchangeReportTexts
         _ => throw new InvalidOperationException("Unknown realized exchange difference status."),
     };
 
-    public static string SourceLabel(RealizedExchangeDifferenceSourceV1 source) =>
-        source == RealizedExchangeDifferenceSourceV1.Receipt ? "Tahsilat" : "Ödeme";
+    public static string SourceLabel(RealizedExchangeDifferenceSourceV1 source) => source switch
+    {
+        RealizedExchangeDifferenceSourceV1.Receipt => "Tahsilat",
+        RealizedExchangeDifferenceSourceV1.Payment => "Ödeme",
+        // P2-f1d (SINAN-CEVAP 7578572430 item 1): an endorsed customer instrument's allocation closed a receivable.
+        RealizedExchangeDifferenceSourceV1.Endorsement => "Ciro",
+        _ => throw new InvalidOperationException("Unknown realized exchange difference source."),
+    };
 
-    /// <summary>A candidate's side: receivables (collected) and payables (paid) point at invoices in opposite directions.</summary>
-    public static string SideLabel(RealizedExchangeDifferenceSourceV1 source) =>
-        source == RealizedExchangeDifferenceSourceV1.Receipt ? "Alacak (tahsilat)" : "Borç (ödeme)";
+    /// <summary>A candidate's side: receivables (collected or endorsed) and payables (paid) point at invoices in opposite directions.</summary>
+    public static string SideLabel(RealizedExchangeDifferenceSourceV1 source) => source switch
+    {
+        RealizedExchangeDifferenceSourceV1.Receipt => "Alacak (tahsilat)",
+        RealizedExchangeDifferenceSourceV1.Payment => "Borç (ödeme)",
+        RealizedExchangeDifferenceSourceV1.Endorsement => "Alacak (ciro)",
+        _ => throw new InvalidOperationException("Unknown realized exchange difference source."),
+    };
 
     public static string EffectLabel(FxDifferenceEffect effect) => effect switch
     {

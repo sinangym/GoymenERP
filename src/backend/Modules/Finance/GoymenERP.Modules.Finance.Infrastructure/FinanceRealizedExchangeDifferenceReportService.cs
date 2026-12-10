@@ -104,6 +104,7 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
         {
             FinanceRealizedExchangeDifferenceSources.ReceiptAllocation => RealizedExchangeDifferenceSourceV1.Receipt,
             FinanceRealizedExchangeDifferenceSources.PaymentAllocation => RealizedExchangeDifferenceSourceV1.Payment,
+            FinanceRealizedExchangeDifferenceSources.EndorsementAllocation => RealizedExchangeDifferenceSourceV1.Endorsement,
             _ => null,
         };
         FxDifferenceEffect? effect = row.Effect switch

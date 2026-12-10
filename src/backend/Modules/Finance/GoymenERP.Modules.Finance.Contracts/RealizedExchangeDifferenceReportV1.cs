@@ -25,6 +25,9 @@ public enum RealizedExchangeDifferenceSourceV1
 {
     Receipt = 1,
     Payment = 2,
+
+    /// <summary>P2-f1d (SINAN-CEVAP 7578572430 item 1): an endorsed customer instrument's allocation (no money moves).</summary>
+    Endorsement = 5,
 }
 
 /// <summary>

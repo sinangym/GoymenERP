@@ -334531,6 +334531,27 @@
           "economicDate": {
             "type": "string",
             "format": "date"
+          },
+          "amountCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "allocationPartyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "allocationAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -338235,6 +338256,50 @@
               "string"
             ],
             "format": "date"
+          },
+          "itemCurrencyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "itemAmount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AmountView"
+              }
+            ]
+          },
+          "exchangeRate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rateDay": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "allocationPartyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "allocationAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -346376,7 +346441,8 @@
           "openItemCount",
           "receiptCount",
           "paymentCount",
-          "canRecord"
+          "canRecord",
+          "endorsementCount"
         ],
         "type": "object",
         "properties": {
@@ -346422,6 +346488,14 @@
           },
           "canRecord": {
             "type": "boolean"
+          },
+          "endorsementCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -382701,7 +382775,8 @@
       "RealizedExchangeDifferenceSourceV1": {
         "enum": [
           "Receipt",
-          "Payment"
+          "Payment",
+          "Endorsement"
         ]
       },
       "RealizedExchangeDifferenceStatusV1": {

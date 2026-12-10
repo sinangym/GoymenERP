@@ -156,7 +156,9 @@ public sealed partial class CustomerInstrumentServiceTests
                 await Code("portfolio", Allocate(inPortfolio.Id, item, "1", "100.00") with { ExpectedInstrumentVersion = "1" }));
             Assert.Equal("finance_allocation_reference_invalid", await Code("other-account",
                 Allocate(instrument.Id, otherAccountItem, "1", "100.00")));
-            Assert.Equal("finance_allocation_cross_currency_unsupported", await Code("currency",
+            // P2-f1d: a cross-currency pair is allocated like an FX-D receipt; without a composed rate source its TRY side
+            // cannot be known, so it is refused (the two-foreign and rate cases: CustomerInstrumentServiceTests.EndorsementFx).
+            Assert.Equal(FinanceCrossCurrencyAllocation.RateUnavailableCode, await Code("currency",
                 Allocate(instrument.Id, foreignCurrencyItem, "1", "100.00")));
             Assert.Equal("finance_allocation_direction_mismatch", await Code("payable",
                 Allocate(instrument.Id, payable, "1", "100.00")));
@@ -488,7 +490,7 @@ public sealed partial class CustomerInstrumentServiceTests
     }
 
     private static async Task<Guid> SeedItemAsync(Run run, int direction, string sourceKind, Guid account, Guid currency,
-        string amount, Guid? party = null)
+        string amount, Guid? party = null, string? exchangeRate = null)
     {
         await using var context = run.Context(Company);
         var row = new FinanceOpenItemRow
@@ -499,6 +501,12 @@ public sealed partial class CustomerInstrumentServiceTests
             PartyId = party ?? Party, CompanyAccountId = account, CurrencyId = currency,
             OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
             CreatedBy = "synthetic", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedBy = "synthetic", UpdatedAtUtc = DateTimeOffset.UtcNow,
+            // P2-f1d: a foreign item's own invoice rate (the base of its realized exchange difference), SENTETIK.
+            ExchangeRateText = exchangeRate,
+            FunctionalAmountText = exchangeRate is null ? null
+                : (decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)
+                    * decimal.Parse(exchangeRate, System.Globalization.CultureInfo.InvariantCulture))
+                    .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
         };
         context.OpenItems.Add(row);
         await context.SaveChangesAsync();

@@ -1,5 +1,52 @@
 # Finance module
 
+## P2-f1d: cross-currency endorsement allocation and the endorsement credit on a balance transfer
+
+SINAN-CEVAP 7578572430 items 1 and 2 (P2-f1c below is the base).
+
+- **Cross-currency endorsement (item 1, "Tahsilat gibi, ciro günü kuru"):** a TRY / foreign pair (a USD cheque to a TRY
+  invoice, and the reverse) is allocated like an FX-D cross-currency receipt (`FinanceCrossCurrencyAllocation.PlanAsync`,
+  unchanged): the caller names the FOREIGN side's amount and its currency (`amountCurrencyId`, left out of the idempotency
+  hash when null, so P2-f1c requests replay as before); the TRY side is that amount at the TCMB forex selling rate of the
+  **endorsement day** (the endorsement movement's date — never the allocation's date) rounded to kuruş; a foreign instrument
+  closing a TRY item within one hundredth of the currency closes it and the remainder is a rounding exchange difference
+  (FNS-D172). The allocation row stores both sides, the rate and the rate day (`ItemCurrencyId`, `ItemAmountText`,
+  `ExchangeRateText`, `RateDay`; the receipt allocation's `CK_..._CrossCurrency` and write guard). Two foreign currencies
+  stay refused (`finance_allocation_cross_currency_unsupported`).
+- **Realized exchange difference (FX-C, source kind 5 `EndorsementAllocation`; 3/4 are FX-F1b's offset legs):** a foreign
+  item closed by an endorsement (same currency or cross) records its TL measurement in the allocation's save with the
+  endorsement day as the settlement day; a missing settlement rate records a pending fact (`RateUnavailable`) that the
+  completion command completes once the rate is in the record (FNS-D170); the report and the invoice candidates name the
+  source `Endorsement`. **ASSUMPTION (conservative, reversible):** as for a receipt, a cross pair whose CONVERSION rate is
+  missing is refused (`finance_allocation_rate_unavailable`) — its TRY side cannot be known; only the measurement waits for a
+  rate (NEEDS-SINAN candidate).
+- **Reverse entries:** the explicit release, the dishonour of the endorsed instrument and an invoice cancellation each
+  reverse the allocation's exchange-difference fact in their own save (the completing fact when one exists), append-only.
+- **Endorsement credit on a balance transfer (item 2, "Tahsilat kredisi gibi aktarılsın"):** the endorsed instrument's
+  UNALLOCATED credit is a balance-assignment source (kind 4 `Endorsement`, `CK_PartyBalanceAssignments_Identity`): the
+  transfer snapshot lists the endorsed (or settled) instruments of the predecessor account, or whose credit an earlier
+  transfer moved to it, and moves the position like a receipt's (`EndorsementCount` in the preview). The instrument itself,
+  its documentary risk and its supplier-side effect stay with the account it names. The instrument's allocation state is
+  the race fence: the transfer steps it (or creates it), so a concurrent allocation, release or dishonour that read it first
+  loses with `concurrent_change`, and the transfer loses to one that committed first. FX-F1's rules are unchanged (a transfer
+  refuses an item with a proposed or approved offset).
+- **The beneficiary allocates it:** `allocationPartyId` / `allocationAccountId` (both or neither) select the positions of the
+  endorsement credit and of the item the allocating account holds (the receipt's `FinanceAllocationPositions` resolver); a
+  release returns each side to the account that spent it, never to a newer successor. The dishonour reverses every
+  allocation (each back to its beneficiary) and zeroes the endorsement's transferred credit positions (the receivable is
+  open again; nothing is deleted).
+- **Each amount once, on the right account:** the Sales risk port counts the endorsement's unallocated credit through the
+  same assignment path as a transferred receipt (`Share`), so the old account keeps only what was not moved; the owner
+  settlement port proves an endorsement-closed invoice on its item side and resolved beneficiary positions; the dated
+  open-item read replays the item side and the beneficiary of each endorsement allocation (version arithmetic unchanged:
+  one step per allocation, release and transfer).
+- **Frontend:** the allocation form offers the customer's open items in any currency and asks the amount's currency for a
+  cross pair; the table shows the server's item side and rate as given. The overdue panel clears its bulk result when the
+  as-of day changes (#1292 review A P3). The beneficiary allocation has no screen yet (API only).
+- Migration `20261210094911_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
+  allocation checks, the widened source-kind and assignment-kind checks). Down guard **THROW 52574** while a cross-currency
+  or beneficiary endorsement allocation, a source-kind-5 fact or a kind-4 assignment exists (forward fix).
+
 ## P2-f1c: overdue endorsed instruments and the endorsement as an allocatable source
 
 SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
@@ -21,7 +68,7 @@ SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
   `POST …/allocations/{allocationId}/release`, `GET …/{id}/allocations` (the allocations and the server's unallocated
   figure). An Endorsed or EndorsementSettled instrument's face value is allocated to an open RECEIVABLE item of its own
   customer account, same currency, dated on or after the endorsement, with the receipt allocation's arithmetic, scale rule
-  and codes (`FinanceAllocationPolicy.CreateEndorsement` / `ReleaseEndorsement`). Own tables
+  and codes (`FinanceAllocationPolicy.CreateEndorsement` / `ReleaseEndorsement`; P2-f1d above adds the cross-currency pair). Own tables
   `CustomerInstrumentAllocations` and `CustomerInstrumentAllocationStates` (the receipt allocation's keys and foreign keys
   keep their meaning, like the payment allocation's); no money event and no party ledger row — the endorsement stays the
   customer's one credit (P2-f1a), the allocation only says which invoice it closed. A cross-currency pair is refused

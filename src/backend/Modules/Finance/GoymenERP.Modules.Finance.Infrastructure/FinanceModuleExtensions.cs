@@ -668,7 +668,9 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            // P2-f1d (SINAN-CEVAP 7578572430 item 1): the FX-D rate source of a cross-currency endorsement allocation.
+            TryRateSource(provider));
     }
 
     private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)

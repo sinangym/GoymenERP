@@ -82,6 +82,7 @@ public sealed class FinanceRealizedExchangeCompletionService(
         var active = FinanceAllocationStatuses.Active;
         var receiptSource = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation;
         var paymentSource = FinanceRealizedExchangeDifferenceSources.PaymentAllocation;
+        var endorsementSource = FinanceRealizedExchangeDifferenceSources.EndorsementAllocation;
         // Pending, never superseded, and its allocation still active (a release, by the allocation command or by an invoice
         // cancellation, reverses the fact instead).
         var pendingQuery = dbContext.RealizedExchangeDifferences.AsNoTracking()
@@ -92,7 +93,10 @@ public sealed class FinanceRealizedExchangeCompletionService(
                 && ((x.SourceKind == receiptSource
                         && dbContext.Allocations.Any(a => a.Id == x.AllocationId && a.Status == active))
                     || (x.SourceKind == paymentSource
-                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))));
+                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    // P2-f1d (FNS-D170): an endorsement allocation's pending fact, while that allocation is active.
+                    || (x.SourceKind == endorsementSource
+                        && dbContext.CustomerInstrumentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))));
         var pendingCount = await pendingQuery.CountAsync(cancellationToken);
         var batch = await pendingQuery.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .Take(RealizedExchangeCompletionRules.MaximumPerCommand)
