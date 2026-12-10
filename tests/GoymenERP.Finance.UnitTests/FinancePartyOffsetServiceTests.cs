@@ -78,7 +78,6 @@ public sealed class FinancePartyOffsetServiceTests
     }
 
     [Theory]
-    [InlineData("foreign", FinancePartyOffsetCodesV1.ForeignCurrencyPending)]
     [InlineData("currency", FinancePartyOffsetCodesV1.CurrencyMismatch)]
     [InlineData("account", FinancePartyOffsetCodesV1.AccountMismatch)]
     [InlineData("sides", FinancePartyOffsetCodesV1.SidesInvalid)]
@@ -91,9 +90,9 @@ public sealed class FinancePartyOffsetServiceTests
         await using var run = new Run();
         var foreign = Guid.NewGuid();
         var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "100.00",
-            currency: fault is "foreign" ? foreign : null, status: fault == "closed" ? FinanceOpenItemStatuses.Closed : null);
+            status: fault == "closed" ? FinanceOpenItemStatuses.Closed : null);
         var payable = await run.SeedAsync(fault == "sides" ? FinanceOpenItemDirectionCodes.Receivable : FinanceOpenItemDirectionCodes.Payable,
-            "50.00", currency: fault is "foreign" or "currency" ? foreign : null, account: fault == "account" ? Guid.NewGuid() : null);
+            "50.00", currency: fault == "currency" ? foreign : null, account: fault == "account" ? Guid.NewGuid() : null);
         if (fault == "transferred")
         {
             run.Db.PartyBalanceAssignments.Add(new() { CompanyId = run.Company, Kind = FinanceBalanceAssignmentKinds.OpenItem,
@@ -250,6 +249,114 @@ public sealed class FinancePartyOffsetServiceTests
         Assert.Equal((CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.ItemNotFound), (foreign.Outcome, foreign.Code));
     }
 
+    [Fact]
+    public async Task A_foreign_offset_records_each_legs_realized_difference_at_the_offset_days_rate_in_the_same_save()
+    {
+        // SINAN-CEVAP #1189 7578712468: USD receivable at 34.00 and USD payable at 36.00, offset 100.00 USD on a day the
+        // TCMB forex selling rate is 35. Receivable: settled 3500.00 − base 3400.00 = gain 100.00. Payable: base 3600.00 −
+        // settled 3500.00 = gain 100.00. Each leg is its own fact; no money moves.
+        await using var run = new Run();
+        run.RateSource.Rate = 35m;
+        var dollar = Guid.NewGuid();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "250.00", dollar, invoiceRate: "34.00", functional: "8500.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "100.00", dollar, invoiceRate: "36.00", functional: "3600.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("fx-propose"), run.Request(receivable, payable, "100.00"), default);
+        Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
+        Assert.Empty(run.RateSource.Reads);
+
+        var approved = await run.Approver.ApproveAsync(run.ApproverContext, new("fx-approve"), proposed.Resource!.Id, new("1", null), default);
+
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        Assert.All(run.RateSource.Reads, read => Assert.Equal((OffsetDay, dollar), read));
+        run.Db.ChangeTracker.Clear();
+        var facts = await run.Db.RealizedExchangeDifferences.OrderBy(x => x.SourceKind).ToArrayAsync();
+        Assert.Equal(2, facts.Length);
+        Assert.All(facts, fact => Assert.Equal((proposed.Resource.Id, FinanceRealizedExchangeDifferenceEvents.Recorded,
+            FinanceRealizedExchangeDifferenceStates.Calculated, "100.00", OffsetDay, "35", "3500.00",
+            FinanceRealizedExchangeDifferenceEffects.Gain, "100.00"),
+            (fact.AllocationId, fact.EventKind, fact.State, fact.AmountText, fact.SettlementDay, fact.SettlementRateText,
+                fact.SettledTryText, fact.Effect, fact.DifferenceText)));
+        Assert.Equal((FinanceRealizedExchangeDifferenceSources.OffsetReceivable, receivable, "3400.00"),
+            (facts[0].SourceKind, facts[0].OpenItemId, facts[0].BaseTryText));
+        Assert.Equal((FinanceRealizedExchangeDifferenceSources.OffsetPayable, payable, "3600.00"),
+            (facts[1].SourceKind, facts[1].OpenItemId, facts[1].BaseTryText));
+        Assert.Equal("150.00", (await run.Db.OpenItems.SingleAsync(x => x.Id == receivable)).OutstandingAmountText);
+        Assert.Empty(await run.Db.MoneyEvents.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task A_foreign_offset_without_the_days_rate_is_approved_with_pending_facts_and_without_a_rate_source_is_refused()
+    {
+        await using var run = new Run();
+        var dollar = Guid.NewGuid();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "100.00", dollar, invoiceRate: "34.00", functional: "3400.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "100.00", dollar, invoiceRate: "36.00", functional: "3600.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("pending-propose"), run.Request(receivable, payable, "100.00"), default);
+        var approved = await run.Approver.ApproveAsync(run.ApproverContext, new("pending-approve"), proposed.Resource!.Id, new("1", null), default);
+
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        run.Db.ChangeTracker.Clear();
+        Assert.All(await run.Db.RealizedExchangeDifferences.ToArrayAsync(), fact => Assert.Equal(
+            (FinanceRealizedExchangeDifferenceStates.RateUnavailable, (string?)null, (int?)null),
+            (fact.State, fact.DifferenceText, fact.Effect)));
+        Assert.Equal(2, await run.Db.RealizedExchangeDifferences.CountAsync());
+
+        await using var bare = new Run(withRates: false);
+        var lira = await bare.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "10.00");
+        var liraPayable = await bare.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "10.00");
+        var refused = await bare.Proposer.ProposeAsync(bare.ProposerContext, new("no-rates"), bare.Request(lira, liraPayable, "10.00"), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.RateSourceUnavailable), (refused.Outcome, refused.Code));
+    }
+
+    [Fact]
+    public async Task A_lira_offset_records_no_exchange_difference_and_reads_no_rate()
+    {
+        await using var run = new Run();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "10.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "10.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("lira"), run.Request(receivable, payable, "10.00"), default);
+        await run.Approver.ApproveAsync(run.ApproverContext, new("lira-approve"), proposed.Resource!.Id, new("1", null), default);
+        Assert.Empty(await run.Db.RealizedExchangeDifferences.ToArrayAsync());
+        Assert.Empty(run.RateSource.Reads);
+    }
+
+    [Fact]
+    public async Task The_completion_command_completes_an_approved_offsets_pending_legs_and_leaves_an_open_proposal_alone()
+    {
+        // Review B (#1296) P2: the completion command covers the legs of an approved offset only.
+        await using var run = new Run();
+        var dollar = Guid.NewGuid();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "100.00", dollar, invoiceRate: "34.00", functional: "3400.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "100.00", dollar, invoiceRate: "36.00", functional: "3600.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("complete"), run.Request(receivable, payable, "100.00"), default);
+        await run.Approver.ApproveAsync(run.ApproverContext, new("complete-approve"), proposed.Resource!.Id, new("1", null), default);
+        // A leg-shaped pending fact of a still proposed (never approved) offset is not a completion target.
+        var stray = Guid.NewGuid();
+        run.Db.PartyOffsets.Add(new() { Id = stray, CompanyId = run.Company, PartyId = run.Party, CompanyAccountId = run.Account,
+            CurrencyId = dollar, ReceivableOpenItemId = Guid.NewGuid(), PayableOpenItemId = Guid.NewGuid(), AmountText = "1",
+            OccurredOn = OffsetDay, Reason = "SENTETIK", Status = FinancePartyOffsetStatuses.Proposed, ProposedBy = "SENTETIK-a",
+            ProposedAtUtc = DateTimeOffset.UnixEpoch, Version = 1 });
+        run.Db.RealizedExchangeDifferences.Add(new() { Id = Guid.NewGuid(), CompanyId = run.Company,
+            SourceKind = FinanceRealizedExchangeDifferenceSources.OffsetReceivable, AllocationId = stray,
+            EventKind = FinanceRealizedExchangeDifferenceEvents.Recorded, OpenItemId = receivable, PartyId = run.Party,
+            CompanyAccountId = run.Account, CurrencyId = dollar, AmountText = "1", State = FinanceRealizedExchangeDifferenceStates.RateUnavailable,
+            InvoiceRateText = "34.00", SettlementDay = OffsetDay, CreatedBy = "SENTETIK", CreatedAtUtc = DateTimeOffset.UnixEpoch });
+        await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        run.RateSource.Rate = 35m;
+
+        var result = await run.CompletionAsync(OffsetDay);
+
+        Assert.Equal((CommandOutcome.Succeeded, 2, 0), (result.Outcome, result.Completed, result.StillPending));
+        run.Db.ChangeTracker.Clear();
+        var completed = await run.Db.RealizedExchangeDifferences
+            .Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed).OrderBy(x => x.SourceKind).ToArrayAsync();
+        Assert.Equal(new[] { FinanceRealizedExchangeDifferenceSources.OffsetReceivable, FinanceRealizedExchangeDifferenceSources.OffsetPayable },
+            completed.Select(x => x.SourceKind));
+        Assert.All(completed, fact => Assert.Equal((proposed.Resource.Id, "100.00", FinanceRealizedExchangeDifferenceEffects.Gain),
+            (fact.AllocationId, fact.DifferenceText, fact.Effect)));
+        Assert.DoesNotContain(completed, fact => fact.AllocationId == stray);
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         public const string ProposerId = "SENTETIK-hazirlayan";
@@ -265,8 +372,9 @@ public sealed class FinancePartyOffsetServiceTests
         public FinancePartyOffsetServiceV1 Approver { get; }
         public Collector Audit { get; } = new();
         public string DatabaseName { get; } = Guid.NewGuid().ToString();
+        public Rates RateSource { get; }
 
-        public Run(FinanceAction? denied = null)
+        public Run(FinanceAction? denied = null, bool withRates = true)
         {
             var company = new CompanyContext(); company.Set(Company);
             Db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase(DatabaseName).Options, company);
@@ -275,13 +383,16 @@ public sealed class FinancePartyOffsetServiceTests
             var envelopes = new FinancePartyOffsetEnvelopes(
                 new(FinancePartyOffsetPermissionsV1.Propose, ["SENTETIK-YETKI"], "Web"),
                 new(FinancePartyOffsetPermissionsV1.Approve, ["SENTETIK-YETKI"], "Web"));
-            Proposer = new(Db, company, new User(Company, ProposerId), new Permissions(denied), new Period(), new Rates(Lira),
+            RateSource = new Rates(Lira);
+            var rates = withRates ? RateSource : null;
+            Proposer = new(Db, company, new User(Company, ProposerId), new Permissions(denied), new Period(), rates,
                 Audit, envelopes, TimeProvider.System);
-            Approver = new(Db, company, new User(Company, ApproverId), new Permissions(denied), new Period(), new Rates(Lira),
+            Approver = new(Db, company, new User(Company, ApproverId), new Permissions(denied), new Period(), rates,
                 Audit, envelopes, TimeProvider.System);
         }
 
-        public async Task<Guid> SeedAsync(int direction, string amount, Guid? currency = null, Guid? account = null, int? status = null)
+        public async Task<Guid> SeedAsync(int direction, string amount, Guid? currency = null, Guid? account = null, int? status = null,
+            string? invoiceRate = null, string? functional = null)
         {
             var id = Guid.NewGuid();
             Db.OpenItems.Add(new()
@@ -295,6 +406,7 @@ public sealed class FinancePartyOffsetServiceTests
                 CompanyAccountId = account ?? Account, CurrencyId = currency ?? Lira, OriginalAmountText = amount,
                 OutstandingAmountText = status == FinanceOpenItemStatuses.Closed ? "0" : amount,
                 Status = status ?? FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = InvoiceDay,
+                ExchangeRateText = invoiceRate, FunctionalAmountText = functional,
                 CreatedBy = ProposerId, UpdatedBy = ProposerId, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch,
             });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
@@ -318,6 +430,15 @@ public sealed class FinancePartyOffsetServiceTests
                 new(new(FinancePartyOffsetPermissionsV1.Propose, ["SENTETIK-YETKI"], "Web"),
                     new(FinancePartyOffsetPermissionsV1.Approve, ["SENTETIK-YETKI"], "Web")), TimeProvider.System),
                 new FinanceContext(otherCompany, ProposerId, "SENTETIK-correlation-3", null));
+        }
+
+        public async Task<RealizedExchangeCompletionResultV1> CompletionAsync(DateOnly day)
+        {
+            var company = new CompanyContext(); company.Set(Company);
+            var service = new FinanceRealizedExchangeCompletionService(Db, company, new User(Company, ApproverId), new Permissions(null),
+                Audit, new("synthetic.finance.realized-exchange.complete", ["SENTETIK-YETKI"], "Web"),
+                new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)), RateSource);
+            return await service.CompleteAsync(ApproverContext, new("complete-day"), new(day), default);
         }
 
         public ProposeFinancePartyOffsetV1 Request(Guid receivable, Guid payable, string amount) =>
@@ -352,9 +473,22 @@ public sealed class FinancePartyOffsetServiceTests
 
     private sealed class Rates(Guid lira) : IFinanceTryRateSourceV1
     {
+        public decimal? Rate { get; set; }
+        public List<(DateOnly Day, Guid Currency)> Reads { get; } = [];
         public Guid TryCurrencyId => lira;
-        public Task<FinanceTryRateAnswerV1> ReadAsync(DateOnly rateDay, Guid currencyId, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("An offset reads no rate.");
+        public Task<FinanceTryRateAnswerV1> ReadAsync(DateOnly rateDay, Guid currencyId, CancellationToken cancellationToken)
+        {
+            // A lira offset reads no rate; a foreign one reads only the offset day's rate of its own currency.
+            Assert.NotEqual(lira, currencyId);
+            Reads.Add((rateDay, currencyId));
+            return Task.FromResult(Rate is { } rate ? new FinanceTryRateAnswerV1(FinanceTryRateOutcomeV1.Resolved, rate)
+                : FinanceTryRateAnswerV1.None);
+        }
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private sealed class Collector : IAuditEventCollector

@@ -19,12 +19,17 @@ public enum RealizedExchangeDifferenceStatusV1
     Rounding = 4,
 }
 
-/// <summary>Whether the allocation behind a line spent a receipt (money in) or a payment (money out).</summary>
+/// <summary>
+/// Whether the allocation behind a line spent a receipt (money in) or a payment (money out), or (FX-F1b) which leg of an
+/// approved party offset closed the item: its receivable or its payable. An offset moves no money.
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<RealizedExchangeDifferenceSourceV1>))]
 public enum RealizedExchangeDifferenceSourceV1
 {
     Receipt = 1,
     Payment = 2,
+    OffsetReceivable = 3,
+    OffsetPayable = 4,
 }
 
 /// <summary>

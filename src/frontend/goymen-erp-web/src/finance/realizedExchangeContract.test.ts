@@ -45,6 +45,17 @@ describe('realized exchange report decoder', () => {
     expect(decode(exchangeReport(overrides)).ok).toBe(false)
   })
 
+  it('accepts an offset leg as its own source', () => {
+    const decoded = decode(exchangeReport({
+      lines: [exchangeLine({ source: 'OffsetPayable' })],
+      candidates: [{ ...CANDIDATE, source: 'OffsetReceivable' }],
+    }))
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.value.lines[0].source).toBe('OffsetPayable')
+    expect(decoded.value.candidates[0].source).toBe('OffsetReceivable')
+  })
+
   it('maps the two stated refusals and nothing else', () => {
     const answer = (value: unknown) => decodeRealizedExchangeAnswer(value, COMPANY_A, EXCHANGE_FROM_DAY, EXCHANGE_TO_DAY)
     expect(answer({ realizedExchangeRefusal: 'TooManyFacts' })).toEqual({
