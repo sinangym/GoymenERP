@@ -459,3 +459,318 @@ export function decodeCustomerInstrumentRisk(value: unknown, companyId: string):
     totals,
   })
 }
+
+// ---------------------------------------------------------------------------------
+// P2-f1c (SINAN-CEVAP 7568133617 maddeler 1 ve 2): the overdue endorsed list with its per-item bulk settlement, and the
+// endorsement as an allocatable source (`CustomerInstrumentEndorsementV1.cs`).
+// ---------------------------------------------------------------------------------
+
+export interface CustomerInstrumentOverdueEndorsementPage {
+  readonly companyId: string
+  readonly asOf: string
+  readonly items: readonly CustomerInstrumentView[]
+  readonly windowFull: boolean
+}
+
+export interface CustomerInstrumentOverdueEndorsementRequest {
+  readonly asOf: string
+}
+
+export interface CustomerInstrumentSettlementItem {
+  readonly instrumentId: string
+  readonly expectedVersion: string
+}
+
+export interface CustomerInstrumentBulkSettleRequest {
+  readonly occurredOn: string
+  readonly items: readonly CustomerInstrumentSettlementItem[]
+  readonly note: string | null
+}
+
+export interface CustomerInstrumentBulkSettleItemResult {
+  readonly instrumentId: string
+  readonly outcome: CustomerInstrumentCommandResult['outcome']
+  /** The settled instrument (EndorsementSettled) on success; null otherwise. */
+  readonly resource: CustomerInstrumentView | null
+  readonly isReplay: boolean
+  readonly originalCorrelationId: string
+  readonly issues: readonly ValidationIssue[]
+}
+
+export interface CustomerInstrumentBulkSettleResult {
+  readonly outcome: CustomerInstrumentCommandResult['outcome']
+  readonly companyId: string
+  readonly items: readonly CustomerInstrumentBulkSettleItemResult[]
+  readonly isReplay: boolean
+  readonly originalCorrelationId: string
+  readonly issues: readonly ValidationIssue[]
+}
+
+export type CustomerInstrumentAllocationStatus = 'Active' | 'Released'
+export type CustomerInstrumentAllocationReleaseKind = 'Command' | 'Dishonour' | 'InvoiceCancellation'
+
+export interface CustomerInstrumentAllocationView {
+  readonly id: string
+  readonly companyId: string
+  readonly instrumentId: string
+  readonly openItemId: string
+  readonly currencyId: string
+  readonly amount: string
+  readonly status: CustomerInstrumentAllocationStatus
+  readonly version: string
+  readonly reason: string
+  readonly economicDate: string
+  readonly createdBy: string
+  readonly createdAtUtc: string
+  readonly releaseKind: CustomerInstrumentAllocationReleaseKind | null
+  readonly releasedBy: string | null
+  readonly releasedAtUtc: string | null
+  readonly releaseReason: string | null
+  readonly releaseEconomicDate: string | null
+}
+
+export interface CustomerInstrumentAllocationPage {
+  readonly companyId: string
+  readonly instrumentId: string
+  readonly instrumentVersion: string
+  readonly instrumentStatus: CustomerInstrumentStatus
+  readonly currencyId: string
+  readonly originalAmount: string
+  readonly unallocatedAmount: string
+  readonly items: readonly CustomerInstrumentAllocationView[]
+}
+
+export type CustomerInstrumentAllocationCommandResult =
+  | {
+      readonly outcome: 'Succeeded'
+      readonly resource: CustomerInstrumentAllocationView
+      readonly isReplay: boolean
+      readonly originalCorrelationId: string
+      readonly issues: readonly ValidationIssue[]
+    }
+  | {
+      readonly outcome: Exclude<CustomerInstrumentCommandResult['outcome'], 'Succeeded'>
+      readonly resource: null
+      readonly isReplay: boolean
+      readonly originalCorrelationId: string
+      readonly issues: readonly ValidationIssue[]
+    }
+
+export interface CreateCustomerInstrumentAllocationRequest {
+  readonly allocationId: string
+  readonly instrumentId: string
+  readonly expectedInstrumentVersion: string
+  readonly openItemId: string
+  readonly expectedOpenItemVersion: string
+  readonly amount: string
+  readonly reason: string
+  readonly economicDate: string
+}
+
+export interface ReleaseCustomerInstrumentAllocationRequest {
+  readonly allocationId: string
+  readonly expectedAllocationVersion: string
+  readonly expectedOpenItemVersion: string
+  readonly reason: string
+  readonly economicDate: string
+}
+
+function decodeIssues(value: unknown): ValidationIssue[] | null {
+  if (!Array.isArray(value)) return null
+  const issues: ValidationIssue[] = []
+  for (const raw of value) {
+    if (!isRecord(raw) || !hasExactKeys(raw, ['field', 'code']) || typeof raw.field !== 'string' || !isText(raw.code)) {
+      return null
+    }
+    issues.push({ field: raw.field, code: raw.code })
+  }
+  return issues
+}
+
+export function decodeCustomerInstrumentOverdueEndorsementPage(
+  value: unknown,
+  companyId: string,
+  asOf: string,
+): Decoded<CustomerInstrumentOverdueEndorsementPage> {
+  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'asOf', 'items', 'windowFull'])) return FAIL
+  if (value.companyId !== companyId || value.asOf !== asOf || !Array.isArray(value.items)
+    || typeof value.windowFull !== 'boolean') {
+    return FAIL
+  }
+  const items: CustomerInstrumentView[] = []
+  for (const raw of value.items) {
+    const item = decodeCustomerInstrument(raw, companyId)
+    // Only an endorsed, not settled instrument due before the as-of day belongs in this list.
+    if (!item.ok || item.value.status !== 'Endorsed' || !(item.value.dueOn < asOf)) return FAIL
+    items.push(item.value)
+  }
+  return ok({ companyId, asOf, items, windowFull: value.windowFull })
+}
+
+export function decodeCustomerInstrumentBulkSettleResult(
+  value: unknown,
+  companyId: string,
+  requested: readonly string[],
+): Decoded<CustomerInstrumentBulkSettleResult> {
+  const keys = ['outcome', 'companyId', 'items', 'isReplay', 'originalCorrelationId', 'issues']
+  if (!isRecord(value) || !hasExactKeys(value, keys)) return FAIL
+  if (typeof value.outcome !== 'string' || !COMMAND_OUTCOMES.includes(value.outcome) || value.companyId !== companyId
+    || !Array.isArray(value.items) || typeof value.isReplay !== 'boolean' || typeof value.originalCorrelationId !== 'string') {
+    return FAIL
+  }
+  const issues = decodeIssues(value.issues)
+  if (issues === null) return FAIL
+  const items: CustomerInstrumentBulkSettleItemResult[] = []
+  for (const raw of value.items) {
+    const itemKeys = ['instrumentId', 'outcome', 'resource', 'isReplay', 'originalCorrelationId', 'issues']
+    if (!isRecord(raw) || !hasExactKeys(raw, itemKeys) || !isBoundUuid(raw.instrumentId)) return FAIL
+    if (typeof raw.outcome !== 'string' || !COMMAND_OUTCOMES.includes(raw.outcome) || typeof raw.isReplay !== 'boolean'
+      || typeof raw.originalCorrelationId !== 'string' || (raw.isReplay && raw.originalCorrelationId.length === 0)) {
+      return FAIL
+    }
+    const itemIssues = decodeIssues(raw.issues)
+    if (itemIssues === null) return FAIL
+    let resource: CustomerInstrumentView | null = null
+    if (raw.outcome === 'Succeeded') {
+      const decoded = decodeCustomerInstrument(raw.resource, companyId)
+      if (!decoded.ok || decoded.value.id !== raw.instrumentId || decoded.value.status !== 'EndorsementSettled') return FAIL
+      resource = decoded.value
+    } else if (raw.resource !== null) {
+      return FAIL
+    }
+    items.push({
+      instrumentId: raw.instrumentId,
+      outcome: raw.outcome as CustomerInstrumentCommandResult['outcome'],
+      resource,
+      isReplay: raw.isReplay,
+      originalCorrelationId: raw.originalCorrelationId,
+      issues: itemIssues,
+    })
+  }
+  // A processed request answers every requested instrument once, in order; a refused one answers none.
+  if (value.outcome === 'Succeeded'
+    ? items.length !== requested.length || items.some((item, index) => item.instrumentId !== requested[index])
+    : items.length !== 0) {
+    return FAIL
+  }
+  return ok({
+    outcome: value.outcome as CustomerInstrumentCommandResult['outcome'],
+    companyId,
+    items,
+    isReplay: value.isReplay,
+    originalCorrelationId: value.originalCorrelationId,
+    issues,
+  })
+}
+
+const ALLOCATION_KEYS = [
+  'id', 'companyId', 'instrumentId', 'openItemId', 'currencyId', 'amount', 'status', 'version', 'reason', 'economicDate',
+  'createdBy', 'createdAtUtc', 'releaseKind', 'releasedBy', 'releasedAtUtc', 'releaseReason', 'releaseEconomicDate',
+] as const
+const RELEASE_KINDS: readonly string[] = ['Command', 'Dishonour', 'InvoiceCancellation']
+
+export function decodeCustomerInstrumentAllocation(
+  value: unknown,
+  companyId: string,
+): Decoded<CustomerInstrumentAllocationView> {
+  if (!isRecord(value) || !hasExactKeys(value, ALLOCATION_KEYS)) return FAIL
+  const v = value
+  if (!isBoundUuid(v.id) || v.companyId !== companyId || !isBoundUuid(v.instrumentId) || !isBoundUuid(v.openItemId)
+    || !isBoundUuid(v.currencyId) || !isPositiveDecimalText(v.amount) || !isOpaqueVersion(v.version)
+    || !isText(v.reason) || !isDate(v.economicDate) || !isText(v.createdBy) || !isInstant(v.createdAtUtc)) {
+    return FAIL
+  }
+  // The database's CK_CustomerInstrumentAllocations_Status / _Release, read back.
+  if (v.status === 'Active') {
+    if (v.releaseKind !== null || v.releasedBy !== null || v.releasedAtUtc !== null || v.releaseReason !== null
+      || v.releaseEconomicDate !== null) {
+      return FAIL
+    }
+  } else if (v.status === 'Released') {
+    if (typeof v.releaseKind !== 'string' || !RELEASE_KINDS.includes(v.releaseKind) || !isText(v.releasedBy)
+      || !isInstant(v.releasedAtUtc) || !isText(v.releaseReason) || !isDate(v.releaseEconomicDate)
+      || v.releaseEconomicDate < v.economicDate) {
+      return FAIL
+    }
+  } else {
+    return FAIL
+  }
+  return ok({
+    id: v.id,
+    companyId,
+    instrumentId: v.instrumentId,
+    openItemId: v.openItemId,
+    currencyId: v.currencyId,
+    amount: v.amount,
+    status: v.status as CustomerInstrumentAllocationStatus,
+    version: v.version,
+    reason: v.reason,
+    economicDate: v.economicDate,
+    createdBy: v.createdBy,
+    createdAtUtc: v.createdAtUtc,
+    releaseKind: v.releaseKind as CustomerInstrumentAllocationReleaseKind | null,
+    releasedBy: v.releasedBy as string | null,
+    releasedAtUtc: v.releasedAtUtc as string | null,
+    releaseReason: v.releaseReason as string | null,
+    releaseEconomicDate: v.releaseEconomicDate as string | null,
+  })
+}
+
+export function decodeCustomerInstrumentAllocationPage(
+  value: unknown,
+  companyId: string,
+  instrumentId: string,
+): Decoded<CustomerInstrumentAllocationPage> {
+  const keys = ['companyId', 'instrumentId', 'instrumentVersion', 'instrumentStatus', 'currencyId', 'originalAmount',
+    'unallocatedAmount', 'items']
+  if (!isRecord(value) || !hasExactKeys(value, keys)) return FAIL
+  const v = value
+  if (v.companyId !== companyId || v.instrumentId !== instrumentId || !isOpaqueVersion(v.instrumentVersion)
+    || typeof v.instrumentStatus !== 'string' || !STATUSES.includes(v.instrumentStatus) || !isBoundUuid(v.currencyId)
+    || !isPositiveDecimalText(v.originalAmount) || !isNonNegativeDecimalText(v.unallocatedAmount)
+    || !Array.isArray(v.items)) {
+    return FAIL
+  }
+  const items: CustomerInstrumentAllocationView[] = []
+  for (const raw of v.items) {
+    const item = decodeCustomerInstrumentAllocation(raw, companyId)
+    if (!item.ok || item.value.instrumentId !== instrumentId || item.value.currencyId !== v.currencyId) return FAIL
+    items.push(item.value)
+  }
+  return ok({
+    companyId,
+    instrumentId,
+    instrumentVersion: v.instrumentVersion,
+    instrumentStatus: v.instrumentStatus as CustomerInstrumentStatus,
+    currencyId: v.currencyId,
+    originalAmount: v.originalAmount,
+    unallocatedAmount: v.unallocatedAmount,
+    items,
+  })
+}
+
+export function decodeCustomerInstrumentAllocationCommandResult(
+  value: unknown,
+  companyId: string,
+): Decoded<CustomerInstrumentAllocationCommandResult> {
+  if (!isRecord(value) || !hasExactKeys(value, ['outcome', 'resource', 'isReplay', 'originalCorrelationId', 'issues'])) {
+    return FAIL
+  }
+  if (typeof value.outcome !== 'string' || !COMMAND_OUTCOMES.includes(value.outcome) || typeof value.isReplay !== 'boolean'
+    || typeof value.originalCorrelationId !== 'string' || (value.isReplay && value.originalCorrelationId.length === 0)) {
+    return FAIL
+  }
+  const issues = decodeIssues(value.issues)
+  if (issues === null) return FAIL
+  const common = { isReplay: value.isReplay, originalCorrelationId: value.originalCorrelationId, issues }
+  if (value.outcome === 'Succeeded') {
+    const resource = decodeCustomerInstrumentAllocation(value.resource, companyId)
+    return resource.ok ? ok({ outcome: 'Succeeded', resource: resource.value, ...common }) : FAIL
+  }
+  if (value.resource !== null) return FAIL
+  return ok({
+    outcome: value.outcome as Exclude<CustomerInstrumentCommandResult['outcome'], 'Succeeded'>,
+    resource: null,
+    ...common,
+  })
+}

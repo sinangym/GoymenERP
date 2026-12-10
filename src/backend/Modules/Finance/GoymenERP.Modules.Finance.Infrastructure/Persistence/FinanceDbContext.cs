@@ -160,6 +160,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOutgoingMoneyEvents(modelBuilder);
         ConfigureCustomerInstruments(modelBuilder);
         ConfigureCustomerInstrumentMovements(modelBuilder);
+        ConfigureCustomerInstrumentAllocations(modelBuilder);
         ConfigureGivenInstruments(modelBuilder);
         ConfigurePaymentAllocations(modelBuilder);
         ConfigurePaymentAllocationStates(modelBuilder);
@@ -2583,6 +2584,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         "Ödeme dağıtımı yalnız aktif durumdan sürümlü serbest bırakma ile değişir.");
                 }
 
+                if (entry.Entity is CustomerInstrumentAllocationRow instrumentAllocation
+                    && !IsAllowedCustomerInstrumentAllocationRelease(entry, instrumentAllocation))
+                {
+                    throw new InvalidOperationException(
+                        "Çek/senet ciro dağıtımı yalnız aktif durumdan sürümlü serbest bırakma ile değişir.");
+                }
+
                 if (entry.Entity is CustomerInstrumentRow instrument
                     && !IsAllowedCustomerInstrumentChange(entry, instrument))
                 {
@@ -2844,6 +2852,21 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(CustomerInstrumentRow.CollectionSourceId), nameof(CustomerInstrumentRow.StatusChangedOn),
                         nameof(CustomerInstrumentRow.EndorseePartyId), nameof(CustomerInstrumentRow.EndorseeCompanyAccountId),
                         nameof(CustomerInstrumentRow.UpdatedBy), nameof(CustomerInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // P2-f1c: an endorsement allocation is only released (the guard above admits one version step).
+                    CustomerInstrumentAllocationRow =>
+                    [
+                        nameof(CustomerInstrumentAllocationRow.Status), nameof(CustomerInstrumentAllocationRow.ReleaseKind),
+                        nameof(CustomerInstrumentAllocationRow.ReleasedBy), nameof(CustomerInstrumentAllocationRow.ReleasedAtUtc),
+                        nameof(CustomerInstrumentAllocationRow.ReleaseReason),
+                        nameof(CustomerInstrumentAllocationRow.ReleaseEconomicDate),
+                        nameof(CustomerInstrumentAllocationRow.ReleaseCancellationId),
+                    ],
+                    CustomerInstrumentAllocationStateRow =>
+                    [
+                        nameof(CustomerInstrumentAllocationStateRow.UnallocatedAmountText),
+                        nameof(CustomerInstrumentAllocationStateRow.UpdatedBy),
+                        nameof(CustomerInstrumentAllocationStateRow.UpdatedAtUtc),
                     ],
                     // P2-f1b: the facts never change; only the decided status step. Movements are append-only.
                     GivenInstrumentRow =>

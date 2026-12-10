@@ -573,6 +573,30 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
                 new FinanceContext(company, Actor, $"dec-fin-016-f03-{Guid.NewGuid():N}", null));
         }
 
+        public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(Guid company, string? actor = null)
+        {
+            var (dbContext, companyContext, collector) = Tracked(company);
+            var service = new CustomerInstrumentAllocationService(dbContext, companyContext,
+                new FixedCurrentUser(actor ?? Actor, company), new SyntheticPermissions(), collector,
+                new FinanceAuditEnvelope(FinancePermissionNames.AllocationWrite, ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return new Scope<ICustomerInstrumentAllocationService>(dbContext, service,
+                new FinanceContext(company, actor ?? Actor, $"p2f1c-{Guid.NewGuid():N}", null));
+        }
+
+        public async Task<FinanceInvoiceOpenItemCancellationResultV1> CancelSalesInvoiceAsync(
+            FinanceInvoiceOpenItemCancellationV1 cancellation)
+        {
+            var (dbContext, companyContext, collector) = Tracked(CompanyA);
+            await using var owned = dbContext;
+            var service = new FinanceInvoiceOpenItemCancellationService(dbContext, companyContext,
+                new FixedCurrentUser(Actor, CompanyA), new SyntheticCancellationAuthority(), collector,
+                new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.cancel", ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return await service.CancelAsync(new FinanceContext(CompanyA, Actor, $"p2f1c-cancel-{Guid.NewGuid():N}", null),
+                Key($"cancel-{cancellation.CancellationId:N}"), cancellation, CancellationToken.None);
+        }
+
         public Scope<IReversalProposalService> Reversals(Guid company)
         {
             var (dbContext, companyContext, collector) = Tracked(company);
@@ -746,6 +770,13 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
                 ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found,
                     new PartyAccountEligibility(owners.Party, owners.Account, owners.Company, true, IsPartyActive: partyActive))
                 : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
+    }
+
+    /// <summary>SENTETIK: the producer's cancellation authority, always allowed (a test input, not a grant).</summary>
+    private sealed class SyntheticCancellationAuthority : IFinanceInvoiceOpenItemCancellationAuthorityV1
+    {
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceInvoiceProducerV1 producer,
+            Guid invoiceId, CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }
 
     private sealed class SyntheticAdmissionAuthority : IFinanceInvoiceOpenItemAdmissionAuthorityV1

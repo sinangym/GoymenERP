@@ -22,6 +22,11 @@
  * | `changeCustomerInstrumentStatus` | `POST …/{id}/status-changes` with `Idempotency-Key` (DEC-FIN-016) |
  * | `collectCustomerInstrument` | `POST …/{id}/collection` with `Idempotency-Key` (DEC-FIN-016, the money effect) |
  * | `endorseCustomerInstrument` | `POST …/{id}/endorse` with `Idempotency-Key` (P2-f1a, to a supplier) |
+ * | `overdueEndorsements` | `GET /finance/customer-instruments/overdue-endorsements?asOf=` (P2-f1c, read-only) |
+ * | `settleEndorsements` | `POST …/endorsement-settlements` with `Idempotency-Key` (P2-f1c, one command per item) |
+ * | `customerInstrumentAllocations` | `GET …/{id}/allocations` (P2-f1c) |
+ * | `allocateCustomerInstrument` | `POST …/{id}/allocations` with `Idempotency-Key` (P2-f1c, F-03) |
+ * | `releaseCustomerInstrumentAllocation` | `POST …/allocations/{allocationId}/release` with `Idempotency-Key` (P2-f1c) |
  * | `listGivenInstruments` / `givenInstrumentDetail` | `GET /finance/given-instruments[/{id}]` (P2-f1b) |
  * | `issueGivenInstrument` | `POST /finance/given-instruments` with `Idempotency-Key` (P2-f1b, supplier debt closes) |
  * | `payGivenInstrument` | `POST …/{id}/payment` with `Idempotency-Key` (P2-f1b, the bank outflow) |
@@ -325,6 +330,27 @@ export function createHttpFinancePort(): FinanceReceiptPort {
     endorseCustomerInstrument: (scope, idempotencyKey, request) =>
       command(
         `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/endorse`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    overdueEndorsements: (scope, request, signal) =>
+      read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/overdue-endorsements?${new URLSearchParams({ asOf: request.asOf }).toString()}`,
+        scope, signal),
+    settleEndorsements: (scope, idempotencyKey, request) =>
+      command(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/endorsement-settlements`, scope, idempotencyKey, request),
+    customerInstrumentAllocations: (scope, instrumentId, signal) =>
+      read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(instrumentId)}/allocations`, scope, signal),
+    allocateCustomerInstrument: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/allocations`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    releaseCustomerInstrumentAllocation: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/allocations/${encodeURIComponent(request.allocationId)}/release`,
         scope,
         idempotencyKey,
         request,
