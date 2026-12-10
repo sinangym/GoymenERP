@@ -795,7 +795,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
                 // Re-fingerprinted for #1293 A P2-2: B2c-1/B2c-2b facts + #1293 B P1-1 facts, ordinal-sorted (43f8e878… -> dd2f1acf…).
                 // B2c-3 (service line invoicing): +4 SalesInvoice facts (store, counter race, release, Down 52556), ordinal-sorted (dd2f1acf… -> 5ddbbf75…).
-                "5ddbbf7595917fdba59a1f29a429097c9b61e3d8d323ebe3f6ddda85504df821",
+                // B2c-3 follow-up: +1 service-line revision floor fact (sales_revision_below_invoiced), ordinal-sorted (5ddbbf75… -> 2da977d9…).
+                "2da977d9b24ad585f490f14feb84ca531b003cbe58fe0b7bcaa3e0a81967e365",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -3977,7 +3978,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (b5b85967… -> 05525465…).
                         // B2c-3: the order cancel and force-close keep the invoiced service quantities (InvoicedServiceLinesJson, the counter-serialised
                         // re-check through the filtered context); no SQL, connection or bypass added; SqlClient count unchanged (05525465… -> 4ae127ab…).
-                        "4ae127abdebae298de1bc6dc0452e28488cd8c1f5af34d70c82953ba1082b484",
+                        // B2c-3 follow-up: a quantity or line revision lowering a service line re-checks its invoiced quantity under the
+                        // invoice counter (filtered context); no SQL, connection or bypass added; SqlClient count unchanged (4ae127ab… -> 9cb711a8…).
+                        "9cb711a81d78db6dc60219f399deee670e55b480a048f131cf09ce06fe5ac1c6",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                          {
                              ["Microsoft.Data.SqlClient"] = 1
