@@ -1247,3 +1247,24 @@ kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Sett
 `ExchangeRateText`/`FunctionalAmountText` alanlarına yazar (`CK_OpenItems_Exchange`). Down, kur taşıyan parti satırı
 varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
 boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.
+
+### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
+
+`20261210140659_AddInstrumentOpeningBatches`, `InstrumentOpeningBatches`, `InstrumentOpeningBatchLines` ve
+`InstrumentOpeningBatchCommands` tablolarını, müşteri çekine `OpeningOn`/`OpeningStatus`, verilen çeke `OpeningOn` kolonlarını
+ve `OpeningReversed` durumlarını (müşteri 9, verilen 5) ekler. Down, saklanmış parti veya açılış çek/senedi varken ilk adımda
+`THROW 52575` ile durur (forward fix). Dosya 20 kolondur (`FinanceInstrumentOpeningBatchFormatV1.Columns`); yol
+`/api/v1/finance/instrument-opening-batches`, P2-e ile aynı biçimde önizle → gönder → onayla/reddet → engelli satırı çıkar,
+ayrıca ters kayıt (`/reversals`). Yetkiler `finance.opening-balances.propose` / `.approve` (yeni yetki yok); hazırlayan onaylayamaz
+ve ters kayıt yapamaz, Settings açılış dönemi açık olmalıdır.
+
+Kural (SINAN-CEVAP 7555933914 madde 4–8, 7545199574 madde 1): açılış cari bakiyeyi Mikro'ya göre değiştirmez. Portföydeki veya
+bankadaki müşteri çeki cari defterine `OpeningInstrumentReceivable` (borç) ve `OpeningInstrumentClosure` (alacak) çifti yazar;
+tahsili yalnız banka girişidir (tahsil kaynağı ve para olayı yok), karşılıksız/iade `OpeningInstrumentReopened` ile alacağı yeniden
+açar ve satış riski bu tutarı alacağa ekler. Açılıştan sonraki ciro yalnız tedarikçi borcunu yazar; bu çekle ciro dağıtımı
+reddedilir (`finance_allocation_source_opening_instrument`). Ciro edilmiş açılış evrakı satır yazmaz (takip ve evraklı risk),
+karşılıksız/protestolu açılış evrakı da satır yazmaz (alacak P2-e açık kalemiyle taşınır, evraklı risk sayılır). Verilen açılış
+çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Kapanmış tedarikçi borcu, dağıtılmamış ciro
+kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
+silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
+(alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.

@@ -301,7 +301,7 @@ describe('çek/senet açılış dosyası paneli', () => {
   it('names a refused reversal of an instrument that moved since the opening', async () => {
     serve(approverRoutes(approvedInstrumentView(), (call) => {
       if (call.url.includes('/review/lines')) return iobJson(instrumentLines([receivedLine({ state: 'Applied' })], { version: 2 }))
-      if (call.url.endsWith('/reversals')) return iobProblem(409, 'instrument_opening_batch_lines_invalid',
+      if (call.url.endsWith('/reversals')) return iobProblem(422, 'instrument_opening_batch_lines_invalid',
         [{ lineNumber: 2, field: 'lineNumbers', code: 'instrument_moved' }])
       return null
     }))
