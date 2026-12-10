@@ -89,6 +89,15 @@ public sealed class SettingsUnitProfileSqlServerRelationalAcceptanceTests
 
         Assert.Equal((0, 0), (await run.ScalarAsync<int>(CountRows), await run.ScalarAsync<int>(CountMarkers)));
 
+        // #1293 B P3-4 (SINAN-CEVAP 7568477609): the editor refuses an active ton profile before anything is written.
+        using (var ton = await editor.SendAsync(Json(HttpMethod.Post, Versions, "k-ton",
+            record with { ExpectedVersion = "0", UnitId = SettingsUnitIdentitiesV1.Tonne, Scale = 0, IsActive = true })))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, ton.StatusCode);
+        }
+
+        Assert.Equal((0, 0), (await run.ScalarAsync<int>(CountRows), await run.ScalarAsync<int>(CountMarkers)));
+
         // Before the transfer: the view shows the approved entries, the port answers exactly as the approved provider.
         var before = await run.JsonAsync(editor, Root);
         Assert.False(before.GetProperty("isBaselineTransferred").GetBoolean());

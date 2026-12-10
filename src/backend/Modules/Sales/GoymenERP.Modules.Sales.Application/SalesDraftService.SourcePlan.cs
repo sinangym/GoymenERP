@@ -106,7 +106,9 @@ public sealed partial class SalesDraftService
     {
         var unit = line.Quantity.Unit;
         var quantity = line.Quantity.Value;
-        var kilogram = line.OrderUnit.IsKilogram && unit == QuantityUnit.Kilogram;
+        // #1293 B P3-1: a kg service (HZM) line is not plannable; it reads as an unsupported unit.
+        // Uygulama ayrıntısı (geri alınabilir).
+        var kilogram = !line.IsServiceLine && line.OrderUnit.IsKilogram && unit == QuantityUnit.Kilogram;
         decimal? shipped = shipments is null ? null : shipments[line.Id].Shipped.Value;
         decimal? allocated = !kilogram || allocationsByLine is null
             ? null
