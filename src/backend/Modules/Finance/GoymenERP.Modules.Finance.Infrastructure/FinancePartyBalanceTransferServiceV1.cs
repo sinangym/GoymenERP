@@ -99,6 +99,12 @@ public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext databa
         if (snapshot is null) return Refused(CommandOutcome.Unavailable);
         if (snapshot.Preview.SnapshotVersion != request.ExpectedSnapshotVersion) return Refused(CommandOutcome.VersionConflict);
         if (!snapshot.Preview.CanRecord) return Refused(CommandOutcome.ValidationFailed, "finance_balance_transfer_empty");
+        // FX-F (review A/B P2): an open item an offset is proposed for or has partly closed is not transferred; its dated
+        // read could not prove an offset and a transfer together. The offset is decided (or later reversed) first.
+        var openItemIds = snapshot.Sources.Where(x => x.Kind == FinanceBalanceAssignmentKinds.OpenItem).Select(x => x.SourceId).ToArray();
+        if (await database.PartyOffsets.AsNoTracking().AnyAsync(x => x.Status != FinancePartyOffsetStatuses.Rejected
+                && (openItemIds.Contains(x.ReceivableOpenItemId) || openItemIds.Contains(x.PayableOpenItemId)), cancellationToken))
+            return Refused(CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.TransferHasOffset);
         var now = clock.GetUtcNow();
         var period = await periods.CheckAsync(context, request.OccurredOn, null, now, cancellationToken);
         if (period.Outcome != RecordPeriodOutcome.Open)

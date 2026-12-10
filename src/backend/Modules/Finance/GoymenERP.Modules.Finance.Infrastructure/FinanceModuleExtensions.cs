@@ -482,7 +482,7 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<ICurrentUser>(),
             permissions,
             provider.GetRequiredService<IFinanceRecordPeriodRule>(),
-            provider.GetService<IFinanceTryRateSourceV1>(),
+            TryRateSource(provider),
             provider.GetRequiredService<IAuditEventCollector>(),
             new FinancePartyOffsetEnvelopes(
                 Envelope(provider, FinancePartyOffsetPermissionsV1.Propose, permissions, FinanceAction.ProposePartyOffset),

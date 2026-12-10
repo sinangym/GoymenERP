@@ -35,6 +35,9 @@ public sealed class FinancePartyOffsetServiceV1(
     TimeProvider clock,
     IAuditTransactionWriterV1? auditOwner = null) : IFinancePartyOffsetServiceV1
 {
+    /// <summary>The composed Settings rate source (review A P1: the host must compose it, or every offset is refused).</summary>
+    internal IFinanceTryRateSourceV1? RateSource => rates;
+
     public const string ProposeCommand = "finance.party-offsets.propose";
     public const string ApproveCommand = "finance.party-offsets.approve";
     public const string RejectCommand = "finance.party-offsets.reject";

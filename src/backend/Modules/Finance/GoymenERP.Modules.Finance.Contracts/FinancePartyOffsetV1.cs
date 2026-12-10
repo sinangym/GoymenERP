@@ -33,6 +33,8 @@ public static class FinancePartyOffsetCodesV1
     public const string ApproverIsProposer = "finance_approver_is_proposer";
     public const string VersionConflict = "version_conflict";
     public const string Unavailable = "finance_party_offset_unavailable";
+    /// <summary>The balance transfer refusal for an open item an offset is proposed for or has partly closed.</summary>
+    public const string TransferHasOffset = "finance_balance_transfer_item_has_party_offset";
     /// <summary>The invoice cancellation refusal for an item an offset is proposed for or closed.</summary>
     public const string OpenItemHasOffset = "finance_open_item_has_party_offset";
 }
