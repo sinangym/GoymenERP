@@ -1,5 +1,6 @@
 using GoymenERP.BuildingBlocks.Quantities;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
@@ -85,6 +86,45 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.Equal(52554, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
         Assert.True(await run.ScalarAsync<bool>("SELECT IsService FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", line)));
     }
+
+    [SqlServerFact]
+    public async Task An_invoiced_service_line_refuses_cancel_and_close_and_a_closed_service_remainder_is_never_invoiced()
+    {
+        // #1293 A P2-1 (Uygulama ayrıntısı, geri alınabilir): 6 of 10 hours invoiced; closing or cancelling the line would record
+        // the invoiced hours as closed/cancelled, so both are refused under the line locks and nothing is written.
+        await using var run = await Run.StartAsync();
+        var (order, line, _) = await ServiceLineOrderAsync(run);
+        var partial = await StoreServiceLineInvoiceAsync(run, 6m, 600m);
+        await MatchServiceLineInvoiceAsync(run, partial, order, line, "6", "SENTETIK-service-line-partial");
+        await using (var scope = run.Store(CompanyA))
+        {
+            Assert.Equal(PurchasingRuleCodes.ServiceLineInvoiced, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
+                CloseServiceLineAsync(scope, run, order, line, "SENTETIK-service-line-close-invoiced"))).Code);
+            Assert.Equal(PurchasingRuleCodes.ServiceLineInvoiced, (await Assert.ThrowsAsync<PurchasingRuleException>(() =>
+                scope.Store.MutateOrderAsync(run.Envelope("SENTETIK-service-line-cancel-invoiced"), Hash("SENTETIK-service-line-cancel-invoiced"),
+                    PurchasingCommands.OrderCancelV1, order, (candidate, now) => candidate.Cancel(candidate.Version, OrderApprover, "SENTETIK iptal", now),
+                    new PurchasingMutationAudit("purchasing.purchase-order.remainder-cancelled.v1", "Cancel", "SENTETIK iptal")))).Code);
+        }
+        Assert.Equal((0m, 0m, (int)PurchaseOrderStatus.Approved), (
+            await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", line)),
+            await run.ScalarAsync<decimal>("SELECT Cancelled FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", line)),
+            await run.ScalarAsync<int>("SELECT Status FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", order))));
+
+        // An unbilled service line may be closed; its closed remainder is then never invoiced (cap = ordered − cancelled − closed).
+        var (closedOrder, closedLine, _) = await ServiceLineOrderAsync(run);
+        await using (var scope = run.Store(CompanyA)) await CloseServiceLineAsync(scope, run, closedOrder, closedLine, "SENTETIK-service-line-close");
+        Assert.Equal(10m, await run.ScalarAsync<decimal>("SELECT Closed FROM purchasing.PurchaseOrderLines WHERE LineId=@id", ("@id", closedLine)));
+        var late = await StoreServiceLineInvoiceAsync(run, 1m, 100m);
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() =>
+            MatchServiceLineInvoiceAsync(run, late, closedOrder, closedLine, "1", "SENTETIK-service-line-closed-invoice"));
+        Assert.Equal((409, PurchaseIncomingInvoice.ServiceLineOverInvoiced), (refused.Status, refused.Code));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceServiceLineBindings WHERE OrderLineId=@id", ("@id", closedLine)));
+    }
+
+    private static Task<PurchasingOrderStoreResult?> CloseServiceLineAsync(StoreScope scope, Run run, Guid order, Guid line, string key) =>
+        scope.Store.MutateOrderAsync(run.Envelope(key), Hash(key), PurchasingCommands.OrderLineCloseV1, order,
+            (candidate, now) => candidate.CloseLine(candidate.Version, line, OrderApprover, "SENTETIK kalan gelmeyecek", now),
+            new PurchasingMutationAudit("purchasing.purchase-order.line-closed.v1", "CloseLine", "SENTETIK kapanış"));
 
     private static async Task<(Guid Order, Guid Line, long Version)> ServiceLineOrderAsync(Run run)
     {

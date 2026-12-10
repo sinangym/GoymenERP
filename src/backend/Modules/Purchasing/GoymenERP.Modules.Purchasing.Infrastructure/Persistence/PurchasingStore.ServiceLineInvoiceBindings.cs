@@ -29,9 +29,14 @@ public sealed partial class PurchasingStore
             if (order is null || line is null || order.Version != first.OrderVersion || order.Status != (int)PurchaseOrderStatus.Approved
                 || order.SupplierPartyId != invoice.SupplierPartyId || order.CompanyAccountId != invoice.CompanyAccountId
                 || order.CurrencyId != invoice.CurrencyId || !line.IsService || line.Kind != (int)PurchaseOrderLineKind.General
-                || line.ProductId != first.ProductId || line.UnitId != first.UnitId || line.Ordered != first.OrderedQuantity
-                || billed != first.PreviouslyInvoicedQuantity || billed + group.Sum(match => match.Quantity) > line.Ordered)
+                || line.ProductId != first.ProductId || line.UnitId != first.UnitId
+                || InvoiceableServiceQuantity(line.Ordered, line.Cancelled, line.Closed) != first.InvoiceableQuantity
+                || ServiceShareScale(line.UnitIsKilogram, line.UnitIsMeasure) != first.QuantityScale
+                || billed != first.PreviouslyInvoicedQuantity)
                 throw new PurchasingRuleException(PurchaseIncomingInvoice.SourceMismatch, "Faturalanan hizmet satırı kaynağı değişti.");
+            if (billed + group.Sum(match => match.Quantity) > first.InvoiceableQuantity)
+                throw new PurchasingRuleException(PurchaseIncomingInvoice.ServiceLineOverInvoiced,
+                    "Hizmet satırının faturalanan toplamı siparişin iptal ve kapanış dışı miktarını aşamaz.");
             rows.AddRange(group.Select(match => new PurchaseInvoiceServiceLineBindingRow
             {
                 CompanyId = invoice.CompanyId, InvoiceId = invoice.Id, InvoiceLineId = match.InvoiceLineId,
@@ -39,5 +44,37 @@ public sealed partial class PurchasingStore
             }));
         }
         return rows;
+    }
+
+    /// <summary>
+    /// #1293 A P2-1. Uygulama ayrıntısı (geri alınabilir): a service line is invoiced at most up to its ordered − cancelled − closed
+    /// quantity (it has no accepted share), so a cancelled or closed remainder is never billed.
+    /// </summary>
+    internal static decimal InvoiceableServiceQuantity(decimal ordered, decimal cancelled, decimal closed) => ordered - cancelled - closed;
+
+    /// <summary>
+    /// #1293 A P3-2. Uygulama ayrıntısı (geri alınabilir): the scale a service share keeps, from the order line's stored unit kind —
+    /// sefer/adet (piece) whole, kg and saat at the shared quantity scale. The Settings saat profile scale (2) is not read here.
+    /// </summary>
+    internal static int ServiceShareScale(bool unitIsKilogram, bool unitIsMeasure) => Quantity.AllowedScale(
+        unitIsKilogram ? QuantityUnit.Kilogram : unitIsMeasure ? QuantityUnit.Measure : QuantityUnit.Piece);
+
+    /// <summary>
+    /// #1293 A P2-1. Uygulama ayrıntısı (geri alınabilir): under the order's general-line locks (the same locks the invoice match
+    /// takes), a remainder cancel or a line closure that would move any part of an already invoiced service line's remainder into
+    /// its cancelled or closed share is refused before anything is written; an invoiced quantity is never recorded as cancelled or
+    /// closed. A reopening (closed share back to the remainder) is not refused.
+    /// </summary>
+    private async Task RefuseInvoicedServiceRemainderAsync(PurchaseOrder order, IReadOnlyList<PurchaseOrderLineRow> before, CancellationToken token)
+    {
+        var moved = order.Lines.Where(line => line.IsService).Select(line => (line, row: before.Single(row => row.LineId == line.Id)))
+            .Where(x => x.line.CancelledQuantity.Value > x.row.Cancelled || x.line.ClosedQuantity.Value > x.row.Closed)
+            .Select(x => x.line.Id).ToArray();
+        if (moved.Length == 0) return;
+        var invoiced = await dbContext.InvoiceServiceLineBindings.AsNoTracking()
+            .AnyAsync(row => row.OrderId == order.Id && moved.Contains(row.OrderLineId), token);
+        if (invoiced)
+            throw new PurchasingRuleException(PurchasingRuleCodes.ServiceLineInvoiced,
+                "Faturası bağlanmış hizmet satırının kalanı iptal edilemez veya kapatılamaz.");
     }
 }

@@ -34,6 +34,14 @@ public static class PurchasingRuleCodes
     public const string ServiceLineNotReceivable = "purchasing_service_line_not_receivable";
 
     /// <summary>
+    /// #1293 A P2-1 (B2c-2). Uygulama ayrıntısı (geri alınabilir): a service (HZM) order line that an incoming invoice already
+    /// bound (any quantity) refuses a remainder cancel or a line closure. A service line has no goods receipt, so its whole
+    /// unaccepted remainder would include the invoiced quantity; refusing keeps an invoiced quantity from ever being recorded as
+    /// cancelled or closed. Whether such a line may be closed for its unbilled rest is an open policy (NEEDS-SINAN), not guessed.
+    /// </summary>
+    public const string ServiceLineInvoiced = "purchasing_service_line_invoiced";
+
+    /// <summary>
     /// B2c-2: a service line is in a service unit (kg; saat as a service measure; sefer, adet as whole counts — SINAN-CEVAP 7568477609);
     /// a service measure is used only on a service line. Uygulama ayrıntısı (geri alınabilir): a service line is not broken down
     /// into technical slices (a technical slice is a steel breakdown of a goods line).

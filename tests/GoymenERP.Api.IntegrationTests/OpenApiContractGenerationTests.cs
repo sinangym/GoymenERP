@@ -7874,7 +7874,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["MarkSettingsExchangeRateHalfDayV1:422"] = ["exchange_rate_mark_future_day"],
             ["MarkSettingsExchangeRateHalfDayV1:503"] = ["settings_provider_unavailable"],
             ["MatchPurchaseIncomingInvoiceV1:400"] = ["command_metadata_invalid", "validation_failed"],
-            ["MatchPurchaseIncomingInvoiceV1:409"] = ["concurrent_change", "purchasing_invoice_maker_checker", "purchasing_invoice_match_required", "purchasing_invoice_piece_quantity_invalid", "purchasing_invoice_source_mismatch", "purchasing_invoice_state_conflict", "purchasing_invoice_variance_approval_required", "same_key_payload_mismatch", "version_conflict"],
+            ["MatchPurchaseIncomingInvoiceV1:409"] = ["concurrent_change", "purchasing_invoice_maker_checker", "purchasing_invoice_match_required", "purchasing_invoice_piece_quantity_invalid", "purchasing_invoice_service_line_over_invoiced", "purchasing_invoice_service_line_rate_day_pending", "purchasing_invoice_source_mismatch", "purchasing_invoice_state_conflict", "purchasing_invoice_variance_approval_required", "same_key_payload_mismatch", "version_conflict"],
             ["MatchSalesInvoiceV1:400"] = ["command_metadata_invalid", "validation_failed"],
             ["MatchSalesInvoiceV1:409"] = ["concurrent_change", "difference_approval_required", "official_document_already_matched", "official_document_not_found", "official_match_mismatch", "sales_invoice_self_approval", "sales_state_conflict", "same_key_payload_mismatch", "version_conflict"],
             ["MatchSalesInvoiceV1:422"] = ["sales_invoice_match_difference_not_applicable", "sales_invoice_match_difference_reason_required"],

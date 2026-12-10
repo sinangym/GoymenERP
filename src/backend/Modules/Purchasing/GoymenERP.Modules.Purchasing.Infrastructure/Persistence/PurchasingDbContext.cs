@@ -167,8 +167,9 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     internal const string OrderLineUnitKindCheck = "([UnitIsKilogram] = 0 OR [UnitIsMeasure] = 0) AND ([UnitIsMeasure] = 0 OR [IsService] = 1)";
 
     /// <summary>
-    /// B2c-2 (SINAN-CEVAP 2026-12-09, Issue #1189 7560369948 item 4 "Mal kabul atlansın"): a service line is a general line, never in
-    /// kilograms, with no theoretical kg and no accepted or returned share — it has no goods receipt at all.
+    /// B2c-2 (SINAN-CEVAP 2026-12-09, Issue #1189 7560369948 item 4 "Mal kabul atlansın"): a service line is a general line with no
+    /// theoretical kg and no accepted or returned share — it has no goods receipt at all. It may be in kg, saat, sefer or adet
+    /// (SINAN-CEVAP 7568477609 "Hizmette de kg olsun"; #1293 A P3-4).
     /// </summary>
     internal const string OrderLineServiceCheck =
         "[IsService] = 0 OR ([Kind] = 1 AND [Accepted] = 0 AND [DefinitiveReturned] = 0 AND [TheoreticalKilogramsPerUnit] IS NULL)";

@@ -112,7 +112,10 @@ public sealed class PurchaseServiceProductLineTests
         var share = Share(invoice, quantity: 10m, expectedNet: 1000m, ordered: 12m, billed: 0m);
         var policy = new PurchaseInvoiceVariancePolicy(Guid.NewGuid(), 1, 0m, 0m);
 
-        foreach (var broken in new[] { share with { PreviouslyInvoicedQuantity = 2.5m }, share with { ProductId = Guid.NewGuid() },
+        // #1293 A P3-1: billing beyond the order has its own code (it was the general source mismatch before).
+        Assert.Equal(PurchaseIncomingInvoice.ServiceLineOverInvoiced,
+            CodeOf(() => invoice.Match(1, [], policy, "SENTETIK-matcher", serviceLines: [share with { PreviouslyInvoicedQuantity = 2.5m }])));
+        foreach (var broken in new[] { share with { ProductId = Guid.NewGuid() },
             share with { UnitId = Guid.NewGuid() }, share with { SupplierPartyId = Guid.NewGuid() }, share with { CurrencyId = Guid.NewGuid() },
             share with { CompanyId = Guid.NewGuid() } })
             Assert.Equal(PurchaseIncomingInvoice.SourceMismatch,
@@ -120,6 +123,27 @@ public sealed class PurchaseServiceProductLineTests
 
         Assert.Equal((1L, PurchaseIncomingInvoiceStatus.Recorded), (invoice.Version, invoice.Status));
         Assert.Empty(invoice.ServiceLineMatches);
+    }
+
+    [Fact]
+    public void A_cancelled_or_closed_service_remainder_is_not_invoiceable_and_a_share_keeps_its_unit_scale()
+    {
+        // #1293 A P2-1: the owner gives ordered − cancelled − closed (10 h ordered, 4 h closed → 6 h invoiceable); 6 h already billed
+        // leaves nothing, so a further hour is over-invoiced. #1293 A P3-2: a trip or a piece share is whole.
+        var policy = new PurchaseInvoiceVariancePolicy(Guid.NewGuid(), 1, 0m, 0m);
+        var closed = Invoice(quantity: 1m, net: 100m, official: false);
+        Assert.Equal(PurchaseIncomingInvoice.ServiceLineOverInvoiced, CodeOf(() => closed.Match(1, [], policy, "SENTETIK-matcher",
+            serviceLines: [Share(closed, quantity: 1m, expectedNet: 100m, ordered: 6m, billed: 6m)])));
+        var fraction = Invoice(quantity: 2.5m, net: 250m, official: false);
+        Assert.Equal(PurchaseIncomingInvoice.PieceQuantityInvalid, CodeOf(() => fraction.Match(1, [], policy, "SENTETIK-matcher",
+            serviceLines: [Share(fraction, quantity: 2.5m, expectedNet: 250m, ordered: 10m, billed: 0m, scale: 0)])));
+        Assert.Equal(PurchaseIncomingInvoice.SourceMismatch, CodeOf(() => fraction.Match(1, [], policy, "SENTETIK-matcher",
+            serviceLines: [Share(fraction, quantity: 2.5m, expectedNet: 250m, ordered: 10m, billed: 0m, scale: -1)])));
+        Assert.Equal((1L, PurchaseIncomingInvoiceStatus.Recorded), (fraction.Version, fraction.Status));
+
+        var whole = Invoice(quantity: 3m, net: 300m, official: false);
+        whole.Match(1, [], policy, "SENTETIK-matcher", serviceLines: [Share(whole, quantity: 3m, expectedNet: 300m, ordered: 3m, billed: 0m, scale: 0)]);
+        Assert.Equal(3m, Assert.Single(whole.ServiceLineMatches).Quantity);
     }
 
     [Fact]
@@ -167,9 +191,11 @@ public sealed class PurchaseServiceProductLineTests
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("THROW 52554", guard, StringComparison.Ordinal);
-        Assert.Contains("[purchasing].[InvoiceServiceLineBindings]", guard, StringComparison.Ordinal);
-        Assert.Contains("[IsService] = 1 OR [UnitIsMeasure] = 1", guard, StringComparison.Ordinal);
-        Assert.Contains("[purchasing].[PurchaseRequestLines] WHERE [UnitIsMeasure] = 1", guard, StringComparison.Ordinal);
+        // #1293 A P3-3: every guard read holds its range lock until the drop.
+        Assert.Contains("[purchasing].[InvoiceServiceLineBindings] WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[PurchaseOrderLines] WITH (UPDLOCK, HOLDLOCK) WHERE [IsService] = 1 OR [UnitIsMeasure] = 1", guard,
+            StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[PurchaseRequestLines] WITH (UPDLOCK, HOLDLOCK) WHERE [UnitIsMeasure] = 1", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
     }
 
@@ -185,9 +211,9 @@ public sealed class PurchaseServiceProductLineTests
     }
 
     private static PurchaseInvoiceServiceLineMatch Share(PurchaseIncomingInvoice invoice, decimal quantity, decimal expectedNet,
-        decimal ordered, decimal billed) => new(invoice.CompanyId, invoice.Lines[0].Id, OrderId, OrderLineId, 2, invoice.SupplierPartyId,
-        invoice.CompanyAccountId, invoice.CurrencyId, invoice.Lines[0].ProductId, invoice.Lines[0].UnitId, quantity, expectedNet, ordered,
-        billed);
+        decimal ordered, decimal billed, int scale = 3) => new(invoice.CompanyId, invoice.Lines[0].Id, OrderId, OrderLineId, 2,
+        invoice.SupplierPartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.Lines[0].ProductId, invoice.Lines[0].UnitId, quantity,
+        expectedNet, ordered, billed, scale);
 
     private static readonly Guid OrderId = Guid.Parse("b2c20000-0000-4000-8000-000000000011");
     private static readonly Guid OrderLineId = Guid.Parse("b2c20000-0000-4000-8000-000000000012");

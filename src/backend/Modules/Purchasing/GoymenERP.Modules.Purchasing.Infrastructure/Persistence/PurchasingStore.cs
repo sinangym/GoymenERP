@@ -717,6 +717,10 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir; satır ve kabul payı eklemez.");
         }
 
+        // #1293 A P2-1: an invoiced service line's remainder is never cancelled or closed (refused under the same line locks).
+        if (PurchasingCommands.IsOrderCancellation(commandName) || PurchasingCommands.IsLineClosure(commandName))
+            await RefuseInvoicedServiceRemainderAsync(order, lineRows, cancellationToken);
+
         // A3 API-30: the schedule command replaces exactly one line's schedule; every other command replaces none.
         var rescheduled = order.Lines.Where(line => !ReferenceEquals(schedulesBefore[line.Id], line.DeliverySchedule)).ToArray();
         if (rescheduled.Length != (commandName == PurchasingCommands.OrderLineScheduleV1 ? 1 : 0))

@@ -36,7 +36,8 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource
             RequireScope(invoice.CompanyId);
             var orderLine = await context.OrderLines.AsNoTracking()
                 .Where(row => row.OrderId == item.PurchaseOrderId && row.LineId == item.PurchaseOrderLineId)
-                .Select(row => new { row.CompanyId, row.IsService, row.Kind, row.ProductId, row.UnitId, row.Ordered })
+                .Select(row => new { row.CompanyId, row.IsService, row.Kind, row.ProductId, row.UnitId, row.Ordered, row.Cancelled, row.Closed,
+                    row.UnitIsKilogram, row.UnitIsMeasure })
                 .SingleOrDefaultAsync(cancellationToken);
             RequireScope(invoice.CompanyId);
             if (order is null || orderLine is null || order.CompanyId != invoice.CompanyId || orderLine.CompanyId != invoice.CompanyId
@@ -60,9 +61,12 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource
             try { expected = CommercialLinePriceCalculator.ExactLineAmount(quantity, value.UnitPrice.Amount,
                 value.DiscountPercent, value.DiscountAmount, value.DeferralPercent, value.DeferralAmount); }
             catch (Exception exception) when (exception is ArgumentException or OverflowException) { throw Unavailable(); }
+            // #1293 A P2-1 / P3-2 (Uygulama ayrıntısı, geri alınabilir): the cap is ordered − cancelled − closed and the share keeps
+            // the order line unit kind's scale; the store re-reads both under the same order lock.
             matches.Add(new PurchaseInvoiceServiceLineMatch(invoice.CompanyId, line.Id, order.Id, item.PurchaseOrderLineId, order.Version,
                 order.SupplierPartyId, order.CompanyAccountId, invoice.CurrencyId, line.ProductId, line.UnitId, quantity, expected,
-                orderLine.Ordered, billed));
+                PurchasingStore.InvoiceableServiceQuantity(orderLine.Ordered, orderLine.Cancelled, orderLine.Closed), billed,
+                PurchasingStore.ServiceShareScale(orderLine.UnitIsKilogram, orderLine.UnitIsMeasure)));
         }
         RequireScope(invoice.CompanyId);
         return source with { ServiceLines = matches };

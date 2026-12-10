@@ -97,11 +97,12 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             // B2c-2: forward fix — a service (HZM) purchase line, a service measure (saat) or a service-line invoice binding
-            // would lose its meaning without these columns; an empty store still rolls back.
+            // would lose its meaning without these columns; an empty store still rolls back. #1293 A P3-3: the guard reads keep
+            // their range locks (UPDLOCK, HOLDLOCK) like the 52373/52376 guards, so no row can commit between the guard and the drop.
             migrationBuilder.Sql("""
-                IF EXISTS (SELECT 1 FROM [purchasing].[InvoiceServiceLineBindings])
-                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseOrderLines] WHERE [IsService] = 1 OR [UnitIsMeasure] = 1)
-                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseRequestLines] WHERE [UnitIsMeasure] = 1)
+                IF EXISTS (SELECT 1 FROM [purchasing].[InvoiceServiceLineBindings] WITH (UPDLOCK, HOLDLOCK))
+                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseOrderLines] WITH (UPDLOCK, HOLDLOCK) WHERE [IsService] = 1 OR [UnitIsMeasure] = 1)
+                    OR EXISTS (SELECT 1 FROM [purchasing].[PurchaseRequestLines] WITH (UPDLOCK, HOLDLOCK) WHERE [UnitIsMeasure] = 1)
                     THROW 52554, 'Purchase service product lines require a forward fix; AddPurchaseServiceProductLines is not rolled back.', 1;
                 """);
 
