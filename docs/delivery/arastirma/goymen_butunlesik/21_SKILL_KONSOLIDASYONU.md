@@ -109,7 +109,7 @@ Ortam: düzeltme dalının worktree'si ve karşılaştırma için `origin/main` 
 Koşu: `claude -p --output-format stream-json --no-session-persistence --max-turns 2 "<istem>"`, yazma araçları kapalı.
 Ölçüt: o koşuda `Skill` aracının o adla çağrılması. Her satıra model kimliği, Claude Code sürümü ve tarih yazılır.
 
-1. **Yükleme:** 18 SKILL.md (A–C dahil) `yaml.safe_load` ile okunur; ad = dizin adı; uzunluk = ham uzunluk; gövdedeki
+1. **Yükleme:** 14 SKILL.md (mevcut 11 + A–C) `yaml.safe_load` ile okunur; ad = dizin adı; uzunluk = ham uzunluk; gövdedeki
    her yol için `git cat-file -e`. Oturum başında skill listesinde adların ve açıklamaların kesilmeden göründüğü kaydedilir.
 2. **Olumlu tetikleme** (her istem N ≥ 5, tercihen 10; eşik önerisi ≥ 4/5):
    - A: "Stok için yeni READ AI aracı ekle" · "Eval setine AI-D64 ret senaryosu ekle" · "Finance eklentisindeki

@@ -111,7 +111,7 @@ Ayrıntı: `21_SKILL_KONSOLIDASYONU.md`. Özet [Ön]:
 Ayrıntı: `22_AIKNOWLEDGE_YENIDEN_KULLANIM_KATALOGU.md`. Özet [Ön]:
 
 - `17_…`'deki 26 madde beş sınıfa ayrıldı: iş akışı (6), metodoloji (8), kontrol listesi (5), formül tarifi (5),
-  rapor şablonu (3). Her maddenin ERP karşılığı dosya yoluyla doğrulandı; ERP'nin zaten yaptığı iş yeniden
+  rapor şablonu (3). Toplam 27 satırdır, çünkü UZ-D1 formül (UZ-D1-f) ve anlatı (UZ-D1-a) olarak iki satıra bölündü. Her maddenin ERP karşılığı dosya yoluyla doğrulandı; ERP'nin zaten yaptığı iş yeniden
   geliştirilmez (marj açıklaması, kısa stok uyarısı).
 - Formül tarifleri AiKnowledge'a değil, **Codex hesaplayıcı spesifikasyonuna** (FormulaId + golden) gider; LLM
   hesap yapmaz.
