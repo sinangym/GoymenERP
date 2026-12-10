@@ -189,16 +189,24 @@ export function SalesDraftQuantityRevisionForm({
 }
 
 /** SAT-D104 / SAT-D111: the server's per-line floor refusals, by their stable rule codes. */
-const FLOOR_CODES = { below_shipped: 'sales_revision_below_shipped', below_loaded: 'sales_revision_below_loaded' } as const
+const FLOOR_CODES = {
+  below_shipped: 'sales_revision_below_shipped',
+  below_loaded: 'sales_revision_below_loaded',
+  // B2c-3: a service line below its active invoiced quantity.
+  below_invoiced: 'sales_revision_below_invoiced',
+} as const
 
 function floorText(errors: readonly { readonly field: string; readonly code: string }[], rows: readonly QuantityRevisionRow[]): string {
   const text = T.quantityRevision
   return errors
-    .filter((error) => error.code === FLOOR_CODES.below_shipped || error.code === FLOOR_CODES.below_loaded)
+    .filter((error) => error.code === FLOOR_CODES.below_shipped || error.code === FLOOR_CODES.below_loaded
+      || error.code === FLOOR_CODES.below_invoiced)
     .map((error) => {
       const index = /^lines\[(\d+)\]\.quantity$/.exec(error.field)
       const lineNo = index === null ? null : rows[Number(index[1])]?.lineNo ?? null
-      return error.code === FLOOR_CODES.below_shipped ? text.belowShipped(lineNo) : text.belowLoaded(lineNo)
+      return error.code === FLOOR_CODES.below_shipped ? text.belowShipped(lineNo)
+        : error.code === FLOOR_CODES.below_invoiced ? text.belowInvoiced(lineNo)
+          : text.belowLoaded(lineNo)
     })
     .join(' ')
 }

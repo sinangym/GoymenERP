@@ -220,6 +220,34 @@ describe('S-04 line revision (SAT-D167, EK24)', () => {
     expect(screen.getByTestId('sales-draft-revision').textContent).toBe('Rev.0')
   })
 
+  it('B2c-3: names the row of a service line an active invoice holds and changes nothing', async () => {
+    const harness = installFetch({
+      capabilities: WITH_LINES,
+      onDetail: () => json(detail()),
+      onLineRevision: () => json({
+        status: 422, title: 'Unprocessable', code: 'validation_failed', correlationId: 'c-invoiced',
+        errors: [{ field: 'removed[0].lineId', code: 'sales_revision_below_invoiced' }],
+      }, 422),
+    })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, sourceRecording([]))
+    const form = await openForm()
+    choose(within(form).getByTestId('sales-line-revision-row-1'), T.action, 'remove')
+    fireEvent.click(within(form).getByRole('button', { name: T.addLine }))
+    const added = within(form).getByTestId('sales-line-revision-added-1')
+    choose(added, T.product, PRODUCT_2)
+    choose(added, T.unit, KG)
+    choose(added, T.quantity, '2')
+    fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'neden' } })
+    fireEvent.click(within(form).getByRole('button', { name: T.submit }))
+
+    const alert = await within(form).findByRole('alert')
+    expect(alert.textContent).toContain(T.validation)
+    expect(alert.textContent).toContain(T.rowError('1. EXAMPLE-ONLY — Controlled schema example', T.ruleCode.sales_revision_below_invoiced))
+    expect(linePosts(harness.calls)).toHaveLength(1)
+    expect(JSON.parse(linePosts(harness.calls)[0].body as string).removed).toEqual([{ lineId: LINE, replacedByLineId: null }])
+    expect(screen.getByTestId('sales-draft-revision').textContent).toBe('Rev.0')
+  })
+
   it('SAT-D219: names the row an open linked purchase or production order refused, and says an unreadable owner changed nothing', async () => {
     let answer: 'linked' | 'unreadable' = 'linked'
     const harness = installFetch({

@@ -681,6 +681,7 @@ public sealed partial class SalesStore(
         var linesBefore = LineRevisionStates(draft);
         var commercialById = draft.AllLines.ToDictionary(line => line.Id, line => line.Commercial);
         var quantityById = draft.AllLines.ToDictionary(line => line.Id, line => line.QuantityText);
+        var serviceBefore = draft.Lines.Where(line => line.IsServiceLine).ToDictionary(line => line.Id, line => line.Quantity.Value);
         var now = timeProvider.GetUtcNow();
         var archived = mutate(draft, now);
         var result = replayResult(draft);
@@ -713,6 +714,12 @@ public sealed partial class SalesStore(
                     || added.Length > 0)
         {
             throw new InvalidOperationException("Satır revizyonu yalnız kendi komutunun alanlarını değiştirir.");
+        }
+
+        // B2c-3: a lowered or removed service line is checked against its active invoiced quantity under the invoice counter.
+        if (quantityCommand || lineCommand)
+        {
+            await RequireServiceRevisionFloorAsync(companyId, draft, serviceBefore, now, cancellationToken);
         }
 
         if (archived is not null)

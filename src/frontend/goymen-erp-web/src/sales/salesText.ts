@@ -488,6 +488,8 @@ export const ORDER_DETAIL_TEXT = {
     belowShipped: 'Bir satırın sipariş miktarı Lojistik\'te sevk edilmiş miktarın altında; miktar sevk edilenin altına inemez.',
     belowLoaded:
       'Bir satırın sipariş miktarı Lojistik\'te yüklenmiş miktarın altında; önce miktar revize edilmeli ya da yükleme düzeltilmelidir.',
+    /** B2c-3: a service line below (or a removed one holding) its active invoiced quantity. */
+    belowInvoiced: 'Bir hizmet satırının sipariş miktarı faturalanmış miktarın altında ya da faturalı hizmet satırı çıkarılmış; faturalanmış miktarın altına inilmez.',
     /** SAT-D123 (EK18): the approval refuses an order without due terms. */
     dueTermsRequired: 'Siparişin vadesi girilmemiş; vade girilmeden sipariş onaylanamaz. Vadeyi "Başlığı revize et" ile girin.',
     /** SAT-D201 (EK31). */
@@ -603,6 +605,9 @@ export const ORDER_DETAIL_TEXT = {
       `${lineNo === null ? 'Bir' : `${lineNo}.`} satırda yeni miktar sevk edilmiş miktarın altında; sevk edilmiş miktarın altına inilmez.`,
     belowLoaded: (lineNo: number | null) =>
       `${lineNo === null ? 'Bir' : `${lineNo}.`} satırda yeni miktar yüklenmiş miktarın altında; önce Lojistik ekranında yükleme düzeltilmelidir.`,
+    /** B2c-3: a service line is never revised below what active invoices hold of it. */
+    belowInvoiced: (lineNo: number | null) =>
+      `${lineNo === null ? 'Bir' : `${lineNo}.`} hizmet satırında yeni miktar faturalanmış miktarın altında; faturalanmış miktarın altına inilmez.`,
     blockedSource: (source: string) =>
       source === 'inventory.active-allocations' ? 'Aktif stok tahsisi var.'
         : source === 'logistics.loading-without-dispatch-note' ? 'Yükleme talimatı satırı var.'
@@ -673,6 +678,8 @@ export const ORDER_DETAIL_TEXT = {
     /** The server's rule codes on `added[i]…` / `removed[i]…`, named for their row. */
     ruleCode: {
       sales_line_revision_line_shipped: 'Satırın stok tahsisi ya da yükleme talimatı var (sevki başladı); çıkarılamaz, ürünü değiştirilemez.',
+      // B2c-3: a service line an active invoice holds.
+      sales_revision_below_invoiced: 'Hizmet satırının faturalanmış miktarı var; faturası iptal edilmeden ya da reddedilmeden çıkarılamaz.',
       // SAT-D219 (EK38): an open linked purchase order or production order, as the owner answers it (Sales does not interpret it).
       sales_line_revision_line_linked:
         'Satıra açık bir satın alma siparişi ya da üretim emri bağlı; çıkarılamaz, ürünü değiştirilemez. Önce satın alma/üretim tarafında kapatılsın ya da bağı çözülsün.',

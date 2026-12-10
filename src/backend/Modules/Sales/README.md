@@ -1193,6 +1193,12 @@ under `sales.invoices.read`, no amount). Stock lines still go through dispatch n
 5. Rejection, cancellation and the proved official cancellation release the quantity like a shipment share (the line's
    release stamp; `UX_InvoiceLines_ActiveShipment` now skips service lines, `IX_InvoiceLines_CompanyId_SalesOrderLineId`
    serves the sum).
+6. The invariant (the `sales_revision_below_shipped` pattern): a quantity revision, a line revision (removal or product change)
+   and the approval of a reduced revision never take a service line below what active invoices hold of it, nor remove one they
+   hold — 422 `validation_failed` with `sales_revision_below_invoiced` on that line (`lines[i].quantity`, `removed[i].lineId`;
+   at a re-approval `removedLines[i].lineId` under 409 `sales_revision_blocked`), not recorded. The store re-checks a lowered
+   or removed service line under the invoice number counter in the same save. The candidate read shows the order document
+   number, line number, product code and name and order unit code as the order line recorded them.
 
 The finalized event carries `serviceLineSource` instead of `shipmentSource` for such a line (stock-only events are byte
 identical); Accounting skips it for inventory cost and COGS. A customer return of a service line is refused (not decided).

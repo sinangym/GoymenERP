@@ -243,6 +243,12 @@ public static class SalesRuleCodes
     /// approval.
     /// </summary>
     public const string RevisionBelowLoaded = "sales_revision_below_loaded";
+    /// <summary>
+    /// B2c-3 (the invariant of SINAN-CEVAP #1189 7592231410 items 2 and 4): a quantity revision or a line revision may not take a
+    /// service (HZM) line below what active invoices hold of it, nor remove a service line active invoices hold — the
+    /// <see cref="RevisionBelowShipped"/> pattern for a line that is invoiced without a dispatch note. Refused on that line.
+    /// </summary>
+    public const string RevisionBelowInvoiced = "sales_revision_below_invoiced";
     /// <summary>The revised quantity equals the current one: an approval is not asked for nothing.</summary>
     public const string RemainderNoChange = "sales_remainder_no_change";
     /// <summary>The command names a line the order does not have.</summary>

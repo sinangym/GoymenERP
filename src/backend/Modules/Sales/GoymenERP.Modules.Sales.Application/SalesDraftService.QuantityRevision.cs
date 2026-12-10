@@ -93,7 +93,11 @@ public sealed partial class SalesDraftService
                     draft.RequireClosedLinesUnchanged(inputs);
                     var loading = await ReadLoadingAsync(scope, permission, draft, writeCancellationToken)
                         ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
-                    RequireRevisionFloor(draft, inputs, loading);
+                    // B2c-3: a service line is never revised below what active invoices hold of it (the store checks it again
+                    // under the invoice counter in the same save).
+                    var invoiced = await ReadInvoicedServiceLinesAsync(scope, permission, draft, writeCancellationToken)
+                        ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
+                    RequireRevisionFloor(draft, inputs, loading, InvoicedByLine(invoiced));
 
                     // The last fence that can still prevent the write; none after the commit (ORG #321 P3-1).
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
@@ -175,9 +179,11 @@ public sealed partial class SalesDraftService
     /// SAT-D104 (and the fail-closed SAT-D111 reading): every named line's new quantity against Logistics' recorded totals of
     /// that line in its order unit (absent = nothing recorded = 0). Below the shipped total → <c>sales_revision_below_shipped</c>;
     /// below the loaded (not yet shipped) total → <c>sales_revision_below_loaded</c>; refused on that line, before anything changes.
-    /// An unknown line is left to the domain's own <c>sales_revision_lines_mismatch</c>.
+    /// An unknown line is left to the domain's own <c>sales_revision_lines_mismatch</c>. B2c-3: a service (HZM) line below what
+    /// active invoices hold of it (<paramref name="invoiced"/>, absent = none) → <c>sales_revision_below_invoiced</c>, the same way.
     /// </summary>
-    private static void RequireRevisionFloor(SalesOrderDraft draft, IReadOnlyList<LineQuantityInput> inputs, IReadOnlyDictionary<Guid, LineLoading> loading)
+    private static void RequireRevisionFloor(SalesOrderDraft draft, IReadOnlyList<LineQuantityInput> inputs, IReadOnlyDictionary<Guid, LineLoading> loading,
+        IReadOnlyDictionary<Guid, decimal> invoiced)
     {
         foreach (var input in inputs)
         {
@@ -192,6 +198,12 @@ public sealed partial class SalesDraftService
             if (input.Quantity <= 0m || !FitsScale(input.Quantity, line.Quantity.Unit))
             {
                 continue;
+            }
+
+            if (line.IsServiceLine && input.Quantity < invoiced.GetValueOrDefault(input.LineId))
+            {
+                throw new SalesRuleException(SalesRuleCodes.RevisionBelowInvoiced,
+                    "Yeni miktar bu hizmet satırında faturalanmış miktarın altında; faturalanmış miktarın altına inilmez.", input.LineId);
             }
 
             var recorded = loading.GetValueOrDefault(input.LineId);
@@ -253,10 +265,13 @@ public sealed partial class SalesDraftService
         {
             var loading = await ReadLoadingAsync(scope, permission, current, cancellationToken)
                 ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
+            var invoiced = await ReadInvoicedServiceLinesAsync(scope, permission, current, cancellationToken)
+                ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
             var lines = current.Lines.OrderBy(line => line.LineNo).ToArray();
             try
             {
-                RequireRevisionFloor(current, [.. lines.Select(line => new LineQuantityInput(line.Id, line.QuantityText, line.Quantity.Value))], loading);
+                RequireRevisionFloor(current, [.. lines.Select(line => new LineQuantityInput(line.Id, line.QuantityText, line.Quantity.Value))], loading,
+                    InvoicedByLine(invoiced));
             }
             catch (SalesRuleException exception) when (exception.LineId is { } lineId)
             {
@@ -284,4 +299,8 @@ public sealed partial class SalesDraftService
             }
         }
     }
+
+    /// <summary>B2c-3: the active invoiced quantity of each service line, keyed by the line.</summary>
+    private static IReadOnlyDictionary<Guid, decimal> InvoicedByLine(IReadOnlyList<ServiceLineInvoicedQuantity> invoiced) =>
+        invoiced.ToDictionary(item => item.LineId, item => item.Quantity);
 }

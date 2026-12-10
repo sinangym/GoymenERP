@@ -252,6 +252,101 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             "SELECT COUNT(*) FROM sales.InvoiceLines WHERE InvoiceId = @id AND ShipmentId IS NULL", ("@id", invoiceId)));
     }
 
+    [SqlServerFact]
+    public async Task A_quantity_revision_never_takes_a_service_line_below_its_invoiced_quantity_under_the_invoice_counter_on_real_sql()
+    {
+        await using var run = await Run.StartAsync();
+        var order = await ApprovedServiceOrderAsync(run, CompanyA, "svc-floor-order");
+        var line = order.Lines[0].Id;
+        await using (var scope = run.Store(CompanyA))
+        {
+            await scope.Invoices.StoreInvoiceAsync(run.Envelope("svc-floor-invoice"), Hash('a'),
+                number => ServiceInvoice(Guid.NewGuid(), number, run.Actor, order.Id, line, "4"),
+                [new SalesServiceLineInvoiceGuardV1(order.Id, order.Version, line, 0m, 10m, 4m)]);
+        }
+
+        Task<SalesDraftStateResult?> ReviseAsync(string key, char hash, long version, string quantity, Func<Task>? meanwhile = null)
+        {
+            return Revise();
+
+            async Task<SalesDraftStateResult?> Revise()
+            {
+                await using (var scope = run.Store(CompanyA))
+                {
+                    return await scope.Drafts.ReviseDraftQuantityAsync(run.Envelope(key, permission: SalesPermissionManifestV1.DraftsCreate),
+                        Hash(hash), SalesDraftCommands.ReviseQuantityV1, order.Id,
+                        (draft, now) => draft.ReviseQuantities(version, [new LineQuantityInput(line, quantity, decimal.Parse(quantity,
+                            System.Globalization.CultureInfo.InvariantCulture))], "SENTETIK-reviser", "SENTETIK neden", now),
+                        new SalesDraftStateAudit("sales.order-draft.quantity-revised.v1", "ReviseQuantity", "SENTETIK"),
+                        async (_, _) => { if (meanwhile is not null) await meanwhile(); });
+                }
+            }
+        }
+
+        // Below the 4 invoiced: the store refuses on the line under the invoice counter, nothing is saved.
+        var below = await Assert.ThrowsAsync<SalesRuleException>(() => ReviseAsync("svc-floor-1", 'b', order.Version, "3.999"));
+        Assert.Equal((SalesRuleCodes.RevisionBelowInvoiced, line), (below.Code, below.LineId));
+        Assert.Equal(order.Version, await run.ScalarAsync<long>("SELECT Version FROM sales.Drafts WHERE Id = @id", ("@id", order.Id)));
+
+        // Another session invoices 2 more while the revision to 5 is being decided (after the caller's own read of 4): the store
+        // reads the held quantity afresh under the counter (6) and refuses — the floor is never a stale sum.
+        var raced = await Assert.ThrowsAsync<SalesRuleException>(() => ReviseAsync("svc-floor-2", 'c', order.Version, "5", async () =>
+        {
+            await using var other = run.Store(CompanyA);
+            await other.Invoices.StoreInvoiceAsync(run.Envelope("svc-floor-other"), Hash('d'),
+                number => ServiceInvoice(Guid.NewGuid(), number, run.Actor, order.Id, line, "2"),
+                [new SalesServiceLineInvoiceGuardV1(order.Id, order.Version, line, 4m, 10m, 2m)]);
+        }));
+        Assert.Equal(SalesRuleCodes.RevisionBelowInvoiced, raced.Code);
+
+        // An invoice that read the counter before a revision commits (down to the 6 held) meets the moved counter and the order's
+        // new version: a concurrent change, and the line never holds more than its revised quantity.
+        await using (var invoicing = run.Store(CompanyA))
+        {
+            var late = await Assert.ThrowsAsync<SalesDraftStoreException>(() => invoicing.Invoices.StoreInvoiceAsync(
+                run.Envelope("svc-floor-late"), Hash('e'), number =>
+                {
+                    Assert.NotNull(ReviseAsync("svc-floor-3", 'f', order.Version, "6").GetAwaiter().GetResult());
+                    return ServiceInvoice(Guid.NewGuid(), number, run.Actor, order.Id, line, "3");
+                },
+                [new SalesServiceLineInvoiceGuardV1(order.Id, order.Version, line, 6m, 10m, 3m)]));
+            Assert.Equal(SalesDraftStoreCodes.ConcurrentChange, late.Code);
+        }
+
+        Assert.Equal(6m, await run.ScalarAsync<decimal>(
+            "SELECT SUM(Quantity) FROM sales.InvoiceLines WHERE SalesOrderLineId = @line AND ReleasedAtUtc IS NULL", ("@line", line)));
+        Assert.Equal(6m, await run.ScalarAsync<decimal>("SELECT Quantity FROM sales.DraftLines WHERE LineId = @line", ("@line", line)));
+    }
+
+    /// <summary>A stored kg SERVICE (HZM, no stock unit) order of the company, submitted and approved through the real Sales store.</summary>
+    private static async Task<SalesOrderDraft> ApprovedServiceOrderAsync(Run run, Guid company, string key)
+    {
+        var money = new MoneyProfileSnapshot(company, Usd, SalesOrderDraft.MoneyOperation, Guid.NewGuid(), "3", Day, true, Day.AddDays(-30),
+            null, 2);
+        var header = new SalesDraftHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Day, Day.AddDays(10), DueTerms: TestDueTerms.PointDue30);
+        var unitProfile = Guid.NewGuid();
+        var unit = new UnitProfileSnapshot(company, Kg, "kg", "weight", unitProfile, "4", true, 3, 3, true, Day.AddDays(-30), null);
+        var binding = new UnitBindingSnapshot(company, Kg, unitProfile, "4");
+        var product = new ProductSnapshot(Product, "7", "HZM-001", "Sentetik hizmet", Day, null, binding, binding);
+        await using var scope = run.Store(company);
+        var draft = (await scope.Drafts.StoreDraftAsync(run.Envelope($"{key}-create", permission: SalesPermissionManifestV1.DraftsCreate), Hash('d'),
+            documentNo =>
+            {
+                var created = SalesOrderDraft.Create(Guid.NewGuid(), company, documentNo, header, money, DateTimeOffset.UtcNow);
+                created.AddLine(created.Version, new SalesDraftLineInput(Guid.NewGuid(), product, unit, "10", 10m, Day.AddDays(3)),
+                    DateTimeOffset.UtcNow);
+                return created;
+            })).Draft;
+        await scope.Drafts.UpdateDraftStateAsync(run.Envelope($"{key}-submit", permission: SalesPermissionManifestV1.DraftsCreate), Hash('1'),
+            SalesDraftCommands.SubmitV1, draft.Id, (current, now) => current.Submit(draft.Version, run.Actor, now),
+            new SalesDraftStateAudit("sales.order-draft.submitted.v1", "Submit", "SENTETIK"));
+        var approver = "SENTETIK-approver-" + Guid.NewGuid().ToString("N");
+        return (await scope.Drafts.UpdateDraftStateAsync(run.Envelope($"{key}-approve", actor: approver,
+                permission: SalesPermissionManifestV1.DraftsCreate), Hash('2'),
+            SalesDraftCommands.ApproveV1, draft.Id, (current, now) => current.Approve(draft.Version + 1, approver, now),
+            new SalesDraftStateAudit("sales.order-draft.approved.v1", "Approve", "SENTETIK")))!.Draft;
+    }
+
     /// <summary>A USD invoice (34.5678) of one kg service line of <paramref name="orderId"/> at 12.50, optionally beside one shipment share.</summary>
     private static SalesInvoice ServiceInvoice(Guid id, string number, string actor, Guid orderId, Guid orderLineId, string quantity,
         Guid? shipment = null)

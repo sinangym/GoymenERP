@@ -111,17 +111,7 @@ public sealed partial class SalesStore
             return;
         }
 
-        var counter = await dbContext.DocumentCounters.SingleOrDefaultAsync(row => row.Series == InvoiceSeries, cancellationToken);
-        if (counter is null)
-        {
-            dbContext.DocumentCounters.Add(new DocumentCounterRow { CompanyId = companyId, Series = InvoiceSeries, Next = 1, Version = 1, UpdatedAtUtc = now });
-        }
-        else
-        {
-            counter.Version = checked(counter.Version + 1);
-            counter.UpdatedAtUtc = now;
-        }
-
+        await MoveInvoiceCounterAsync(companyId, now, cancellationToken);
         var held = await FindActiveServiceInvoicedQuantitiesAsync([.. serviceLines.Select(line => line.Id)], cancellationToken);
         foreach (var line in serviceLines)
         {
@@ -132,6 +122,52 @@ public sealed partial class SalesStore
                 throw Refused(SalesDraftStoreCodes.ConcurrentChange,
                     "Hizmet satırının faturalı miktarı kapatma/iptal okunduktan sonra değişti; hiçbir şey kaydedilmedi.");
             }
+        }
+    }
+
+    /// <summary>
+    /// A quantity revision or a line revision that lowers or removes a service line (<paramref name="before"/>: each active service
+    /// line's quantity as read) moves the invoice counter's version in its own save, then reads what active invoices hold of those
+    /// lines: an active line below it, or a removed line that any invoice holds, is <c>sales_revision_below_invoiced</c> on that line
+    /// (nothing is saved). A racing invoice create meets the counter (or the order's version), so the floor is never a stale sum.
+    /// </summary>
+    private async Task RequireServiceRevisionFloorAsync(Guid companyId, SalesOrderDraft draft, IReadOnlyDictionary<Guid, decimal> before,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var active = draft.Lines.ToDictionary(line => line.Id);
+        var lowered = before.Where(item => !active.TryGetValue(item.Key, out var line) || line.Quantity.Value < item.Value)
+            .Select(item => item.Key).ToArray();
+        if (lowered.Length == 0)
+        {
+            return;
+        }
+
+        await MoveInvoiceCounterAsync(companyId, now, cancellationToken);
+        var held = await FindActiveServiceInvoicedQuantitiesAsync(lowered, cancellationToken);
+        foreach (var lineId in lowered.OrderBy(id => draft.AllLines.First(line => line.Id == id).LineNo))
+        {
+            var invoiced = held.TryGetValue(lineId, out var quantity) ? quantity : 0m;
+            var remaining = active.TryGetValue(lineId, out var line) ? line.Quantity.Value : 0m;
+            if (remaining < invoiced)
+            {
+                throw new SalesRuleException(SalesRuleCodes.RevisionBelowInvoiced,
+                    "Hizmet satırı faturalanmış miktarının altına indirilemez ya da kaldırılamaz.", lineId);
+            }
+        }
+    }
+
+    /// <summary>Moves the company's invoice number counter version in this save (created at 1 when the company has none yet).</summary>
+    private async Task MoveInvoiceCounterAsync(Guid companyId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var counter = await dbContext.DocumentCounters.SingleOrDefaultAsync(row => row.Series == InvoiceSeries, cancellationToken);
+        if (counter is null)
+        {
+            dbContext.DocumentCounters.Add(new DocumentCounterRow { CompanyId = companyId, Series = InvoiceSeries, Next = 1, Version = 1, UpdatedAtUtc = now });
+        }
+        else
+        {
+            counter.Version = checked(counter.Version + 1);
+            counter.UpdatedAtUtc = now;
         }
     }
 
