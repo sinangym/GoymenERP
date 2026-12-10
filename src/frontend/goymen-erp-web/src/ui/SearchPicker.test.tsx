@@ -84,6 +84,50 @@ describe('SearchPicker', () => {
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 
+  it('opens with a click or tap, without typing (#1294 P2)', async () => {
+    render(<Harness onSearch={vi.fn()} onSelect={vi.fn()} />)
+    const box = screen.getByRole('combobox', { name: 'Kayıt' })
+    await userEvent.click(box)
+    expect(box.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByRole('option')).toHaveLength(3)
+  })
+
+  it('Escape and leaving the box drop an unsent term: nothing is searched afterwards (#1294 P3)', async () => {
+    const onSearch = vi.fn()
+    render(<><Harness onSearch={onSearch} onSelect={vi.fn()} /><button type="button">sonraki</button></>)
+    const box = screen.getByRole('combobox', { name: 'Kayıt' })
+    await userEvent.type(box, 'Al')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.type(box, 'Be')
+    await userEvent.tab()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(onSearch).not.toHaveBeenCalled()
+  })
+
+  it('marks the highlighted option as selected and the chosen one apart (APG 1.2)', async () => {
+    render(<Harness onSearch={vi.fn()} onSelect={vi.fn()} />)
+    const box = screen.getByRole('combobox', { name: 'Kayıt' })
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('option', { name: 'SENTETIK Gama' }))
+    await userEvent.click(box)
+    await userEvent.keyboard('{ArrowDown}')
+    const options = screen.getAllByRole('option')
+    expect(options.map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(options.map((option) => option.getAttribute('data-chosen'))).toEqual([null, null, 'true'])
+  })
+
+  it('clears the choice when its name is deleted and the box is left', async () => {
+    const onSelect = vi.fn()
+    render(<><Harness onSearch={vi.fn()} onSelect={onSelect} /><button type="button">sonraki</button></>)
+    const box = screen.getByRole('combobox', { name: 'Kayıt' }) as HTMLInputElement
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('option', { name: 'SENTETIK Beta' }))
+    await userEvent.clear(box)
+    await userEvent.tab()
+    expect(onSelect).toHaveBeenLastCalledWith('')
+    expect(box.value).toBe('')
+  })
+
   it('says so when the server answered nothing for the term', async () => {
     render(<Harness onSearch={vi.fn()} onSelect={vi.fn()} />)
     await userEvent.type(screen.getByRole('combobox', { name: 'Kayıt' }), 'yok')

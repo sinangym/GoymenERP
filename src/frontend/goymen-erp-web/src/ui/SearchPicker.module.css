@@ -1,4 +1,5 @@
-/* Screen review C4 — the search-and-choose control. Every value is a --goy-ds-* token. */
+/* Screen review C4 — the search-and-choose control. Colours, spacing, type and radii are --goy-ds-* tokens; the popup's
+   stacking order and maximum height are layout constants of this control alone. */
 
 .picker {
   position: relative;
@@ -62,7 +63,7 @@
   color: var(--goy-ds-color-text);
 }
 
-.option[aria-selected='true'] {
+.option[data-chosen='true'] {
   font-weight: var(--goy-ds-font-weight-semibold);
 }
 

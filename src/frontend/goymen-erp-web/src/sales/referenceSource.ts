@@ -58,6 +58,8 @@ export interface AccountsOffer {
   readonly loadingMore: boolean
   readonly moreFailed: string | null
   readonly loadMore: () => void
+  /** True while the page shown is the previous term's and the new term's page is being read. */
+  readonly searching?: boolean
 }
 
 /** What the form can already show while the lines wait for the product list. */
@@ -157,6 +159,16 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
     })
   }, [companyId, key, more.key, more.loading, q, state])
   if (key === null) return { status: 'idle' }
+  // Screen review C4 (#1294 P1): while a new term of the SAME company is read, the last answered page stays offered,
+  // so the form (and the search box with the typed term and its focus) is not torn down between keystrokes. Its
+  // continuation is not offered until the new page answers (`loadMore` refuses a page of another key).
+  const stale = state !== null && state.key !== key && state.key.startsWith(`${companyId}|`) && state.value.status === 'ready'
+  if (stale) {
+    return {
+      status: 'ready',
+      data: { items: state.value.data.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: true },
+    }
+  }
   if (state === null || state.key !== key) return { status: 'loading' }
   if (state.value.status !== 'ready') return state.value
   const pages = state.value.data
@@ -168,6 +180,7 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
       loadingMore: more.key === key && more.loading,
       moreFailed: more.key === key ? more.failed : null,
       loadMore,
+      searching: false,
     },
   }
 }

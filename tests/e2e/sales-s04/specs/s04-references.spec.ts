@@ -61,8 +61,6 @@ const currencyCode = 'TRY'
  * run's own date (follow-up: exercise the create path on the run's date).
  */
 const businessDate = '2026-09-18'
-/** The screen's idle rule for the currency select, word for word (salesText references.currencyIdle). */
-const currencyIdleText = 'Para birimleri sipariş tarihine göre listelenir; önce sipariş tarihini girin.'
 const DRAFTS_PATH = '/api/v1/sales/drafts'
 const CONTACT_INFORMATION_PATH = '/api/v1/sales/references/contact-information'
 const CURRENCIES_PATH = '/api/v1/sales/references/currencies'
@@ -269,13 +267,10 @@ test('S04-06 the preparer creates and reopens one real Product draft; a stale Pr
   await accountList.locator(`[data-value="${realPartyId}|${realCompanyAccountId}"]`).click()
   await expect(customer).toHaveAttribute('data-value', `${realPartyId}|${realCompanyAccountId}`)
 
-  // Currency: the real Settings candidates revalidated for the BUSINESS DATE. Until a date is entered the screen keeps the
-  // select idle and says so (run 35483437287 at 03815a6b: the spec expected TRY on the idle select — the spec's omission,
-  // the screen's rule). The date is the seed's own business date, for which the seed already proved TRY valid.
+  // Currency: the real Settings candidates revalidated for the BUSINESS DATE. The order date starts as today (SAT-D493),
+  // so the list is read at once; it is read again for the seed's own business date, for which the seed proved TRY valid.
   await expect(currencySelect(page)).toBeVisible()
   await expect(page.getByLabel('Para birimi')).toBeVisible()
-  await expect(currencySelect(page)).toBeDisabled()
-  await expect(page.getByTestId('sales-currency-status')).toHaveText(currencyIdleText)
   await page.getByLabel('Sipariş tarihi').fill(businessDate)
   await expect(currencySelect(page)).toBeEnabled({ timeout: 15_000 })
   await expect(currencySelect(page).locator('option', { hasText: currencyCode })).toHaveCount(1)

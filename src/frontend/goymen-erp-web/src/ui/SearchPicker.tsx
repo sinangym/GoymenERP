@@ -8,8 +8,10 @@
  * - `onSelect(key)` reports the chosen option; the picker never invents a value or picks one on its own.
  *
  * Keyboard: ArrowDown/ArrowUp open the list and move (wrapping), Enter chooses the highlighted option (or searches
- * now when none is highlighted), Escape closes the list and puts the chosen record's name back. The highlighted
- * option is announced through `aria-activedescendant`; a polite status says how many records are listed.
+ * now when none is highlighted), Escape closes the list and puts the chosen record's name back. A click or tap on the
+ * box opens the list too. Leaving the box with its text deleted clears the choice; leaving it otherwise drops an
+ * unsent term. The highlighted option is announced through `aria-activedescendant` and carries `aria-selected`
+ * (APG 1.2); the chosen record is marked apart (`data-chosen`). A polite status says how many records are listed.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
@@ -88,7 +90,12 @@ export function SearchPicker({
     setOpen(false)
     setActive(-1)
   }
+  const cancelPending = () => {
+    if (pending.current !== null) clearTimeout(pending.current)
+    pending.current = null
+  }
   const close = () => {
+    cancelPending()
     setOpen(false)
     setDraft(null)
     setActive(-1)
@@ -117,9 +124,7 @@ export function SearchPicker({
       case 'Escape':
         if (open || draft !== null) {
           event.preventDefault()
-          // An abandoned term is not sent.
-          if (pending.current !== null) clearTimeout(pending.current)
-          pending.current = null
+          // An abandoned term is not sent (close cancels it).
           close()
         }
         break
@@ -142,7 +147,7 @@ export function SearchPicker({
         aria-autocomplete="list"
         aria-expanded={shown}
         aria-controls={listId}
-        aria-activedescendant={shown && activeIndex >= 0 ? optionId(activeIndex) : undefined}
+        aria-activedescendant={shown && !loading && activeIndex >= 0 ? optionId(activeIndex) : undefined}
         aria-describedby={[control['aria-describedby'], statusId].filter(Boolean).join(' ')}
         maxLength={maxLength}
         disabled={disabled}
@@ -159,7 +164,12 @@ export function SearchPicker({
           }, SEARCH_PICKER_DEBOUNCE_MS)
         }}
         onKeyDown={onKeyDown}
-        onBlur={close}
+        onClick={() => setOpen(true)}
+        onBlur={() => {
+          // The text deleted on purpose clears the choice; anything else typed and not chosen is dropped.
+          if (draft !== null && draft.trim() === '' && selectedKey !== '') onSelect('')
+          close()
+        }}
         // The chosen option's key, for tests and tools that must not depend on the shown name.
         data-value={selectedKey}
         data-testid={testId}
@@ -174,7 +184,8 @@ export function SearchPicker({
             id={optionId(index)}
             data-value={option.key}
             role="option"
-            aria-selected={option.key === selectedKey}
+            aria-selected={index === activeIndex}
+            data-chosen={option.key === selectedKey ? 'true' : undefined}
             className={[styles.option, index === activeIndex ? styles.active : ''].filter(Boolean).join(' ')}
             // Keeps the focus in the box, so the blur does not close the list before the choice lands.
             onMouseDown={(event) => event.preventDefault()}

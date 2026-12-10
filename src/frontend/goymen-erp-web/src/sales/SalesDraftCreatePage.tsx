@@ -594,6 +594,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                       setChosenAccount(accounts.find((a) => a.partyId === partyId && a.companyAccountId === companyAccountId) ?? null)
                       setValues((v) => setAccount(v, partyId, companyAccountId))
                     }}
+                    loading={accountsOffer?.searching ?? false}
                     text={T.references.accountPicker}
                     maxLength={200}
                     testId="sales-customer-picker"
