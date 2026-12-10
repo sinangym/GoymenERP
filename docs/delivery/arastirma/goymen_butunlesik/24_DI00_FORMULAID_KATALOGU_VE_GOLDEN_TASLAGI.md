@@ -1,0 +1,215 @@
+# 24 — DI-00: EK-26 FormulaId kataloğu ve golden örnek taslağı (10 Aralık 2026)
+
+> **Durum: TASLAK, yalnız doküman.** Sinan 10 Aralık'ta DI-00'ı A sınıfına aldı (Issue #1189, yorum 7579722274):
+> "FormulaId kataloğu, yalnız doküman". Bu belge hesaplayıcı kodu, endpoint, migration, izin veya eşik **eklemez**,
+> KPI'ları **etkinleştirmez** (EK-26: "aktivasyon yok") ve hiçbir `OPEN-*`'ı kapatmaz.
+>
+> Her formülde iş politikası olan noktalar **"Seçim"** diye ayrı yazıldı. Bu noktalar D-17 kararıdır (C sınıfı,
+> prova sonrası sorulacak). Kod ancak onaydan sonra yazılır: DI-01 `IKpiCalculatorV1`, K3 (formül +
+> cross-module contract), iki bağımsız review.
+>
+> Golden örnekler **sentetik**. Gerçek şirket, cari, kişi veya tutar yoktur; sayılar elle hesaplanıp kontrol edildi.
+>
+> Etiketler: **[D]** kodda veya kararda doğrulandı (yol verilir) · **[Ön]** öneri · **Seçim** = onay gerektiren
+> politika noktası.
+
+## 0. Dayanak
+
+| Kaynak | Ne diyor | Yer |
+|---|---|---|
+| EK-26 (No 124) | KPI v1 ekran eşlemesi: D-01, D-03, D-04, PR-01, F-01 (SRC), M-01 (SRC). "Her KPI `FormulaId` ile calculator'da, sahip modülün okuma portundan"; aktivasyon yok | `docs/decisions/SINAN_KARARLARI_2026-10-21.md` §3.7 [D] |
+| No 128 | Zamanlanmış rapor: D-01/D-03/D-04 anlık görüntü; M-01/F-01 v1'de zamanlanmaz | aynı dosya [D] |
+| AGENTS.md | Formül, UI ve rapor aynı deterministik backend hesaplayıcısını kullanır; ekranda yeniden hesap yok | `AGENTS.md` "Mimari değişmezler" [D] |
+| Ortak servis planı | KPI sonuç sözleşmesi (`value`, `asOf`, `completeness`, `aiDataClass`…), DI-01…DI-08 | `18_ORTAK_DATA_INTELLIGENCE_PLANI.md` §3, §5 |
+| Mevcut hesaplayıcılar | OTIF (YOL-D29), alacak/borç yaşlandırma (YOL-D30), yüzde metni yardımcısı | `src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Domain/ReportingCalculatorsV1.cs` [D] |
+
+## 1. Ortak kurallar (her FormulaId için)
+
+1. **Kimlik.** `formulaId` sabit bir metindir; değişen her anlamda `formulaVersion` bir artar. Eski sürümün golden
+   testleri silinmez. Ad biçimi `KPI-<ekran>-<kısa ad>` öneridir; `18_…` §4'teki yer tutucularla aynıdır. [Ön]
+2. **Şirket.** `CompanyId` sunucuda zorunlu filtredir. Her FormulaId için bir "başka şirket" negatif golden'ı vardır.
+   Konsolide görünüm ayrı bir FormulaId'dir ve v1'de yoktur. [D: AGENTS.md]
+3. **"Yok" sıfır değildir.** Payda sıfırsa oran `null` olur, uydurma `0` ya da `100` verilmez. Bu davranış mevcut
+   `ReportingOtifCalculatorV1.Percent` ile aynıdır. [D] Kaynak modül cevap vermezse sonuç `completeness = unavailable`,
+   `value = null` olur. Kaynak çalışıyor ve kayıt yoksa tonaj ve sayaç için `0` geçerli bir değerdir
+   (`completeness = complete`).
+4. **Yüzde yuvarlama.** İki ondalık, `MidpointRounding.AwayFromZero`. Mevcut `Percent` yardımcısı bu kuralı uygular.
+   [D] Yeni yüzde KPI'ları aynı yardımcıyı kullanır; ara değer yuvarlanmaz, yalnız sonuç yuvarlanır.
+5. **Tonaj.** Hesap kg cinsinden ve `decimal` ile yapılır, gösterim için t'ye çevrilir.
+   **Seçim S-0:** t gösteriminde ondalık sayısı. Öneri 3 ondalık (kg hassasiyeti), `AwayFromZero`.
+6. **Birim çevrimi yok.** Hesaplayıcı birim çevirmez. kg olmayan satır için D-03'teki S-3 seçimi geçerlidir. Bu kural
+   mevcut OTIF hesaplayıcısının "quantities are never converted" ilkesiyle aynıdır. [D]
+7. **Para.** Para birimleri çevrilmez ve toplanmaz; sonuç para birimi başına verilir (YOL-D30). [D: `18_…` §3]
+8. **İş günü.** `BusinessDate`, Europe/Istanbul takvim günüdür. Bu, mevcut yaşlandırma hesaplayıcısının kuralıdır. [D]
+9. **AI sınıfı.** Tutar veya kişi adı içeren KPI `Confidential` sınıfındadır ve bulut rotasına girmez (AI-D64).
+   Tutardan türeyen oranlar için K-4 önerisi Confidential'dır; karar Sinan'dadır.
+
+## 2. Katalog
+
+| FormulaId | Ekran (EK-26) | Kısa formül [Ön] | Birim | Sahip port (gerekli) | Mevcut dayanak | AI sınıfı |
+|---|---|---|---|---|---|---|
+| `KPI-D01-SHIP-T` v1 | D-01 Rol Bazlı Ana Sayfa | Σ iş günündeki sayılan sevklerin net kg'ı ÷ 1000 | t | Logistics toplama portu (yeni) | Sevk/irsaliye kayıtları; toplama portu yok | Internal |
+| `KPI-D03-OPENORD-T` v1 | D-03 Yönetim Özeti | Σ açık satırların max(0, sipariş kg − sevk kg) ÷ 1000 | t | Sales toplama portu | Sayfalı open-orders raporu ("KPI No 124") [D: `SalesReportContractsV1.cs`] | Internal |
+| `KPI-D04-WB-EXC` v1 | D-04 Operasyon Nabzı | istisnalı tartım sayısı ÷ tüm tartım sayısı × 100 | % | Logistics toplama portu | Tartım farkı kaydı ve tolerans ayarı [D: `LogisticsWeighingDifferenceStore.cs`, `SettingsUnitConversionPoliciesV1.cs`] | Internal |
+| `KPI-PR01-EFF` v1 | PR-01 Üretim Ana Bakış | gerçek çıktı kg ÷ plan kg × 100 | % | Manufacturing toplama portu | `manufacturing.reports.read` | Internal |
+| `KPI-PR01-MASSBAL` v1 | PR-01 | (girdi kg − çıktı kg − fire kg) ÷ girdi kg × 100 | % | Manufacturing toplama portu | Üretim tolerans profili ayarı var [D: `ISettingsManufacturingToleranceProviderV1.cs`]; KPI eşik uygulamaz | Internal |
+| `KPI-F01-OVERDUE` v1 | F-01 Finans Genel Bakış (SRC) | Σ açık kalem kalan tutarı, yaşlandırmada "vadesi geçmiş" kovalarındakiler, para birimi başına | para | Finance (party-aging ile aynı kaynak, toplu) | `ReportingPartyAgingCalculatorV1` [D] | **Confidential** |
+| `KPI-M01-PENDING` v1 | M-01 Muhasebe Kontrol Merkezi (SRC) | hatalı aktarım sayısı; bekleyen değerleme sayısı; toplam | adet | Accounting `GetPostingQueuesAsync` | `PostingQueuesV1(Exceptions, Pending)` [D: `AccountingApiV1.cs`] | Internal |
+| `KPI-OTIF-30D` v1 (EK-26 dışı, öneri) | Yönetim (İP-21) | OTIF satır sayısı ÷ değerlendirilen satır sayısı × 100 | % | Reporting (mevcut OTIF verisi, toplu) | `ReportingOtifCalculatorV1` [D] | Internal |
+
+İP-21'deki ciro/tahsilat, nakit riski ve DSO bu katalogda **yoktur**. Tanımları D-15 kararına bağlıdır (go-live
+sonrası); bu belge onlar için formül önermez.
+
+## 3. Formül ayrıntısı, seçim noktaları ve golden örnekler
+
+Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`… biçimindedir; hepsi sentetiktir.
+Ölçüm günü aksi yazılmadıkça `asOf = 2027-01-10`.
+
+### 3.1 `KPI-D01-SHIP-T` — günlük sevk tonajı
+
+- **Formül:** `Σ netKg(sevk)`. Toplama, `Şirket-1`'in seçilen iş günündeki sayılan sevkleri üzerinden yapılır;
+  sonuç ÷ 1000 → t.
+- **Seçim S-1a (sayılan durum):** (a) onaylı irsaliye; (b) araç çıkışı yapılmış irsaliye. İptal edilmiş irsaliye her
+  iki seçenekte de sayılmaz.
+- **Seçim S-1b (kg kaynağı):** (a) kantar net ağırlığı, kantar yoksa belge miktarı; (b) yalnız belge miktarı.
+- **Seçim S-1c (gün):** sevkin iş günü (irsaliye tarihi mi, araç çıkış anı mı); S-1a ile birlikte seçilir.
+
+| # | Girdi (Şirket-1, gün 2027-01-04) | Beklenen |
+|---|---|---|
+| G-D01-1 | A onaylı, çıkış yapılmış 12 450 kg · B onaylı, çıkış yapılmamış 8 730 kg · C iptal 5 000 kg · D 2027-01-05 onaylı 3 000 kg | S-1a (a): 21 180 kg → **21,180 t** · S-1a (b): 12 450 kg → **12,450 t** |
+| G-D01-2 | O gün hiç sevk yok, kaynak çalışıyor | **0,000 t**, `complete` |
+| G-D01-3 | Logistics kaynağı cevap vermiyor | `value = null`, `unavailable` (0 gösterilmez) |
+| G-D01-4 | G-D01-1 + Şirket-2'de aynı gün 9 999 kg | Şirket-1 sonucu değişmez |
+
+### 3.2 `KPI-D03-OPENORD-T` — açık sipariş tonajı
+
+- **Formül:** her açık satır için `max(0, siparişKg − sevkKg)`; satırlar toplanır, sonuç ÷ 1000 → t. Fazla sevk
+  edilen satır eksiye düşmez.
+- **Seçim S-3a (açık satır):** iptal ve kapatılmış sipariş/satır sayılmaz; "elle kapatılan" kısmi satırın durumu Sales
+  modelindeki kapanış kuralına bağlıdır (mevcut open-orders raporunun tanımı esas alınır).
+- **Seçim S-3b (sevk sayımı):** S-1a ile aynı durum (tutarlılık için önerilir).
+- **Seçim S-3 (kg olmayan satır):** (a) satır hariç tutulur ve sonuç `partial` işaretlenir; (b) onaylı birim
+  çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; öneri (a).
+
+| # | Girdi (Şirket-1) | Beklenen |
+|---|---|---|
+| G-D03-1 | L1 sipariş 10 000 kg, sevk 4 000 · L2 sipariş 5 000, sevk 5 200 · L3 iptal edilmiş sipariş 2 000, sevk 0 | 6 000 + 0 = 6 000 kg → **6,000 t**, `complete` |
+| G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (a): **6,000 t**, `partial` |
+| G-D03-3 | Açık satır yok | **0,000 t**, `complete` |
+| G-D03-4 | Şirket-2'de açık 7 000 kg | Şirket-1 sonucu değişmez |
+
+### 3.3 `KPI-D04-WB-EXC` — kantar istisna oranı
+
+- **Formül:** `istisnalı tartım sayısı ÷ tüm tartım sayısı × 100`, iki ondalık, `AwayFromZero` (§1.4).
+- **Seçim S-4a (istisna tanımı):** (a) tolerans dışı kaydedilen tartım farkı; (b) elle düzeltilen tartım; (c) ikisinden
+  biri. Tolerans değeri Settings'teki mevcut ayardan gelir; KPI kendi eşiğini taşımaz.
+- **Seçim S-4b (dönem):** (a) iş günü; (b) son 7 gün; (c) ay başından bugüne.
+
+| # | Girdi | Beklenen |
+|---|---|---|
+| G-D04-1 | 200 tartım, 7 istisna | 7 × 100 ÷ 200 = **3,50 %** |
+| G-D04-2 | 7 tartım, 3 istisna | 42,857… → **42,86 %** |
+| G-D04-3 | 8 tartım, 1 istisna | 12,5 → **12,50 %** |
+| G-D04-4 | Dönemde hiç tartım yok | `value = null` (0 % değil) |
+
+### 3.4 `KPI-PR01-EFF` — hat verimi
+
+- **Formül:** `gerçek çıktı kg ÷ plan kg × 100`, iki ondalık.
+- **Seçim S-5a (plan tabanı):** (a) üretim emrindeki plan miktarı; (b) onaylı plan revizyonundaki miktar.
+- **Seçim S-5b (kapsam):** (a) dönemde tamamlanan emirler; (b) dönemde üretim kaydı olan bütün emirler (devam edenler
+  dahil).
+- **Seçim S-5c (çıktı):** yalnız mamul çıktısı; yan ürün ve fire çıktıya girmez (öneri).
+
+| # | Girdi | Beklenen |
+|---|---|---|
+| G-PR01E-1 | Plan 20 000 kg, gerçek 18 500 kg | **92,50 %** |
+| G-PR01E-2 | Plan 12 000 kg, gerçek 12 600 kg | **105,00 %** (100 ile kırpılmaz) |
+| G-PR01E-3 | Plan 0 kg | `value = null` |
+
+### 3.5 `KPI-PR01-MASSBAL` — kütle dengesi sapması
+
+- **Formül:** `(girdi kg − çıktı kg − fire kg) ÷ girdi kg × 100`, iki ondalık.
+- **Seçim S-6a (işaret):** (a) işaret korunur, eksi = kayıtlı çıktı ve fire girdiden fazla; (b) mutlak değer.
+  Öneri (a): iki yöndeki hata farklı anlam taşır.
+- **Seçim S-6b (fire kaynağı):** kayıtlı fire hareketi. Tahmini fire kullanılmaz.
+- **Eşik yok.** KPI yalnız oranı verir. "Tolerans dışı" uyarısı Settings'teki mevcut üretim tolerans profilinden okunur
+  ve ayrı bir karardır (YOL-D70 uyarıları; eşikler tahminle seçilmez).
+
+| # | Girdi | Beklenen |
+|---|---|---|
+| G-PR01M-1 | Girdi 10 000, çıktı 9 420, fire 480 | 100 kg → **1,00 %** |
+| G-PR01M-2 | Girdi 10 000, çıktı 9 700, fire 400 | −100 kg → S-6a (a): **−1,00 %** · (b): **1,00 %** |
+| G-PR01M-3 | Girdi 3 000, çıktı 2 950, fire 49 | 1 kg → 0,0333… → **0,03 %** |
+| G-PR01M-4 | Girdi 0 | `value = null` |
+
+### 3.6 `KPI-F01-OVERDUE` — vadesi geçmiş alacak (SRC, Confidential)
+
+- **Formül:** açık alacak kalemlerinin kalan tutarları, mevcut `ReportingPartyAgingCalculatorV1.Bucket` sonucu
+  `overdue0To30`, `overdue31To60`, `overdue61To90` veya `overdue90Plus` olanlar, para birimi başına toplanır.
+  `notDue` sayılmaz. `dueUnknown` ayrı bir değer olarak döner; toplama katılmaz, tahmin edilmez.
+- **Mevcut kuralla tutarlılık [D]:** yaşlandırma hesaplayıcısında `asOf − vade = 0` gün `overdue0To30` kovasına düşer.
+  Vadesi bugün olan kalem "vadesi geçmiş" sayılır. KPI farklı bir sınır kullanırsa ekran ile rapor ayrışır.
+  **Seçim S-7:** (a) mevcut kural aynen (öneri); (b) vade günü dahil edilmez. (b) seçilirse yaşlandırma raporu da
+  değişmelidir; bu da ayrı bir karardır.
+- **AI:** Confidential. `kpi.read.v1` bulut rotasında reddeder. No 128 gereği v1'de zamanlanmaz.
+
+| # | Girdi (Şirket-1, asOf 2027-01-10) | Beklenen |
+|---|---|---|
+| G-F01-1 | TRY A 15 000,00 vade 2027-01-02 · TRY B 4 250,50 vade 2026-12-01 · TRY C 500,00 vade 2027-01-10 · TRY D 8 000,00 vade 2027-01-15 · EUR E 1 200,00 vade 2026-11-20 · TRY F 3 000,00 vade yok | TRY **19 750,50** (A+B+C) · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** · D sayılmaz |
+| G-F01-2 | G-F01-1, S-7 (b) seçilirse | TRY **19 250,50** (C çıkar) |
+| G-F01-3 | Kısmi tahsil: kalem 10 000,00, tahsil 2 500,00, vadesi geçmiş | Kalan **7 500,00** sayılır |
+| G-F01-4 | Para birimi dönüşümü | Yapılmaz; TRY ile EUR toplanmaz |
+
+### 3.7 `KPI-M01-PENDING` — bekleyen/hatalı kayıt (SRC)
+
+- **Formül:** `hatalı = |Exceptions|`, `bekleyen = |Pending|`, `toplam = hatalı + bekleyen`. Kaynak:
+  `PostingQueuesV1`. [D]
+- **Seçim S-8:** (a) üç değer birlikte döner, kart toplamı gösterir ve iki değere iner (öneri); (b) yalnız toplam döner.
+- **Sınır:** muhasebe ilk yıl Mikro'dadır (DEC-INT-001). Bu sayı yalnız GöymenERP'deki aktarım kuyruğudur; defter
+  KPI'ı değildir.
+
+| # | Girdi | Beklenen |
+|---|---|---|
+| G-M01-1 | 3 hatalı, 5 bekleyen | hatalı **3**, bekleyen **5**, toplam **8** |
+| G-M01-2 | Kuyruk boş | **0 / 0 / 0**, `complete` |
+| G-M01-3 | Accounting cevap vermiyor | `null`, `unavailable` |
+
+### 3.8 `KPI-OTIF-30D` — zamanında ve tam (EK-26 dışı öneri)
+
+- **Formül:** satır başına mevcut `ReportingOtifCalculatorV1.Evaluate` çalışır. YOL-D29: sipariş miktarının tamamı söz
+  verilen güne kadar sevk edilmişse satır OTIF'tir; tolerans yoktur; kısmi sevk OTIF değildir. Oran mevcut `Percent`
+  yardımcısıyla hesaplanır. [D]
+- **Seçim S-9 (pencere):** (a) söz verilen günü son 30 gün içinde olan satırlar; (b) son 30 günde tamamen sevk edilen
+  satırlar. Bu KPI EK-26'da yok; eklenmesi ayrıca kararlaştırılmalıdır.
+
+| # | Girdi | Beklenen |
+|---|---|---|
+| G-OTIF-1 | Satır: sipariş 1 000, söz 2027-01-10; sevk 600 (01-08) + 400 (01-11) | söz gününe kadar 600 → **OTIF değil**; tam sevk günü 2027-01-11 |
+| G-OTIF-2 | 40 satır, 34'ü OTIF | **85,00 %** |
+| G-OTIF-3 | Pencerede satır yok | `null` |
+
+## 4. Onaydan sonra Codex için kabul listesi (DI-01) [Ön]
+
+- Her FormulaId ve sürüm için bu belgedeki bütün golden satırları birim testi olur. Seçimi yapılmayan alternatif
+  satırlar silinir, seçilen sonuç kalır.
+- Her FormulaId için başka şirket negatif testi ve kaynak çalışmıyor (`unavailable`) testi yazılır.
+- Yüzde KPI'ları `ReportingOtifCalculatorV1.Percent` yardımcısını yeniden kullanır; ikinci bir yuvarlama kodu yazılmaz.
+- F-01 yaşlandırma kovasını `ReportingPartyAgingCalculatorV1.Bucket` ile alır; sınır kodu kopyalanmaz.
+- Ekranda, raporda ve AI katmanında hesap yapılmaz. Hepsi aynı `IKpiCalculatorV1` çağrısını kullanır (`18_…` §2).
+
+## 5. Sinan'a soruların özeti (D-17; prova sonrası)
+
+| Kod | Soru | Öneri |
+|---|---|---|
+| S-0 | Tonaj ondalık sayısı | 3 ondalık |
+| S-1a/b/c | Sevk tonajında sayılan durum, kg kaynağı, gün | Onaylı irsaliye; kantar neti, yoksa belge; irsaliye tarihi |
+| S-3 | kg olmayan açık satır | Hariç tut + `partial` |
+| S-4a/b | Kantar istisnası tanımı ve dönemi | Tolerans dışı fark kaydı; iş günü |
+| S-5a/b/c | Verimde plan tabanı, kapsam, çıktı | Emir plan miktarı; tamamlanan emirler; yalnız mamul |
+| S-6a | Kütle dengesinde işaret | İşaret korunur |
+| S-7 | Vadesi bugün olan alacak | Mevcut yaşlandırma kuralı (vadesi geçmiş sayılır) |
+| S-8 | M-01 değerleri | Üç değer |
+| S-9 | OTIF KPI'ı eklensin mi, penceresi | Eklenecekse söz günü son 30 gün |
+
+Bu cevaplar gelene kadar FormulaId'ler **taslak** kalır. KPI aktivasyonu (EK-26 "aktivasyon yok") ayrı bir insan
+kararıdır.

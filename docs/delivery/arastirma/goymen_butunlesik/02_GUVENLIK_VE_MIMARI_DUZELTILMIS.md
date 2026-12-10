@@ -35,7 +35,7 @@ Bugün **hiçbir şey dışarı çıkmıyor**: tek taşıma `NoEgressAiExternalT
 | Denetim / telemetri | Soru, araç sonucu, cevap metni **saklanmaz**; OpenTelemetry varsayılan kapalı | — | — |
 | Ses girişi / çıkışı | Kodda ses yok (`AiPanel.tsx`) | — | — |
 
-Ret, kullanıcıya genel 403 "forbidden" olarak döner; "isim/tutar içeriyor" denmez. [D: `AiEndpoints.cs:91-94`, `aiText.ts:69-70`]
+Ret, kullanıcıya genel 403 "forbidden" olarak döner; "isim/tutar içeriyor" denmez. [D: `AiEndpoints.cs`, `aiText.ts`]
 
 ## 3. AI-D64 boşlukları ve düzeltme önerisi
 
