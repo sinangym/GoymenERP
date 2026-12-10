@@ -576,15 +576,30 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         }
 
         public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(Guid company, string? actor = null,
-            IInterceptor? probe = null)
+            IInterceptor? probe = null, IFinanceTryRateSourceV1? rates = null)
         {
             var (dbContext, companyContext, collector) = Tracked(company, probe);
             var service = new CustomerInstrumentAllocationService(dbContext, companyContext,
                 new FixedCurrentUser(actor ?? Actor, company), new SyntheticPermissions(), collector,
                 new FinanceAuditEnvelope(FinancePermissionNames.AllocationWrite, ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, rates);
             return new Scope<ICustomerInstrumentAllocationService>(dbContext, service,
                 new FinanceContext(company, actor ?? Actor, $"p2f1c-{Guid.NewGuid():N}", null));
+        }
+
+        /// <summary>P2-f1d: the party balance transfer over the same database, with SENTETIK owner / evidence / period answers.</summary>
+        public Scope<IFinancePartyBalanceTransferServiceV1> Transfers(Guid company, FinancePartyBalanceTransferOwnerProofV1 owner)
+        {
+            var (dbContext, companyContext, collector) = Tracked(company);
+            var user = new FixedCurrentUser(Actor, company);
+            var permissions = new SyntheticPermissions();
+            var service = new FinancePartyBalanceTransferServiceV1(dbContext, companyContext, user, permissions,
+                new SyntheticTransferOwner(owner), new SyntheticTransferEvidence(),
+                new PartyLedgerService(dbContext, companyContext, user, permissions), new SyntheticOpenPeriodRule(), collector,
+                new FinanceAuditEnvelope(FinancePartyBalanceTransferPermissionsV1.Record, ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return new Scope<IFinancePartyBalanceTransferServiceV1>(dbContext, service,
+                new FinanceContext(company, Actor, $"p2f1d-transfer-{Guid.NewGuid():N}", null));
         }
 
         public async Task<FinanceInvoiceOpenItemCancellationResultV1> CancelSalesInvoiceAsync(

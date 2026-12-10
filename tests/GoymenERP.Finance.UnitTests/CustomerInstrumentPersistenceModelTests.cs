@@ -306,8 +306,49 @@ public sealed class CustomerInstrumentPersistenceModelTests
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
+    [Fact]
+    public void The_endorsement_fx_and_transfer_migration_widens_the_checks_and_its_Down_refuses_first_with_52574()
+    {
+        // P2-f1d (SINAN-CEVAP 7578572430 items 1 and 2).
+        using var context = SqlModelContext();
+        var design = context.GetService<IDesignTimeModel>().Model;
+        var allocations = design.FindEntityType(typeof(CustomerInstrumentAllocationRow))!;
+        Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_CrossCurrency"
+            && check.Sql == FinanceDbContext.AllocationCrossCurrencyCheck);
+        Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_Beneficiary"
+            && check.Sql == FinanceDbContext.AllocationBeneficiaryCheck);
+        foreach (var name in new[] { nameof(CustomerInstrumentAllocationRow.ItemCurrencyId),
+                     nameof(CustomerInstrumentAllocationRow.ItemAmountText), nameof(CustomerInstrumentAllocationRow.ExchangeRateText),
+                     nameof(CustomerInstrumentAllocationRow.RateDay), nameof(CustomerInstrumentAllocationRow.AllocationPartyId),
+                     nameof(CustomerInstrumentAllocationRow.AllocationAccountId) })
+        {
+            Assert.True(allocations.FindProperty(name)!.IsNullable, name);
+        }
+
+        Assert.Equal("varchar(64)", allocations.FindProperty(nameof(CustomerInstrumentAllocationRow.ItemAmountText))!.GetColumnType());
+        var assignments = design.FindEntityType(typeof(FinancePartyBalanceAssignmentRow))!;
+        Assert.Contains(assignments.GetCheckConstraints(), check => check.Name == "CK_PartyBalanceAssignments_Identity"
+            && check.Sql == FinanceDbContext.PartyBalanceAssignmentIdentityCheck && check.Sql!.StartsWith("[Kind] IN (1,2,3,4) ", StringComparison.Ordinal));
+        var facts = design.FindEntityType(typeof(FinanceRealizedExchangeDifferenceRow))!;
+        Assert.Contains(facts.GetCheckConstraints(), check => check.Name == "CK_RealizedExchangeDifferences_Shape"
+            && check.Sql == FinanceDbContext.RealizedExchangeDifferenceCheck
+            && check.Sql!.StartsWith("[SourceKind] IN (1, 2, 3, 4, 5) ", StringComparison.Ordinal));
+
+        var migration = new AddEndorsementAllocationFxAndTransfer();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52574", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentAllocations]", guard, StringComparison.Ordinal);
+        Assert.Contains("[SourceKind] = 5", guard, StringComparison.Ordinal);
+        Assert.Contains("[Kind] = 4", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
     [Theory]
     [InlineData("amount")]
+    [InlineData("item-side")]
+    [InlineData("beneficiary")]
     [InlineData("release-twice")]
     [InlineData("release-without-kind")]
     [InlineData("release-before-date")]
@@ -339,6 +380,15 @@ public sealed class CustomerInstrumentPersistenceModelTests
         {
             case "amount":
                 allocation.AmountText = "300.00";
+                break;
+            case "item-side":
+                // P2-f1d: a release never rewrites the item side, its rate or its rate day (the receipt guard).
+                Release((int)CustomerInstrumentAllocationReleaseKind.Command, new DateOnly(2026, 10, 2));
+                allocation.ItemAmountText = "1";
+                break;
+            case "beneficiary":
+                Release((int)CustomerInstrumentAllocationReleaseKind.Command, new DateOnly(2026, 10, 2));
+                allocation.AllocationAccountId = Guid.NewGuid();
                 break;
             case "release-twice":
                 Release((int)CustomerInstrumentAllocationReleaseKind.Dishonour, new DateOnly(2026, 10, 2));

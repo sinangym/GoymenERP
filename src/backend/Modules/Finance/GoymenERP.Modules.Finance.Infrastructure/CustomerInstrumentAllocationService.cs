@@ -24,6 +24,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// (P2-f1a), the allocation only says which invoice it closed.</item>
 /// <item><b>Release</b> returns one active allocation explicitly. The reverse entry of a dishonour is made by the
 /// dishonour itself (<see cref="CustomerInstrumentService"/>), an invoice cancellation by the cancellation.</item>
+/// <item>P2-f1d (SINAN-CEVAP 7578572430 item 1): a TRY / foreign pair is allocated like a cross-currency receipt (FX-D) at
+/// the ENDORSEMENT day's TCMB forex selling rate (<see cref="FinanceCrossCurrencyAllocation"/>); a foreign item's realized
+/// exchange difference (FX-C, source kind <see cref="FinanceRealizedExchangeDifferenceSources.EndorsementAllocation"/>, the
+/// endorsement day as the settlement day) and a foreign instrument's rounding remainder on a TRY item (FNS-D172) ride the
+/// same save; a fact whose settlement rate is missing stays pending until the completion command (FNS-D170). Every release
+/// reverses those facts in its own save.</item>
+/// <item>P2-f1d (item 2): a party balance transfer may have moved the endorsement's unallocated credit (assignment kind
+/// <see cref="FinanceBalanceAssignmentKinds.Endorsement"/>); the beneficiary that holds it allocates it like a transferred
+/// receipt, and a release returns it to that beneficiary.</item>
 /// </list>
 /// Authority is the allocation permission (as for a receipt), measured before anything is read, after the reads and
 /// right before the save, replay included. The same key, payload and actor replays its first answer; another payload or
@@ -37,7 +46,8 @@ public sealed class CustomerInstrumentAllocationService(
     IFinancePermissionPort permissions,
     IAuditEventCollector auditEvents,
     FinanceAuditEnvelope envelope,
-    TimeProvider timeProvider) : ICustomerInstrumentAllocationService
+    TimeProvider timeProvider,
+    IFinanceTryRateSourceV1? tryRates = null) : ICustomerInstrumentAllocationService
 {
     public const string CreateCommand = "finance.customer-instrument.allocation.create.v1";
     public const string ReleaseCommand = "finance.customer-instrument.allocation.release.v1";
@@ -107,24 +117,55 @@ public sealed class CustomerInstrumentAllocationService(
                 Refused(context, CommandOutcome.ValidationFailed, Issue("allocationId", IdInUseCode)), cancellationToken);
         }
 
-        // The endorsement's own business date: an allocation is never dated before the credit it distributes.
+        // The endorsement's own business date: an allocation is never dated before the credit it distributes, and it is
+        // the rate day of a cross-currency pair and the settlement day of its realized exchange difference (P2-f1d).
         var endorsedOn = await dbContext.CustomerInstrumentMovements.AsNoTracking()
             .Where(row => row.InstrumentId == instrument.Id && row.ToStatus == (int)CustomerInstrumentStatus.Endorsed)
             .Select(row => (DateOnly?)row.OccurredOn)
             .SingleOrDefaultAsync(cancellationToken);
         FinanceAllocationMutation mutation;
+        FinanceCrossCurrencyPlan? crossCurrency;
         try
         {
-            // What the instrument's account can still reach of the item: its outstanding less any amount transferred away.
+            // P2-f1d (item 2): what the allocating account holds of the endorsement's unallocated credit and of the item —
+            // the instrument's own account, or the beneficiary a balance transfer moved them to. Tracked: a spent
+            // beneficiary position steps its version, so a concurrent transfer or allocation of the same position loses.
+            var sourcePositions = await FinancePartyBalanceAssignment.ReadAsync(dbContext,
+                FinanceBalanceAssignmentKinds.Endorsement, instrument.Id, instrument.PartyId, instrument.CompanyAccountId,
+                instrument.CurrencyId, state?.UnallocatedAmountText ?? instrument.AmountText, true, cancellationToken);
             var itemPositions = await FinancePartyBalanceAssignment.ReadAsync(dbContext,
                 FinanceBalanceAssignmentKinds.OpenItem, openItem.Id, openItem.PartyId, openItem.CompanyAccountId,
-                openItem.CurrencyId, openItem.OutstandingAmountText, false, cancellationToken);
-            var reachable = itemPositions.Select(null, null).AvailableAmount;
+                openItem.CurrencyId, openItem.OutstandingAmountText, true, cancellationToken);
+            var sourceOwner = sourcePositions.Select(request.AllocationPartyId, request.AllocationAccountId);
+            var itemOwner = itemPositions.Select(request.AllocationPartyId, request.AllocationAccountId);
+            var beneficiary = request.AllocationAccountId is not null;
+            // Refusals that need neither a rate nor an amount come first, with their own codes.
+            FinanceAllocationPolicy.PreflightEndorsement(instrument, openItem, state, normalized,
+                endorsedOn ?? DateOnly.MaxValue, beneficiary ? sourceOwner.CompanyAccountId : null,
+                beneficiary ? itemOwner.CompanyAccountId : null);
+            // An endorsed instrument without its endorsement movement has no date to measure from: refused, never guessed.
+            if (endorsedOn is null)
+            {
+                throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
+            }
+
+            // P2-f1d (item 1, FX-D FNS-D159): a TRY / foreign pair at the endorsement day's rate, the same currency as is.
+            crossCurrency = await FinanceCrossCurrencyAllocation.PlanAsync(tryRates, instrument.CurrencyId,
+                openItem.CurrencyId, request.AmountCurrencyId, normalized.Amount, endorsedOn.Value,
+                itemOwner.AvailableAmount, cancellationToken);
             mutation = FinanceAllocationPolicy.CreateEndorsement(instrument, openItem, state, normalized,
-                endorsedOn ?? DateOnly.MaxValue, reachable);
+                endorsedOn.Value, beneficiary ? sourceOwner.CompanyAccountId : null,
+                beneficiary ? itemOwner.CompanyAccountId : null, crossCurrency);
+            var sourceAmount = crossCurrency?.SourceAmount ?? normalized.Amount;
+            var itemAmount = crossCurrency?.ItemAmount ?? normalized.Amount;
+            FinanceAllocationPositions.RequireAvailable(sourceOwner, sourceAmount);
+            FinanceAllocationPositions.RequireAvailable(itemOwner, itemAmount);
+            sourcePositions.Spend(sourceOwner, sourceAmount);
+            itemPositions.Spend(itemOwner, itemAmount);
         }
         catch (FinanceAllocationPolicyException exception)
         {
+            dbContext.ChangeTracker.Clear();
             return await TerminalAsync(context, metadata, CreateCommand, payloadHash, instrument.Id, instrument.Id,
                 PolicyRefusal(context, exception), cancellationToken);
         }
@@ -165,7 +206,13 @@ public sealed class CustomerInstrumentAllocationService(
             InstrumentId = instrument.Id,
             OpenItemId = openItem.Id,
             CurrencyId = instrument.CurrencyId,
-            AmountText = normalized.Amount,
+            AmountText = crossCurrency?.SourceAmount ?? normalized.Amount,
+            ItemCurrencyId = crossCurrency?.ItemCurrencyId,
+            ItemAmountText = crossCurrency?.ItemAmount,
+            ExchangeRateText = crossCurrency?.ExchangeRate,
+            RateDay = crossCurrency?.RateDay,
+            AllocationPartyId = request.AllocationPartyId,
+            AllocationAccountId = request.AllocationAccountId,
             Status = FinanceAllocationStatuses.Active,
             Version = 1,
             Reason = normalized.Reason,
@@ -174,6 +221,26 @@ public sealed class CustomerInstrumentAllocationService(
             CreatedAtUtc = now,
         };
         dbContext.CustomerInstrumentAllocations.Add(allocation);
+        // P2-f1d (item 1, FX-C FNS-D158): the TL measurement of a foreign item closed by the endorsement rides the same save;
+        // no money moves. A missing settlement rate is a pending fact the completion command completes (FNS-D170).
+        if (await FinanceRealizedExchangeDifferences.RecordAsync(tryRates,
+                FinanceRealizedExchangeDifferenceSources.EndorsementAllocation, context.CompanyId, allocation.Id, openItem,
+                request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
+                FinanceAllocationSides.ItemAmount(allocation), endorsedOn.Value, request.EconomicDate, context.ActorId, now,
+                cancellationToken) is { } difference)
+        {
+            dbContext.RealizedExchangeDifferences.Add(difference);
+        }
+
+        // FNS-D172 (SINAN-CEVAP Issue #1189): a foreign instrument that closed a TRY item records the closed remainder.
+        if (crossCurrency is { RoundingDifference: not null } rounding)
+        {
+            dbContext.RealizedExchangeDifferences.Add(FinanceRealizedExchangeDifferences.Rounding(rounding,
+                FinanceRealizedExchangeDifferenceSources.EndorsementAllocation, context.CompanyId, allocation.Id, openItem,
+                request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
+                endorsedOn.Value, request.EconomicDate, context.ActorId, now));
+        }
+
         var result = Succeeded(context, allocation);
         AddCommand(context, metadata, CreateCommand, payloadHash, instrument.Id, result, now);
         return await SaveAsync(context, metadata, CreateCommand, payloadHash, instrument.Id, result, cancellationToken,
@@ -210,6 +277,9 @@ public sealed class CustomerInstrumentAllocationService(
         var state = await dbContext.CustomerInstrumentAllocationStates
             .SingleOrDefaultAsync(row => row.InstrumentId == allocation.InstrumentId, cancellationToken)
             ?? throw new InvalidOperationException("Ciro dağıtımının kaynak durumu okunamadı.");
+        var instrumentAccount = await dbContext.CustomerInstruments.AsNoTracking()
+            .Where(row => row.Id == allocation.InstrumentId).Select(row => row.CompanyAccountId)
+            .SingleAsync(cancellationToken);
         FinanceAllocationMutation mutation;
         try
         {
@@ -225,9 +295,11 @@ public sealed class CustomerInstrumentAllocationService(
 
         var now = timeProvider.GetUtcNow();
         var before = AuditView(allocation);
+        await RestoreBeneficiaryAsync(dbContext, allocation, instrumentAccount, openItem, true, cancellationToken);
         Release(allocation, openItem, state, mutation, CustomerInstrumentAllocationReleaseKind.Command, context.ActorId, now,
             NormalizeReason(request.Reason), request.EconomicDate, null);
         state.Version = checked(state.Version + 1);
+        await ReverseExchangeAsync(dbContext, allocation, request.EconomicDate, context.ActorId, now, cancellationToken);
         var result = Succeeded(context, allocation);
         AddCommand(context, metadata, ReleaseCommand, payloadHash, allocation.InstrumentId, result, now);
         return await SaveAsync(context, metadata, ReleaseCommand, payloadHash, allocation.InstrumentId, result,
@@ -330,13 +402,52 @@ public sealed class CustomerInstrumentAllocationService(
         }
     }
 
+    /// <summary>
+    /// P2-f1d (item 2): a release returns the allocated amounts to the beneficiary that spent them — the endorsement credit
+    /// position (kind <see cref="FinanceBalanceAssignmentKinds.Endorsement"/>) and, when <paramref name="restoreItem"/>, the
+    /// item's position — never to a newer successor. Nothing happens for the instrument's own account.
+    /// </summary>
+    internal static async Task RestoreBeneficiaryAsync(FinanceDbContext dbContext, CustomerInstrumentAllocationRow allocation,
+        Guid instrumentAccountId, FinanceOpenItemRow openItem, bool restoreItem, CancellationToken cancellationToken)
+    {
+        await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Endorsement,
+            allocation.InstrumentId, instrumentAccountId, allocation.AllocationAccountId, allocation.AmountText,
+            cancellationToken);
+        if (restoreItem)
+        {
+            await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.OpenItem, openItem.Id,
+                openItem.CompanyAccountId, allocation.AllocationAccountId, FinanceAllocationSides.ItemAmount(allocation),
+                cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// P2-f1d (item 1): the released allocation's realized exchange difference is reversed in the same save (append-only,
+    /// FX-C) — its completing fact when the pending one was completed, else its recorded fact; the rounding remainder of a
+    /// foreign instrument on a TRY item is its recorded fact.
+    /// </summary>
+    internal static async Task ReverseExchangeAsync(FinanceDbContext dbContext, CustomerInstrumentAllocationRow allocation,
+        DateOnly releasedOn, string actorId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                FinanceRealizedExchangeDifferenceSources.EndorsementAllocation, allocation.Id, releasedOn, actorId, now,
+                cancellationToken) is { } reversal)
+        {
+            dbContext.RealizedExchangeDifferences.Add(reversal);
+        }
+    }
+
     internal static CustomerInstrumentAllocationView View(CustomerInstrumentAllocationRow row,
         AmountDisclosure disclosure = AmountDisclosure.Visible) =>
         new CustomerInstrumentAllocationView(row.Id, row.CompanyId, row.InstrumentId, row.OpenItemId, row.CurrencyId,
             Amount(row.AmountText, row.CurrencyId, disclosure), (FinanceAllocationStatus)row.Status, row.Version.ToString(CultureInfo.InvariantCulture),
             row.Reason, row.EconomicDate, row.CreatedBy, row.CreatedAtUtc,
             row.ReleaseKind is { } kind ? (CustomerInstrumentAllocationReleaseKind)kind : null,
-            row.ReleasedBy, row.ReleasedAtUtc, row.ReleaseReason, row.ReleaseEconomicDate);
+            row.ReleasedBy, row.ReleasedAtUtc, row.ReleaseReason, row.ReleaseEconomicDate,
+            row.ItemCurrencyId,
+            row.ItemCurrencyId is { } itemCurrency && row.ItemAmountText is { } itemAmount
+                ? Amount(itemAmount, itemCurrency, disclosure) : null,
+            row.ExchangeRateText, row.RateDay, row.AllocationPartyId, row.AllocationAccountId);
 
     internal static string AuditView(CustomerInstrumentAllocationRow row) => JsonSerializer.Serialize(View(row), Json);
 
@@ -369,7 +480,14 @@ public sealed class CustomerInstrumentAllocationService(
         var disclosure = Disclosure(decision);
         return disclosure == AmountDisclosure.Visible
             ? result
-            : result with { Resource = resource with { Amount = new AmountView(disclosure, null) } };
+            : result with
+            {
+                Resource = resource with
+                {
+                    Amount = new AmountView(disclosure, null),
+                    ItemAmount = resource.ItemAmount is null ? null : new AmountView(disclosure, null),
+                },
+            };
     }
 
     private async Task<CustomerInstrumentAllocationCommandResult?> StartAsync(FinanceContext context,

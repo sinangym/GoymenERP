@@ -7077,6 +7077,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Down refuses (52573, used by no other migration) while any of their rows exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073605_AddCustomerInstrumentAllocations.cs"] =
                     new("36f74048dd7318b8b256297f1a74d6665fbbe9530bb4f110b5700f38de5046aa", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-f1d: cross-currency / beneficiary endorsement allocation columns and the widened source / assignment kinds
+                // (pure DDL Up); Down refuses (52574, used by no other migration) while such a row exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210103102_AddEndorsementAllocationFxAndTransfer.cs"] =
+                    new("37fba513c6384507f3cd611867c9ff3158225bc6ca252b1c478f0a03eb264360", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.

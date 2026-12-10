@@ -31,6 +31,8 @@ vi.mock('./openItemReadHttp', () => ({ fetchOpenItems: vi.fn(), fetchOpenItem: v
 const SECOND_ID = 'c1000000-0000-4000-8000-000000000002'
 const OPEN_ITEM = 'd1000000-0000-4000-8000-000000000001'
 const ALLOCATION_ID = 'd2000000-0000-4000-8000-000000000002'
+const TRY_CURRENCY = 'e1000000-0000-4000-8000-000000000001'
+const CROSS_ITEM = 'd1000000-0000-4000-8000-00000000000f'
 
 function endorsed(overrides: Record<string, unknown> = {}) {
   return instrumentBody({ status: 'Endorsed', version: '2', statusChangedOn: '2026-09-26', endorseePartyId: SUPPLIER_PARTY,
@@ -77,6 +79,8 @@ function allocation(overrides: Record<string, unknown> = {}) {
     currencyId: INSTRUMENT_CURRENCY, amount: money('400.00'), status: 'Active', version: '1', reason: 'SENTETIK dağıtım',
     economicDate: '2026-09-28', createdBy: 'SENTETIK-clerk', createdAtUtc: '2026-09-28T09:00:00+00:00',
     releaseKind: null, releasedBy: null, releasedAtUtc: null, releaseReason: null, releaseEconomicDate: null,
+    itemCurrencyId: null, itemAmount: null, exchangeRate: null, rateDay: null, allocationPartyId: null,
+    allocationAccountId: null,
     ...shaped,
   }
 }
@@ -177,6 +181,22 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
       .toEqual([`SENTETIK-CEK-1: ${OVERDUE.succeeded}`])
   })
 
+  it('clears the bulk result when the as-of day changes (#1292 review A P3)', async () => {
+    const items = [endorsed({ serialNumber: 'SENTETIK-CEK-1' })]
+    const { port, commands } = overduePort(() => items)
+    renderFinance(<OverdueEndorsementsPanel />, { port })
+    const panel = await screen.findByRole('region', { name: OVERDUE.title })
+    await within(panel).findByRole('table', { name: OVERDUE.caption })
+    fireEvent.click(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll }))
+    fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    await commands[0].resolve(bulkResult([refusedItem(INSTRUMENT_ID, 'VersionConflict', 'version_conflict')]))
+    await screen.findByRole('status', { name: OVERDUE.resultTitle })
+
+    fireEvent.change(within(panel).getByLabelText(OVERDUE.asOf), { target: { value: '2026-11-30' } })
+    await waitFor(() => expect(screen.queryByRole('status', { name: OVERDUE.resultTitle })).toBeNull())
+  })
+
   it('shows the empty list, hides itself without the grant and refuses an answer for another day', async () => {
     const empty = overduePort(() => [])
     const { unmount } = renderFinance(<OverdueEndorsementsPanel />, { port: empty.port })
@@ -219,7 +239,8 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
 describe('Endorsement allocations (P2-f1c madde 2)', () => {
   it('shows the server unallocated figure and allocates to a chosen open item with one key and id across an unknown answer', async () => {
     vi.mocked(fetchOpenItems).mockResolvedValue({ type: 'ok-single', data: { companyId: INSTRUMENT_COMPANY,
-      items: [openItem(), openItem({ id: 'd1000000-0000-4000-8000-00000000000f', currencyId: 'e1000000-0000-4000-8000-000000000001' })],
+      items: [openItem(), openItem({ id: CROSS_ITEM, currencyId: TRY_CURRENCY }),
+        openItem({ id: 'd1000000-0000-4000-8000-00000000000e', direction: 'Payable' })],
       nextCursor: null } } as never)
     let page = allocationPage([allocation(), allocation({ id: 'd2000000-0000-4000-8000-000000000003', status: 'Released',
       version: '2', releaseKind: 'Dishonour', releasedBy: 'SENTETIK', releasedAtUtc: '2026-10-20T09:00:00+00:00',
@@ -236,8 +257,10 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     const form = within(section).getByRole('form', { name: ALLOCATION.submit })
     const select = within(form).getByLabelText(ALLOCATION.openItem) as HTMLSelectElement
     await waitFor(() => expect(select.disabled).toBe(false))
-    // Only the customer's open receivable items in the instrument's currency are offered.
-    expect(within(select).getAllByRole('option')).toHaveLength(2)
+    // The customer's open receivable items are offered — P2-f1d: another currency too (a cross-currency allocation);
+    // a payable item never.
+    expect(within(select).getAllByRole('option')).toHaveLength(3)
+    expect(within(form).queryByLabelText(ALLOCATION.amountCurrency)).toBeNull()
     fireEvent.change(select, { target: { value: OPEN_ITEM } })
     fireEvent.change(within(form).getByLabelText(ALLOCATION.amount), { target: { value: '600,00' } })
     fireEvent.change(within(form).getByLabelText(ALLOCATION.date), { target: { value: '2026-09-28' } })
@@ -248,6 +271,8 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     const request = commands[0].request as unknown as Record<string, unknown>
     expect(request).toMatchObject({ instrumentId: INSTRUMENT_ID, expectedInstrumentVersion: '2', openItemId: OPEN_ITEM,
       expectedOpenItemVersion: '3', amount: '600.00', reason: 'SENTETIK kapama', economicDate: '2026-09-28' })
+    // A same-currency allocation names no amount currency (its idempotency hash stays the P2-f1c one).
+    expect('amountCurrencyId' in request).toBe(false)
 
     await commands[0].resolve(NO_REPLY)
     await within(form).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
@@ -262,6 +287,74 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     await within(section).findByText(ALLOCATION.done)
     // Fully allocated: no form is offered any more.
     await waitFor(() => expect(within(section).queryByRole('form', { name: ALLOCATION.submit })).toBeNull())
+  })
+
+  it('allocates to an item in another currency with the foreign amount currency the user names (P2-f1d madde 1)', async () => {
+    vi.mocked(fetchOpenItems).mockResolvedValue({ type: 'ok-single', data: { companyId: INSTRUMENT_COMPANY,
+      items: [openItem({ id: CROSS_ITEM, currencyId: TRY_CURRENCY, version: '7' })], nextCursor: null } } as never)
+    const cross = allocation({ id: 'd2000000-0000-4000-8000-000000000009', amount: '100.00', itemCurrencyId: TRY_CURRENCY,
+      itemAmount: { disclosure: 'Visible', money: { amount: '3512.34', currencyId: TRY_CURRENCY } },
+      exchangeRate: '35.1234', rateDay: '2026-09-26', openItemId: CROSS_ITEM })
+    const page = allocationPage([cross], '900.00')
+    const { port, commands } = recordingPort((method) => method === 'customerInstrumentAllocations' ? found(page) : NO_REPLY)
+    const instrument = decodeCustomerInstrument(endorsed(), INSTRUMENT_COMPANY)
+    if (!instrument.ok) throw new Error('fixture')
+    renderFinance(<EndorsementAllocations instrument={instrument.value} />, { port })
+    const section = await screen.findByRole('region', { name: ALLOCATION.title })
+    // The server's item side and rate are shown as given, never converted here.
+    const itemSide = within(section).getByText(/kur 35\.1234 \(2026-09-26\)/)
+    expect(itemSide.getAttribute('data-item-currency')).toBe(TRY_CURRENCY)
+    expect(itemSide.textContent).toContain('3.512,34')
+
+    const form = within(section).getByRole('form', { name: ALLOCATION.submit })
+    const select = within(form).getByLabelText(ALLOCATION.openItem) as HTMLSelectElement
+    await waitFor(() => expect(select.disabled).toBe(false))
+    fireEvent.change(select, { target: { value: CROSS_ITEM } })
+    const currency = within(form).getByLabelText(ALLOCATION.amountCurrency) as HTMLSelectElement
+    expect(within(currency).getAllByRole('option').map((option) => (option as HTMLOptionElement).value))
+      .toEqual(['', INSTRUMENT_CURRENCY, TRY_CURRENCY])
+    fireEvent.change(within(form).getByLabelText(ALLOCATION.amount), { target: { value: '100,00' } })
+    fireEvent.change(within(form).getByLabelText(ALLOCATION.date), { target: { value: '2026-09-28' } })
+    fireEvent.change(within(form).getByLabelText(ALLOCATION.reason), { target: { value: 'SENTETIK dövizli kapama' } })
+    // Without the amount's currency nothing leaves.
+    fireEvent.click(within(form).getByRole('button', { name: ALLOCATION.submit }))
+    await within(form).findByText('Alanları kontrol edin.')
+    expect(commands).toHaveLength(0)
+    fireEvent.change(currency, { target: { value: INSTRUMENT_CURRENCY } })
+    fireEvent.click(within(form).getByRole('button', { name: ALLOCATION.submit }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    expect(commands[0].request).toMatchObject({ openItemId: CROSS_ITEM, expectedOpenItemVersion: '7', amount: '100.00',
+      amountCurrencyId: INSTRUMENT_CURRENCY })
+    // A missing endorsement-day rate is the server's refusal, in the user's words.
+    await commands[0].resolve(body({ outcome: 'ValidationFailed', resource: null, isReplay: false,
+      originalCorrelationId: 'SENTETIK', issues: [{ field: 'amountCurrencyId', code: 'finance_allocation_rate_unavailable' }] }))
+    await within(form).findByText(/Ciro gününün TCMB döviz satış kuru bulunamadı/)
+  })
+
+  it('refuses a cross-currency or beneficiary shape the stored checks forbid (P2-f1d)', () => {
+    const cross = { itemCurrencyId: TRY_CURRENCY, exchangeRate: '35.1234', rateDay: '2026-09-26',
+      itemAmount: { disclosure: 'Visible', money: { amount: '3512.34', currencyId: TRY_CURRENCY } } }
+    const decode = (overrides: Record<string, unknown>) =>
+      decodeCustomerInstrumentAllocationPage(allocationPage([allocation(overrides)], '600.00'), INSTRUMENT_COMPANY,
+        INSTRUMENT_ID).ok
+    expect(decode(cross)).toBe(true)
+    // All four or none; never the instrument's own currency; the item side in the item's currency, same disclosure.
+    expect(decode({ ...cross, rateDay: null })).toBe(false)
+    expect(decode({ exchangeRate: '35.1234' })).toBe(false)
+    expect(decode({ ...cross, itemCurrencyId: INSTRUMENT_CURRENCY,
+      itemAmount: { disclosure: 'Visible', money: { amount: '1', currencyId: INSTRUMENT_CURRENCY } } })).toBe(false)
+    expect(decode({ ...cross, itemAmount: money('3512.34') })).toBe(false)
+    expect(decode({ ...cross, itemAmount: { disclosure: 'Redacted', money: null } })).toBe(false)
+    expect(decode({ ...cross, exchangeRate: '0' })).toBe(false)
+    // A beneficiary is both ids or neither.
+    expect(decode({ allocationPartyId: SUPPLIER_PARTY, allocationAccountId: SUPPLIER_ACCOUNT })).toBe(true)
+    expect(decode({ allocationPartyId: SUPPLIER_PARTY })).toBe(false)
+    expect(decode({ allocationAccountId: SUPPLIER_ACCOUNT })).toBe(false)
+    // A view without the new keys is not this contract.
+    const legacy = allocation() as Record<string, unknown>
+    delete legacy.rateDay
+    expect(decodeCustomerInstrumentAllocationPage(allocationPage([legacy], '600.00'), INSTRUMENT_COMPANY, INSTRUMENT_ID).ok)
+      .toBe(false)
   })
 
   it('refuses an allocation page or view that breaks the stored rules', () => {

@@ -33,14 +33,26 @@ internal static class FinancePartyBalanceTransferSnapshotReader
                     || held.Any(a => a.Kind == FinanceBalanceAssignmentKinds.Payment && a.SourceId == x.Id))
                 && !database.PaymentReversalProposals.Any(r => r.PaymentId == x.Id && r.Status == ReversalProposalStatuses.Approved))
             .OrderBy(x => x.Id).Take(take).ToListAsync(cancellationToken);
-        if (items.Count + receipts.Count + payments.Count > PartyBalanceRules.MaximumFacts) return null;
+        // P2-f1d (SINAN-CEVAP 7578572430 item 2): an endorsed customer instrument's UNALLOCATED credit moves with the balance
+        // like a receipt's — the instruments of this account, or whose credit an earlier transfer moved to it. A dishonoured
+        // (re-opened) endorsement has no credit left; the instrument itself never moves.
+        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        const int settled = (int)CustomerInstrumentStatus.EndorsementSettled;
+        var endorsements = await database.CustomerInstruments.AsNoTracking().Where(x => (x.Status == endorsed || x.Status == settled)
+                && (x.PartyId == party && x.CompanyAccountId == account
+                    || held.Any(a => a.Kind == FinanceBalanceAssignmentKinds.Endorsement && a.SourceId == x.Id)))
+            .OrderBy(x => x.Id).Take(take).ToListAsync(cancellationToken);
+        if (items.Count + receipts.Count + payments.Count + endorsements.Count > PartyBalanceRules.MaximumFacts) return null;
         var receiptIds = receipts.Select(x => x.Id).ToArray();
         var paymentIds = payments.Select(x => x.Id).ToArray();
         var states = await database.SourceAllocationStates.AsNoTracking().Where(x => receiptIds.Contains(x.SourceId))
             .ToDictionaryAsync(x => x.SourceId, cancellationToken);
         var paymentStates = await database.PaymentAllocationStates.AsNoTracking().Where(x => paymentIds.Contains(x.PaymentId))
             .ToDictionaryAsync(x => x.PaymentId, cancellationToken);
-        var allIds = items.Select(x => x.Id).Concat(receiptIds).Concat(paymentIds).ToArray();
+        var endorsementIds = endorsements.Select(x => x.Id).ToArray();
+        var endorsementStates = await database.CustomerInstrumentAllocationStates.AsNoTracking()
+            .Where(x => endorsementIds.Contains(x.InstrumentId)).ToDictionaryAsync(x => x.InstrumentId, cancellationToken);
+        var allIds = items.Select(x => x.Id).Concat(receiptIds).Concat(paymentIds).Concat(endorsementIds).ToArray();
         var assignments = await database.PartyBalanceAssignments.AsNoTracking().Where(x => allIds.Contains(x.SourceId))
             .OrderBy(x => x.Kind).ThenBy(x => x.SourceId).ThenBy(x => x.CurrentAccountId).ToListAsync(cancellationToken);
         var bySource = assignments.ToLookup(x => (x.Kind, x.SourceId));
@@ -64,12 +76,22 @@ internal static class FinancePartyBalanceTransferSnapshotReader
             Add(FinanceBalanceAssignmentKinds.Payment, payment.Id, payment.PartyId, payment.CompanyAccountId, payment.CurrencyId,
                 payment.Version, state?.Version, payment.AmountText, state?.UnallocatedAmountText ?? payment.AmountText);
         }
+        foreach (var instrument in endorsements)
+        {
+            endorsementStates.TryGetValue(instrument.Id, out var state);
+            if (state is not null && (state.CurrencyId != instrument.CurrencyId
+                || !FinanceExactDecimalText.Equal(state.OriginalAmountText, instrument.AmountText))) return null;
+            Add(FinanceBalanceAssignmentKinds.Endorsement, instrument.Id, instrument.PartyId, instrument.CompanyAccountId,
+                instrument.CurrencyId, instrument.Version, state?.Version, instrument.AmountText,
+                state?.UnallocatedAmountText ?? instrument.AmountText);
+        }
         var version = FinancePartyBalanceTransferPolicy.SnapshotVersion(owner, currencies, sources);
         return new FinancePartyBalanceTransferSnapshot(new FinancePartyBalanceTransferPreviewV1(context.CompanyId, owner, version, currencies,
             sources.Count(x => x.Kind == FinanceBalanceAssignmentKinds.OpenItem),
             sources.Count(x => x.Kind == FinanceBalanceAssignmentKinds.Receipt),
             sources.Count(x => x.Kind == FinanceBalanceAssignmentKinds.Payment),
-            sources.Count > 0 || currencies.Any(x => x.Side != PartyLedgerBalanceSide.Zero)), sources);
+            sources.Count > 0 || currencies.Any(x => x.Side != PartyLedgerBalanceSide.Zero),
+            sources.Count(x => x.Kind == FinanceBalanceAssignmentKinds.Endorsement)), sources);
 
         void Add(int kind, Guid id, Guid originalParty, Guid originalAccount, Guid currency, long version,
             long? allocationVersion, string originalAmount, string available)

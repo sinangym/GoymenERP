@@ -210,6 +210,30 @@ public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext databa
                 state.Version = checked(state.Version + 1); state.UpdatedBy = context.ActorId; state.UpdatedAtUtc = now;
             }
         }
+        else if (source.Kind == FinanceBalanceAssignmentKinds.Endorsement)
+        {
+            // P2-f1d (item 2): the instrument's allocation state is its race fence (allocation, release, dishonour, transfer):
+            // a dishonour or allocation that read the state before this transfer loses on its version or key, and the
+            // transfer loses to one that committed first. The instrument itself is not changed.
+            var instrument = await database.CustomerInstruments.AsNoTracking()
+                .SingleAsync(x => x.Id == source.SourceId, cancellationToken);
+            if (instrument.Version != source.SourceVersion
+                || instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled))
+                throw new DbUpdateConcurrencyException();
+            var state = await database.CustomerInstrumentAllocationStates.SingleOrDefaultAsync(x => x.InstrumentId == source.SourceId, cancellationToken);
+            if (state is null)
+            {
+                if (source.AllocationVersion is not null) throw new DbUpdateConcurrencyException();
+                database.CustomerInstrumentAllocationStates.Add(new CustomerInstrumentAllocationStateRow() { CompanyId = context.CompanyId,
+                    InstrumentId = source.SourceId, CurrencyId = source.CurrencyId, OriginalAmountText = source.OriginalAmount,
+                    UnallocatedAmountText = source.OriginalAmount, Version = 1, UpdatedBy = context.ActorId, UpdatedAtUtc = now });
+            }
+            else
+            {
+                if (state.Version != source.AllocationVersion) throw new DbUpdateConcurrencyException();
+                state.Version = checked(state.Version + 1); state.UpdatedBy = context.ActorId; state.UpdatedAtUtc = now;
+            }
+        }
         else
         {
             var state = await database.PaymentAllocationStates.SingleOrDefaultAsync(x => x.PaymentId == source.SourceId, cancellationToken);

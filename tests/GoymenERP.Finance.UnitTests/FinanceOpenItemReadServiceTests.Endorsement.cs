@@ -56,4 +56,41 @@ public sealed partial class FinanceOpenItemReadServiceTests
             Assert.Equal(amount, Assert.Single(read.Resource!.Items).OutstandingAmount.Money!.Amount);
         }
     }
+    [Fact]
+    public async Task Historical_cross_currency_endorsement_allocation_replays_its_item_side_on_its_own_date()
+    {
+        // P2-f1d (SINAN-CEVAP 7578572430 item 1): a foreign instrument closed 25.25 of this item in the ITEM's currency at the
+        // endorsement day's rate; the dated read replays that side, never the instrument's amount.
+        var row = DatedRow(); row.EconomicDate = new(2026, 11, 1); row.Version = 2;
+        row.OutstandingAmountText = "100.25"; row.Status = FinanceOpenItemStatuses.Open;
+        await using var run = await Run.CreateAsync(row);
+        var instrument = Guid.NewGuid();
+        var foreign = Guid.NewGuid();
+        run.Db.CustomerInstrumentAllocations.Add(new CustomerInstrumentAllocationRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, InstrumentId = instrument, OpenItemId = row.Id, CurrencyId = foreign,
+            AmountText = "1", ItemCurrencyId = row.CurrencyId, ItemAmountText = "25.25", ExchangeRateText = "25.25",
+            RateDay = new(2026, 11, 28), Reason = "SENTETIK", Status = FinanceAllocationStatuses.Active, Version = 1,
+            EconomicDate = new(2026, 11, 30), CreatedBy = "SENTETIK", CreatedAtUtc = CreatedAtUtc,
+        });
+        run.Db.CustomerInstruments.Add(new CustomerInstrumentRow
+        {
+            Id = instrument, CompanyId = Company, Version = 2, Kind = (int)CustomerInstrumentKind.Cheque,
+            Status = (int)CustomerInstrumentStatus.Endorsed, PartyId = row.PartyId, CompanyAccountId = row.CompanyAccountId,
+            SerialNumber = "SENTETIK-CEK-FX", Drawer = "SENTETIK", BankName = "SENTETIK", DueOn = new(2026, 12, 1),
+            ReceivedOn = new(2026, 11, 1), CurrencyId = foreign, AmountText = "1", ProfileId = "SENTETIK",
+            ProfileVersion = "1", StatusChangedOn = new(2026, 11, 28), EndorseePartyId = Guid.NewGuid(),
+            EndorseeCompanyAccountId = Guid.NewGuid(), ReceivedBy = "SENTETIK", ReceivedAtUtc = CreatedAtUtc,
+            UpdatedBy = "SENTETIK", UpdatedAtUtc = CreatedAtUtc,
+        });
+        await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        var service = run.Service(Company, "reader", Allowed(12));
+        foreach (var (date, amount) in new[] { (new DateOnly(2026, 11, 29), "125.50"), (new DateOnly(2026, 11, 30), "100.25") })
+        {
+            var read = await service.ListAsOfAuthorizedAsync(Context(Company, "reader"), date, FinanceOpenItemDirectionV1.Receivable,
+                new SourceListRequest(null), CancellationToken.None);
+            Assert.Equal(ReadOutcome.Found, read.Outcome);
+            Assert.Equal(amount, Assert.Single(read.Resource!.Items).OutstandingAmount.Money!.Amount);
+        }
+    }
 }

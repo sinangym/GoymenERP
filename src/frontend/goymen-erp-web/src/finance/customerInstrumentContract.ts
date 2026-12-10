@@ -528,6 +528,17 @@ export interface CustomerInstrumentAllocationView {
   readonly releasedAtUtc: string | null
   readonly releaseReason: string | null
   readonly releaseEconomicDate: string | null
+  /**
+   * P2-f1d (SINAN-CEVAP 7578572430 madde 1): a cross-currency allocation's open item side, its TCMB forex selling rate and
+   * the rate day (the endorsement day) — all four or none. The item side follows the same disclosure as `amount`.
+   */
+  readonly itemCurrencyId: string | null
+  readonly itemAmount: AmountView | null
+  readonly exchangeRate: string | null
+  readonly rateDay: string | null
+  /** P2-f1d (madde 2): the beneficiary account that allocated a credit a balance transfer moved to it (both or neither). */
+  readonly allocationPartyId: string | null
+  readonly allocationAccountId: string | null
 }
 
 export interface CustomerInstrumentAllocationPage {
@@ -567,6 +578,8 @@ export interface CreateCustomerInstrumentAllocationRequest {
   readonly amount: string
   readonly reason: string
   readonly economicDate: string
+  /** P2-f1d: a cross-currency pair names the FOREIGN side's currency (the amount's); left out for the same currency. */
+  readonly amountCurrencyId?: string
 }
 
 export interface ReleaseCustomerInstrumentAllocationRequest {
@@ -668,6 +681,7 @@ export function decodeCustomerInstrumentBulkSettleResult(
 const ALLOCATION_KEYS = [
   'id', 'companyId', 'instrumentId', 'openItemId', 'currencyId', 'amount', 'status', 'version', 'reason', 'economicDate',
   'createdBy', 'createdAtUtc', 'releaseKind', 'releasedBy', 'releasedAtUtc', 'releaseReason', 'releaseEconomicDate',
+  'itemCurrencyId', 'itemAmount', 'exchangeRate', 'rateDay', 'allocationPartyId', 'allocationAccountId',
 ] as const
 const RELEASE_KINDS: readonly string[] = ['Command', 'Dishonour', 'InvoiceCancellation']
 
@@ -699,6 +713,22 @@ export function decodeCustomerInstrumentAllocation(
   } else {
     return FAIL
   }
+  // P2-f1d: the database's CK_CustomerInstrumentAllocations_CrossCurrency / _Beneficiary, read back.
+  let itemAmount: AmountView | null = null
+  if (v.itemCurrencyId === null) {
+    if (v.itemAmount !== null || v.exchangeRate !== null || v.rateDay !== null) return FAIL
+  } else {
+    if (!isBoundUuid(v.itemCurrencyId) || v.itemCurrencyId === v.currencyId || typeof v.exchangeRate !== 'string'
+      || !isPositiveDecimalText(v.exchangeRate) || !isDate(v.rateDay)) {
+      return FAIL
+    }
+    itemAmount = decodeAmount(v.itemAmount, v.itemCurrencyId)
+    if (itemAmount === null || itemAmount.disclosure !== amount.disclosure) return FAIL
+  }
+  if (v.allocationPartyId === null ? v.allocationAccountId !== null
+    : !isBoundUuid(v.allocationPartyId) || !isBoundUuid(v.allocationAccountId)) {
+    return FAIL
+  }
   return ok({
     id: v.id,
     companyId,
@@ -717,6 +747,12 @@ export function decodeCustomerInstrumentAllocation(
     releasedAtUtc: v.releasedAtUtc as string | null,
     releaseReason: v.releaseReason as string | null,
     releaseEconomicDate: v.releaseEconomicDate as string | null,
+    itemCurrencyId: v.itemCurrencyId as string | null,
+    itemAmount,
+    exchangeRate: v.exchangeRate as string | null,
+    rateDay: v.rateDay as string | null,
+    allocationPartyId: v.allocationPartyId as string | null,
+    allocationAccountId: v.allocationAccountId as string | null,
   })
 }
 

@@ -623,12 +623,34 @@ public sealed partial class CustomerInstrumentServiceTests
         }
 
         public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(string actor, Guid? company = null,
-            IFinancePermissionPort? permissions = null)
+            IFinancePermissionPort? permissions = null, IFinanceTryRateSourceV1? rates = null)
         {
             var (context, companyContext, collector) = Tracked(company ?? Company);
             var service = new CustomerInstrumentAllocationService(context, companyContext, new User(actor, company ?? Company),
-                permissions ?? new AllowAll(), collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System);
+                permissions ?? new AllowAll(), collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System,
+                rates);
             return new Scope<ICustomerInstrumentAllocationService>(context, service, Finance(company ?? Company, actor));
+        }
+
+        /// <summary>P2-f1d: the FX-C completion command over the same store (pending endorsement facts included).</summary>
+        public Scope<IFinanceRealizedExchangeCompletionServiceV1> Completions(string actor, IFinanceTryRateSourceV1 rates)
+        {
+            var (context, companyContext, collector) = Tracked(Company);
+            var service = new FinanceRealizedExchangeCompletionService(context, companyContext, new User(actor, Company),
+                new AllowAll(), collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System, rates);
+            return new Scope<IFinanceRealizedExchangeCompletionServiceV1>(context, service, Finance(Company, actor));
+        }
+
+        /// <summary>P2-f1d: the party balance transfer (KLN-D38) over the same store, with SENTETIK owner/evidence/period answers.</summary>
+        public Scope<IFinancePartyBalanceTransferServiceV1> Transfers(string actor, FinancePartyBalanceTransferOwnerProofV1 owner)
+        {
+            var (context, companyContext, collector) = Tracked(Company);
+            var user = new User(actor, Company);
+            var permissions = new AllowAll();
+            var service = new FinancePartyBalanceTransferServiceV1(context, companyContext, user, permissions,
+                new TransferOwnerPort(owner), new TransferEvidencePort(), new PartyLedgerService(context, companyContext, user, permissions),
+                new OpenPeriod(), collector, Envelope(FinancePartyBalanceTransferPermissionsV1.Record), TimeProvider.System);
+            return new Scope<IFinancePartyBalanceTransferServiceV1>(context, service, Finance(Company, actor));
         }
 
         public Scope<IReversalProposalService> Reversals(string actor)

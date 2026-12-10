@@ -119,9 +119,13 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                 && endorsedIds.Contains(x.InstrumentId)).OrderBy(x => x.InstrumentId));
             var endorsed = await Rows(db.CustomerInstruments.AsNoTracking().Where(x => x.CompanyId == companyId
                 && endorsedIds.Contains(x.Id)).OrderBy(x => x.Id));
+            // P2-f1d (item 2): the endorsement credit positions a balance transfer moved (the beneficiary resolver's input).
+            var endorsementAssignments = await Rows(db.PartyBalanceAssignments.AsNoTracking().Where(x => x.CompanyId == companyId
+                    && x.Kind == FinanceBalanceAssignmentKinds.Endorsement && endorsedIds.Contains(x.SourceId))
+                .OrderBy(x => x.SourceId).ThenBy(x => x.CurrentAccountId));
             return new(items, admissions, allocations, sources, events, reversals, credits, reductions, cancellations,
                 states, assignments, cancellationItems, instruments, movements, bankClaims,
-                endorsementAllocations, endorsementStates, endorsed, offsets);
+                endorsementAllocations, endorsementStates, endorsed, offsets, endorsementAssignments);
         }
     }
 
@@ -139,7 +143,8 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         FinanceBankTransactionClaimRow[]? BankClaims = null,
         CustomerInstrumentAllocationRow[]? EndorsementAllocations = null,
         CustomerInstrumentAllocationStateRow[]? EndorsementStates = null,
-        CustomerInstrumentRow[]? EndorsedInstruments = null, FinancePartyOffsetRow[]? Offsets = null);
+        CustomerInstrumentRow[]? EndorsedInstruments = null, FinancePartyOffsetRow[]? Offsets = null,
+        FinancePartyBalanceAssignmentRow[]? EndorsementAssignments = null);
 
     internal static FinanceSalesInvoiceSettlementV1 Project(Guid companyId, Guid invoiceId, Snapshot proof)
     {
@@ -283,29 +288,43 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
 
     /// <summary>
     /// P2-f1c (SINAN-CEVAP 7568133617 item 2): what the ACTIVE endorsement allocations closed of one item. Each must belong to
-    /// an endorsement still standing (Endorsed / EndorsementSettled) of the item's own account and currency, and the
-    /// endorsement's whole aggregate must reconcile (unallocated + active = face value). Null when anything disagrees.
+    /// an endorsement still standing (Endorsed / EndorsementSettled), and the endorsement's whole aggregate must reconcile
+    /// (unallocated + active = face value, in the instrument's currency). P2-f1d: a cross-currency allocation counts its item
+    /// side in the item's currency (FX-D), and the instrument's and the item's positions are resolved for the allocation's
+    /// beneficiary exactly as the command resolved them (the receipt path's resolver). Null when anything disagrees.
     /// </summary>
     private static FinanceExactDecimalText? EndorsementApplied(Guid companyId, FinanceOpenItemRow item, Snapshot proof)
     {
         var applied = new FinanceExactDecimalText();
         foreach (var allocation in (proof.EndorsementAllocations ?? []).Where(x => x.OpenItemId == item.Id))
         {
-            if (allocation.CompanyId != companyId || allocation.Id == Guid.Empty || allocation.CurrencyId != item.CurrencyId
-                || allocation.Version < 1
+            if (allocation.CompanyId != companyId || allocation.Id == Guid.Empty
+                || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId || allocation.Version < 1
                 || allocation.Status is not (FinanceAllocationStatuses.Active or FinanceAllocationStatuses.Released)) return null;
             if (allocation.Status == FinanceAllocationStatuses.Released) continue;
             var instrument = (proof.EndorsedInstruments ?? []).Single(x => x.Id == allocation.InstrumentId);
             var state = (proof.EndorsementStates ?? []).Single(x => x.InstrumentId == instrument.Id);
+            FinanceAllocationPosition Position(int kind, Guid id, Guid partyId, Guid accountId, Guid currency, string available,
+                FinancePartyBalanceAssignmentRow[] rows) =>
+                new FinanceAllocationPositions(partyId, accountId, currency, available,
+                    rows.Where(x => x.Kind == kind && x.SourceId == id && x.CompanyId == companyId).ToArray())
+                    .Select(allocation.AllocationPartyId, allocation.AllocationAccountId);
+            var sourceOwner = Position(FinanceBalanceAssignmentKinds.Endorsement, instrument.Id, instrument.PartyId,
+                instrument.CompanyAccountId, instrument.CurrencyId, state.UnallocatedAmountText, proof.EndorsementAssignments ?? []);
+            var itemOwner = Position(FinanceBalanceAssignmentKinds.OpenItem, item.Id, item.PartyId, item.CompanyAccountId,
+                item.CurrencyId, item.OutstandingAmountText, proof.Assignments);
             if (instrument.CompanyId != companyId
                 || instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled)
-                || instrument.EndorseePartyId is null || instrument.PartyId != item.PartyId
-                || instrument.CompanyAccountId != item.CompanyAccountId || instrument.CurrencyId != item.CurrencyId
+                || instrument.EndorseePartyId is null
+                || sourceOwner.PartyId != itemOwner.PartyId || sourceOwner.CompanyAccountId != itemOwner.CompanyAccountId
+                || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
+                || allocation.CurrencyId != instrument.CurrencyId
                 || state.CompanyId != companyId || state.CurrencyId != instrument.CurrencyId || state.Version < 1
                 || !FinanceExactDecimalText.Equal(state.OriginalAmountText, instrument.AmountText)
                 || !FinanceExactDecimalText.TryParseNonNegative(state.UnallocatedAmountText, out var unallocated)
                 || allocation.ReleasedAtUtc is not null || allocation.ReleasedBy is not null || allocation.ReleaseKind is not null
-                || !FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)) return null;
+                || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var amount))
+                return null;
             var allocatedTotal = new FinanceExactDecimalText();
             foreach (var sibling in (proof.EndorsementAllocations ?? []).Where(x => x.InstrumentId == instrument.Id))
             {
