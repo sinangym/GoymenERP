@@ -49,7 +49,10 @@ const serviceItem = (over: Json = {}): Json => ({
   salesOrderLineId: LINE_1,
   lineNo: 2,
   productId: PRODUCT,
+  productCode: 'HZM-001',
+  productName: 'Örnek hizmet',
   unitId: UNIT,
+  unitCode: 'kg',
   ordered: '10',
   invoiced: '4',
   remaining: '6',
@@ -110,6 +113,12 @@ describe('B2c-3 service line contract', () => {
     expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ remaining: '1.50' })]))).toBeNull()
     expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ invoiced: null })]))).toBeNull()
     expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ lineNo: '2' })]))).toBeNull()
+    // The product and unit as the order line recorded them are required text (what the person picks by).
+    expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ productCode: '' })]))).toBeNull()
+    expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ productName: null })]))).toBeNull()
+    expect(decodeInvoiceServiceLineCandidates(serviceLines([serviceItem({ unitCode: ' ' })]))).toBeNull()
+    const { unitCode: _unitCode, ...withoutUnitCode } = serviceItem()
+    expect(decodeInvoiceServiceLineCandidates(serviceLines([withoutUnitCode]))).toBeNull()
   })
 
   it('keeps a shares-only body unchanged and sends the chosen service lines only when there are some', () => {
@@ -157,6 +166,13 @@ describe('B2c-3 service lines on S-08', () => {
     expect((select as HTMLInputElement).checked).toBe(false)
     expect(quantity.value).toBe('6')
     expect(quantity.disabled).toBe(true)
+    // The row names the order document and line, the product code and name and the unit code, never a bare id.
+    const row = select.closest('tr') as HTMLElement
+    expect(row.textContent).toContain('SS-2026-000010 / 2')
+    expect(row.textContent).toContain('HZM-001 Örnek hizmet')
+    expect(within(row).getByText('kg')).toBeTruthy()
+    expect(row.textContent).not.toContain(PRODUCT)
+    expect(row.textContent).not.toContain(UNIT)
     expect(fetch.calls.find(isServiceLines)?.url).toContain(`companyAccountId=${ACCOUNT}`)
     expect(fetch.calls.find(isServiceLines)?.companyId).toBe(COMPANY_A)
 

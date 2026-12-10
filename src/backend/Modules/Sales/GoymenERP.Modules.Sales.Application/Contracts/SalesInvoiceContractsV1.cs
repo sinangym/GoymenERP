@@ -554,11 +554,12 @@ public sealed record SalesServiceLineInvoiceGuardV1(Guid SalesOrderId, long Orde
 
 /// <summary>
 /// B2c-3: one service order line of the customer that can be invoiced now without a dispatch note — no amount (the price read is not
-/// asked by this read): the order, the line, the product and unit, and the ordered, invoiced (active) and remaining quantities as
-/// exact invariant text in the line's order unit.
+/// asked by this read): the order (document number), the line (line number), the product (code and name) and the order unit (code) as
+/// the order line recorded them — the dispatch-share candidate's "product as recorded" — and the ordered, invoiced (active) and
+/// remaining quantities as exact invariant text in the line's order unit.
 /// </summary>
 public sealed record SalesInvoiceServiceLineCandidateView(Guid SalesOrderId, string SalesOrderNo, Guid SalesOrderLineId, int LineNo,
-    Guid ProductId, Guid UnitId, string Ordered, string Invoiced, string Remaining);
+    Guid ProductId, string ProductCode, string ProductName, Guid UnitId, string UnitCode, string Ordered, string Invoiced, string Remaining);
 
 /// <summary>B2c-3: the service lines of one customer account ready to invoice (oldest order first) and whether more orders exist.</summary>
 public sealed record SalesInvoiceServiceLineCandidatesResponse(IReadOnlyList<SalesInvoiceServiceLineCandidateView> Items, bool HasMore);

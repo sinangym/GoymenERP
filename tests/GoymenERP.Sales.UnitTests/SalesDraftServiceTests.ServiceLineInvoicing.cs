@@ -88,8 +88,12 @@ public sealed partial class SalesDraftServiceTests
         await invoicing.Service().RejectInvoiceAsync(created.Id, Command(submitted.Invoice.Version, "neden"), Metadata("svc-inv-release-reject"));
 
         var candidate = Assert.Single((await invoicing.Service().GetServiceLineCandidatesAsync(Account)).Items);
+        // The product and unit as the order line recorded them (what the user picks by), never a fresh master read.
+        var recorded = invoicing.World.Store.Drafts.Single(draft => draft.Id == service.Draft.Id).Lines[0];
+        Assert.False(string.IsNullOrWhiteSpace(recorded.Product.Code) || string.IsNullOrWhiteSpace(recorded.Product.Name)
+            || string.IsNullOrWhiteSpace(recorded.OrderUnit.UnitCode));
         Assert.Equal(new SalesInvoiceServiceLineCandidateView(service.Draft.Id, service.Draft.DocumentNo, service.Lines[0].LineId, 1,
-            ServiceProduct, KgUnit, "10", "0", "10"), candidate);
+            ServiceProduct, recorded.Product.Code, recorded.Product.Name, KgUnit, recorded.OrderUnit.UnitCode, "10", "0", "10"), candidate);
         var again = (await invoicing.Service().CreateInvoiceAsync(ServiceOnly(service, "10"), Metadata("svc-inv-release-again"))).Invoice;
         Assert.Equal("10", Assert.Single(again.Lines).Quantity);
     }

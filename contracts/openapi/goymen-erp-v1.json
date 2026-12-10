@@ -396954,7 +396954,10 @@
           "salesOrderLineId",
           "lineNo",
           "productId",
+          "productCode",
+          "productName",
           "unitId",
+          "unitCode",
           "ordered",
           "invoiced",
           "remaining"
@@ -396984,9 +396987,18 @@
             "type": "string",
             "format": "uuid"
           },
+          "productCode": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
           "unitId": {
             "type": "string",
             "format": "uuid"
+          },
+          "unitCode": {
+            "type": "string"
           },
           "ordered": {
             "type": "string"

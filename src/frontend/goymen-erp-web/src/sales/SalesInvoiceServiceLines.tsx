@@ -123,8 +123,8 @@ function ServiceLineTable({
           serviceLineLabel(line)
         ),
     },
-    { key: 'product', header: ST.product, cell: (line) => <span className={styles.identifier}>{line.productId}</span> },
-    { key: 'unit', header: ST.unit, cell: (line) => <span className={styles.identifier}>{line.unitId}</span> },
+    { key: 'product', header: ST.product, cell: (line) => `${line.productCode} ${line.productName}` },
+    { key: 'unit', header: ST.unit, cell: (line) => line.unitCode },
     { key: 'ordered', header: ST.ordered, align: 'end', cell: (line) => <span className={styles.numeric}>{line.ordered}</span> },
     { key: 'invoiced', header: ST.invoiced, align: 'end', cell: (line) => <span className={styles.numeric}>{line.invoiced}</span> },
     { key: 'remaining', header: ST.remaining, align: 'end', cell: (line) => <span className={styles.numeric}>{line.remaining}</span> },

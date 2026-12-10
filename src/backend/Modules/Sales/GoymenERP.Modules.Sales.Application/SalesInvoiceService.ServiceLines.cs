@@ -181,7 +181,7 @@ public sealed partial class SalesInvoiceService
                 }
 
                 items.Add(new SalesInvoiceServiceLineCandidateView(order.Id, order.DocumentNo, line.Id, line.LineNo,
-                    line.Product.ProductId, line.OrderUnit.UnitId, QuantityText(line.Quantity.Value), QuantityText(invoicedQuantity),
+                    line.Product.ProductId, line.Product.Code, line.Product.Name, line.OrderUnit.UnitId, line.OrderUnit.UnitCode, QuantityText(line.Quantity.Value), QuantityText(invoicedQuantity),
                     QuantityText(remaining)));
             }
         }

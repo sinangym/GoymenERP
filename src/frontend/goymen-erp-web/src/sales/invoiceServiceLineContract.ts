@@ -20,7 +20,11 @@ export interface InvoiceServiceLineCandidate {
   readonly salesOrderLineId: string
   readonly lineNo: number
   readonly productId: string
+  /** The product and order unit as the order line recorded them (the dispatch-share candidate's "product as recorded"). */
+  readonly productCode: string
+  readonly productName: string
   readonly unitId: string
+  readonly unitCode: string
   readonly ordered: string
   readonly invoiced: string
   readonly remaining: string
@@ -57,17 +61,20 @@ const isPositiveDecimal = (v: unknown): v is string => isDecimal(v) && /[1-9]/.t
 const isPositiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1
 
 const ITEM_KEYS = [
-  'salesOrderId', 'salesOrderNo', 'salesOrderLineId', 'lineNo', 'productId', 'unitId', 'ordered', 'invoiced', 'remaining',
+  'salesOrderId', 'salesOrderNo', 'salesOrderLineId', 'lineNo', 'productId', 'productCode', 'productName', 'unitId', 'unitCode',
+  'ordered', 'invoiced', 'remaining',
 ] as const
 
 function decodeItem(value: unknown): InvoiceServiceLineCandidate | null {
   const o = exact(value, ITEM_KEYS)
   if (o === null || !isReferenceId(o.salesOrderId) || !isText(o.salesOrderNo) || !isReferenceId(o.salesOrderLineId)
-    || !isPositiveInt(o.lineNo) || !isReferenceId(o.productId) || !isReferenceId(o.unitId) || !isPositiveDecimal(o.ordered)
+    || !isPositiveInt(o.lineNo) || !isReferenceId(o.productId) || !isText(o.productCode) || !isText(o.productName)
+    || !isReferenceId(o.unitId) || !isText(o.unitCode) || !isPositiveDecimal(o.ordered)
     || !isDecimal(o.invoiced) || !isPositiveDecimal(o.remaining)) return null
   return {
     salesOrderId: o.salesOrderId, salesOrderNo: o.salesOrderNo, salesOrderLineId: o.salesOrderLineId, lineNo: o.lineNo,
-    productId: o.productId, unitId: o.unitId, ordered: o.ordered, invoiced: o.invoiced, remaining: o.remaining,
+    productId: o.productId, productCode: o.productCode, productName: o.productName, unitId: o.unitId, unitCode: o.unitCode,
+    ordered: o.ordered, invoiced: o.invoiced, remaining: o.remaining,
   }
 }
 
