@@ -50,3 +50,8 @@ dotnet test tests/GoymenERP.Api.IntegrationTests/GoymenERP.Api.IntegrationTests.
 ```
 
 Hızlı yerel ön kontrol: `python3 tools/pre_push_check.py` (CI kanıtı yerine geçmez).
+
+`tools/ci/local_check.py` (yerel CI profilleri) ve testi `tests/local_ci/` iş akışı dosyalarını okumak için PyYAML
+ister; bu yüzden `-S` olmadan koşulur (`python3 -m pip install pyyaml`, sonra
+`python3 -m unittest discover -s tests/local_ci -p "test_*.py"`). Bu testler GitHub CI'da koşmaz; `ci.yml` değişince
+yerelde güncel tutulmalıdır.

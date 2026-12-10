@@ -116,7 +116,7 @@ describe('WP8 rule editor over the existing shell (SENTETIK)',() => {
   })
   it('does not read or offer the editor without its existing capability',async() => {
     const calls=installFetch({capabilities:['work.delegations.manage']})
-    mount();await screen.findByRole('heading',{name:'Work yönetimi',level:1})
+    mount();await screen.findByRole('heading',{name:'İş kuralları ve vekâletler',level:1})
     expect(screen.queryByRole('heading',{name:T.heading})).toBeNull()
     expect(calls.some(c => c.url.includes(PATH))).toBe(false)
   })

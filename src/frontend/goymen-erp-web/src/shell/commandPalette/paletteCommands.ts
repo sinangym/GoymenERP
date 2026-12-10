@@ -21,12 +21,15 @@ import { drawnGroups } from '../navEntries'
 import { SEARCHABLE_LIST_CAPABILITIES, searchPath } from '../../search/searchCapabilities'
 import { normalizeTerm } from '../../search/searchContract'
 
-/** The create screens the palette may open, in offered order. Every route is static (no `:param`) and context-free. */
+/**
+ * The create screens the palette may open, in offered order. Every route is static (no `:param`) and context-free.
+ * KLN-D126: a customer return is seen and started only from inside its sales document, so "Yeni müşteri iadesi" is not
+ * offered here (nor in the "+ Yeni" menu, which uses this list).
+ */
 export const PALETTE_CREATE_CAPABILITIES = [
   CAPABILITY.cariPartiesCreate,
   CAPABILITY.productItemsCreate,
   CAPABILITY.salesDraftsCreate,
-  CAPABILITY.salesCustomerReturnsCreate,
   CAPABILITY.purchasingRequestsCreate,
   CAPABILITY.purchasingOrdersCreate,
   CAPABILITY.purchasingServiceOrdersCreate,

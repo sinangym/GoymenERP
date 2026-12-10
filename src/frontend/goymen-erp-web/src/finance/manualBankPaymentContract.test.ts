@@ -44,6 +44,16 @@ describe('manual bank payment v1 decoder', () => {
     if (decoded.ok) expect(decoded.value.preparation.bankReference).toBeNull()
   })
 
+  it('SINAN-CEVAP 7545246157: reads the purpose when present, none for an older payment, and rejects an unknown one', () => {
+    const base = recorded()
+    const withPurpose = (purpose: unknown) => recorded({ preparation: { ...base.preparation, purpose } })
+    const refund = decodeManualBankPaymentView(withPurpose('CustomerAdvanceRefund'), COMPANY)
+    expect(refund.ok && refund.value.preparation.purpose).toBe('CustomerAdvanceRefund')
+    const older = decodeManualBankPaymentView(base, COMPANY)
+    expect(older.ok && older.value.preparation.purpose).toBeNull()
+    for (const bad of ['Refund', null, 1, '']) expect(decodeManualBankPaymentView(withPurpose(bad), COMPANY).ok).toBe(false)
+  })
+
   it('accepts a canonical linked document and rejects malformed identity or version', () => {
     const documentId = '88888888-8888-4888-8888-888888888888'
     expect(decodeManualBankPaymentView(recorded({ linkedDocument: { documentId, version: 'owner-v7' } }), COMPANY).ok)

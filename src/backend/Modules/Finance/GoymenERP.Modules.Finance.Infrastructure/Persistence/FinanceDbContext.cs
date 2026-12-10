@@ -1306,6 +1306,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>SINAN-CEVAP 7545246157: null (saved before the field) or one of <see cref="ManualBankPaymentPurpose"/>.</summary>
+    internal const string ManualBankPaymentPurposeCheck = "[Purpose] IS NULL OR [Purpose] IN (1, 2)";
+
     private void ConfigureManualBankPayments(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<ManualBankPaymentRow>();
@@ -1322,6 +1325,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "AND [LinkedDocumentVersion] IS NOT NULL AND LEN([LinkedDocumentVersion]) > 0))");
             table.HasCheckConstraint("CK_ManualBankPayments_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_ManualBankPayments_Status", ManualBankPaymentStatusCheck);
+            table.HasCheckConstraint("CK_ManualBankPayments_Purpose", ManualBankPaymentPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1356,6 +1360,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_OutgoingMoneyEvents_Text",
                 "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_OutgoingMoneyEvents_Purpose", ManualBankPaymentPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         // API-23: the reversal references the original event within the same company.

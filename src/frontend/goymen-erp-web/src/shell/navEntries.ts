@@ -8,10 +8,42 @@ import { hasCapability, type ShellState } from './shellState'
 import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE } from '../product/priceLists/capabilities'
 import { PRICE_LIST_TEXT } from '../product/priceLists/priceListText'
 import { CAPABILITY_ROUTE } from './capabilities'
-import { CAPABILITY_NAV_LABEL, NAV_GROUPS, NAV_PURPOSE_CAPABILITIES, type NavEntryId, type NavGroup } from './navigation'
+import {
+  CAPABILITY_NAV_LABEL,
+  NAV_GROUPS,
+  NAV_PURPOSE_CAPABILITIES,
+  WORK_NAV_LABEL,
+  type NavEntryId,
+  type NavGroup,
+  type WorkNavEntry,
+} from './navigation'
+import { WORK_MY_TASKS_CAPABILITIES, WORK_NAV_PATH, WORK_QUEUE_CAPABILITIES } from '../work/workNav'
 import type { DrawnGroup, NavLeaf } from './activeGroup'
 
+const WORK_NAV_ROUTE: Readonly<Record<WorkNavEntry, string>> = {
+  'work.nav.approvals': WORK_NAV_PATH.approvals,
+  'work.nav.tasks': WORK_NAV_PATH.tasks,
+  'work.nav.notifications': WORK_NAV_PATH.notifications,
+}
+
+const isWorkNavEntry = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_ROUTE
+
+/**
+ * A Work page is drawn exactly when its route would open: the inbox and the tasks by their route gates' own capability
+ * sets; the notifications (an ungated, recipient-only page, like the home page's entry) in a single-company context.
+ * The notifications page is never a reason to draw a group: it joins Çalışma Merkezi only next to a granted entry
+ * (`grantedLeaves`), so an actor granted nothing still sees no group (DEC-GOV-007) and keeps the home page's link.
+ */
+const UNGATED_ENTRIES: ReadonlySet<NavEntryId> = new Set<NavEntryId>(['work.nav.notifications'])
+
+function workEntryGranted(entry: WorkNavEntry, state: ShellState): boolean {
+  if (entry === 'work.nav.notifications') return state.activeContext?.scopeMode === 'single'
+  const capabilities = entry === 'work.nav.approvals' ? WORK_QUEUE_CAPABILITIES : WORK_MY_TASKS_CAPABILITIES
+  return capabilities.some((capability) => hasCapability(state, capability))
+}
+
 function leafOf(entry: NavEntryId): NavLeaf {
+  if (isWorkNavEntry(entry)) return { key: entry, path: WORK_NAV_ROUTE[entry], label: WORK_NAV_LABEL[entry] }
   // #590: the price list is drawn on its OWN capability, with its own route and heading.
   if (entry === PRICE_LIST_CAPABILITY.list) {
     return { key: entry, path: PRICE_LIST_ROUTE.list, label: PRICE_LIST_TEXT.listHeading }
@@ -31,12 +63,16 @@ function grantedLeaves(group: NavGroup, state: ShellState): NavLeaf[] {
   for (const entry of group.entries) {
     const declared = group.subheadings?.[entry]
     if (declared !== undefined) pending = declared
-    const purposes = NAV_PURPOSE_CAPABILITIES[entry] ?? [entry]
-    if (!purposes.some((purpose) => hasCapability(state, purpose))) continue
+    if (isWorkNavEntry(entry)) {
+      if (!workEntryGranted(entry, state)) continue
+    } else {
+      const purposes = NAV_PURPOSE_CAPABILITIES[entry] ?? [entry]
+      if (!purposes.some((purpose) => hasCapability(state, purpose))) continue
+    }
     leaves.push({ ...leafOf(entry), subheading: pending })
     pending = undefined
   }
-  return leaves
+  return leaves.every((leaf) => UNGATED_ENTRIES.has(leaf.key)) ? [] : leaves
 }
 
 /** The groups this actor sees: each with only its granted entries, and none left empty. */

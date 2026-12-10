@@ -866,6 +866,8 @@ export const ORDER_DETAIL_TEXT = {
       'Lojistik modülünde onaylanan müşteri iadelerinin satır bazında toplamıdır; bekleyen ve reddedilen iade talepleri sayılmaz. ' +
       'Sipariş her açıldığında yeniden okunur. Tek tek iade numarası, tarihi ve durumu bu görünümde henüz yer almaz.',
     subject: 'müşteri iadeleri',
+    /** SAT-D8: the return list opens from the order's return view (no sidebar entry). */
+    allReturns: 'Tüm müşteri iadeleri',
     empty: 'Bu siparişte onaylı müşteri iadesi yok.',
     unreadable: 'İade bilgisi okunamadığı için miktar gösterilmiyor.',
     caption: 'Satır bazında sipariş miktarı ve onaylı iade miktarı',
