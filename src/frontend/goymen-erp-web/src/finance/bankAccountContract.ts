@@ -103,6 +103,15 @@ export interface BankAccountProposeRequest {
   readonly code: string | null
 }
 
+/**
+ * YOL-D118 (SINAN-CEVAP #1189 7660186861 md.3, "Tek adımda"): the code body — exactly `BankAccountCodeBody` (the
+ * account is the route's). Given or changed in one step, no Ö4; the server normalises and judges the code.
+ */
+export interface BankAccountCodeBody {
+  readonly expectedVersion: string
+  readonly code: string
+}
+
 /** D4: the IBAN-change body — exactly `BankAccountIbanChangeBody` (the account is the route's). */
 export interface BankAccountIbanChangeBody {
   readonly expectedVersion: string

@@ -1309,5 +1309,24 @@ isteğe bağlı) verilir; geçersizse `bank_account_code_invalid`, şirkette ba�
 yarışta indeks reddeder (`concurrent_change`). Kod verilmeyen öneri eski idempotency özetiyle aynı kalır (null özete girmez).
 Kart (`BankAccountCard.code`) ve F-04 listesi kodu gösterir. Açılış dosyasında kod aynı biçimde normalize edilip onaylı hesabın
 koduyla karşılaştırılır (büyük/küçük harf farkı yok); bulunamazsa `bank_account_unknown`. Onay öncesi yeniden denetim hesabı
-satırda saklanan kimlikle okur. **Açık:** mevcut (kodsuz) hesaba sonradan kod verme veya kodu değiştirme komutu yazılmadı;
-bunun IBAN değişikliği gibi Ö4 onayına girip girmeyeceği iş kararıdır (NEEDS-SINAN).
+satırda saklanan kimlikle okur.
+
+**Sonradan kod verme / değiştirme (SINAN-CEVAP #1189 7660186861 madde 3, "Tek adımda"; NEEDS-SINAN 7658138992'nin cevabı):**
+`POST /api/v1/finance/bank-accounts/{accountId}/code` (`SetFinanceBankAccountCodeV1`, gövde `{ expectedVersion, code }`,
+`Idempotency-Key` zorunlu). Banka hesabı önerme yetkisi (`finance.bank-account.propose`, `FinanceAction.SetBankAccountCode`)
+olan kişi kodsuz hesaba kod verir ya da mevcut kodu değiştirir; Ö4 (öneren ≠ onaylayan) adımı yoktur, yeni yetki adı yoktur.
+Komut adı `finance.bank-account.code.set`; idempotency kaydı öneri ve IBAN değişikliğinden ayrıdır, aynı anahtar ve gövde
+ilk cevabı ilk korelasyonla tekrar eder. Sıra: yetki → anahtar → kimlik/sürüm metni → kod (boş: `bank_account_code_required`,
+kural dışı: `bank_account_code_invalid`; ikisi de hiçbir okuma yapılmadan) → replay → hesap (yoksa veya başka şirketinse
+`bank_account_not_found`, kalıcı kayıtlı ret) → beklenen sürüm (`version_conflict`, kalıcı kayıtlı ret) → aynı kod
+(`bank_account_code_unchanged`) → tekillik (`bank_account_code_taken`; okumayı geçen yarışta indeks reddeder ve
+`concurrent_change` döner) → hesap, komut kaydı ve audit tek kayıtta. Audit olayı `finance.bank-account.code-set.v1`,
+önceki ve sonraki kod `BeforeJson`/`AfterJson` içinde, izin adı `finance.bank-account.propose`.
+
+Komut **önerilmiş ve onaylı** hesapların ikisinde de çalışır. Kod, açılış dosyasının hesabı bulduğu addır; Ö4'ün onayladığı
+bir banka verisi değildir ve üzerinde para hareket etmez. Bu yüzden onaysız kartta atlanan bir onaylı değer yoktur; YOL-D118
+öncesindeki bütün hesaplar da (onaylı ya da değil) kodsuzdur. Onay durumu, IBAN, bekleyen IBAN değişikliği ve para hareketi
+beyanı değişmez. Sürüm bir artar; eski sürümle hazırlanmış bir onay `version_conflict` alır ve yeniden okunur. Açılış
+dosyasında hazırlanmış satırlar hesabı kimlikle sakladığı için kod değişikliğinden etkilenmez. Kodu **kaldırmak** kararın
+kapsamında değildir ("kod verme veya değiştirme") ve sunulmaz. F-04 listesinde öneren yetkisi olan kişiye her satırda
+"Kodu ver/değiştir" kontrolü gösterilir; sunucunun kod retleri alanın yanında gösterilir.

@@ -14,6 +14,7 @@
  * | `approveBankAccount` | `POST /finance/bank-accounts/{accountId}/approval` with `Idempotency-Key` (FIN-UI-1a) |
  * | `proposeBankAccountIbanChange` | `POST …/{accountId}/iban-change` with `Idempotency-Key` (D4) |
  * | `approveBankAccountIbanChange` | `POST …/{accountId}/iban-change/approval` with `Idempotency-Key` (D4) |
+ * | `setBankAccountCode` | `POST …/{accountId}/code` with `Idempotency-Key` (YOL-D118, one step) |
  * | `listCustomerInstruments` / `customerInstrumentDetail` | `GET /finance/customer-instruments[/{id}]` (DEC-FIN-016) |
  * | `customerInstrumentRisk` | `GET /finance/customer-instruments/risk?asOf=[&partyId&companyAccountId]` (read-only) |
  * | `partyLedger` | `GET /finance/party-ledger?partyId&companyAccountId&from&to` (read-only; 400 / 422 as refusals) |
@@ -445,5 +446,8 @@ export function createHttpFinancePort(): FinanceReceiptPort {
         idempotencyKey,
         body,
       ),
+
+    setBankAccountCode: (scope, idempotencyKey, accountId, body) =>
+      command(`${API_BASE}${BANK_ACCOUNTS_PATH}/${encodeURIComponent(accountId)}/code`, scope, idempotencyKey, body),
   }
 }

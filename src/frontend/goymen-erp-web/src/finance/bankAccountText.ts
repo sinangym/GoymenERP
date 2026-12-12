@@ -130,6 +130,26 @@ export const PROPOSE_ERROR = {
   codeTaken: 'Sunucu bu hesap kodunu kabul etmedi: bu kod bu şirkette başka bir banka hesabında kullanılıyor. Başka bir kod girin.',
 } as const
 
+/**
+ * YOL-D118 (SINAN-CEVAP #1189 7660186861 md.3, "Tek adımda"): giving an account a code or changing it. One step by a
+ * person who may propose bank accounts; no second approval, and the change is written to the audit record.
+ */
+export const BANK_CODE_SET_LINK = 'Kodu ver/değiştir'
+export const CODE_SET_TITLE = 'Hesap kodunu ver veya değiştir'
+export const CODE_SET_NOTICE =
+  'Kod tek adımda kaydedilir, ikinci bir onay gerekmez; eski ve yeni kod denetim kaydına yazılır. Açılış çek/senet dosyası hesabı bu kodla bulur.'
+export const CODE_SET_NEW = 'Yeni hesap kodu'
+export const CODE_SET_CURRENT = (code: string | null) => (code === null ? 'Şu an kod yok.' : `Şu anki kod: ${code}`)
+export const CODE_SET_SUBMIT = 'Kodu kaydet'
+export const CODE_SET_DONE = 'Hesap kodu kaydedildi. Liste sunucudan yeniden okundu.'
+export const CODE_SET_REPLAYED = 'Bu kod değişikliği daha önce kaydedilmişti; aynı sonuç gösteriliyor.'
+export const CODE_SET_ERROR = {
+  codeRequired: 'Hesap kodu zorunludur.',
+  codeInvalid: PROPOSE_ERROR.codeInvalid,
+  codeTaken: PROPOSE_ERROR.codeTaken,
+  codeUnchanged: 'Hesabın kodu zaten bu. Farklı bir kod girin.',
+} as const
+
 /** D4: proposing the IBAN change of an approved account. */
 export const IBAN_CHANGE_TITLE = 'IBAN değişikliği öner'
 export const IBAN_CHANGE_NOTICE =

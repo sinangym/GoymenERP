@@ -14,6 +14,7 @@ import {
   APPROVED_NOTICE,
   APPROVE_CONFIRM,
   BANK_CARD,
+  BANK_CODE_SET_LINK,
   BANK_ELIGIBILITY,
   BANK_IBAN_CHANGE_APPROVE,
   BANK_IBAN_CHANGE_LINK,
@@ -38,6 +39,11 @@ import {
   PROPOSE_NO_CANDIDATES,
   PROPOSE_SUBMIT,
   PROPOSE_TYPE,
+  CODE_SET_CURRENT,
+  CODE_SET_DONE,
+  CODE_SET_ERROR,
+  CODE_SET_NEW,
+  CODE_SET_SUBMIT,
   bankPendingIban,
   bankPendingIbanReason,
   currencyFallback,
@@ -427,5 +433,114 @@ describe('F-04 propose', () => {
     renderFinance(routed(<BankAccountProposePage />), { port })
     expect(await screen.findByText(PROPOSE_NO_CANDIDATES)).toBeTruthy()
     expect(screen.queryByRole('button', { name: PROPOSE_SUBMIT })).toBeNull()
+  })
+})
+
+describe('F-04 bank account code (YOL-D118, SINAN-CEVAP 7660186861 md.3 "Tek adımda")', () => {
+  const proposer = () => shellFor(COMPANY_A, 1, [FINANCE_CAPABILITY.bankAccountsList, FINANCE_CAPABILITY.bankAccountsPropose])
+  const openCodeForm = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: `${BANK_CODE_SET_LINK}: ${name}` }))
+    return screen.getByLabelText(CODE_SET_NEW) as HTMLInputElement
+  }
+  const listReads = (reads: readonly { method: string }[]) => reads.filter((read) => read.method === 'listBankAccountMaster').length
+
+  it('is not offered to a caller who may not propose bank accounts', async () => {
+    const { port } = recordingPort(responder())
+    renderFinance(routed(<BankAccountsPage />), {
+      port,
+      shell: shellFor(COMPANY_A, 1, [FINANCE_CAPABILITY.bankAccountsList, FINANCE_CAPABILITY.bankAccountsApprove]),
+    })
+    await screen.findByText('SENTETIK Bekleyen')
+    expect(screen.queryByRole('button', { name: new RegExp(BANK_CODE_SET_LINK) })).toBeNull()
+  })
+
+  it('is offered on approved and pending accounts and sends the trimmed code with the row version in one step', async () => {
+    const { port, commands, reads } = recordingPort(responder())
+    renderFinance(routed(<BankAccountsPage />), { port, shell: proposer() })
+    await screen.findByText('SENTETIK Bekleyen')
+    expect(within(row('SENTETIK Bekleyen')).getByRole('button', { name: `${BANK_CODE_SET_LINK}: SENTETIK Bekleyen` })).toBeTruthy()
+
+    const input = await openCodeForm('SENTETIK Onaylı')
+    expect(screen.getByText(CODE_SET_CURRENT(null))).toBeTruthy()
+    // Nothing entered: refused locally, nothing sent.
+    fireEvent.click(screen.getByRole('button', { name: CODE_SET_SUBMIT }))
+    expect(screen.getByText(CODE_SET_ERROR.codeRequired)).toBeTruthy()
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(commands).toHaveLength(0)
+
+    fireEvent.change(input, { target: { value: ' snt-bnk-01 ' } })
+    expect(screen.queryByText(CODE_SET_ERROR.codeRequired)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: CODE_SET_SUBMIT }))
+    expect(commands).toHaveLength(1)
+    expect(commands[0]).toMatchObject({
+      method: 'setBankAccountCode',
+      request: { accountId: APPROVED, body: { expectedVersion: '2', code: 'snt-bnk-01' } },
+    })
+    const before = listReads(reads)
+    await commands[0].resolve(
+      body({ outcome: 'Succeeded', resource: account(APPROVED, 'SENTETIK Onaylı', true, '3'), isReplay: false, originalCorrelationId: 'SENTETIK-code', issues: [] }),
+    )
+    expect(await screen.findByText(CODE_SET_DONE)).toBeTruthy()
+    // The list is the server's: re-read once, never a locally patched card.
+    await waitFor(() => expect(listReads(reads)).toBe(before + 1))
+  })
+
+  it.each([
+    ['bank_account_code_taken', 'codeTaken'],
+    ['bank_account_code_invalid', 'codeInvalid'],
+    ['bank_account_code_unchanged', 'codeUnchanged'],
+    ['bank_account_code_required', 'codeRequired'],
+  ] as const)('shows the server\'s %s refusal at the code field until the code is edited', async (issue, error) => {
+    const { port, commands } = recordingPort(responder())
+    renderFinance(routed(<BankAccountsPage />), { port, shell: proposer() })
+    const input = await openCodeForm('SENTETIK Bekleyen')
+    fireEvent.change(input, { target: { value: 'SNT-BNK-01' } })
+    fireEvent.click(screen.getByRole('button', { name: CODE_SET_SUBMIT }))
+    expect(commands[0].request).toEqual({ accountId: PENDING, body: { expectedVersion: '1', code: 'SNT-BNK-01' } })
+
+    await commands[0].resolve(failedOutcome('ValidationFailed', { issues: [{ field: 'code', code: issue }] }))
+
+    const message = await screen.findByText(CODE_SET_ERROR[error])
+    // The form was frozen while the command was in flight; the field is the one on screen now, with the code kept.
+    const field = screen.getByLabelText(CODE_SET_NEW) as HTMLInputElement
+    expect(field.value).toBe('SNT-BNK-01')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')).toBe(message.id)
+    expect(screen.getByRole('alert').textContent).toContain(issueText(issue))
+    fireEvent.change(field, { target: { value: 'SNT-BNK-02' } })
+    expect(screen.queryByText(CODE_SET_ERROR[error])).toBeNull()
+    expect(field.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('a stale version is refused by the server and the list is re-read', async () => {
+    const { port, commands, reads } = recordingPort(responder())
+    renderFinance(routed(<BankAccountsPage />), { port, shell: proposer() })
+    const input = await openCodeForm('SENTETIK Onaylı')
+    fireEvent.change(input, { target: { value: 'SNT-BNK-01' } })
+    fireEvent.click(screen.getByRole('button', { name: CODE_SET_SUBMIT }))
+    const before = listReads(reads)
+    await commands[0].resolve(
+      failedOutcome('VersionConflict', { issues: [{ field: 'expectedVersion', code: 'version_conflict' }] }),
+    )
+    expect((await screen.findByRole('alert')).textContent).toContain(issueText('version_conflict'))
+    await waitFor(() => expect(listReads(reads)).toBe(before + 1))
+    expect(screen.queryByText(CODE_SET_DONE)).toBeNull()
+  })
+
+  it('an unknown answer freezes the control and is re-sent only with the same key', async () => {
+    const { port, commands } = recordingPort(responder())
+    renderFinance(routed(<BankAccountsPage />), { port, shell: proposer() })
+    const input = await openCodeForm('SENTETIK Onaylı')
+    fireEvent.change(input, { target: { value: 'SNT-BNK-01' } })
+    fireEvent.click(screen.getByRole('button', { name: CODE_SET_SUBMIT }))
+    await commands[0].resolve(NO_REPLY)
+
+    expect(await screen.findByText(UNKNOWN_TITLE)).toBeTruthy()
+    const opener = screen.getByRole('button', { name: `${BANK_CODE_SET_LINK}: SENTETIK Onaylı` }) as HTMLButtonElement
+    expect(opener.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: RESEND_SAME }))
+    expect(commands).toHaveLength(2)
+    expect(commands[1].key).toBe(commands[0].key)
+    expect(commands[1].request).toEqual(commands[0].request)
   })
 })

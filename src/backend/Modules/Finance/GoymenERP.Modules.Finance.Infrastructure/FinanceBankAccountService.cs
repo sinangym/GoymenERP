@@ -28,8 +28,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// change and closing are still not decided and not built.</item>
 /// <item><b>Code (YOL-D118, SINAN-CEVAP #1189 7657376509 item 4):</b> an optional short code given at propose,
 /// normalised by <see cref="FinanceBankAccountCode"/> and unique per company over every account. The opening
-/// cheque/note file names a bank account by it. Setting or changing the code of an EXISTING account is not built:
-/// whether that change needs Ö4 like the IBAN change is an open business question, not guessed here.</item>
+/// cheque/note file names a bank account by it. SINAN-CEVAP #1189 7660186861 item 3 ("Tek adımda"): a person who may
+/// propose bank accounts gives an existing account a code or changes it in ONE step (<see cref="SetCodeAsync"/>),
+/// proposed or approved alike, without Ö4; the change is audited with the old and new code. Clearing a code is
+/// not part of that decision and is not offered.</item>
 /// <item><b>Money eligibility (B3, Sinan #66 5750700247):</b> the card DECLARES whether it may move
 /// money, and <c>IsUsableForReceipt</c> derives from that declaration — approval alone no longer makes
 /// an account usable. The declaration has THREE states because the third is the answer's point: a row
@@ -82,6 +84,8 @@ public sealed partial class FinanceBankAccountService(
     // collide with the card's own propose/approve under the same key.
     public const string ProposeIbanChangeCommand = "finance.bank-account.iban-change.propose";
     public const string ApproveIbanChangeCommand = "finance.bank-account.iban-change.approve";
+    // YOL-D118: its own command name, so its idempotency records never collide with propose or the IBAN change.
+    public const string SetCodeCommand = "finance.bank-account.code.set";
     private const string EntityType = "Finance.BankAccount";
     internal const int Proposed = 1;
     internal const int Approved = 2;
@@ -627,6 +631,103 @@ public sealed partial class FinanceBankAccountService(
             "Finans banka hesabı IBAN değişikliği onayı (öneren≠onaylayan; eski değer audit'te korunur)");
         var saved = await SaveBankApprovalAsync(context, row.Id, result, cancellationToken, FinanceAction.ApproveBankAccountIbanChange);
         return saved with { IbanApprovalReceipt = IbanApprovalStamp(ibanProof, context.ActorId, now, FinanceCommandKeys.Hash(metadata.IdempotencyKey)) };
+    }
+
+    /// <summary>
+    /// YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3, "Tek adımda"): give an existing account a short code or
+    /// change the one it has, in one step, under <c>finance.bank-account.propose</c>. There is no Ö4 here because
+    /// the decision chose one step over the offered dual control; the audit event carries the old and new code.
+    /// <para>
+    /// Both a proposed and an approved account take it. The code is how the opening cheque/note file names the
+    /// account and is not part of what Ö4 approves (no money moves on it), so an unapproved card has no
+    /// approved value it would bypass; and every account written before YOL-D118 has no code, approved or not.
+    /// Approval state, IBAN, the pending IBAN change and the money declaration are not touched. The version steps
+    /// once, so an approval prepared against the older card answers <c>version_conflict</c> and is re-read.
+    /// </para>
+    /// <para>
+    /// Order: authority, then the code's shape (<c>bank_account_code_required</c> / <c>bank_account_code_invalid</c>)
+    /// before anything is read, then replay, then the account (terminal <c>bank_account_not_found</c>), the expected
+    /// version (terminal <c>version_conflict</c>), <c>bank_account_code_unchanged</c>, uniqueness
+    /// (<c>bank_account_code_taken</c>; a race past the read is the filtered unique index's, answered as
+    /// <c>concurrent_change</c>) and one save of the row, the command record and the audit event.
+    /// </para>
+    /// </summary>
+    public async Task<BankAccountCommandResult> SetCodeAsync(FinanceContext context, CommandMetadata metadata,
+        BankAccountCodeSetRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (await StartAsync(context, metadata, FinanceAction.SetBankAccountCode, request.AccountId, cancellationToken)
+            is { } refused)
+        {
+            return refused;
+        }
+
+        if (request.AccountId == Guid.Empty || !IsCanonical(request.ExpectedVersion))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("expectedVersion", "identity_required"));
+        }
+
+        // The decision is "kod verme veya değiştirme": a code is required, and blank is not a code to give.
+        if (Held(request.Code) is not { } givenCode)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("code", "bank_account_code_required"));
+        }
+
+        var code = FinanceBankAccountCode.Normalize(givenCode);
+        if (!FinanceBankAccountCode.IsValid(code))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("code", "bank_account_code_invalid"));
+        }
+
+        var payloadHash = PayloadHash(SetCodeCommand, request);
+        if (await PriorAsync(context, metadata, FinanceAction.SetBankAccountCode, SetCodeCommand, payloadHash, cancellationToken)
+            is { } prior)
+        {
+            return prior;
+        }
+
+        var row = await dbContext.BankAccounts.SingleOrDefaultAsync(candidate => candidate.Id == request.AccountId, cancellationToken);
+        if (row is null)
+        {
+            return await TerminalAsync(context, metadata, FinanceAction.SetBankAccountCode, SetCodeCommand, payloadHash,
+                accountId: null, Refused(context, CommandOutcome.ValidationFailed, Issue("accountId", "bank_account_not_found")),
+                cancellationToken);
+        }
+
+        if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
+        {
+            return await TerminalAsync(context, metadata, FinanceAction.SetBankAccountCode, SetCodeCommand, payloadHash,
+                row.Id, Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
+                cancellationToken);
+        }
+
+        // The code already in force is not a change; an audit event for it would record a difference that does not exist.
+        if (string.Equals(row.Code, code, StringComparison.Ordinal))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("code", "bank_account_code_unchanged"));
+        }
+
+        if (await dbContext.BankAccounts.AnyAsync(account => account.Code == code && account.Id != row.Id, cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("code", "bank_account_code_taken"));
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var versionBefore = row.Version;
+        var before = AccountAudit(row);
+        row.Code = code;
+        row.UpdatedAtUtc = now;
+        row.Version = checked(row.Version + 1);
+        var result = Succeeded(context, row);
+        AddCommand(context, metadata, SetCodeCommand, payloadHash, row.Id, result, now);
+        Audit(context, metadata, envelopes.Propose, row.Id, "finance.bank-account.code-set.v1", "SetCode", versionBefore,
+            row.Version, before, AccountAudit(row), approvalContextJson: null,
+            "Finans banka hesabı kodu verildi/değiştirildi (tek adım, Ö4 yok; para etkisi yok)");
+        return await SaveAsync(context, metadata, FinanceAction.SetBankAccountCode, SetCodeCommand, payloadHash, result,
+            cancellationToken);
     }
 
     /// <summary>

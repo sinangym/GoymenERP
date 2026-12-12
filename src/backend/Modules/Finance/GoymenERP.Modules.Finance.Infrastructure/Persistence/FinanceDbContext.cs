@@ -2579,7 +2579,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     && !IsAllowedBankAccountTransition(entry, bankAccount))
                 {
                     throw new InvalidOperationException(
-                        "Banka hesabı yalnız ilk onay veya bekleyen IBAN öneri/onay geçişiyle değişir.");
+                        "Banka hesabı yalnız ilk onay, bekleyen IBAN öneri/onay geçişi veya tek adımlı kod verme/değiştirmeyle değişir.");
                 }
 
                 if (entry.Entity is CashAccountRow cashAccount
@@ -2734,8 +2734,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ReceiptDraftRow.PosCommissionAmountText), nameof(ReceiptDraftRow.PosBankNetAmountText),
                         nameof(ReceiptDraftRow.PosCommissionBearer),
                     ],
-                    // Initial approval and D4's two-step IBAN transition; the state-aware guard above
-                    // prevents these columns from becoming general-purpose mutable fields.
+                    // Initial approval, D4's two-step IBAN transition and YOL-D118's one-step code; the state-aware
+                    // guard above prevents these columns from becoming general-purpose mutable fields.
                     BankAccountRow =>
                     [
                         nameof(BankAccountRow.Status), nameof(BankAccountRow.ApprovedBy),
@@ -2744,6 +2744,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(BankAccountRow.PendingIbanProposedBy),
                         nameof(BankAccountRow.PendingIbanProposedAtUtc),
                         nameof(BankAccountRow.PendingIbanReason),
+                        nameof(BankAccountRow.Code),
                     ],
                     // API-30: the opening decision or one step of a passivation/reactivation; the state-aware
                     // guard above admits only those transitions.
@@ -3434,6 +3435,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         var originalPendingBy = (string?)entry.OriginalValues[nameof(BankAccountRow.PendingIbanProposedBy)];
         var originalPendingAt = (DateTimeOffset?)entry.OriginalValues[nameof(BankAccountRow.PendingIbanProposedAtUtc)];
         var originalPendingReason = (string?)entry.OriginalValues[nameof(BankAccountRow.PendingIbanReason)];
+        var originalCode = (string?)entry.OriginalValues[nameof(BankAccountRow.Code)];
+        // YOL-D118: the code moves only by its own one-step transition below; every other transition keeps it.
+        var codeKept = string.Equals(current.Code, originalCode, StringComparison.Ordinal);
 
         var originalPendingEmpty = originalPendingIban is null && originalPendingBy is null
             && originalPendingAt is null && originalPendingReason is null;
@@ -3477,6 +3481,19 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && string.Equals(current.ApprovedBy, originalApprovedBy, StringComparison.Ordinal)
             && current.ApprovedAtUtc == originalApprovedAt;
 
-        return initialApproval || proposesIban || replacesPendingIban || approvesIban;
+        // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3, "Tek adımda"): a code is given or changed in one step, on a
+        // proposed or an approved account alike. Nothing else of the card moves with it — status, approval, the IBAN and
+        // the pending IBAN change stay as they were — and a code is never cleared (the decision gives or changes one).
+        var setsCode = current.Status == originalStatus
+            && current.Code is not null && !codeKept
+            && string.Equals(current.Iban, originalIban, StringComparison.Ordinal)
+            && string.Equals(current.ApprovedBy, originalApprovedBy, StringComparison.Ordinal)
+            && current.ApprovedAtUtc == originalApprovedAt
+            && string.Equals(current.PendingIban, originalPendingIban, StringComparison.Ordinal)
+            && string.Equals(current.PendingIbanProposedBy, originalPendingBy, StringComparison.Ordinal)
+            && current.PendingIbanProposedAtUtc == originalPendingAt
+            && string.Equals(current.PendingIbanReason, originalPendingReason, StringComparison.Ordinal);
+
+        return ((initialApproval || proposesIban || replacesPendingIban || approvesIban) && codeKept) || setsCode;
     }
 }
