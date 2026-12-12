@@ -279,6 +279,28 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     expect(locked.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toContain(T.accountsUnavailable)
   })
 
+  it('says when a new customer term cannot be read and offers to search again, keeping the form (#1318 review N1)', async () => {
+    const retrySearch = vi.fn()
+    const failing: UseReferenceOptions = (companyId) =>
+      companyId === COMPANY_A
+        ? {
+            status: 'ready',
+            options: OPTIONS_A,
+            accountsOffer: { items: OPTIONS_A.accounts, nextCursor: null, loadingMore: false, moreFailed: null, loadMore: vi.fn(), searchFailed: 'http-503', retrySearch },
+          }
+        : { status: 'unavailable' }
+    installFetch({ capabilities: WITH_HEADER, onDetail: () => json(detail()), onHeader: () => json(header()) })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, failing)
+    await openForm()
+    const form = await screen.findByTestId('sales-header-revision-form')
+    const box = within(form).getByRole('combobox', { name: T.account }) as HTMLInputElement
+    expect(box.disabled).toBe(false)
+    const described = box.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)
+    expect(described).toContain(ORDER_DRAFT_TEXT.references.accountsSearchFailed('http-503'))
+    fireEvent.click(within(form).getByRole('button', { name: ORDER_DRAFT_TEXT.references.accountsSearchRetry }))
+    expect(retrySearch).toHaveBeenCalledTimes(1)
+  })
+
   it('says which owner record blocks a customer change and changes nothing', async () => {
     installFetch({
       capabilities: WITH_HEADER,

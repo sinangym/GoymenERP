@@ -616,8 +616,16 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                 return true
               }} />
               </div>
+              {accountsOffer !== null && accountsOffer.searchFailed != null ? (
+                <p className={styles.readStatus} role="alert" data-testid="sales-customer-search-failed">
+                  {T.references.accountsSearchFailed(accountsOffer.searchFailed)}{' '}
+                  <Button type="button" size="sm" variant="ghost" onClick={accountsOffer.retrySearch}>
+                    {T.references.accountsSearchRetry}
+                  </Button>
+                </p>
+              ) : null}
               {/* While a new term is read the old page has no continuation; "end of list" would be wrong then. */}
-              {accountsOffer !== null && accountsOffer.searching !== true ? (
+              {accountsOffer !== null && accountsOffer.searching !== true && accountsOffer.searchFailed == null ? (
                 <p className={styles.readStatus} data-testid="sales-customer-more-status">
                   {accountsOffer.nextCursor !== null ? (
                     <Button

@@ -33,6 +33,7 @@ import { formatDecimalTextTr, parseAmountInput } from './decimalText'
 import type {
   OpeningBalanceCommandResult,
   OpeningBalanceCurrencyCandidates,
+  OpeningBalanceListPage,
   OpeningBalanceTargetKind,
   OpeningBalanceView,
 } from './OpeningBalanceContract'
@@ -225,7 +226,7 @@ function rowActions(item: OpeningBalanceView, canPropose: boolean, canApprove: b
 }
 
 function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canApprove, onRetry }: {
-  readonly outcome: ViewOutcome<{ readonly items: readonly OpeningBalanceView[] }> | undefined
+  readonly outcome: ViewOutcome<OpeningBalanceListPage> | undefined
   readonly currencyNames: Names
   readonly binding: OpeningBalanceAttemptBinding
   readonly scope: QueryScope
@@ -242,6 +243,9 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
   if (page.items.length === 0) return <p className={styles.hint}>{T.listEmpty}</p>
   const target = reasonForm === null ? null : page.items.find((item) => item.id === reasonForm.id) ?? null
   const acting = canPropose || canApprove
+  const parties: Names = new Map(page.partyDisplays.map((party) =>
+    [party.partyId, T.partyDisplay(party.code, party.legalName)]))
+  const targets: Names = new Map(page.targetDisplays.map((target) => [target.targetId, target.displayName]))
   const toggle = (id: string, operation: ReasonOperation) =>
     setReasonForm(reasonForm?.id === id && reasonForm.operation === operation ? null : { id, operation })
   const expanded = (id: string, operation: ReasonOperation) =>
@@ -257,7 +261,6 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
       <thead><tr>
         <th scope="col">{T.column.reference}</th>
         <th scope="col">{T.column.target}</th>
-        <th scope="col">{T.column.targetId}</th>
         <th scope="col">{T.column.party}</th>
         <th scope="col">{T.column.direction}</th>
         <th scope="col">{T.column.amount}</th>
@@ -271,14 +274,19 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
       </tr></thead>
       <tbody>
         {page.items.map((item) => {
+          const partyShown = item.partyId === null ? null : parties.get(item.partyId)
           const actions = rowActions(item, canPropose, canApprove)
           const reversal = item.reversal
           return <tr key={item.id} data-opening={item.id} data-status={item.status}
             data-reversal={reversal?.status ?? 'none'}>
             <td>{shortOpeningReference(item.id)}</td>
-            <td>{OPENING_BALANCE_TARGET[item.targetKind]}</td>
-            <td>{shortOpeningReference(item.targetId)}</td>
-            <td>{item.partyId === null ? T.none : shortOpeningReference(item.partyId)}</td>
+            <td>
+              {OPENING_BALANCE_TARGET[item.targetKind]}
+              {item.targetKind === 'PartyAccount'
+                ? null
+                : <span className={styles.hint}>{` · ${targets.get(item.targetId) ?? T.targetNameMissing}`}</span>}
+            </td>
+            <td>{item.partyId === null ? T.none : partyShown === undefined ? T.partyHidden : partyShown}</td>
             <td>{item.direction === null ? T.none : OPENING_BALANCE_DIRECTION[item.direction]}</td>
             <td>{`${formatDecimalTextTr(item.amount) ?? item.amount} ${currencyNames.get(item.currencyId) ??
               shortOpeningReference(item.currencyId)}`}</td>
