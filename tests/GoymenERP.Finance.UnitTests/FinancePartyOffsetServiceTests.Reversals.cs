@@ -159,6 +159,35 @@ public sealed partial class FinancePartyOffsetServiceTests
     }
 
     [Fact]
+    public async Task A_reversal_after_completion_reverses_each_legs_completed_fact()
+    {
+        // Review B (#1317) P3: a leg recorded pending and completed later is reversed through its Completed fact.
+        await using var run = new Run();
+        var dollar = Guid.NewGuid();
+        var receivable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Receivable, "100.00", dollar, invoiceRate: "34.00", functional: "3400.00");
+        var payable = await run.SeedAsync(FinanceOpenItemDirectionCodes.Payable, "100.00", dollar, invoiceRate: "36.00", functional: "3600.00");
+        var proposed = await run.Proposer.ProposeAsync(run.ProposerContext, new("done"), run.Request(receivable, payable, "100.00"), default);
+        await run.Approver.ApproveAsync(run.ApproverContext, new("done-approve"), proposed.Resource!.Id, new("1", null), default);
+        run.RateSource.Rate = 35m;
+        Assert.Equal(2, (await run.CompletionAsync(OffsetDay)).Completed);
+
+        var reversal = await run.Proposer.ProposeReversalAsync(run.ProposerContext, new("done-reverse"), proposed.Resource.Id,
+            ReversalRequest(), default);
+        var approved = await run.Approver.ApproveReversalAsync(run.ApproverContext, new("done-reverse-approve"),
+            proposed.Resource.Id, reversal.Reversal!.Id, new("1", null), default);
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+
+        run.Db.ChangeTracker.Clear();
+        var facts = await run.Db.RealizedExchangeDifferences.AsNoTracking().ToArrayAsync();
+        var completed = facts.Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Completed).ToArray();
+        var reversed = facts.Where(x => x.EventKind == FinanceRealizedExchangeDifferenceEvents.Reversed).ToArray();
+        Assert.Equal(2, completed.Length);
+        Assert.Equal(completed.Select(x => x.Id).OrderBy(x => x), reversed.Select(x => x.ReversesId!.Value).OrderBy(x => x));
+        Assert.All(reversed, fact => Assert.Equal(("100.00", (DateOnly?)ReversalDay),
+            (fact.DifferenceText, fact.EconomicDate)));
+    }
+
+    [Fact]
     public async Task The_as_of_open_item_read_restores_a_reversed_offset_from_the_reversal_day()
     {
         await using var run = new Run();

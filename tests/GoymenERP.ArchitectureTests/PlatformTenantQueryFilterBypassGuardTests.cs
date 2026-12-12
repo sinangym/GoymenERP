@@ -402,7 +402,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-D: +1 cross-currency receipt allocation and ledger SQL fact, ordinal-sorted (188e464a -> 18555ad1).
                 // Re-fingerprinted for #1293 A P2-2: train-side facts (tren-6/tren-7), value from guard_fingerprint.py (18555ad1… -> c0c44836…).
                 // tren-8 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (c0c44836 -> 28ca6876).
-                "28ca68767a1e2813477bf5a6fbeb67b7c254664ded34118183a8e48b0232d4e2",
+                // FX-F3: +1 party offset reversal SQL fact, ordinal-sorted (28ca6876 -> f7341612).
+                "f7341612f5a8594b439e47a553ef58933cd11faf492ebc6010fcfa7ffe723da0",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1165,7 +1166,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change) (5eccf6a1… -> 93de6fb1…).
             // #1292/#1305/#1306 (P2-f1c/f1d): customer instrument allocation, allocation state and bulk-settlement tables (company
             // filter), their release/write guards and the cross-currency/beneficiary columns; measured on the tren-8 tree fc87ef6c (93de6fb1… -> bd064ce6…).
-            "bd064ce636c250b38e27a51b5d52cfc2c07a3d8322b6e405a814a59398eebfcb",
+            // FX-F3: PartyOffsetReversals (company filter, company-leading FK to the offset, live-reversal index) and its
+            // single-decision / no-delete write guard (bd064ce6… -> 02a9fa05…).
+            "02a9fa05a14d2d0a443008d2220a1a274fd7462f402fae60f7ba9be16df455a7",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
