@@ -45,8 +45,9 @@ export const OPENING_BALANCE_TEXT = {
     action: 'İşlem',
   },
   none: '—',
-  /** Screen review G4: a party as the Cari owner presents it (code · name), never an id fragment. */
-  partyDisplay: (code: string, name: string) => `${code} · ${name}`,
+  /** Screen review G4: a party as the other finance screens label it (code - legal name (trade name)), never an id fragment. */
+  partyDisplay: (code: string, legalName: string, tradeName: string | null) =>
+    tradeName === null ? `${code} - ${legalName}` : `${code} - ${legalName} (${tradeName})`,
   /** The Cari owner does not show this party to the caller (it is absent from the page's party list). */
   partyHidden: 'Cari bu yetkiyle gösterilmiyor',
   /** A cash or bank target whose name the page did not carry. */
