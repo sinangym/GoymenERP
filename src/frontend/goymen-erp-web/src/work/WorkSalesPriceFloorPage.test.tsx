@@ -1,4 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
+import {formatFactValue} from './workText'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
@@ -27,7 +28,7 @@ describe('Floor full human and frozen all-line Work lifecycle',()=>{
   const h=human(COMPANY_A),first=h.lines[0]!,lines=Array.from({length:13},(_,i)=>({...first,lineId:`f2020000-0000-4000-8003-${String(i+1).padStart(12,'0')}`,lineNo:i+1,productName:`SENTETIK Floor Ürün ${i+1}`}))
   render(<WorkSalesPriceFloorFacts human={{...h,lines}}/>);const region=screen.getByRole('region',{name:T.title})
   expect(within(region).getAllByRole('region')).toHaveLength(13)
-  for(const value of [h.version,first.productVersion,first.quantity,first.floorException!.requestedAtUtc,'SENTETIK Floor Ürün 13','90.5000','100.0000','95.00','90.5'])expect(region.textContent).toContain(value)
+  for(const value of [h.version,first.productVersion,first.quantity,first.floorException!.requestedAtUtc,'SENTETIK Floor Ürün 13','90.5000','100.0000','95.00','90.5'])expect(region.textContent).toContain(formatFactValue(String(value)))
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
   for(const value of ['sourceFactsDigest','previewDigest','originalFloorApprovalReceipt','commercial','salesPriceFloorProof'])expect(region.textContent).not.toContain(value)
  })
