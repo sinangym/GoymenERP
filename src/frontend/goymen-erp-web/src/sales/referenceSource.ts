@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
+  fetchAccountDefaultCurrency,
   fetchAccountOptions,
   fetchContactInformationOptions,
   fetchCurrencyOptions,
@@ -8,7 +9,7 @@ import {
   type ProductOffer,
   type ReferenceListOutcome,
 } from './api'
-import type { ContactInformationOptions, CurrencyOption } from './contract'
+import type { AccountDefaultCurrency, ContactInformationOptions, CurrencyOption } from './contract'
 import type { OrderDraftOptions } from './orderDraftForm'
 import { isDateOnly, isReferenceId } from './wirePrimitives'
 
@@ -47,6 +48,9 @@ export type ProductReadState = ReferenceReadState<ProductOffer>
 export type UseCurrencyOptions = (companyId: string, effectiveOn: string) => CurrencyReadState
 /** The chosen party account's active addresses and contacts; idle until an account is chosen. */
 export type UseContactInformation = (companyId: string, partyId: string, companyAccountId: string) => ContactInformationReadState
+export type AccountDefaultCurrencyReadState = ReferenceReadState<AccountDefaultCurrency>
+/** #1189 7657376509 item 7: the chosen account's suggested currency; idle until an account is chosen. */
+export type UseAccountDefaultCurrency = (companyId: string, partyId: string, companyAccountId: string) => AccountDefaultCurrencyReadState
 
 /**
  * The accounts offered so far for the current search: the pages read, the server's cursor for the next page (null =
@@ -295,12 +299,34 @@ export const useHttpContactInformation: UseContactInformation = (companyId, part
   return state !== null && state.key === key ? state.value : { status: 'loading' }
 }
 
+/** #1189 7657376509 item 7: the suggested currency of the chosen account, re-read whenever the account changes. */
+export const useHttpAccountDefaultCurrency: UseAccountDefaultCurrency = (companyId, partyId, companyAccountId) => {
+  const key =
+    companyId !== '' && isReferenceId(partyId) && isReferenceId(companyAccountId)
+      ? `${companyId}|${partyId}|${companyAccountId}`
+      : null
+  const [state, setState] = useState<Held<AccountDefaultCurrency> | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (key === null) return
+    const controller = new AbortController()
+    fetchAccountDefaultCurrency(partyId, companyAccountId, companyId, controller.signal).then((outcome) => {
+      if (controller.signal.aborted) return
+      setState({ key, value: readState(outcome, () => setAttempt((n) => n + 1)) })
+    })
+    return () => controller.abort()
+  }, [key, companyId, partyId, companyAccountId, attempt])
+  if (key === null) return { status: 'idle' }
+  return state !== null && state.key === key ? state.value : { status: 'loading' }
+}
+
 /**
  * The running app binds the real sources by default; tests and isolated screens provide their own
  * through the contexts. A provided source always wins over the default.
  */
 export const SalesCurrencySourceContext = createContext<UseCurrencyOptions>(useHttpCurrencyOptions)
 export const SalesContactInformationSourceContext = createContext<UseContactInformation>(useHttpContactInformation)
+export const SalesAccountDefaultCurrencySourceContext = createContext<UseAccountDefaultCurrency>(useHttpAccountDefaultCurrency)
 
 /** Bound as an option list for the form: the code is the label; the id is the only identity sent back. */
 export const currencyOptionsOf = (currencies: readonly CurrencyOption[]): OrderDraftOptions['currencies'] =>

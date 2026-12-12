@@ -421,6 +421,67 @@ public sealed class SalesReferenceHttpAcceptanceTests(GoymenErpApiFactory factor
         Assert.Single(service.ContactQueries);
     }
 
+    // ---- #1189 7657376509 item 7: the account's default currency ------------------------------------
+
+    [Fact]
+    public async Task Account_default_currency_success_is_lossless_private_and_carries_no_amount()
+    {
+        var service = new StubService
+        {
+            DefaultCurrency = new(200, new(TestCompanyIds.CompanyA, PartyId, AccountId, CurrencyId,
+                SalesAccountDefaultCurrencySourcesV1.CustomerCreditLimit), null)
+        };
+        using var host = CreateHost(service, new StubSessionBinding("trusted-session"));
+        using var client = CreateClient(host, true);
+        using var response = await client.GetAsync(SalesEndpoints.AccountDefaultCurrencyPath
+            + $"?partyId={PartyId:D}&companyAccountId={AccountId:D}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertPrivateNoStore(response);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        Assert.Equal(new[] { "companyId", "partyId", "companyAccountId", "currencyId", "source" }, Keys(root));
+        Assert.Equal((CurrencyId, "CustomerCreditLimit"),
+            (root.GetProperty("currencyId").GetGuid(), root.GetProperty("source").GetString()));
+        Assert.Equal(new SalesAccountDefaultCurrencyQueryV1(PartyId, AccountId), Assert.Single(service.DefaultCurrencyQueries));
+    }
+
+    [Theory]
+    [InlineData("?partyId=44444444-4444-4444-4444-444444444444")]
+    [InlineData("?partyId=44444444-4444-4444-4444-444444444444&companyAccountId=55555555-5555-5555-5555-555555555555&partyId=44444444-4444-4444-4444-444444444444")]
+    [InlineData("?partyId=44444444-4444-4444-4444-444444444444&companyAccountId=55555555-5555-5555-5555-555555555555&companyId=10000000-0000-0000-0000-000000000001")]
+    [InlineData("?partyId=44444444-4444-4444-4444-444444444444&companyAccountId=00000000-0000-0000-0000-000000000000")]
+    [InlineData("?partyId=not-a-guid&companyAccountId=55555555-5555-5555-5555-555555555555")]
+    public async Task Account_default_currency_rejects_a_missing_repeated_unknown_or_empty_query_before_the_service(string query)
+    {
+        var service = new StubService();
+        using var host = CreateHost(service, new StubSessionBinding("trusted-session"));
+        using var client = CreateClient(host, true);
+        using var response = await client.GetAsync(SalesEndpoints.AccountDefaultCurrencyPath + query);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(service.DefaultCurrencyQueries);
+    }
+
+    [Theory]
+    [InlineData(403, null, "forbidden")]
+    [InlineData(503, "finance_provider_unavailable", "service_unavailable")]
+    [InlineData(503, "reference_provider_invalid", "service_unavailable")]
+    public async Task Account_default_currency_status_boundary_exposes_only_accepted_public_codes(
+        int status, string? sourceCode, string expectedPublicCode)
+    {
+        var service = new StubService { DefaultCurrency = new(status, null, sourceCode) };
+        using var host = CreateHost(service, new StubSessionBinding("trusted-session"));
+        using var client = CreateClient(host, true);
+        using var response = await client.GetAsync(SalesEndpoints.AccountDefaultCurrencyPath
+            + $"?partyId={PartyId:D}&companyAccountId={AccountId:D}");
+        Assert.Equal(status, (int)response.StatusCode);
+        AssertPrivateNoStore(response);
+        var body = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal(expectedPublicCode, document.RootElement.GetProperty("code").GetString());
+        if (sourceCode is not null) Assert.DoesNotContain(sourceCode, body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Currencies_success_is_lossless_and_an_empty_list_is_a_200()
     {
@@ -704,6 +765,11 @@ public sealed class SalesReferenceHttpAcceptanceTests(GoymenErpApiFactory factor
         public Task<SalesReferenceReadResult<SalesOwnerOptionsV1>> GetSalesOwnersAsync(
             SalesOwnerQueryV1 query, CancellationToken cancellationToken = default)
         { OwnerQueries.Add(query); return Task.FromResult(SalesOwners); }
+        public SalesReferenceReadResult<SalesAccountDefaultCurrencyV1> DefaultCurrency { get; set; } = new(403, null, null);
+        public List<SalesAccountDefaultCurrencyQueryV1> DefaultCurrencyQueries { get; } = [];
+        public Task<SalesReferenceReadResult<SalesAccountDefaultCurrencyV1>> GetAccountDefaultCurrencyAsync(
+            SalesAccountDefaultCurrencyQueryV1 query, CancellationToken cancellationToken = default)
+        { DefaultCurrencyQueries.Add(query); return Task.FromResult(DefaultCurrency); }
     }
 
     /// <summary>SALES-A2a: the Cari owner's contact-information read, answered as configured; the command is never reached.</summary>
