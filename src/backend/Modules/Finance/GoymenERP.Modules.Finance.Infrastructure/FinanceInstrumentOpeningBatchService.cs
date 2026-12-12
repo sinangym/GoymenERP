@@ -679,11 +679,13 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
     /// <summary>
     /// The item 8 identity of a line, hashed: a received instrument's kind, serial, drawer and bank (the ERP's own identity
     /// index, <c>UX_CustomerInstruments_Identity</c>); a given one's own bank account, kind and serial
-    /// (<c>UX_GivenInstruments_LiveSerial</c>). #1307 review B P3: the texts are compared the way those indexes' columns are
-    /// (the database default collation, <c>SQL_Latin1_General_CP1_CI_AS</c>: case-insensitive, trailing spaces ignored), so
-    /// "AKBANK" and "Akbank" are one instrument at preview and approval, not only when the instrument is written. Upper-casing
-    /// with the invariant culture may join a few more pairs than the collation (for example a dotless ı with I): the batch then
-    /// refuses early, never admits a clash.
+    /// (<c>UX_GivenInstruments_LiveSerial</c>). #1307 review B P3: the texts are compared like those indexes' columns
+    /// (database default collation <c>SQL_Latin1_General_CP1_CI_AS</c>) for the common differences: case and trailing spaces are ignored, so "AKBANK" and "Akbank " are one instrument at
+    /// preview and approval, not only when the instrument is written. Upper-casing with the invariant culture may join a few
+    /// more pairs than the collation (for example a dotless ı with I), which only refuses earlier. Equalities that only the
+    /// database collation knows (ß/SS, ligatures, width, or another production collation such as Turkish_CI_AS) are not
+    /// caught here: the identity index still refuses them when the instrument is written (serial_in_use, the approval
+    /// answers apply_refused) — fail-closed, only later.
     /// </summary>
     internal static string SerialKey(int direction, int kind, string serial, string? drawer, string? bankName, Guid? bankAccountId) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(direction == ReceivedDirection

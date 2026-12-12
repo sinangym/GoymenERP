@@ -159,7 +159,9 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
                 "MIKRO,A-12,Received,Cheque,InPortfolio,SNT-C-200,SENTETIK Başka Keşideci,SENTETIK Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,",
                 // #1307 review B P3: the same instrument written in another case is the same instrument (the identity index's
                 // case-insensitive collation), caught here and not only when it is written.
-                "MIKRO,A-13,Received,Cheque,InPortfolio,snt-c-101,SENTETIK Keşideci,Sentetik Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,"),
+                "MIKRO,A-13,Received,Cheque,InPortfolio,snt-c-101,SENTETIK Keşideci,Sentetik Banka,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,",
+                // #1307 review B P3-2: case and trailing-space variants of line 4 and of the instrument already in the ERP.
+                "MIKRO,A-14,Received,Cheque,InPortfolio,snt-c-200 ,sentetik keşideci,SENTETIK BANKA ,,CAR-000301,2026-11-20,2026-12-31,2027-01-15,TRY,1,,,,,"),
                 default);
             Assert.Equal([(2, "sourceId", FinanceInstrumentOpeningBatchCodesV1.SourceLoaded),
                     (3, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInOpenBatch),
@@ -169,7 +171,9 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
                     (5, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse),
                     (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialDuplicate),
                     (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInOpenBatch),
-                    (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse)],
+                    (7, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse),
+                    (8, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialDuplicate),
+                    (8, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialInUse)],
                 again.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
         }
 
@@ -276,6 +280,14 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
             VALUES (NEWID(), @company, 1, 1, 1, @party, @account, N'SNT-C-401', N'SENTETIK', N'SENTETIK Banka', '2027-01-01',
                 '2026-12-01', @try, '5', 'SENTETIK', '1', '2026-12-01', N'SENTETIK', SYSDATETIMEOFFSET(), N'SENTETIK', SYSDATETIMEOFFSET());
             """, ("@company", CompanyA), ("@party", party.PartyId), ("@account", party.CompanyAccountId), ("@try", Try));
+        await run.ExecuteAsync(guard);
+
+        // #1307 review A P3-3: an open item re-opened from an opening instrument (SINAN-CEVAP 7591553851 item 2) also refuses
+        // the Down, even without any opening instrument or batch left.
+        var reopened = await run.SeedReopenedOpenItemAsync(party);
+        var byItem = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(DownGuardNumber, byItem.Number);
+        await run.ExecuteAsync("DELETE FROM finance.OpenItems WHERE Id = @i", ("@i", reopened));
         await run.ExecuteAsync(guard);
 
         await run.ExecuteAsync("""
@@ -390,6 +402,34 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
             db.BankAccounts.Add(row);
             await db.SaveChangesAsync();
             return row.Id;
+        }
+
+        /// <summary>A SENTETIK re-opened opening receivable open item with its own receipt row (no instrument behind it).</summary>
+        public async Task<Guid> SeedReopenedOpenItemAsync(Party party)
+        {
+            var companyContext = new CompanyContext();
+            companyContext.Set(CompanyA);
+            await using var db = new FinanceDbContext(Options(Factory.DatabaseConnectionString), companyContext);
+            var now = DateTimeOffset.UtcNow;
+            var receipt = new FinanceOpenItemSourceBatchRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, SourceKind = CustomerInstrumentService.ReopenedReceivableReceiptKind,
+                SourceVersion = "v1", SourceChecksum = new string('c', 64), IdempotencyKeyHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+                PayloadHash = new string('c', 64), ActorId = "SENTETIK", ResultJson = "{}", CorrelationId = "SENTETIK", AdmittedAtUtc = now,
+            };
+            db.OpenItemSourceBatches.Add(receipt);
+            var item = new FinanceOpenItemRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable,
+                Direction = 1, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(), SourceVersion = "v1", SourceBatchId = receipt.Id,
+                SourceBatchVersion = "v1", SourceBatchChecksum = new string('c', 64), PartyId = party.PartyId,
+                CompanyAccountId = party.CompanyAccountId, CurrencyId = Try, OriginalAmountText = "5", OutstandingAmountText = "5",
+                EconomicDate = new DateOnly(2027, 1, 20), DueOn = new DateOnly(2027, 1, 20), Status = FinanceOpenItemStatuses.Open,
+                Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
+            };
+            db.OpenItems.Add(item);
+            await db.SaveChangesAsync();
+            return item.Id;
         }
 
         public async Task<FinanceInstrumentOpeningDecisionResultV1> SubmitAndApproveAsync(byte[] file, string key,

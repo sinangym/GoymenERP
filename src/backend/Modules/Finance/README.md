@@ -1275,13 +1275,18 @@ karşılıksız/protestolu açılış evrakı da satır yazmaz (alacak P2-e aç�
 çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Alınan çekte çekin bankası ve şubesi (`bankName`, `branchName`) ile tahsile
 verildiği kendi banka hesabımız (`collectionBankAccountCode`, yalnız AtBank) ayrı ayrı saklanır (SINAN-CEVAP 7591553851 madde 5);
 verilen evrakta banka adı ve şube boş kalır (dolu satır `field_not_allowed`). Bir dosyada tek kesim tarihi vardır: ilk satırın `asOfDate`'inden farklı tarihli
-satır `as_of_date_mismatch` ile durur. Seri anahtarı veritabanının kimlik indeksleriyle aynı karşılaştırılır (büyük/küçük harf ve
-sondaki boşluk farkı yok sayılır), böylece "AKBANK"/"Akbank" çakışması önizlemede yakalanır.
+satır `as_of_date_mismatch` ile durur. Seri anahtarı yaygın farklarda veritabanının kimlik indeksleri gibi karşılaştırılır (büyük/küçük harf ve
+sondaki boşluk farkı yok sayılır), böylece "AKBANK"/"Akbank " çakışması önizlemede yakalanır. Yalnız collation'ın bildiği eşitlikler
+(ß/SS, bağlı harfler, genişlik ya da üretimde Turkish_CI_AS gibi başka bir collation) önizlemede değil, evrak yazılırken kimlik indeksinde
+yakalanır (`serial_in_use`, onay `apply_refused` döner; kapalı kalır, yalnız daha geç).
 
 Bilinen ve temkinli asimetri (#1307 review B P3): açılış verilen çeki iade/iptal olunca yeniden açılan tedarikçi borcu açık kalem
 değildir, yalnız cari defter satırıdır (`GivenInstrumentReversal`); çift rollü firmanın müşteri riskinden düşülmez (risk olduğundan
 fazla görünür). Cari devri: karşılıksız devirden önceyse yeniden açılan alacak açık kalem olarak devirle halefe geçer; devirden
-sonraysa alacak açılışta eski hesapta kapandığı için eski hesapta açılır (SINAN-CEVAP 7587202918 madde 3'teki tahsilat kuralı). Kapanmış tedarikçi borcu, dağıtılmamış ciro
+sonraysa alacak açılışta eski hesapta kapandığı için eski hesapta açılır (SINAN-CEVAP 7587202918 madde 3'teki tahsilat kuralı). Devir ile açılış çekinin karşılıksızı aynı anda
+işlenirse işlem sırasına göre biri önce gelir ve sonuç yukarıdaki iki sıradan biridir; tutar yine bir kez sayılır. Bilinen takip
+(#1307 review B P3-4, bu dilimden önce de böyle): kısmen tahsil edilmiş karşılıksız açılış alacağında risk karşılığı ("covering")
+evrakın tam tutarını kullanır, kalan açık tutarı değil. Kapanmış tedarikçi borcu, dağıtılmamış ciro
 kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
 silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
 (alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.

@@ -101,6 +101,20 @@ public sealed class FinanceInstrumentOpeningBatchFormatTests
     }
 
     [Fact]
+    public void The_serial_identity_ignores_case_and_trailing_spaces_like_the_identity_index()
+    {
+        // #1307 review B P3-2: "AKBANK" and "Akbank " are one instrument (the database's case-insensitive collation, trailing
+        // spaces ignored); a leading space or another letter is another one.
+        var bank = Guid.NewGuid();
+        var cheque = FinanceInstrumentOpeningBatchService.SerialKey(1, 1, "SNT-1", "SENTETIK Keşideci", "AKBANK", null);
+        Assert.Equal(cheque, FinanceInstrumentOpeningBatchService.SerialKey(1, 1, "snt-1 ", "sentetik keşideci", "Akbank ", null));
+        Assert.NotEqual(cheque, FinanceInstrumentOpeningBatchService.SerialKey(1, 1, "SNT-1", "SENTETIK Keşideci", " AKBANK", null));
+        Assert.NotEqual(cheque, FinanceInstrumentOpeningBatchService.SerialKey(1, 1, "SNT-1", "SENTETIK Keşideci", "AKBANKA", null));
+        Assert.Equal(FinanceInstrumentOpeningBatchService.SerialKey(2, 1, "SNT-V-1", null, null, bank),
+            FinanceInstrumentOpeningBatchService.SerialKey(2, 1, "snt-v-1  ", null, null, bank));
+    }
+
+    [Fact]
     public void The_batch_tables_are_company_scoped_and_a_source_and_a_serial_enter_once_while_a_line_holds_them()
     {
         using var context = Context();
