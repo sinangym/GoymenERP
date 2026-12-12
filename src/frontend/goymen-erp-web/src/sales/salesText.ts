@@ -1887,7 +1887,6 @@ export const HEADER_REVISION_TEXT = {
   dueTermsWithheld:
     'Vade koşulları fiyat görme yetkisiyle gösterilir. Bu yetki olmadan başlık revizyonu yapılamaz; vade bilinmeden değiştirilmez.',
   account: 'Cari hesap',
-  accountSearch: 'Cari ara',
   accountsUnavailable: 'Cari listesi okunamadı; cari hesap değiştirilemez.',
   currentAccount: 'Mevcut cari hesap',
   currency: 'Para birimi',
