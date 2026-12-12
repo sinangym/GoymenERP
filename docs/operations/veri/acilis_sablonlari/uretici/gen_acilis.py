@@ -162,6 +162,24 @@ def dis_extra(L, r, last):
 
 
 
+def ar_extra(L, r, last):
+    """KarsiliksizEvrak (P2-e3, YOL-D115): due date required; warn when Cek_Senet holds no matching bounced/protested item."""
+    k, due, doc = f"{L['kalemTuru']}{r}", f"{L['dueOn']}{r}", f"{L['documentNumber']}{r}"
+    pc, cu, oa = f"{L['partyCode']}{r}", f"{L['currencyCode']}{r}", f"{L['originalAmount']}{r}"
+    # Cek_Senet columns (template v2 order): C direction, E status, F serialNumber, J partyCode, N currencyCode, O amount.
+    base = (f'Cek_Senet!$J$2:$J${last},""&{pc},Cek_Senet!$F$2:$F${last},""&{doc},Cek_Senet!$C$2:$C${last},"Received"')
+    found = f'(COUNTIFS({base},Cek_Senet!$E$2:$E${last},"Bounced")+COUNTIFS({base},Cek_Senet!$E$2:$E${last},"Protested"))'
+    same = (f'(COUNTIFS({base},Cek_Senet!$E$2:$E${last},"Bounced",Cek_Senet!$N$2:$N${last},""&{cu},Cek_Senet!$O$2:$O${last},{oa})'
+            f'+COUNTIFS({base},Cek_Senet!$E$2:$E${last},"Protested",Cek_Senet!$N$2:$N${last},""&{cu},Cek_Senet!$O$2:$O${last},{oa}))')
+    is_k = f'{k}="KarsiliksizEvrak"'
+    return [
+        f'IF(AND({is_k},{due}=""),"KarsiliksizEvrak satırında dueOn (karşılıksız/protesto günü) zorunlu; ","")',
+        f'IF(AND({is_k},{doc}<>"",{found}=0),"Uyarı: Cek_Senet sekmesinde bu cari ve seri no ile karşılıksız/protestolu alınan evrak yok; sistem satırı yükler, evrak bağlanmaz ve mutabakatta listelenir; ","")',
+        f'IF(AND({is_k},{doc}<>"",{found}=1,ISNUMBER({oa}),{same}=0),"Uyarı: Cek_Senet sekmesindeki evrakla para birimi veya tutar (originalAmount) tutmuyor; evrak bağlanmaz ve mutabakatta listelenir; ","")',
+        f'IF(AND({is_k},{found}>1),"Uyarı: Cek_Senet sekmesinde bu cari ve seri no ile birden çok evrak var; evrak bağlanmaz ve mutabakatta listelenir; ","")',
+    ]
+
+
 def cek_extra(L, r, last):
     v = {k: f"{L[k]}{r}" for k in ("direction", "instrumentKind", "status", "serialNumber", "drawer", "bankName", "branchName",
                                     "partyCode", "issuedOrReceivedOn", "asOfDate", "dueOn", "currencyCode", "amount", "kur",
@@ -240,19 +258,19 @@ build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayım
 
 build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC) — nasıl doldurulur",
       "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli kalemler kendi dövizinde yazılır; açık alacak/borçta her dövizli kalemin fatura kuru ve TL karşılığı da yazılır: TL karşılığını ERP kalan açık tutar × fatura kuru olarak hesaplar, dosyadaki değer yalnız karşılaştırma içindir, tutmazsa uyarı çıkar (YOL-D103, YOL-D105); yuvarlama kalem bazında kuruşa, yarım yukarı (FNS-D164). TL kalemde iki kolon boş kalır. Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",
-      [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81).",
+      [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81). Açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı 'KarsiliksizEvrak' kalem türüyle bu sekmeye yazılır: belge no = çek/senet seri no, vade = karşılıksız/protesto günü (zorunlu). Sistem satırı aynı carinin Cek_Senet sekmesindeki karşılıksız/protestolu evrakına (aynı seri no, para birimi ve tutar) bir kez bağlar; tahsilat bu kaleme dağıtıldıkça evrakın riski de düşer. Eşleşmeyen satır yine yüklenir, turuncu uyarı verir ve açılış mutabakat raporunda listelenir (YOL-D115; SINAN-CEVAP 7654029844, 7655514554, 7657376509).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("partyCode", "sys", "code", True, "Müşterinin Mikro cari kodu.", 14),
-         ("kalemTuru", "sys", "enum:Fatura|Avans|FazlaOdeme", True, "Fatura satırı veya faturaya bağlanmamış avans/fazla ödeme (YOL-D81).", 11),
-         ("documentNumber", "sys", "text", True, "Fatura/belge no.", 16),
+         ("kalemTuru", "sys", "enum:Fatura|Avans|FazlaOdeme|KarsiliksizEvrak", True, "Fatura satırı, faturaya bağlanmamış avans/fazla ödeme (YOL-D81) veya açılışta elde bulunan karşılıksız çekin/protestolu senedin alacağı (KarsiliksizEvrak, YOL-D115).", 11),
+         ("documentNumber", "sys", "text", True, "Fatura/belge no. KarsiliksizEvrak satırında çek/senet seri no (Cek_Senet sekmesindeki serialNumber).", 16),
          ("documentDate", "sys", "date", True, "Belge tarihi.", 11),
-         ("dueOn", "sys", "date", False, "Vade tarihi.", 11),
+         ("dueOn", "sys", "date", False, "Vade tarihi. KarsiliksizEvrak satırında zorunlu: çekin karşılıksız / senedin protesto olduğu gün.", 11),
          ("currencyCode", "sys", "cur", True, "Faturanın kendi para birimi.", 8),
          ("originalAmount", "sys", "dec-positive", True, "Belge tutarı (kendi dövizinde).", 13),
          ("outstandingAmount", "sys", "dec-positive", True, "Açılış tarihindeki açık tutar (kendi dövizinde).", 13),
          ("faturaKuru", "sys", "rate", False, "Dövizli kalemde zorunlu: faturanın kuru (1 döviz = ? TL), en çok 10 ondalık, nokta ayıraç. TL kalemde boş (YOL-D103).", 11),
-         ("tlKarsiligi", "sys", "dec-positive", False, "Dövizli kalemde zorunlu: kalan açık tutarın fatura kuruyla TL karşılığı (Mikro değeri). ERP kendisi hesaplar, bu değer yalnız karşılaştırma; tutmazsa uyarı (YOL-D105, FNS-D164). TL kalemde boş.", 13)]),
-       ("Acik_Borc", "Tedarikçi açık kalemleri (Mikro 320); verilen avans ayrı satır (YOL-D81).",
+         ("tlKarsiligi", "sys", "dec-positive", False, "Dövizli kalemde zorunlu: kalan açık tutarın fatura kuruyla TL karşılığı (Mikro değeri). ERP kendisi hesaplar, bu değer yalnız karşılaştırma; tutmazsa uyarı (YOL-D105, FNS-D164). TL kalemde boş.", 13)], ar_extra),
+       ("Acik_Borc", "Tedarikçi açık kalemleri (Mikro 320); verilen avans ayrı satır (YOL-D81). KarsiliksizEvrak kalem türü bu sekmede yoktur; sistem reddeder (item_kind_not_in_template).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("partyCode", "sys", "code", True, "Tedarikçinin Mikro cari kodu.", 14),
          ("kalemTuru", "sys", "enum:Fatura|Avans|FazlaOdeme", True, "Fatura satırı veya faturaya bağlanmamış avans/fazla ödeme (YOL-D81).", 11),
@@ -264,7 +282,7 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("outstandingAmount", "sys", "dec-positive", True, "Açılış tarihindeki açık tutar.", 13),
          ("faturaKuru", "sys", "rate", False, "Dövizli kalemde zorunlu: faturanın kuru (1 döviz = ? TL), en çok 10 ondalık, nokta ayıraç. TL kalemde boş (YOL-D103).", 11),
          ("tlKarsiligi", "sys", "dec-positive", False, "Dövizli kalemde zorunlu: kalan açık tutarın fatura kuruyla TL karşılığı (Mikro değeri). ERP kendisi hesaplar, bu değer yalnız karşılaştırma; tutmazsa uyarı (YOL-D105, FNS-D164). TL kalemde boş.", 13)]),
-       ("Cek_Senet", "Şablon v2 (P2-f2, 20 kolon, FinanceInstrumentOpeningBatchFormatV1): açılış tarihinde elde bulunan müşteri çek/senetleri (Received) ve tedarikçiye verilmiş, vadesi gelmemiş kendi çek/senetlerimiz (Given) (YOL-D53). Portföydeki ve bankadaki müşteri çeki/senedi açılış alacağını yazıp aynı anda kapatır; verilen çek tedarikçinin açılış borcunu yazıp kapatır; cari bakiye Mikro ile aynı kalır (YOL-D107, YOL-D110). Ciro edilmiş (Endorsed) evrak yalnız takip ve evraklı risk içindir (YOL-D111). Karşılıksız (Bounced, yalnız çek) ve protestolu (Protested, yalnız senet) evrakın alacağı Acik_Alacak sekmesinde kalır; evrak satırı ikinci kez yazmaz (YOL-D112, YOL-D115). Aynı evrak (alınanda tür + no + keşideci + banka; verilende tür + no + banka hesabı) dosyada veya sistemde ikinci kez yüklenemez. Dosyadaki bütün satırların asOfDate'i aynıdır.",
+       ("Cek_Senet", "Şablon v2 (P2-f2, 20 kolon, FinanceInstrumentOpeningBatchFormatV1): açılış tarihinde elde bulunan müşteri çek/senetleri (Received) ve tedarikçiye verilmiş, vadesi gelmemiş kendi çek/senetlerimiz (Given) (YOL-D53). Portföydeki ve bankadaki müşteri çeki/senedi açılış alacağını yazıp aynı anda kapatır; verilen çek/senet tedarikçinin açılış borcunu yazıp kapatır; cari bakiye Mikro ile aynı kalır (YOL-D107, YOL-D110). Ciro edilmiş (Endorsed) evrak yalnız takip ve evraklı risk içindir (YOL-D111). Karşılıksız (Bounced, yalnız çek) ve protestolu (Protested, yalnız senet) evrakın alacağı Acik_Alacak sekmesinde KarsiliksizEvrak kalem türüyle yazılır; evrak satırı ikinci kez yazmaz (YOL-D112, YOL-D115). Bu sekme Acik_Alacak'tan önce yüklenir. Aynı evrak (alınanda tür + no + keşideci + banka; verilende tür + no + banka hesabı) dosyada veya sistemde ikinci kez yüklenemez. Dosyadaki bütün satırların asOfDate'i aynıdır.",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("direction", "sys", "enum:Received|Given", True, "Received = müşteriden alınan, Given = tedarikçiye verilen kendi çek/senedimiz.", 10),
          ("instrumentKind", "sys", "enum:Cheque|Note", True, "Cheque = çek, Note = senet.", 10),
@@ -281,9 +299,9 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("amount", "sys", "dec-positive", True, "Tutar (pozitif; para birimindeki ondalık haneyi aşamaz, yuvarlanmaz).", 13),
          ("kur", "sys", "rate", False, "Dövizli evrakta zorunlu: evrakın Mikro'daki kuru (1 döviz = ? TL), en çok 10 ondalık. TL evrakta boş (YOL-D103).", 10),
          ("tlKarsiligi", "sys", "dec-positive", False, "Dövizli evrakta zorunlu: Mikro TL karşılığı; yalnız karşılaştırma, fark uyarıdır (YOL-D105). TL evrakta boş.", 13),
-         ("collectionBankAccountCode", "sys", "text", False, "Yalnız AtBank'ta zorunlu: çekin tahsile verildiği kendi banka hesabımız; bugün hesabın sistemdeki adı yazılır (eşleşme yöntemi açık, ad eşleşmesi geri alınabilir uygulama ayrıntısı, YOL-D118). Hesap onaylı, para hareketine açık ve aynı para biriminde olmalı. Başka durumda boş.", 20),
+         ("collectionBankAccountCode", "sys", "text", False, "Yalnız AtBank'ta zorunlu: çekin tahsile verildiği kendi banka hesabımızın sistemdeki kısa kodu (YOL-D118, SINAN-CEVAP 7657376509; kod alanı sisteme eklenene kadar hesabın sistemdeki adı yazılır). Hesap onaylı, para hareketine açık ve aynı para biriminde olmalı. Başka durumda boş.", 20),
          ("endorseePartyCode", "sys", "code", False, "Yalnız Endorsed'ta zorunlu: çekin ciro edildiği tedarikçinin kodu (ERP veya Mikro 320). Müşteriyle aynı cari olamaz. Başka durumda boş.", 14),
-         ("ownBankAccountCode", "sys", "text", False, "Yalnız verilende zorunlu: evrakın bağlı olduğu kendi banka hesabımız; bugün hesabın sistemdeki adı yazılır (YOL-D118, yöntem açık). Alınanda boş.", 20)], cek_extra),
+         ("ownBankAccountCode", "sys", "text", False, "Yalnız verilende zorunlu: evrakın bağlı olduğu kendi banka hesabımızın sistemdeki kısa kodu (YOL-D118; kod alanı sisteme eklenene kadar hesabın sistemdeki adı yazılır). Alınanda boş.", 20)], cek_extra),
        ("Banka_Kasa_Hesaplari", "Açılıştan önce sistemde tek tek tanımlanacak banka ve kasa hesaplarının listesi (Critical: Finans önerir, Finans Müdürü onaylar; Sinan, 6 Aralık 2026; karar kaydı bekliyor). Bakiye sekmesi bu hesap kodlarını kullanır.",
         [("hesapKodu", "prep", "code", True, "Önerilen kısa kod (ör. BNK-ZRT-TL-01, KASA-OSM-TL).", 16),
          ("tur", "prep", "enum:Cash|Bank", True, "Cash = kasa, Bank = banka.", 8),
@@ -305,7 +323,7 @@ build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC)
          ("currencyCode", "sys", "cur", True, "Para birimi.", 8),
          ("principalOutstanding", "sys", "dec-positive", True, "Anapara bakiyesi.", 14),
          ("asOfDate", "sys", "date", True, "Açılış tarihi.", 11)])],
-      ["• Bugün yüklenen: Acik_Alacak ve Acik_Borc sekmeleri, açık kalem açılış partisine CSV olarak (python3 xlsx_to_csv.py <dosya.xlsx> Acik_Alacak <alacak.csv> --hazirlik-haric; Acik_Borc için aynı). Araç başlığı sözleşmedeki 12 kolonla birebir doğrular. Cek_Senet sekmesi çek/senet açılış partisine CSV olarak yüklenir (şablon v2, 20 kolon: python3 xlsx_to_csv.py <dosya.xlsx> Cek_Senet <cek_senet.csv> --hazirlik-haric); Açılış bakiyeleri ekranında Finans önizler ve gönderir, başka bir yetkili onaylar, yanlış yüklenen evrakı yükleyen dışında bir yetkili ters kaydeder (YOL-D117). Banka hesabı kolonlarına (collectionBankAccountCode, ownBankAccountCode) bugün hesabın sistemdeki adı yazılır (eşleşme yöntemi henüz seçilmedi; ad eşleşmesi geri alınabilir uygulama ayrıntısıdır, YOL-D118); hesap önce tanımlanıp onaylanmış olmalıdır. Banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. Cari açılış bakiyesi tek tutar olarak girilmez.",
+      ["• Bugün yüklenen: Acik_Alacak ve Acik_Borc sekmeleri, açık kalem açılış partisine CSV olarak (python3 xlsx_to_csv.py <dosya.xlsx> Acik_Alacak <alacak.csv> --hazirlik-haric; Acik_Borc için aynı). Araç başlığı sözleşmedeki 12 kolonla birebir doğrular. Cek_Senet sekmesi çek/senet açılış partisine CSV olarak yüklenir (şablon v2, 20 kolon: python3 xlsx_to_csv.py <dosya.xlsx> Cek_Senet <cek_senet.csv> --hazirlik-haric); Açılış bakiyeleri ekranında Finans önizler ve gönderir, başka bir yetkili onaylar, yanlış yüklenen evrakı yükleyen dışında bir yetkili ters kaydeder (YOL-D117). Banka hesabı kolonlarına (collectionBankAccountCode, ownBankAccountCode) hesabın sistemdeki kısa kodu yazılır (YOL-D118, SINAN-CEVAP 7657376509); kod alanı sisteme eklenene kadar hesabın sistemdeki adı yazılır. Hesap önce tanımlanıp onaylanmış olmalıdır. YÜKLEME SIRASI: önce Cek_Senet, sonra Acik_Alacak yüklenir; ters sırada KarsiliksizEvrak satırı evraka bağlanmaz, evrak tam riskte kalır ve mutabakatta uyarı olarak görünür (SINAN-CEVAP 7657376509). Banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. Cari açılış bakiyesi tek tutar olarak girilmez.",
        "• Banka_Kasa_Hesaplari sekmesi CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır (bu sekmede tek sistem kolonu currencyCode'dur)."])
 
 print("ok")

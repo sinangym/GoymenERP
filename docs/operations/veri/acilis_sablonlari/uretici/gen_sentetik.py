@@ -140,6 +140,7 @@ for p in customers[:2]:
     for col, v in enumerate(["MIKRO", f"AR-{code}-AV", code, "Avans", f"SNT-AV-{r:04d}", DAY0 - dt.timedelta(days=10), None, "TRY", 148750.0, 148750.0], start=1):
         if v is not None: ar.cell(r, col, v)
     r += 1
+ar_next = r
 r = 2
 for k, p in enumerate(suppliers):
     code = p["codes"]["Supplier"]
@@ -158,7 +159,8 @@ for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04
 r = 2
 # Cek_Senet, template v2 (P2-f2, 20 columns). Received: portfolio, at the bank, endorsed, a bounced cheque, a USD cheque
 # and a protested note; given: our own cheques and a note on a bank account (Banka_Kasa_Hesaplari codes, used as the
-# account's name in the system — a test convenience, not a naming rule; the matching method is open, YOL-D118). A bounced/protested item's receivable stays in Acik_Alacak (YOL-D115).
+# account's short code in the system, YOL-D118). A bounced/protested item's receivable is a KarsiliksizEvrak line in
+# Acik_Alacak (YOL-D115): the protested note's customer has paid part of it before the opening (outstanding < original).
 # The cheque rows draw from their own generator; the shared sequence advances by the 8 draws the v1 rows used, so the
 # stock, limit and other SENTETIK files stay unchanged.
 cs_rng = random.Random(1307)
@@ -180,6 +182,13 @@ for k, (kind, status, cur) in enumerate(RECEIVED):
     for col, v in enumerate(row, start=1):
         if v not in ("", None): cs.cell(r, col, v)
     r += 1
+    if status in ("Bounced", "Protested"):
+        code = p["codes"]["Customer"]
+        outst = amount if status == "Bounced" else round(amount * 0.6, 2)
+        line = ["MIKRO", f"AR-{code}-KE", code, "KarsiliksizEvrak", row[5], row[10], due, cur, amount, outst]
+        for col, v in enumerate(line, start=1):
+            ar.cell(ar_next, col, v)
+        ar_next += 1
 for k, kind in enumerate(["Cheque", "Cheque", "Note"]):
     p = suppliers[k]
     row = ["MIKRO", f"CK-G-{k + 1}", "Given", kind, "Issued", f"{9100000 + k * 211}", "", "", "", p["codes"]["Supplier"],
