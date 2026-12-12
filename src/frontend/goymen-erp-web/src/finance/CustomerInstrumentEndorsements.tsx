@@ -18,7 +18,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
 import type { AmountView, Decoded } from './contract'
-import { WithCurrencyCodes, currencyShown } from './currencyCodes'
+import { WithCurrencyCodes, crossAmountCurrencies, currencyShown } from './currencyCodes'
 import {
   decodeCustomerInstrumentAllocationCommandResult,
   decodeCustomerInstrumentAllocationPage,
@@ -555,6 +555,8 @@ function AllocateForm({
   const selectedItem = options.find((item) => item.id === openItemId)
   // P2-f1d: another currency than the instrument's is a cross-currency pair; the user names which side the amount is in.
   const crossCurrency = selectedItem !== undefined && selectedItem.currencyId !== instrument.currencyId
+  // #1306 review P3: only the foreign side of a TRY / foreign pair is offered (the server refuses the TRY side).
+  const amountCurrencies = selectedItem === undefined ? [] : crossAmountCurrencies(instrument.currencyId, selectedItem.currencyId)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -565,7 +567,7 @@ function AllocateForm({
       const parsed = parseAmountInput(amount)
       const cross = chosen !== undefined && chosen.currencyId !== instrument.currencyId
       if (chosen === undefined || !parsed.ok || !isDateOnly(date) || reason.trim() === ''
-        || (cross && amountCurrencyId !== instrument.currencyId && amountCurrencyId !== chosen.currencyId)) {
+        || (cross && !crossAmountCurrencies(instrument.currencyId, chosen.currencyId).includes(amountCurrencyId))) {
         setMessage(MESSAGE.invalid)
         return
       }
@@ -619,8 +621,9 @@ function AllocateForm({
                 aria-describedby="endorsement-allocation-amount-currency-hint"
                 onChange={(event) => setAmountCurrencyId(event.target.value)}>
                 <option value="">{ALLOCATION.amountCurrency}</option>
-                <option value={instrument.currencyId}>{currencyShown(instrument.currencyId, codes)}</option>
-                <option value={selectedItem.currencyId}>{currencyShown(selectedItem.currencyId, codes)}</option>
+                {amountCurrencies.map((currencyId) => (
+                  <option key={currencyId} value={currencyId}>{currencyShown(currencyId, codes)}</option>
+                ))}
               </select>
               <p id="endorsement-allocation-amount-currency-hint" className={styles.notice}>{ALLOCATION.amountCurrencyHint}</p>
             </div>

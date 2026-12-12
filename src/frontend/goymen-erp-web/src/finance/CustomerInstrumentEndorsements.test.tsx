@@ -25,13 +25,14 @@ import {
 } from './customerInstrumentFixtures'
 import { ALLOCATION, OVERDUE, RELEASE_KIND_LABEL } from './customerInstrumentText'
 import { NO_REPLY, body, found, recordingPort, renderFinance } from './testHarness'
+import { TURKISH_LIRA_CURRENCY_ID, crossAmountCurrencies } from './currencyCodes'
 
 vi.mock('./openItemReadHttp', () => ({ fetchOpenItems: vi.fn(), fetchOpenItem: vi.fn() }))
 
 const SECOND_ID = 'c1000000-0000-4000-8000-000000000002'
 const OPEN_ITEM = 'd1000000-0000-4000-8000-000000000001'
 const ALLOCATION_ID = 'd2000000-0000-4000-8000-000000000002'
-const TRY_CURRENCY = 'e1000000-0000-4000-8000-000000000001'
+const TRY_CURRENCY = TURKISH_LIRA_CURRENCY_ID
 const CROSS_ITEM = 'd1000000-0000-4000-8000-00000000000f'
 
 function endorsed(overrides: Record<string, unknown> = {}) {
@@ -312,7 +313,7 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     fireEvent.change(select, { target: { value: CROSS_ITEM } })
     const currency = within(form).getByLabelText(ALLOCATION.amountCurrency) as HTMLSelectElement
     expect(within(currency).getAllByRole('option').map((option) => (option as HTMLOptionElement).value))
-      .toEqual(['', INSTRUMENT_CURRENCY, TRY_CURRENCY])
+      .toEqual(['', INSTRUMENT_CURRENCY])
     fireEvent.change(within(form).getByLabelText(ALLOCATION.amount), { target: { value: '100,00' } })
     fireEvent.change(within(form).getByLabelText(ALLOCATION.date), { target: { value: '2026-09-28' } })
     fireEvent.change(within(form).getByLabelText(ALLOCATION.reason), { target: { value: 'SENTETIK dövizli kapama' } })
@@ -420,5 +421,16 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     expect(commands[1].request).toEqual(commands[0].request)
     expect(commands[1].key).toBe(commands[0].key)
     expect(vi.mocked(fetchOpenItem)).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Cross-currency amount side (#1306 review P3)', () => {
+  it('offers only the foreign side of a TRY / foreign pair, and both sides of two foreign currencies (the server refuses those)', () => {
+    const foreign = 'f1000000-0000-4000-8000-000000000001'
+    const other = 'f2000000-0000-4000-8000-000000000002'
+    expect(crossAmountCurrencies(foreign, TURKISH_LIRA_CURRENCY_ID)).toEqual([foreign])
+    expect(crossAmountCurrencies(TURKISH_LIRA_CURRENCY_ID, foreign)).toEqual([foreign])
+    expect(crossAmountCurrencies(TURKISH_LIRA_CURRENCY_ID.toUpperCase(), foreign)).toEqual([foreign])
+    expect(crossAmountCurrencies(foreign, other)).toEqual([foreign, other])
   })
 })

@@ -13,6 +13,7 @@
  *   by an approver (`canApprove`) other than the reversal's proposer; its approval frees the target for a new proposal.
  * - P2-e: while the period is Open, the open receivables/payables opening file (`OpenItemOpeningBatchPanel`) is offered
  *   under the same propose/approve answers.
+ * - P2-f2: the cheque / note opening file (`InstrumentOpeningBatchPanel`) follows it under the same answers.
  * - The capabilities are the route owner's answer; the server checks every command on its own.
  *
  * Cash accounts, bank accounts and company accounts are named by identity as typed. A company, actor or session change
@@ -43,6 +44,7 @@ import {
   type OpeningBalanceAttemptBinding,
 } from './OpeningBalanceCommand'
 import { OPEN_ITEM_OPENING_PANEL_ID, OpenItemOpeningBatchPanel } from './OpenItemOpeningBatchPanel'
+import { InstrumentOpeningBatchPanel } from './InstrumentOpeningBatchPanel'
 import {
   fetchOpeningBalanceCurrencyCandidates,
   fetchOpeningBalances,
@@ -200,6 +202,9 @@ function OpeningBalanceScreen({ canPropose, canApprove }: OpeningBalancePageProp
       : null}
     {namespace === null ? null
       : <OpenItemOpeningBatchPanel companyId={attemptBinding.companyId} namespace={namespace} canPrepare={canPropose}
+          canApprove={canApprove} sessionBinding={attemptBinding.sessionBinding} actorId={attemptBinding.actorId} />}
+    {namespace === null ? null
+      : <InstrumentOpeningBatchPanel companyId={attemptBinding.companyId} namespace={namespace} canPrepare={canPropose}
           canApprove={canApprove} sessionBinding={attemptBinding.sessionBinding} actorId={attemptBinding.actorId} />}
   </>)
 }

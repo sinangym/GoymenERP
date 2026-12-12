@@ -33,6 +33,13 @@ internal sealed class GivenInstrumentRow : IFinanceTenantRow
 
     /// <summary>The business date of the latest status step (the issue date until the first change).</summary>
     public DateOnly StatusChangedOn { get; set; }
+
+    /// <summary>
+    /// P2-f2: the opening date of an instrument recorded by the opening batch (its issue movement's date): the supplier's
+    /// opening debt is written on it and closed by the issue (SINAN-CEVAP 7555933914 item 4). Null for every instrument
+    /// issued in the ERP. <see cref="IssuedOn"/> keeps the original issue date from the file.
+    /// </summary>
+    public DateOnly? OpeningOn { get; set; }
     public string IssuedBy { get; set; } = string.Empty;
     public DateTimeOffset IssuedAtUtc { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
@@ -100,17 +107,30 @@ public sealed partial class FinanceDbContext
         "LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' "
         + "AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' AND [AmountText] LIKE '%[1-9]%'";
 
-    /// <summary>The decided statuses (1 Issued, 2 Paid, 3 Returned, 4 Cancelled) and kinds (1 cheque, 2 note).</summary>
-    internal const string GivenInstrumentStateCheck =
+    /// <summary>The decided statuses (1 Issued, 2 Paid, 3 Returned, 4 Cancelled) and kinds (1 cheque, 2 note), before P2-f2.</summary>
+    internal const string GivenInstrumentLegacyStateCheck =
         "[Kind] IN (1, 2) AND [Status] IN (1, 2, 3, 4) AND [StatusChangedOn] >= [IssuedOn]";
+
+    /// <summary>
+    /// P2-f2 (AddInstrumentOpeningBatches): the decided statuses plus 5 OpeningReversed, which only an opening instrument
+    /// reaches; an opening instrument's issue date is on or before its opening date.
+    /// </summary>
+    internal const string GivenInstrumentStateCheck =
+        "[Kind] IN (1, 2) AND [Status] IN (1, 2, 3, 4, 5) AND [StatusChangedOn] >= [IssuedOn] "
+        + "AND ([OpeningOn] IS NULL OR [IssuedOn] <= [OpeningOn]) AND ([Status] <> 5 OR [OpeningOn] IS NOT NULL)";
 
     /// <summary>
     /// The movement state machine as a database fact: version 1 is the issue (no previous status, to Issued); version 2
     /// is the one final step out of Issued (to Paid, Returned or Cancelled). Nothing else is ever stored.
     /// </summary>
-    internal const string GivenInstrumentMovementStepCheck =
+    internal const string GivenInstrumentLegacyMovementStepCheck =
         "([Version] = 1 AND [FromStatus] IS NULL AND [ToStatus] = 1) OR "
         + "([Version] = 2 AND [FromStatus] = 1 AND [ToStatus] IN (2, 3, 4))";
+
+    /// <summary>P2-f2: the same machine, the final step may also be the opening reversal (to 5).</summary>
+    internal const string GivenInstrumentMovementStepCheck =
+        "([Version] = 1 AND [FromStatus] IS NULL AND [ToStatus] = 1) OR "
+        + "([Version] = 2 AND [FromStatus] = 1 AND [ToStatus] IN (2, 3, 4, 5))";
 
     /// <summary>A live (issued or paid) instrument holds its bank account, kind and serial; returned / cancelled free it.</summary>
     internal const string GivenInstrumentLiveSerialFilter = "[Status] IN (1, 2)";
@@ -141,6 +161,7 @@ public sealed partial class FinanceDbContext
         entity.Property(x => x.DueOn).HasColumnType("date");
         entity.Property(x => x.IssuedOn).HasColumnType("date");
         entity.Property(x => x.StatusChangedOn).HasColumnType("date");
+        entity.Property(x => x.OpeningOn).HasColumnType("date");
         // No local digit limit: the shared ExactPositiveDecimalV1 contract sets none.
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileId).HasMaxLength(36).IsUnicode(false).IsRequired();
@@ -244,8 +265,12 @@ public sealed partial class FinanceDbContext
         var from = (GivenInstrumentStatus)(int)entry.OriginalValues[nameof(GivenInstrumentRow.Status)]!;
         var originalVersion = (long)entry.OriginalValues[nameof(GivenInstrumentRow.Version)]!;
         var to = (GivenInstrumentStatus)current.Status;
+        // P2-f2: an opening instrument untouched since its opening (version 1, issued) may be reversed once.
+        var openingReversal = to == GivenInstrumentStatus.OpeningReversed && from == GivenInstrumentStatus.Issued
+            && originalVersion == 1 && current.OpeningOn is not null
+            && Equals(entry.OriginalValues[nameof(GivenInstrumentRow.OpeningOn)], current.OpeningOn);
         return current.Version == checked(originalVersion + 1)
             && Enum.IsDefined(from) && Enum.IsDefined(to)
-            && GivenInstrumentRules.IsAllowedStatusChange(from, to);
+            && (openingReversal || GivenInstrumentRules.IsAllowedStatusChange(from, to));
     }
 }

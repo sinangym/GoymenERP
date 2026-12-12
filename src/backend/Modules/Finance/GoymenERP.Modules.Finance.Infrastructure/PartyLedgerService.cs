@@ -125,6 +125,7 @@ public sealed partial class PartyLedgerService(
             .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
             .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.SourceKind != ReopenedOpeningReceivableKind
                 && row.CreatedAtUtc >= admittedFrom && row.CreatedAtUtc < admittedBefore)
             .OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.Id)
             .Take(take)
@@ -141,8 +142,9 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
+        var instrumentOpenings = await InstrumentOpeningFactsAsync(partyId, accountId, from, to, take, cancellationToken);
         if (moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count + endorsements.Count
-            + openItems.Count + cancellations.Count + openings.Count > maximumEntries)
+            + openItems.Count + cancellations.Count + openings.Count + instrumentOpenings.Count > maximumEntries)
         {
             return await AfterReadAsync(context, PartyLedgerOutcome.TooManyEntries, cancellationToken);
         }
@@ -212,7 +214,7 @@ public sealed partial class PartyLedgerService(
                 return Refused(PartyLedgerOutcome.Unavailable);
             }
 
-            facts.Add(fact);
+            facts.AddRange(fact);
         }
 
         foreach (var row in endorsements)
@@ -256,6 +258,7 @@ public sealed partial class PartyLedgerService(
             facts.Add(fact);
         }
 
+        facts.AddRange(instrumentOpenings);
         facts.AddRange(transfers);
         facts.AddRange(conversions);
         if (facts.Count > maximumEntries)
@@ -352,7 +355,8 @@ public sealed partial class PartyLedgerService(
             .Take(take)
             .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
-            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId)
+            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.SourceKind != ReopenedOpeningReceivableKind)
             .OrderBy(row => row.Id)
             .Take(take)
             .Select(row => new
@@ -369,8 +373,10 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
+        var instrumentOpenings = await InstrumentOpeningFactsAsync(partyId, accountId, null, null, take, cancellationToken);
         var tooMany = moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count
-            + endorsements.Count + openItems.Count + cancellations.Count + openings.Count > PartyBalanceRules.MaximumFacts;
+            + endorsements.Count + openItems.Count + cancellations.Count + openings.Count + instrumentOpenings.Count
+            > PartyBalanceRules.MaximumFacts;
         var reversalSourceIds = tooMany
             ? []
             : moneyEvents.Where(row => row.Kind == MoneyEventKinds.ManualBankReceiptReversed)
@@ -435,7 +441,7 @@ public sealed partial class PartyLedgerService(
                 return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
             }
 
-            facts.Add(fact);
+            facts.AddRange(fact);
         }
 
         foreach (var row in endorsements)
@@ -483,6 +489,7 @@ public sealed partial class PartyLedgerService(
             facts.Add(fact);
         }
 
+        facts.AddRange(instrumentOpenings);
         facts.AddRange(transfers);
         facts.AddRange(conversions);
         foreach (var position in currentPositions.Where(x => x.Balance.PartyId == partyId && x.Balance.CompanyAccountId == accountId))
@@ -610,15 +617,19 @@ public sealed partial class PartyLedgerService(
         public DateTimeOffset RecordedAtUtc { get; init; }
     }
 
-    /// <summary>The issue is a debit, a return / cancellation of an issued instrument its reverse; anything else is broken.</summary>
-    private static PartyLedgerFact? GivenInstrumentFactOf(GivenInstrumentFact row) => (row.FromStatus, row.ToStatus) switch
+    /// <summary>
+    /// The issue is a debit, a return / cancellation of an issued instrument its reverse; P2-f2: an opening reversal writes
+    /// no row (the issue and the opening debt cancel out); anything else is broken (null).
+    /// </summary>
+    private static IReadOnlyList<PartyLedgerFact>? GivenInstrumentFactOf(GivenInstrumentFact row) => (row.FromStatus, row.ToStatus) switch
     {
-        (null, (int)GivenInstrumentStatus.Issued) => new PartyLedgerFact(PartyLedgerEntryKind.GivenInstrumentIssue, row.Id,
+        (null, (int)GivenInstrumentStatus.Issued) => [new PartyLedgerFact(PartyLedgerEntryKind.GivenInstrumentIssue, row.Id,
             row.OccurredOn, row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.InstrumentId, null, row.InstrumentId,
-            null, null),
+            null, null)],
         ((int)GivenInstrumentStatus.Issued, (int)GivenInstrumentStatus.Returned or (int)GivenInstrumentStatus.Cancelled) =>
-            new PartyLedgerFact(PartyLedgerEntryKind.GivenInstrumentReversal, row.Id, row.OccurredOn, row.RecordedAtUtc,
-                row.CurrencyId, row.AmountText, row.InstrumentId, row.InstrumentId, row.InstrumentId, null, null),
+            [new PartyLedgerFact(PartyLedgerEntryKind.GivenInstrumentReversal, row.Id, row.OccurredOn, row.RecordedAtUtc,
+                row.CurrencyId, row.AmountText, row.InstrumentId, row.InstrumentId, row.InstrumentId, null, null)],
+        ((int)GivenInstrumentStatus.Issued, (int)GivenInstrumentStatus.OpeningReversed) => [],
         _ => null,
     };
 
@@ -648,6 +659,7 @@ public sealed partial class PartyLedgerService(
             AmountText = instrument.AmountText,
             OccurredOn = movement.OccurredOn,
             RecordedAtUtc = movement.RecordedAtUtc,
+            OpeningStatus = instrument.OpeningStatus,
         };
 
     private sealed class EndorsementFact
@@ -664,6 +676,7 @@ public sealed partial class PartyLedgerService(
         public string AmountText { get; init; } = string.Empty;
         public DateOnly OccurredOn { get; init; }
         public DateTimeOffset RecordedAtUtc { get; init; }
+        public int? OpeningStatus { get; init; }
     }
 
     /// <summary>
@@ -683,7 +696,11 @@ public sealed partial class PartyLedgerService(
         }
 
         var facts = new List<PartyLedgerFact>(2);
-        if (row.CustomerPartyId == partyId && row.CustomerAccountId == accountId)
+        // P2-f2: an opening instrument whose receivable the opening already closed (Mikro's way) is not credited to the
+        // customer again by a later endorsement; only the supplier's row is written. Its dishonour re-opens both.
+        var customerAlreadyCredited = endorsement && CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus);
+        var touchesCustomer = row.CustomerPartyId == partyId && row.CustomerAccountId == accountId;
+        if (touchesCustomer && !customerAlreadyCredited)
         {
             facts.Add(new PartyLedgerFact(endorsement ? PartyLedgerEntryKind.CustomerInstrumentEndorsement
                     : PartyLedgerEntryKind.CustomerInstrumentEndorsementReversal, row.Id, row.OccurredOn,
@@ -699,7 +716,7 @@ public sealed partial class PartyLedgerService(
                 row.InstrumentId, null, null));
         }
 
-        return facts.Count == 0 ? null : facts;
+        return facts.Count == 0 && !(touchesCustomer && customerAlreadyCredited) ? null : facts;
     }
 
     /// <summary>

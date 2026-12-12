@@ -53,10 +53,14 @@ const ITEM_KEYS = ['id', 'companyId', 'sourceKind', 'sourceId', 'sourceLineId', 
   'companyAccountId', 'currencyId', 'version', 'dueOn', 'status', 'createdAtUtc', 'initialAmount', 'outstandingAmount',
   'direction']
 const PAGE_KEYS = ['companyId', 'items', 'nextCursor']
-/** The two official source kinds and the one direction each may carry (MOD-15). */
+/**
+ * The two official source kinds and the one direction each may carry (MOD-15); P2-f2: the receivable an opening cheque /
+ * note re-opens on its dishonour or return (SINAN-CEVAP 7591553851 item 2).
+ */
 const KNOWN_KIND_DIRECTION: Readonly<Record<string, OpenItemDirection>> = {
   'official.invoice-installment.v1': 'Receivable',
   'official.incoming-invoice-installment.v1': 'Payable',
+  'opening.instrument-reopened-receivable.v1': 'Receivable',
 }
 
 function record(value: unknown): Record<string, unknown> | null {

@@ -73,6 +73,12 @@ public enum CustomerInstrumentStatus
 
     /// <summary>P2-f1a: an endorsed instrument that matured and was paid to the endorsee; it leaves the documentary risk.</summary>
     EndorsementSettled = 8,
+
+    /// <summary>
+    /// P2-f2: an opening instrument entered by mistake and reversed by the opening batch (untouched since the opening);
+    /// final, no party, risk or bank effect, its serial free again. Nothing is deleted.
+    /// </summary>
+    OpeningReversed = 9,
 }
 
 /// <summary>The status changes WITHOUT a money effect. Collection is its own command: it is the one money effect.</summary>

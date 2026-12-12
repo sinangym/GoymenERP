@@ -124,6 +124,7 @@ public static partial class FinanceEndpoints
         MapOfficialInvoiceCandidates(endpoints);
         endpoints.MapFinanceCreditLimitOpeningBatchEndpoints();
         endpoints.MapFinanceOpenItemOpeningBatchEndpoints();
+        endpoints.MapFinanceInstrumentOpeningBatchEndpoints();
         return endpoints;
     }
 

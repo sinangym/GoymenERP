@@ -101,6 +101,26 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 else return null;
             }
 
+            // P2-f2: an opening instrument whose receivable the opening closed is collected as a bank inflow only — no money
+            // event exists for it; its collection movement (to Collected, without a collection source) is the inflow.
+            var openingCollections = await (
+                    from movement in dbContext.CustomerInstrumentMovements.AsNoTracking()
+                    join instrument in dbContext.CustomerInstruments.AsNoTracking() on movement.InstrumentId equals instrument.Id
+                    where movement.CompanyId == companyId && movement.TreasuryAccountId == accountId
+                        && movement.ToStatus == (int)CustomerInstrumentStatus.Collected && movement.CollectionSourceId == null
+                        // #1307 review B P3 (defence in depth beside CK_CustomerInstruments_State): only an opening
+                        // instrument whose receivable the opening closed is collected without a source.
+                        && (instrument.OpeningStatus == (int)CustomerInstrumentStatus.InPortfolio
+                            || instrument.OpeningStatus == (int)CustomerInstrumentStatus.AtBankForCollection)
+                        && (!throughDate.HasValue || movement.OccurredOn <= throughDate.Value)
+                    select new { instrument.CurrencyId, instrument.AmountText })
+                .ToListAsync(cancellationToken);
+            foreach (var row in openingCollections)
+            {
+                if (row.CurrencyId != currencyId) return null;
+                incoming.Add(row.AmountText);
+            }
+
             var payments = await dbContext.OutgoingMoneyEvents.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))

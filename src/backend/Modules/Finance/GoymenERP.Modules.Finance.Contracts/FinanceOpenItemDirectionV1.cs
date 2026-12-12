@@ -25,6 +25,7 @@ public static class FinanceOpenItemDirections
         FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment => FinanceOpenItemDirectionV1.Receivable,
         FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment => FinanceOpenItemDirectionV1.Payable,
         FinanceOpenItemSourceKinds.OpeningReceivableInvoice => FinanceOpenItemDirectionV1.Receivable,
+        FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable => FinanceOpenItemDirectionV1.Receivable,
         FinanceOpenItemSourceKinds.OpeningSupplierAdvance => FinanceOpenItemDirectionV1.Receivable,
         FinanceOpenItemSourceKinds.OpeningSupplierOverpayment => FinanceOpenItemDirectionV1.Receivable,
         FinanceOpenItemSourceKinds.OpeningPayableInvoice => FinanceOpenItemDirectionV1.Payable,

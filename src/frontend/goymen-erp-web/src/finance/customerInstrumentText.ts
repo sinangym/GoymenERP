@@ -35,6 +35,7 @@ export const STATUS_LABEL: Readonly<Record<CustomerInstrumentStatus, string>> = 
   ReturnedToCustomer: 'Müşteriye iade edildi',
   Endorsed: 'Tedarikçiye ciro edildi',
   EndorsementSettled: 'Ciro edildi — ödendi',
+  OpeningReversed: 'Açılış ters kaydı',
 }
 
 export function actionLabel(action: CustomerInstrumentAction, kind: CustomerInstrumentKind): string {
