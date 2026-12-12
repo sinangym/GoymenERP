@@ -10,9 +10,10 @@ Kullanım:
 - --hazirlik-haric: hazırlık kolonları (kahverengi başlık) ve "Kontrol" kolonu yazılmaz.
   Stok, finans ve limit dosyalarında kullanılır; cari dosyasının ilk sayfasında bu kolonlar yoktur.
 - Formül içeren bir hücre yazılacak kolondaysa dönüştürme durur: CSV'ye formül değil değer girer.
-- Bugün yüklenen iki sayfada başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
-  counterparties (CounterpartyOpeningBatchFormatV1, 20 kolon) ve Sayim (InventoryOpeningBatchFormatV1, 10 kolon).
-- Hazırlık sekmeleri (Dis_Depo_Emanet, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
+- Bugün yüklenen sayfalarda başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
+  counterparties (20 kolon), Sayim (stok açılış biçimi v2, 13 kolon), Acik_Alacak ve Acik_Borc (12 kolon),
+  Limitler (7 kolon).
+- Hazırlık sekmeleri (Dis_Depo, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
 
 Türkçe Excel'in "CSV" kaydı ";" ayraçlı olur; sistem bu dosyayı reddeder. Bu araç her zaman virgül kullanır.
 """
@@ -24,14 +25,19 @@ from decimal import Decimal
 import openpyxl
 
 PREP_FILL = "7F6000"  # gen_acilis.py: hazırlık kolonu başlık rengi
+OPEN_ITEMS = ["sourceSystem", "sourceId", "partyCode", "kalemTuru", "documentNumber", "documentDate", "dueOn", "currencyCode",
+              "originalAmount", "outstandingAmount", "faturaKuru", "tlKarsiligi"]
 CONTRACTS = {
     "counterparties": ["sourceSystem", "sourceId", "integrationCode", "partyKind", "legalName", "tradeName", "taxId", "taxOffice",
                        "foreignCountryCode", "foreignTaxNumber", "roles", "addressPurpose", "addressLine1", "addressLine2", "district",
                        "city", "postalCode", "countryCode", "phone", "email"],
-    "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productLegacyCode", "heatNumber", "coilNumber",
-              "quantityKg", "baseQuantity", "ownerPartyCode"],
+    "Acik_Alacak": OPEN_ITEMS,
+    "Acik_Borc": OPEN_ITEMS,
+    "Limitler": ["partyCode", "cariUnvan", "calismaSekli", "currencyCode", "creditLimit", "belirleyen", "gerekce"],
+    "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productCode", "mikroStockCode", "heatNumber",
+              "coilNumber", "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note"],
 }
-NOT_CONVERTED = {"Dis_Depo_Emanet", "Banka_Kasa_Hesaplari"}
+NOT_CONVERTED = {"Dis_Depo", "Banka_Kasa_Hesaplari"}
 
 
 def is_prep(cell):

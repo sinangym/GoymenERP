@@ -8,7 +8,7 @@ Katalog `main` dalındaki `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` dosyasın�
 
 - Katalog tabanı: `main@908bbfd5083debfabbe660d45b7ec99fa6d1b9d6`
 - Envanter tarihi: 27 Ağustos 2026
-- Repo görünürlüğü doğrulaması: `PRIVATE`
+- Repo görünürlüğü doğrulaması: 27 Ağustos 2026'da `PRIVATE`; depo bugün **public**. Sinan 10 Aralık 2026'da bu katalogdaki varlıkların public olarak kalabileceğine karar verdi (`PUBLIC_OK`; Issue #1189, yorum 7579722274, K-12).
 - Kod kapsamı: yok; bu paket yalnız `docs/ui` içeriğidir.
 - ERP-000E ve ERP-000F kapsamı: bu dala karıştırılmamıştır.
 - Güncel kapsam: 72 kaynak kayıt, 159 kanonik ekran, 77 özgün görsel, 5 HTML prototip ve 101 hash doğrulamalı repo varlığı.
@@ -79,7 +79,7 @@ Kimlik veya iş kuralı çelişkisi varsa tahmin yapılmaz; `UNRESOLVED` bırak�
 
 HTML prototipleri çevrimdışı ve self-contained olsa da gerçek backend, kimlik, yetki, CompanyId, audit, AI servisi veya kalıcı kayıt içermez. Bazı prototiplerde `innerHTML`, inline event handler ve sentetik şirket/iletişim/veri örnekleri vardır. Bunlar üretim React koduna kopyalanmaz; yalnız bilgi mimarisi ve etkileşim referansı olarak kullanılır.
 
-Bu varlıklar “Şirket İçi Kullanım” içeriği taşıdığı için repo private kaldığı sürece korunur. Repo görünürlüğü public yapılmadan önce ayrı veri sınıflandırma ve anonimleştirme kontrolü zorunludur.
+Bu varlıkların bir kısmı ilk envanterde “Şirket İçi Kullanım” olarak işaretlenmişti. Depo public olduğundan Sinan 10 Aralık 2026'da varlıkları “public-OK” saydı (Issue #1189, yorum 7579722274, K-12). `ASSET_MANIFEST.csv`'deki `classification` değeri bu yüzden `PUBLIC_OK`'tir. Bu karar yalnız mevcut katalog varlıklarını kapsar: bu dizine eklenecek yeni görsel veya prototip gerçek şirket, cari, kişi, tutar ya da gizli bilgi taşımaz ve eklenmeden önce bu açıdan kontrol edilir.
 
 ## Değişiklik yönetimi
 
