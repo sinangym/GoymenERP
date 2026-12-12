@@ -80,6 +80,9 @@ export const ORDER_DRAFT_TEXT = {
     accountsMoreLoading: 'Yükleniyor…',
     accountsMoreFailed: (reason: string) => `Sonraki cariler okunamadı (${reason}); listelenenler yerinde kaldı.`,
     accountsEnd: 'Aramaya uyan tüm cariler listelendi.',
+    /** #1294 review N3: the new term's read failed; the last list read stays and can be searched again. */
+    accountsSearchFailed: (reason: string) => `Aranan cariler okunamadı (${reason}); son okunan liste gösteriliyor.`,
+    accountsSearchRetry: 'Aramayı yeniden dene',
     currencyIdle: 'Para birimleri sipariş tarihine göre listelenir; önce sipariş tarihini girin.',
     currencyLoading: 'Para birimleri okunuyor…',
     currencyEmpty: 'Bu sipariş tarihinde onaylı para birimi yok.',

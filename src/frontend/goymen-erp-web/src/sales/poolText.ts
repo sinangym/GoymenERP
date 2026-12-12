@@ -215,9 +215,11 @@ export const POOL_TEXT = {
       count: (count: number) => `${count} cari listelendi`,
     },
     customerPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
-    /** A customer already set on the form (resumed attempt, request) that the current list page does not name. */
+    /** A customer already set on the form (a resumed pending attempt) that the current list page does not name. */
     customerKept: 'Seçili cari hesap',
     customersMore: 'Daha fazla cari',
+    customersSearchFailed: (reason: string) => `Aranan cariler okunamadı (${reason}); son okunan liste gösteriliyor.`,
+    customersSearchRetry: 'Aramayı yeniden dene',
     businessDate: 'Tarih',
     currency: 'Para birimi',
     currencyPlaceholder: 'Para birimi seçin',
