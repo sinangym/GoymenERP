@@ -423,7 +423,7 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
     private static string Hash(char fill) => new(fill, 64);
 
     /// <summary>A USD invoice of two 20 % lines (3 kg at 33.33 and 1 kg at 10.01, two shipments) at 34.5678 — SYNTHETIC shares.</summary>
-    private static SalesInvoice Invoice(Guid id, string number, string actor, Guid shipment1, Guid shipment2)
+    private static SalesInvoice Invoice(Guid id, string number, string actor, Guid shipment1, Guid shipment2, Guid company)
     {
         var tax = new SalesLineTaxSnapshot(Product, Day, "Normal", "Steel", "Resolved", null, "Record", Guid.NewGuid(), 1, "Resolved", 20m,
             "NotRequired", null, null, "NotApplied", null, "NotRequired", null, null, null, 0, "Normal", false);
@@ -431,7 +431,7 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
             Guid.NewGuid(), "IRS-2026-000001", lineNo, Day, Guid.NewGuid(), Guid.NewGuid(), 0, Product, Kg, decimal.Parse(quantity,
                 System.Globalization.CultureInfo.InvariantCulture), quantity, new CommercialDraftFields(price, Kg, null), tax);
         var terms = SalesDueTerms.Create([new SalesDueInstalment(1, SalesDueBasis.OrderDate, 30, "100")]);
-        return SalesInvoice.Create(id, CompanyA, number,
+        return SalesInvoice.Create(id, company, number,
             new SalesInvoiceHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Guid.NewGuid(), "1", 2, Day,
                 new SalesInvoiceRateSnapshot(34.5678m, Day, Day.AddDays(-1), Try, 2)),
             [Share(shipment1, 1, "3", "33.33"), Share(shipment2, 2, "1", "10.01")],
@@ -522,20 +522,21 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         }
 
         /// <summary>
-        /// An approved, matched and finalised invoice of company A through the real Sales store, and the shipment of its first line. The
-        /// official number and ETTN are unique per company, so each run builds one invoice.
+        /// An approved, matched and finalised invoice of company A (or the given company) through the real Sales store, and the shipment
+        /// of its first line. The official number and ETTN are unique per company, so each run builds one invoice per company.
         /// </summary>
-        public async Task<(SalesInvoice Invoice, Guid Shipment)> FinalizedInvoiceAsync(string prefix)
+        public async Task<(SalesInvoice Invoice, Guid Shipment)> FinalizedInvoiceAsync(string prefix, Guid? company = null)
         {
+            var owner = company ?? CompanyA;
             var invoiceId = Guid.NewGuid();
             var shipment = Guid.NewGuid();
             var approver = "SENTETIK-invoice-approver-" + Guid.NewGuid().ToString("N");
             var matcher = "SENTETIK-matcher-" + Guid.NewGuid().ToString("N");
             var finalizer = "SENTETIK-invoice-finalizer-" + Guid.NewGuid().ToString("N");
-            await using var scope = SalesStore(CompanyA);
+            await using var scope = SalesStore(owner);
             ISalesInvoiceStore invoices = scope.Store;
             await invoices.StoreInvoiceAsync(Envelope(prefix + "-create"), Hash('a'),
-                number => Invoice(invoiceId, number, Actor, shipment, Guid.NewGuid()));
+                number => Invoice(invoiceId, number, Actor, shipment, Guid.NewGuid(), owner));
             await invoices.DecideInvoiceAsync(Envelope(prefix + "-submit"), Hash('b'), SalesInvoiceCommands.SubmitV1, invoiceId,
                 (invoice, now) => invoice.Submit(1, Actor, now), new SalesDraftStateAudit("sales.invoice.submitted.v1", "Submit", "SENTETIK"));
             var approved = (await invoices.DecideInvoiceAsync(Envelope(prefix + "-approve", approver, SalesPermissionManifestV1.InvoicesApprove),
