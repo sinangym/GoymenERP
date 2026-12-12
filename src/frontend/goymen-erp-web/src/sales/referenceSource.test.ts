@@ -520,6 +520,40 @@ describe('useHttpReferenceOptions — the real source', () => {
     expect(offerOf(result.current)?.items).toHaveLength(2)
   })
 
+  it('an old continuation is not added to the kept page of a newer read of the same term (X → Y → X; #1318 review N2)', async () => {
+    const late = { partyId: '11111111-1111-1111-1111-111111111113', companyAccountId: '55555555-5555-5555-5555-555555555553', label: 'ZZ · Geç sayfa' }
+    let releaseMore: () => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const params = new URL(url, 'http://x').searchParams
+        if (params.get('cursor') === 'c2') {
+          await new Promise<void>((resolve) => { releaseMore = resolve })
+          return new Response(JSON.stringify({ companyId: COMPANY, accounts: [late], nextCursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (params.get('q') === 'Bekle') await new Promise<void>(() => {})
+        const body = params.get('q') === 'Teslimat' ? { companyId: COMPANY, accounts: [], nextCursor: null } : { ...ACCOUNTS_BODY, nextCursor: 'c2' }
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const offerOf = (current: ReturnType<typeof useHttpReferenceOptions>) => (current.status === 'unavailable' ? current.header?.accountsOffer : undefined)
+    const { result, rerender } = renderHook(({ q }) => useHttpReferenceOptions(COMPANY, '', q), { initialProps: { q: '' } })
+    await waitFor(() => expect(offerOf(result.current)?.nextCursor).toBe('c2'))
+    act(() => offerOf(result.current)?.loadMore())
+    rerender({ q: 'Teslimat' })
+    await waitFor(() => expect(offerOf(result.current)?.items).toEqual([]))
+    rerender({ q: '' })
+    await waitFor(() => expect(offerOf(result.current)?.searching).toBe(false))
+    expect(offerOf(result.current)?.items).toHaveLength(1)
+    // The continuation of the FIRST read of '' answers now: it belongs to an older generation of the same term.
+    await act(async () => { releaseMore() })
+    expect(offerOf(result.current)?.items).toHaveLength(1)
+    // The kept page (shown while another term is read) did not grow either.
+    rerender({ q: 'Bekle' })
+    expect(offerOf(result.current)?.searching).toBe(true)
+    expect(offerOf(result.current)?.items.map((a) => a.label)).toEqual(['ACME · Ana hesap'])
+  })
+
   it('is unavailable until the answer arrives, then names what the owners do not offer and offers the header', async () => {
     respond(200, ACCOUNTS_BODY)
     const { result } = renderHook(() => useHttpReferenceOptions(COMPANY, ''))
