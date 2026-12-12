@@ -113,7 +113,7 @@ export function ApprovalInboxPage() {
   const filtered = chosen !== null && granted.length > 1
   const memoryKey = `${namespace ?? 'no-context'}::${source.kind}`
   const remembered = memory[memoryKey] ?? { generation: 0, closed: null }
-  return <section className={styles.page} aria-labelledby="work-approvals-heading">
+  return <section className={`${styles.page} ${styles.inboxPage}`} aria-labelledby="work-approvals-heading">
     <header className={styles.header}>
       <h1 id="work-approvals-heading">{T.heading}</h1>
       <PilotScope />
@@ -246,8 +246,8 @@ function SourceInbox({ source, filtered, generation, closed, onClosed, onRestart
   return <>
     {rows.length === 0
       ? <StateBlock state={{ kind: filtered ? 'empty-filtered' : 'empty-no-data' }} subject={source.subject} />
-      : <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={source.caption}>
-        <table className={styles.table} data-testid="work-approvals-table" data-kind={source.kind}>
+      : <div className={`${styles.tableWrap} ${styles.inboxTableWrap}`} tabIndex={0} role="region" aria-label={source.caption}>
+        <table className={`${styles.table} ${styles.inboxTable}`} data-testid="work-approvals-table" data-kind={source.kind}>
           <caption className={styles.caption}>{source.caption}</caption>
           <SourceRows rows={rows} source={source} />
         </table>
@@ -283,7 +283,7 @@ function SourceRows({ rows, source }: { readonly rows: readonly ApprovalItem[]; 
 }
 
 function RecordLinks({ source, item }: { readonly source: ApprovalSource; readonly item: ApprovalItem }) {
-  return <td className={styles.actions}>
+  return <td className={styles.actions} data-label={T.record}>
     <Link to={approvalDetailRoute(source.kind, item.approvalId)}>{T.openDetail}</Link>
     <NativeLink source={source} item={item} />
     <QueueLink source={source} item={item} />
@@ -300,10 +300,10 @@ function FinanceRows({ rows, source }: { readonly rows: readonly FinanceApproval
       <th scope="col">{T.record}</th>
     </tr></thead>
     <tbody>{rows.map((row) => <tr key={row.approvalId} data-approval-id={row.approvalId}>
-      <td>{APPROVAL_KIND_TEXT[row.kind]}</td>
-      <td>{row.submittedBy}</td>
-      <td>{formatInstant(row.submittedAtUtc)}</td>
-      <td className={styles.numeric}>{row.itemCount}</td>
+      <td data-label={T.kind}>{APPROVAL_KIND_TEXT[row.kind]}</td>
+      <td data-label={T.submittedBy}>{row.submittedBy}</td>
+      <td data-label={T.submittedAt}>{formatInstant(row.submittedAtUtc)}</td>
+      <td className={styles.numeric} data-label={T.itemCount}>{row.itemCount}</td>
       <RecordLinks source={source} item={row} />
     </tr>)}</tbody>
   </>
@@ -320,11 +320,11 @@ function SalesRows({ rows, source }: { readonly rows: readonly SalesApprovalItem
       <th scope="col">{T.record}</th>
     </tr></thead>
     <tbody>{rows.map((row) => <tr key={row.approvalId} data-approval-id={row.approvalId}>
-      <td>{row.documentNo}</td>
-      <td>{row.revision}</td>
-      <td>{row.submittedBy}</td>
-      <td>{formatInstant(row.submittedAtUtc)}</td>
-      <td>{row.isOwnDraft ? T.ownDraftYes : '—'}</td>
+      <td data-label={T.documentNo}>{row.documentNo}</td>
+      <td data-label={T.revision}>{row.revision}</td>
+      <td data-label={T.submittedBy}>{row.submittedBy}</td>
+      <td data-label={T.submittedAt}>{formatInstant(row.submittedAtUtc)}</td>
+      <td data-label={T.ownDraft}>{row.isOwnDraft ? T.ownDraftYes : '—'}</td>
       <RecordLinks source={source} item={row} />
     </tr>)}</tbody>
   </>
@@ -347,13 +347,13 @@ function StockCountRows({ rows, source }: { readonly rows: readonly InventorySto
       <th scope="col">{T.record}</th>
     </tr></thead>
     <tbody>{rows.map((row) => <tr key={row.approvalId} data-approval-id={row.approvalId} data-label-id={row.labelId}>
-      <td className={styles.code}>{row.labelCode}</td>
-      <td className={styles.numeric}>{formatKg(row.bookKg)}</td>
-      <td className={styles.numeric}>{formatKg(row.countedKg)}</td>
-      <td className={styles.numeric}>{formatSignedKg(row.differenceKg)}</td>
-      <td>{row.reason}</td>
-      <td>{row.submittedBy}</td>
-      <td>{formatInstant(row.submittedAtUtc)}</td>
+      <td className={styles.code} data-label={T.labelCode}>{row.labelCode}</td>
+      <td className={styles.numeric} data-label={T.bookKg}>{formatKg(row.bookKg)}</td>
+      <td className={styles.numeric} data-label={T.countedKg}>{formatKg(row.countedKg)}</td>
+      <td className={styles.numeric} data-label={T.differenceKg}>{formatSignedKg(row.differenceKg)}</td>
+      <td data-label={T.reason}>{row.reason}</td>
+      <td data-label={T.submittedBy}>{row.submittedBy}</td>
+      <td data-label={T.submittedAt}>{formatInstant(row.submittedAtUtc)}</td>
       <RecordLinks source={source} item={row} />
     </tr>)}</tbody>
   </>
@@ -372,13 +372,13 @@ function StockScrapRows({ rows, source }: { readonly rows: readonly InventorySto
       <th scope="col">{T.record}</th>
     </tr></thead>
     <tbody>{rows.map((row) => <tr key={row.approvalId} data-approval-id={row.approvalId} data-label-id={row.labelId}>
-      <td className={styles.code}>{row.labelCode}</td>
-      <td className={styles.numeric}>{formatKg(row.bookKg)}</td>
-      <td className={styles.numeric}>{formatKg(row.scrapKg)}</td>
-      <td className={styles.numeric}>{formatKg(row.remainingKg)}</td>
-      <td>{row.reason}</td>
-      <td>{row.submittedBy}</td>
-      <td>{formatInstant(row.submittedAtUtc)}</td>
+      <td className={styles.code} data-label={T.labelCode}>{row.labelCode}</td>
+      <td className={styles.numeric} data-label={T.bookKg}>{formatKg(row.bookKg)}</td>
+      <td className={styles.numeric} data-label={T.scrapKg}>{formatKg(row.scrapKg)}</td>
+      <td className={styles.numeric} data-label={T.remainingKg}>{formatKg(row.remainingKg)}</td>
+      <td data-label={T.reason}>{row.reason}</td>
+      <td data-label={T.submittedBy}>{row.submittedBy}</td>
+      <td data-label={T.submittedAt}>{formatInstant(row.submittedAtUtc)}</td>
       <RecordLinks source={source} item={row} />
     </tr>)}</tbody>
   </>
@@ -437,7 +437,7 @@ function ApprovalDetail({ source, approvalId }: { readonly source: ApprovalSourc
   const backLink = <Link className={styles.backLink} to={sourceListPath(source)}>← {T.backToList}</Link>
   const outcome = query.data
   if (outcome === undefined || outcome.type !== 'ok-single') {
-    return <section className={styles.page} aria-label={T.detailSubject}>
+    return <section className={`${styles.page} ${styles.inboxPage}`} aria-label={T.detailSubject}>
       {backLink}
       <StateBlock state={outcome === undefined ? { kind: 'initial-loading' } : classifyOutcome(outcome)}
         subject={T.detailSubject} onRetry={() => void query.refetch()} />
@@ -446,12 +446,12 @@ function ApprovalDetail({ source, approvalId }: { readonly source: ApprovalSourc
   const { item } = outcome.data
   // The answer was decoded as this source's kind; an item of any other kind is not this record and is not drawn.
   if (item.kind !== source.kind) {
-    return <section className={styles.page} aria-label={T.detailSubject}>
+    return <section className={`${styles.page} ${styles.inboxPage}`} aria-label={T.detailSubject}>
       {backLink}
       <StateBlock state={{ kind: 'malformed-response' }} subject={T.detailSubject} onRetry={() => void query.refetch()} />
     </section>
   }
-  return <article className={styles.page} aria-labelledby="work-approval-heading">
+  return <article className={`${styles.page} ${styles.inboxPage}`} aria-labelledby="work-approval-heading">
     {backLink}
     <header className={styles.header}>
       <h1 id="work-approval-heading">{source.detailHeading}</h1>
