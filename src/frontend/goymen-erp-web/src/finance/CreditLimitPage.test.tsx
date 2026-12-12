@@ -9,12 +9,14 @@ import {
   account,
   candidates,
   CL_ACCOUNT,
+  CL_OTHER_ACCOUNT,
   CL_COMPANY,
   CL_CURRENCY,
   CL_PARTY,
   historyPage,
   jsonResponse,
   listPage,
+  partyDisplay,
   proposedSet,
   approvedSet,
   refusal,
@@ -95,7 +97,8 @@ function renderPage(props: { canPropose?: boolean; canApprove?: boolean } = {}) 
 }
 
 async function openAccount(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: creditLimitAccountName(shortCreditLimitReference(CL_ACCOUNT)) }))
+  // The default list carries no party display, so the account is named by the honest "not shown" text.
+  await user.click(await screen.findByRole('button', { name: creditLimitAccountName(T.partyHidden) }))
   return screen.findByTestId('finance-credit-limit-detail')
 }
 
@@ -135,6 +138,41 @@ describe('CreditLimitPage reads', () => {
     expect(row).not.toBeNull()
     expect(row?.textContent).toContain('150.000,50')
     expect(screen.getByText(T.pendingHidden)).not.toBeNull()
+  })
+
+  it('names the account by its party code and name, never by id fragments', async () => {
+    serve({ list: () => jsonResponse(listPage([account()], CL_COMPANY, partyDisplay({ tradeName: 'SENTETIK ALFA' }))) })
+    const user = userEvent.setup()
+    renderPage({ canApprove: true })
+    const table = await screen.findByRole('table', { name: T.tableCaption })
+    const row = table.querySelector(`[data-account="${CL_ACCOUNT}"]`)
+    const label = 'CAR-000101 - SENTETIK ALFA TICARET (SENTETIK ALFA)'
+    expect(row?.textContent).toContain(label)
+    expect(row?.textContent).not.toContain(shortCreditLimitReference(CL_ACCOUNT))
+    expect(row?.textContent).not.toContain(shortCreditLimitReference(CL_PARTY))
+    expect(row?.textContent).not.toContain(T.partyHidden)
+    expect(within(table).queryByRole('columnheader', { name: 'Cari hesap' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: creditLimitAccountName(label) }))
+    const detail = await screen.findByTestId('finance-credit-limit-detail')
+    expect(within(detail).getByRole('heading', { level: 2 }).textContent).toBe(`${T.detailHeading} — ${label}`)
+  })
+
+  it('says the party is not shown when Cari gave no display, and a blank trade name adds no brackets', async () => {
+    const OTHER_PARTY = 'dddddddd-0000-4000-8000-000000000007'
+    serve({ list: () => jsonResponse({ companyId: CL_COMPANY, items: [
+      { account: account(), partyDisplay: null },
+      { account: account({ companyAccountId: CL_OTHER_ACCOUNT, partyId: OTHER_PARTY,
+        effective: approvedSet({ companyAccountId: CL_OTHER_ACCOUNT, partyId: OTHER_PARTY }) }),
+        partyDisplay: partyDisplay({ code: 'CAR-000102', legalName: 'SENTETIK BETA', tradeName: ' ' }) },
+    ] }) })
+    renderPage()
+    const table = await screen.findByRole('table', { name: T.tableCaption })
+    const hidden = table.querySelector(`[data-account="${CL_ACCOUNT}"]`)
+    expect(hidden?.textContent).toContain(T.partyHidden)
+    expect(hidden?.textContent).not.toContain(shortCreditLimitReference(CL_PARTY))
+    const shown = table.querySelector(`[data-account="${CL_OTHER_ACCOUNT}"]`)
+    expect(shown?.textContent).toContain('CAR-000102 - SENTETIK BETA')
+    expect(shown?.textContent).not.toContain('(')
   })
 
   it('shows the empty state for a company without limits', async () => {

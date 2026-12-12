@@ -37,6 +37,7 @@ import type {
   OpeningBalanceTargetKind,
   OpeningBalanceView,
 } from './OpeningBalanceContract'
+import { financePartyLabel } from './partyLabel'
 import {
   PROPOSAL_TARGET,
   useOpeningBalanceAttempt,
@@ -246,7 +247,7 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
   const target = reasonForm === null ? null : page.items.find((item) => item.id === reasonForm.id) ?? null
   const acting = canPropose || canApprove
   const parties: Names = new Map(page.partyDisplays.map((party) =>
-    [party.partyId, T.partyDisplay(party.code, party.legalName, party.tradeName)]))
+    [party.partyId, financePartyLabel(party)]))
   // Keyed by kind and id, as the page decoder keys its uniqueness: a cash and a bank account never share a name.
   const targets: Names = new Map(page.targetDisplays.map((display) =>
     [targetNameKey(display.targetKind, display.targetId), display.displayName]))
