@@ -1,9 +1,10 @@
 import type {WorkSalesDiscountPreview} from './workSalesDiscountDecision'
+import {formatFactValue} from './workText'
 import {SALES_DISCOUNT_WORK_TEXT as T} from './workSalesDiscountText'
 import styles from './Work.module.css'
 type Value=string|number|boolean|null
 type Row=readonly [string,Value]
-function Facts({rows}:{readonly rows:readonly Row[]}){return <dl className={styles.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap'}}>{value===null?T.none:typeof value==='boolean'?value?T.yes:T.no:String(value)}</dd></div>)}</dl>}
+function Facts({rows}:{readonly rows:readonly Row[]}){return <dl className={styles.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap'}}>{value===null?T.none:typeof value==='boolean'?value?T.yes:T.no:formatFactValue(String(value))}</dd></div>)}</dl>}
 export function WorkSalesDiscountFacts({human:h}:{readonly human:WorkSalesDiscountPreview}){
  const f=T.fields
  return <section aria-label={T.title}><h3>{T.title}</h3><p>{T.readOnly}</p>
