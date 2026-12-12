@@ -49,7 +49,7 @@ public sealed class CustomerInstrumentAllocationService(
     TimeProvider timeProvider,
     IFinanceTryRateSourceV1? tryRates = null) : ICustomerInstrumentAllocationService
 {
-    public const string CreateCommand = "finance.customer-instrument.allocation.create.v1";
+    public const string CreateCommandName = "finance.customer-instrument.allocation.create.v1";
     public const string ReleaseCommand = "finance.customer-instrument.allocation.release.v1";
     internal const string EntityType = "Finance.CustomerInstrumentAllocation";
     internal const string IdInUseCode = "finance_allocation_id_in_use";
@@ -80,8 +80,8 @@ public sealed class CustomerInstrumentAllocationService(
             return refused;
         }
 
-        var payloadHash = PayloadHash(CreateCommand, request);
-        if (await PriorAsync(context, metadata, CreateCommand, payloadHash, cancellationToken) is { } prior)
+        var payloadHash = PayloadHash(CreateCommandName, request);
+        if (await PriorAsync(context, metadata, CreateCommandName, payloadHash, cancellationToken) is { } prior)
         {
             return prior;
         }
@@ -101,7 +101,7 @@ public sealed class CustomerInstrumentAllocationService(
         var openItem = await dbContext.OpenItems.SingleOrDefaultAsync(row => row.Id == request.OpenItemId, cancellationToken);
         if (instrument is null || openItem is null)
         {
-            return await TerminalAsync(context, metadata, CreateCommand, payloadHash, instrument?.Id, request.InstrumentId,
+            return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, instrument?.Id, request.InstrumentId,
                 Refused(context, CommandOutcome.ValidationFailed, Issue(instrument is null ? "instrumentId" : "openItemId",
                     "finance_allocation_reference_not_found")), cancellationToken);
         }
@@ -113,7 +113,7 @@ public sealed class CustomerInstrumentAllocationService(
         if (await dbContext.Allocations.AsNoTracking().AnyAsync(row => row.Id == request.AllocationId, cancellationToken)
             || await dbContext.PaymentAllocations.AsNoTracking().AnyAsync(row => row.Id == request.AllocationId, cancellationToken))
         {
-            return await TerminalAsync(context, metadata, CreateCommand, payloadHash, instrument.Id, instrument.Id,
+            return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, instrument.Id, instrument.Id,
                 Refused(context, CommandOutcome.ValidationFailed, Issue("allocationId", IdInUseCode)), cancellationToken);
         }
 
@@ -166,7 +166,7 @@ public sealed class CustomerInstrumentAllocationService(
         catch (FinanceAllocationPolicyException exception)
         {
             dbContext.ChangeTracker.Clear();
-            return await TerminalAsync(context, metadata, CreateCommand, payloadHash, instrument.Id, instrument.Id,
+            return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, instrument.Id, instrument.Id,
                 PolicyRefusal(context, exception), cancellationToken);
         }
 
@@ -242,8 +242,8 @@ public sealed class CustomerInstrumentAllocationService(
         }
 
         var result = Succeeded(context, allocation);
-        AddCommand(context, metadata, CreateCommand, payloadHash, instrument.Id, result, now);
-        return await SaveAsync(context, metadata, CreateCommand, payloadHash, instrument.Id, result, cancellationToken,
+        AddCommand(context, metadata, CreateCommandName, payloadHash, instrument.Id, result, now);
+        return await SaveAsync(context, metadata, CreateCommandName, payloadHash, instrument.Id, result, cancellationToken,
             () => Audit(context, metadata, allocation, "finance.customer-instrument.allocation.created.v1", "Create", null, 1,
                 "{}", AuditView(allocation),
                 "Ciro edilen müşteri çeki/senedi faturaya dağıtıldı (para olayı yok; ciro müşteri alacağını bir kez kapatır)"));

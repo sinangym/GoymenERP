@@ -48,7 +48,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             await run.ScalarAsync<string>("SELECT OutstandingAmountText FROM finance.OpenItems WHERE Id = @i", ("@i", item)),
             await run.ScalarAsync<long>("SELECT Version FROM finance.OpenItems WHERE Id = @i", ("@i", item))));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.Commands WHERE CommandName = @c",
-            ("@c", CustomerInstrumentAllocationService.CreateCommand)));
+            ("@c", CustomerInstrumentAllocationService.CreateCommandName)));
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.customer-instrument.allocation.created.v1'"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
