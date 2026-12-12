@@ -156,17 +156,37 @@ code = suppliers[0]["codes"]["Supplier"]
 for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04d}", DAY0 - dt.timedelta(days=7), None, "TRY", 487300.0, 487300.0], start=1):
     if v is not None: ap.cell(r, col, v)
 r = 2
-for k in range(5):
+# Cek_Senet, template v2 (P2-f2, 20 columns). Received: portfolio, at the bank, endorsed, a bounced cheque, a USD cheque
+# and a protested note; given: our own cheques and a note on a bank account (Banka_Kasa_Hesaplari codes, used as the
+# account's name in the system). A bounced/protested item's receivable stays in Acik_Alacak (YOL-D115).
+# The cheque rows draw from their own generator; the shared sequence advances by the 8 draws the v1 rows used, so the
+# stock, limit and other SENTETIK files stay unchanged.
+cs_rng = random.Random(1307)
+for _ in range(8):
+    random.random()
+RECEIVED = [("Cheque", "InPortfolio", "TRY"), ("Cheque", "InPortfolio", "TRY"), ("Cheque", "AtBank", "TRY"),
+            ("Cheque", "Endorsed", "TRY"), ("Cheque", "Bounced", "TRY"), ("Cheque", "InPortfolio", "USD"),
+            ("Note", "InPortfolio", "TRY"), ("Note", "Protested", "TRY")]
+for k, (kind, status, cur) in enumerate(RECEIVED):
     p = customers[k]
-    for col, v in enumerate(["MIKRO", f"CK-R-{k + 1}", "Received", "Cheque" if k < 4 else "Note", f"{9000000 + k * 137}", "SENTETIK Banka A" if k < 4 else "", f"SENTETIK Keşideci {k + 1}",
-                             p["codes"]["Customer"], DAY0 + dt.timedelta(days=15 * (k + 1)), "TRY", round(random.uniform(48000, 300000), 2), "InPortfolio" if k != 2 else "AtBank"], start=1):
-        if v != "": cs.cell(r, col, v)
+    amount = round(cs_rng.uniform(48000, 300000) if cur == "TRY" else cs_rng.uniform(4000, 25000), 2)
+    rate, tl = fx(cur, DAY0, amount) if cur != "TRY" else (None, None)
+    due = DAY0 + dt.timedelta(days=15 * (k + 1)) if status not in ("Bounced", "Protested") else DAY0 - dt.timedelta(days=5 + k)
+    cheque = kind == "Cheque"
+    row = ["MIKRO", f"CK-R-{k + 1}", "Received", kind, status, f"{9000000 + k * 137}", f"SENTETIK Keşideci {k + 1}",
+           "SENTETIK Banka A" if cheque else "", "SENTETIK Osmaniye Şb." if cheque else "", p["codes"]["Customer"],
+           DAY0 - dt.timedelta(days=10 + k), DAY0, due, cur, amount, rate, tl,
+           "BNK-SNTA-TL-01" if status == "AtBank" else "", suppliers[1]["codes"]["Supplier"] if status == "Endorsed" else "", ""]
+    for col, v in enumerate(row, start=1):
+        if v not in ("", None): cs.cell(r, col, v)
     r += 1
-for k in range(3):
+for k, kind in enumerate(["Cheque", "Cheque", "Note"]):
     p = suppliers[k]
-    for col, v in enumerate(["MIKRO", f"CK-G-{k + 1}", "Given", "Cheque", f"{9100000 + k * 211}", "SENTETIK Banka B", "SENTETIK GDC (kendi çekimiz)", p["codes"]["Supplier"],
-                             DAY0 + dt.timedelta(days=20 * (k + 1)), "TRY", round(random.uniform(200000, 900000), 2), "InPortfolio"], start=1):
-        cs.cell(r, col, v)
+    row = ["MIKRO", f"CK-G-{k + 1}", "Given", kind, "Issued", f"{9100000 + k * 211}", "", "", "", p["codes"]["Supplier"],
+           DAY0 - dt.timedelta(days=5 + k), DAY0, DAY0 + dt.timedelta(days=20 * (k + 1)), "TRY",
+           round(cs_rng.uniform(200000, 900000), 2), None, None, "", "", "BNK-SNTB-TL-01"]
+    for col, v in enumerate(row, start=1):
+        if v not in ("", None): cs.cell(r, col, v)
     r += 1
 hk, bb, kr = wb["Banka_Kasa_Hesaplari"], wb["Kasa_Banka_Bakiye"], wb["Krediler"]
 accts = [("BNK-SNTA-TL-01", "Bank", "SENTETIK Banka A", "SENTETIK Osmaniye Şb.", iban("99001", "7000000000000001"), "TRY"),
