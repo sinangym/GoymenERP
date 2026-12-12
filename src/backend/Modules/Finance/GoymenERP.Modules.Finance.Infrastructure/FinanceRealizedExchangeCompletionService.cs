@@ -97,7 +97,7 @@ public sealed class FinanceRealizedExchangeCompletionService(
                         && dbContext.Allocations.Any(a => a.Id == x.AllocationId && a.Status == active))
                     || (x.SourceKind == paymentSource
                         && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
-                    // FX-F1b: an approved offset's leg (an offset has no release yet; its reversal slice reverses the fact).
+                    // FX-F1b: an approved offset's leg (FX-F3: an approved reversal writes the Reversed fact, excluded above).
                     || ((x.SourceKind == offsetReceivable || x.SourceKind == offsetPayable)
                         && dbContext.PartyOffsets.Any(o => o.Id == x.AllocationId && o.Status == approvedOffset))
                     // P2-f1d (FNS-D170): an endorsement allocation's pending fact, while that allocation is active.

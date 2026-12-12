@@ -37,6 +37,13 @@ public static class FinancePartyOffsetCodesV1
     public const string TransferHasOffset = "finance_balance_transfer_item_has_party_offset";
     /// <summary>The invoice cancellation refusal for an item an offset is proposed for or closed.</summary>
     public const string OpenItemHasOffset = "finance_open_item_has_party_offset";
+    /// <summary>FX-F3: only an approved offset is reversed.</summary>
+    public const string NotApproved = "finance_party_offset_not_approved";
+    /// <summary>FX-F3: the offset already has a proposed or approved reversal.</summary>
+    public const string AlreadyReversed = "finance_party_offset_already_reversed";
+    /// <summary>FX-F3: a reversal is dated on or after its offset.</summary>
+    public const string ReversalBeforeOffset = "finance_party_offset_reversal_before_offset";
+    public const string ReversalNotFound = "finance_party_offset_reversal_not_found";
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<FinancePartyOffsetStatusV1>))]
@@ -83,17 +90,45 @@ public sealed record FinancePartyOffsetViewV1(
     string? DecisionReason,
     string Version);
 
+/// <summary>
+/// FX-F3: the proposal to reverse one approved offset (ters kayıt). The offset row never changes; approval by someone other
+/// than the proposer restores both open items' outstanding by the offset amount and reverses each leg's realized exchange
+/// difference, dated by this occurred-on day. No money event is produced.
+/// </summary>
+public sealed record ProposeFinancePartyOffsetReversalV1(
+    Guid ReversalId,
+    string OffsetExpectedVersion,
+    DateOnly OccurredOn,
+    string Reason);
+
+public sealed record FinancePartyOffsetReversalViewV1(
+    Guid Id,
+    Guid CompanyId,
+    Guid OffsetId,
+    DateOnly OccurredOn,
+    string Reason,
+    FinancePartyOffsetStatusV1 Status,
+    string ProposedBy,
+    DateTimeOffset ProposedAtUtc,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc,
+    string? DecisionReason,
+    string Version);
+
+/// <summary>An offset command's result; a reversal command also carries the reversal it stored or decided.</summary>
 public sealed record FinancePartyOffsetCommandResultV1(
     CommandOutcome Outcome,
     FinancePartyOffsetViewV1? Resource,
     string? Code,
     bool Replayed = false,
-    string? OriginalCorrelationId = null);
+    string? OriginalCorrelationId = null,
+    FinancePartyOffsetReversalViewV1? Reversal = null);
 
 public sealed record FinancePartyOffsetPageV1(IReadOnlyList<FinancePartyOffsetViewV1> Items);
 
+/// <summary>One offset with its reversals (any status), the pending offsets, or (FX-F3) the pending reversals.</summary>
 public sealed record FinancePartyOffsetReadResultV1(ReadOutcome Outcome, FinancePartyOffsetViewV1? Offset,
-    FinancePartyOffsetPageV1? Pending);
+    FinancePartyOffsetPageV1? Pending, IReadOnlyList<FinancePartyOffsetReversalViewV1>? Reversals = null);
 
 public interface IFinancePartyOffsetServiceV1
 {
@@ -110,5 +145,17 @@ public interface IFinancePartyOffsetServiceV1
         CancellationToken cancellationToken);
 
     Task<FinancePartyOffsetReadResultV1> PendingAuthorizedAsync(FinanceContext context,
+        CancellationToken cancellationToken);
+
+    Task<FinancePartyOffsetCommandResultV1> ProposeReversalAsync(FinanceContext context, CommandMetadata metadata,
+        Guid offsetId, ProposeFinancePartyOffsetReversalV1 request, CancellationToken cancellationToken);
+
+    Task<FinancePartyOffsetCommandResultV1> ApproveReversalAsync(FinanceContext context, CommandMetadata metadata,
+        Guid offsetId, Guid reversalId, DecideFinancePartyOffsetV1 request, CancellationToken cancellationToken);
+
+    Task<FinancePartyOffsetCommandResultV1> RejectReversalAsync(FinanceContext context, CommandMetadata metadata,
+        Guid offsetId, Guid reversalId, DecideFinancePartyOffsetV1 request, CancellationToken cancellationToken);
+
+    Task<FinancePartyOffsetReadResultV1> PendingReversalsAuthorizedAsync(FinanceContext context,
         CancellationToken cancellationToken);
 }
