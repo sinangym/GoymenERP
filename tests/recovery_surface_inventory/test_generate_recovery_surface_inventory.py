@@ -808,7 +808,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             for spec in generator.DURABLE_STORE_SPECS
             if spec.kind == "idempotency"
         }
-        self.assertEqual(58, len(replay_tables))
+        self.assertEqual(59, len(replay_tables))
         self.assertEqual(specified, replay_tables)
         self.assertIn(("purchasing", "SupplierConfirmations"), replay_tables)
         self.assertEqual({("audit", "AuditEvents")}, set(discovered) - replay_tables)
