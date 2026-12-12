@@ -13,7 +13,7 @@
       "registered_permission_candidates": [
         "sales.orders.approve"
       ],
-      "source_row": 720,
+      "source_row": 721,
       "preparer_proposal": "SAT, SATM, GM",
       "approver_proposal": "SATM, GM",
       "duration_cell": "2 iş günü",
@@ -98,7 +98,7 @@
       "registered_permission_candidates": [
         "sales.orders.price-floor-exception.approve"
       ],
-      "source_row": 721,
+      "source_row": 722,
       "preparer_proposal": "SAT",
       "approver_proposal": "SATM, GM",
       "duration_cell": "2 iş günü",
@@ -189,7 +189,7 @@
       "registered_permission_candidates": [
         "sales.orders.discount-exception.approve"
       ],
-      "source_row": 722,
+      "source_row": 723,
       "preparer_proposal": "SAT",
       "approver_proposal": "SATM; kendi limitini aşanı GM",
       "duration_cell": "2 iş günü",
@@ -264,7 +264,7 @@
       "registered_permission_candidates": [
         "sales.orders.over-delivery.approve"
       ],
-      "source_row": 723,
+      "source_row": 724,
       "preparer_proposal": "DEPO (sevk)",
       "approver_proposal": "SAT (K), SATM, GM",
       "duration_cell": "2 iş günü",
@@ -355,7 +355,7 @@
       "registered_permission_candidates": [
         "sales.orders.risk-exception.approve"
       ],
-      "source_row": 724,
+      "source_row": 725,
       "preparer_proposal": "SAT, SATM, DEPO",
       "approver_proposal": "SAT (K), SATM, GM",
       "duration_cell": "2 iş günü",
@@ -438,7 +438,7 @@
       "name": "Kalan miktar değişikliği",
       "permission_cell": "doğrulanmadı",
       "registered_permission_candidates": [],
-      "source_row": 725,
+      "source_row": 726,
       "preparer_proposal": "SAT",
       "approver_proposal": "ÖNERİ: SATM, GM",
       "duration_cell": "2 iş günü",
@@ -518,7 +518,7 @@
       "registered_permission_candidates": [
         "sales.requests.approve"
       ],
-      "source_row": 726,
+      "source_row": 727,
       "preparer_proposal": "SAT",
       "approver_proposal": "SATM, GM",
       "duration_cell": "2 iş günü",
@@ -600,7 +600,7 @@
       "registered_permission_candidates": [
         "sales.quotes.expired-conversion.approve"
       ],
-      "source_row": 727,
+      "source_row": 728,
       "preparer_proposal": "SAT",
       "approver_proposal": "SATM, GM",
       "duration_cell": "2 iş günü",
@@ -690,7 +690,7 @@
       "registered_permission_candidates": [
         "sales.invoices.approve"
       ],
-      "source_row": 728,
+      "source_row": 729,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUH (başka kişi), MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -760,7 +760,7 @@
       "registered_permission_candidates": [
         "sales.returns.approve"
       ],
-      "source_row": 729,
+      "source_row": 730,
       "preparer_proposal": "SAT",
       "approver_proposal": "SATM, GM",
       "duration_cell": "2 iş günü",
@@ -827,7 +827,7 @@
       "registered_permission_candidates": [
         "sales.contracts.discount.approve"
       ],
-      "source_row": 730,
+      "source_row": 731,
       "preparer_proposal": "SAT, SATM",
       "approver_proposal": "SATM, GM",
       "duration_cell": "2 iş günü",
@@ -902,7 +902,7 @@
       "name": "Fason hizmet faturası",
       "permission_cell": "doğrulanmadı (servis `sales.invoices.write/read` kullanıyor)",
       "registered_permission_candidates": [],
-      "source_row": 731,
+      "source_row": 732,
       "preparer_proposal": "MUH",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -967,7 +967,7 @@
       "registered_permission_candidates": [
         "purchasing.requests.approve"
       ],
-      "source_row": 732,
+      "source_row": 733,
       "preparer_proposal": "ALM, SAT",
       "approver_proposal": "ALMM, GM",
       "duration_cell": "2 iş günü",
@@ -1052,7 +1052,7 @@
       "registered_permission_candidates": [
         "purchasing.orders.approve"
       ],
-      "source_row": 733,
+      "source_row": 734,
       "preparer_proposal": "ALM, SAT",
       "approver_proposal": "ALMM, GM",
       "duration_cell": "2 iş günü",
@@ -1123,7 +1123,7 @@
       "registered_permission_candidates": [
         "purchasing.goods-receipts.approve-variance"
       ],
-      "source_row": 734,
+      "source_row": 735,
       "preparer_proposal": "DEPO",
       "approver_proposal": "ALMM, OPM, GM",
       "duration_cell": "2 iş günü",
@@ -1191,7 +1191,7 @@
       "registered_permission_candidates": [
         "purchasing.invoices.approve-variance"
       ],
-      "source_row": 735,
+      "source_row": 736,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -1252,7 +1252,7 @@
       "name": "Tedarikçi iadesi maliyet istisnası",
       "permission_cell": "doğrulanmadı",
       "registered_permission_candidates": [],
-      "source_row": 736,
+      "source_row": 737,
       "preparer_proposal": "ALM",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -1316,7 +1316,7 @@
       "registered_permission_candidates": [
         "purchasing.orders.approve"
       ],
-      "source_row": 737,
+      "source_row": 738,
       "preparer_proposal": "ALM",
       "approver_proposal": "ALMM, GM",
       "duration_cell": "2 iş günü",
@@ -1388,7 +1388,7 @@
       "registered_permission_candidates": [
         "inventory.stock-count.approve"
       ],
-      "source_row": 738,
+      "source_row": 739,
       "preparer_proposal": "DEPO",
       "approver_proposal": "OPM, GM",
       "duration_cell": "2 iş günü",
@@ -1459,7 +1459,7 @@
       "registered_permission_candidates": [
         "inventory.stock-scrap.approve"
       ],
-      "source_row": 739,
+      "source_row": 740,
       "preparer_proposal": "DEPO, UOP",
       "approver_proposal": "OPM, GM",
       "duration_cell": "2 iş günü",
@@ -1528,7 +1528,7 @@
       "registered_permission_candidates": [
         "inventory.stock-transfer.overage-approve"
       ],
-      "source_row": 740,
+      "source_row": 741,
       "preparer_proposal": "DEPO",
       "approver_proposal": "OPM, GM",
       "duration_cell": "2 iş günü",
@@ -1602,7 +1602,7 @@
       "registered_permission_candidates": [
         "inventory.stock-transfer.loss-approve"
       ],
-      "source_row": 741,
+      "source_row": 742,
       "preparer_proposal": "DEPO",
       "approver_proposal": "OPM, GM",
       "duration_cell": "2 iş günü",
@@ -1671,7 +1671,7 @@
       "registered_permission_candidates": [
         "inventory.opening-cost.approve"
       ],
-      "source_row": 742,
+      "source_row": 743,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -1746,7 +1746,7 @@
       "registered_permission_candidates": [
         "logistics.dispatch-notes.approve"
       ],
-      "source_row": 743,
+      "source_row": 744,
       "preparer_proposal": "DEPO",
       "approver_proposal": "OPM veya SATM; GM yedek",
       "duration_cell": "**4 saat**",
@@ -1821,7 +1821,7 @@
       "registered_permission_candidates": [
         "logistics.shipments.plan-excess.approve"
       ],
-      "source_row": 744,
+      "source_row": 745,
       "preparer_proposal": "DEPO",
       "approver_proposal": "OPM, GM",
       "duration_cell": "**4 saat**",
@@ -1896,7 +1896,7 @@
       "registered_permission_candidates": [
         "logistics.weighing-differences.approve"
       ],
-      "source_row": 745,
+      "source_row": 746,
       "preparer_proposal": "DEPO, UOP, KNT (hazırlayan)",
       "approver_proposal": "OPM, GM",
       "duration_cell": "**4 saat**",
@@ -1960,7 +1960,7 @@
       "registered_permission_candidates": [
         "logistics.customer-returns.decision"
       ],
-      "source_row": 746,
+      "source_row": 747,
       "preparer_proposal": "SAT, DEPO",
       "approver_proposal": "SATM, OPM, GM",
       "duration_cell": "2 iş günü",
@@ -2032,7 +2032,7 @@
       "registered_permission_candidates": [
         "manufacturing.plans.approve"
       ],
-      "source_row": 747,
+      "source_row": 748,
       "preparer_proposal": "UPL",
       "approver_proposal": "OPM, GM",
       "duration_cell": "**4 saat**",
@@ -2124,7 +2124,7 @@
       "registered_permission_candidates": [
         "finance.official-invoice-import.approve"
       ],
-      "source_row": 748,
+      "source_row": 749,
       "preparer_proposal": "FIN, MUH",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -2218,7 +2218,7 @@
       "registered_permission_candidates": [
         "finance.official-sales-invoices.approve"
       ],
-      "source_row": 749,
+      "source_row": 750,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -2307,7 +2307,7 @@
       "registered_permission_candidates": [
         "finance.manual-bank-payment.approve"
       ],
-      "source_row": 750,
+      "source_row": 751,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -2404,7 +2404,7 @@
       "registered_permission_candidates": [
         "finance.manual-bank-payment.reverse.approve"
       ],
-      "source_row": 751,
+      "source_row": 752,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -2485,7 +2485,7 @@
       "registered_permission_candidates": [
         "finance.manual-receipt.reverse.approve"
       ],
-      "source_row": 752,
+      "source_row": 753,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -2557,7 +2557,7 @@
       "registered_permission_candidates": [
         "finance.expense-payment.approve"
       ],
-      "source_row": 753,
+      "source_row": 754,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -2619,7 +2619,7 @@
       "registered_permission_candidates": [
         "finance.bank-account.approve"
       ],
-      "source_row": 754,
+      "source_row": 755,
       "preparer_proposal": "FIN (Critical aday)",
       "approver_proposal": "FINM (Critical aday)",
       "duration_cell": "2 iş günü",
@@ -2696,7 +2696,7 @@
       "registered_permission_candidates": [
         "finance.bank-account.approve"
       ],
-      "source_row": 755,
+      "source_row": 756,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM (IK)",
       "duration_cell": "2 iş günü",
@@ -2769,7 +2769,7 @@
       "registered_permission_candidates": [
         "finance.cash-account.approve"
       ],
-      "source_row": 756,
+      "source_row": 757,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM (IK)",
       "duration_cell": "2 iş günü",
@@ -2853,7 +2853,7 @@
       "registered_permission_candidates": [
         "finance.cash-account.passivation.approve"
       ],
-      "source_row": 757,
+      "source_row": 758,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM (IK)",
       "duration_cell": "2 iş günü",
@@ -2940,7 +2940,7 @@
       "registered_permission_candidates": [
         "finance.cash-account.reactivation.approve"
       ],
-      "source_row": 758,
+      "source_row": 759,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM (IK)",
       "duration_cell": "2 iş günü",
@@ -3025,7 +3025,7 @@
       "registered_permission_candidates": [
         "finance.credit-limits.approve"
       ],
-      "source_row": 759,
+      "source_row": 760,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM veya GM (IK)",
       "duration_cell": "2 iş günü",
@@ -3143,7 +3143,7 @@
       "registered_permission_candidates": [
         "finance.credits.approve"
       ],
-      "source_row": 760,
+      "source_row": 761,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM veya GM (IK)",
       "duration_cell": "2 iş günü",
@@ -3226,7 +3226,7 @@
       "name": "Banka kredi limiti",
       "permission_cell": "doğrulanmadı",
       "registered_permission_candidates": [],
-      "source_row": 761,
+      "source_row": 762,
       "preparer_proposal": "FIN",
       "approver_proposal": "ÖNERİ: FINM, GM",
       "duration_cell": "2 iş günü",
@@ -3284,7 +3284,7 @@
       "name": "Kredi hareketi",
       "permission_cell": "doğrulanmadı (servis `finance.credits.propose/approve` kullanıyor; Critical)",
       "registered_permission_candidates": [],
-      "source_row": 762,
+      "source_row": 763,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM veya GM (IK)",
       "duration_cell": "2 iş günü",
@@ -3344,7 +3344,7 @@
       "registered_permission_candidates": [
         "finance.opening-balances.approve"
       ],
-      "source_row": 763,
+      "source_row": 764,
       "preparer_proposal": "FIN",
       "approver_proposal": "FINM, GM",
       "duration_cell": "2 iş günü",
@@ -3425,7 +3425,7 @@
       "name": "Açılış bakiyesi ters kaydı",
       "permission_cell": "doğrulanmadı (servisteki dizge kayıtlı izin listesinde yok)",
       "registered_permission_candidates": [],
-      "source_row": 764,
+      "source_row": 765,
       "preparer_proposal": "FIN",
       "approver_proposal": "ÖNERİ: FINM, GM",
       "duration_cell": "2 iş günü",
@@ -3489,7 +3489,7 @@
       "registered_permission_candidates": [
         "accounting.normal-journal.draft.approve"
       ],
-      "source_row": 765,
+      "source_row": 766,
       "preparer_proposal": "FIN",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -3554,7 +3554,7 @@
       "registered_permission_candidates": [
         "accounting.periods.approve"
       ],
-      "source_row": 766,
+      "source_row": 767,
       "preparer_proposal": "MUHM",
       "approver_proposal": "MUHM (başka kişi), GM",
       "duration_cell": "2 iş günü",
@@ -3636,7 +3636,7 @@
       "registered_permission_candidates": [
         "accounting.periods.reopen"
       ],
-      "source_row": 767,
+      "source_row": 768,
       "preparer_proposal": "MUHM",
       "approver_proposal": "yalnız GM",
       "duration_cell": "2 iş günü",
@@ -3719,7 +3719,7 @@
       "registered_permission_candidates": [
         "accounting.normal-journal.draft.approve"
       ],
-      "source_row": 768,
+      "source_row": 769,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -3796,7 +3796,7 @@
       "registered_permission_candidates": [
         "accounting.journal.reverse.approve"
       ],
-      "source_row": 769,
+      "source_row": 770,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -3875,7 +3875,7 @@
       "registered_permission_candidates": [
         "accounting.approved-source-catalog.activate"
       ],
-      "source_row": 770,
+      "source_row": 771,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -3951,7 +3951,7 @@
       "registered_permission_candidates": [
         "accounting.posting-mappings.activate"
       ],
-      "source_row": 771,
+      "source_row": 772,
       "preparer_proposal": "MUH",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4026,7 +4026,7 @@
       "registered_permission_candidates": [
         "accounting.journal.reverse.approve"
       ],
-      "source_row": 772,
+      "source_row": 773,
       "preparer_proposal": "sistem",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4102,7 +4102,7 @@
       "name": "Fatura satırı SMM düzeltmesi",
       "permission_cell": "doğrulanmadı",
       "registered_permission_candidates": [],
-      "source_row": 773,
+      "source_row": 774,
       "preparer_proposal": "MUH",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4170,7 +4170,7 @@
       "name": "Stok maliyet teklifleri",
       "permission_cell": "doğrulanmadı",
       "registered_permission_candidates": [],
-      "source_row": 774,
+      "source_row": 775,
       "preparer_proposal": "sistem, MUH",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4259,7 +4259,7 @@
       "registered_permission_candidates": [
         "accounting.journal.reverse.approve"
       ],
-      "source_row": 775,
+      "source_row": 776,
       "preparer_proposal": "MUH",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4325,7 +4325,7 @@
       "registered_permission_candidates": [
         "accounting.normal-journal.draft.approve"
       ],
-      "source_row": 776,
+      "source_row": 777,
       "preparer_proposal": "sistem, MUH",
       "approver_proposal": "ÖNERİ: MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4390,7 +4390,7 @@
       "registered_permission_candidates": [
         "identity.access.approve"
       ],
-      "source_row": 777,
+      "source_row": 778,
       "preparer_proposal": "herkes (`identity.access.request`); kurgulayan Sistem Yöneticisi",
       "approver_proposal": "Sistem Yöneticisi (IK)",
       "duration_cell": "2 iş günü",
@@ -4470,7 +4470,7 @@
       "registered_permission_candidates": [
         "organization.company.tax-id.approve"
       ],
-      "source_row": 778,
+      "source_row": 779,
       "preparer_proposal": "MUHM",
       "approver_proposal": "GM",
       "duration_cell": "2 iş günü",
@@ -4544,7 +4544,7 @@
       "registered_permission_candidates": [
         "counterparty.parties.tax-identity.approve"
       ],
-      "source_row": 779,
+      "source_row": 780,
       "preparer_proposal": "MUH, MUHM",
       "approver_proposal": "MUHM veya GM (IK)",
       "duration_cell": "2 iş günü",
@@ -4612,7 +4612,7 @@
       "registered_permission_candidates": [
         "counterparties.legal_name.approve"
       ],
-      "source_row": 780,
+      "source_row": 781,
       "preparer_proposal": "MUH, MUHM",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4680,7 +4680,7 @@
       "registered_permission_candidates": [
         "counterparty.parties.merge.approve"
       ],
-      "source_row": 781,
+      "source_row": 782,
       "preparer_proposal": "ayrı hazırlama izni yok",
       "approver_proposal": "MUHM, GM",
       "duration_cell": "2 iş günü",
@@ -4750,7 +4750,7 @@
       "registered_permission_candidates": [
         "product.package-standards.approve"
       ],
-      "source_row": 782,
+      "source_row": 783,
       "preparer_proposal": "UPL",
       "approver_proposal": "OPM, GM",
       "duration_cell": "2 iş günü",
@@ -4831,7 +4831,7 @@
       "registered_permission_candidates": [
         "product.price-lists.publish"
       ],
-      "source_row": 783,
+      "source_row": 784,
       "preparer_proposal": "SATM (`write`)",
       "approver_proposal": "SATM (aynı kişi olabilir), GM",
       "duration_cell": "2 iş günü",

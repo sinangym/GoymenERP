@@ -234,7 +234,7 @@ bazında** atanır (§4).
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (20)
+### 2.2 Hiçbir role önerilmeyen izinler (28)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -248,6 +248,7 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
 | `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
 | `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
+| `finance.customer-instrument.endorse`, `finance.given-instrument.*` (5 ad), `finance.party-offsets.propose` / `.approve` | tren-8 envanter satırları (P2-f1a #1285, P2-f1b #1266, FX-F1 #1295): kayıtlı izinler eşlik tablosuna rol önerisiz eklendi; rol önerisi gerekirse NEEDS-SINAN, grant insan kapısıdır. |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,

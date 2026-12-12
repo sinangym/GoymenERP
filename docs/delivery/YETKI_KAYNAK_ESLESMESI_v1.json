@@ -15982,7 +15982,7 @@
       "proposal_status": "YOK",
       "evidence": {
         "backend": {
-          "occurrences": 18,
+          "occurrences": 16,
           "locations": [
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:795",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2162",
@@ -15999,8 +15999,6 @@
             "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:744",
             "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:790",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:77",
-            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:86",
-            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:339",
             "src/backend/Modules/Finance/README.md:177"
           ]
         },
@@ -16018,8 +16016,11 @@
           ]
         },
         "capability": {
-          "occurrences": 0,
-          "locations": []
+          "occurrences": 2,
+          "locations": [
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:339",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:86"
+          ]
         }
       },
       "semantic_authorization": "NOT_VERIFIED",
