@@ -16,7 +16,7 @@ Bu dosyalardaki bütün firmalar, kimlikler, bakiyeler ve stoklar **uydurmadır*
 **Finans dosyası:**
 - 47 açık alacak satırı: TRY, USD ve EUR faturalar; kısmi ödenmiş olanlar ve 2 müşteri avansı dahil. Dövizli satırlarda SENTETIK fatura kuru ve TL karşılığı (kalan × kur, kuruşa yarım yukarı; YOL-D103, YOL-D105, FNS-D164) yazılıdır.
 - 16 açık borç satırı: 1 tedarikçi avansı dahil.
-- 11 çek/senet (şablon v2): 8 alınan (2 portföyde, 1 bankada, 1 ciro edilmiş, 1 karşılıksız, 1 USD, 1 senet, 1 protestolu senet) ve 3 verilen (2 çek, 1 senet). Karşılıksız/protestolu evrakın alacağı `Acik_Alacak`'ta ayrıca yer alır (YOL-D115).
+- 11 çek/senet (şablon v2): 8 alınan (2 portföyde, 1 bankada, 1 ciro edilmiş, 1 karşılıksız, 1 USD, 1 senet, 1 protestolu senet) ve 3 verilen (2 çek, 1 senet). Gerçek dosyada karşılıksız/protestolu evrakın alacağı `Acik_Alacak`'ta yer alır (YOL-D115); SENTETIK dosyada bu carilerin açık faturaları vardır, evrak tutarına karşılık gelen ayrı kalem eklenmedi (`KarsiliksizEvrak` kalem türü kod dilimiyle gelecek). Banka hesabı kolonlarına `Banka_Kasa_Hesaplari` kodları yazıldı; bu yalnız test kolaylığıdır, hesapların sistemde nasıl adlandırılacağı için kural değildir (YOL-D118).
 - 5 banka/kasa hesabı ve bakiyeleri: 2 SENTETIK banka (TRY, USD, EUR hesaplarıyla) ve 1 kasa.
 - 2 kredi.
 

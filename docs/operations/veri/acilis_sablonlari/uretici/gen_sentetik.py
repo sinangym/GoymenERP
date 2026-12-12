@@ -158,7 +158,7 @@ for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04
 r = 2
 # Cek_Senet, template v2 (P2-f2, 20 columns). Received: portfolio, at the bank, endorsed, a bounced cheque, a USD cheque
 # and a protested note; given: our own cheques and a note on a bank account (Banka_Kasa_Hesaplari codes, used as the
-# account's name in the system). A bounced/protested item's receivable stays in Acik_Alacak (YOL-D115).
+# account's name in the system — a test convenience, not a naming rule; the matching method is open, YOL-D118). A bounced/protested item's receivable stays in Acik_Alacak (YOL-D115).
 # The cheque rows draw from their own generator; the shared sequence advances by the 8 draws the v1 rows used, so the
 # stock, limit and other SENTETIK files stay unchanged.
 cs_rng = random.Random(1307)
