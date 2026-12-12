@@ -208,10 +208,27 @@ describe('OpeningBalancePage list', () => {
     expect(cash.textContent).not.toContain(T.targetNameMissing)
     expect((await row(bank.id)).textContent).toContain('SENTETIK Banka TL')
     const party = await row(partyProposed().id)
-    expect(party.textContent).toContain(T.partyDisplay('C-SENTETIK-01', 'SENTETIK Cari A.Ş.'))
+    expect(party.textContent).toContain('C-SENTETIK-01 - SENTETIK Cari A.Ş.')
     expect(party.textContent).not.toContain(T.partyHidden)
-    // A party target is named by the Cari column; the account list carries no name for it.
+    // A party target is named by the Cari column; the account list carries no name for it, even when a bank
+    // account shares its target id.
     expect(party.textContent).not.toContain(T.targetNameMissing)
+    expect(party.textContent).not.toContain('SENTETIK Banka TL')
+  })
+
+  it('shows the trade name with the party and never names a target from another kind', async () => {
+    const bank = approved({ targetKind: 'BankAccount', targetId: OB_CASH })
+    serve({ list: () => jsonResponse(listPage([proposed(), partyProposed(), bank], OB_COMPANY,
+      [{ partyId: OB_PARTY, code: 'C-SENTETIK-01', legalName: 'SENTETIK Cari A.Ş.', tradeName: 'SENTETIK Ticari' }],
+      // Only a bank account carries this id; the cash opening with the same id has no name on the page.
+      [{ targetKind: 'BankAccount', targetId: OB_CASH, displayName: 'SENTETIK Banka TL' }])) })
+    renderPage()
+    expect((await row(partyProposed().id)).textContent)
+      .toContain('C-SENTETIK-01 - SENTETIK Cari A.Ş. (SENTETIK Ticari)')
+    const cash = await row(proposed().id)
+    expect(cash.textContent).toContain(T.targetNameMissing)
+    expect(cash.textContent).not.toContain('SENTETIK Banka TL')
+    expect((await row(bank.id)).textContent).toContain('SENTETIK Banka TL')
     expect(screen.queryByRole('columnheader', { name: 'Hedef kimliği' })).toBeNull()
   })
 
