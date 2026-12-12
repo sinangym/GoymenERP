@@ -118,3 +118,13 @@ export function decodeSavedViews(raw: unknown, companyId: string, reportId: stri
 export function problemCodeOf(raw: unknown): string | null {
   return object(raw) && typeof raw.code === 'string' && /^[a-z_]{1,80}$/.test(raw.code) ? raw.code : null
 }
+
+/**
+ * P2-e3: columns a selection never drops (the server appends them to an export or a saved view too) — they tell two rows of
+ * the same other keys apart, e.g. the party aging's "Karşılıksız evrak" row beside the invoices' row.
+ */
+const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = { 'party-aging': ['dishonouredInstrument'] }
+
+export function requiredColumns(reportId: string): readonly string[] {
+  return REQUIRED_COLUMNS[reportId] ?? []
+}

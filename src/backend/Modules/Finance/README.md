@@ -1250,6 +1250,66 @@ kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Sett
 varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
 boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.
 
+### P2-e3 karşılıksız evrak açık kalemi (`KarsiliksizEvrak`, YOL-D115)
+
+SINAN-CEVAP 7654029844: açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı açık alacak dosyasına (`receivables`)
+`kalemTuru = KarsiliksizEvrak` ile girer: `documentNumber` çek/senet numarasıdır, `dueOn` zorunludur ve karşılıksız/protesto
+günüdür; para birimi, kur ve TL karşılığı kuralları faturayla aynıdır. Kalem türü yalnız alacak dosyasındadır (borç dosyasında
+`item_kind_not_in_template`). Onay `opening.dishonoured-instrument-receivable.v1` türlü, yönü alacak bir açık kalem yazar; tahsilat
+bu kaleme dağıtılabilir, cari ekstresi açık kalemi diğer açılış alacakları gibi bir kez okur. Açılıştaki karşılıksız/protestolu evrak
+satırı cari satırı yazmaz (yalnız evraklı risk); risk portunda bu kalem açık alacaktır, evrak ise evraklı riskte ve karşılanan
+kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez sayılır.
+
+SINAN-CEVAP 7655514554:
+- **Madde 1 (tahsilatla risk düşer):** dosya çözümlenirken satır, aynı cari hesabın aynı numaralı, aynı para birimli ve tutarı satırın
+  belge tutarına (`originalAmount`) eşit tek açılış Bounced/Protested evrakına bir kez bağlanır
+  (`OpenItemOpeningBatchLines.LinkedInstrumentId`, canlı satırda evrak başına tek bağ — `UX_OpenItemOpeningBatchLines_LinkedInstrument`);
+  sonradan numara ile yeniden eşleştirme yapılmaz. SINAN-CEVAP 7657376509 kart 1 madde 1: canlı öncesi kısmen ödenmiş evrak da
+  bağlanır (karşılaştırma açık tutarla değil belge tutarıyla). Bağlı evrakın evraklı riski (ve karşılanan kısmı) tutarından tahsil
+  edilen kadar düşer — canlı öncesi ödenen kısım (belge tutarı − kalemin yüklemedeki tutarı) ve kalemde sonradan tahsil edilen
+  (kalemin ilk tutarı − açık tutarı), yani riskte yalnız kalemin açık tutarı durur; sıfırın altına inmez
+  (`FinanceDishonouredInstrumentLink`; risk portu ve kredi paneli aynı hesabı kullanır).
+  Kalemin açık tutarı sıfıra inince evrak, aynı kayıtta, bir sonraki sürümüne kayıtlı bir adımla `DishonouredSettled` (10)
+  durumuna geçer ve riskten çıkar; dağıtım geri alınıp tutar yeniden açılınca açılış durumuna (4/5) geri döner. Adımı kullanıcı
+  komutu değil, kalemin açık tutarını değiştiren her yazım (dağıtım, geri alma, mahsup, mahsup ters kaydı) `FinanceDbContext`
+  kayıt adımında yapar; sürüm çitleri (kalem + evrak, `CustomerInstrumentMovements` sürüm tekilliği) yarışı belirler, aynı
+  durumdaki evrak için adım yazılmaz (idempotent). Hareketin `CorrelationId`'si kalemin kimliği ve sürümüdür
+  (`open-item:<id>:v<n>`), tarihi kaydın İstanbul iş günüdür. Bağsız (eşleşmeyen) satırda evrak bütün riskiyle kalır.
+  Adım, kayıt adımında isteğin denetim toplayıcısına (`FinanceDbContext`'in kapsamlı `IAuditEventCollector`'ı) kendi denetim olayını
+  ekler (`finance.customer-instrument.dishonoured-settled.v1` / `-reopened.v1`, aktör `System`
+  `finance.dishonoured-instrument-link`, tetikleyen kullanıcı ve kalem sürümü onay bağlamında); hareketin ve olayın
+  `CorrelationId`'si aynı kayıttaki komut/olgu satırlarının (ör. dağıtımın komut kaydı) taşıdığı tetikleyen isteğin kimliğidir —
+  yoksa ya da birden çoksa kalemin kimliği ve sürümü (`open-item:<id>:v<n>`). Write guard 4/5 ↔ 10 adımını yalnız bu kayıt adımı
+  kalemin açık tutarını okuyup yetkilendirdiyse kabul eder; bağlı evrak aynı kayıtta başka bir yoldan da değişiyorsa kayıt
+  reddedilir (sessizce atlanmaz). Senkron `SaveChanges` adımı async'i bekleyerek çalıştırır (host'ta senkronizasyon bağlamı yok).
+  DEC-FIN-016 çek/senet risk görünümü (`RiskAuthorizedAsync`) bağlı evrakı görünümün gününde tahsil edilmemiş tutarıyla gösterir:
+  her dağıtım / mahsup ekonomik tarihinden (tarihsiz eski dağıtım kayıt iş gününden), geri alma ve ters kayıt kendi tarihinden
+  itibaren sayılır; canlı öncesi ödenen kısmın kendi dağıtımı olmadığından evrakın açılış gününden itibaren sayılır; tarihsiz
+  dağıtım/mahsup toplamı kalemin ilk tutarı − açık tutarına eşit değilse görünüm `Unavailable` döner. O gün tamamen
+  tahsil edilmiş ya da `DishonouredSettled` evrak "Tahsil edildi" kovasında, açık riskin dışında görünür.
+  **Yükleme sırası (SINAN-CEVAP 7657376509 kart 1 madde 3):** önce çek/senet (`Cek_Senet`), sonra açık alacak (`Acik_Alacak`)
+  dosyası yüklenir. Bağ yalnız açık alacak dosyası çözümlenirken kurulur; sonradan bağlama kodu yazılmaz. Ters sırada yüklenen
+  satır `opening_instrument_not_found` uyarısı verir ve bağsız kalır (evrak bütün riskiyle). Aynı nedenle açılış evrakı yanlış
+  yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı kalır, aynı
+  belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf, #1325 review B P3-1).
+  **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
+- **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
+  (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
+  Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
+  olabilir (ayrıntı `src/backend/Modules/Reporting/README.md`).
+- **Madde 3:** cari için aynı numarada açılış karşılıksız/protestolu evrakı yoksa `opening_instrument_not_found`, varsa ama tutarı
+  satırın belge tutarından / para birimi farklıysa (ya da birden çok eşleşme varsa) `opening_instrument_mismatch` uyarısı verilir;
+  satır yüklenir, bağlanmaz. Mutabakat raporu provada bu araçla çıkarılır, uygulama içi ekran canlı sonrasına kalır
+  (SINAN-CEVAP 7657376509 kart 1 madde 2).
+  İki kod sözleşmede (`contracts/migration/opening-templates-v1.json`, `reconciliationExceptions`) açılış mutabakat raporunun
+  listelediği istisnalardır: `tools/migration/reconcile_opening_totals.py --exceptions` bu satırları rapordaki `exceptions`
+  listesine yazar (çıkış kodunu değiştirmez).
+
+`20261212163346_AddDishonouredInstrumentOpeningItems` `CK_OpenItemOpeningBatchLines_Facts`, `CK_OpenItems_Direction`,
+`CK_CustomerInstruments_State` (10) ve `CK_CustomerInstrumentMovements_Status` (yalnız 4/5 → 10 ve 10 → 4/5) kısıtlarını genişletir,
+`LinkedInstrumentId` kolonunu, filtreli tekil indeksini ve FK'sını ekler; Down, böyle bir satır, açık kalem, bağ, `DishonouredSettled`
+evrak veya bu duruma giren/çıkan hareket varken ilk adımda `THROW 52576` ile durur (forward fix).
+
 ### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
 
 `20261212152526_AddInstrumentOpeningBatches`, `InstrumentOpeningBatches`, `InstrumentOpeningBatchLines` ve

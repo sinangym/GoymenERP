@@ -1240,14 +1240,50 @@ public sealed class CustomerInstrumentService(
         var latest = movements.Where(movement => movement.OccurredOn <= asOf
             && !movements.Any(later => later.InstrumentId == movement.InstrumentId && later.OccurredOn <= asOf
                 && later.Version > movement.Version));
-        var facts = await (
+        var rows = await (
                 from instrument in instruments
                 join movement in latest on instrument.Id equals movement.InstrumentId
-                // P2-f2: an opening reversal never existed for the risk.
+                // P2-f2: an opening reversal never existed for the risk. P2-e3 (#1325 review B P3): a settled dishonoured
+                // instrument is a closed record whose money the paying cheques / receipts already show — left out the same way.
                 where movement.ToStatus != (int)CustomerInstrumentStatus.OpeningReversed
-                select new CustomerInstrumentRiskFact(instrument.PartyId, instrument.CompanyAccountId,
-                    instrument.CurrencyId, movement.ToStatus, instrument.DueOn, instrument.AmountText))
+                    && movement.ToStatus != (int)CustomerInstrumentStatus.DishonouredSettled
+                select new
+                {
+                    instrument.Id, instrument.OpeningStatus,
+                    Fact = new CustomerInstrumentRiskFact(instrument.PartyId, instrument.CompanyAccountId,
+                        instrument.CurrencyId, movement.ToStatus, instrument.DueOn, instrument.AmountText),
+                })
             .ToListAsync(cancellationToken);
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1, reviews A/B v2): a linked opening bounced / protested instrument shows what was
+        // not yet collected on its KarsiliksizEvrak item on the view's day (each collection by its economic date) — today the
+        // same figure as the Sales risk and the credit panel.
+        var linked = rows.Where(row => row.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+                && row.Fact.Status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested)
+            .Select(row => row.Id).ToList();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(dbContext, linked, asOf, cancellationToken) is not { } collected)
+        {
+            return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
+        }
+
+        var facts = new List<CustomerInstrumentRiskFact>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (collected.TryGetValue(row.Id, out var part))
+            {
+                if (!FinanceDishonouredInstrumentLink.TryRemaining(row.Fact.AmountText, part, out var remaining))
+                {
+                    return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
+                }
+
+                // Fully collected by the view's day: left out like a settled one (its settlement step is recorded on the day
+                // the last collection was saved, which may be later than that collection's economic date).
+                if (!remaining.IsZero) facts.Add(row.Fact with { AmountText = remaining.Text });
+            }
+            else
+            {
+                facts.Add(row.Fact);
+            }
+        }
         // Settings is an owner read; the fresh re-check below comes after it, before anything is answered.
         var scales = await ScalesAsync(context, facts, asOf, cancellationToken);
         var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);

@@ -16,9 +16,11 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { SALES_CAPABILITY } from './capabilities'
 import { salesRoutes } from './salesRoutes'
 import {
+  SalesAccountDefaultCurrencySourceContext,
   SalesContactInformationSourceContext,
   SalesCurrencySourceContext,
   SalesReferenceSourceContext,
+  type UseAccountDefaultCurrency,
   type UseContactInformation,
   type UseCurrencyOptions,
   type UseReferenceOptions,
@@ -109,6 +111,12 @@ export const controlledContactInformation: UseContactInformation = (companyId, p
     : companyId === COMPANY_A && partyId === PARTY && companyAccountId === ACCOUNT
       ? { status: 'ready', data: CONTACT_INFORMATION_A }
       : { status: 'ready', data: { partyId, companyAccountId, accountVersion: '1', addresses: [], contacts: [] } }
+
+/**
+ * #1189 7657376509 item 7: by default the account's suggested currency is never read (idle), so a screen test asserts the
+ * currency only where it provides its own source.
+ */
+export const controlledAccountDefaultCurrency: UseAccountDefaultCurrency = () => ({ status: 'idle' })
 
 /** D2: the harness's signed-in actor — a draft "of one's own" is one whose stored creator / submitter is this id. */
 export const HARNESS_USER_ID = '77777777-7777-7777-7777-777777777777'
@@ -868,6 +876,7 @@ function noRemainderChanges(detail: unknown): Response {
 export interface HarnessSources {
   readonly currencies?: UseCurrencyOptions
   readonly contactInformation?: UseContactInformation
+  readonly accountDefaultCurrency?: UseAccountDefaultCurrency
 }
 
 export function renderSalesApp(
@@ -886,9 +895,11 @@ export function renderSalesApp(
       <SalesReferenceSourceContext.Provider value={source}>
         <SalesCurrencySourceContext.Provider value={sources.currencies ?? controlledCurrencies}>
           <SalesContactInformationSourceContext.Provider value={sources.contactInformation ?? controlledContactInformation}>
-            <ShellProvider queryClient={queryClient}>
-              <RouterProvider router={router} />
-            </ShellProvider>
+            <SalesAccountDefaultCurrencySourceContext.Provider value={sources.accountDefaultCurrency ?? controlledAccountDefaultCurrency}>
+              <ShellProvider queryClient={queryClient}>
+                <RouterProvider router={router} />
+              </ShellProvider>
+            </SalesAccountDefaultCurrencySourceContext.Provider>
           </SalesContactInformationSourceContext.Provider>
         </SalesCurrencySourceContext.Provider>
       </SalesReferenceSourceContext.Provider>,

@@ -23,9 +23,14 @@ public sealed class SalesReferenceReadHandler(
     ISettingsMoneyCandidateReader? currencyCandidates = null,
     ISalesPartyContactInformationPortV1? contactInformation = null,
     ISettingsMoneyCandidateReaderV2? operationCurrencyCandidates = null,
-    ISalesOwnerCandidateSourceV1? salesOwners = null) : ISalesReferenceReadService
+    ISalesOwnerCandidateSourceV1? salesOwners = null,
+    ISalesPartyRiskReadPortV1? partyRisk = null) : ISalesReferenceReadService
 {
     private const int SearchRuneLimit = 200;
+
+    // SAT-D53: the company's functional (local) currency is the Settings-owned TL identity, the same one the risk check, the
+    // margin and the invoice rate convert into. Named once here; never a currency code.
+    private static readonly Guid FunctionalCurrencyId = SettingsCurrencyIdentitiesV1.TurkishLira;
 
     public async Task<SalesReferenceReadResult<SalesAccountOptionsV1>> GetAccountsAsync(
         SalesAccountQueryV1 query, string sessionBinding, CancellationToken cancellationToken = default)
@@ -320,6 +325,62 @@ public sealed class SalesReferenceReadHandler(
             return await ReleaseFailureAsync(scope, bindings.CurrencyPermission,
                 SettingsFailure<SalesCurrencyOptionsV1>(exception), cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// #1189 7657376509 item 7 (order and quote currency): the currency a new order or quote of one customer account starts in.
+    /// Uygulama ayrıntısı (geri alınabilir): "the customer's currency" is the customer-finance owner's credit-limit currency, read
+    /// through <see cref="ISalesPartyRiskReadPortV1"/> (the risk check's port; the Cari party has no currency of its own). Exactly one
+    /// recorded limit currency is the answer (<see cref="SalesAccountDefaultCurrencySourcesV1.CustomerCreditLimit"/>); no limit
+    /// (NoSource), an empty amount list or several currencies give the company's functional currency
+    /// (<see cref="SalesAccountDefaultCurrencySourcesV1.CompanyFunctionalCurrency"/>). Bound to the accounts permission (the same
+    /// create form, with its SAT-D27 (2) alternatives), measured before and after the owner read. An owner that is not composed,
+    /// fails or answers Unavailable is 503 like the neighbouring reads — the functional currency is never guessed for a customer
+    /// whose limit cannot be read; a malformed answer is 503 <c>reference_provider_invalid</c>, another company's 403. Only the
+    /// currency identity leaves: no amount, source name or reason of the limit.
+    /// </summary>
+    public async Task<SalesReferenceReadResult<SalesAccountDefaultCurrencyV1>> GetAccountDefaultCurrencyAsync(
+        SalesAccountDefaultCurrencyQueryV1 query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var scope = await GetScopeAsync(bindings.AccountsPermission, cancellationToken);
+        if (scope.Status != 200) return Failure<SalesAccountDefaultCurrencyV1>(scope.Status);
+        if (query.PartyId == Guid.Empty || query.CompanyAccountId == Guid.Empty)
+            return Failure<SalesAccountDefaultCurrencyV1>(400, "validation_failed");
+        if (partyRisk is null) return Failure<SalesAccountDefaultCurrencyV1>(503, "finance_provider_unavailable");
+        SalesPartyRiskReadAnswerV1? answer;
+        try
+        {
+            answer = await partyRisk.ReadPartyRiskAsync(query.PartyId, query.CompanyAccountId, cancellationToken);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Failure<SalesAccountDefaultCurrencyV1>(403);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return await ReleaseFailureAsync(scope, bindings.AccountsPermission,
+                Failure<SalesAccountDefaultCurrencyV1>(503, "finance_provider_unavailable"), cancellationToken);
+        }
+        if (!await StillAuthorizedAsync(scope, bindings.AccountsPermission, cancellationToken))
+            return Failure<SalesAccountDefaultCurrencyV1>(403);
+        if (answer is null || answer.CreditLimit is not { } limit || string.IsNullOrWhiteSpace(limit.Source)
+            || limit.Amounts is null || limit.Amounts.Any(amount => amount is null || amount.CurrencyId == Guid.Empty))
+            return Failure<SalesAccountDefaultCurrencyV1>(503, "reference_provider_invalid");
+        if (answer.CompanyId != scope.Company) return Failure<SalesAccountDefaultCurrencyV1>(403);
+        if (answer.PartyId != query.PartyId || answer.CompanyAccountId != query.CompanyAccountId)
+            return Failure<SalesAccountDefaultCurrencyV1>(503, "reference_provider_invalid");
+        var currencies = limit.Amounts.Select(amount => amount.CurrencyId).Distinct().ToArray();
+        return limit.State switch
+        {
+            SalesPartyRiskFigureStateV1.Available when currencies.Length == 1 => Success(new SalesAccountDefaultCurrencyV1(
+                scope.Company, query.PartyId, query.CompanyAccountId, currencies[0],
+                SalesAccountDefaultCurrencySourcesV1.CustomerCreditLimit)),
+            SalesPartyRiskFigureStateV1.Available or SalesPartyRiskFigureStateV1.NoSource => Success(new SalesAccountDefaultCurrencyV1(
+                scope.Company, query.PartyId, query.CompanyAccountId, FunctionalCurrencyId,
+                SalesAccountDefaultCurrencySourcesV1.CompanyFunctionalCurrency)),
+            _ => Failure<SalesAccountDefaultCurrencyV1>(503, "finance_provider_unavailable"),
+        };
     }
 
     /// <summary>
