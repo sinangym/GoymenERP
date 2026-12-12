@@ -181,6 +181,8 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
             ? current
             : { key, generation, value: { status: 'ready', data: { items: [...current.value.data.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } },
         )
+        // #1318 review P3-1: the kept page grows with its continuation, so a later term does not shorten the list shown.
+        setLastReady((kept) => (kept !== null && kept.key === key && generations.current === generation ? { key, items: [...kept.items, ...outcome.accounts] } : kept))
         setMore((current) => (current.generation === generation ? { generation, key, loading: false, failed: null } : current))
         return
       }
@@ -193,7 +195,9 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
   // so the form (and the search box with the typed term and its focus) is not torn down between keystrokes. Its
   // continuation is not offered until the new page answers (`loadMore` refuses a page of another key).
   const current = state !== null && state.key === key ? state : null
-  const kept = lastReady !== null && lastReady.key !== key && lastReady.key.startsWith(`${companyId}|`) ? lastReady : null
+  // #1318 review P2: the last page of THIS company is kept even when it is the very term being read again (back to the
+  // last good term after a failed one): the form stays, never "loading" over a page this company already answered.
+  const kept = lastReady !== null && lastReady.key.startsWith(`${companyId}|`) ? lastReady : null
   if (kept !== null && current === null) {
     return {
       status: 'ready',
