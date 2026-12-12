@@ -62,6 +62,9 @@ export interface AccountsOffer {
   readonly searching?: boolean
 }
 
+/** The longest customer search term the search-and-choose boxes accept (screen review C4; the order form's limit). */
+export const ACCOUNT_SEARCH_MAX_LENGTH = 200
+
 /** What the form can already show while the lines wait for the product list. */
 export interface HeaderOptions {
   readonly accounts: readonly AccountOption[]
