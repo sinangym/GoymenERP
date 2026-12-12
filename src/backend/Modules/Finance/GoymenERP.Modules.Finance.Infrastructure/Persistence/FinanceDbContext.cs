@@ -23,7 +23,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// </list>
 /// The audit sidecar is Audit's table, written in the same save and filtered the same way.
 /// </summary>
-public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> options, ICompanyContext companyContext)
+/// <param name="auditEvents">
+/// P2-e3 (review A v2): the request's audit collector (scoped, the same one the services and the audit interceptor use), so a
+/// step Finance takes on its own inside a save — the dishonoured instrument settlement — is audited with that save. Absent
+/// (design time, tools), the step is still recorded as its movement.
+/// </param>
+public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> options, ICompanyContext companyContext,
+    GoymenERP.Modules.Audit.Application.Contracts.IAuditEventCollector? auditEvents = null)
     : DbContext(options)
 {
     public const string Schema = "finance";
@@ -192,17 +198,35 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>
+    /// P2-e3 (review A v2 P3): the dishonoured instrument steps the save step authorised after reading the linked item's
+    /// outstanding (zero → settle, above zero → back). The write guard accepts a 4/5 ↔ 10 step only when it is here.
+    /// </summary>
+    private readonly HashSet<(Guid InstrumentId, long Version, int To)> authorizedDishonouredSteps = [];
+
+    internal void AuthorizeDishonouredStep(Guid instrumentId, long version, int to) =>
+        authorizedDishonouredSteps.Add((instrumentId, version, to));
+
+    internal bool IsAuthorizedDishonouredStep(Guid instrumentId, long version, int to) =>
+        authorizedDishonouredSteps.Contains((instrumentId, version, to));
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        // P2-e3: Finance's writers save asynchronously; a synchronous save of a changed dishonoured instrument item still
+        // records its instrument's step (no synchronization context in the host).
+        FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, CancellationToken.None).GetAwaiter().GetResult();
         ApplyWriteGuards();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): whichever writer moved a KarsiliksizEvrak item's outstanding (an allocation, a
+        // release, an offset or its reversal), its linked opening instrument settles or re-opens in the same save.
+        await FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, cancellationToken);
         ApplyWriteGuards();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     private void ConfigureReceiptDrafts(ModelBuilder modelBuilder)
@@ -640,6 +664,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + FinanceOpenItemSourceKinds.OpeningSupplierAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningSupplierOverpayment
                 // P2-f2: the receivable an opening instrument re-opens on its dishonour or return.
                 + "', '" + FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                // P2-e3 (YOL-D115): the receivable of an instrument dishonoured / protested before the opening.
+                + "', '" + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable
                 + "') OR [Direction] = 1) AND "
                 + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningPayableInvoice + "', '"
                 + FinanceOpenItemSourceKinds.OpeningCustomerAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningCustomerOverpayment
@@ -1533,7 +1559,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// status 1 or 2; SINAN-CEVAP 7545199574 item 1) is collected as a bank inflow only and names none, so the customer is
     /// never credited twice. OpeningReversed (9) is reached only by an opening instrument and holds no collection.
     /// </summary>
-    internal const string CustomerInstrumentStateCheck =
+    internal const string CustomerInstrumentOpeningStateCheck =
         "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
         + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
@@ -1544,6 +1570,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR "
         + "([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)";
+
+    /// <summary>
+    /// P2-e3 (AddDishonouredInstrumentOpeningItems): the P2-f2 rule with the dishonoured settlement (10) — an opening bounced
+    /// cheque / protested note whose linked <c>KarsiliksizEvrak</c> receivable is fully collected.
+    /// </summary>
+    internal const string CustomerInstrumentStateCheck = CustomerInstrumentOpeningStateCheck + " OR "
+        + "([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL "
+        + "AND [EndorseePartyId] IS NULL)";
 
     /// <summary>
     /// P2-f2: an opening instrument names its opening date and opening status together (1, 2, 4, 5 or 7; a cheque bounces,
@@ -1574,8 +1608,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
 
     /// <summary>P2-f2: the movement statuses, the opening reversal (9) included (never a step out of it).</summary>
-    internal const string CustomerInstrumentMovementStatusCheck =
+    internal const string CustomerInstrumentMovementOpeningStatusCheck =
         "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
+
+    /// <summary>
+    /// P2-e3: the movement statuses with the dishonoured settlement (10): reached only from a bounced / protested instrument
+    /// and left only back to it (an allocation released).
+    /// </summary>
+    internal const string CustomerInstrumentMovementStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 10)) "
+        + "AND ([ToStatus] <> 10 OR ISNULL([FromStatus], 0) IN (4, 5)) AND (ISNULL([FromStatus], 0) <> 10 OR [ToStatus] IN (4, 5))";
 
     /// <summary>
     /// P2-f1a: exactly the PARTY steps name the endorsee — the endorsement (1 → 7) and the dishonour of an endorsed
@@ -3112,7 +3154,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// DEC-FIN-016: one allowed status step (<see cref="CustomerInstrumentRules"/>) per save, the version moving by
     /// exactly one; a collected instrument (its collection source set) never changes again.
     /// </summary>
-    private static bool IsAllowedCustomerInstrumentChange(
+    private bool IsAllowedCustomerInstrumentChange(
         Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IFinanceTenantRow> entry,
         CustomerInstrumentRow current)
     {
@@ -3135,12 +3177,19 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && Equals(entry.OriginalValues[nameof(CustomerInstrumentRow.OpeningStatus)], current.OpeningStatus);
         var openingReversal = to == CustomerInstrumentStatus.OpeningReversed && current.OpeningStatus is { } openingStatus
             && originalVersion == 1 && originalStatus == openingStatus && current.CollectionSourceId is null;
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note settles when its linked
+        // dishonoured instrument receivable is fully collected, and returns to its opening status when that collection is
+        // released (FinanceDishonouredInstrumentLink); no user command reaches or leaves DishonouredSettled.
+        var dishonouredSettlement = current.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+            && ((originalStatus == current.OpeningStatus && to == CustomerInstrumentStatus.DishonouredSettled)
+                || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus))
+            && authorizedDishonouredSteps.Contains((current.Id, current.Version, current.Status));
         return originalCollection is null
             && endorseeHolds
             && openingHolds
             && current.Version == checked(originalVersion + 1)
             && Enum.IsDefined(kind) && Enum.IsDefined(from) && Enum.IsDefined(to)
-            && (openingReversal || CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to));
+            && (openingReversal || dishonouredSettlement || CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to));
     }
 
     private static bool IsAllowedAllocationRelease(

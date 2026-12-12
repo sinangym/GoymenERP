@@ -142,7 +142,12 @@ public interface IReportingPartyAgingSourceV1
         Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 }
 
-public sealed record ReportingPartyAgingItemV1(Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly? DueOn, string OutstandingAmount);
+/// <summary>
+/// One open item's share. <paramref name="DishonouredInstrument"/> (P2-e3, YOL-D115): the item is the receivable of a cheque
+/// dishonoured / note protested (the owner names which kinds); the report keeps it apart from invoice receivables.
+/// </summary>
+public sealed record ReportingPartyAgingItemV1(Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly? DueOn, string OutstandingAmount,
+    bool DishonouredInstrument = false);
 
 public sealed record ReportingPartyAgingSourceV1(
     ReportingSourceOutcomeV1 Outcome,

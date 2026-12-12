@@ -224,6 +224,9 @@ export const POOL_TEXT = {
     currency: 'Para birimi',
     currencyPlaceholder: 'Para birimi seçin',
     currencyNeedsDate: 'Para birimleri tarih girildikten sonra okunur.',
+    /** #1189 7657376509 item 7: why the currency was preselected; the person may change it. */
+    currencyFromCustomer: 'Carinin para biriminden geldi; değiştirebilirsiniz.',
+    currencyFromCompany: 'Şirket para biriminden geldi; değiştirebilirsiniz.',
     currencyLoading: 'Para birimleri okunuyor…',
     validUntil: 'Geçerlilik tarihi (isteğe bağlı)',
     validitySuggestionLoading: 'Ayarlardaki varsayılan geçerlilik süresi okunuyor…',

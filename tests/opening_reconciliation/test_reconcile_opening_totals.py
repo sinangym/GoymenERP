@@ -92,6 +92,35 @@ class CompareTests(unittest.TestCase):
                 bad = _csv(folder, name, lines)
                 self.assertEqual(2, tool.main(["--source", str(good), "--erp", str(bad), "--report", str(folder / "r.json")]), name)
 
+    def test_unmatched_dishonoured_instrument_lines_are_listed_without_changing_the_result(self) -> None:
+        # P2-e3 (SINAN-CEVAP 7655514554 item 3): a KarsiliksizEvrak line without a matching opening instrument is listed.
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            totals = _csv(folder, "t.csv", [HEADER, "SNT-A,receivables,C1|KarsiliksizEvrak|TRY,outstandingAmount,750"])
+            exceptions = _csv(folder, "x.csv", ["company,kind,key,code,detail",
+                                                "SNT-A,receivables,C1|SNT-CEK-78,opening_instrument_mismatch,tutar farkli",
+                                                "SNT-A,receivables,C1|SNT-CEK-77,opening_instrument_not_found,"])
+            self.assertEqual(0, tool.main(["--source", str(totals), "--erp", str(totals), "--exceptions", str(exceptions),
+                                           "--report", str(folder / "r.json")]))
+            report = json.loads((folder / "r.json").read_text(encoding="utf-8"))
+            self.assertEqual([("C1|SNT-CEK-77", "opening_instrument_not_found"), ("C1|SNT-CEK-78", "opening_instrument_mismatch")],
+                             [(item["key"], item["code"]) for item in report["exceptions"]])
+            self.assertEqual([], report["differences"])
+            for name, lines in {
+                "payables.csv": ["company,kind,key,code,detail", "SNT-A,payables,S1|X,opening_instrument_not_found,"],
+                "code.csv": ["company,kind,key,code,detail", "SNT-A,receivables,C1|X,unknown_code,"],
+                "twice.csv": ["company,kind,key,code,detail", "SNT-A,receivables,C1|X,opening_instrument_not_found,",
+                              "SNT-A,receivables,C1|X,opening_instrument_not_found,"],
+            }.items():
+                bad = _csv(folder, name, lines)
+                self.assertEqual(2, tool.main(["--source", str(totals), "--erp", str(totals), "--exceptions", str(bad),
+                                               "--report", str(folder / "r.json")]), name)
+
+    def test_the_receivables_exception_codes_are_the_finance_line_warnings(self) -> None:
+        codes = tool.load_exception_codes()
+        self.assertEqual({"opening_instrument_not_found", "opening_instrument_mismatch"}, codes["receivables"])
+        self.assertEqual(set(), codes["payables"])
+
 
 if __name__ == "__main__":
     unittest.main()

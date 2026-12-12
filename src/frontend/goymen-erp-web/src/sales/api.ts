@@ -37,6 +37,7 @@ import {
   REV_0,
   SALES_DRAFT_PATH,
   STATE_COMMAND_STATUS,
+  decodeAccountDefaultCurrency,
   decodeContactInformationOptions,
   decodeCurrencyOptions,
   SALES_READ_CONTRACT_HEADER,
@@ -76,6 +77,7 @@ import {
   salesDraftQuantityRevisionPath,
   salesDraftLineRevisionPath,
   type ApprovalState,
+  type AccountDefaultCurrency,
   type ContactInformationOptions,
   type CurrencyOption,
   type DeliverySlice,
@@ -585,6 +587,8 @@ export async function fetchAccountOptions(companyId: string, signal?: AbortSigna
  */
 export const SALES_REFERENCE_CURRENCIES_PATH = '/sales/references/currencies'
 export const SALES_REFERENCE_CONTACT_INFORMATION_PATH = '/sales/references/contact-information'
+/** #1189 7657376509 item 7: the suggested currency of a new order or quote of one customer account (same binding). */
+export const SALES_REFERENCE_ACCOUNT_DEFAULT_CURRENCY_PATH = '/sales/references/account-default-currency'
 export const SALES_REFERENCE_PRODUCTS_PATH = '/sales/references/products'
 
 /** One shape for every reference list read: the real answer, never a default. */
@@ -637,6 +641,24 @@ export function fetchContactInformationOptions(
     `${SALES_REFERENCE_CONTACT_INFORMATION_PATH}?${params.toString()}`,
     companyId,
     (body) => decodeContactInformationOptions(body, companyId, partyId, companyAccountId),
+    signal,
+  )
+}
+
+export type AccountDefaultCurrencyOutcome = ReferenceListOutcome<AccountDefaultCurrency>
+
+/** The chosen account's suggested currency (its single credit-limit currency, else the company's functional currency). */
+export function fetchAccountDefaultCurrency(
+  partyId: string,
+  companyAccountId: string,
+  companyId: string,
+  signal?: AbortSignal,
+): Promise<AccountDefaultCurrencyOutcome> {
+  const params = new URLSearchParams({ partyId, companyAccountId })
+  return readReferenceList(
+    `${SALES_REFERENCE_ACCOUNT_DEFAULT_CURRENCY_PATH}?${params.toString()}`,
+    companyId,
+    (body) => decodeAccountDefaultCurrency(body, companyId, partyId, companyAccountId),
     signal,
   )
 }

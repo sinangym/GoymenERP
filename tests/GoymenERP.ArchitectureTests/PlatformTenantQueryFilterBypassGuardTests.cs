@@ -163,7 +163,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // YOL-D76: registers the Finance opening Cari code port; no network or startup change (02b1e66e -> b13721c4).
         // tren-3 combined tree (#1236 #1248): re-fingerprinted on the train head (b13721c4 -> 8f7d37ef).
         // tren-8 combined tree (Program.cs OpenAPI startup): re-fingerprinted on the train head (8f7d37ef -> b9023a46).
-        "b9023a46470435bb26770e318de814d97cc1fc42a7604e238774d7ea45727dff";
+        // #1189 7657376509 item 7: passes the Finance risk port to the Sales reference read handler (DI only); no generation,
+        // network or hosted-service change (b9023a46 -> 355a9c75).
+        "355a9c75e02cf8a24e23d3edb4bee44636f8dc4a12c99fb29ab612043474c231";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -7199,6 +7201,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // other migration) while a batch, an opening instrument or such an open item exists.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212152526_AddInstrumentOpeningBatches.cs"] =
                     new("ae790599357f814c82edb68e910530884c19de2d95ea1b3ddca9f147357087c2", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-e3 (YOL-D115, SINAN-CEVAP 7655514554): the KarsiliksizEvrak item kind, the opening dishonoured instrument
+                // receivable kind, the line's instrument link and the DishonouredSettled status (pure DDL Up); Down refuses (52576,
+                // used by no other migration) while such a line, open item, settled instrument or movement exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212163346_AddDishonouredInstrumentOpeningItems.cs"] =
+                    new("b16b78ebcf91c3f39d33ddc87ac07ce7e2a01f12827ae02a2e68cf2035b6ba3d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-C: realized exchange difference facts and completion receipts; Up creates their immutability triggers (52580,
                 // 52582), Down refuses (52581) while a fact or a receipt exists (forward fix). FX's agreed range 52580-52589,
                 // used by no other migration.

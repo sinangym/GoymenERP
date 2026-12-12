@@ -61,6 +61,7 @@ const KNOWN_KIND_DIRECTION: Readonly<Record<string, OpenItemDirection>> = {
   'official.invoice-installment.v1': 'Receivable',
   'official.incoming-invoice-installment.v1': 'Payable',
   'opening.instrument-reopened-receivable.v1': 'Receivable',
+  'opening.dishonoured-instrument-receivable.v1': 'Receivable',
 }
 
 function record(value: unknown): Record<string, unknown> | null {

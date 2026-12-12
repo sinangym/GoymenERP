@@ -74,8 +74,9 @@ internal static class CustomerInstrumentRiskPolicy
             var byState = new Dictionary<CustomerInstrumentRiskState, Sum>();
             foreach (var fact in facts)
             {
-                // A stored face value passed the profile's exact scale; anything else is a broken invariant, not a 0.
-                if (!FinanceExactDecimalText.TryParsePositive(fact.AmountText, out var amount))
+                // A stored face value passed the profile's exact scale; anything else is a broken invariant, not a 0. P2-e3: a
+                // linked dishonoured instrument counts what is not yet collected on its item, which may be zero.
+                if (!FinanceExactDecimalText.TryParseNonNegative(fact.AmountText, out var amount))
                 {
                     throw new InvalidOperationException("Müşteri çeki/senedi tutarı okunamadı; risk görünümü hesaplanmaz.");
                 }

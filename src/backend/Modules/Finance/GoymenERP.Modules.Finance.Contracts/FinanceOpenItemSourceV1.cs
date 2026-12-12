@@ -41,6 +41,15 @@ public static class FinanceOpenItemSourceKinds
     public const string OpeningSupplierOverpayment = "opening.supplier-overpayment.v1";
 
     /// <summary>
+    /// P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): the receivable behind a customer cheque dishonoured or a note protested before
+    /// the opening and still on hand (<c>KarsiliksizEvrak</c> in the open receivables file): its document number is the
+    /// instrument's serial number and its due date the dishonour / protest day. A receivable, shown apart from invoice
+    /// receivables, allocatable like any open receivable. The opening Bounced / Protested instrument itself writes no party row
+    /// (documentary risk only); this item is the receivable, recorded once.
+    /// </summary>
+    public const string OpeningDishonouredInstrumentReceivable = "opening.dishonoured-instrument-receivable.v1";
+
+    /// <summary>
     /// P2-f2 (SINAN-CEVAP 7591553851 item 2): the customer receivable an opening instrument had closed (in the portfolio, at
     /// the bank or endorsed at the opening), re-opened when that instrument is dishonoured or returned: a receivable with its
     /// due date and aging, allocatable like any open receivable. Written once, by the status change, from its movement.

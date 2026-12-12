@@ -238,6 +238,31 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
     }
 
     [Fact]
+    public async Task An_opening_dishonoured_instrument_receivable_is_an_open_receivable_and_its_opening_instrument_covers_it_once()
+    {
+        // P2-e3 (YOL-D115): the open receivables file's KarsiliksizEvrak item is the receivable; the instrument opening's bounced
+        // cheque (documentary risk, no party row) is in the covering part, like a dishonour in the ERP — counted once by Sales.
+        var dishonoured = Row("50.00", "50.00");
+        dishonoured.SourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
+        var instrument = new CustomerInstrumentRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, Version = 1, Kind = 1, Status = (int)CustomerInstrumentStatus.Bounced,
+            OpeningStatus = (int)CustomerInstrumentStatus.Bounced, OpeningOn = new DateOnly(2026, 12, 31), PartyId = Party,
+            CompanyAccountId = Account, SerialNumber = "SENTETIK-KE-1", Drawer = "SENTETIK", BankName = "SENTETIK BANKA",
+            DueOn = new DateOnly(2026, 11, 20), ReceivedOn = new DateOnly(2026, 10, 1), CurrencyId = Try, AmountText = "50.00",
+            ProfileId = "SENTETIK-profile", ProfileVersion = "1", StatusChangedOn = new DateOnly(2026, 11, 20), ReceivedBy = "SENTETIK",
+            UpdatedBy = "SENTETIK",
+        };
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00"), dishonoured], payments: [], instruments: [instrument]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        AssertAmounts(answer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 150m));
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 50m));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 50m));
+    }
+
+    [Fact]
     public async Task A_supplier_payment_linked_to_a_supplier_invoice_is_never_deducted_twice()
     {
         // Review A P1-2 (SAT-D492): a customer advance of 1000 and a supplier invoice of 1000 paid in full by an outgoing

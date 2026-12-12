@@ -31,8 +31,10 @@ import type {
   CreditLimitCommandResult,
   CreditLimitCurrencyCandidates,
   CreditLimitKind,
+  CreditLimitListPage,
   CreditLimitRecord,
 } from './CreditLimitContract'
+import { financePartyLabel } from './partyLabel'
 import { useCreditLimitAttempt, type CreditLimitAttempt, type CreditLimitAttemptBinding } from './CreditLimitCommand'
 import {
   fetchCreditLimitAccount,
@@ -48,6 +50,7 @@ import {
   CREDIT_LIMIT_SUCCESS,
   CREDIT_LIMIT_TEXT as T,
   creditLimitAccountName,
+  creditLimitHiddenParty,
   creditLimitCurrencyReference,
   creditLimitIssueText,
   shortCreditLimitReference,
@@ -186,13 +189,14 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
         </div>
       : null
 
+  const parties = partyNames(page)
+  const hiddenParties = page.items.some((account) => page.partyDisplays[account.companyAccountId] === undefined)
   return frame(<>
     {page.items.length === 0
       ? <StateBlock state={{ kind: 'empty-no-data' }} subject={T.subject} />
       : <table>
           <caption>{T.tableCaption}</caption>
           <thead><tr>
-            <th scope="col">{T.column.account}</th>
             <th scope="col">{T.column.party}</th>
             <th scope="col">{T.column.limit}</th>
             <th scope="col">{T.column.pending}</th>
@@ -200,15 +204,14 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
           </tr></thead>
           <tbody>
             {page.items.map((account) => {
-              const reference = shortCreditLimitReference(account.companyAccountId)
+              const party = parties.get(account.companyAccountId) ?? ''
               const open = selected === account.companyAccountId
               return <tr key={account.companyAccountId} data-account={account.companyAccountId}>
-                <td>{reference}</td>
-                <td>{shortCreditLimitReference(account.partyId)}</td>
+                <td>{party}</td>
                 <td><LimitValue record={account.effective} names={names} /></td>
                 <td><PendingValue account={account} names={names} /></td>
                 <td>
-                  <Button type="button" variant="ghost" size="sm" aria-label={creditLimitAccountName(reference)}
+                  <Button type="button" variant="ghost" size="sm" aria-label={creditLimitAccountName(party)}
                     aria-expanded={open} onClick={() => setSelected(open ? null : account.companyAccountId)}>
                     {open ? T.close : T.open}
                   </Button>
@@ -217,14 +220,27 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
             })}
           </tbody>
         </table>}
+    {hiddenParties ? <p className={styles.hint}>{T.partyHidden}</p> : null}
     {canApprove || canPropose ? null : <p className={styles.hint}>{T.pendingHidden}</p>}
     {selected !== null
-      ? <AccountDetail key={selected} companyAccountId={selected} binding={attemptBinding} scope={scope} names={names}
+      ? <AccountDetail key={selected} companyAccountId={selected} party={parties.get(selected) ?? ''} binding={attemptBinding} scope={scope} names={names}
           candidates={candidates.data} onRetryCandidates={() => void candidates.refetch()}
           canPropose={canPropose} canApprove={canApprove} />
       : null}
     {newAccount}
   </>)
+}
+
+/**
+ * Screen review G4: each account named by the party Cari answered for it; never an id fragment. Accounts whose party
+ * Cari does not show are numbered in list order, so every row, open button and detail heading stays distinct.
+ */
+function partyNames(page: CreditLimitListPage): ReadonlyMap<string, string> {
+  let hidden = 0
+  return new Map(page.items.map((account) => {
+    const display = page.partyDisplays[account.companyAccountId]
+    return [account.companyAccountId, display === undefined ? creditLimitHiddenParty(++hidden) : financePartyLabel(display)]
+  }))
 }
 
 type QueryScope = ReturnType<typeof useQueryScope>
@@ -239,6 +255,8 @@ function useSettled(scope: QueryScope) {
 
 interface DetailProps {
   readonly companyAccountId: string
+  /** The account's party as the list named it; the heading never shows an id fragment. */
+  readonly party: string
   readonly binding: CreditLimitAttemptBinding
   readonly scope: QueryScope
   readonly names: CurrencyNames
@@ -248,7 +266,7 @@ interface DetailProps {
   readonly canApprove: boolean
 }
 
-function AccountDetail({ companyAccountId, binding, scope, names, candidates, onRetryCandidates, canPropose,
+function AccountDetail({ companyAccountId, party, binding, scope, names, candidates, onRetryCandidates, canPropose,
   canApprove }: DetailProps) {
   const reported = useReporter()
   const account = useQuery({
@@ -264,7 +282,7 @@ function AccountDetail({ companyAccountId, binding, scope, names, candidates, on
 
   const frame = (body: ReactNode) => (
     <section className={styles.detail} aria-labelledby={DETAIL_HEADING_ID} data-testid="finance-credit-limit-detail">
-      <h2 id={DETAIL_HEADING_ID}>{`${T.detailHeading} — ${shortCreditLimitReference(companyAccountId)}`}</h2>
+      <h2 id={DETAIL_HEADING_ID}>{`${T.detailHeading} — ${party}`}</h2>
       {body}
     </section>
   )
