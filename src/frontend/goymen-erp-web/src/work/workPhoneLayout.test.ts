@@ -38,10 +38,27 @@ function phoneBlocks(source: string): Block[] {
   return blocks
 }
 
-/** `selector { declarations }` rules of a block, the selector list split on commas. */
+/** A selector list split on its top-level commas only: `:is(a, b)` or `:has(a, b)` stays one selector. */
+function splitSelectors(list: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let at = 0; at < list.length; at += 1) {
+    if (list[at] === '(') depth += 1
+    if (list[at] === ')') depth -= 1
+    if (list[at] === ',' && depth === 0) {
+      parts.push(list.slice(start, at))
+      start = at + 1
+    }
+  }
+  parts.push(list.slice(start))
+  return parts
+}
+
+/** `selector { declarations }` rules of a block, the selector list split on its top-level commas. */
 function rules(body: string): { readonly selectors: string[]; readonly declarations: string }[] {
   return [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((rule) => ({
-    selectors: rule[1].split(',').map((one) => one.trim().replace(/\s+/g, ' ')),
+    selectors: splitSelectors(rule[1]).map((one) => one.trim().replace(/\s+/g, ' ')),
     declarations: rule[2],
   }))
 }
@@ -53,10 +70,21 @@ describe('Work.module.css phone rules (K-4)', () => {
   it.each([
     '.inboxPage a', '.inboxPage button', '.queuePage > a', '.decisionBack', '.queuePage .card .actions a',
     '.queuePage .card .actions button', '.queuePage .filterCheck', '.decisionForm textarea', '.decisionForm select',
-    '.decisionForm .actions > *', '.decisionForm button',
+    '.decisionForm .actions > *', '.decisionForm button', ".decisionForm label:has(> input[type='checkbox'])",
   ])('gives %s a 44px touch target on a phone', (selector) => {
     const own = phoneRules.filter((rule) => rule.selectors.includes(selector))
     expect(own.some((rule) => TARGET.test(rule.declarations))).toBe(true)
+  })
+
+  it.each(['.inboxTable', '.inboxTable tbody', '.inboxTable tr', '.inboxTable td'])(
+    'stacks the Onaylarım table into cards on a phone: %s is a block (#1332)', (selector) => {
+      const own = phoneRules.filter((rule) => rule.selectors.includes(selector))
+      expect(own.some((rule) => /display\s*:\s*block/.test(rule.declarations))).toBe(true)
+    })
+
+  it('names each Onaylarım card cell by its column on a phone (#1332)', () => {
+    const label = phoneRules.filter((rule) => rule.selectors.includes('.inboxTable td::before'))
+    expect(label.some((rule) => /content\s*:\s*attr\(data-label\)/.test(rule.declarations))).toBe(true)
   })
 
   it('keeps the queue checkbox row out of the `:has()` rule a browser may drop whole', () => {
