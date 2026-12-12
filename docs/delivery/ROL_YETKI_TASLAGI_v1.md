@@ -164,7 +164,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | Kaynak | Ne alındı |
 |---|---|
-| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **319** (`All` kümesi 319; **17 Critical**; 304 yalnız şirket geneli — CSV sütunu; v1.4.5'te CSV'den yeniden sayıldı) |
+| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **327** (`All` kümesi 327; **17 Critical**; 312 yalnız şirket geneli — CSV sütunu; tren-8 envanter satırlarıyla CSV'den yeniden sayıldı) |
 | `src/backend/GoymenERP.Api/Seed/identity-seed.json` | Mevcut 5 sistem rolü (§6) |
 | `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` | Kararlı persona eşlemeleri (SAT-D141…D205, SAT-D187…D197, ALS-D53…D73, K4) |
 | `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` | Satış önerisi (SAT-D230 ile onaylı satırlar) |
@@ -180,7 +180,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (v1.4.5, CSV'den sayıldı):** 319 izinden **299**'u en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 103 · KISMEN 13 · YOK 3 · ÖNERİ 184. Atama yapılmadı.
+**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 327 izinden **299**'u en az bir role önerildi (`+` veya `K`); **28**'i hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır; 8'i tren-8'de rol önerisiz eklenen envanter satırıdır). Durum dağılımı: IK 16 · KARARLI 103 · KISMEN 13 · YOK 11 · ÖNERİ 184. Atama yapılmadı.
 
 ## 1. Standart roller
 

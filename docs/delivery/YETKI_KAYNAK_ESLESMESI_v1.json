@@ -15944,15 +15944,14 @@
       "proposal_status": "YOK",
       "evidence": {
         "backend": {
-          "occurrences": 7,
+          "occurrences": 6,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:787",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2161",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2504",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:787",
-            "src/backend/GoymenERP.Api/Endpoints/FinanceEndpoints.cs:879",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:71",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs:78",
-            "src/backend/Modules/Finance/README.md:58"
+            "src/backend/Modules/Finance/README.md:148"
           ]
         },
         "frontend": {
@@ -15960,16 +15959,9 @@
           "locations": []
         },
         "test": {
-          "occurrences": 8,
+          "occurrences": 1,
           "locations": [
-            "tests/GoymenERP.Api.IntegrationTests/FinanceCustomerInstrumentPermissionRegistrationTests.cs:20",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:3058",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:3962",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:4830",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:5291",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:5775",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:6755",
-            "tests/GoymenERP.Api.IntegrationTests/OpenApiContractGenerationTests.cs:718"
+            "tests/GoymenERP.Api.IntegrationTests/FinanceCustomerInstrumentPermissionRegistrationTests.cs:20"
           ]
         },
         "capability": {
@@ -15990,18 +15982,33 @@
       "proposal_status": "YOK",
       "evidence": {
         "backend": {
-          "occurrences": 5,
+          "occurrences": 18,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:795",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2162",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2505",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:795",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:73",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:78",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:243",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:305",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:588",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:618",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:648",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:678",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:711",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:744",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:790",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:77",
-            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:339"
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:86",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:339",
+            "src/backend/Modules/Finance/README.md:177"
           ]
         },
         "frontend": {
-          "occurrences": 0,
-          "locations": []
+          "occurrences": 1,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/finance/GivenInstrumentsPage.tsx:12"
+          ]
         },
         "test": {
           "occurrences": 2,
@@ -16030,9 +16037,9 @@
         "backend": {
           "occurrences": 4,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:796",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2163",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2506",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:796",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:78"
           ]
         },
@@ -16066,9 +16073,9 @@
         "backend": {
           "occurrences": 5,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:797",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2164",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2507",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:797",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:79",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs:63"
           ]
@@ -16103,9 +16110,9 @@
         "backend": {
           "occurrences": 5,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:798",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2165",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2508",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:798",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:80",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs:64"
           ]
@@ -16140,9 +16147,9 @@
         "backend": {
           "occurrences": 4,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:799",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2166",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2509",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:799",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:81"
           ]
         },
@@ -16174,13 +16181,14 @@
       "proposal_status": "YOK",
       "evidence": {
         "backend": {
-          "occurrences": 5,
+          "occurrences": 6,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:822",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2170",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2513",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:822",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePartyOffsetV1.cs:12",
-            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs:41"
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs:41",
+            "src/backend/Modules/Finance/README.md:717"
           ]
         },
         "frontend": {
@@ -16214,9 +16222,9 @@
         "backend": {
           "occurrences": 5,
           "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:823",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2171",
             "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2514",
-            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:823",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePartyOffsetV1.cs:13",
             "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs:42"
           ]
