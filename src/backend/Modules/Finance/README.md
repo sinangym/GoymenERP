@@ -1248,6 +1248,21 @@ kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Sett
 varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
 boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.
 
+### P2-e3 karşılıksız evrak açık kalemi (`KarsiliksizEvrak`, YOL-D115)
+
+SINAN-CEVAP 7654029844: açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı açık alacak dosyasına (`receivables`)
+`kalemTuru = KarsiliksizEvrak` ile girer: `documentNumber` çek/senet numarasıdır, `dueOn` zorunludur ve karşılıksız/protesto
+günüdür; para birimi, kur ve TL karşılığı kuralları faturayla aynıdır. Kalem türü yalnız alacak dosyasındadır (borç dosyasında
+`item_kind_not_in_template`). Onay `opening.dishonoured-instrument-receivable.v1` türlü, yönü alacak bir açık kalem yazar; tahsilat
+bu kaleme dağıtılabilir, cari ekstresi açık kalemi diğer açılış alacakları gibi bir kez okur. Açılıştaki karşılıksız/protestolu evrak
+satırı cari satırı yazmaz (yalnız evraklı risk); risk portunda bu kalem açık alacaktır, evrak ise evraklı riskte ve karşılanan
+kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez sayılır. Yaşlandırma raporu (`party-aging`) bu kalemleri ayrı
+satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak"). Cari için aynı numarada açılışta yüklenmiş
+karşılıksız/protestolu evrak yoksa satır engellenmez, `opening_instrument_not_found` uyarısı verilir (yalnız numara eşleşir; tutar,
+keşideci karşılaştırılmaz). `20261212152542_AddDishonouredInstrumentOpeningItems` `CK_OpenItemOpeningBatchLines_Facts` ve
+`CK_OpenItems_Direction` kısıtlarını genişletir; Down, böyle bir satır veya açık kalem varken ilk adımda `THROW 52576` ile durur
+(forward fix).
+
 ### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
 
 `20261210140659_AddInstrumentOpeningBatches`, `InstrumentOpeningBatches`, `InstrumentOpeningBatchLines` ve

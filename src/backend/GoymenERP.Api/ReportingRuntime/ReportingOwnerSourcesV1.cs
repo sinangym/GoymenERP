@@ -145,6 +145,8 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
                     return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
                 if (item.Status != FinanceOpenItemStatusV1.Open) continue;
                 if (money.CurrencyId != item.CurrencyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                // P2-e3 (YOL-D115): the opening file's dishonoured cheque / protested note receivable is shown apart.
+                var dishonoured = item.SourceKind == FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
                 if (asOf is not null)
                 {
                     if (item.HistoricalPositions is not { Count: > 0 } positions
@@ -158,10 +160,10 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
                             return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
                         if (items.Count >= IReportingPartyAgingSourceV1.MaximumItems)
                             return new(ReportingSourceOutcomeV1.Found, companyId, items, true);
-                        items.Add(new(position.PartyId, position.CompanyAccountId, item.CurrencyId, item.DueOn, value.Amount));
+                        items.Add(new(position.PartyId, position.CompanyAccountId, item.CurrencyId, item.DueOn, value.Amount, dishonoured));
                     }
                 }
-                else items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount));
+                else items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount, dishonoured));
             }
 
             cursor = page.NextCursor;

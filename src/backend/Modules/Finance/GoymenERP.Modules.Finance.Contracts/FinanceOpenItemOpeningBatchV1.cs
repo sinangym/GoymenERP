@@ -32,7 +32,26 @@ public static class FinanceOpenItemOpeningBatchFormatV1
     public const string ItemAdvance = "Avans";
     public const string ItemOverpayment = "FazlaOdeme";
 
-    public static IReadOnlyList<string> ItemKinds { get; } = [ItemInvoice, ItemAdvance, ItemOverpayment];
+    /// <summary>
+    /// P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): a customer cheque dishonoured or a note protested before the opening, still on
+    /// hand — receivables only. <c>documentNumber</c> is the cheque / note serial number and <c>dueOn</c> (required) the
+    /// dishonour / protest day; the currency, rate and TL value rules are those of an invoice.
+    /// </summary>
+    public const string ItemDishonouredInstrument = "KarsiliksizEvrak";
+
+    /// <summary>Every item kind a template knows (the union of <see cref="ItemKindsOf"/>).</summary>
+    public static IReadOnlyList<string> ItemKinds { get; } = [ItemInvoice, ItemAdvance, ItemOverpayment, ItemDishonouredInstrument];
+
+    private static readonly IReadOnlyList<string> ReceivableItemKinds = ItemKinds;
+    private static readonly IReadOnlyList<string> PayableItemKinds = [ItemInvoice, ItemAdvance, ItemOverpayment];
+
+    /// <summary>The item kinds one template accepts, in the template's own order (the payables file has no dishonoured instrument).</summary>
+    public static IReadOnlyList<string> ItemKindsOf(string templateKind) => templateKind switch
+    {
+        ReceivablesKind => ReceivableItemKinds,
+        PayablesKind => PayableItemKinds,
+        _ => throw new ArgumentOutOfRangeException(nameof(templateKind)),
+    };
 
     public const int MaximumFileBytes = 8 * 1024 * 1024;
     public const int MaximumLines = 20_000;
@@ -48,6 +67,7 @@ public static class FinanceOpenItemOpeningBatchFormatV1
         (ReceivablesKind, ItemInvoice) => FinanceOpenItemSourceKinds.OpeningReceivableInvoice,
         (ReceivablesKind, ItemAdvance) => FinanceOpenItemSourceKinds.OpeningCustomerAdvance,
         (ReceivablesKind, ItemOverpayment) => FinanceOpenItemSourceKinds.OpeningCustomerOverpayment,
+        (ReceivablesKind, ItemDishonouredInstrument) => FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable,
         (PayablesKind, ItemInvoice) => FinanceOpenItemSourceKinds.OpeningPayableInvoice,
         (PayablesKind, ItemAdvance) => FinanceOpenItemSourceKinds.OpeningSupplierAdvance,
         (PayablesKind, ItemOverpayment) => FinanceOpenItemSourceKinds.OpeningSupplierOverpayment,
@@ -109,6 +129,9 @@ public static class FinanceOpenItemOpeningBatchCodesV1
     /// <summary>A receivables line names a Cari without the Customer role here (a payables line: without the Supplier role).</summary>
     public const string PartyRoleMissing = "party_role_missing";
 
+    /// <summary>P2-e3: the item kind exists but this template does not accept it (<c>KarsiliksizEvrak</c> in the payables file).</summary>
+    public const string ItemKindNotInTemplate = "item_kind_not_in_template";
+
     public const string CurrencyUnknown = "currency_unknown";
     public const string CurrencyAmbiguous = "currency_ambiguous";
 
@@ -134,6 +157,13 @@ public static class FinanceOpenItemOpeningBatchCodesV1
 
     /// <summary>An advance or overpayment line carries a due date; it is kept as written.</summary>
     public const string DueOnAdvance = "due_on_advance";
+
+    /// <summary>
+    /// P2-e3: a <c>KarsiliksizEvrak</c> line whose Cari has no opening instrument with this serial number (cheque bounced or
+    /// note protested, loaded by the instrument opening). Never blocks: the instrument file may come later, or the instrument
+    /// may not be on hand any more.
+    /// </summary>
+    public const string OpeningInstrumentNotFound = "opening_instrument_not_found";
 
     /// <summary>
     /// YOL-D105: the file's Mikro TL value differs from the TL value the ERP computes (open amount × invoice rate, FNS-D164

@@ -330,15 +330,35 @@ public sealed class ReportingServiceTests
             new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null);
         Assert.Equal(new[] { (ReportingHarness.Company, true) }, harness.PartyAging.Asked.ToArray());
         Assert.Equal(2, table.Rows.Count);
-        Assert.Equal(new string?[] { party.ToString("D"), account.ToString("D"), tryCurrency.ToString("D"), "100.5", "10", "0", "0", "5", "1", "116.5", "4" },
+        Assert.Equal(new string?[] { party.ToString("D"), account.ToString("D"), tryCurrency.ToString("D"), "100.5", "10", "0", "0", "5", "1", "116.5", "4", "false" },
             table.Rows[0].ToArray());
-        Assert.Equal(new string?[] { "0", "0", "7", "0", "0", "0", "7", "1" }, table.Rows[1].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "0", "0", "7", "0", "0", "0", "7", "1", "false" }, table.Rows[1].Skip(3).ToArray());
 
         Assert.Equal(403, (await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead)
             .RunAsync("party-aging", new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "payable" }, null, null))).StatusCode);
         harness.PartyAging.WindowFull = true;
         Assert.Equal((503, ReportingProblemCodesV1.SourceWindowFull), await Code(() => harness.Service(Reader, permissions)
             .RunAsync("party-aging", new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null)));
+    }
+
+    [Fact]
+    public async Task Party_aging_keeps_a_dishonoured_instrument_receivable_in_its_own_flagged_row_beside_the_accounts_invoices()
+    {
+        // P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): shown apart from invoice receivables.
+        var harness = new ReportingHarness();
+        var party = Guid.Parse("e0000000-0000-4000-8000-000000000003");
+        var account = Guid.Parse("e1000000-0000-4000-8000-000000000003");
+        var tryCurrency = Guid.Parse("e2000000-0000-4000-8000-000000000001");
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 12, 1), "100"));
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 10, 1), "40", DishonouredInstrument: true));
+        var permissions = new[] { ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead };
+        var table = await harness.Service(Reader, permissions).RunAsync("party-aging",
+            new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null);
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal(new string?[] { "100", "0", "0", "0", "0", "0", "100", "1", "false" }, table.Rows[0].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "0", "0", "40", "0", "0", "0", "40", "1", "true" }, table.Rows[1].Skip(3).ToArray());
+        Assert.Equal("dishonouredInstrument", ReportingCatalogV1.Find(ReportingCatalogV1.PartyAging)!.Columns[^1].Id);
+        Assert.Equal("Karşılıksız evrak", ReportingTextsTrV1.Header("dishonouredInstrument"));
     }
 
     [Fact]

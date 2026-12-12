@@ -478,6 +478,25 @@ public sealed partial class FinanceOpenItemOpeningBatchService
         return held;
     }
 
+    /// <summary>
+    /// P2-e3: the (account, serial number) pairs of the customer instruments the instrument opening loaded as bounced (cheque)
+    /// or protested (note), whatever their status now.
+    /// </summary>
+    private async Task<IReadOnlySet<(Guid CompanyAccountId, string SerialNumber)>> OpeningDishonouredInstrumentsAsync(
+        IReadOnlyCollection<Guid> accounts, CancellationToken cancellationToken)
+    {
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protested = (int)CustomerInstrumentStatus.Protested;
+        var found = new HashSet<(Guid, string)>();
+        foreach (var chunk in accounts.Chunk(1000))
+            foreach (var row in await dbContext.CustomerInstruments.AsNoTracking()
+                         .Where(instrument => chunk.Contains(instrument.CompanyAccountId)
+                             && (instrument.OpeningStatus == bounced || instrument.OpeningStatus == protested))
+                         .Select(instrument => new { instrument.CompanyAccountId, instrument.SerialNumber }).ToListAsync(cancellationToken))
+                found.Add((row.CompanyAccountId, row.SerialNumber));
+        return found;
+    }
+
     /// <summary>The (account, currency) pairs with a proposed or approved party opening balance (FNS-D23).</summary>
     private async Task<IReadOnlySet<(Guid CompanyAccountId, Guid CurrencyId)>> PartyOpeningBalancesAsync(
         IReadOnlyCollection<Guid> accounts, CancellationToken cancellationToken)

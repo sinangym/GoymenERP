@@ -232,7 +232,12 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                     // P2-f2 (SINAN-CEVAP 7591553851 item 2): the receivable an opening instrument re-opened on its dishonour
                     // or return is an open item like the invoice a normal dishonoured cheque leaves open — counted once, here,
                     // at its outstanding amount (a collection allocated to it reduces it).
-                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable)
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                    // P2-e3 (YOL-D115): the receivable of a cheque dishonoured / note protested before the opening, from the
+                    // open receivables file — counted once, here. Its opening Bounced / Protested instrument is documentary risk
+                    // and (being a receivable still open) also in the covering part, exactly like a dishonour in the ERP, so
+                    // Sales takes it out of the balance and adds it back after the floor: the amount is not counted twice.
+                    or FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
                 || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
                     itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)

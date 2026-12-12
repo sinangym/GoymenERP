@@ -107,7 +107,10 @@ public sealed partial class FinanceDbContext
         "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
         + "AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' "
         + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' "
-        + "AND [ItemKind] IN ('Fatura', 'Avans', 'FazlaOdeme') AND LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 "
+        + "AND [ItemKind] IN ('Fatura', 'Avans', 'FazlaOdeme', 'KarsiliksizEvrak') AND LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 "
+        // P2-e3 (YOL-D115): a dishonoured cheque / protested note is a receivable with its dishonour / protest day as due date.
+        + "AND ([ItemKind] <> 'KarsiliksizEvrak' OR ([DueOn] IS NOT NULL "
+        + "AND [OpenItemSourceKind] = 'opening.dishonoured-instrument-receivable.v1')) "
         + "AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND LEN([OpenItemSourceKind]) > 0 "
         + "AND LEN([DocumentNumber]) > 0 AND LEN([CurrencyCode]) > 0 "
         + "AND LEN([OriginalAmountText]) > 0 AND [OriginalAmountText] NOT LIKE '%[^0-9.]%' AND [OriginalAmountText] LIKE '%[1-9]%' "

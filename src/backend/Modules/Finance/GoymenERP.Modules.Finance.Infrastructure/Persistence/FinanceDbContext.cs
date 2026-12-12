@@ -629,6 +629,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + FinanceOpenItemSourceKinds.OpeningSupplierAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningSupplierOverpayment
                 // P2-f2: the receivable an opening instrument re-opens on its dishonour or return.
                 + "', '" + FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                // P2-e3 (YOL-D115): the receivable of an instrument dishonoured / protested before the opening.
+                + "', '" + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable
                 + "') OR [Direction] = 1) AND "
                 + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningPayableInvoice + "', '"
                 + FinanceOpenItemSourceKinds.OpeningCustomerAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningCustomerOverpayment

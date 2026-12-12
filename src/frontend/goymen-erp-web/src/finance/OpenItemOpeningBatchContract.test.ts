@@ -60,6 +60,16 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
     expect(decodeOpenItemOpeningPendingLines(openItemPendingLines())?.items[0].blocks).toHaveLength(1)
   })
 
+  it('decodes a dishonoured instrument item of the receivables file and refuses one in the payables file (P2-e3)', () => {
+    const dishonoured = [{ itemKind: 'KarsiliksizEvrak', currencyCode: 'TRY', lines: 1, totalOutstanding: '4000' }]
+    expect(decodeOpenItemOpeningPreview(openItemPreview({ totals: dishonoured }))?.totals[0].itemKind).toBe('KarsiliksizEvrak')
+    expect(decodeOpenItemOpeningBatchView(openItemView({ totals: dishonoured }))?.totals[0].itemKind).toBe('KarsiliksizEvrak')
+    expect(decodeOpenItemOpeningPreview(openItemPreview({ templateKind: 'payables', totals: dishonoured }))).toBeNull()
+    expect(decodeOpenItemOpeningBatchView(openItemView({ templateKind: 'payables', totals: dishonoured }))).toBeNull()
+    expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ itemKind: 'KarsiliksizEvrak', documentNumber: 'CEK-SENTETIK-7',
+      dueOn: '2026-11-20' })]))?.items[0].itemKind).toBe('KarsiliksizEvrak')
+  })
+
   it('refuses a missing, an extra, a mistyped and a null field (fail closed)', () => {
     const { templateKind: _removed, ...missing } = openItemView()
     expect(decodeOpenItemOpeningBatchView(missing)).toBeNull()

@@ -139,6 +139,8 @@ public static class ReportingCatalogV1
             Col("overdue61To90", ReportingColumnKindV1.Number), Col("overdue90Plus", ReportingColumnKindV1.Number),
             Col("dueUnknown", ReportingColumnKindV1.Number), Col("total", ReportingColumnKindV1.Number),
             Col("itemCount", ReportingColumnKindV1.Number),
+            // P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): a dishonoured cheque / protested note's receivable is its own row.
+            Col("dishonouredInstrument", ReportingColumnKindV1.Flag),
         ]),
     ];
 
