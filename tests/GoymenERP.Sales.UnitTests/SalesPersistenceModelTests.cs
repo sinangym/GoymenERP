@@ -309,7 +309,7 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSalesContracts", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddShipmentRiskExceptionUsages", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSubcontractServiceInvoices", StringComparison.Ordinal));
-        Assert.Equal(new[] { "AddSalesMarginCostSnapshots", "AddSubcontractInvoiceLifecycle", "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit" },
+        Assert.Equal(new[] { "AddSubcontractInvoiceLifecycle", "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing" },
             context.Database.GetMigrations().TakeLast(12).Select(name => name[(name.IndexOf('_') + 1)..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -1378,7 +1378,8 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Equal((SalesOrderDraft.MaximumCancellationReasonLength, 128),
             (cancellations.FindProperty(nameof(DraftCancellationRow.Reason))!.GetMaxLength(), cancellations.FindProperty(nameof(DraftCancellationRow.CancelledBy))!.GetMaxLength()));
         var design = context.GetService<IDesignTimeModel>().Model;
-        Assert.Equal(["CK_DraftCancellations_Identity", "CK_DraftCancellations_Impact"],
+        // B2c-3: the invoiced service quantities a cancellation keeps are JSON or absent.
+        Assert.Equal(["CK_DraftCancellations_Identity", "CK_DraftCancellations_Impact", "CK_DraftCancellations_InvoicedServiceLines"],
             design.FindEntityType(typeof(DraftCancellationRow))!.GetCheckConstraints().Select(constraint => constraint.Name).Order(StringComparer.Ordinal));
         // No 30 widened the lifecycle by Closed (3); cancelled and closed alike stand only beside an approved order.
         Assert.Equal("[Kind] = 1 AND [State] IN (1, 2, 3) AND [Revision] >= 0 AND ([State] = 1 OR [ApprovalState] = 3)",

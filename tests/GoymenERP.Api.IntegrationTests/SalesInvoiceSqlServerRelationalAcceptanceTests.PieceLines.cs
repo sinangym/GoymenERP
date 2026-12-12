@@ -134,8 +134,10 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             var index = Array.FindIndex(applied, id => id.EndsWith("_AddSalesPieceLineKilograms", StringComparison.Ordinal));
             Assert.True(index > 0);
             // Later reviewed empty migrations are rolled down too; the target remains immediately BEFORE the piece migration.
+            // B2c-1 and B2c-3: their Down guards pass with no service line, so the rollback runs through their real Down as well.
             Assert.Equal(new[] { "20261122101114_AddSalesPieceLineKilograms", "20261122201322_AddSalesOrderSignedApprovals",
-                "20261123075846_AddSalesApprovalRequests", "20261129205205_RequireSignedApprovalDeactivationKind" }, applied[index..]);
+                "20261123075846_AddSalesApprovalRequests", "20261129205205_RequireSignedApprovalDeactivationKind",
+                "20261209175541_AllowServiceLineWithoutStockUnit", "20261210163805_AllowServiceLineInvoicing" }, applied[index..]);
             beforePiece = applied[index - 1];
             await scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece);
         }

@@ -113,6 +113,8 @@ function Instant({ value }: { readonly value: string }) {
 
 type Names = ReadonlyMap<string, string>
 
+const targetNameKey = (kind: OpeningBalanceTargetKind, id: string) => `${kind}:${id}`
+
 function useQueryScope(namespace: string | null, generation: number) {
   return [namespace ?? 'no-context', generation, 'finance-opening-balances'] as const
 }
@@ -249,8 +251,10 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
   const target = reasonForm === null ? null : page.items.find((item) => item.id === reasonForm.id) ?? null
   const acting = canPropose || canApprove
   const parties: Names = new Map(page.partyDisplays.map((party) =>
-    [party.partyId, T.partyDisplay(party.code, party.legalName)]))
-  const targets: Names = new Map(page.targetDisplays.map((target) => [target.targetId, target.displayName]))
+    [party.partyId, T.partyDisplay(party.code, party.legalName, party.tradeName)]))
+  // Keyed by kind and id, as the page decoder keys its uniqueness: a cash and a bank account never share a name.
+  const targets: Names = new Map(page.targetDisplays.map((display) =>
+    [targetNameKey(display.targetKind, display.targetId), display.displayName]))
   const toggle = (id: string, operation: ReasonOperation) =>
     setReasonForm(reasonForm?.id === id && reasonForm.operation === operation ? null : { id, operation })
   const expanded = (id: string, operation: ReasonOperation) =>
@@ -289,7 +293,7 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
               {OPENING_BALANCE_TARGET[item.targetKind]}
               {item.targetKind === 'PartyAccount'
                 ? null
-                : <span className={styles.hint}>{` · ${targets.get(item.targetId) ?? T.targetNameMissing}`}</span>}
+                : <span className={styles.hint}>{` · ${targets.get(targetNameKey(item.targetKind, item.targetId)) ?? T.targetNameMissing}`}</span>}
             </td>
             <td>{item.partyId === null ? T.none : partyShown === undefined ? T.partyHidden : partyShown}</td>
             <td>{item.direction === null ? T.none : OPENING_BALANCE_DIRECTION[item.direction]}</td>

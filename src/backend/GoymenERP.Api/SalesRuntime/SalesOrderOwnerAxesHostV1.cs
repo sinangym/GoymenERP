@@ -86,12 +86,16 @@ public sealed partial class SalesOrderOwnerAxesHostV1(ICompanyContext company, I
                     || x.NoteLineNo < 1 || x.Quantity <= 0m || !lines.TryGetValue(x.SalesOrderLineId, out var line)
                     || line.ProductId != x.ProductId || line.UnitId != x.UnitId))
                 return new(Answer(Unknown, Unknown, Unknown), "shipment_identity_invalid");
+            // B2c-3: a service (HZM) line never ships; a shipment share naming one is not evidence any rule covers.
+            if (shares.Shares.Any(x => lines[x.SalesOrderLineId].IsServiceLine))
+                return new(Answer(Unknown, Unknown, Unknown), "shipment_identity_invalid");
             // Include actual unapproved/uninvoiced dispatches: the Sales-measured total cannot disappear from the posted picker.
-            foreach (var line in query.Lines)
+            foreach (var line in query.Lines.Where(x => !x.IsServiceLine))
                 if (!decimal.TryParse(line.ShippedQuantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var shipped)
                     || shipped < 0m || shares.Shares.Where(x => x.SalesOrderLineId == line.LineId).Sum(x => x.Quantity) != shipped)
                     return new(Answer(Open, Open, Unknown), "shipment_coverage_incomplete");
-            if (shares.Shares.Count == 0) return new(Answer(Open, Open, Open), "no_shipments");
+            var services = query.Lines.Where(x => x.IsServiceLine).ToArray();
+            if (shares.Shares.Count == 0 && services.Length == 0) return new(Answer(Open, Open, Open), "no_shipments");
             var signature = new List<string> { JsonSerializer.Serialize(shares) };
             var source = await Source();
             var billed = await Read(() => invoicedQuantities.ReadAsync(query.CompanyId, query.OrderId, freshConsumerFence, cancellationToken));
@@ -101,11 +105,22 @@ public sealed partial class SalesOrderOwnerAxesHostV1(ICompanyContext company, I
                 || billed.Lines.Any(x => x.InvoiceId == Guid.Empty || x.InvoiceLineId == Guid.Empty || x.InvoiceKind != "Normal"
                     || !lines.TryGetValue(x.SalesOrderLineId, out var line) || line.UnitId != x.UnitId || x.Quantity <= 0m))
                 return Result(source, Unknown, Unknown);
+            // B2c-3 (Sinan, Issue #1189 P2-2 "Onaylı miktar faturalanınca tamam"): a service line is invoiced complete when what
+            // finalized invoices hold of it equals its target (approved basis − cancelled − closed); an unknown target is unreadable.
+            var targets = new Dictionary<Guid, decimal>();
+            foreach (var line in services)
+            {
+                if (!decimal.TryParse(line.ServiceInvoiceTarget, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var target)
+                    || target < 0m) return Result(source, Unknown, Unknown);
+                targets[line.LineId] = target;
+            }
             if (query.Lines.Any(line => billed.Lines.Where(x => x.SalesOrderLineId == line.LineId).Sum(x => x.Quantity)
-                    != shares.Shares.Where(x => x.SalesOrderLineId == line.LineId).Sum(x => x.Quantity)))
+                    != (line.IsServiceLine ? targets[line.LineId] : shares.Shares.Where(x => x.SalesOrderLineId == line.LineId).Sum(x => x.Quantity))))
                 return Result(source, Open, Open);
-            var claims = await Read(() => invoices.ReadAsync(query.CompanyId, shares.Shares.Select(x => x.ShipmentId).ToArray(),
-                freshConsumerFence, cancellationToken));
+            var claims = shares.Shares.Count == 0
+                ? new SalesShipmentClaimBatchV1(query.CompanyId, SalesShipmentClaimReadOutcomeV1.Available, [], "no-shipments")
+                : await Read(() => invoices.ReadAsync(query.CompanyId, shares.Shares.Select(x => x.ShipmentId).ToArray(),
+                    freshConsumerFence, cancellationToken));
             signature.Add(JsonSerializer.Serialize(claims));
             if (claims.CompanyId != query.CompanyId || claims.Outcome != SalesShipmentClaimReadOutcomeV1.Available
                 || claims.Items.Count != shares.Shares.Count || claims.Items.Select(x => x.ShipmentId).Distinct().Count() != claims.Items.Count)
@@ -134,10 +149,21 @@ public sealed partial class SalesOrderOwnerAxesHostV1(ICompanyContext company, I
                 if (ids.TryGetValue(claim.InvoiceId, out var prior) && prior != identity) return Result(source, Unknown, Unknown);
                 ids[claim.InvoiceId] = identity;
             }
+            // A service line has no claim: its finalized line carries the invoice's Finance admission identity itself.
+            foreach (var x in billed.Lines.Where(x => lines[x.SalesOrderLineId].IsServiceLine))
+            {
+                if (x.AdmissionId is not { } admission || admission == Guid.Empty || x.FinalizedVersion is not ({ } finalizedVersion and >= 1))
+                    return Result(source, Unknown, Unknown);
+                var identity = (admission, finalizedVersion.ToString(CultureInfo.InvariantCulture));
+                if (ids.TryGetValue(x.InvoiceId, out var prior) && prior != identity) return Result(source, Unknown, Unknown);
+                ids[x.InvoiceId] = identity;
+            }
             if (!ids.Keys.Order().SequenceEqual(billed.Lines.Select(x => x.InvoiceId).Distinct().Order()))
                 return Result(source, Unknown, Unknown);
             if (!TryFinancialScope(query.CompanyId, "Normal", billed, ids, out var financialIds))
                 return Result(source, Complete, Unknown);
+            // B2c-3: service lines whose target is zero and no invoice at all — nothing proves a settlement; never "complete".
+            if (financialIds.Count == 0) return Result(source, Complete, Open);
             try
             {
                 var context = new FinanceContext(query.CompanyId, actor!, correlation.CorrelationId, correlation.CausationId);

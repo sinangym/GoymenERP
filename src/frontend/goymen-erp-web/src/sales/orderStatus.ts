@@ -12,7 +12,9 @@
  *    no quantity beyond `ordered`; a `PolicyUnavailable` line carries the facts but no direction, deviation or band; a
  *    `NotStarted` line is `Under` by exactly `ordered`; `warning` only on a `Completed` warn-band line (SAT-D29/D31);
  *    `approvedOverDelivery` only on a `Completed` over-delivery (SAT-D30); a `Completed` approval-band line without it is a
- *    user-closed shortfall (SAT-D17: `Under`, with its `closedRemainder`);
+ *    user-closed shortfall (SAT-D17: `Under`, with its `closedRemainder`); in a `PolicyUnavailable` axis a line is
+ *    `PolicyUnavailable`, `NotStarted`, or — a service line judged by its invoiced quantity with no tolerance (Issue #1189) —
+ *    an unbanded `Partial` (`Under`) or `Completed` (`None`, 0);
  *  - the tolerance (SAT-D5) was asked for the order's business date (SAT-D29) and is inside its own window;
  *  - the invoicing axis carries the Sales-owned SAT-D103 gate (EK13): `Open` at the approved revision whose prices an invoice
  *    uses (the current one once approved; the last approved one — always the previous revision — after a rejection),
@@ -282,6 +284,16 @@ function decodeLine(value: unknown): LineRealization | null {
   }
 }
 
+/**
+ * A line judged without any tolerance (a service line of a normal order, Issue #1189): no band, no mark, `Partial` short
+ * (`Under`) or `Completed` exactly (`None`, deviation 0).
+ */
+function isToleranceFreeLine(line: LineRealization): boolean {
+  if (line.band !== null || line.warning || line.approvedOverDelivery || line.deviation === null) return false
+  if (line.state === STATUS_AXIS_STATE.partial) return line.direction === 'Under'
+  return line.state === STATUS_AXIS_STATE.completed && line.direction === 'None' && sameDecimal(line.deviation, '0')
+}
+
 /** The realization axis bound to `detail`; null when it does not fit. */
 function decodeRealization(value: unknown, detail: DraftDetail): RealizationAxis | null {
   const o = exact(value, ['state', 'warning', 'basisRevision', 'tolerance', 'lines'])
@@ -316,10 +328,13 @@ function decodeRealization(value: unknown, detail: DraftDetail): RealizationAxis
     // The whole axis is unread or unjudged: every line says the same, no tolerance, no warning.
     if (o.warning || tolerance !== null || states.some((s) => s !== state)) return null
   } else if (state === STATUS_AXIS_STATE.policyUnavailable) {
-    // No approved tolerance: the lines that needed one say so, the others had nothing to judge.
+    // No approved tolerance: the lines that needed one say so, the others had nothing to judge — except a service (HZM)
+    // line of a normal order (Issue #1189), judged by its invoiced quantity without any tolerance: it keeps its own
+    // unbanded Partial / Completed state (only such a line can be judged without a tolerance).
     if (
       o.warning || tolerance !== null || !states.includes(STATUS_AXIS_STATE.policyUnavailable) ||
-      states.some((s) => s !== STATUS_AXIS_STATE.policyUnavailable && s !== STATUS_AXIS_STATE.notStarted)
+      lines.some((line) => line.state !== STATUS_AXIS_STATE.policyUnavailable && line.state !== STATUS_AXIS_STATE.notStarted &&
+        !isToleranceFreeLine(line))
     ) return null
   } else {
     if (states.some((s) => AXIS_WIDE_LINE_STATES.includes(s) || s === STATUS_AXIS_STATE.policyUnavailable)) return null

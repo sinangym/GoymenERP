@@ -110,15 +110,25 @@ public sealed partial class SalesDraftService
             "Onaylı satış siparişi etki önizlemesiyle iptal edildi (DEC-SAL-005; geçmiş silinmez)");
 
         SalesDraftStateResult? result;
+        IReadOnlyList<ServiceLineInvoicedQuantity>? invoicedServiceLines = null;
         try
         {
             result = await store.CancelDraftAsync(envelope, requestHash, commandName, draftId,
-                (draft, impact, now) => draft.Cancel(expectedVersion, scope.ActorId, request.Reason, impact, now), audit,
+                (draft, impact, now) => draft.Cancel(expectedVersion, scope.ActorId, request.Reason, impact, now, invoicedServiceLines),
+                audit,
                 async (draft, writeCancellationToken) =>
                 {
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                     // The domain's own preconditions first: a stale, cancelled or unapproved order asks no owner.
                     draft.RequireCancellable(expectedVersion, request.Reason);
+                    // B2c-3 (SINAN-CEVAP #1189 7592231410 item 4): a partly invoiced service line keeps its invoiced part; only the
+                    // rest is cancelled. The store checks the quantities again under the invoice counter in the same save.
+                    invoicedServiceLines = await ReadInvoicedServiceLinesAsync(scope, permission, draft, writeCancellationToken);
+                    if (invoicedServiceLines is null)
+                    {
+                        throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.CancellationImpactUnavailable);
+                    }
+
                     var impact = await ReadImpactAsync(scope, permission, draft, writeCancellationToken, FutureSupplyBlocks);
                     if (impact.Unreadable)
                     {
@@ -277,6 +287,35 @@ public sealed partial class SalesDraftService
 
     /// <summary>Per line: the loading owner's instruction-line count and totals in the line's order unit.</summary>
     private sealed record LineLoading(int Count, decimal Instructed, decimal Loaded, decimal Shipped, decimal Delivered);
+
+    /// <summary>
+    /// B2c-3: what active invoices hold of each service line of <paramref name="draft"/> (zero quantities left out), read from this
+    /// module's own invoices; an order without a service line asks nothing. A store that cannot answer is null (unreadable).
+    /// </summary>
+    private async Task<IReadOnlyList<ServiceLineInvoicedQuantity>?> ReadInvoicedServiceLinesAsync(Scope scope, string? permission,
+        SalesOrderDraft draft, CancellationToken cancellationToken)
+    {
+        var serviceLines = draft.ServiceLines;
+        if (serviceLines.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyDictionary<Guid, decimal> held;
+        try
+        {
+            held = await store.FindActiveServiceInvoicedQuantitiesAsync([.. serviceLines.Select(line => line.Id)], cancellationToken);
+        }
+        catch (SalesDraftStoreException)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            return null;
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return [.. serviceLines.Where(line => held.TryGetValue(line.Id, out var quantity) && quantity > 0m)
+            .Select(line => new ServiceLineInvoicedQuantity(line.Id, held[line.Id]))];
+    }
 
     private sealed record LoadingImpact(Dictionary<Guid, LineLoading> Lines, int ActiveApprovedDispatchNoteCount);
 
