@@ -237,6 +237,48 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     expect(JSON.parse(headerPosts(harness.calls)[0].body as string)).toMatchObject({ partyId: PARTY, companyAccountId: OTHER_ACCOUNT })
   })
 
+  it('an emptied account box keeps the order\'s account when left (#1312 review)', async () => {
+    const harness = installFetch({
+      capabilities: WITH_HEADER,
+      onDetail: () => json(detail()),
+      onHeader: () => json(header()),
+      onHeaderRevision: () => json({ status: 503 }, 503),
+    })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`)
+    await openForm()
+    const form = await screen.findByTestId('sales-header-revision-form')
+    const box = within(form).getByRole('combobox', { name: T.account }) as HTMLInputElement
+    fireEvent.change(box, { target: { value: '' } })
+    fireEvent.blur(box)
+    expect(box.value).toBe('ABC Demir — A hesabı')
+    expect(box.getAttribute('data-value')).toBe(`${PARTY}|${ACCOUNT}`)
+    expect(headerPosts(harness.calls)).toHaveLength(0)
+  })
+
+  it('names the order\'s account "Mevcut cari hesap" when no page lists it, and says so when the list cannot be read (#1312 review)', async () => {
+    const withoutCurrent: UseReferenceOptions = (companyId) =>
+      companyId === COMPANY_A
+        ? { status: 'ready', options: { ...OPTIONS_A, accounts: OPTIONS_A.accounts.filter((a) => a.companyAccountId !== ACCOUNT) } }
+        : { status: 'unavailable' }
+    installFetch({ capabilities: WITH_HEADER, onDetail: () => json(detail()), onHeader: () => json(header()) })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, withoutCurrent)
+    await openForm()
+    let form = await screen.findByTestId('sales-header-revision-form')
+    const box = within(form).getByRole('combobox', { name: T.account }) as HTMLInputElement
+    expect(box.value).toBe(T.currentAccount)
+    expect(box.disabled).toBe(false)
+    cleanup()
+
+    const unreadable: UseReferenceOptions = () => ({ status: 'unavailable', missing: [{ source: 'accounts', reason: 'network' }] })
+    installFetch({ capabilities: WITH_HEADER, onDetail: () => json(detail()), onHeader: () => json(header()) })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, unreadable)
+    await openForm()
+    form = await screen.findByTestId('sales-header-revision-form')
+    const locked = within(form).getByRole('combobox', { name: T.account }) as HTMLInputElement
+    expect(locked.disabled).toBe(true)
+    expect(locked.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toContain(T.accountsUnavailable)
+  })
+
   it('says which owner record blocks a customer change and changes nothing', async () => {
     installFetch({
       capabilities: WITH_HEADER,

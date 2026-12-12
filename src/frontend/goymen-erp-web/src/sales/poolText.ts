@@ -215,6 +215,8 @@ export const POOL_TEXT = {
       count: (count: number) => `${count} cari listelendi`,
     },
     customerPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
+    /** A customer already set on the form (resumed attempt, request) that the current list page does not name. */
+    customerKept: 'Seçili cari hesap',
     customersMore: 'Daha fazla cari',
     businessDate: 'Tarih',
     currency: 'Para birimi',
