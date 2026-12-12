@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "03a48d284cc932b9b2b0b91834a40e093da9fc4c197a9a5a1a2e19e27d13650d",
+ "source_set_sha256": "1244b919b6a94da1a186ce34a6617b4b1e02ae34a2544d35ef27c985a6915951",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1018,7 +1018,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
    "kind": "sinan_kararlari",
-   "sha256": "1187ae0220627be7721ab9fda7a4d45dfaa725b2b3c091f227b6abdf0a42a844"
+   "sha256": "963281163c03bd6b0b12b12d4dfc446c78c6e7a16bb9e8a3d219b49586921f73"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -1054,11 +1054,11 @@
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 253,
-  "masked_record_count": 253,
+  "personal_data_candidate_count": 255,
+  "masked_record_count": 255,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1511,
-   "yerel_kalir": 272
+   "bulut_uygun_aday": 1509,
+   "yerel_kalir": 274
   }
  },
  "records": [
@@ -57394,7 +57394,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 95
+    "line": 96
    },
    "also_seen_in": [],
    "scope": {
@@ -57420,14 +57420,14 @@
    "id": "KLN-D131",
    "kind": "sinan_karari",
    "title": "Tasarım önerilerinin ERP'ye alınma biçimi (S3, S9)",
-   "text": "Premium Glass gibi tasarım önerileri ERP'ye kendi tasarım token'larımız ve kendi React bileşenlerimizle gelir; ERP çalışma zamanına yeni paket eklenmez. Mevcut ekranların varsayılan görünümü ve davranışı değişmez. Grafik kütüphanesinin (ECharts/visx) ERP'ye alınması canlıdan sonra ayrı karardır. Design Lab yalnız sentetik veriyle ve ERP'den ayrı kalır.",
+   "text": "[KİŞİ] tasarımları istiyor, ama bağımlılık yaratmadan (S3). A sınıfı işler için seçtiği şart: mevcut ekranların görünümü değişmez ve yeni paket eklenmez (S9 kart metni). Okuma (geri alınabilir; [KİŞİ]'ın seçtiği seçenek değildir, #1189 7569560891 (3) yönlendirmesi): tasarım önerileri ERP'ye kendi tasarım token'larımız ve kendi React bileşenlerimizle gelir; Design Lab yalnız sentetik veriyle ve ERP'den ayrı kalır; Lab'a yeni npm paketi eklenirse sürüm sabitlenir, lisans ve `npm audit` sonucu PR'a yazılır. ERP'ye grafik kütüphanesi (ECharts/visx) eklenmesi ayrı karardır (`NEEDS-SINAN`). [KİŞİ]'ın sorusuna verilen bilgi: açık kaynak lisanslı (MIT, Apache-2.0, MPL-2.0) paketler destek ya da lisans süresine bağlı değildir, süresiz kullanılabilir; bağımlılığın bedeli güncelleme ve güvenlik takibidir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 96
+    "line": 97
    },
    "also_seen_in": [],
    "scope": {
@@ -57437,12 +57437,14 @@
    "references": [],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
@@ -57456,7 +57458,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 97
+    "line": 98
    },
    "also_seen_in": [],
    "scope": {
@@ -57485,7 +57487,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 98
+    "line": 99
    },
    "also_seen_in": [],
    "scope": {
@@ -57507,14 +57509,14 @@
    "id": "GOV-D22",
    "kind": "sinan_karari",
    "title": "Açık depo ve docs/ui sınıflandırması (S11)",
-   "text": "docs/ui varlıkları \"public-OK\" sayılır, \"PRIVATE\" ifadeleri düzeltilir. GitHub güvenlik ayarları (secret scanning, push protection, dal koruması, fork PR onayı) ve eski deneme parolasının değiştirilmesi insan kapısıdır; [KİŞİ] yapar.",
+   "text": "docs/ui varlıkları \"public-OK\" sayılır, \"PRIVATE\" ifadeleri düzeltilir. GitHub güvenlik ayarları (secret scanning, push protection, dal koruması) ve eski deneme parolasının değiştirilmesi insan kapısıdır; [KİŞİ] yapar. Uygulama ayrıntısı (geri alınabilir): Birleşik prompt oturumunun önerdiği ek ayarlar (Dependabot uyarıları, fork PR onayı) [KİŞİ]'a öneri olarak iletilir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 99
+    "line": 100
    },
    "also_seen_in": [],
    "scope": {
@@ -57545,7 +57547,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 100
+    "line": 101
    },
    "also_seen_in": [],
    "scope": {
@@ -57567,14 +57569,14 @@
    "id": "GOV-D24",
    "kind": "sinan_karari",
    "title": "Test bağımlılığı (S13)",
-   "text": "Erişilebilirlik testi aracı axe (`@axe-core/playwright`, açık kaynak) yalnız tarayıcı test klasörüne test bağımlılığı olarak eklenir; ERP runtime paketine girmez. Sürüm tam sabitlenir; lisans ve güncel sürüm resmî kaynaktan (npm, GitHub) doğrulanır, `npm audit` sonucu PR'a yazılır.",
+   "text": "[KİŞİ]: aracın depoda bulunması, gerekirse internet/GitHub'da araştırılması. Okuma (geri alınabilir; #1189 7581201820): erişilebilirlik testi aracı axe (`@axe-core/playwright`, açık kaynak) yalnız tarayıcı test klasörüne test bağımlılığı olarak eklenir; ERP runtime paketine girmez. Sürüm tam sabitlenir; lisans ve güncel sürüm resmî kaynaktan (npm, GitHub) doğrulanır, `npm audit` sonucu PR'a yazılır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 101
+    "line": 102
    },
    "also_seen_in": [],
    "scope": {
@@ -57584,12 +57586,14 @@
    "references": [],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
@@ -57603,7 +57607,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 102
+    "line": 103
    },
    "also_seen_in": [],
    "scope": {
@@ -57619,7 +57623,7 @@
      "target": "FNS-D173",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 102,
+     "line": 103,
      "target_known": true
     },
     {
@@ -57660,7 +57664,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 103
+    "line": 104
    },
    "also_seen_in": [],
    "scope": {
@@ -57696,7 +57700,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 104
+    "line": 105
    },
    "also_seen_in": [],
    "scope": {
@@ -57713,7 +57717,7 @@
      "target": "SAT-D465",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 104,
+     "line": 105,
      "target_known": true
     }
    ],
@@ -57739,7 +57743,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 105
+    "line": 106
    },
    "also_seen_in": [],
    "scope": {
@@ -57757,7 +57761,7 @@
      "target": "FNS-D157",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 105,
+     "line": 106,
      "target_known": true
     },
     {
@@ -57791,7 +57795,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 106
+    "line": 107
    },
    "also_seen_in": [],
    "scope": {
@@ -57807,7 +57811,7 @@
      "target": "ALS-D142",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 106,
+     "line": 107,
      "target_known": true
     }
    ],
@@ -57831,7 +57835,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 107
+    "line": 108
    },
    "also_seen_in": [],
    "scope": {
@@ -57848,7 +57852,7 @@
      "target": "FNS-D174",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 107,
+     "line": 108,
      "target_known": true
     }
    ],
@@ -57872,7 +57876,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 108
+    "line": 109
    },
    "also_seen_in": [],
    "scope": {
@@ -57888,7 +57892,7 @@
      "target": "FNS-D173",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 108,
+     "line": 109,
      "target_known": true
     }
    ],
@@ -57912,7 +57916,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 109
+    "line": 110
    },
    "also_seen_in": [],
    "scope": {
@@ -57928,7 +57932,7 @@
      "target": "FNS-D175",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 109,
+     "line": 110,
      "target_known": true
     }
    ],
@@ -57952,7 +57956,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 110
+    "line": 111
    },
    "also_seen_in": [],
    "scope": {
@@ -57981,7 +57985,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 111
+    "line": 112
    },
    "also_seen_in": [],
    "scope": {
@@ -57997,7 +58001,7 @@
      "target": "YOL-D107",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 111,
+     "line": 112,
      "target_known": true
     }
    ],
@@ -58021,7 +58025,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 112
+    "line": 113
    },
    "also_seen_in": [],
    "scope": {
@@ -58037,7 +58041,7 @@
      "target": "SAT-D492",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 112,
+     "line": 113,
      "target_known": true
     }
    ],
@@ -58061,7 +58065,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 113
+    "line": 114
    },
    "also_seen_in": [],
    "scope": {
@@ -58090,7 +58094,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 114
+    "line": 115
    },
    "also_seen_in": [],
    "scope": {
@@ -58119,7 +58123,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 115
+    "line": 116
    },
    "also_seen_in": [],
    "scope": {

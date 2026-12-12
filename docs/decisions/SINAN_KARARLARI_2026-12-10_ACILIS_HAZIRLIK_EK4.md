@@ -44,7 +44,7 @@ Issue #1189 SINAN-CEVAP kayıtları:
 [7591553851](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7591553851) (S18–S23),
 [7652151467](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7652151467) (7578572430 md.3 ve 7569560891 (1)–(2) için düzeltme notu).
 
-S2, S3, S4 ve S13'te Sinan serbest metin yazdı; S7, S9 ve S10'da önerilen seçenek seçilmedi. Depo herkese açık
+S2, S3, S4, S13 ve S22'de Sinan serbest metin yazdı; S7, S9 ve S10'da önerilen seçenek seçilmedi. Depo herkese açık
 olduğu için kişi adı, müşteri/tedarikçi adı, gerçek tutar, kur değeri ve limit değeri yazılmaz; örnek sayılar
 kartlardaki örneklerdir.
 
@@ -57,6 +57,7 @@ Sinan'ın serbest metin cevapları aynen:
   kullanılabilir mi"
 - S4: "O otrumdakileride mantıklı şekilde uygulamak istiyorum onlar içinde bu süreç gerekli ise yapılması mı gerekiyor"
 - S13: "Bulunsun depoda gerekirse internet veya web veya github da araştırılısn"
+- S22: "Çekin bankasıda hangi bankaya verdiğimizde iki bilgininde tutuluyor olması gerek"
 - Ayrıca 10 Aralık sözlü istek (kart dışı): "Bence birleşik prompt oturumundakikerde benim yapımı bozmayacak şekilde
   yapılıp dahil edilebilir" (S9–S12 kartlarının çıkış noktası).
 
@@ -85,7 +86,7 @@ Sinan'ın serbest metin cevapları aynen:
 | S19 | Açılış çeki sonradan karşılıksız/iade olursa geri yazılan alacak nasıl görünsün? | Açık kalem de oluşsun (Önerilen) | Vadesi ve yaşlandırmasıyla açık kalem olur; tahsilat dağıtılabilir. (Seçilmeyen: "Yalnız ekstre ve risk".) |
 | S20 | Açılışta yüklenen cirolu çek karşılıksız çıkarsa yeniden açılan tedarikçi borcu müşteri riskinden düşülsün mü? | Düşülmesin, temkinli (Önerilen) | Ekstrede görünür, müşteri riskinden düşülmez. (Seçilmeyen: "Açık borç sayılsın, düşülsün".) |
 | S21 | Yanlış yüklenen açılış çek/senedinin ters çevrilmesi nasıl olsun? | Tek adım, başka kişi (Önerilen) | Yükleyen dışında yetkili tek işlemle ters kayıt yazar; silme yok. (Seçilmeyen: "İki adım: öneri ve onay".) |
-| S22 | Şablondaki banka hesabı sütunları sistemdeki hangi hesapla eşleşsin? Şu an görünen adla. | Serbest metin: "Çekin bankasıda hangi bankaya verdiğimizde iki bilginin de tutuluyor olması gerek" | Seçilmeyenler: "Hesap koduyla eşleşsin (Önerilen)"; "IBAN ile eşleşsin"; "Ad ile kalsın". |
+| S22 | Şablondaki banka hesabı sütunları sistemdeki hangi hesapla eşleşsin? Şu an görünen adla. | Serbest metin: "Çekin bankasıda hangi bankaya verdiğimizde iki bilgininde tutuluyor olması gerek" | Seçilmeyenler: "Hesap koduyla eşleşsin (Önerilen)"; "IBAN ile eşleşsin"; "Ad ile kalsın". |
 | S23 | Açılış çekinin banka tahsili ekstre içe aktarımında otomatik eşleşmiyor. Ne olsun? | Şimdilik elle (Önerilen) | İlk haftalarda elle eşleştirilir; otomatik eşleşme canlı sonrası ayrı iş. (Seçilmeyen: "Otomatik eşleşsin".) |
 
 ## Kararlar
@@ -93,12 +94,12 @@ Sinan'ın serbest metin cevapları aynen:
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
 | AI-D74 | AI güvenlik denetim ayrıntısının yayımlanması (S2) | Sinan'ın yönlendirmesi: eksikler tespit edilip kapatılır. Bulunan boşluklar kod işi olarak izlenir (AI-T1…AI-T10); AI canlıda kapalı başladığı için AI-D62 aktivasyonundan önce kapatılır. Okuma (geri alınabilir, temkinli; Sinan'ın seçtiği seçenek değildir): herkese açık depoya boşlukların dosya/satır numaralı tarifi yazılmaz, depoda özet düzeyi kalır, ayrıntılı plan depo dışında Sinan'a verilir. Uygulama ayrıntısı (geri alınabilir): paketlerin sırası ve dilimlenmesi oturumların önerisidir. | AI güvenlik katmanı, docs/delivery/arastirma, ana oturum görev listesi |
-| KLN-D131 | Tasarım önerilerinin ERP'ye alınma biçimi (S3, S9) | Premium Glass gibi tasarım önerileri ERP'ye kendi tasarım token'larımız ve kendi React bileşenlerimizle gelir; ERP çalışma zamanına yeni paket eklenmez. Mevcut ekranların varsayılan görünümü ve davranışı değişmez. Grafik kütüphanesinin (ECharts/visx) ERP'ye alınması canlıdan sonra ayrı karardır. Design Lab yalnız sentetik veriyle ve ERP'den ayrı kalır. | Frontend tasarım sistemi, Design Lab dalı |
+| KLN-D131 | Tasarım önerilerinin ERP'ye alınma biçimi (S3, S9) | Sinan tasarımları istiyor, ama bağımlılık yaratmadan (S3). A sınıfı işler için seçtiği şart: mevcut ekranların görünümü değişmez ve yeni paket eklenmez (S9 kart metni). Okuma (geri alınabilir; Sinan'ın seçtiği seçenek değildir, #1189 7569560891 (3) yönlendirmesi): tasarım önerileri ERP'ye kendi tasarım token'larımız ve kendi React bileşenlerimizle gelir; Design Lab yalnız sentetik veriyle ve ERP'den ayrı kalır; Lab'a yeni npm paketi eklenirse sürüm sabitlenir, lisans ve `npm audit` sonucu PR'a yazılır. ERP'ye grafik kütüphanesi (ECharts/visx) eklenmesi ayrı karardır (`NEEDS-SINAN`). Sinan'ın sorusuna verilen bilgi: açık kaynak lisanslı (MIT, Apache-2.0, MPL-2.0) paketler destek ya da lisans süresine bağlı değildir, süresiz kullanılabilir; bağımlılığın bedeli güncelleme ve güvenlik takibidir. | Frontend tasarım sistemi, Design Lab dalı |
 | GOV-D21 | Yapıyı bozmayan işlerin zamanlaması (S9, sözlü istek) | Birleşik prompt aşamalı teslim paketinin A sınıfı işleri hemen yazılır ve review'dan geçince merge edilir: cam teması A-PG1…A-PG4, AI-T1 test yardımcıları, DI-00 formül kataloğu belgesi. Şartlar: yeni runtime paketi yok, varsayılan görünüm değişmez, formül yalnız backend calculator, para/stok/yetki/migration yok, her parça ayrı PR ve testleriyle. Prova günleri (19–20 Aralık) merge dondurulur; canlı işi önceliklidir. | Ekran, ana ve Birleşik prompt oturumları |
 | KLN-D132 | Cam teması anahtarı (S10) | "Görünüm: Cam efekti" anahtarı canlının ilk gününden herkese görünür; varsayılan kapalıdır. Cam yalnız çerçeveye uygulanır; tablo, form, tutar ve uyarı metinleri opak kalır; erişilebilirlik tercihlerinde otomatik opak geri dönüş sürer. Uygulama ayrıntısı (geri alınabilir): tercih şimdilik tarayıcıda saklanır ve frontend LF-11 yerel saklama kuralına tabidir (gözden geçirilmiş dosya, baseline kaydı); sunucuda kullanıcı başına saklanması canlı sonrası iştir. | Kullanıcı menüsü, tema dosyası |
-| GOV-D22 | Açık depo ve docs/ui sınıflandırması (S11) | docs/ui varlıkları "public-OK" sayılır, "PRIVATE" ifadeleri düzeltilir. GitHub güvenlik ayarları (secret scanning, push protection, dal koruması, fork PR onayı) ve eski deneme parolasının değiştirilmesi insan kapısıdır; Sinan yapar. | docs/ui README ve manifest, GitHub ayarları |
+| GOV-D22 | Açık depo ve docs/ui sınıflandırması (S11) | docs/ui varlıkları "public-OK" sayılır, "PRIVATE" ifadeleri düzeltilir. GitHub güvenlik ayarları (secret scanning, push protection, dal koruması) ve eski deneme parolasının değiştirilmesi insan kapısıdır; Sinan yapar. Uygulama ayrıntısı (geri alınabilir): Birleşik prompt oturumunun önerdiği ek ayarlar (Dependabot uyarıları, fork PR onayı) Sinan'a öneri olarak iletilir. | docs/ui README ve manifest, GitHub ayarları |
 | GOV-D23 | Design Lab ve #1269 (S12) | Design Lab main'e girmez, kendi dalında kalır. #1269 kapatılır; içerik Ocak'taki skill konsolidasyonu PR'larıyla gelir. | Lab dalı, #1269 |
-| GOV-D24 | Test bağımlılığı (S13) | Erişilebilirlik testi aracı axe (`@axe-core/playwright`, açık kaynak) yalnız tarayıcı test klasörüne test bağımlılığı olarak eklenir; ERP runtime paketine girmez. Sürüm tam sabitlenir; lisans ve güncel sürüm resmî kaynaktan (npm, GitHub) doğrulanır, `npm audit` sonucu PR'a yazılır. | tests/e2e |
+| GOV-D24 | Test bağımlılığı (S13) | Sinan: aracın depoda bulunması, gerekirse internet/GitHub'da araştırılması. Okuma (geri alınabilir; #1189 7581201820): erişilebilirlik testi aracı axe (`@axe-core/playwright`, açık kaynak) yalnız tarayıcı test klasörüne test bağımlılığı olarak eklenir; ERP runtime paketine girmez. Sürüm tam sabitlenir; lisans ve güncel sürüm resmî kaynaktan (npm, GitHub) doğrulanır, `npm audit` sonucu PR'a yazılır. | tests/e2e |
 | FNS-D174 | Farklı para birimli ciro dağıtımı (S5; FNS-D172 ve FNS-D170'i uygular) | USD çek TL faturaya (ve tersi) ciro gününün TCMB döviz satış kuruyla dağıtılır; küsurat farkı kur farkına yazılır. Bu karar FNS-D173'teki dağıtımı farklı para birimine genişletir. | Finans ciro dağıtımı (P2-f1d) |
 | FNS-D175 | Cari devrinde dağıtılmamış ciro kredisi (S6) | Dağıtılmamış ciro tutarı, dağıtılmamış tahsilat gibi bakiyeyle birlikte yeni hesaba aktarılır; eski hesapta kalmaz. Çekin kendisi ve riskteki yeri değişmez. | Cari devri, ciro (P2-f1d) |
 | SAT-D504 | Belge kg fiyatında kg ile girilen hizmet satırı (S7) | kg ile girilen hizmet satırları (ör. fason boyama 1000 kg × 10 TL) belge kg fiyatının payına ve paydasına katılır; kart örneğinde (1000 kg mal × 100 TL + 1000 kg boya × 10 TL) 55 TL/kg çıkar. Saat, sefer veya adet birimli (kg'siz) hizmet satırları SAT-D465 gereği belge kg fiyatına girmez; belge kg fiyatı öteki satırlardan hesaplanır. Kodun bugünkü "hesaplanamaz" gösterimi SAT-D465 dilimine kadar süren fail-closed ara hâldir, karar değildir. Bu karar SAT-D465'i kg ile girilen hizmet satırı için genişletir. SAT-D431 gereği bağımsız golden onaylanmadan gösterim açılmaz (Sınırlar). | Satış belge kg fiyatı (backend calculator, B2c-2), ADET_KG golden EK2 |
@@ -123,7 +124,8 @@ dosya veya `.github/**` değiştiren PR'da fresh CI şarttır.
 - Sorulmayan ve prova sonrasına kalan kararlar (`NEEDS-SINAN`): bordo tema kontrastı (C-PG2), tasarım sistemi eki
   (C-PG3), aşamalı teslim paketinin K-1…K-11 maddeleri; cari mahsup izinlerinin hangi role verileceği; açılış çek
   şablonundaki banka hesabının sistemdeki hesapla eşleşme yöntemi (ad, kod veya IBAN; YOL-D118); AI güvenlik
-  ayrıntısının yayımlanmaması okumasının teyidi (AI-D74).
+  ayrıntısının yayımlanmaması okumasının teyidi (AI-D74); ERP'ye grafik kütüphanesi eklenip eklenmeyeceği ve ne zaman
+  (KLN-D131).
 - **SAT-D504 golden şartı:** SAT-D431 ve SAT-D465 gereği `ADET_KG_FORMUL_GOLDEN_V1_EK2.md`'ye kg ile girilen hizmet
   satırı örnekleri (kart örneği 55 TL/kg, iade, SAT-D466 sıfır/negatif) eklenip bağımsız onaylanmadan gösterim açılmaz.
   Fason satırının kg kaynağı (SAT-D503: teslim tartısı net kg), teorik/gerçek kg ayrımı ve alış tarafı golden'da
