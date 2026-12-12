@@ -159,5 +159,8 @@ public sealed class SalesAccountSearchNormalizationHttpTests(GoymenErpApiFactory
         public Task<SalesReferenceReadResult<SalesOwnerOptionsV1>> GetSalesOwnersAsync(
             SalesOwnerQueryV1 query, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+        public Task<SalesReferenceReadResult<SalesAccountDefaultCurrencyV1>> GetAccountDefaultCurrencyAsync(
+            SalesAccountDefaultCurrencyQueryV1 query, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

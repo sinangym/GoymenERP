@@ -10,11 +10,23 @@ import { ShellProvider } from '../shell/ShellProvider'
 import { AppShell } from '../shell/AppShell'
 import { salesRoutes } from './salesRoutes'
 import { SalesPoolCapabilityContext, type SalesPoolCapabilities } from './poolCapabilities'
-import { SalesContactInformationSourceContext, SalesCurrencySourceContext, SalesReferenceSourceContext, type UseReferenceOptions } from './referenceSource'
-import { controlledContactInformation, controlledCurrencies, controlledSource } from './testHarness'
+import {
+  SalesAccountDefaultCurrencySourceContext,
+  SalesContactInformationSourceContext,
+  SalesCurrencySourceContext,
+  SalesReferenceSourceContext,
+  type UseAccountDefaultCurrency,
+  type UseReferenceOptions,
+} from './referenceSource'
+import { controlledAccountDefaultCurrency, controlledContactInformation, controlledCurrencies, controlledSource } from './testHarness'
 import { TEST_POOL } from './poolFixtures'
 
-export function renderPool(initialPath: string, pool: SalesPoolCapabilities = TEST_POOL, source: UseReferenceOptions = controlledSource) {
+export function renderPool(
+  initialPath: string,
+  pool: SalesPoolCapabilities = TEST_POOL,
+  source: UseReferenceOptions = controlledSource,
+  accountDefaultCurrency: UseAccountDefaultCurrency = controlledAccountDefaultCurrency,
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, refetchOnWindowFocus: false } } })
   const router = createMemoryRouter([{ path: '/', element: <AppShell />, children: salesRoutes }], { initialEntries: [initialPath] })
   return {
@@ -23,9 +35,11 @@ export function renderPool(initialPath: string, pool: SalesPoolCapabilities = TE
         <SalesReferenceSourceContext.Provider value={source}>
           <SalesCurrencySourceContext.Provider value={controlledCurrencies}>
             <SalesContactInformationSourceContext.Provider value={controlledContactInformation}>
-              <ShellProvider queryClient={queryClient}>
-                <RouterProvider router={router} />
-              </ShellProvider>
+              <SalesAccountDefaultCurrencySourceContext.Provider value={accountDefaultCurrency}>
+                <ShellProvider queryClient={queryClient}>
+                  <RouterProvider router={router} />
+                </ShellProvider>
+              </SalesAccountDefaultCurrencySourceContext.Provider>
             </SalesContactInformationSourceContext.Provider>
           </SalesCurrencySourceContext.Provider>
         </SalesReferenceSourceContext.Provider>

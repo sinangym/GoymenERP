@@ -87,6 +87,9 @@ export const ORDER_DRAFT_TEXT = {
     currencyLoading: 'Para birimleri okunuyor…',
     currencyEmpty: 'Bu sipariş tarihinde onaylı para birimi yok.',
     currencyUnavailable: (reason: string) => `Para birimleri okunamadı (${reason}).`,
+    /** #1189 7657376509 item 7: why the currency was preselected; the person may change it. */
+    currencyFromCustomer: 'Carinin para biriminden geldi; değiştirebilirsiniz.',
+    currencyFromCompany: 'Şirket para biriminden geldi; değiştirebilirsiniz.',
     productSearch: 'Ürün ara',
     productSearchHint: 'Ürün kodu ya da adına göre; eşleştirmeyi ürün servisi yapar.',
     productSearchSubmit: 'Ürünleri getir',

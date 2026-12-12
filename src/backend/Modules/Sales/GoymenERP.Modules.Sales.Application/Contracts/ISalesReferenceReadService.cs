@@ -19,6 +19,12 @@ public interface ISalesReferenceReadService
     Task<SalesReferenceReadResult<SalesCurrencyOptionsV1>> GetCurrenciesAsync(
         SalesCurrencyListQueryV1 query, CancellationToken cancellationToken = default);
 
+    // #1189 7657376509 item 7: the currency a new order or quote of the chosen customer account starts in — the customer's
+    // credit-limit currency when the customer-finance owner records exactly one, otherwise the company's functional currency.
+    // Read-only and a suggestion only: the form lets the user change it, and no limit amount ever leaves.
+    Task<SalesReferenceReadResult<SalesAccountDefaultCurrencyV1>> GetAccountDefaultCurrencyAsync(
+        SalesAccountDefaultCurrencyQueryV1 query, CancellationToken cancellationToken = default);
+
     // SAT-D27 (1): the satış sorumlusu picker — the company's active people who hold the eligibility binding, as the
     // Identity owner measures them. Read-only; the list is not a grant and selects no default.
     Task<SalesReferenceReadResult<SalesOwnerOptionsV1>> GetSalesOwnersAsync(
@@ -32,6 +38,24 @@ public sealed record SalesProductQueryV1(Guid ProductId, string ExpectedProductV
 public sealed record SalesReferenceReadResult<T>(int StatusCode, T? Value, string? Code) where T : class;
 public sealed record SalesContactInformationQueryV1(Guid PartyId, Guid CompanyAccountId);
 public sealed record SalesCurrencyListQueryV1(DateOnly EffectiveOn);
+public sealed record SalesAccountDefaultCurrencyQueryV1(Guid PartyId, Guid CompanyAccountId);
+
+/// <summary>
+/// #1189 7657376509 item 7: the suggested currency of a new order or quote of one customer account and where it came from
+/// (<see cref="SalesAccountDefaultCurrencySourcesV1"/>). Never an amount; the user may choose another currency.
+/// </summary>
+public sealed record SalesAccountDefaultCurrencyV1(Guid CompanyId, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId,
+    string Source);
+
+/// <summary>The stable names of <see cref="SalesAccountDefaultCurrencyV1.Source"/>.</summary>
+public static class SalesAccountDefaultCurrencySourcesV1
+{
+    /// <summary>The customer-finance owner records exactly one credit-limit currency for the account.</summary>
+    public const string CustomerCreditLimit = "CustomerCreditLimit";
+
+    /// <summary>No single credit-limit currency is recorded (no limit, or several currencies): the company's functional currency.</summary>
+    public const string CompanyFunctionalCurrency = "CompanyFunctionalCurrency";
+}
 
 public sealed record SalesAccountOptionV1(Guid PartyId, Guid CompanyAccountId,
     string Label, string PartyVersion, string AccountVersion);
