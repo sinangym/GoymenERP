@@ -1163,7 +1163,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // FX-C: the immutable RealizedExchangeDifferences table (company filter, shape check, EF write guard) and the completion command receipts; merged with the tren-4 head (0e165230 -> 48ff5266).
             // FX-D (FNS-D159): the cross-currency check on both allocation tables and the release guard keeps the item side; merged with tren-6 (48ff5266 -> 5eccf6a1).
             // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change) (5eccf6a1… -> 93de6fb1…).
-            "93de6fb1775f615356f624ce191b2cf478363dfb4d0e6dff398b86101bcd17d8",
+            // #1292/#1305/#1306 (P2-f1c/f1d): customer instrument allocation, allocation state and bulk-settlement tables (company
+            // filter), their release/write guards and the cross-currency/beneficiary columns; measured on the tren-8 tree fc87ef6c (93de6fb1… -> bd064ce6…).
+            "bd064ce636c250b38e27a51b5d52cfc2c07a3d8322b6e405a814a59398eebfcb",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2645,6 +2647,18 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (ccf44a1f… -> ab459bf4…).
                         // tren-8 combined tree (CustomerInstrumentService): re-fingerprinted on the train head (ab459bf4 -> 03bf9858).
                         "03bf9858f81419d444258cc9b546f8f8ed797da3185fd0892f9e780d0d7fdcb3",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
+                // P2-f1c (#1292/#1305, SINAN-CEVAP 7568133617 md.2): the endorsement allocation writer references SqlException
+                // only to classify a 2601/2627 race on the allocation state row after SaveChanges, like CustomerInstrumentService.
+                // No connection, command, raw SQL or DbContext construction. Its command-name constant is CreateCommandName so the
+                // DB-API token CreateCommand stays unallowed.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentAllocationService.cs"] =
+                    new(
+                        "b05db1f6d6c9b34612178cb02eb2a89cfd1c8a5dc83b0d885e4f641bac03fac2",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
