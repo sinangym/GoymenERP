@@ -54,10 +54,12 @@ export const REPORTING_TEXT = {
     intercompany: 'Grup içi işlem dökümü',
     'party-aging': 'Alacak / borç yaşlandırma',
     'customer-returns': 'Müşteri iadeleri',
+    'receivable-aging-summary': 'Müşteri alacak yaşlandırması (para birimine göre)',
   } as Record<string, string>,
   /** A report's one-line note under its title (where the decision gives one). */
   descriptions: {
     'customer-returns': 'Salt okunur: tüm müşteri iadeleri görüntülenir ve dışa aktarılır. Yeni iade yalnız ilgili satış faturasının içinden başlatılır.',
+    'receivable-aging-summary': 'Açık müşteri alacakları her para birimi için ayrı toplanır; para birimleri birbirine çevrilmez ve toplanmaz.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -87,7 +89,7 @@ export const REPORTING_TEXT = {
     'customer-returns': { state: CUSTOMER_RETURN_STATE_TEXT as Record<string, string> },
   } as Record<string, Record<string, Record<string, string>>>,
   summaryLabels: {
-    pageTotalKg: 'Sayfa toplamı kg', unknownAgeKg: 'Yaşı bilinmeyen kg', pageLines: 'Sayfadaki satır', groups: 'Cari hesap / para birimi grubu', unmeasuredLines: 'Miktarı belirlenemeyen satır', otifLines: 'Zamanında ve tam satır', otifPercent: 'OTIF oranı (%)', events: 'Hareket', labels: 'Etiket',
+    pageTotalKg: 'Sayfa toplamı kg', unknownAgeKg: 'Yaşı bilinmeyen kg', pageLines: 'Sayfadaki satır', groups: 'Cari hesap / para birimi grubu', currencies: 'Para birimi', unmeasuredLines: 'Miktarı belirlenemeyen satır', otifLines: 'Zamanında ve tam satır', otifPercent: 'OTIF oranı (%)', events: 'Hareket', labels: 'Etiket',
     customers: 'Müşteri', pageRows: 'Sayfadaki satır', windowFull: 'İz sınırı doldu', productionStatus: 'Üretim bilgisi',
     partyStatus: 'Cari bilgisi', partyNameStatus: 'Cari unvanı bilgisi',
     baseUnitPositionsNotAged: 'Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu',

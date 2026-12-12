@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Reporting.UnitTests;
 
 /// <summary>SENTETIK data only. The report centre service over the in-memory store with fake owner sources.</summary>
-public sealed class ReportingServiceTests
+public sealed partial class ReportingServiceTests
 {
     private static readonly Guid Reader = Guid.Parse("a0000000-0000-4000-8000-000000000001");
     private static readonly Guid Other = Guid.Parse("a0000000-0000-4000-8000-000000000002");
@@ -53,10 +53,10 @@ public sealed class ReportingServiceTests
 
         // ROL-D15: the intercompany dump appears only for its own separate permission.
         var financeOnly = await harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead).ListReportsAsync();
-        Assert.Equal(new[] { "party-aging" }, financeOnly.Reports.Select(report => report.Id).ToArray());
+        Assert.Equal(new[] { "party-aging", "receivable-aging-summary" }, financeOnly.Reports.Select(report => report.Id).ToArray());
         var intercompany = await harness.Service(Reader, ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead,
             ErpPermissions.FinanceOpenItemsAmountRead).ListReportsAsync();
-        Assert.Equal(new[] { "intercompany", "party-aging" }, intercompany.Reports.Select(report => report.Id).ToArray());
+        Assert.Equal(new[] { "intercompany", "party-aging", "receivable-aging-summary" }, intercompany.Reports.Select(report => report.Id).ToArray());
         Assert.False(intercompany.Reports[0].CanExport);
         Assert.Equal("date", inventory.Reports[0].Parameters.Single(parameter => parameter.Id == "asOf").Kind);
     }

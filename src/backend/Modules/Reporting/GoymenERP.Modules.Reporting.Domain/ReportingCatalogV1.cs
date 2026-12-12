@@ -60,6 +60,7 @@ public static class ReportingCatalogV1
     public const string Intercompany = "intercompany";
     public const string PartyAging = "party-aging";
     public const string CustomerReturns = "customer-returns";
+    public const string ReceivableAgingSummary = "receivable-aging-summary";
 
     public const string DirectionReceivable = "receivable";
     public const string DirectionPayable = "payable";
@@ -157,6 +158,20 @@ public static class ReportingCatalogV1
             Col("needsReview", ReportingColumnKindV1.Flag), Col("lineCount", ReportingColumnKindV1.Number),
             Col("createdAt", ReportingColumnKindV1.Instant), Col("customerReturnId", ReportingColumnKindV1.Identifier),
         ]),
+        // #1189 7660186861 md.1 / 7662078536: the home page's customer receivable aging chart. The party aging's receivable side
+        // (same owner read, same gate, same YOL-D30 buckets) summed per currency only: one row per currency, never converted or added
+        // across currencies. No new permission.
+        new(ReceivableAgingSummary, "finance", [ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead],
+        [
+            Date("asOf"),
+        ],
+        [
+            Col("currencyId", ReportingColumnKindV1.Identifier), Col("notDue", ReportingColumnKindV1.Number),
+            Col("overdue0To30", ReportingColumnKindV1.Number), Col("overdue31To60", ReportingColumnKindV1.Number),
+            Col("overdue61To90", ReportingColumnKindV1.Number), Col("overdue90Plus", ReportingColumnKindV1.Number),
+            Col("dueUnknown", ReportingColumnKindV1.Number), Col("total", ReportingColumnKindV1.Number),
+            Col("itemCount", ReportingColumnKindV1.Number),
+        ]),
     ];
 
     /// <summary>
@@ -168,6 +183,7 @@ public static class ReportingCatalogV1
     {
         PartyAging => ["dishonouredInstrument"],
         CustomerReturns => ["customerReturnId"],
+        ReceivableAgingSummary => ["currencyId"],
         _ => [],
     };
 

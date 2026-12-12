@@ -112,6 +112,7 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.Intercompany => await IntercompanyAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.PartyAging => await PartyAgingAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.CustomerReturns => await CustomerReturnsAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.ReceivableAgingSummary => await ReceivableAgingSummaryAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -288,31 +289,66 @@ public sealed class ReportingServiceV1(
     private async Task<IReadOnlyList<IReadOnlyList<string?>>> PartyAgingRowsAsync(Actor actor, DateOnly asOf, bool receivable,
         CancellationToken cancellationToken)
     {
+        var groups = await AgingGroupsAsync(actor, asOf, receivable,
+            item => (item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DishonouredInstrument), cancellationToken);
+        return groups.Select(group => (IReadOnlyList<string?>)
+        [
+            group.Key.PartyId.ToString("D"), group.Key.CompanyAccountId.ToString("D"), group.Key.CurrencyId.ToString("D"),
+            .. AgingCells(group.Sums, group.Count), Flag(group.Key.DishonouredInstrument),
+        ]).ToArray();
+    }
+
+    /// <summary>
+    /// #1189 7660186861 md.1: the receivable side of the party aging summed per currency only (one row per currency). The same owner
+    /// read, the same buckets and the same fail-closed rules as the party aging; currencies are never converted or added together.
+    /// </summary>
+    private async Task<ReportingTableV1> ReceivableAgingSummaryAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var groups = await AgingGroupsAsync(actor, set.Date("asOf"), receivable: true, item => item.CurrencyId, cancellationToken);
+        var rows = groups.Select(group => (IReadOnlyList<string?>)[group.Key.ToString("D"), .. AgingCells(group.Sums, group.Count)]).ToArray();
+        var skip = (long)(page - 1) * pageSize;
+        var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
+        return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,
+            [new("currencies", rows.Length.ToString(CultureInfo.InvariantCulture))], []);
+    }
+
+    /// <summary>
+    /// YOL-D30: the owner's open items of one direction as of <paramref name="asOf"/>, summed per <paramref name="keyOf"/> group in the
+    /// decided buckets. Every key carries the currency, so no sum ever crosses currencies. A full window or a non-positive amount is a
+    /// refusal (a cut or malformed list is never presented as the whole sub-ledger).
+    /// </summary>
+    private async Task<IReadOnlyList<(TKey Key, IReadOnlyDictionary<string, decimal> Sums, int Count)>> AgingGroupsAsync<TKey>(Actor actor,
+        DateOnly asOf, bool receivable, Func<ReportingPartyAgingItemV1, TKey> keyOf, CancellationToken cancellationToken)
+        where TKey : notnull
+    {
         var answer = await partyAging.ReadAsOfAsync(actor.CompanyId, asOf, receivable, cancellationToken);
         RequireStill(actor);
         RequireFound(answer.Outcome, answer.CompanyId, actor);
         // A cut list is never presented as the whole sub-ledger.
         if (answer.WindowFull || answer.Items.Count > IReportingPartyAgingSourceV1.MaximumItems)
             throw new ReportingException(503, ReportingProblemCodesV1.SourceWindowFull);
-        var groups = new SortedDictionary<(Guid Party, Guid Account, Guid Currency, bool Dishonoured), (Dictionary<string, decimal> Sums, int Count)>();
+        var groups = new SortedDictionary<TKey, (Dictionary<string, decimal> Sums, int Count)>();
         foreach (var item in answer.Items)
         {
             var amount = OwnerNumber(item.OutstandingAmount);
             if (amount <= 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
-            var key = (item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DishonouredInstrument);
+            var key = keyOf(item);
             if (!groups.TryGetValue(key, out var group))
                 group = (ReportingPartyAgingCalculatorV1.Columns.ToDictionary(column => column, _ => 0m, StringComparer.Ordinal), 0);
             group.Sums[ReportingPartyAgingCalculatorV1.Bucket(item.DueOn, asOf)] += amount;
             groups[key] = (group.Sums, group.Count + 1);
         }
 
-        return groups.Select(pair => (IReadOnlyList<string?>)
-        [
-            pair.Key.Party.ToString("D"), pair.Key.Account.ToString("D"), pair.Key.Currency.ToString("D"),
-            .. ReportingPartyAgingCalculatorV1.Columns.Select(column => (string?)Number(pair.Value.Sums[column])),
-            Number(pair.Value.Sums.Values.Sum()), pair.Value.Count.ToString(CultureInfo.InvariantCulture), Flag(pair.Key.Dishonoured),
-        ]).ToArray();
+        return groups.Select(pair => (pair.Key, (IReadOnlyDictionary<string, decimal>)pair.Value.Sums, pair.Value.Count)).ToArray();
     }
+
+    /// <summary>The bucket cells in the decided order, then the total and the item count.</summary>
+    private static IEnumerable<string?> AgingCells(IReadOnlyDictionary<string, decimal> sums, int count) =>
+    [
+        .. ReportingPartyAgingCalculatorV1.Columns.Select(column => (string?)Number(sums[column])),
+        Number(sums.Values.Sum()), count.ToString(CultureInfo.InvariantCulture),
+    ];
 
     private static string Flag(bool value) => value ? "true" : "false";
 
