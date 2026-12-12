@@ -124,6 +124,74 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
     }
 
     [SqlServerFact]
+    public async Task A_reversed_foreign_offset_restores_both_items_reverses_each_legs_fact_and_the_Down_refuses_while_it_exists()
+    {
+        // FX-F3: an approved USD offset of 100.00 is reversed on a later day. Two reversal proposals racing store one (the
+        // live-reversal index); a second actor approves it. Both items are restored once, each leg's realized difference gets
+        // its reversing fact dated by the reversal day, the offset row is unchanged, and no money event is produced.
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddPartyOffsetReversals().DownOperations[0]).Sql;
+        await run.ScalarAsync<int>(guard + "\nSELECT 1;");
+        var day = new DateOnly(2026, 11, 1);
+        var receivable = (await run.AdmitForeignAsync(FinanceInvoiceProducerV1.Sales, "250.00", "34.00", "8500.00", day))
+            .Installments[0].OpenItemId;
+        var payable = (await run.AdmitForeignAsync(FinanceInvoiceProducerV1.Purchasing, "100.00", "36.00", "3600.00", day))
+            .Installments[0].OpenItemId;
+        var request = new ProposeFinancePartyOffsetV1(Guid.NewGuid(), receivable, "1", payable, "1", "100.00",
+            new DateOnly(2026, 11, 20), "SENTETIK dovizli mahsup");
+        Assert.Equal(CommandOutcome.Succeeded, (await run.OffsetAsync(Actor, service => service.ProposeAsync(run.OffsetContext(Actor),
+            new CommandMetadata("fx-f3-propose"), request, CancellationToken.None))).Outcome);
+        Assert.Equal(CommandOutcome.Succeeded, (await run.OffsetAsync(OffsetApprover, service => service.ApproveAsync(
+            run.OffsetContext(OffsetApprover), new CommandMetadata("fx-f3-approve"), request.OffsetId, new("1", null),
+            CancellationToken.None))).Outcome);
+
+        var reversalDay = new DateOnly(2026, 11, 25);
+        ProposeFinancePartyOffsetReversalV1 Reversal() => new(Guid.NewGuid(), "2", reversalDay, "SENTETIK ters kayit");
+        var raced = await Task.WhenAll(
+            run.OffsetAsync(Actor, service => service.ProposeReversalAsync(run.OffsetContext(Actor), new CommandMetadata("fx-f3-r1"),
+                request.OffsetId, Reversal(), CancellationToken.None)),
+            run.OffsetAsync(Actor, service => service.ProposeReversalAsync(run.OffsetContext(Actor), new CommandMetadata("fx-f3-r2"),
+                request.OffsetId, Reversal(), CancellationToken.None)));
+        var stored = Assert.Single(raced, result => result.Outcome == CommandOutcome.Succeeded).Reversal!;
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.PartyOffsetReversals"));
+        var approved = await run.OffsetAsync(OffsetApprover, service => service.ApproveReversalAsync(run.OffsetContext(OffsetApprover),
+            new CommandMetadata("fx-f3-reverse"), request.OffsetId, stored.Id, new("1", null), CancellationToken.None));
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+
+        Assert.Equal("250.00", await run.ScalarAsync<string>(
+            "SELECT OutstandingAmountText FROM finance.OpenItems WHERE Id = @id AND Status = 1 AND Version = 3", ("@id", receivable)));
+        Assert.Equal("100.00", await run.ScalarAsync<string>(
+            "SELECT OutstandingAmountText FROM finance.OpenItems WHERE Id = @id AND Status = 1 AND Version = 3", ("@id", payable)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.PartyOffsets WHERE Id = @id AND Status = 2 AND Version = 2", ("@id", request.OffsetId)));
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.RealizedExchangeDifferences r JOIN finance.RealizedExchangeDifferences o "
+            + "ON o.Id = r.ReversesId WHERE r.AllocationId = @id AND r.EventKind = 2 AND r.EconomicDate = '2026-11-25' "
+            + "AND r.SourceKind = o.SourceKind AND r.DifferenceText = o.DifferenceText", ("@id", request.OffsetId)));
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Finance.PartyOffsetReversal' AND EntityId = @id",
+            ("@id", stored.Id.ToString("D"))));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT (SELECT COUNT(*) FROM finance.MoneyEvents) + (SELECT COUNT(*) FROM finance.OutgoingMoneyEvents)"));
+        Assert.Equal("0.00",
+            Assert.Single((await run.AsOfAsync(new DateOnly(2026, 11, 24))).Resource!.Items).OutstandingAmount.Money!.Amount);
+        Assert.Equal("100.00",
+            Assert.Single((await run.AsOfAsync(reversalDay)).Resource!.Items).OutstandingAmount.Money!.Amount);
+
+        // The database admits no second live reversal and no self-approval.
+        var second = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+            "INSERT INTO finance.PartyOffsetReversals (Id, CompanyId, OffsetId, OccurredOn, Reason, Status, ProposedBy, ProposedAtUtc, Version) "
+            + "SELECT NEWID(), CompanyId, OffsetId, OccurredOn, Reason, 1, ProposedBy, ProposedAtUtc, 1 FROM finance.PartyOffsetReversals; SELECT 1;"));
+        Assert.Equal(2601, second.Number);
+        var selfApproved = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+            "UPDATE finance.PartyOffsetReversals SET DecidedBy = ProposedBy; SELECT 1;"));
+        Assert.Contains("CK_PartyOffsetReversals_Decision", selfApproved.Message, StringComparison.Ordinal);
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "\nSELECT 1;"));
+        Assert.Equal(52586, refused.Number);
+    }
+
+    [SqlServerFact]
     public async Task Two_proposals_racing_for_the_same_item_store_one()
     {
         await using var run = await Run.StartAsync();

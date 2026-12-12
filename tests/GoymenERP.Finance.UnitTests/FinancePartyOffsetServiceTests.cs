@@ -13,7 +13,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// movement, stated refusals, idempotent replay and the as-of open item read. SENTETIK / NOT_ENV service evidence; the
 /// real-SQL constraints and the migration Down guard are proven in the relational acceptance tests.
 /// </summary>
-public sealed class FinancePartyOffsetServiceTests
+public sealed partial class FinancePartyOffsetServiceTests
 {
     private static readonly DateOnly InvoiceDay = new(2026, 12, 1);
     private static readonly DateOnly OffsetDay = new(2026, 12, 5);
