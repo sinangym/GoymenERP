@@ -57,6 +57,12 @@ public sealed class SalesOrderDraftLine
 
     public ProductSnapshot Product { get; }
 
+    /// <summary>
+    /// B2c-1/B2c-2b (SINAN-CEVAP on Issue #1189 7560369948, 7567469098): a service (HZM) line — the Product owner named no stock
+    /// unit. It moves no stock, has no margin, floor or discount-exception control and needs no dispatch.
+    /// </summary>
+    public bool IsServiceLine => Product.StockUnit is null;
+
     public UnitProfileSnapshot OrderUnit { get; }
 
     /// <summary>The exact ordered quantity in the order unit's dimension; extra decimals were refused, never rounded.</summary>

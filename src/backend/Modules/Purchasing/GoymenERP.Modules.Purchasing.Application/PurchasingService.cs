@@ -100,10 +100,10 @@ public sealed partial class PurchasingService(
             for (var index = 0; index < request.Lines.Count; index++)
             {
                 var line = request.Lines[index];
-                var productVersion = await ReadProductAsync(scope, envelope, requestHash, PurchasingCommands.RequestCreateV1, line.ProductId,
+                var (productVersion, isService) = await ReadProductAsync(scope, envelope, requestHash, PurchasingCommands.RequestCreateV1, line.ProductId,
                     line.ExpectedProductVersion, line.UnitId, request.EffectiveOn, index, cancellationToken);
                 var quantity = await VerifyUnitAsync(scope, bindings.CreatePermission, line.UnitId, line.Quantity, request.EffectiveOn, $"lines[{index}]",
-                    cancellationToken);
+                    cancellationToken, isService);
                 lines.Add((line, productVersion, quantity));
             }
         }
@@ -294,17 +294,17 @@ public sealed partial class PurchasingService(
             ? await ReadSourceRequestAsync(scope, request, sourceRequestId, cancellationToken)
             : null;
         var money = await ResolveOrderMoneyAsync(scope, request.CurrencyId, request.EffectiveOn, cancellationToken);
-        var lines = new List<(PurchaseOrderLineRequest Line, string ProductVersion, Quantity Quantity, PurchaseOrderLinePrice? Price)>(request.Lines.Count);
+        var lines = new List<(PurchaseOrderLineRequest Line, string ProductVersion, Quantity Quantity, PurchaseOrderLinePrice? Price, bool IsService)>(request.Lines.Count);
         try
         {
             for (var index = 0; index < request.Lines.Count; index++)
             {
                 var line = request.Lines[index];
-                var productVersion = await ReadProductAsync(scope, envelope, requestHash, PurchasingCommands.OrderCreateV1, line.ProductId,
+                var (productVersion, isService) = await ReadProductAsync(scope, envelope, requestHash, PurchasingCommands.OrderCreateV1, line.ProductId,
                     line.ExpectedProductVersion, line.UnitId, request.EffectiveOn, index, cancellationToken);
                 var quantity = await VerifyUnitAsync(scope, bindings.CreatePermission, line.UnitId, line.Quantity, request.EffectiveOn, $"lines[{index}]",
-                    cancellationToken);
-                lines.Add((line, productVersion, quantity, prices[index]));
+                    cancellationToken, isService);
+                lines.Add((line, productVersion, quantity, prices[index], isService));
             }
         }
         catch (ReplayWinnerException winner)
@@ -335,10 +335,10 @@ public sealed partial class PurchasingService(
 
                 for (var index = 0; index < lines.Count; index++)
                 {
-                    var (line, _, quantity, price) = lines[index];
+                    var (line, _, quantity, price, isService) = lines[index];
                     try
                     {
-                        order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId, price, now);
+                        order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId, price, isService, now);
                     }
                     catch (PurchasingRuleException exception) when (price is not null && IsPriceRule(exception.Code))
                     {
@@ -635,7 +635,7 @@ public sealed partial class PurchasingService(
     }
 
     /// <summary>The Product owner's answer for one line; a stale product version is the terminal refusal of ADR-011 §7 (the Sales shape).</summary>
-    private async Task<string> ReadProductAsync(Scope scope, PurchasingWriteEnvelope envelope, string requestHash, string commandName, Guid productId,
+    private async Task<(string Version, bool IsService)> ReadProductAsync(Scope scope, PurchasingWriteEnvelope envelope, string requestHash, string commandName, Guid productId,
         string expectedProductVersion, Guid unitId, DateOnly effectiveOn, int index, CancellationToken cancellationToken)
     {
         if (products is null)
@@ -669,7 +669,7 @@ public sealed partial class PurchasingService(
                     throw new PurchasingServiceException(503, PurchasingProblemCodesV1.ReferenceProviderInvalid);
                 }
 
-                return answer.ProductVersion;
+                return (answer.ProductVersion, answer.IsService);
             case ProductPurchaseEligibilityOutcomeV1.Refused:
                 var errors = (answer.Errors ?? []).Where(error => error is not null && !string.IsNullOrWhiteSpace(error.Field) && !string.IsNullOrWhiteSpace(error.Code))
                     .Select(error => new PurchasingFieldError($"lines[{index}].{error.Field}", error.Code)).ToArray();
@@ -680,7 +680,7 @@ public sealed partial class PurchasingService(
 
                 if (errors.Any(error => error.Code == "version_conflict"))
                 {
-                    return await TerminalAsync<string>(scope, bindings.CreatePermission, envelope, requestHash, commandName,
+                    return await TerminalAsync<(string, bool)>(scope, bindings.CreatePermission, envelope, requestHash, commandName,
                         new PurchasingTerminalRefusal(409, PurchasingProblemCodesV1.VersionConflict, errors),
                         replay => throw new ReplayWinnerException(replay), cancellationToken);
                 }
@@ -694,10 +694,10 @@ public sealed partial class PurchasingService(
     }
 
     private async Task<Quantity> VerifyUnitAsync(Scope scope, string? permission, Guid unitId, string quantityText, DateOnly effectiveOn,
-        string field, CancellationToken cancellationToken)
+        string field, CancellationToken cancellationToken, bool service = false)
     {
         var value = ReadQuantityText(quantityText, field);
-        var verification = await GuardedAsync(scope, permission, () => units.VerifyAsync(scope.CompanyId, unitId, value, effectiveOn, cancellationToken),
+        var verification = await GuardedAsync(scope, permission, () => units.VerifyAsync(scope.CompanyId, unitId, value, effectiveOn, service, cancellationToken),
             cancellationToken);
         if (verification.Unit is { } unit)
         {

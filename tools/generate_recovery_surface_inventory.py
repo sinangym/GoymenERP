@@ -66,10 +66,14 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # YOL-D76 AddCreditLimitOpeningBatches (Down THROW 52549) on top: 434 migrations; K3 pending.
 # B5a AddOpeningCountPiecesAndBatchFacts (Down THROW 52552) on top: 435 migrations; K3 pending.
 # tren-3 combined tree (#1242 #1228 #1239 #1240 ...): helper measured 437 migrations.
-# FX-D (+AddCrossCurrencyAllocations) merged with tren-6 (+AddGivenInstruments): helper measured 441 migrations.
-EXPECTED_MIGRATION_COUNT = 441
+# AddManualBankPaymentPurpose (tren-4) + FX-C AddRealizedExchangeDifferences: helper measured 439 migrations.
+# B2c-2a AddPurchaseServiceProductLines: helper measured 442 migrations.
+# #1293 on the B2c-2 head after the tren-6/tren-7 merges (FX-D, FX-E): helper measured 444 migrations.
+# #1293 B review 3 P1-1 RecordInvoicedServiceQuantitiesOnClosureAndCancel (Down THROW 52555): helper measured 445 migrations.
+# tren-8 combined tree on main 9e245a6 (tren-4..tren-8, #1292/#1293/#1295/#1296/#1306): helper measured 449 migrations.
+EXPECTED_MIGRATION_COUNT = 449
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'f4053d76dc11497912ef2a7aebe564b13ccaf3fd6eb87b8f0953f9e4e57ab17e'
+    'a8bb7adb148316df1d50a6483b38ba7ebbbf1467db5577266e15656ce7ca1faa'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -80,7 +84,8 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
 # P2-e: +1 durable store (finance.open-item-opening-batch-commands); K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 75
+# P2-f1b (#1266, tren-5): +1 durable store (finance.given-instrument-commands); re-derived on the B2c-1 branch; K3 pending.
+EXPECTED_DURABLE_STORE_COUNT = 77
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -134,13 +139,17 @@ EXPECTED_DURABLE_STORE_COUNT = 75
 # YOL-D76 merged on main 0d39e64c: helper measured 2054 risky inputs, 434 migrations; K3 pending.
 # YOL-D76 revision fix (store edit, same file set): helper measured 2054 risky inputs; K3 pending.
 # tren-3 combined tree: helper measured 2065 risky inputs, 437 migrations.
-# FX-E on tren-7 (+realized exchange report service): helper measured 2082 risky inputs, 441 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2082
+# FX-C on the tren-4 head (+review A: cancellation reversal, ReversesId index): helper measured 2073 risky inputs, 439 migrations.
+# #1293 on the B2c-2 head after the tren-6/tren-7 merges (FX-D, FX-E) and the review fixes: helper measured 2091 risky inputs, 444 migrations.
+# SINAN-CEVAP 7581557712 (service-line close/cancel of the uninvoiced remainder; same file set): helper measured 2091 risky inputs.
+# #1293 B review 3 P1-1 (held-back invoiced service quantities, +1 migration): helper measured 2093 risky inputs, 445 migrations.
+# tren-8 combined tree on main 9e245a6: helper measured 2105 risky inputs, 449 migrations.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2105
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'c00a7c93ec7d28cc7026e7e23f32a69eb3479b809dc52d73fd67b85298966b45'
+    '983abbc2a6786f094fd026e91fa664bbedb789ad07d391abb60005f423f1456d'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -250,8 +259,10 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'Commands'),
     ('finance', 'CreditAccountCommands'),
     ('finance', 'CreditLimitOpeningBatchCommands'),
+    ('finance', 'CustomerInstrumentBulkSettlements'),
     ('finance', 'CustomerReturnCredits'),
     ('finance', 'ExpensePaymentCommands'),
+    ('finance', 'GivenInstrumentCommands'),
     ('finance', 'InvoiceCancellations'),
     ('finance', 'OfficialInvoiceImportCommands'),
     ('finance', 'OfficialSalesInvoiceCommands'),
@@ -893,6 +904,38 @@ DURABLE_STORE_SPECS = (
                       "dbContext.OpenItemOpeningBatchCommands.Add(new FinanceOpenItemOpeningBatchCommandRow", live_code=True),
         ),
     ),
+    # P2-f1b (#1266, tren-5): the given cheque / promissory-note command records (ADR-011 replay of issue, payment,
+    # return and cancel); re-derived on the B2c-1 branch so the claude/tren-6 head is self-consistent.
+    DurableStoreSpec(
+        "finance.given-instrument-commands", "Finance", "idempotency", "FinanceDbContext",
+        "GivenInstrumentCommandRow", "finance", "GivenInstrumentCommands", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.GivenInstruments.cs",
+                      "model.Entity<GivenInstrumentCommandRow>()", 'command.ToTable("GivenInstrumentCommands", Schema',
+                      "IdempotencyKeyHash"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209154235_AddGivenInstruments.cs",
+                      'name: "GivenInstrumentCommands"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
+                      "dbContext.GivenInstrumentCommands.Add(new GivenInstrumentCommandRow", live_code=True),
+        ),
+    ),
+    # P2-f1c (#1292, tren-7 -> tren-8): the bulk "paid" request record for endorsed customer instruments (ADR-011 replay
+    # of the whole bulk request); classified on the tren-8 combined tree.
+    DurableStoreSpec(
+        "finance.customer-instrument-bulk-settlements", "Finance", "idempotency", "FinanceDbContext",
+        "CustomerInstrumentBulkSettlementRow", "finance", "CustomerInstrumentBulkSettlements", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.CustomerInstrumentAllocations.cs",
+                      "model.Entity<CustomerInstrumentBulkSettlementRow>()", 'bulk.ToTable("CustomerInstrumentBulkSettlements", Schema',
+                      "IdempotencyKeyHash"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073605_AddCustomerInstrumentAllocations.cs",
+                      'name: "CustomerInstrumentBulkSettlements"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
+                      "dbContext.CustomerInstrumentBulkSettlements.Add(new CustomerInstrumentBulkSettlementRow", live_code=True),
+        ),
+    ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
         "PartyCreditLimitCommandRow", "finance", "PartyCreditLimitCommands", FINANCE_CONTEXT,
@@ -1415,6 +1458,14 @@ WRITER_METHOD_SCOPES = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
     ): "AddCommand",
     (
+        "finance.given-instrument-commands",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
+    ): "AddCommand",
+    (
+        "finance.customer-instrument-bulk-settlements",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
+    ): "BulkRecordAsync",
+    (
         "idempotency.group-shared-command-terminals",
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
     ): "FlushAsync",
@@ -1616,7 +1667,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs",
         "MutateOrderCoreAsync",
-    ): '384132aab83eb0c161bd6046fb9205b1c7fb42e269fd927a7e173473138a5f0d',
+    ): 'e88985e8d8b112e5479fe379c27e8f27d978d163c21ec3f1deb777c661665498',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs",
         "StoreContractAsync",
@@ -1686,7 +1737,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs",
         "CancelAsync",
-    ): "fe675f9b66efbaf9b57e1109de9c8b2982ca75f194c9e1e3fe4c12a61648e0ff",
+    ): "2800baa3e440df6c9facea12167339f96ea6b7399b6c2909f4909701c1bc2080",
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs",
         "AdmitAsync",
@@ -1751,11 +1802,11 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs",
         "StageAsync",
-    ): '85c0eecc5dd9c77315a4d1ff3b14baf5c72d7cfee4366b0595607380fe41bd6b',
+    ): '3ef4c1e11476cb887b7dfb91b5e674dd9d6c3a7fc013e3bc1cc782013ca28851',
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs",
         "StoreRequestAsync",
-    ): "94e4f9fc371feb652059dbf25ffb7214933c3f43123516b2f515a01f50a2c20b",
+    ): "6208d7f98356d564c7b990b7c20ce657b29878027b55eeea4f6ef803543251a7",
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs",
         "StoreDraftAsync",
@@ -1808,6 +1859,17 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs",
         "AddCommand",
     ): "5f6117de341b60bfb980cb659654daa26bd42eac8761e12d060ec5df71595a80",
+    # P2-f1b (#1266, tren-5): the given instrument command record writer; value from the generator's method
+    # fingerprint on the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
+    (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs",
+        "AddCommand",
+    ): "f1369a2540613fd8dd05d03f871664b41b729caa39e7881076c62ec07733b3f6",
+    # P2-f1c (#1292): the bulk settlement record writer; value from the generator's method fingerprint on the tren-8 combined tree.
+    (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
+        "BulkRecordAsync",
+    ): "f08b2317e70e02ff81c80ca59d11c02b35a59d1b884c5093e6d4117bfe60c81f",
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
@@ -1861,7 +1923,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     'src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferDepartureOwner.cs': '5f4b17b228d7cb9211c38fd4e1d99dfcd07afaae983f5c773ec6a6a55f698e4c',
     'src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.cs': 'cc29d6af1366b2589146bfd00bfeb35bcabd31998a3f7f9c09e7f114a2714c4e',
     'src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPaintMembershipService.cs': 'f92ce179bcb00200f361a6ff41ea5e1eb27840db9ff54f22966c8192d9b35355',
-    'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs': '16db6c6d48218dcd25a29cc2b66100be6cf56dbee4fec279104c5327b75c8318',
+    'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs': '273288bc6c0f2f0bb52053a526ba0b00b38626be6042ec64746613b9a5294b36',
     'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.InvoiceImports.cs': '087ef79936d91f86345379055410440d9d398fac469ee49452c11da0e5e24249',
     'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractLifecycle.cs': '583995aaf2ce4411664bda8e31e726079d86a6176a3e0b3baf3a35b8e976a789',
     # W8 actual Finance outbox owner sources; technical inventory, K3 review pending.
@@ -1887,7 +1949,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Storage/ServerDirectoryDocumentObjectStore.cs": "0f79216993cdbbc20d7c92d830ad1c08f3ff2ab5b0ab9084aaae03f765784c1a",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialInvoiceImportApprovalServiceV1.cs": '5baf0b9b911b99a8e4a2281076ee5ef3a5275ded6005747716bffddbfc3742ce',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCashAccountService.cs": 'eea515d36861c0cf16ff917c2d98aa993842b867ae7ee973eaf9f21993c0c276',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": '7c1f100bc4275473d3d6c37cb9d7cf0c09622cfb9349e3674280df89429a2b67',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": '63a301d01b6fb2e59131ae33feb15ae870bffa89d14f5b9360eb82bb83bbe77f',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '45eb13f2ed5f7203578cc8a34b50bcde02cae945259093710f58600921d5e229',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": 'fbc693bdc5e3b51052489193c39f85125cfc0155d9f542e2fd63ee3b73a28b10',
@@ -1895,16 +1957,16 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs": "ca795e60b1f96876e19951c26d81b578611ab4874a0dbef879b8470036a631b0",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs": "ea94f274a36a2705794833b55b97d6003a9bbdcc09101e3670192ac350af852b",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentParticipant.cs": 'f73f2cb767ee6c3350bcdb1c0362219a57ddb465cc8a52905f16a4fa6a9d4706',
-    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCustomerReturnStore.cs": '3cd703a89275f7e70e6f883602eb2354141161f0bc097eca49bb44e98532ea7a',
+    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCustomerReturnStore.cs": 'e242abe101c9636269ecbc2b35747cd3b253f806918258bcc395a12f06568742',
     "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsStore.cs": '90f77e476073fde9d5e8763e669d05dec7a09e8ff0aae70f4338416cc68a79b6',
     "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferOutgoingDocumentStore.cs": '9cad954953c033049b2b879ba47a16a6c9cde69fd0449673e1f6b4228ea2b918',
     "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/Persistence/ManufacturingStore.cs": '72c161c1818271eab78e72a985049c90288299becf42148a322c4b7f04bcbd38',
     "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationService.cs": "c8225e56247f665a1aed783aca150d4f8d8a06ff33fa22eebf0b7812cc6c8389",
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPriceListStore.cs": 'ab9f608a13670d953aab3d2f10ebb683a2049294ce8d6750a0ae3985e98e39b1',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs": "3f7ba4e6a381dfc4d6c94655c866e027153f6a7e669a4ffc20bde33d7829d6bd",
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": 'f95c6c7d0d80208bbbe25c8c720740f48123fd5618641eee01d5d440419505c3',
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": '3d47d6c36abfd6fcf301139e56d4e2e87d0514cac93fc983c3b2bc72861005f1',
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": 'b5b859679a20d2c51aa63ec4608a14b5ca2d8a9954f4ad53ea1a2cc6ca7a6485',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": '1158c9ed371775c078448529fc9a3e674951c0564ba3c54455443b211185608f',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": '35c4b6edecf912ee3b40b2342dd43e213146985792e37788c88076a8adecc4dd',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": '05525465460e59c4b78663d9c882f7a95ea3e7c1d3cf40f87141696a71b6460a',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": 'f32961df3af009057c710ee343d924363f498bab0cd03ddda7d0698b0dd6f7cd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": '606383383dadd15c8ce61866d9e95d8b0dc916913604e054599eec15735b135f',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs": 'cfc495cb4791125737e101493b706493c3b6aa443e7e4ac81cbe00bfa048b9c0',
@@ -1918,6 +1980,9 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     # YOL-D76 revision fix (applied line released with its limit): value from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitOpeningBatchService.Store.cs": '5bc63aebc747b739c1429ddd0650f1768a8f070df6c995a9aac9d42893938acc',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": '529a4df616c340dd443b46dc48efdecb903f388002df5a18651fdaaf4201c61d',
+    # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '03bf9858f81419d444258cc9b546f8f8ed797da3185fd0892f9e780d0d7fdcb3',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",

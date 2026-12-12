@@ -20,6 +20,7 @@ import { StateBlock } from '../shell/StateBlock'
 import type { RemoteViewState } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { ACCOUNT_SEARCH_MAX_LENGTH } from './referenceSource'
 import { SearchPicker, type SearchPickerOption } from '../ui/SearchPicker'
 import styles from './SalesPool.module.css'
 
@@ -430,7 +431,9 @@ export function PoolCustomerField({
   const page = options.accounts.map((account) => ({ key: `${account.partyId}|${account.companyAccountId}`, label: account.label }))
   const [chosen, setChosen] = useState<SearchPickerOption | null>(null)
   const onPage = page.find((option) => option.key === value) ?? null
-  const kept = onPage ?? (chosen !== null && chosen.key === value ? chosen : null)
+  // #1297 review P3-1: a customer set from outside (a resumed attempt, a quote from a request) that no page names is
+  // still shown, never an empty box over a value that would be sent.
+  const kept = onPage ?? (chosen !== null && chosen.key === value ? chosen : value === '' ? null : { key: value, label: F.customerKept })
   const listed = kept === null || onPage !== null ? page : [...page, kept]
   return (
     <>
@@ -454,6 +457,7 @@ export function PoolCustomerField({
               onChoose(party, account)
             }}
             text={F.customerPicker}
+            maxLength={ACCOUNT_SEARCH_MAX_LENGTH}
             disabled={disabled || options.accountsUnavailable !== null}
             testId="sales-pool-customer-picker"
           />

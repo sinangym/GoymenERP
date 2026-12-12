@@ -42,6 +42,8 @@ public sealed partial class SalesDraftServiceTests
     [InlineData("permission")] [InlineData("missing-result")] [InlineData("unknown-result")]
     [InlineData("private-result")] [InlineData("unknown-audit")]
     [InlineData("changed-price")] [InlineData("changed-requester")] [InlineData("changed-reason")]
+    // B2c-2b: a checkless, unchanged line is the undecided service-line shape; a "decision" made only of such lines is no decision.
+    [InlineData("dropped-check")]
     public async Task Discount_original_receipt_rejects_unproven_or_changed_native_attempt_Audit_and_result(string fault)
     {
         var f = await DiscountReceiptFixture(); var audit = f.Audit;
@@ -71,6 +73,12 @@ public sealed partial class SalesDraftServiceTests
             if (fault == "changed-requester") after["lines"]![0]!["discountCheck"]!["checkedBy"] = "other";
             if (fault == "changed-reason") after["lines"]![0]!["discountCheck"]!["reason"] = "";
             audit = audit with { AfterJson = after.ToJsonString() };
+        }
+        if (fault == "dropped-check")
+        {
+            var before = JsonNode.Parse(audit.BeforeJson)!; var after = JsonNode.Parse(audit.AfterJson)!;
+            before["lines"]![0]!["discountCheck"] = null; after["lines"]![0]!["discountCheck"] = null;
+            audit = audit with { BeforeJson = before.ToJsonString(), AfterJson = after.ToJsonString() };
         }
         var stored = AuditEvent.Create(new(audit, AuditEventIntegrity.Compute(audit)));
         IReadOnlyList<AuditEvent> events = fault == "missing-audit" ? [] : fault == "duplicate-audit" ? [stored, stored] : [stored];
@@ -120,14 +128,22 @@ public sealed partial class SalesDraftServiceTests
 
     private static async Task<DiscountReceiptFixtureV1> DiscountReceiptFixture(bool creatorApproves = false, bool canonicalVersion = false)
     {
-        var (world, id) = await DiscountPurposeWorld(creatorApproves); var draft = Assert.Single(world.Store.Drafts);
+        var (world, id) = await DiscountPurposeWorld(creatorApproves);
+        return await DiscountReceiptFor(world, id, canonicalVersion);
+    }
+
+    /// <summary>The decision names exactly the lines the domain names (#1293 B P1-1: never a service line of a mixed draft).</summary>
+    private static async Task<DiscountReceiptFixtureV1> DiscountReceiptFor(World world, Guid id, bool canonicalVersion)
+    {
+        var draft = Assert.Single(world.Store.Drafts);
         var expected = draft.Version; var before = FloorAuditPicture(draft);
         var request = new SalesDraftDiscountExceptionApprovalRequest((canonicalVersion ? "" : "0") + expected.ToString(CultureInfo.InvariantCulture),
-            draft.Lines.Select(x => new SalesDraftDiscountExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
+            draft.Lines.Where(SalesOrderDraft.NeedsDiscountExceptionApproval)
+                .Select(x => new SalesDraftDiscountExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
         var response = await world.Service().ApproveDiscountExceptionsAsync(id, request, Metadata("SENTETIK-discount-receipt", correlation: "SENTETIK-discount-original"));
         var after = FloorAuditPicture(draft); var stored = world.Store.DiscountPurposeStoredResult("SENTETIK-discount-receipt");
         var hash = SalesDraftRequestHash.Compute(SalesDraftCommands.ApproveDiscountExceptionsV1, id, request);
-        var key = SalesStore.IdempotencyKeyHash("SENTETIK-discount-receipt"); var now = draft.Lines[0].Commercial.DiscountCheck!.ApprovedAtUtc!.Value;
+        var key = SalesStore.IdempotencyKeyHash("SENTETIK-discount-receipt"); var now = draft.Lines.First(x => x.Commercial.DiscountCheck?.ApprovedAtUtc is not null).Commercial.DiscountCheck!.ApprovedAtUtc!.Value;
         var envelope = new SalesDraftWriteEnvelope(world.User.Id, SalesPermissionManifestV1.OrdersDiscountExceptionApprove, [],
             "SENTETIK-discount-original", null, "SENTETIK-discount-receipt", "Web");
         var attempt = new DraftAttemptRow { CompanyId = Company, DraftId = id, CommandName = SalesDraftCommands.ApproveDiscountExceptionsV1,

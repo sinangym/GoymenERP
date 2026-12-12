@@ -164,7 +164,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | Kaynak | Ne alındı |
 |---|---|
-| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **319** (`All` kümesi 319; **17 Critical**; 304 yalnız şirket geneli — CSV sütunu; v1.4.5'te CSV'den yeniden sayıldı) |
+| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **327** (`All` kümesi 327; **17 Critical**; 312 yalnız şirket geneli — CSV sütunu; tren-8 envanter satırlarıyla CSV'den yeniden sayıldı) |
 | `src/backend/GoymenERP.Api/Seed/identity-seed.json` | Mevcut 5 sistem rolü (§6) |
 | `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` | Kararlı persona eşlemeleri (SAT-D141…D205, SAT-D187…D197, ALS-D53…D73, K4) |
 | `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` | Satış önerisi (SAT-D230 ile onaylı satırlar) |
@@ -180,7 +180,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (v1.4.5, CSV'den sayıldı):** 319 izinden **299**'u en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 103 · KISMEN 13 · YOK 3 · ÖNERİ 184. Atama yapılmadı.
+**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 327 izinden **299**'u en az bir role önerildi (`+` veya `K`); **28**'i hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır; 8'i tren-8'de rol önerisiz eklenen envanter satırıdır). Durum dağılımı: IK 16 · KARARLI 103 · KISMEN 13 · YOK 11 · ÖNERİ 184. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -234,7 +234,7 @@ bazında** atanır (§4).
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (20)
+### 2.2 Hiçbir role önerilmeyen izinler (28)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -248,6 +248,7 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
 | `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
 | `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
+| `finance.customer-instrument.endorse`, `finance.given-instrument.*` (5 ad), `finance.party-offsets.propose` / `.approve` | tren-8 envanter satırları (P2-f1a #1285, P2-f1b #1266, FX-F1 #1295): kayıtlı izinler eşlik tablosuna rol önerisiz eklendi; rol önerisi gerekirse NEEDS-SINAN, grant insan kapısıdır. |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
@@ -665,6 +666,21 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `reporting.export` | + | · | + | · | + | + | · | · | · | · | · | · | + | · | + | · | ÖNERİ | ROL-D24 ("bütün müdür rolleri + GM"); raporun kendi okuma izni ayrıca gerekir; her dışa aktarma kayıt ve denetim üretir. |
 | `reporting.auditor-package.export` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; YOL-D13/ROL-D13: denetçiye sistem erişimi yok, paket dışa aktarılır. |
 | `reporting.intercompany.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | KARARLI | ROL-D15, ROL-D24: grup içi döküm GM + SYS + MUHM. |
+
+### Finans — tren-8 envanter kayıtları (8 izin)
+
+Kayıtlı izinlerin eşlik tablosuna eklenmesidir; rol önerisi veya grant değildir. Kayıtlı izin sayısı 327, Critical 17 değişmez.
+
+| İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `finance.customer-instrument.endorse` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1a (#1285)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.amount.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.issue` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.pay` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.status.change` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.party-offsets.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 

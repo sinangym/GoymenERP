@@ -45,7 +45,8 @@ internal sealed class PurchaseOpenLineReadPort(PurchasingDbContext dbContext, IC
         var query =
             from line in dbContext.OrderLines.AsNoTracking()
             join order in dbContext.Orders.AsNoTracking() on new { line.CompanyId, Id = line.OrderId } equals new { order.CompanyId, order.Id }
-            where order.Status == ApprovedStatus && line.Ordered - line.Technical - line.Accepted - line.Cancelled - line.Closed - line.DefinitiveReturned > 0m
+            // B2c-2: a service (HZM) line is never received; it is invoiced against the order line, so it is not an open receipt line.
+            where order.Status == ApprovedStatus && !line.IsService && line.Ordered - line.Technical - line.Accepted - line.Cancelled - line.Closed - line.DefinitiveReturned > 0m
             select new
             {
                 order.CompanyId,

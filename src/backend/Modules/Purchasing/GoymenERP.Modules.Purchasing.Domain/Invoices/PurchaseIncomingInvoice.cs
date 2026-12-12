@@ -187,7 +187,8 @@ public sealed partial class PurchaseIncomingInvoice
     }
 
     public void Match(long expectedVersion, IEnumerable<PurchaseInvoiceReceiptMatch> matches,
-        PurchaseInvoiceVariancePolicy? policy, string matchedBy, IEnumerable<PurchaseInvoiceAdditionalCostMatch>? additionalCosts = null)
+        PurchaseInvoiceVariancePolicy? policy, string matchedBy, IEnumerable<PurchaseInvoiceAdditionalCostMatch>? additionalCosts = null,
+        IEnumerable<PurchaseInvoiceServiceLineMatch>? serviceLines = null)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Recorded);
         if (policy is null || policy.Id == Guid.Empty || policy.Version < 1 || policy.AmountTolerance < 0 || policy.RateTolerance < 0)
@@ -195,7 +196,8 @@ public sealed partial class PurchaseIncomingInvoice
         ArgumentNullException.ThrowIfNull(matches);
         var frozen = matches.ToArray(); var actor = Actor(matchedBy);
         var expenses = additionalCosts?.ToArray() ?? [];
-        if (frozen.Length + expenses.Length == 0 || frozen.Any(item => item is null) || expenses.Any(item => item is null)
+        var services = ValidateServiceLineShares(serviceLines);
+        if (frozen.Length + expenses.Length + services.Length == 0 || frozen.Any(item => item is null) || expenses.Any(item => item is null)
             || frozen.Select(item => item.AcceptanceId).Distinct().Count() != frozen.Length
             || expenses.Select(item => (item.InvoiceLineId, item.CostId)).Distinct().Count() != expenses.Length)
             throw new ArgumentException("Kabul payı yalnız bir kez eşleştirilir.");
@@ -270,14 +272,20 @@ public sealed partial class PurchaseIncomingInvoice
                 continue;
             }
             var shares = frozen.Where(item => item.InvoiceLineId == line.Id).ToArray();
-            if (shares.Length == 0) throw new PurchasingRuleException(MatchRequired, "Her fatura satırı kabul kaynağına bağlanmalıdır.");
-            var quantity = CommercialLinePriceCalculator.ExactSum(shares.Select(item => item.Quantity));
+            // B2c-2: a service (HZM) line is bound to its order line, never to a receipt; one invoice line takes one kind of source.
+            var serviceShares = services.Where(item => item.InvoiceLineId == line.Id).ToArray();
+            if (shares.Length > 0 && serviceShares.Length > 0)
+                throw new PurchasingRuleException(SourceMismatch, "Bir fatura satırı hem mal kabulüne hem hizmet satırına bağlanamaz.");
+            if (shares.Length + serviceShares.Length == 0) throw new PurchasingRuleException(MatchRequired, "Her fatura satırı kabul kaynağına bağlanmalıdır.");
+            var quantity = CommercialLinePriceCalculator.ExactSum(shares.Select(item => item.Quantity).Concat(serviceShares.Select(item => item.Quantity)));
             // ALS-D8: compare the whole invoice line, not independently rounded receipt shares.
-            var expectedNet = Money.Round(CommercialLinePriceCalculator.ExactSum(shares.Select(item => item.ExpectedNet)), CurrencyId, MoneyScale).Amount;
+            var expectedNet = Money.Round(CommercialLinePriceCalculator.ExactSum(shares.Select(item => item.ExpectedNet)
+                .Concat(serviceShares.Select(item => item.ExpectedNet))), CurrencyId, MoneyScale).Amount;
             if (quantity != line.Quantity) differences.Add(new(line.Id, "Quantity", quantity, line.Quantity));
             if (Math.Abs(expectedNet - line.Amounts.Net) > policy.AmountTolerance)
                 differences.Add(new(line.Id, "Price", expectedNet, line.Amounts.Net));
         }
+        ServiceLineMatches = Array.AsReadOnly(services);
         Matches = Array.AsReadOnly(frozen); AdditionalCosts = Array.AsReadOnly(expenses); Variances = Array.AsReadOnly(differences.ToArray()); Policy = policy;
         MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);
     }
@@ -310,7 +318,7 @@ public sealed partial class PurchaseIncomingInvoice
     public void Finalize(long expectedVersion, Guid admissionId, string finalizedBy, DateTimeOffset now)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Matched);
-        if (UnorderedMatches.Count == 0 && UnorderedServiceMatches.Count == 0 && (Policy is null || Matches.Count + AdditionalCosts.Count == 0)) throw new PurchasingRuleException(MatchRequired, "Üçlü kontrol eksik.");
+        if (UnorderedMatches.Count == 0 && UnorderedServiceMatches.Count == 0 && (Policy is null || Matches.Count + AdditionalCosts.Count + ServiceLineMatches.Count == 0)) throw new PurchasingRuleException(MatchRequired, "Üçlü kontrol eksik.");
         if (Variances.Count != 0 && VarianceDecision is null)
             throw new PurchasingRuleException(VarianceApprovalRequired, "Fiyat, miktar veya kur farkı onaylanmalıdır.");
         Identity.Require(admissionId, nameof(admissionId)); var actor = Actor(finalizedBy);

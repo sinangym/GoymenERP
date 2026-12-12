@@ -9,6 +9,9 @@ internal enum ProductPurchaseReadPurpose { Standard, UnorderedAcceptance }
 internal sealed class ProductPurchaseReadFence(ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, ProductPurchaseReadPurpose purpose = ProductPurchaseReadPurpose.Standard)
 {
+    /// <summary>The read surface this fence guards (B2c-2: the unordered acceptance surface refuses a service card).</summary>
+    public ProductPurchaseReadPurpose Purpose => purpose;
+
     public async Task<T> FencedAsync<T>(Func<Task<T>> read, ProductPurchaseReadScope scope, CancellationToken ct)
     {
         T value;

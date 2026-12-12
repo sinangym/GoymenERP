@@ -122,7 +122,9 @@ export interface DraftLinePricing {
 /** Why a margin (or only its percent) is unavailable — the server's `SalesLineMarginUnavailableReason` member names. */
 export const MARGIN_UNAVAILABLE_REASONS = ['CostSourceMissing', 'CostUnreadable', 'CostNoSource', 'ProducedItem',
   'MixedSourceItem', 'UnitConversionUndecided', 'CurrencyConversionUndecided', 'SalesAmountUnavailable', 'CostInvalid',
-  'AmountOutOfRange', 'CostRepinPolicyPending', 'FormulaGoldenPending'] as const
+  'AmountOutOfRange', 'CostRepinPolicyPending', 'FormulaGoldenPending',
+  // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no margin control.
+  'ServiceLine'] as const
 export type MarginUnavailableReason = (typeof MARGIN_UNAVAILABLE_REASONS)[number]
 
 export const MARGIN_KEYS = ['disclosure', 'costBasis', 'kind', 'lines'] as const

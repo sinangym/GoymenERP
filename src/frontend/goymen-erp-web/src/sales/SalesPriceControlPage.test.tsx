@@ -234,6 +234,19 @@ describe('UI-50 S-05 price, discount, margin and risk control', () => {
     expect(screen.queryByTestId('sales-price-control-summary')).toBeNull()
   })
 
+  it('B2c-2b: a service line reads "Uygulanmaz" as information with one colon, never "Kullanılamıyor" or zero', async () => {
+    installFetch({ onDetail: () => json(detail()), onLinePricing: () => json(pricing('3', {}, visibleMargin([unavailableLine('ServiceLine')]))) })
+    renderSalesApp(PATH)
+
+    await userEvent.click(await screen.findByTestId('sales-price-control-margin-toggle'))
+
+    const state = within(screen.getByTestId('sales-price-control-margin-line-1')).getByTestId('sales-price-control-margin-line-1-state')
+    expect(state.textContent).toBe('Uygulanmaz: hizmet satırında marj kontrolü yapılmaz')
+    expect(state.textContent?.split(':')).toHaveLength(2)
+    expect(state.textContent).not.toContain(T.margin.unavailable)
+    expect(screen.queryByTestId('sales-price-control-margin-line-1-amount')).toBeNull()
+  })
+
   it('SAT-D250: a visible margin waits behind "Marjı göster" and reads "kullanılamıyor" with the reason, never zero', async () => {
     const harness = installFetch({ onDetail: () => json(detail()), onLinePricing: () => json(pricing('3', {}, visibleMargin([unavailableLine()]))) })
     renderSalesApp(PATH)

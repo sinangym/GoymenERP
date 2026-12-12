@@ -25,4 +25,12 @@ internal sealed class PurchaseOrderLineClosureEventRow : IPurchasingTenantRow
     public DateTimeOffset RecordedAtUtc { get; set; }
 
     public required string CorrelationId { get; set; }
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712 (#1293 B review 3 P1-1): on a closure of a service (HZM) line, the quantity incoming invoices had bound
+    /// to the line at the closure — the part the closure did not move. The rebuild gives it back to the domain, so the replayed
+    /// closure moves exactly what it moved then; later invoice bindings never change history. Null on a reopening, a goods line and
+    /// an uninvoiced service line (nothing held back).
+    /// </summary>
+    public decimal? InvoicedServiceQuantity { get; set; }
 }

@@ -78,6 +78,7 @@ import {
 } from './orderDraftForm'
 import { rememberDraftAttempt, recallDraftAttempt, type DraftAttempt } from './pendingDrafts'
 import {
+  ACCOUNT_SEARCH_MAX_LENGTH,
   SalesContactInformationSourceContext,
   SalesReferenceSourceContext,
   currencyOptionsOf,
@@ -596,7 +597,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                     }}
                     loading={accountsOffer?.searching ?? false}
                     text={T.references.accountPicker}
-                    maxLength={200}
+                    maxLength={ACCOUNT_SEARCH_MAX_LENGTH}
                     testId="sales-customer-picker"
                   />
                 )}

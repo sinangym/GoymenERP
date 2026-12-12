@@ -43,7 +43,12 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
         var expected = Version(request.ExpectedVersion);
         var expenses = request.AdditionalCosts ?? [];
-        if (request.Receipts is null || request.Receipts.Count + expenses.Count == 0 || request.Receipts.Any(item => item is null
+        var serviceLines = request.ServiceLines ?? [];
+        if (serviceLines.Any(item => item is null || item.InvoiceLineId == Guid.Empty || item.PurchaseOrderId == Guid.Empty
+                || item.PurchaseOrderLineId == Guid.Empty || !ValidQuantity(item.Quantity))
+            || serviceLines.Select(item => (item.InvoiceLineId, item.PurchaseOrderId, item.PurchaseOrderLineId)).Distinct().Count() != serviceLines.Count)
+            throw new PurchasingServiceException(400, "validation_failed");
+        if (request.Receipts is null || request.Receipts.Count + expenses.Count + serviceLines.Count == 0 || request.Receipts.Any(item => item is null
             || item.InvoiceLineId == Guid.Empty || item.PurchaseOrderId == Guid.Empty || item.AcceptanceId == Guid.Empty
             || !ValidQuantity(item.Quantity))
             || request.Receipts.Select(item => item.AcceptanceId).Distinct().Count() != request.Receipts.Count
@@ -52,14 +57,19 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
             || expenses.Select(item => (item.InvoiceLineId, item.CostId)).Distinct().Count() != expenses.Count)
             throw new PurchasingServiceException(400, "validation_failed");
         return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Match, request, metadata,
-            request.Receipts.Select(item => item.PurchaseOrderId).Concat(expenses.Select(item => item.PurchaseOrderId)).Distinct().Order().ToArray(), async (invoice, token) =>
+            request.Receipts.Select(item => item.PurchaseOrderId).Concat(expenses.Select(item => item.PurchaseOrderId))
+                .Concat(serviceLines.Select(item => item.PurchaseOrderId)).Distinct().Order().ToArray(), async (invoice, token) =>
             {
                 if (invoice.Version != expected) throw new PurchasingVersionConflictException(expected, invoice.Version);
                 if (invoice.Status != PurchaseIncomingInvoiceStatus.Recorded)
                     throw new PurchasingRuleException(PurchaseIncomingInvoice.StateConflict, "Fatura eşleştirme durumunda değil.");
                 if (matching is null) throw new PurchasingServiceException(503, "service_unavailable");
                 PurchaseIncomingInvoiceMatchSourceV1 source;
-                try { source = await matching.ReadWithAdditionalCostsAsync(invoice, request.Receipts, expenses, token); }
+                try
+                {
+                    source = serviceLines.Count == 0 ? await matching.ReadWithAdditionalCostsAsync(invoice, request.Receipts, expenses, token)
+                        : await matching.ReadWithServiceLinesAsync(invoice, request.Receipts, expenses, serviceLines, token);
+                }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception exception)
                 {
@@ -69,7 +79,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
                 }
                 await FenceAsync(scope, token);
                 if (source is null) throw new PurchasingServiceException(503, "service_unavailable");
-                invoice.Match(expected, source.Receipts, source.Policy, scope.Actor, source.AdditionalCosts);
+                invoice.Match(expected, source.Receipts, source.Policy, scope.Actor, source.AdditionalCosts, source.ServiceLines);
             }, cancellationToken);
     }
 

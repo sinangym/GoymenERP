@@ -1074,8 +1074,9 @@ public sealed partial class SalesOrderDraft
             }
 
             // SAT-D195: a subcontract service price is approved by the order's internal approval, never through a discount check.
-            replacements.Add((line, IsSubcontractService
-                ? fields with { DiscountCheck = null }
+            // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no floor or discount-exception control either.
+            replacements.Add((line, IsSubcontractService || line.IsServiceLine
+                ? fields with { DiscountCheck = null, FloorException = null }
                 : WithDiscountLimitCheck(PrepareFloorException(fields, actor, now), limit, actor, now)));
         }
 
@@ -1163,7 +1164,7 @@ public sealed partial class SalesOrderDraft
             throw StateConflict("Fiyat istisnası yalnız hazırlanan veya reddedilmiş taslakta onaylanır.");
         }
 
-        var belowFloor = lines.Where(line => IsBelowFloor(line.Commercial)).ToArray();
+        var belowFloor = lines.Where(line => IsBelowPriceFloor(line)).ToArray();
         if (belowFloor.Length == 0 || inputs.Count != belowFloor.Length
             || inputs.Select(input => input.LineId).Distinct().Count() != inputs.Count
             || inputs.Any(input => belowFloor.All(line => line.Id != input.LineId)))
@@ -1236,7 +1237,7 @@ public sealed partial class SalesOrderDraft
             RequirePriceReferenceQuantity(line, line.Quantity.Value);
         }
 
-        if (lines.Any(line => IsBelowFloor(line.Commercial) && line.Commercial.FloorException?.IsApproved != true))
+        if (lines.Any(line => IsBelowPriceFloor(line) && line.Commercial.FloorException?.IsApproved != true))
         {
             throw new SalesRuleException(SalesRuleCodes.PriceFloorExceptionPending,
                 "Taban fiyatın altındaki her satır farklı yetkili tarafından gerekçeli onaylanmalıdır.");
@@ -1868,16 +1869,16 @@ public sealed partial class SalesOrderDraft
 
         // Only kilogram (weight) and a count dimension have a Ö2 rule; anything else is refused,
         // never mapped to a guessed unit. A kilogram flag on a non-weight dimension is malformed. A service (HZM) line — the
-        // owner names no stock unit — is ordered in the card's own sales unit (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876):
-        // besides count (adet, sefer) a non-kilogram weight (ton) or a time unit (saat), never converted to kilograms.
+        // owner names no stock unit — is ordered in the card's own sales unit (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876;
+        // SINAN-CEVAP 7568477609 "Hizmette de kg olsun"): kg, count (adet, sefer) or a time unit (saat); ton is used on no card.
         var service = product.StockUnit is null;
-        if (orderUnit.IsKilogram ? !IsWeight(orderUnit.DimensionCode) : IsWeight(orderUnit.DimensionCode) && !service)
+        if (orderUnit.IsKilogram != IsWeight(orderUnit.DimensionCode))
         {
             throw new ArgumentException("Birim profili snapshot'ının kg bayrağı boyutuyla çelişiyor.", nameof(orderUnit));
         }
 
         if (!orderUnit.IsKilogram && !IsCount(orderUnit.DimensionCode)
-            && !(service && (IsWeight(orderUnit.DimensionCode) || IsTime(orderUnit.DimensionCode))))
+            && !(service && IsTime(orderUnit.DimensionCode)))
         {
             throw new SalesRuleException(SalesRuleCodes.UnitUnsupported,
                 "Sipariş birimi ne kilogram ne adet boyutunda; Sales bunun için birim uydurmaz.");
@@ -1935,7 +1936,7 @@ public sealed partial class SalesOrderDraft
 
     /// <summary>
     /// The arithmetic unit of a line in this order unit: kilograms for the kilogram profile, whole pieces for a count dimension,
-    /// and otherwise a service measure (<see cref="QuantityUnit.Measure"/>: a service line's ton or saat, SINAN-CEVAP 2026-12-09,
+    /// and otherwise a service measure (<see cref="QuantityUnit.Measure"/>: a service line's saat, SINAN-CEVAP 2026-12-09,
     /// Issue #1189 7564357876). Which dimensions a line may use at all is <see cref="RequireLineSnapshots"/>' rule.
     /// </summary>
     public static QuantityUnit QuantityUnitOf(UnitProfileSnapshot orderUnit)
