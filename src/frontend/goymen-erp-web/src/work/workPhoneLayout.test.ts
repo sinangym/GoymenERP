@@ -1,7 +1,7 @@
 /**
  * K-4 (SINAN-CEVAP #1189, 12 Dec 2026): Onaylarım fits a phone. jsdom does not lay out, so the real check is the
- * browser measurement in the PR; this guards that every K-4 hook keeps its rules inside the shell's phone
- * breakpoint (767px, `shell/AppShell.module.css`) and that its touch targets stay 44px there.
+ * browser measurement in the PRs (#1332, #1334); this guards the stylesheet: every K-4 touch target keeps a 44px
+ * rule inside the shell's phone breakpoint (`shell/AppShell.module.css`), and no 44px rule reaches the desktop.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -13,35 +13,62 @@ const nodeProcess = (globalThis as unknown as {
 const fs = nodeProcess.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
 const path = nodeProcess.getBuiltinModule('node:path') as { resolve(...segments: string[]): string }
 const css = fs.readFileSync(path.resolve(nodeProcess.cwd(), 'src/work/Work.module.css'), 'utf8')
+  .replace(/\r\n/g, '\n')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
 
-function phoneBlocks(source: string): string {
-  const blocks: string[] = []
-  const opener = /@media \(max-width: 767px\) \{/g
-  for (const match of source.matchAll(opener)) {
+const PHONE = /@media\s*\(\s*max-width:\s*767(?:\.\d+)?px\s*\)\s*\{/g
+const TARGET = /min-(?:height|block-size)\s*:\s*44px/
+
+interface Block { readonly start: number; readonly end: number; readonly body: string }
+
+/** The phone media blocks, matched by braces so nested rules stay inside. */
+function phoneBlocks(source: string): Block[] {
+  const blocks: Block[] = []
+  for (const match of source.matchAll(PHONE)) {
     let depth = 1
     let at = match.index + match[0].length
-    const start = at
+    const bodyStart = at
     while (depth > 0 && at < source.length) {
       if (source[at] === '{') depth += 1
       if (source[at] === '}') depth -= 1
       at += 1
     }
-    blocks.push(source.slice(start, at - 1))
+    blocks.push({ start: match.index, end: at, body: source.slice(bodyStart, at - 1) })
   }
-  return blocks.join('\n')
+  return blocks
+}
+
+/** `selector { declarations }` rules of a block, the selector list split on commas. */
+function rules(body: string): { readonly selectors: string[]; readonly declarations: string }[] {
+  return [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((rule) => ({
+    selectors: rule[1].split(',').map((one) => one.trim().replace(/\s+/g, ' ')),
+    declarations: rule[2],
+  }))
 }
 
 describe('Work.module.css phone rules (K-4)', () => {
-  const phone = phoneBlocks(css)
+  const blocks = phoneBlocks(css)
+  const phoneRules = blocks.flatMap((block) => rules(block.body))
 
-  it.each(['.inboxTable', '.inboxPage a', '.queuePage > a', '.decisionBack', '.decisionForm textarea', '.decisionForm .actions'])(
-    'keeps %s inside the 767px phone block', (selector) => {
-      expect(phone).toContain(selector)
-    })
+  it.each([
+    '.inboxPage a', '.inboxPage button', '.queuePage > a', '.decisionBack', '.queuePage .card .actions a',
+    '.queuePage .card .actions button', '.queuePage .filterCheck', '.decisionForm textarea', '.decisionForm select',
+    '.decisionForm .actions > *', '.decisionForm button',
+  ])('gives %s a 44px touch target on a phone', (selector) => {
+    const own = phoneRules.filter((rule) => rule.selectors.includes(selector))
+    expect(own.some((rule) => TARGET.test(rule.declarations))).toBe(true)
+  })
 
-  it('makes the touch targets 44px only on a phone', () => {
-    expect(phone.match(/min-height: 44px/g)?.length ?? 0).toBeGreaterThanOrEqual(5)
-    const desktop = css.replace(/@media \(max-width: 767px\) \{[\s\S]*?\n\}\n/g, '')
-    expect(desktop).not.toContain('min-height: 44px')
+  it('keeps the queue checkbox row out of the `:has()` rule a browser may drop whole', () => {
+    const row = phoneRules.filter((rule) => rule.selectors.includes('.queuePage .filterCheck'))
+    expect(row.length).toBeGreaterThan(0)
+    for (const rule of row) expect(rule.selectors.some((one) => one.includes(':has('))).toBe(false)
+  })
+
+  it('reaches the desktop with no 44px rule', () => {
+    let desktop = css
+    for (const block of [...blocks].reverse()) desktop = desktop.slice(0, block.start) + desktop.slice(block.end)
+    expect(blocks.length).toBeGreaterThan(0)
+    expect(desktop).not.toMatch(TARGET)
   })
 })
