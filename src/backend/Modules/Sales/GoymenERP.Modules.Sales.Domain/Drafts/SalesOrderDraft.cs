@@ -901,12 +901,13 @@ public sealed partial class SalesOrderDraft
     /// </list>
     /// </summary>
     public CancellationFacts Cancel(long expectedVersion, string actorId, string? reason, CancellationImpactSnapshot impact,
-        DateTimeOffset now)
+        DateTimeOffset now, IReadOnlyList<ServiceLineInvoicedQuantity>? invoicedServiceLines = null)
     {
         var actor = RequireActor(actorId);
         var trimmedReason = RequireCancellable(expectedVersion, reason);
         RequireImpact(impact);
-        var facts = new CancellationFacts(Revision, actor, now.ToUniversalTime(), trimmedReason, impact);
+        var invoiced = RequireInvoicedServiceLines(invoicedServiceLines);
+        var facts = new CancellationFacts(Revision, actor, now.ToUniversalTime(), trimmedReason, impact, invoiced);
         State = SalesDraftState.Cancelled;
         Cancellation = facts;
         Touch(now);
@@ -954,7 +955,7 @@ public sealed partial class SalesOrderDraft
         if (State != SalesDraftState.Draft || Cancellation is not null || ForceClosure is not null || UserClosure is not null
             || facts.Revision != Revision || string.IsNullOrWhiteSpace(facts.CancelledBy) || facts.CancelledBy.Length > MaximumActorLength
             || string.IsNullOrWhiteSpace(facts.Reason) || facts.Reason.Length > MaximumCancellationReasonLength
-            || !IsImpact(facts.Impact))
+            || !IsImpact(facts.Impact) || !FitsInvoicedServiceLines(facts.InvoicedServiceLines))
         {
             throw new InvalidOperationException("Kayıtlı iptal olguları taslakla uyuşmuyor.");
         }

@@ -360,8 +360,8 @@ public sealed partial class SalesDraftServiceTests
             Assert.Equal(System.Text.Json.JsonValueKind.String, sourceJson.GetProperty("invoicedQuantity").ValueKind);
             var source = System.Text.Json.JsonSerializer.Deserialize<SalesInvoiceShipmentSourceV1>(sourceJson.GetRawText(),
                 SalesDraftJson.Options);
-            Assert.Equal(new SalesInvoiceShipmentSourceV1(expected.Share.ShipmentId, expected.Share.DispatchNoteId,
-                expected.Share.NoteLineNo, expected.Share.SalesOrderId, expected.Share.SalesOrderLineId,
+            Assert.Equal(new SalesInvoiceShipmentSourceV1(expected.Share.ShipmentId!.Value, expected.Share.DispatchNoteId!.Value,
+                expected.Share.NoteLineNo!.Value, expected.Share.SalesOrderId, expected.Share.SalesOrderLineId,
                 expected.Share.PriceBasisRevision, expected.Share.ProductId, expected.Share.UnitId,
                 expected.Share.QuantityText), source);
         }

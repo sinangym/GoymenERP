@@ -80,10 +80,18 @@ public sealed partial class SalesInvoiceService(
             return Result(replay, isReplay: true);
         }
 
-        var shares = await ReadSharesAsync(scope, request, cancellationToken);
-        var invoiced = await StoreAsync(scope,
-            () => invoices.FindInvoicedShipmentsAsync([.. request.Shares.Select(share => share.ShipmentId)], cancellationToken),
-            cancellationToken);
+        // B2c-3: a service line's due and rate day is the invoice preparation day — the server's business day of this create.
+        var now = timeProvider.GetUtcNow();
+        var businessDate = Day(now);
+        var serviceRequests = request.ServiceLines ?? [];
+        IReadOnlyDictionary<Guid, SalesInvoiceableShipmentV1> shares = request.Shares.Count == 0
+            ? new Dictionary<Guid, SalesInvoiceableShipmentV1>()
+            : await ReadSharesAsync(scope, request, cancellationToken);
+        IReadOnlySet<Guid> invoiced = request.Shares.Count == 0
+            ? new HashSet<Guid>()
+            : await StoreAsync(scope,
+                () => invoices.FindInvoicedShipmentsAsync([.. request.Shares.Select(share => share.ShipmentId)], cancellationToken),
+                cancellationToken);
         var basisByOrder = await ReadOrdersAsync(scope, shares.Values.Select(share => share.SalesOrderId), cancellationToken);
 
         var reasons = new List<SalesDraftFieldError>();
@@ -109,12 +117,21 @@ public sealed partial class SalesInvoiceService(
             }
         }
 
+        // B2c-3: the service lines, each against its order, its cap and what active invoices already hold.
+        var services = await PrepareServiceLinesAsync(scope, request.CompanyAccountId, serviceRequests, businessDate, reasons,
+            cancellationToken);
+
         // SAT-S13 (SAT-D389 / SAT-D405, SAT-D319 (6), SAT-D322 (1)): every note of a ready share waits on its weighing difference.
         var invoiceKilograms = await AddWeighingDifferenceWaitsAsync(scope, prepared, reasons, cancellationToken);
 
+        var keyItems = prepared.Select(item => new InvoiceKeyItem(item.Field, item.ShipmentDate, item.Share.CustomerPartyId, item.Basis,
+                item.DueDates, IsService: false))
+            .Concat(services.Select(item => new InvoiceKeyItem(item.Field, businessDate, item.Basis.PartyId, item.Basis, item.DueDates,
+                IsService: true)))
+            .ToList();
         if (reasons.Count == 0)
         {
-            RequireOneInvoiceKey(prepared, reasons);
+            RequireOneInvoiceKey(keyItems, businessDate, reasons);
         }
 
         if (reasons.Count > 0)
@@ -122,18 +139,18 @@ public sealed partial class SalesInvoiceService(
             throw NotReady(reasons);
         }
 
-        var first = prepared[0];
-        var now = timeProvider.GetUtcNow();
-        var businessDate = Day(now);
+        var first = keyItems[0];
 
         var rate = first.Basis.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira
             ? null
-            : await ReadRateAsync(scope, first.Basis.CurrencyId, prepared, businessDate, cancellationToken);
+            : await ReadRateAsync(scope, first.Basis.CurrencyId, keyItems, businessDate, cancellationToken);
 
-        var header = new SalesInvoiceHeader(first.Share.CustomerPartyId, first.Share.CompanyAccountId, first.Basis.CurrencyId,
+        var header = new SalesInvoiceHeader(first.PartyId, request.CompanyAccountId, first.Basis.CurrencyId,
             first.Basis.MoneyProfileId, first.Basis.MoneyProfileVersion, first.Basis.MoneyScale, businessDate, rate);
         var inputs = prepared.Select(item => ShareInput(item, invoiceKilograms[item.Share.ShipmentId],
-            basisByOrder[item.Share.SalesOrderId])).ToList();
+            basisByOrder[item.Share.SalesOrderId])).Concat(services.Select(item => ServiceInput(item, businessDate))).ToList();
+        var guards = services.Select(item => new SalesServiceLineInvoiceGuardV1(item.Order.Id, item.Order.Version, item.LineId,
+            item.PreviouslyInvoiced, item.Cap, item.Quantity)).ToList();
         var invoiceId = Guid.NewGuid();
 
         await RequireStillAsync(scope, WritePermission, cancellationToken);
@@ -142,7 +159,13 @@ public sealed partial class SalesInvoiceService(
         try
         {
             stored = await invoices.StoreInvoiceAsync(envelope, requestHash, documentNo => SalesInvoice.Create(invoiceId, scope.CompanyId,
-                documentNo, header, inputs, first.DueDates, first.Basis.DueTerms!, scope.ActorId, now), cancellationToken);
+                documentNo, header, inputs, first.DueDates, first.Basis.DueTerms!, scope.ActorId, now), guards, cancellationToken);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.InvoiceServiceLineOverInvoiced)
+        {
+            // B2c-3: another invoice took the rest between the read and the save (the store re-checked under the counter).
+            throw new SalesDraftServiceException(409, SalesInvoiceProblemCodesV1.ServiceLineOverInvoiced,
+                [new("serviceLines", SalesInvoiceProblemCodesV1.ServiceLineOverInvoiced)]);
         }
         catch (SalesRuleException exception)
         {
@@ -419,7 +442,8 @@ public sealed partial class SalesInvoiceService(
             errors.Add(new("companyAccountId", "required"));
         }
 
-        if (request.Shares is null || request.Shares.Count is 0 or > SalesInvoiceApiV1.MaximumShares)
+        var serviceCount = request.ServiceLines?.Count ?? 0;
+        if (request.Shares is null || request.Shares.Count + serviceCount is 0 or > SalesInvoiceApiV1.MaximumShares)
         {
             errors.Add(new("shares", "count_out_of_range"));
         }
@@ -435,6 +459,7 @@ public sealed partial class SalesInvoiceService(
             }
         }
 
+        ValidateServiceLines(request.ServiceLines, errors);
         if (errors.Count > 0)
         {
             throw new SalesDraftServiceException(400, "validation_failed", errors);
@@ -507,15 +532,9 @@ public sealed partial class SalesInvoiceService(
     {
         // SAT-D228 (EK43): a shipped but uninvoiced dispatch note of a CANCELLED order is invoiceable — the lifecycle is not a
         // gate here; only the invoicing gate below decides. The order itself stays cancelled.
-        var (gate, _) = SalesDraftService.InvoicingGate(order);
-        if (gate != SalesDraftInvoicingGatesV1.Open)
+        if (GateReason(order) is { } gateReason)
         {
-            reasons.Add(new(field, gate switch
-            {
-                SalesDraftInvoicingGatesV1.AwaitingReapproval => SalesInvoiceReasonCodesV1.OrderAwaitingReapproval,
-                SalesDraftInvoicingGatesV1.AwaitingCustomerAcceptance => SalesInvoiceReasonCodesV1.OrderAwaitingCustomerAcceptance,
-                _ => SalesInvoiceReasonCodesV1.OrderNotApproved,
-            }));
+            reasons.Add(new(field, gateReason));
             return null;
         }
 
@@ -539,6 +558,17 @@ public sealed partial class SalesInvoiceService(
 
         var shipmentDate = Day(share.ShippedAtUtc);
         var before = reasons.Count;
+        var dueDates = AddLineWaits(field, basis, line, order, shipmentDate, reasons);
+        return reasons.Count == before ? new PreparedShare(field, share, shipmentDate, basis, line, dueDates) : null;
+    }
+
+    /// <summary>
+    /// The waits of one priced line on its day (the shipment day of a share, B2c-3 the preparation day of a service line): price,
+    /// tax blockers, an exemption document dated after the day (SAT-D186) and the due plan computed from that day (SAT-D54).
+    /// </summary>
+    private static IReadOnlyList<SalesDueDate> AddLineWaits(string field, InvoiceBasis basis, BasisLine line, SalesOrderDraft order,
+        DateOnly shipmentDate, List<SalesDraftFieldError> reasons)
+    {
         if (line.Commercial.UnitPrice is null || line.Commercial.PriceUnitId != line.OrderUnitId)
         {
             reasons.Add(new(field, SalesInvoiceReasonCodesV1.LineUnpriced));
@@ -575,7 +605,21 @@ public sealed partial class SalesInvoiceService(
             dueDates = due.DueDates;
         }
 
-        return reasons.Count == before ? new PreparedShare(field, share, shipmentDate, basis, line, dueDates) : null;
+        return dueDates;
+    }
+
+    /// <summary>The order's invoicing gate (SAT-D103/D114/D115/D121) as a reason; null when it is <c>Open</c>.</summary>
+    private static string? GateReason(SalesOrderDraft order)
+    {
+        var (gate, _) = SalesDraftService.InvoicingGate(order);
+        return gate == SalesDraftInvoicingGatesV1.Open
+            ? null
+            : gate switch
+            {
+                SalesDraftInvoicingGatesV1.AwaitingReapproval => SalesInvoiceReasonCodesV1.OrderAwaitingReapproval,
+                SalesDraftInvoicingGatesV1.AwaitingCustomerAcceptance => SalesInvoiceReasonCodesV1.OrderAwaitingCustomerAcceptance,
+                _ => SalesInvoiceReasonCodesV1.OrderNotApproved,
+            };
     }
 
     /// <summary>
@@ -603,16 +647,39 @@ public sealed partial class SalesInvoiceService(
             pieces, pieces.ToString(CultureInfo.InvariantCulture), item.Line.Commercial, item.Line.Tax!, theoretical, scaleKilograms);
     }
 
-    /// <summary>SAT-D101: one currency and money profile, one due plan (the same terms giving the same dates) for every share.</summary>
-    private static void RequireOneInvoiceKey(IReadOnlyList<PreparedShare> prepared, List<SalesDraftFieldError> reasons)
+    /// <summary>
+    /// SAT-D101: one customer, one currency and money profile, one due plan (the same terms giving the same dates) for every share
+    /// and service line. B2c-3 (SINAN-CEVAP #1189 7592231410 item 3): a service line's day is the preparation day; on a foreign
+    /// currency invoice every shipment share beside a service line must have shipped on that day (USD:
+    /// <c>usd_shipment_day_mismatch</c>, another currency: <c>rate_mismatch</c>); a TL invoice has no day condition.
+    /// </summary>
+    private static void RequireOneInvoiceKey(IReadOnlyList<InvoiceKeyItem> items, DateOnly preparationDay,
+        List<SalesDraftFieldError> reasons)
     {
-        var first = prepared[0];
-        foreach (var item in prepared.Skip(1))
+        var first = items[0];
+        var foreignWithService = first.Basis.CurrencyId != SettingsCurrencyIdentitiesV1.TurkishLira && items.Any(item => item.IsService);
+        foreach (var item in items)
         {
+            if (foreignWithService && !item.IsService && item.Day != preparationDay && item.Basis.CurrencyId == first.Basis.CurrencyId)
+            {
+                reasons.Add(new(item.Field, first.Basis.CurrencyId == SettingsCurrencyIdentitiesV1.UnitedStatesDollar
+                    ? SalesInvoiceReasonCodesV1.UsdShipmentDayMismatch
+                    : SalesInvoiceReasonCodesV1.RateMismatch));
+            }
+        }
+
+        foreach (var item in items.Skip(1))
+        {
+            if (item.IsService && item.PartyId != first.PartyId)
+            {
+                reasons.Add(new(item.Field, SalesInvoiceReasonCodesV1.CustomerMismatch));
+            }
+
             // 2026-11-17 user answer, #1189 6943483644 (GOV-D16) (agent relay): USD shipments on different
             // business days are invoiced separately even if both days resolve to an equal bulletin/rate.
             if (first.Basis.CurrencyId == SettingsCurrencyIdentitiesV1.UnitedStatesDollar
-                && item.Basis.CurrencyId == first.Basis.CurrencyId && item.ShipmentDate != first.ShipmentDate)
+                && item.Basis.CurrencyId == first.Basis.CurrencyId && item.Day != first.Day
+                && !reasons.Any(reason => reason.Field == item.Field && reason.Code == SalesInvoiceReasonCodesV1.UsdShipmentDayMismatch))
             {
                 reasons.Add(new(item.Field, SalesInvoiceReasonCodesV1.UsdShipmentDayMismatch));
             }
@@ -640,13 +707,13 @@ public sealed partial class SalesInvoiceService(
     /// same bulletin day and value (SAT-D101) — that one number is written on the invoice (SAT-D172). The functional scale is the
     /// Settings TRY money profile's (SAT-D223's "2 ondalık").
     /// </summary>
-    private async Task<SalesInvoiceRateSnapshot> ReadRateAsync(Scope scope, Guid currencyId, IReadOnlyList<PreparedShare> prepared,
+    private async Task<SalesInvoiceRateSnapshot> ReadRateAsync(Scope scope, Guid currencyId, IReadOnlyList<InvoiceKeyItem> prepared,
         DateOnly businessDate, CancellationToken cancellationToken)
     {
         var resolver = exchangeRates ?? throw NotReady([new("shares", SalesInvoiceReasonCodesV1.RateUnresolved)]);
         var resolved = new List<(DateOnly Day, DateOnly Bulletin, decimal Rate, string Field)>();
         var reasons = new List<SalesDraftFieldError>();
-        foreach (var group in prepared.GroupBy(item => item.ShipmentDate))
+        foreach (var group in prepared.GroupBy(item => item.Day))
         {
             ExchangeRateResolutionV1? answer;
             try
@@ -733,7 +800,7 @@ public sealed partial class SalesInvoiceService(
             return new InvoiceBasis(order.Revision, order.Header.PartyId, order.Header.CompanyAccountId, order.Header.CurrencyId,
                 order.Money.ProfileId, order.Money.ProfileVersion, order.Money.Scale, order.Header.DueTerms, order.Header.BuyerTax,
                 order.Lines.ToDictionary(line => line.Id, line => new BasisLine(line.OrderUnit.UnitId, line.Commercial, line.Tax,
-                    line.OrderUnit.IsKilogram)));
+                    line.OrderUnit.IsKilogram, line.Product.ProductId, line.Quantity.Value)));
         }
 
         var header = archived.Header
@@ -741,7 +808,7 @@ public sealed partial class SalesInvoiceService(
         return new InvoiceBasis(archived.Revision, header.PartyId, header.CompanyAccountId, header.CurrencyId, archived.MoneyProfileId,
             archived.MoneyProfileVersion, archived.MoneyScale, header.DueTerms, header.BuyerTax,
             archived.Lines.ToDictionary(line => line.LineId, line => new BasisLine(line.OrderUnitId, line.Commercial, line.Tax,
-                IsKilogramUnit(order, line.LineId, line.OrderUnitId))));
+                IsKilogramUnit(order, line.LineId, line.OrderUnitId), line.ProductId, ArchivedQuantity(line.QuantityText))));
     }
 
     // ---- mapping ------------------------------------------------------------------------------------------------------------
@@ -801,9 +868,10 @@ public sealed partial class SalesInvoiceService(
             return new SalesInvoiceKilogramPricesV1(SalesKilogramPriceStatesV1.FormulaGoldenPending);
         var lines = invoice.Lines.OrderBy(line => line.LineNo).Select(line =>
         {
-            // A kg line's invoiced quantity is its scale kg, so its theoretical and actual kg are that quantity (TK4).
-            var theoretical = line.Share.CarriesKilogramInformation ? line.Share.TheoreticalKilograms : line.Share.Quantity;
-            var actual = line.Share.CarriesKilogramInformation ? line.Share.ActualKilograms : line.Share.Quantity;
+            // A kg line's invoiced quantity is its scale kg, so its theoretical and actual kg are that quantity (TK4); a B2c-3 service
+            // line weighs its quantity only in a kg unit.
+            var theoretical = line.Share.KilogramsFor(actual: false);
+            var actual = line.Share.KilogramsFor(actual: true);
             // A maturity surcharge is inside the invoice net and no pre-surcharge net is kept: such a line fails closed on its
             // kg figures and so does the document (K18 / N2), the same rule as the order read (SAT-D465 slice pending).
             var surcharged = HasMaturitySurcharge(line.Share.Commercial);
@@ -991,7 +1059,19 @@ public sealed partial class SalesInvoiceService(
 
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes);
 
-    private sealed record BasisLine(Guid OrderUnitId, CommercialDraftFields Commercial, SalesLineTaxSnapshot? Tax, bool IsKilogram);
+    /// <summary>B2c-3: <see cref="Quantity"/> is the line's quantity in the basis revision (a service line's open-order cap).</summary>
+    private sealed record BasisLine(Guid OrderUnitId, CommercialDraftFields Commercial, SalesLineTaxSnapshot? Tax, bool IsKilogram,
+        Guid ProductId, decimal Quantity);
+
+    /// <summary>An archived line's exact quantity text; an unreadable one is an invalid basis (fail-closed, nothing is invoiced).</summary>
+    private static decimal ArchivedQuantity(string text) =>
+        decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && value > 0m
+            ? value
+            : throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.ReferenceProviderInvalid);
+
+    /// <summary>One share or service line as the SAT-D101 invoice key sees it: its day (shipment or preparation), customer and basis.</summary>
+    private sealed record InvoiceKeyItem(string Field, DateOnly Day, Guid PartyId, InvoiceBasis Basis, IReadOnlyList<SalesDueDate> DueDates,
+        bool IsService);
 
     /// <summary>
     /// AK-4: whether an archived basis line's unit is the kilogram — the order line's own Settings answer for that unit, else

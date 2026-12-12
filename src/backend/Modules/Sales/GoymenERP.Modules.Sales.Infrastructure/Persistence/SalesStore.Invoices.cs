@@ -20,11 +20,19 @@ public sealed partial class SalesStore : ISalesInvoiceStore
     /// <summary>The display-number series of an invoice draft (<c>SF-&lt;UTC year&gt;-&lt;n&gt;</c>): technical text, never the official number (Ö8, SAT-D7).</summary>
     internal const string InvoiceSeries = "SF";
 
+    // B2c-3: the guard-less member delegates to the one operative create below (an explicit interface implementation, so the
+    // reviewed operative method stays a single declaration).
+    Task<SalesInvoiceStoreResult> ISalesInvoiceStore.StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        Func<string, SalesInvoice> build, CancellationToken cancellationToken) =>
+        StoreInvoiceAsync(envelope, requestHash, build, [], cancellationToken);
+
     public async Task<SalesInvoiceStoreResult> StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
-        Func<string, SalesInvoice> build, CancellationToken cancellationToken = default)
+        Func<string, SalesInvoice> build, IReadOnlyList<SalesServiceLineInvoiceGuardV1>? serviceLineGuards = null,
+        CancellationToken cancellationToken = default)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(build);
+        serviceLineGuards ??= [];
         RequireEnvelope(envelope);
         RequireHash(requestHash);
         var companyId = RequireResolvedCompany();
@@ -40,8 +48,19 @@ public sealed partial class SalesStore : ISalesInvoiceStore
 
         var now = timeProvider.GetUtcNow();
         var number = await NextDocumentNumberAsync(companyId, InvoiceSeries, now, cancellationToken);
+        // B2c-3: the service-line cap is checked AFTER the counter read (the counter serialises the company's invoice creates and
+        // the close/cancel of orders with service lines; see SalesStore.ServiceLineInvoicing).
+        await RequireServiceLineGuardsAsync(serviceLineGuards, cancellationToken);
         var invoice = build(SeriesDocumentNo(InvoiceSeries, now, number)) ?? throw new ArgumentException("Fatura kurulmadı.", nameof(build));
         RequireCompany(invoice.CompanyId);
+        var serviceShares = invoice.Lines.Where(line => line.Share.IsServiceLine).ToList();
+        if (serviceShares.Count != serviceLineGuards.Count
+            || serviceShares.Any(line => serviceLineGuards.SingleOrDefault(guard => guard.SalesOrderLineId == line.Share.SalesOrderLineId
+                && guard.SalesOrderId == line.Share.SalesOrderId) is not { } guard || guard.Quantity != line.Share.Quantity))
+        {
+            throw new ArgumentException("Faturanın her hizmet satırı tam olarak bir sınır denetimiyle gelir.", nameof(serviceLineGuards));
+        }
+
         if (!string.Equals(invoice.CreatedBy, actorId, StringComparison.Ordinal))
         {
             throw new ArgumentException("Faturayı hazırlayan, yazma zarfının aktörüdür.", nameof(build));
@@ -200,8 +219,8 @@ public sealed partial class SalesStore : ISalesInvoiceStore
         RequireResolvedCompany();
         var ids = shipmentIds.Distinct().ToArray();
         var found = await dbContext.InvoiceLines.AsNoTracking()
-            .Where(line => line.ReleasedAtUtc == null && ids.Contains(line.ShipmentId))
-            .Select(line => line.ShipmentId)
+            .Where(line => line.ReleasedAtUtc == null && line.ShipmentId != null && ids.Contains(line.ShipmentId.Value))
+            .Select(line => line.ShipmentId!.Value)
             .ToListAsync(cancellationToken);
         return found.ToHashSet();
     }
@@ -223,8 +242,9 @@ public sealed partial class SalesStore : ISalesInvoiceStore
         var found = await (from line in dbContext.InvoiceLines.AsNoTracking()
                            join invoice in dbContext.Invoices.AsNoTracking()
                                on new { line.CompanyId, Id = line.InvoiceId } equals new { invoice.CompanyId, invoice.Id }
-                           where line.ReleasedAtUtc == null && ids.Contains(line.ShipmentId) && invoice.State == finalized
-                           select line.ShipmentId)
+                           where line.ReleasedAtUtc == null && line.ShipmentId != null && ids.Contains(line.ShipmentId.Value)
+                               && invoice.State == finalized
+                           select line.ShipmentId!.Value)
             .ToListAsync(cancellationToken);
         return found.ToHashSet();
     }

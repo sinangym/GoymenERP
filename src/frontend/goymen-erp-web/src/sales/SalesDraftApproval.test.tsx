@@ -165,6 +165,8 @@ describe('S-04 commands', () => {
   it.each([
     ['sales_line_revision_line_linked', 'lineLinked'],
     ['sales_line_revision_line_shipped', 'lineShipped'],
+    // B2c-3: a removed service line an active invoice holds.
+    ['sales_revision_below_invoiced', 'belowInvoiced'],
   ] as const)('SAT-D219: a revision whose removed line got a link before the decision (%s) is refused and says so', async (code, text) => {
     installFetch({
       capabilities: ALL_SALES,

@@ -243,6 +243,12 @@ public static class SalesRuleCodes
     /// approval.
     /// </summary>
     public const string RevisionBelowLoaded = "sales_revision_below_loaded";
+    /// <summary>
+    /// B2c-3 (the invariant of SINAN-CEVAP #1189 7592231410 items 2 and 4): a quantity revision or a line revision may not take a
+    /// service (HZM) line below what active invoices hold of it, nor remove a service line active invoices hold — the
+    /// <see cref="RevisionBelowShipped"/> pattern for a line that is invoiced without a dispatch note. Refused on that line.
+    /// </summary>
+    public const string RevisionBelowInvoiced = "sales_revision_below_invoiced";
     /// <summary>The revised quantity equals the current one: an approval is not asked for nothing.</summary>
     public const string RemainderNoChange = "sales_remainder_no_change";
     /// <summary>The command names a line the order does not have.</summary>
@@ -397,6 +403,18 @@ public static class SalesRuleCodes
 
     /// <summary>API-32 (AT-055, SAT-D94): one shipment share is on an invoice at most once.</summary>
     public const string InvoiceShareDuplicated = "sales_invoice_share_duplicated";
+
+    /// <summary>
+    /// B2c-3 (SINAN-CEVAP #1189 7567469098 item 2, 7592231410): one service (HZM) order line is on one invoice at most once (one
+    /// invoice line per service order line; another quantity of it is another invoice).
+    /// </summary>
+    public const string InvoiceServiceLineDuplicated = "sales_invoice_service_line_duplicated";
+
+    /// <summary>
+    /// B2c-3 (SINAN-CEVAP 7592231410): the active invoices would take more of a service line than its ordered − cancelled − closed
+    /// quantity (the same cap as the B2c-2 purchasing service line).
+    /// </summary>
+    public const string InvoiceServiceLineOverInvoiced = "sales_invoice_service_line_over_invoiced";
 
     /// <summary>API-32 (SAT-D101, SAT-D129): every instalment of the invoice needs its due date ("vade eksik" waits).</summary>
     public const string InvoiceDueDateMissing = "sales_invoice_due_date_missing";

@@ -967,6 +967,9 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<string>("InvoicedServiceLinesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -982,6 +985,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_DraftCancellations_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' AND [Revision] >= 0 AND [DraftVersion] >= 5 AND LEN([CancelledBy]) > 0 AND LEN([Reason]) > 0 AND LEN([ImpactToken]) > 0 AND LEN([CorrelationId]) > 0");
 
                             t.HasCheckConstraint("CK_DraftCancellations_Impact", "ISJSON([ImpactJson]) = 1");
+
+                            t.HasCheckConstraint("CK_DraftCancellations_InvoicedServiceLines", "[InvoicedServiceLinesJson] IS NULL OR ISJSON([InvoicedServiceLinesJson]) = 1");
                         });
                 });
 
@@ -2565,11 +2570,10 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
-                    b.Property<Guid>("DispatchNoteId")
+                    b.Property<Guid?>("DispatchNoteId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("DispatchNoteNumber")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -2606,7 +2610,7 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
-                    b.Property<int>("NoteLineNo")
+                    b.Property<int?>("NoteLineNo")
                         .HasColumnType("int");
 
                     b.Property<int>("PriceBasisRevision")
@@ -2639,10 +2643,13 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SalesOrderLineId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool?>("ServiceUnitIsKilogram")
+                        .HasColumnType("bit");
+
                     b.Property<DateOnly>("ShipmentDate")
                         .HasColumnType("date");
 
-                    b.Property<Guid>("ShipmentId")
+                    b.Property<Guid?>("ShipmentId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("TaxJson")
@@ -2682,10 +2689,13 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_InvoiceLines_LineId");
 
+                    b.HasIndex("CompanyId", "SalesOrderLineId")
+                        .HasDatabaseName("IX_InvoiceLines_CompanyId_SalesOrderLineId");
+
                     b.HasIndex("CompanyId", "ShipmentId")
                         .IsUnique()
                         .HasDatabaseName("UX_InvoiceLines_ActiveShipment")
-                        .HasFilter("[ReleasedAtUtc] IS NULL");
+                        .HasFilter("[ReleasedAtUtc] IS NULL AND [ShipmentId] IS NOT NULL");
 
                     b.ToTable("InvoiceLines", "sales", t =>
                         {
@@ -2704,6 +2714,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_InvoiceLines_LineNo", "[LineNo] >= 1 AND [NoteLineNo] >= 1 AND [PriceBasisRevision] >= 0");
 
                             t.HasCheckConstraint("CK_InvoiceLines_Quantity", "[Quantity] > 0 AND LEN([QuantityText]) > 0 AND LEN([DispatchNoteNumber]) > 0");
+
+                            t.HasCheckConstraint("CK_InvoiceLines_Source", "([ShipmentId] IS NOT NULL AND [DispatchNoteId] IS NOT NULL AND [DispatchNoteNumber] IS NOT NULL AND [NoteLineNo] IS NOT NULL AND [ServiceUnitIsKilogram] IS NULL) OR ([ShipmentId] IS NULL AND [DispatchNoteId] IS NULL AND [DispatchNoteNumber] IS NULL AND [NoteLineNo] IS NULL AND [TheoreticalKg] IS NULL AND [ActualKg] IS NULL AND [ServiceUnitIsKilogram] IS NOT NULL)");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);

@@ -60,6 +60,12 @@ public static class SalesInvoiceApiV1
 
     public const string InvoicesPath = "/api/v1/sales/invoices";
 
+    /// <summary>B2c-3: the service lines of a customer account ready to invoice (<c>?companyAccountId=</c>).</summary>
+    public const string ServiceLineCandidatesPath = "/api/v1/sales/invoices/service-line-candidates";
+
+    /// <summary>B2c-3 technical bound (not a policy): the most orders the service-line candidate read answers at once.</summary>
+    public const int MaximumServiceLineCandidateOrders = 100;
+
     public const int CreatedStatus = 201;
 
     public const string SubmissionPath = "/api/v1/sales/invoices/{id}/submission";
@@ -101,8 +107,19 @@ public sealed record CancelSalesInvoiceRequest(string ExpectedVersion, string? R
 /// <summary>One requested share: the shipment of an approved dispatch note line (AT-055: a shipment is on one active note).</summary>
 public sealed record SalesInvoiceShareRequest(Guid ShipmentId);
 
-/// <summary>API-32 body: the customer account and the whole shipment shares to invoice together (1–500, each once).</summary>
-public sealed record CreateSalesInvoiceRequest(Guid CompanyAccountId, IReadOnlyList<SalesInvoiceShareRequest> Shares);
+/// <summary>
+/// B2c-3 (SINAN-CEVAP #1189 7567469098 item 2, 7592231410): one service (HZM) order line to invoice without a dispatch note — the
+/// order, its line and the quantity THIS invoice takes (exact invariant text in the line's order unit; at most the uninvoiced rest).
+/// </summary>
+public sealed record SalesInvoiceServiceLineRequest(Guid SalesOrderId, Guid SalesOrderLineId, string Quantity);
+
+/// <summary>
+/// API-32 body: the customer account, the whole shipment shares and (B2c-3) the service order lines to invoice together (1–500 in
+/// all, each once). <paramref name="ServiceLines"/> is optional and left out of the canonical hash when absent, so a stock-only
+/// request keeps its earlier identity.
+/// </summary>
+public sealed record CreateSalesInvoiceRequest(Guid CompanyAccountId, IReadOnlyList<SalesInvoiceShareRequest> Shares,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SalesInvoiceServiceLineRequest>? ServiceLines = null);
 
 /// <summary>The strict reader of the create body: unknown members, a null body or a malformed share is a 400 (never repaired).</summary>
 public static class SalesInvoiceJson
@@ -114,6 +131,11 @@ public static class SalesInvoiceJson
         if (request.Shares is null || request.Shares.Any(share => share is null))
         {
             throw new JsonException("Invalid share list.");
+        }
+
+        if (request.ServiceLines is not null && request.ServiceLines.Any(line => line is null || line.Quantity is null))
+        {
+            throw new JsonException("Invalid service line list.");
         }
 
         return request;
@@ -293,6 +315,12 @@ public static class SalesInvoiceReasonCodesV1
     /// order line without one (never expected after AK-4; no back-fill) waits rather than inventing the kg information.
     /// </summary>
     public const string KilogramsPerUnitMissing = "kg_per_unit_missing";
+
+    /// <summary>
+    /// B2c-3: the named order line is not a service line of this customer's order that invoices without a dispatch note (not found,
+    /// another customer, a stock line, or a line removed from the price basis).
+    /// </summary>
+    public const string ServiceLineNotInvoiceable = "service_line_not_invoiceable";
 }
 
 /// <summary>The invoice routes' problem codes beside the draft's (<see cref="SalesDraftProblemCodesV1"/>).</summary>
@@ -334,6 +362,12 @@ public static class SalesInvoiceProblemCodesV1
 
     public const string DifferenceReasonRequired = SalesRuleCodes.InvoiceMatchDifferenceReasonRequired;
     public const string DifferenceNotApplicable = SalesRuleCodes.InvoiceMatchDifferenceNotApplicable;
+
+    /// <summary>
+    /// 409 (not recorded; another invoice may be rejected or cancelled): a service line's quantity is above what is still uninvoiced
+    /// (ordered − cancelled − closed − on active invoices; B2c-3, SINAN-CEVAP #1189 7592231410 item 2). The field error names the line.
+    /// </summary>
+    public const string ServiceLineOverInvoiced = "service_line_over_invoiced";
 }
 
 /// <summary>One amount set as exact invariant text at the currency's scale.</summary>
@@ -357,10 +391,11 @@ public sealed record SalesInvoiceLineFunctionalView(SalesInvoiceAmountsView Amou
 public sealed record SalesInvoiceLineView(
     Guid LineId,
     int LineNo,
-    Guid ShipmentId,
-    Guid DispatchNoteId,
-    string DispatchNoteNumber,
-    int NoteLineNo,
+    // B2c-3: a service (HZM) line has no dispatch note — these four are null and ShipmentDate is the invoice preparation day.
+    Guid? ShipmentId,
+    Guid? DispatchNoteId,
+    string? DispatchNoteNumber,
+    int? NoteLineNo,
     DateOnly ShipmentDate,
     Guid SalesOrderId,
     Guid SalesOrderLineId,
@@ -479,7 +514,7 @@ public sealed record SalesInvoiceExportQuery(string? Format, DateOnly From, Date
 /// API-34 (SAT-D248): one invoice line of the export — the shipment share, the order it came from, the price basis line's discount
 /// and surcharge as entered (percent OR amount), and the frozen amounts as exact invariant text at the currency's scale.
 /// </summary>
-public sealed record SalesInvoiceExportLineV1(int LineNo, string DispatchNoteNumber, int NoteLineNo, DateOnly ShipmentDate,
+public sealed record SalesInvoiceExportLineV1(int LineNo, string? DispatchNoteNumber, int? NoteLineNo, DateOnly ShipmentDate,
     Guid SalesOrderId, string SalesOrderNo, Guid ProductId, Guid UnitId, string Quantity, string NetUnitPrice, string? DiscountPercent,
     string? DiscountAmount, string? SurchargePercent, string? SurchargeAmount, string VatPercent, string? WithholdingShare,
     SalesInvoiceAmountsView Amounts, SalesInvoiceAmountsView? FunctionalAmounts,
@@ -510,6 +545,28 @@ public sealed record SalesInvoiceExportV1(string Format, DateOnly From, DateOnly
 /// <summary>API-34 store answer: the finalised invoices of the range (oldest finalisation first) and whether more exist.</summary>
 public sealed record SalesInvoiceExportBatch(IReadOnlyList<SalesInvoice> Items, bool HasMore);
 
+/// <summary>
+/// B2c-3: what the service read for one service line before the save — the order and its version, the line, the quantity already on
+/// active invoices, the cap (ordered − cancelled − closed) and the quantity this invoice takes. The store checks them again in the save.
+/// </summary>
+public sealed record SalesServiceLineInvoiceGuardV1(Guid SalesOrderId, long OrderVersion, Guid SalesOrderLineId, decimal PreviouslyInvoiced,
+    decimal Cap, decimal Quantity);
+
+/// <summary>
+/// B2c-3: one service order line of the customer that can be invoiced now without a dispatch note — no amount (the price read is not
+/// asked by this read): the order (document number), the line (line number), the product (code and name) and the order unit (code) as
+/// the order line recorded them — the dispatch-share candidate's "product as recorded" — and the ordered, invoiced (active) and
+/// remaining quantities as exact invariant text in the line's order unit.
+/// </summary>
+public sealed record SalesInvoiceServiceLineCandidateView(Guid SalesOrderId, string SalesOrderNo, Guid SalesOrderLineId, int LineNo,
+    Guid ProductId, string ProductCode, string ProductName, Guid UnitId, string UnitCode, string Ordered, string Invoiced, string Remaining);
+
+/// <summary>
+/// B2c-3: one page of the service lines of one customer account ready to invoice (newest order first); <c>nextCursor</c> reads
+/// the next page (null on the last). A page may hold fewer lines than its orders (an order with nothing left shows none).
+/// </summary>
+public sealed record SalesInvoiceServiceLineCandidatesResponse(IReadOnlyList<SalesInvoiceServiceLineCandidateView> Items, string? NextCursor);
+
 /// <summary>What the store did for an invoice create: the invoice, recorded now or replayed, and the first correlation.</summary>
 public sealed record SalesInvoiceStoreResult(SalesInvoice Invoice, SalesDraftWriteOutcome Outcome, string OriginalCorrelationId);
 
@@ -524,6 +581,28 @@ public interface ISalesInvoiceStore
 {
     Task<SalesInvoiceStoreResult> StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         Func<string, SalesInvoice> build, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// B2c-3: the create with service lines. After the invoice counter is read in the save (every invoice create of the company moves
+    /// it, so racing creates and the order close/cancel that also move it are serialised by its version), each guard is checked
+    /// again: the order's version is still the one read and the line's active invoiced quantity is still
+    /// <see cref="SalesServiceLineInvoiceGuardV1.PreviouslyInvoiced"/> (else a concurrent change), and the new quantity fits the cap
+    /// (else <see cref="SalesRuleCodes.InvoiceServiceLineOverInvoiced"/>). Without guards this is the stock-only create.
+    /// </summary>
+    Task<SalesInvoiceStoreResult> StoreInvoiceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        Func<string, SalesInvoice> build, IReadOnlyList<SalesServiceLineInvoiceGuardV1> serviceLineGuards,
+        CancellationToken cancellationToken = default) =>
+        serviceLineGuards is { Count: 0 }
+            ? StoreInvoiceAsync(envelope, requestHash, build, cancellationToken)
+            : throw new NotSupportedException("This invoice store does not invoice service lines.");
+
+    /// <summary>
+    /// B2c-3: the quantity of each service order line among <paramref name="salesOrderLineIds"/> on ACTIVE invoice lines of this
+    /// company (a rejected or cancelled invoice has released its lines; a line without any active invoice is absent).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> FindActiveServiceInvoicedQuantitiesAsync(IReadOnlyCollection<Guid> salesOrderLineIds,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This invoice store does not invoice service lines.");
 
     /// <summary>The stored answer of a key (same content and actor), null when the key is new; another content or actor is a 409.</summary>
     Task<SalesInvoiceStoreResult?> FindInvoiceReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,
@@ -621,6 +700,13 @@ public interface ISalesInvoiceStore
 public interface ISalesInvoiceService
 {
     Task<SalesInvoiceCommandResult> CreateInvoiceAsync(CreateSalesInvoiceRequest request, SalesCommandMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// B2c-3: the service (HZM) order lines of one customer account that can be invoiced now (invoicing gate open, quantity left).
+    /// Needs <c>sales.invoices.read</c>; no amount is answered. <paramref name="cursor"/> is the previous page's <c>nextCursor</c>.
+    /// </summary>
+    Task<SalesInvoiceServiceLineCandidatesResponse> GetServiceLineCandidatesAsync(Guid companyAccountId, string? cursor = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>API-33: sends the draft to approval. Needs <c>sales.invoices.write</c> and price read.</summary>

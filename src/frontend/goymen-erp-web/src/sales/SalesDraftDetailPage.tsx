@@ -1330,6 +1330,7 @@ function commandNotice(attempt: CommandAttempt): string | null {
           : error.code === 'sales_line_revision_line_linked' ? T.approval.lineLinked
           : error.code === 'sales_revision_below_shipped' ? T.approval.belowShipped
           : error.code === 'sales_revision_below_loaded' ? T.approval.belowLoaded
+          : error.code === 'sales_revision_below_invoiced' ? T.approval.belowInvoiced
             // SAT-D123 (EK18): no approval without due terms.
             : error.code === 'sales_due_terms_required' ? T.approval.dueTermsRequired
               // SAT-D201 (EK31): a fason order is not sent for approval while a service line has no per-kg price.

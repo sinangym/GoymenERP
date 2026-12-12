@@ -191,9 +191,12 @@ export function decodeInstalment(value: unknown): InvoiceInstalment | null {
 export interface InvoiceLine {
   readonly lineId: string
   readonly lineNo: number
-  /** The shipment (Logistics) this line invoices, and its dispatch note number — what a customer return may name (SAT-D293). */
-  readonly shipmentId: string
-  readonly dispatchNoteNumber: string
+  /**
+   * The shipment (Logistics) this line invoices, and its dispatch note number — what a customer return may name (SAT-D293).
+   * Both null on a service (HZM) line, invoiced without a dispatch note (B2c-3, SINAN-CEVAP #1189 7592231410).
+   */
+  readonly shipmentId: string | null
+  readonly dispatchNoteNumber: string | null
   readonly productId: string
   readonly unitId: string
   readonly quantity: string
@@ -223,9 +226,15 @@ function decodeLine(value: unknown): InvoiceLine | null {
   // SAT-D434: the kg information is both values or neither, each an exact positive decimal.
   if (o !== null && ((o.theoreticalKg === undefined) !== (o.actualKg === undefined)
     || (o.theoreticalKg !== undefined && (!isAmount(o.theoreticalKg) || !isAmount(o.actualKg))))) return null
+  // B2c-3: the four dispatch facts are all present (a shipment share) or all null (a service line), never half of them; a
+  // service line was never weighed, so it carries no kg information.
+  const serviceLine = o !== null && o.shipmentId === null
+  if (o !== null && (serviceLine
+    ? o.dispatchNoteId !== null || o.dispatchNoteNumber !== null || o.noteLineNo !== null || o.theoreticalKg !== undefined
+    : !isReferenceId(o.shipmentId) || !isReferenceId(o.dispatchNoteId) || !isText(o.dispatchNoteNumber)
+      || !isPositiveCount(o.noteLineNo))) return null
   if (
-    o === null || !isReferenceId(o.lineId) || !isPositiveCount(o.lineNo) || !isReferenceId(o.shipmentId)
-    || !isReferenceId(o.dispatchNoteId) || !isText(o.dispatchNoteNumber) || !isPositiveCount(o.noteLineNo)
+    o === null || !isReferenceId(o.lineId) || !isPositiveCount(o.lineNo)
     || !isDateOnly(o.shipmentDate) || !isReferenceId(o.salesOrderId) || !isReferenceId(o.salesOrderLineId)
     || !isText(o.priceBasisRevision) || !isReferenceId(o.productId) || !isReferenceId(o.unitId) || !isAmount(o.quantity)
     || !isAmount(o.netUnitPrice) || !isAmount(o.vatPercent) || !(o.withholdingShare === null || isAmount(o.withholdingShare))
@@ -235,8 +244,8 @@ function decodeLine(value: unknown): InvoiceLine | null {
   return {
     lineId: o.lineId,
     lineNo: o.lineNo,
-    shipmentId: o.shipmentId,
-    dispatchNoteNumber: o.dispatchNoteNumber,
+    shipmentId: serviceLine ? null : (o.shipmentId as string),
+    dispatchNoteNumber: serviceLine ? null : (o.dispatchNoteNumber as string),
     productId: o.productId,
     unitId: o.unitId,
     quantity: o.quantity,

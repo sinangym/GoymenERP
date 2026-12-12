@@ -233,7 +233,7 @@ acceptance are separate axes; the UI may derive one summary state (UI-15), the A
 | Route | `GET /api/v1/sales/drafts/{id}/status` (`GetSalesOrderDraftStatusV1`) under `sales.drafts.read`: `{draftVersion, revision, lifecycle, internalApproval, customerAcceptance, source, realization, invoicing, financialClosure, readyToClose}`, each axis `{state, …}`; the invoicing axis is `{state, gate, priceBasisRevision}` (SAT-D103, contract delta EK13 — see "Revisions during re-approval"). Private/no-store, company-bound; 404 is code-less; a 503 is the service's own (the Sales store, an unregistered permission name — `permission_unregistered`); an owner failure is an axis state, never a 503. Read-only in every module. |
 | Aggregate axes | Lifecycle (SAT-D32): the stored `Cancelled` / `Closed`; otherwise `Active` once the order was approved (current revision approved, or an approved revision archived by a revision awaiting re-approval), else `Draft`. Internal approval is the stored state; customer acceptance is `NotRequired` (pre-Q9) / `Pending` / `Accepted` of the current revision, with the revision of the latest recorded acceptance. |
 | Ready to close | `readyToClose` (SAT-D32, "kapanmaya hazır", "tüm eksenler tamamlansa"): true only when ALL seven axes are complete — lifecycle `Active`, internal approval `Approved` with no pending remainder change, customer acceptance `Accepted`/`NotRequired`, realization `Completed` and source, invoicing and financial closure complete (their owners' own `Complete`, through `ISalesOrderOwnerAxesSourceV1`). `NoSource`, `Unreadable` and `PolicyUnavailable` are never complete, so while those three owners do not exist the flag is always false (SAT-D221, EK40: every axis is required; no interim narrowing). A flag only: the order is never closed automatically; the user closes it with `POST …/{id}/close` (SAT-D32, see "User closure of a 'kapanmaya hazır' order"), which recomputes this same flag inside its save. |
-| Realization | Shipped totals from the AT-024 `ISalesOrderDeliveryReadPortV1` (Logistics; never its tables), judged by the domain `SalesRealizationCalculator` (SAT-D5, SAT-D15–D17, SAT-D29–D31): per line in the order unit, deviation = \|shipped − ordered\|, band decided exactly as deviation × 100 ≥ percent × ordered (bounds inclusive). Line states: `NotStarted`; `Partial` (open and short outside the tolerance: not banded, SAT-D16); `Completed` (within the tolerance, over or under, SAT-D5 — or over-delivered in the WARN band, SAT-D29, or a force-closed shortfall in the WARN band, SAT-D31: then `band` is `Warn` and `warning` is true); `AwaitingApproval` (over-delivered in the APPROVAL band without a recorded over-delivery approval covering the shipped total, SAT-D30 / SAT-D213 — see "Over-delivery approval"; the approved variant is `Completed` with `approvedOverDelivery` true); `OutsideTolerance` (over-delivered in the block band); `ClosedWithRemainder` (force-closed and short beyond the warn band; carries the recorded closed remainder). The axis: any `OutsideTolerance` → that; else any `AwaitingApproval` → that; all `Completed` → `Completed`; all `NotStarted` → `NotStarted`; only `Completed`/`ClosedWithRemainder` → `ClosedWithRemainder`; else `Partial`; the axis `warning` is true when any line carries the warning. Measurement basis: `basisRevision` — the current quantities while the current revision is approved; while a revision awaits re-approval the LAST APPROVED revision's line quantities (the archived snapshot; `ordered` shows that quantity), never the new unapproved ones; if that snapshot does not hold every line exactly the axis is `PendingReapproval` (nothing judged, no owner asked). Line shapes: a `NotStarted` line always carries `direction` "Under", `deviation` = `ordered` and no band; `PolicyUnavailable`/`Unreadable`/`PendingReapproval` lines carry no direction, deviation or band. Customer returns are NOT netted (SAT-D33): each line shows `approvedReturned` from the API-10 `ISalesOrderCustomerReturnReadPortV1` beside the shipped total (null when that owner is not composed or unreadable; it never takes the realization down). |
+| Realization | Shipped totals from the AT-024 `ISalesOrderDeliveryReadPortV1` (Logistics; never its tables), judged by the domain `SalesRealizationCalculator` (SAT-D5, SAT-D15–D17, SAT-D29–D31): per line in the order unit, deviation = \|shipped − ordered\|, band decided exactly as deviation × 100 ≥ percent × ordered (bounds inclusive). Line states: `NotStarted`; `Partial` (open and short outside the tolerance: not banded, SAT-D16); `Completed` (within the tolerance, over or under, SAT-D5 — or over-delivered in the WARN band, SAT-D29, or a force-closed shortfall in the WARN band, SAT-D31: then `band` is `Warn` and `warning` is true); `AwaitingApproval` (over-delivered in the APPROVAL band without a recorded over-delivery approval covering the shipped total, SAT-D30 / SAT-D213 — see "Over-delivery approval"; the approved variant is `Completed` with `approvedOverDelivery` true); `OutsideTolerance` (over-delivered in the block band); `ClosedWithRemainder` (force-closed and short beyond the warn band; carries the recorded closed remainder). The axis: any `OutsideTolerance` → that; else any `AwaitingApproval` → that; all `Completed` → `Completed`; all `NotStarted` → `NotStarted`; only `Completed`/`ClosedWithRemainder` → `ClosedWithRemainder`; else `Partial`; the axis `warning` is true when any line carries the warning. Measurement basis: `basisRevision` — the current quantities while the current revision is approved; while a revision awaits re-approval the LAST APPROVED revision's line quantities (the archived snapshot; `ordered` shows that quantity), never the new unapproved ones; if that snapshot does not hold every line exactly the axis is `PendingReapproval` (nothing judged, no owner asked). Line shapes: a `NotStarted` line always carries `direction` "Under", `deviation` = `ordered` and no band; `PolicyUnavailable`/`Unreadable`/`PendingReapproval` lines carry no direction, deviation or band. A service (HZM) line of a normal order is measured on its finalized invoiced quantity instead (see "Service (HZM) line invoicing (B2c-3)", item 8). Customer returns are NOT netted (SAT-D33): each line shows `approvedReturned` from the API-10 `ISalesOrderCustomerReturnReadPortV1` beside the shipped total (null when that owner is not composed or unreadable; it never takes the realization down). |
 | Tolerance | Read ONLY through `ISettingsSalesPolicyProviderV1.GetSalesDeliveryToleranceAsync` for the order's business date (SAT-D29; the date Sales reads its other Settings profiles on), and only when a line needs it (something shipped, or the order force-closed). Not composed, refused, of another company, inactive, outside its own window or not a valid ladder → the axis is `PolicyUnavailable` (lines that need it carry no judged state) — never a default percent. The profile identity, version, percents and window used are on the wire. Per-product/operation overrides (also SAT-D5) do not exist in the Settings record yet. |
 | Fail-closed | Delivery owner not composed, failing or malformed (another company/order, unknown line, another unit, delivered above shipped, above the Ö2 scale, an overflowing sum) → `Unreadable` with no numbers. Source (MOD-05/API-11), invoicing (S5) and financial closure (MOD-04) have no owner module on main → `NoSource`, never complete or zero. |
 | Evidence | Unit: `SalesRealizationCalculatorTests`, `SalesDraftServiceTests.Status`. HTTP: `SalesDraftHttpAcceptanceTests.Status_axes_are_a_private_read_…`. Real SQL + real host: `SalesOrderStatusSqlServerRelationalAcceptanceTests` (two inventoried cases: real Logistics shipments with the real GDC tolerance, a business date before every approved tolerance, company isolation and authority). |
@@ -1168,6 +1168,76 @@ converted to kilograms; a service line asks no theoretical kg/unit at the approv
 `adet` only). Delivery, dispatch and invoicing of a service line are not opened by this change.
 `20261209175541_AllowServiceLineWithoutStockUnit`: Down refuses with **THROW 52553** while any line has no stock unit
 (forward fix); a store of only stocked lines rolls back freely.
+
+### Service (HZM) line invoicing (B2c-3)
+
+SINAN-CEVAP on Issue #1189 7567469098 item 2 and 7592231410: a service line needs no dispatch note; after the order approval
+it is invoiced directly (`POST /api/v1/sales/invoices` takes optional `serviceLines: [{ salesOrderId, salesOrderLineId,
+quantity }]` beside `shares`; `GET /api/v1/sales/invoices/service-line-candidates?companyAccountId=[&cursor=]` lists what is
+left, under `sales.invoices.read`, no amount). Stock lines still go through dispatch notes. A subcontract (fason, SAT-D175)
+order is never invoiced here (`service_line_not_invoiceable`, not listed): it keeps its own subcontract invoice flow.
+
+1. The service line's due date and rate day are the invoice preparation day ("Fatura hazırlama günü": the server's business
+   day of the create) — the shipment date's place in SAT-D54/D170; point-due orders are unchanged; no service date field.
+2. Partial invoicing: each invoice takes a chosen quantity (in the order unit's scale, at most 3 decimals); at most the
+   line's quantity in the SAME revision the invoice prices on (SAT-D103 basis: the current revision, or the archived approved
+   one for a rejected re-approval or a customer-rejected revision — a rejected 10→15 stays capped at 10) minus what active
+   invoices hold (`SalesOrderDraft.ServiceLineInvoiceCap`); the candidate read shows the same basis quantity as "ordered".
+   Above it: 409 `service_line_over_invoiced` (not recorded under the key). The store re-checks under the company's invoice number counter (`SalesStore.ServiceLineInvoicing`):
+   every invoice create moves it and an order close/cancel with service lines moves its version, so racing writers lose with
+   409 `concurrent_change` instead of over-invoicing — no lock hint, no raw SQL.
+3. A service line shares an invoice with the customer's shipment shares under SAT-D101 (one customer, currency, rate, due).
+   On a foreign-currency invoice every share beside a service line must have shipped on the preparation day (USD:
+   `usd_shipment_day_mismatch`, another currency: `rate_mismatch`); a TL invoice has no day condition. A line that is not a
+   service line of the customer's order is `service_line_not_invoiceable`.
+4. Order cancel / force-close / user close keeps the invoiced part and takes nothing new: the cancellation stores
+   `InvoicedServiceLinesJson`, the force-closure's per-line "shipped" total of a service line is its active invoiced quantity
+   (the closure snapshot reuses that column for service lines; closed remainder = ordered − invoiced); the force-close
+   preview's `shipped` of a service line is likewise its invoiced quantity. A cancelled or closed order (or a closed line) has
+   no invoiceable remainder: quantity a later rejected, cancelled or officially cancelled invoice releases is NOT invoiceable
+   again (Sinan, Issue #1189: "Siparişin geri açılması gerekir") — the candidate read hides it and a create is refused
+   (`service_line_not_invoiceable`; the store answers `service_line_over_invoiced` under the counter). Only a reopened order
+   could invoice it again; Sales has no reopen path today, so it is refused.
+5. Rejection, cancellation and the proved official cancellation release the quantity like a shipment share (the line's
+   release stamp; `UX_InvoiceLines_ActiveShipment` now skips service lines, `IX_InvoiceLines_CompanyId_SalesOrderLineId`
+   serves the sum).
+6. The invariant (the `sales_revision_below_shipped` pattern): a quantity revision, a line revision (removal or product change)
+   and the approval of a reduced revision never take a service line below what active invoices hold of it, nor remove one they
+   hold — 422 `validation_failed` with `sales_revision_below_invoiced` on that line (`lines[i].quantity`, `removed[i].lineId`;
+   at a re-approval `removedLines[i].lineId` under 409 `sales_revision_blocked`), not recorded. The store re-checks a lowered
+   or removed service line under the invoice number counter in the same save. The candidate read shows the order document
+   number, line number, product code and name and order unit code as the order line recorded them.
+7. The candidate read is paged in SQL (`ListServiceLineOrdersAsync`): open, non-subcontract orders of the account whose gate can
+   be open (approved, or rejected with an archived revision) and that hold a service line with something left, newest first
+   (`createdAtUtc desc, id desc`), with an account-bound `nextCursor` (`invalid_cursor` for another list's cursor) — old fully
+   invoiced orders never starve a new one.
+8. Sinan, Issue #1189 P2-2 ("Onaylı miktar faturalanınca tamam"): the order invoiced-quantity read
+   (`ISalesOrderInvoicedQuantityReadPortV1`) includes a FINALIZED, unreleased service invoice line with its order line and
+   quantity, carrying the invoice's finalization `admissionId` and `finalizedVersion` (both omitted on a shipment line); a
+   draft, submitted or approved one is not invoiced yet. Each such line is proved from Sales' own rows (one finalization row,
+   one finalized event naming the line once with `serviceLineSource`); an officially cancelled service-only invoice is answered
+   as a cancelled-invoice proof from its official cancellation row and event; anything inconsistent is `Unavailable`. A
+   stock-only order's answer and token are unchanged. A service line's **invoicing target** is the domain's
+   `ServiceLineInvoiceTarget`: the approved basis quantity (the `Basis` archive rule) − cancelled − closed — i.e. the quantity a
+   cancellation kept as invoiced, the force-closed or line-closed invoiced quantity, else the basis; unknown (no approved basis)
+   → null. Delivery progress shows the real invoiced quantity of a service line and its remaining = max(target − invoiced, 0)
+   (no progress when the target or the read is unavailable). The owner invoicing and financial-closure axes (normal orders;
+   subcontract orders unchanged) count a service line complete when invoiced = target (compared instead of the shipped shares;
+   a shipment share on a service line, a missing target or a service invoice line without its finalization identity →
+   Unknown); its Finance settlement is read with that identity. A service-only order with nothing to invoice (target 0) is
+   invoicing complete but never financially complete (no settlement proves it). **Realization** (Sinan, Issue #1189:
+   "Onaylı miktar faturalanınca"): a service line of a normal order is realized by that same finalized invoiced quantity
+   against its target, never by a shipment and with no tolerance — invoiced = target → `Completed` (direction `None`,
+   deviation 0), some → `Partial`, none → `NotStarted` (both `Under` by target − invoiced); an unreadable read, an unknown
+   target or more invoiced than the target → the line `Unreadable` and the axis `Unreadable` (fail-closed). Its `shipped` /
+   `delivered` stay the delivery owner's figures. Stock lines are unchanged; a stock + service order is `Completed` only when
+   both are; `readyToClose` and the user closure follow the existing rules. Subcontract orders are unchanged (their service
+   lines are never judged this way and the invoiced quantity is not read for them).
+
+The finalized event carries `serviceLineSource` instead of `shipmentSource` for such a line (stock-only events are byte
+identical); Accounting skips it for inventory cost and COGS. A customer return of a service line is refused (not decided).
+`20261210163805_AllowServiceLineInvoicing`: Down refuses with **THROW 52556** while a service invoice line or a cancellation
+keeping invoiced service quantities exists (forward fix).
 
 ### Service (HZM) line controls and physical consumers (B2c-2b)
 

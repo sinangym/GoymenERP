@@ -31,6 +31,50 @@ export const INVOICE_DRAFT_CREATE_TEXT = {
   /** A 409 other than `invoice_not_ready` (the same key with other shares, or a concurrent save): nothing was prepared. */
   createConflict: 'Fatura taslağı hazırlanmadı; seçili paylar başka bir işlemle çakıştı. Liste yeniden okundu.',
   newDraftHeading: 'Hazırlanan fatura taslağı',
+  /** B2c-3: the chosen service lines join the group's shares in one draft. */
+  withServiceLines: (count: number) => `Seçili ${count} hizmet satırı da bu taslağa alınır.`,
+  serviceLinesInvalid: 'Seçili hizmet satırlarının miktarlarını düzeltin.',
+  /** 409 `service_line_over_invoiced` (not recorded under the key): the quantity is more than what is still uninvoiced. */
+  serviceOverInvoiced:
+    'Hizmet satırının faturalanmamış kalanı bu miktara yetmiyor; hiçbir şey hazırlanmadı. Hizmet satırları yeniden okundu.',
+} as const
+
+/**
+ * B2c-3 (SINAN-CEVAP #1189 7567469098 madde 2, 7592231410): service (HZM) order lines invoiced without a dispatch note. The
+ * remaining quantity, the cap and every amount are the server's; the screen proposes the remaining quantity only.
+ */
+export const INVOICE_SERVICE_LINE_TEXT = {
+  heading: 'Faturaya hazır hizmet satırları',
+  intro:
+    'Onaylı siparişlerin hizmet satırları irsaliye olmadan faturalanır. Önerilen miktar sunucunun bildirdiği faturalanmamış ' +
+    'kalandır; daha az miktar girerek kısmi faturalayabilirsiniz. Vade ve kur günü fatura hazırlama günüdür.',
+  filterHint: 'Hizmet satırlarını görmek için listeyi bir müşteriye göre süzün.',
+  subject: 'hizmet satırları',
+  caption: 'Faturaya hazır hizmet satırları',
+  select: (label: string) => `${label} hizmet satırını faturaya al`,
+  quantityLabel: (label: string) => `${label} faturalanacak miktar`,
+  order: 'Sipariş / satır',
+  product: 'Ürün',
+  unit: 'Birim',
+  ordered: 'Sipariş miktarı',
+  invoiced: 'Faturalanan',
+  remaining: 'Faturalanmamış kalan',
+  quantity: 'Faturalanacak miktar',
+  loadMore: 'Daha fazla hizmet satırı yükle',
+  loadingMore: 'Hizmet satırları yükleniyor…',
+  moreFailed: 'Sonraki hizmet satırları okunamadı; gösterilen satırlar duruyor. Yeniden deneyin.',
+  quantityError: {
+    required: 'Miktar girin.',
+    invalid: 'Miktar bir sayı olmalı.',
+    'ambiguous-separator': 'Miktarı belirsiz yazmayın: binlik ayırıcı kullanmayın, ondalık için virgül kullanın.',
+    'not-positive': 'Miktar sıfırdan büyük olmalı.',
+    scale: 'Miktar en fazla 3 ondalık basamak olabilir.',
+  },
+  selectedCount: (count: number) => `${count} hizmet satırı seçili.`,
+  serviceOnlyHeading: 'Yalnız hizmet satırlarıyla fatura taslağı',
+  serviceOnlyCreate: 'Hizmet satırlarıyla fatura taslağı hazırla',
+  noneSelected: 'Fatura taslağı için en az bir hizmet satırı seçin.',
+  unknownLine: 'Hizmet satırı',
 } as const
 
 /**
@@ -63,6 +107,8 @@ export const INVOICE_NOT_READY_REASON_TEXT: Readonly<Record<string, string>> = {
   weighing_kg_transfer_pending: 'Kantar kg değeri fatura satırlarına henüz aktarılamıyor; satır bazında kantar kg bilgisi bekleniyor.',
   kg_per_unit_missing: 'Adetli satırın onayda kaydedilen teorik kg/adet değeri yok; fatura hazırlanmaz.',
   weighing_difference_unavailable: 'İrsaliyenin kantar farkı kaydı okunamadı.',
+  service_line_not_invoiceable: 'Hizmet satırı faturaya hazır değil ya da bulunamadı.',
+  service_line_over_invoiced: 'Miktar, hizmet satırının faturalanmamış kalanından fazla.',
 }
 
 export const invoiceNotReadyReasonText = (code: string): string =>

@@ -268,7 +268,14 @@ public sealed record DeliveryScheduleSnapshot(
 /// cancelled (the impact the user saw) is kept by the store beside it; the domain decides only the transition.
 /// </summary>
 public sealed record CancellationFacts(
-    int Revision, string CancelledBy, DateTimeOffset CancelledAtUtc, string Reason, CancellationImpactSnapshot Impact);
+    int Revision, string CancelledBy, DateTimeOffset CancelledAtUtc, string Reason, CancellationImpactSnapshot Impact,
+    IReadOnlyList<ServiceLineInvoicedQuantity>? InvoicedServiceLines = null);
+
+/// <summary>
+/// B2c-3 (SINAN-CEVAP #1189 7592231410 item 4): the quantity of one service (HZM) line that was on active invoices when the order was
+/// cancelled — only that part stays invoiceable, the uninvoiced rest is cancelled. Exact, in the line's order unit.
+/// </summary>
+public sealed record ServiceLineInvoicedQuantity(Guid LineId, decimal Quantity);
 
 /// <summary>
 /// DEC-SAL-005: the impact preview the cancellation was decided on, as the caller computed it from the owners' answers —

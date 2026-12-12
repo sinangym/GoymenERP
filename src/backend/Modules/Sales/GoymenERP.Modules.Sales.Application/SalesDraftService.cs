@@ -1113,9 +1113,25 @@ public sealed partial class SalesDraftService(
                             throw new SalesFutureAllocationReleaseException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable, false);
                         var loading = await ReadLoadingAsync(scope, permission, draft, token)
                             ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
+                        // B2c-3: a reduced service line is never accepted below what active invoices hold of it.
+                        var serviceReductionIds = reductions.Where(reduction => reduction.Line.IsServiceLine)
+                            .Select(reduction => reduction.Line.Id).ToArray();
+                        IReadOnlyDictionary<Guid, decimal> invoiced;
+                        try
+                        {
+                            invoiced = serviceReductionIds.Length == 0 ? new Dictionary<Guid, decimal>()
+                                : await store.FindActiveServiceInvoicedQuantitiesAsync(serviceReductionIds, token);
+                        }
+                        catch (SalesDraftStoreException)
+                        {
+                            throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
+                        }
                         var lines = new List<SalesOrderFutureDemandReductionLineV1>(reductions.Count);
                         foreach (var reduction in reductions)
                         {
+                            if (reduction.Line.IsServiceLine && reduction.NewQuantity < invoiced.GetValueOrDefault(reduction.Line.Id))
+                                throw new SalesDraftServiceException(422, "validation_failed",
+                                    [new("lines", SalesRuleCodes.RevisionBelowInvoiced)]);
                             var loaded = loading.GetValueOrDefault(reduction.Line.Id);
                             var shipped = loaded?.Shipped ?? 0m;
                             if (reduction.NewQuantity < shipped)

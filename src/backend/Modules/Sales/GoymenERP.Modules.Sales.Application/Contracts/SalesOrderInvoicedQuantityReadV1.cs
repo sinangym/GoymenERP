@@ -2,9 +2,18 @@ namespace GoymenERP.Modules.Sales.Application.Contracts;
 
 public enum SalesOrderInvoicedQuantityReadOutcomeV1 { Available = 1, Unavailable = 2 }
 
-/// <summary>Exact quantities from current, actually finalized Sales invoice lines; no prices or financial return inference.</summary>
+/// <summary>
+/// Exact quantities from current, actually finalized Sales invoice lines; no prices or financial return inference. B2c-3 (Sinan,
+/// Issue #1189 P2-2): a service (HZM) line has no shipment claim, so its line carries the finalization's Finance admission identity
+/// (<paramref name="AdmissionId"/>, <paramref name="FinalizedVersion"/>) itself; a shipment line leaves both null (the shipment
+/// claim proves them).
+/// </summary>
 public sealed record SalesOrderInvoicedQuantityLineV1(Guid InvoiceId, Guid InvoiceLineId, Guid SalesOrderLineId,
-    Guid UnitId, decimal Quantity, string InvoiceKind, string SourceVersion);
+    Guid UnitId, decimal Quantity, string InvoiceKind, string SourceVersion,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? AdmissionId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? FinalizedVersion = null);
 
 /// <summary>History flag is part of the same bounded source snapshot: null means unknown; true requires separate Finance cancellation proof.</summary>
 public sealed record SalesOrderInvoicedQuantityReadV1(Guid CompanyId, Guid SalesOrderId,

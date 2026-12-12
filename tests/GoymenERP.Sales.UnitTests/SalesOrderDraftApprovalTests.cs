@@ -175,7 +175,10 @@ public sealed class SalesOrderDraftApprovalTests
             "RecordSourcePlan", "Reject", "RejectRemainderChange",
             "RequestRemainderChange", "RescheduleDelivery", "ReviseCommercial", "ReviseHeader",
             // SAT-D167 (EK24): so is the line revision (it reuses RequireQuantityRevisable, which only reads).
-            "ReviseLines", "ReviseQuantities", "Submit", "Withdraw"], entries);
+            "ReviseLines", "ReviseQuantities",
+            // B2c-3: ServiceLineInvoiceCap is a query (the most a service line may hold on active invoices); ServiceLineBasisQuantity
+            // and ServiceLineInvoiceTarget are queries too (P2-2: the basis quantity and the invoicing-complete target).
+            "ServiceLineBasisQuantity", "ServiceLineInvoiceCap", "ServiceLineInvoiceTarget", "Submit", "Withdraw"], entries);
 
         var draft = Draft();
         draft.Withdraw(2, Preparer, "SENTETIK", T0);
