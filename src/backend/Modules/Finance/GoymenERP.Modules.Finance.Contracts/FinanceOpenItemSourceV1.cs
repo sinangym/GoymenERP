@@ -39,6 +39,13 @@ public static class FinanceOpenItemSourceKinds
 
     /// <summary>An overpayment to a supplier not yet tied to an invoice: a receivable from the supplier.</summary>
     public const string OpeningSupplierOverpayment = "opening.supplier-overpayment.v1";
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7591553851 item 2): the customer receivable an opening instrument had closed (in the portfolio, at
+    /// the bank or endorsed at the opening), re-opened when that instrument is dishonoured or returned: a receivable with its
+    /// due date and aging, allocatable like any open receivable. Written once, by the status change, from its movement.
+    /// </summary>
+    public const string OpeningInstrumentReopenedReceivable = "opening.instrument-reopened-receivable.v1";
 }
 
 public sealed record FinanceOpenItemSourceReference(

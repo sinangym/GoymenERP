@@ -475,6 +475,18 @@ internal sealed class CustomerInstrumentRow : IFinanceTenantRow
     /// <summary>P2-f1a: the supplier account it was endorsed to; set exactly once, with <c>Endorsed</c>, and kept after.</summary>
     public Guid? EndorseePartyId { get; set; }
     public Guid? EndorseeCompanyAccountId { get; set; }
+
+    /// <summary>
+    /// P2-f2: the opening date of an instrument recorded by the opening batch (its first movement's date); null for every
+    /// instrument received in the ERP. <see cref="ReceivedOn"/> keeps the original receipt date from the file.
+    /// </summary>
+    public DateOnly? OpeningOn { get; set; }
+
+    /// <summary>
+    /// P2-f2: the status the opening recorded (1, 2, 4, 5 or 7), never changed afterwards; it tells what the instrument
+    /// already did to its customer before the opening (<see cref="GoymenERP.Modules.Finance.Contracts.CustomerInstrumentOpening"/>).
+    /// </summary>
+    public int? OpeningStatus { get; set; }
     public string ReceivedBy { get; set; } = string.Empty;
     public DateTimeOffset ReceivedAtUtc { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;

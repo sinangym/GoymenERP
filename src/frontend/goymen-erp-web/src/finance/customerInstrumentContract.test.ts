@@ -34,13 +34,16 @@ describe('customer instrument decoders', () => {
       instrumentBody({ amount: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_BANK } } }),
       { ...instrumentBody(), extra: true },
       instrumentBody({ bankName: null }),
-      instrumentBody({ status: 'Collected', treasuryAccountId: INSTRUMENT_BANK }),
+      instrumentBody({ status: 'Collected' }),
       instrumentBody({ status: 'AtBankForCollection' }),
       instrumentBody({ collectionSourceId: INSTRUMENT_SOURCE }),
       instrumentBody({ status: 'Endorsed' }),
       instrumentBody({ dueOn: '2026-02-30' }),
     ]
     for (const body of refused) expect(decodeCustomerInstrument(body, INSTRUMENT_COMPANY).ok).toBe(false)
+    // P2-f2: an instrument whose receivable the opening closed is collected as a bank inflow, without a collection source.
+    expect(decodeCustomerInstrument(instrumentBody({ status: 'Collected', treasuryAccountId: INSTRUMENT_BANK }),
+      INSTRUMENT_COMPANY).ok).toBe(true)
     expect(decodeCustomerInstrument(instrumentBody({
       kind: 'PromissoryNote', bankName: null, status: 'Protested',
     }), INSTRUMENT_COMPANY).ok).toBe(true)

@@ -68,6 +68,10 @@ export const KIND_LABEL: Readonly<Record<PartyLedgerEntryKind, string>> = {
   EndorsedInstrumentToSupplier: 'Müşteri çeki/senedi tedarikçiye ciro edildi (borç kapandı)',
   CustomerInstrumentEndorsementReversal: 'Ciro edilen evrak karşılıksız döndü (alacak yeniden açıldı)',
   EndorsedInstrumentToSupplierReversal: 'Ciro edilen evrak karşılıksız döndü (borç yeniden açıldı)',
+  OpeningInstrumentReceivable: 'Açılış çeki/senedi — açılış alacağı',
+  OpeningInstrumentClosure: 'Açılış çeki/senedi — alacağı kapattı',
+  OpeningInstrumentReopened: 'Açılış çeki/senedi karşılıksız / iade (alacak yeniden açıldı)',
+  OpeningGivenInstrumentDebt: 'Açılış verilen çeki/senedi — açılış borcu',
 }
 
 /** Borçlu / alacaklı from the company's view of the party's account. */

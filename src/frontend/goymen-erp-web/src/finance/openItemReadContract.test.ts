@@ -70,6 +70,8 @@ describe('FI04 open item decoder', () => {
     ['a numeric direction', wire({ direction: 1 })],
     ['a sales installment marked payable', wire({ direction: 'Payable' })],
     ['a purchase installment marked receivable', wire({ sourceKind: 'official.incoming-invoice-installment.v1' })],
+    ['a re-opened opening receivable marked payable (P2-f2)',
+      wire({ direction: 'Payable', sourceKind: 'opening.instrument-reopened-receivable.v1' })],
     ['an unknown status', wire({ status: 'Overdue' })],
     ['a numeric status', wire({ status: 1 })],
     ['a status without amounts', wire({ initialAmount: redacted, outstandingAmount: redacted })],
