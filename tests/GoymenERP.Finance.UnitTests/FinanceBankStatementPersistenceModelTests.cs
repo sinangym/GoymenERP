@@ -119,8 +119,9 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
             "20261210073544_WidenRealizedExchangeSourcesForOffsets",
             "20261210073605_AddCustomerInstrumentAllocations",
             "20261210103102_AddEndorsementAllocationFxAndTransfer",
-            "20261210140659_AddInstrumentOpeningBatches" },
-            db.Database.GetMigrations().TakeLast(24));
+            "20261212131622_AddPartyOffsetReversals",
+            "20261212152526_AddInstrumentOpeningBatches" },
+            db.Database.GetMigrations().TakeLast(25));
         var legMigration = new ScopeBankStatementTransferMatchesToAccountLegs();
         Assert.Empty(legMigration.UpOperations.OfType<SqlOperation>());
         var legGuard = Assert.IsType<SqlOperation>(legMigration.DownOperations[0]).Sql;

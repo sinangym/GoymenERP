@@ -146,7 +146,10 @@ public sealed partial class FinanceOpenItemReadService(
                         && (offset.ReceivableOpenItemId == row.Id || offset.PayableOpenItemId == row.Id))
                     .Select(offset => new HistoricalOffset(offset.Id, offset.CompanyId, offset.PartyId, offset.CompanyAccountId,
                         offset.CurrencyId, offset.ReceivableOpenItemId, offset.PayableOpenItemId, offset.AmountText,
-                        offset.OccurredOn)).ToList()))
+                        offset.OccurredOn, dbContext.PartyOffsetReversals
+                            .Where(reversal => reversal.CompanyId == offset.CompanyId && reversal.OffsetId == offset.Id
+                                && reversal.Status == FinancePartyOffsetStatuses.Approved)
+                            .Select(reversal => (DateOnly?)reversal.OccurredOn).SingleOrDefault())).ToList()))
                 .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
         }

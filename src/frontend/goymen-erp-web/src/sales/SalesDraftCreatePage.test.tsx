@@ -599,6 +599,28 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     expect(screen.queryByTestId('sales-customer-more-status')).toBeNull()
   })
 
+  it('says when a new customer term cannot be read and offers to search again, keeping the form (#1294 review N3)', async () => {
+    const retrySearch = vi.fn()
+    const source: UseReferenceOptions = (companyId) =>
+      companyId === COMPANY_A
+        ? {
+            status: 'ready',
+            options: OPTIONS_A,
+            accountsOffer: { items: OPTIONS_A.accounts, nextCursor: null, loadingMore: false, moreFailed: null, loadMore: vi.fn(), searchFailed: 'http-503', retrySearch },
+          }
+        : { status: 'unavailable' }
+    installFetch({ onCreate: () => deferred<Response>().promise })
+    renderSalesApp(PATH, source)
+    await fillExample()
+    const failed = screen.getByTestId('sales-customer-search-failed')
+    expect(failed.getAttribute('role')).toBe('alert')
+    expect(failed.textContent).toContain(T.references.accountsSearchFailed('http-503'))
+    expect(screen.queryByTestId('sales-customer-more-status')).toBeNull()
+    expect(customerBox()).toBeTruthy()
+    await userEvent.click(within(failed).getByRole('button', { name: T.references.accountsSearchRetry }))
+    expect(retrySearch).toHaveBeenCalledTimes(1)
+  })
+
   it('sends null when nothing is chosen; choosing another account clears the chosen references', async () => {
     const fetch = installFetch({ onCreate: () => deferred<Response>().promise })
     renderSalesApp(PATH)
