@@ -1243,8 +1243,10 @@ public sealed class CustomerInstrumentService(
         var rows = await (
                 from instrument in instruments
                 join movement in latest on instrument.Id equals movement.InstrumentId
-                // P2-f2: an opening reversal never existed for the risk.
+                // P2-f2: an opening reversal never existed for the risk. P2-e3 (#1325 review B P3): a settled dishonoured
+                // instrument is a closed record whose money the paying cheques / receipts already show — left out the same way.
                 where movement.ToStatus != (int)CustomerInstrumentStatus.OpeningReversed
+                    && movement.ToStatus != (int)CustomerInstrumentStatus.DishonouredSettled
                 select new
                 {
                     instrument.Id, instrument.OpeningStatus,
@@ -1273,11 +1275,9 @@ public sealed class CustomerInstrumentService(
                     return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
                 }
 
-                // Fully collected by the view's day: shown with the collected instruments (its settlement step is recorded
-                // on the day the last collection was saved, which may be later than that collection's economic date).
-                facts.Add(remaining.IsZero
-                    ? row.Fact with { Status = (int)CustomerInstrumentStatus.DishonouredSettled }
-                    : row.Fact with { AmountText = remaining.Text });
+                // Fully collected by the view's day: left out like a settled one (its settlement step is recorded on the day
+                // the last collection was saved, which may be later than that collection's economic date).
+                if (!remaining.IsZero) facts.Add(row.Fact with { AmountText = remaining.Text });
             }
             else
             {

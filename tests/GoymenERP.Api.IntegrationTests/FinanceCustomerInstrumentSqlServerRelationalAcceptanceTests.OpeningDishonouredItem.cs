@@ -87,12 +87,13 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         // Review A v2 P1-1: the risk view reads a settled instrument (with the collected ones, no exposure), never a 500.
         var settledView = await RiskViewAsync(run, owners);
         Assert.Equal((0, "0.00"), (settledView.Dishonoured.Count, settledView.Dishonoured.Amount.Money!.Amount));
-        Assert.Equal((3, "1800.00"), (settledView.Collected.Count, settledView.Collected.Amount.Money!.Amount));
+        // #1325 review B P3: the settled cheque is left out (its 900 is the two paying cheques' 300 + 600), never counted twice.
+        Assert.Equal((2, "900.00"), (settledView.Collected.Count, settledView.Collected.Amount.Money!.Amount));
         Assert.Equal((0, "0.00"), (settledView.OpenExposure.Count, settledView.OpenExposure.Amount.Money!.Amount));
-        // Fully collected as of its economic date (before the step's recording day): already with the collected ones.
+        // Fully collected as of its economic date (before the step's recording day): already out of the risk view.
         var collectedThen = await RiskViewAsync(run, owners, new DateOnly(2026, 12, 8));
         Assert.Equal((0, "0.00"), (collectedThen.Dishonoured.Count, collectedThen.Dishonoured.Amount.Money!.Amount));
-        Assert.Equal((1, 1, "600.00"), (collectedThen.Collected.Count - 2,
+        Assert.Equal((2, 1, "600.00"), (collectedThen.Collected.Count,
             (await RiskViewAsync(run, owners, new DateOnly(2026, 12, 7))).Dishonoured.Count,
             (await RiskViewAsync(run, owners, new DateOnly(2026, 12, 7))).Dishonoured.Amount.Money!.Amount));
         // Review A v2 P2: the automatic step is audited in the same save under the triggering allocation's correlation id.
@@ -147,6 +148,29 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
                 RecordedBy, RecordedAtUtc, CorrelationId)
             VALUES (NEWID(), @c, @i, 99, 10, 6, '2026-12-12', N'SENTETIK', SYSDATETIMEOFFSET(), N'SENTETIK'); SELECT 1
             """, ("@c", CompanyA), ("@i", cheque)));
+    }
+
+    [SqlServerFact]
+    public async Task A_dishonoured_cheque_partly_paid_before_go_live_links_holds_only_its_open_amount_and_settles_on_its_collection()
+    {
+        // SINAN-CEVAP 7657376509 card 1 item 1: the line's document amount (900) meets the cheque; 300 was paid in Mikro.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var cheque = await SeedOpeningBouncedChequeAsync(run, owners, "SENTETIK-KE-CEK-1", "900.00");
+        var itemId = await SeedDishonouredItemAsync(run, owners, "600.00", cheque, documentAmount: "900.00");
+        await AssertRiskAsync(run, owners, receivable: 600m, documentary: 600m);
+        // The part paid before go-live has no date of its own: it counts from the cheque's opening day (2026-11-30) on — the
+        // day the cheque itself first appears in the dated view.
+        Assert.Equal("600.00", (await RiskViewAsync(run, owners, new DateOnly(2026, 11, 30))).Dishonoured.Amount.Money!.Amount);
+
+        var collection = await CollectAsync(run, owners, "SENTETIK-KE-TAHSIL-4", "600.00", "ke-4");
+        Assert.Equal(CommandOutcome.Succeeded,
+            (await AllocateAsync(run, collection, itemId, "1", "600.00", "ke-4", new DateOnly(2026, 12, 6))).Outcome);
+        Assert.Equal("10|2", await InstrumentAsync(run, cheque));
+        await AssertRiskAsync(run, owners, receivable: null, documentary: null);
+        var settled = await RiskViewAsync(run, owners);
+        Assert.Equal((0, 1), (settled.Dishonoured.Count, settled.Collected.Count));
     }
 
     private static async Task<CustomerInstrumentRiskFigures> RiskViewAsync(Run run, Owners owners, DateOnly? asOf = null)
@@ -219,7 +243,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
     }
 
     /// <summary>An approved SENTETIK open receivables batch with one KarsiliksizEvrak line, its receipt and its open item.</summary>
-    private static async Task<Guid> SeedDishonouredItemAsync(Run run, Owners owners, string amount, Guid? linkedInstrument)
+    private static async Task<Guid> SeedDishonouredItemAsync(Run run, Owners owners, string amount, Guid? linkedInstrument,
+        string? documentAmount = null)
     {
         await using var db = run.Context(CompanyA);
         var now = DateTimeOffset.UtcNow;
@@ -256,7 +281,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             CompanyAccountId = owners.Account, ItemKind = FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument,
             OpenItemSourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable, DocumentNumber = "SENTETIK-KE-CEK-1",
             DocumentDate = new DateOnly(2026, 9, 1), DueOn = new DateOnly(2026, 10, 20), CurrencyId = Currency, CurrencyCode = "TRY",
-            OriginalAmountText = amount, OutstandingAmountText = amount, Warnings = string.Empty, OpenItemId = item.Id,
+            OriginalAmountText = documentAmount ?? amount, OutstandingAmountText = amount, Warnings = string.Empty, OpenItemId = item.Id,
             LinkedInstrumentId = linkedInstrument,
         });
         await db.SaveChangesAsync();
