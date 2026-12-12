@@ -461,8 +461,7 @@
     min-width: 0;
   }
 
-  .inboxPage a,
-  .home a {
+  .inboxPage a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -474,6 +473,61 @@
 
   .inboxPage .facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * K-4, second slice: the İş kutusu (`queuePage`) and the decision form of a Work decision (`decisionForm`) on a
+ * phone. The queue is already a card list; only its touch targets grow. The decision form stacks: the reason box
+ * and selects take the row, a checkbox is a 44px row of its own, and Onayla/Reddet are 44px buttons side by side.
+ */
+@media (max-width: 767px) {
+  .queuePage > a,
+  .decisionBack,
+  .queuePage .card .actions a,
+  .queuePage .card .actions button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .queuePage .filterCheck,
+  .decisionForm label:has(> input[type='checkbox']) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  .queuePage .filterCheck input[type='checkbox'],
+  .decisionForm input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    flex: none;
+  }
+
+  .decisionForm {
+    min-width: 0;
+  }
+
+  .decisionForm label:not(:has(> input[type='checkbox'])) {
+    display: grid;
+    gap: 4px;
+    margin-block: 0 var(--goy-ds-space-2, 8px);
+  }
+
+  .decisionForm textarea,
+  .decisionForm select,
+  .decisionForm input:not([type='checkbox']) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .decisionForm .actions > * {
+    flex: 1 1 8rem;
+    min-height: 44px;
   }
 }
 

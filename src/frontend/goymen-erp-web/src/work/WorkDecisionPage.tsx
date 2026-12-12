@@ -334,7 +334,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
   const stockScrap = kind === 'inventory.stock-scrap.v1'
   const cost = preview?.rules.find(rule => rule.ruleCode === 'inventory.opening-cost-unit-cost')?.actual
   return <section className={styles.page} aria-labelledby="work-decision-heading"><h1 id="work-decision-heading">{T.title}</h1><p>{T.intro}</p>
-    <Link to="/onaylarim/kuyruk">{T.back}</Link>
+    <Link className={styles.decisionBack} to="/onaylarim/kuyruk">{T.back}</Link>
     {preview !== null && !query.isFetching && !frozen && !reconciledHistorical
       ? <AiWorkRecordPublication companyId={preview.companyId} kind={kind} itemId={preview.itemId} sourceVersion={preview.sourceVersion} /> : null}
     {preview === null ? reconciledHistorical ? <p>{T.priorDecisionResolved}</p> : historicalRetry ? <div><p>{T.priorDecisionPending}</p>
@@ -673,7 +673,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         ? <WorkPurchasingSummary companyId={preview.companyId} orderId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
       {kind !== 'sales.order-draft.v1' && kind !== 'purchasing.order.v1' && !reconciledHistorical
         ? <WorkApprovalEvidenceSummary companyId={preview.companyId} kind={kind} itemId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
-      {(preview.pending || (salesRequest || salesQuoteConversion) && preview.rejectionSupported === true) && !reconciledHistorical ? <fieldset disabled={frozen}>
+      {(preview.pending || (salesRequest || salesQuoteConversion) && preview.rejectionSupported === true) && !reconciledHistorical ? <fieldset className={styles.decisionForm} disabled={frozen}>
         {salesDiscount && preview.salesDiscount ? <><p>{DISCOUNT.reasonHelp}</p>{preview.salesDiscount.lines.filter(line=>line.discountCheck?.requiresApproval===true&&line.discountCheck.approvedBy===null).map(line=><label key={line.lineId}>{DISCOUNT.lineReason(line.lineNo)}<textarea value={currentDiscountReasons[line.lineId]??''} onChange={event=>{setDiscountReasons({...currentDiscountReasons,[line.lineId]:event.target.value});setDiscountReasonBinding(currentDiscountBinding)}} /></label>)}</> : null}
         {salesPriceFloor && preview.salesPriceFloor ? <><p>{FLOOR.reasonHelp}</p>{preview.salesPriceFloor.lines.filter(line=>line.floorException!==null&&line.floorException.approvedBy===null).map(line=><label key={line.lineId}>{FLOOR.lineReason(line.lineNo)}<textarea value={currentFloorReasons[line.lineId]??''} onChange={event=>{setFloorReasons({...currentFloorReasons,[line.lineId]:event.target.value});setFloorReasonBinding(currentFloorBinding)}} /></label>)}</> : null}
         {mapping ? <p>{MAPPING.versions}</p> : null}
