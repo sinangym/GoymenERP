@@ -303,14 +303,34 @@ class ReleaseManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(generator.ReleaseManifestError, "Git top-level"):
             generator.build_manifest(REPOSITORY_ROOT / "src", SOURCE_COMMIT)
 
-        probe = REPOSITORY_ROOT / ".r021-release-manifest-dirty-probe"
-        self.assertFalse(probe.exists())
-        try:
+        # The dirty probe lives in a private sparse clone of the exact commit, never in the shared checkout: CI runs
+        # this suite as parallel shards in one worktree, and a probe there made another shard's clean-tree proof red.
+        with tempfile.TemporaryDirectory() as directory:
+            clone = Path(directory) / "repository"
+            environment = os.environ.copy()
+            environment["GIT_NO_REPLACE_OBJECTS"] = "1"
+
+            def clone_git(*arguments: str) -> None:
+                subprocess.run(
+                    ["git", "-C", str(clone), *arguments],
+                    env=environment, check=True, capture_output=True,
+                )
+
+            subprocess.run(
+                ["git", "clone", "--quiet", "--shared", "--no-checkout", str(REPOSITORY_ROOT), str(clone)],
+                env=environment, check=True, capture_output=True,
+            )
+            clone_git("remote", "set-url", "origin", "https://github.com/sinangym/GoymenERP.git")
+            clone_git("sparse-checkout", "set", "--cone")
+            clone_git("checkout", "--quiet", "--detach", SOURCE_COMMIT)
+            # Control: the clean sparse clone passes the clean-tree proof and stops later, on its skip-worktree index flags.
+            with self.assertRaisesRegex(generator.ReleaseManifestError, "hidden Git index flags"):
+                generator.build_manifest(clone, SOURCE_COMMIT)
+            probe = clone / ".r021-release-manifest-dirty-probe"
             probe.write_text("dirty\n", encoding="utf-8")
             with self.assertRaisesRegex(generator.ReleaseManifestError, "must be clean"):
-                generator.build_manifest(REPOSITORY_ROOT, SOURCE_COMMIT)
-        finally:
-            probe.unlink(missing_ok=True)
+                generator.build_manifest(clone, SOURCE_COMMIT)
+        self.assertFalse((REPOSITORY_ROOT / ".r021-release-manifest-dirty-probe").exists())
 
     def test_exact_source_records_use_commit_blobs_not_worktree_reads(self) -> None:
         records = [
