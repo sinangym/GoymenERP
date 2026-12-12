@@ -12,8 +12,13 @@ ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken b
   yaşlandırmalı açık kalem yapar.
 - **ALS-D142** (hizmet alışında mal kabul yok): ALS-D143 kısmi faturalı hizmet satırında faturasız kalanın
   kapatılmasını ekler.
+- **SAT-D465** (belge düzeyi kg fiyatı = net mal tutarı ÷ net kg; kg'siz hizmet satırları dahil edilmez): SAT-D504
+  bunu kg ile girilen hizmet satırları için genişletir; kg'siz (saat, sefer, adet) hizmet satırları SAT-D465 gereği
+  dışarıda kalır.
+- **SAT-D492** (açık tedarikçi borcu riskten düşülür): SAT-D505 açılıştaki cirolu çekin karşılıksız çıkmasıyla yeniden
+  açılan tedarikçi borcunu bu kapsamın dışında tutar.
 
-Diğer bütün hükümler geçerlidir; özellikle FNS-D147, FNS-D148, FNS-D158, FNS-D159, FNS-D168–FNS-D172, SAT-D492,
+Diğer bütün hükümler geçerlidir; özellikle FNS-D147, FNS-D148, FNS-D158, FNS-D159, FNS-D168–FNS-D172, SAT-D431, SAT-D466,
 SAT-D495–SAT-D503, YOL-D3, YOL-D51, YOL-D52, YOL-D53, YOL-D103, YOL-D105, YOL-D108–YOL-D113, KIM-D133–KIM-D139,
 KLN-D124, AI-D62, AI-D63, AI-D64, DEC-FIN-016, GOV-D7, GOV-D8 ve GOV-D20 aynen sürer.
 
@@ -36,7 +41,8 @@ Issue #1189 SINAN-CEVAP kayıtları:
 [7581201820](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7581201820) (S13),
 [7581557712](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7581557712) (S14),
 [7587202918](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7587202918) (S15–S17),
-[7591553851](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7591553851) (S18–S23).
+[7591553851](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7591553851) (S18–S23),
+[7652151467](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7652151467) (7578572430 md.3 ve 7569560891 (1)–(2) için düzeltme notu).
 
 S2, S3, S4 ve S13'te Sinan serbest metin yazdı; S7, S9 ve S10'da önerilen seçenek seçilmedi. Depo herkese açık
 olduğu için kişi adı, müşteri/tedarikçi adı, gerçek tutar, kur değeri ve limit değeri yazılmaz; örnek sayılar
@@ -86,16 +92,16 @@ Sinan'ın serbest metin cevapları aynen:
 
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
-| AI-D74 | AI güvenlik denetim ayrıntısının yayımlanması (S2) | Herkese açık depoya AI güvenlik katmanındaki boşlukların dosya/satır numaralı tarifi yazılmaz; depoda özet düzeyi kalır, ayrıntılı plan depo dışında Sinan'a verilir. Bulunan boşluklar kod işi olarak izlenir (AI-T1…AI-T10); AI canlıda kapalı başladığı için AI-D62 aktivasyonundan önce kapatılır. Uygulama ayrıntısı (geri alınabilir): paketlerin sırası ve dilimlenmesi oturumların önerisidir. | AI güvenlik katmanı, docs/delivery/arastirma, ana oturum görev listesi |
+| AI-D74 | AI güvenlik denetim ayrıntısının yayımlanması (S2) | Sinan'ın yönlendirmesi: eksikler tespit edilip kapatılır. Bulunan boşluklar kod işi olarak izlenir (AI-T1…AI-T10); AI canlıda kapalı başladığı için AI-D62 aktivasyonundan önce kapatılır. Okuma (geri alınabilir, temkinli; Sinan'ın seçtiği seçenek değildir): herkese açık depoya boşlukların dosya/satır numaralı tarifi yazılmaz, depoda özet düzeyi kalır, ayrıntılı plan depo dışında Sinan'a verilir. Uygulama ayrıntısı (geri alınabilir): paketlerin sırası ve dilimlenmesi oturumların önerisidir. | AI güvenlik katmanı, docs/delivery/arastirma, ana oturum görev listesi |
 | KLN-D131 | Tasarım önerilerinin ERP'ye alınma biçimi (S3, S9) | Premium Glass gibi tasarım önerileri ERP'ye kendi tasarım token'larımız ve kendi React bileşenlerimizle gelir; ERP çalışma zamanına yeni paket eklenmez. Mevcut ekranların varsayılan görünümü ve davranışı değişmez. Grafik kütüphanesinin (ECharts/visx) ERP'ye alınması canlıdan sonra ayrı karardır. Design Lab yalnız sentetik veriyle ve ERP'den ayrı kalır. | Frontend tasarım sistemi, Design Lab dalı |
 | GOV-D21 | Yapıyı bozmayan işlerin zamanlaması (S9, sözlü istek) | Birleşik prompt aşamalı teslim paketinin A sınıfı işleri hemen yazılır ve review'dan geçince merge edilir: cam teması A-PG1…A-PG4, AI-T1 test yardımcıları, DI-00 formül kataloğu belgesi. Şartlar: yeni runtime paketi yok, varsayılan görünüm değişmez, formül yalnız backend calculator, para/stok/yetki/migration yok, her parça ayrı PR ve testleriyle. Prova günleri (19–20 Aralık) merge dondurulur; canlı işi önceliklidir. | Ekran, ana ve Birleşik prompt oturumları |
-| KLN-D132 | Cam teması anahtarı (S10) | "Görünüm: Cam efekti" anahtarı canlının ilk gününden herkese görünür; varsayılan kapalıdır. Cam yalnız çerçeveye uygulanır; tablo, form, tutar ve uyarı metinleri opak kalır; erişilebilirlik tercihlerinde otomatik opak geri dönüş sürer. Uygulama ayrıntısı (geri alınabilir): tercih şimdilik tarayıcıda saklanır; sunucuda kullanıcı başına saklanması canlı sonrası iştir. | Kullanıcı menüsü, tema dosyası |
+| KLN-D132 | Cam teması anahtarı (S10) | "Görünüm: Cam efekti" anahtarı canlının ilk gününden herkese görünür; varsayılan kapalıdır. Cam yalnız çerçeveye uygulanır; tablo, form, tutar ve uyarı metinleri opak kalır; erişilebilirlik tercihlerinde otomatik opak geri dönüş sürer. Uygulama ayrıntısı (geri alınabilir): tercih şimdilik tarayıcıda saklanır ve frontend LF-11 yerel saklama kuralına tabidir (gözden geçirilmiş dosya, baseline kaydı); sunucuda kullanıcı başına saklanması canlı sonrası iştir. | Kullanıcı menüsü, tema dosyası |
 | GOV-D22 | Açık depo ve docs/ui sınıflandırması (S11) | docs/ui varlıkları "public-OK" sayılır, "PRIVATE" ifadeleri düzeltilir. GitHub güvenlik ayarları (secret scanning, push protection, dal koruması, fork PR onayı) ve eski deneme parolasının değiştirilmesi insan kapısıdır; Sinan yapar. | docs/ui README ve manifest, GitHub ayarları |
 | GOV-D23 | Design Lab ve #1269 (S12) | Design Lab main'e girmez, kendi dalında kalır. #1269 kapatılır; içerik Ocak'taki skill konsolidasyonu PR'larıyla gelir. | Lab dalı, #1269 |
 | GOV-D24 | Test bağımlılığı (S13) | Erişilebilirlik testi aracı axe (`@axe-core/playwright`, açık kaynak) yalnız tarayıcı test klasörüne test bağımlılığı olarak eklenir; ERP runtime paketine girmez. Sürüm tam sabitlenir; lisans ve güncel sürüm resmî kaynaktan (npm, GitHub) doğrulanır, `npm audit` sonucu PR'a yazılır. | tests/e2e |
 | FNS-D174 | Farklı para birimli ciro dağıtımı (S5; FNS-D172 ve FNS-D170'i uygular) | USD çek TL faturaya (ve tersi) ciro gününün TCMB döviz satış kuruyla dağıtılır; küsurat farkı kur farkına yazılır. Bu karar FNS-D173'teki dağıtımı farklı para birimine genişletir. | Finans ciro dağıtımı (P2-f1d) |
 | FNS-D175 | Cari devrinde dağıtılmamış ciro kredisi (S6) | Dağıtılmamış ciro tutarı, dağıtılmamış tahsilat gibi bakiyeyle birlikte yeni hesaba aktarılır; eski hesapta kalmaz. Çekin kendisi ve riskteki yeri değişmez. | Cari devri, ciro (P2-f1d) |
-| SAT-D504 | Belge kg fiyatında hizmet satırı (S7) | kg ile girilen hizmet satırları belge kg fiyatına katılır; kart örneğinde (1000 kg mal × 100 TL + 1000 kg boya × 10 TL) 55 TL/kg çıkar. Saat, sefer veya adet birimli hizmet satırı olan belge sorulmadı; mevcut kural (hesaplanamaz) sürer. | Satış belge kg fiyatı (backend calculator, B2c-2) |
+| SAT-D504 | Belge kg fiyatında kg ile girilen hizmet satırı (S7) | kg ile girilen hizmet satırları (ör. fason boyama 1000 kg × 10 TL) belge kg fiyatının payına ve paydasına katılır; kart örneğinde (1000 kg mal × 100 TL + 1000 kg boya × 10 TL) 55 TL/kg çıkar. Saat, sefer veya adet birimli (kg'siz) hizmet satırları SAT-D465 gereği belge kg fiyatına girmez; belge kg fiyatı öteki satırlardan hesaplanır. Kodun bugünkü "hesaplanamaz" gösterimi SAT-D465 dilimine kadar süren fail-closed ara hâldir, karar değildir. Bu karar SAT-D465'i kg ile girilen hizmet satırı için genişletir. SAT-D431 gereği bağımsız golden onaylanmadan gösterim açılmaz (Sınırlar). | Satış belge kg fiyatı (backend calculator, B2c-2), ADET_KG golden EK2 |
 | FNS-D176 | Dövizli cari mahsupta kur farkı (S8) | Aynı para birimindeki dövizli alacak ve borç kalemi mahsup edilince her kalemin fatura kuru ile mahsup günü TCMB döviz satış kuru arasındaki fark gerçekleşen kur farkı olarak yazılır; kalem bazında kuruşa yuvarlama, fatura aday listesine giriş; eksik kur FNS-D170, yuvarlama FNS-D172. Mahsup para hareketi üretmez; hazırlayan onaylayamaz. Bu karar FNS-D157'deki mahsubu dövizli kalemlere genişletir. | Finans cari mahsup (FX-F1b) |
 | ALS-D143 | Hizmet alım siparişinde kısmi faturalı satır (S14) | Yalnız faturalanmamış kalan kapatılabilir veya iptal edilebilir; faturalanan kısım değişmez, satır faturalanan miktarla tamamlanmış olarak biter; fatura ve muhasebe etkisi yoktur. Bu karar ALS-D142'deki hizmet alış akışını genişletir. | Satın alma hizmet siparişi (B2c-2) |
 | FNS-D177 | Çapraz çiftte ciro günü kuru yoksa (S15) | USD çek → TL fatura dağıtımı, ciro gününün kuru yüklenene kadar reddedilir; dövizli tahsilatla aynı. Ciro işleminin kendisi etkilenmez. "Kur yoksa dağıtım yapılır" kuralı (FNS-D170) yalnız kur farkı satırının beklemesi içindir. Bu karar FNS-D174'ü günceller. | Finans ciro dağıtımı |
@@ -103,20 +109,26 @@ Sinan'ın serbest metin cevapları aynen:
 | FNS-D179 | Devirden sonra karşılıksız cirolu çek (S17) | Tahsilat kuralıyla bölünür: devirden önce eski hesapta kapanan kısım eski hesapta, yeni hesapta dağıtılan kısım yeni hesapta yeniden açılır. Bu karar FNS-D175'i genişletir. | Finans ciro, cari devri |
 | YOL-D115 | Açılışta karşılıksız/protestolu evrakın alacağı (S18; YOL-D112'yi uygular) | Alacak açık alacak (P2-e) dosyasından gelir; evrak satırı cari ekstreye ikinci kez yazmaz. | Çek/senet açılışı (P2-f2), açık alacak dosyası |
 | YOL-D116 | Açılış çeki sonradan karşılıksız/iade olursa (S19) | Geri yazılan alacak vadesi ve yaşlandırmasıyla açık kalem olur; tahsilat dağıtılabilir, yaşlandırmada görünür (normal karşılıksız çekle aynı sonuç). Bu karar YOL-D107'yi genişletir. | Çek/senet açılışı (P2-f2), açık kalem |
-| SAT-D505 | Açılıştaki cirolu çek karşılıksız çıkarsa yeniden açılan tedarikçi borcu (S20; SAT-D502'yi uygular) | Ekstrede görünür, müşteri riskinden düşülmez (temkinli). | Satış kredi riski |
+| SAT-D505 | Açılıştaki cirolu çek karşılıksız çıkarsa yeniden açılan tedarikçi borcu (S20; SAT-D502'yi uygular) | Ekstrede görünür, müşteri riskinden düşülmez (temkinli). Bu karar SAT-D492'deki düşülecek açık tedarikçi borcu kapsamını açılış cirolu çekinin karşılıksızından yeniden açılan borç için daraltır. | Satış kredi riski |
 | YOL-D117 | Açılış evrakının ters çevrilmesi (S21) | Yükleyen dışında yetkili bir kişi tek işlemle ters kayıt yazar; silme yok. | Çek/senet açılışı (P2-f2) |
 | YOL-D118 | Açılış çekinde banka bilgisi (S22) | Alınan çekte çekin bankası/şubesi (bankName, branchName) ve çekin tahsile verildiği kendi banka hesabımız ayrı ayrı tutulur; şablon v2 ikisini de taşır. Sistemdeki banka hesabıyla eşleşme yöntemi (ad, kod veya IBAN) seçilmedi. Uygulama ayrıntısı (geri alınabilir): bugünkü ad eşleşmesi (onaylı, para hareketine açık, aynı para birimi). | Cek_Senet şablon v2, çek/senet açılışı |
 | YOL-D119 | Açılış çekinin banka tahsilinde ekstre eşleşmesi (S23) | Şimdilik elle eşleştirilir; otomatik eşleşme canlı sonrası ayrı iştir. | Banka ekstresi içe aktarımı |
 
-S1 (#1276'nın merge teyidi) ve S4 (belge PR'larında CI) uygulama ve süreç notudur, karar numarası almaz. S4 için
+S1 (#1276'nın merge teyidi) ve S4 (belge PR'larında CI) uygulama ve süreç notudur, karar numarası almaz. S4'te Sinan seçenek seçmedi; Issue #1189 7569560891 (2)'deki "iptal edilebilir" ifadesi #1189 7652151467 ile düzeltildi. S4 için
 22 Ekim kuralı aynen uygulanır: yalnız `docs/**` değiştiren PR'da CI şartı yoktur; `contracts/**`, CI'ın okuduğu
 dosya veya `.github/**` değiştiren PR'da fresh CI şarttır.
 
 ## Sınırlar
 
 - Sorulmayan ve prova sonrasına kalan kararlar (`NEEDS-SINAN`): bordo tema kontrastı (C-PG2), tasarım sistemi eki
-  (C-PG3), aşamalı teslim paketinin K-1…K-11 maddeleri; cari mahsup izinlerinin hangi role verileceği.
-- FNS-D174–FNS-D179, FNS-D176, SAT-D504, SAT-D505, ALS-D143 ve YOL-D115–YOL-D117 K3 kod dilimleridir
+  (C-PG3), aşamalı teslim paketinin K-1…K-11 maddeleri; cari mahsup izinlerinin hangi role verileceği; açılış çek
+  şablonundaki banka hesabının sistemdeki hesapla eşleşme yöntemi (ad, kod veya IBAN; YOL-D118); AI güvenlik
+  ayrıntısının yayımlanmaması okumasının teyidi (AI-D74).
+- **SAT-D504 golden şartı:** SAT-D431 ve SAT-D465 gereği `ADET_KG_FORMUL_GOLDEN_V1_EK2.md`'ye kg ile girilen hizmet
+  satırı örnekleri (kart örneği 55 TL/kg, iade, SAT-D466 sıfır/negatif) eklenip bağımsız onaylanmadan gösterim açılmaz.
+  Fason satırının kg kaynağı (SAT-D503: teslim tartısı net kg), teorik/gerçek kg ayrımı ve alış tarafı golden'da
+  sabitlenir; karar gerektiren nokta `NEEDS-SINAN` olur.
+- FNS-D174–FNS-D179, SAT-D504, SAT-D505, ALS-D143 ve YOL-D115–YOL-D118 K3 kod dilimleridir
   (para/risk/formül/stok); bu dosya kodu değiştirmez.
 - Yeni izin adları ve rol atamaları (ör. cari mahsup öner/onayla) insan kapısıdır; bu dosya grant vermez.
 - Bu dosya kod, test, seed, sözleşme, rol–yetki taslağı, `KARAR_SICILI` veya `ACIK_KARARLAR` değiştirmez; hiçbir

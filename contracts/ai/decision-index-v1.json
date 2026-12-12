@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "2db84c0f39beb6a4c6b796fc716020bae713ab2e5edb9848a062d27dae2eba6c",
+ "source_set_sha256": "03a48d284cc932b9b2b0b91834a40e093da9fc4c197a9a5a1a2e19e27d13650d",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1018,7 +1018,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
    "kind": "sinan_kararlari",
-   "sha256": "e6a77584b8438c25557babf619ada1e9066787818a612bd48129966b4d7feb81"
+   "sha256": "1187ae0220627be7721ab9fda7a4d45dfaa725b2b3c091f227b6abdf0a42a844"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -42880,7 +42880,14 @@
     "SAT-D431"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "SAT-D504",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -55383,6 +55390,12 @@
      "type": "gunceller",
      "confidence": "acik",
      "extent": "kismi"
+    },
+    {
+     "by": "SAT-D505",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
     }
    ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
@@ -57374,14 +57387,14 @@
    "id": "AI-D74",
    "kind": "sinan_karari",
    "title": "AI güvenlik denetim ayrıntısının yayımlanması (S2)",
-   "text": "Herkese açık depoya AI güvenlik katmanındaki boşlukların dosya/satır numaralı tarifi yazılmaz; depoda özet düzeyi kalır, ayrıntılı plan depo dışında [KİŞİ]'a verilir. Bulunan boşluklar kod işi olarak izlenir (AI-T1…AI-T10); AI canlıda kapalı başladığı için AI-D62 aktivasyonundan önce kapatılır. Uygulama ayrıntısı (geri alınabilir): paketlerin sırası ve dilimlenmesi oturumların önerisidir.",
+   "text": "[KİŞİ]'ın yönlendirmesi: eksikler tespit edilip kapatılır. Bulunan boşluklar kod işi olarak izlenir (AI-T1…AI-T10); AI canlıda kapalı başladığı için AI-D62 aktivasyonundan önce kapatılır. Okuma (geri alınabilir, temkinli; [KİŞİ]'ın seçtiği seçenek değildir): herkese açık depoya boşlukların dosya/satır numaralı tarifi yazılmaz, depoda özet düzeyi kalır, ayrıntılı plan depo dışında [KİŞİ]'a verilir. Uygulama ayrıntısı (geri alınabilir): paketlerin sırası ve dilimlenmesi oturumların önerisidir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 89
+    "line": 95
    },
    "also_seen_in": [],
    "scope": {
@@ -57414,7 +57427,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 90
+    "line": 96
    },
    "also_seen_in": [],
    "scope": {
@@ -57443,7 +57456,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 91
+    "line": 97
    },
    "also_seen_in": [],
    "scope": {
@@ -57465,14 +57478,14 @@
    "id": "KLN-D132",
    "kind": "sinan_karari",
    "title": "Cam teması anahtarı (S10)",
-   "text": "\"Görünüm: Cam efekti\" anahtarı canlının ilk gününden herkese görünür; varsayılan kapalıdır. Cam yalnız çerçeveye uygulanır; tablo, form, tutar ve uyarı metinleri opak kalır; erişilebilirlik tercihlerinde otomatik opak geri dönüş sürer. Uygulama ayrıntısı (geri alınabilir): tercih şimdilik tarayıcıda saklanır; sunucuda kullanıcı başına saklanması canlı sonrası iştir.",
+   "text": "\"Görünüm: Cam efekti\" anahtarı canlının ilk gününden herkese görünür; varsayılan kapalıdır. Cam yalnız çerçeveye uygulanır; tablo, form, tutar ve uyarı metinleri opak kalır; erişilebilirlik tercihlerinde otomatik opak geri dönüş sürer. Uygulama ayrıntısı (geri alınabilir): tercih şimdilik tarayıcıda saklanır ve frontend LF-11 yerel saklama kuralına tabidir (gözden geçirilmiş dosya, baseline kaydı); sunucuda kullanıcı başına saklanması canlı sonrası iştir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 92
+    "line": 98
    },
    "also_seen_in": [],
    "scope": {
@@ -57501,7 +57514,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 93
+    "line": 99
    },
    "also_seen_in": [],
    "scope": {
@@ -57532,7 +57545,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 94
+    "line": 100
    },
    "also_seen_in": [],
    "scope": {
@@ -57561,7 +57574,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 95
+    "line": 101
    },
    "also_seen_in": [],
    "scope": {
@@ -57590,7 +57603,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 96
+    "line": 102
    },
    "also_seen_in": [],
    "scope": {
@@ -57606,7 +57619,7 @@
      "target": "FNS-D173",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 96,
+     "line": 102,
      "target_known": true
     },
     {
@@ -57647,7 +57660,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 97
+    "line": 103
    },
    "also_seen_in": [],
    "scope": {
@@ -57675,23 +57688,35 @@
   {
    "id": "SAT-D504",
    "kind": "sinan_karari",
-   "title": "Belge kg fiyatında hizmet satırı (S7)",
-   "text": "kg ile girilen hizmet satırları belge kg fiyatına katılır; kart örneğinde (1000 kg mal × 100 TL + 1000 kg boya × 10 TL) 55 TL/kg çıkar. Saat, sefer veya adet birimli hizmet satırı olan belge sorulmadı; mevcut kural (hesaplanamaz) sürer.",
+   "title": "Belge kg fiyatında kg ile girilen hizmet satırı (S7)",
+   "text": "kg ile girilen hizmet satırları (ör. fason boyama 1000 kg × 10 TL) belge kg fiyatının payına ve paydasına katılır; kart örneğinde (1000 kg mal × 100 TL + 1000 kg boya × 10 TL) 55 TL/kg çıkar. Saat, sefer veya adet birimli (kg'siz) hizmet satırları SAT-D465 gereği belge kg fiyatına girmez; belge kg fiyatı öteki satırlardan hesaplanır. Kodun bugünkü \"hesaplanamaz\" gösterimi SAT-D465 dilimine kadar süren fail-closed ara hâldir, karar değildir. Bu karar SAT-D465'i kg ile girilen hizmet satırı için genişletir. SAT-D431 gereği bağımsız golden onaylanmadan gösterim açılmaz (Sınırlar).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 98
+    "line": 104
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Belge kg fiyatında hizmet satırı (S7)",
-    "affected": "Satış belge kg fiyatı (backend calculator, B2c-2)"
+    "area": "Belge kg fiyatında kg ile girilen hizmet satırı (S7)",
+    "affected": "Satış belge kg fiyatı (backend calculator, B2c-2), ADET_KG golden EK2"
    },
-   "references": [],
-   "relations": [],
+   "references": [
+    "SAT-D465",
+    "SAT-D431"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "SAT-D465",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 104,
+     "target_known": true
+    }
+   ],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
@@ -57714,7 +57739,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 99
+    "line": 105
    },
    "also_seen_in": [],
    "scope": {
@@ -57732,7 +57757,7 @@
      "target": "FNS-D157",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 99,
+     "line": 105,
      "target_known": true
     },
     {
@@ -57766,7 +57791,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 100
+    "line": 106
    },
    "also_seen_in": [],
    "scope": {
@@ -57782,7 +57807,7 @@
      "target": "ALS-D142",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 100,
+     "line": 106,
      "target_known": true
     }
    ],
@@ -57806,7 +57831,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 101
+    "line": 107
    },
    "also_seen_in": [],
    "scope": {
@@ -57823,7 +57848,7 @@
      "target": "FNS-D174",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 101,
+     "line": 107,
      "target_known": true
     }
    ],
@@ -57847,7 +57872,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 102
+    "line": 108
    },
    "also_seen_in": [],
    "scope": {
@@ -57863,7 +57888,7 @@
      "target": "FNS-D173",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 102,
+     "line": 108,
      "target_known": true
     }
    ],
@@ -57887,7 +57912,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 103
+    "line": 109
    },
    "also_seen_in": [],
    "scope": {
@@ -57903,7 +57928,7 @@
      "target": "FNS-D175",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 103,
+     "line": 109,
      "target_known": true
     }
    ],
@@ -57927,7 +57952,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 104
+    "line": 110
    },
    "also_seen_in": [],
    "scope": {
@@ -57956,7 +57981,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 105
+    "line": 111
    },
    "also_seen_in": [],
    "scope": {
@@ -57972,7 +57997,7 @@
      "target": "YOL-D107",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz",
-     "line": 105,
+     "line": 111,
      "target_known": true
     }
    ],
@@ -57989,22 +58014,33 @@
    "id": "SAT-D505",
    "kind": "sinan_karari",
    "title": "Açılıştaki cirolu çek karşılıksız çıkarsa yeniden açılan tedarikçi borcu (S20; SAT-D502'yi uygular)",
-   "text": "Ekstrede görünür, müşteri riskinden düşülmez (temkinli).",
+   "text": "Ekstrede görünür, müşteri riskinden düşülmez (temkinli). Bu karar SAT-D492'deki düşülecek açık tedarikçi borcu kapsamını açılış cirolu çekinin karşılıksızından yeniden açılan borç için daraltır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-10",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 106
+    "line": 112
    },
    "also_seen_in": [],
    "scope": {
     "area": "Açılıştaki cirolu çek karşılıksız çıkarsa yeniden açılan tedarikçi borcu (S20; SAT-D502'yi uygular)",
     "affected": "Satış kredi riski"
    },
-   "references": [],
-   "relations": [],
+   "references": [
+    "SAT-D492"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "SAT-D492",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 112,
+     "target_known": true
+    }
+   ],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
@@ -58025,7 +58061,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 107
+    "line": 113
    },
    "also_seen_in": [],
    "scope": {
@@ -58054,7 +58090,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 108
+    "line": 114
    },
    "also_seen_in": [],
    "scope": {
@@ -58083,7 +58119,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-10_ACILIS_HAZIRLIK_EK4.md",
-    "line": 109
+    "line": 115
    },
    "also_seen_in": [],
    "scope": {
