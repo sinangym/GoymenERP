@@ -310,7 +310,10 @@ static ISalesReferenceReadService CreateSalesReferenceReadService(IServiceProvid
     services.GetService<ISalesPartyContactInformationPortV1>(),
     services.GetService<ISettingsMoneyCandidateReaderV2>(),
     // SAT-D27 (1): the sales-owner picker's Identity adapter.
-    services.GetService<ISalesOwnerCandidateSourceV1>());
+    services.GetService<ISalesOwnerCandidateSourceV1>(),
+    // #1189 7657376509 item 7: the customer-finance owner's risk port (Finance), for the account's credit-limit currency;
+    // absent, the default-currency read is 503, never a guessed currency.
+    services.GetService<ISalesPartyRiskReadPortV1>());
 builder.Services.AddIdempotencyModule(builder.Configuration);
 builder.Services.AddOrganizationModule(
     builder.Configuration,

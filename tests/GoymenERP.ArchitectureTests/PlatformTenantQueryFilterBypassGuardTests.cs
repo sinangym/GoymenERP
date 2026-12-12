@@ -163,7 +163,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // YOL-D76: registers the Finance opening Cari code port; no network or startup change (02b1e66e -> b13721c4).
         // tren-3 combined tree (#1236 #1248): re-fingerprinted on the train head (b13721c4 -> 8f7d37ef).
         // tren-8 combined tree (Program.cs OpenAPI startup): re-fingerprinted on the train head (8f7d37ef -> b9023a46).
-        "b9023a46470435bb26770e318de814d97cc1fc42a7604e238774d7ea45727dff";
+        // #1189 7657376509 item 7: passes the Finance risk port to the Sales reference read handler (DI only); no generation,
+        // network or hosted-service change (b9023a46 -> 355a9c75).
+        "355a9c75e02cf8a24e23d3edb4bee44636f8dc4a12c99fb29ab612043474c231";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
