@@ -12,7 +12,7 @@ Kullanım:
 - Formül içeren bir hücre yazılacak kolondaysa dönüştürme durur: CSV'ye formül değil değer girer.
 - Bugün yüklenen sayfalarda başlık sözleşmeyle birebir doğrulanır; uymazsa exit 1:
   counterparties (20 kolon), Sayim (stok açılış biçimi v2, 13 kolon), Acik_Alacak ve Acik_Borc (12 kolon),
-  Limitler (7 kolon).
+  Limitler (7 kolon), Cek_Senet (çek/senet şablon v2, 20 kolon).
 - Hazırlık sekmeleri (Dis_Depo, Banka_Kasa_Hesaplari) CSV'ye çevrilmez; exit 1.
 
 Türkçe Excel'in "CSV" kaydı ";" ayraçlı olur; sistem bu dosyayı reddeder. Bu araç her zaman virgül kullanır.
@@ -34,6 +34,9 @@ CONTRACTS = {
     "Acik_Alacak": OPEN_ITEMS,
     "Acik_Borc": OPEN_ITEMS,
     "Limitler": ["partyCode", "cariUnvan", "calismaSekli", "currencyCode", "creditLimit", "belirleyen", "gerekce"],
+    "Cek_Senet": ["sourceSystem", "sourceId", "direction", "instrumentKind", "status", "serialNumber", "drawer", "bankName",
+                  "branchName", "partyCode", "issuedOrReceivedOn", "asOfDate", "dueOn", "currencyCode", "amount", "kur",
+                  "tlKarsiligi", "collectionBankAccountCode", "endorseePartyCode", "ownBankAccountCode"],
     "Sayim": ["sourceSystem", "sourceId", "locationCode", "labelCode", "productCode", "mikroStockCode", "heatNumber",
               "coilNumber", "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note"],
 }
