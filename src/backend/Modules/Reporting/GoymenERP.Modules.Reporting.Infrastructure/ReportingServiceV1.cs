@@ -389,7 +389,9 @@ public sealed class ReportingServiceV1(
         var columns = Columns(report, request.Columns, 400, ReportingProblemCodesV1.ParameterInvalid);
         var table = await BuildAsync(actor, report, set, page, size, cancellationToken);
         var indexes = columns.Select(column => table.Columns.ToList().IndexOf(column.Id)).ToArray();
-        var rows = table.Rows.Select(row => (IReadOnlyList<string?>)indexes.Select(index => row[index]).ToArray()).ToArray();
+        // A wire enum cell leaves in the file as the screen shows it (the run result keeps the wire value for the screen to map).
+        var rows = table.Rows.Select(row => (IReadOnlyList<string?>)indexes.Select((index, position) =>
+            ReportingTextsTrV1.CellValue(report.Id, columns[position].Id, row[index])).ToArray()).ToArray();
         var content = format == ReportingApiV1.FormatCsv
             ? ReportingFileWritersV1.Csv(columns, rows, table.SourceStatuses)
             : ReportingFileWritersV1.Xlsx(report.Id, columns, rows, table.SourceStatuses);

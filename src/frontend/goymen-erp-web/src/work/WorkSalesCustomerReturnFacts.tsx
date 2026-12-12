@@ -1,10 +1,11 @@
 import type {CustomerReturnAmounts} from '../sales/customerReturnContract'
+import {formatFactValue} from './workText'
 import {CUSTOMER_RETURN_STATE_TEXT} from '../sales/customerReturnText'
 import type {WorkSalesCustomerReturnPreview} from './workSalesCustomerReturnDecision'
 import {SALES_CUSTOMER_RETURN_WORK_TEXT as T} from './workSalesCustomerReturnText'
 import styles from './Work.module.css'
 type Row = readonly [string, string | number | boolean | null]
-function Facts({rows}: {readonly rows: readonly Row[]}) {return <dl className={styles.facts}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd style={{whiteSpace: 'pre-wrap'}}>{value === null ? T.none : typeof value === 'boolean' ? value ? T.yes : T.no : String(value)}</dd></div>)}</dl>}
+function Facts({rows}: {readonly rows: readonly Row[]}) {return <dl className={styles.facts}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd style={{whiteSpace: 'pre-wrap'}}>{value === null ? T.none : typeof value === 'boolean' ? value ? T.yes : T.no : formatFactValue(String(value))}</dd></div>)}</dl>}
 function Amounts({value, heading}: {readonly value: CustomerReturnAmounts | null; readonly heading: string}) {
   const f = T.fields
   return <section aria-label={heading}><h4>{heading}</h4>{value === null ? <p>{T.none}</p> : <Facts rows={[[f.netAmount, value.netAmount], [f.vatAmount, value.vatAmount], [f.withheldVatAmount, value.withheldVatAmount], [f.lineTotalAmount, value.lineTotalAmount], [f.derivedPayableAmount, value.derivedPayableAmount], [f.driftAmount, value.driftAmount]]}/>}</section>
