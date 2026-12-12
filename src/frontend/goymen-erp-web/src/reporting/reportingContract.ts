@@ -123,7 +123,11 @@ export function problemCodeOf(raw: unknown): string | null {
  * P2-e3: columns a selection never drops (the server appends them to an export or a saved view too) — they tell two rows of
  * the same other keys apart, e.g. the party aging's "Karşılıksız evrak" row beside the invoices' row.
  */
-const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = { 'party-aging': ['dishonouredInstrument'] }
+const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  'party-aging': ['dishonouredInstrument'],
+  // KLN-D126: a customer return row keeps its return id (the customer's document number is unique only per customer).
+  'customer-returns': ['customerReturnId'],
+}
 
 export function requiredColumns(reportId: string): readonly string[] {
   return REQUIRED_COLUMNS[reportId] ?? []
