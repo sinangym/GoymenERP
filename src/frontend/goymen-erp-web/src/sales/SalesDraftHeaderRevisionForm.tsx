@@ -182,8 +182,8 @@ function HeaderRevisionEditor({
   const useReferences = useContext(SalesReferenceSourceContext)
   const references = useReferences(companyId, detail.draft.businessDate, accountSearch)
   const accounts = references.status === 'ready' ? references.options.accounts : references.header?.accounts ?? null
-  const accountsSearching =
-    (references.status === 'ready' ? references.accountsOffer?.searching : references.header?.accountsOffer.searching) === true
+  const accountsOffer = references.status === 'ready' ? references.accountsOffer : references.header?.accountsOffer
+  const accountsSearching = accountsOffer?.searching === true
   // Screen review C4: the account chosen from an earlier search page stays offered (and named) after a later term.
   const [chosenAccount, setChosenAccount] = useState<SearchPickerOption | null>(null)
   const useCurrencies = useContext(SalesCurrencySourceContext)
@@ -317,8 +317,15 @@ function HeaderRevisionEditor({
         />
         <span id={`${accountId}-hint`} className={styles.muted}>
           {/* #1312 review: a locked form does not invite typing; the state notice above says why it is locked. */}
-          {accounts === null ? T.accountsUnavailable : disabled ? null : ORDER_DRAFT_TEXT.references.accountPickerHint}
+          {accounts === null ? T.accountsUnavailable
+            : accountsOffer?.searchFailed != null ? ORDER_DRAFT_TEXT.references.accountsSearchFailed(accountsOffer.searchFailed)
+            : disabled ? null : ORDER_DRAFT_TEXT.references.accountPickerHint}
         </span>
+        {accountsOffer?.searchFailed != null && !disabled ? (
+          <Button type="button" size="sm" variant="ghost" onClick={accountsOffer.retrySearch}>
+            {ORDER_DRAFT_TEXT.references.accountsSearchRetry}
+          </Button>
+        ) : null}
 
         <label htmlFor={currencyId}>{T.currency}</label>
         <select id={currencyId} value={values.currencyId} disabled={currencies.status !== 'ready'}

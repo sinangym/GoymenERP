@@ -408,6 +408,118 @@ describe('useHttpReferenceOptions — the real source', () => {
     expect(offer?.loadingMore).toBe(false)
   })
 
+  it('keeps the last page with the reason and a retry when a new term cannot be read (#1294 review N3)', async () => {
+    const second = { partyId: '11111111-1111-1111-1111-111111111112', companyAccountId: '55555555-5555-5555-5555-555555555552', label: 'ZZ · Teslimat müşterisi' }
+    let failSearch = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const searched = new URL(url, 'http://x').searchParams.get('q') === 'Teslimat'
+        if (searched && failSearch) return new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })
+        const body = searched ? { companyId: COMPANY, accounts: [second], nextCursor: null } : { ...ACCOUNTS_BODY, nextCursor: null }
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const offerOf = (current: ReturnType<typeof useHttpReferenceOptions>) => (current.status === 'unavailable' ? current.header?.accountsOffer : undefined)
+    const { result, rerender } = renderHook(({ q }) => useHttpReferenceOptions(COMPANY, '', q), { initialProps: { q: '' } })
+    await waitFor(() => expect(offerOf(result.current)?.items.map((a) => a.label)).toEqual(['ACME · Ana hesap']))
+    rerender({ q: 'Teslimat' })
+    await waitFor(() => expect(offerOf(result.current)?.searchFailed).toBe('http-503'))
+    // The form is not torn down: the last page stays offered, without a continuation.
+    expect(offerOf(result.current)?.items.map((a) => a.label)).toEqual(['ACME · Ana hesap'])
+    expect(offerOf(result.current)?.nextCursor).toBeNull()
+    failSearch = false
+    act(() => offerOf(result.current)?.retrySearch?.())
+    await waitFor(() => expect(offerOf(result.current)?.items).toEqual([second]))
+    expect(offerOf(result.current)?.searchFailed).toBeNull()
+  })
+
+  it('a term typed after a failed read still shows the last page while it is read (#1294 review N3)', async () => {
+    let release: () => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const q = new URL(url, 'http://x').searchParams.get('q')
+        if (q === 'Bozuk') return new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })
+        if (q === 'Yeni') await new Promise<void>((resolve) => { release = resolve })
+        return new Response(JSON.stringify({ ...ACCOUNTS_BODY, nextCursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const offerOf = (current: ReturnType<typeof useHttpReferenceOptions>) => (current.status === 'unavailable' ? current.header?.accountsOffer : undefined)
+    const { result, rerender } = renderHook(({ q }) => useHttpReferenceOptions(COMPANY, '', q), { initialProps: { q: '' } })
+    await waitFor(() => expect(offerOf(result.current)?.items).toHaveLength(1))
+    rerender({ q: 'Bozuk' })
+    await waitFor(() => expect(offerOf(result.current)?.searchFailed).toBe('http-503'))
+    rerender({ q: 'Yeni' })
+    expect(offerOf(result.current)?.searching).toBe(true)
+    expect(offerOf(result.current)?.items).toHaveLength(1)
+    await act(async () => { release() })
+  })
+
+  it('going back to the last good term after a failed one keeps the form while it is read again (#1318 review P2)', async () => {
+    let release: () => void = () => {}
+    let emptyReads = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const q = new URL(url, 'http://x').searchParams.get('q')
+        if (q === 'Bozuk') return new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })
+        emptyReads += 1
+        if (emptyReads === 2) await new Promise<void>((resolve) => { release = resolve })
+        return new Response(JSON.stringify({ ...ACCOUNTS_BODY, nextCursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const offerOf = (current: ReturnType<typeof useHttpReferenceOptions>) => (current.status === 'unavailable' ? current.header?.accountsOffer : undefined)
+    const { result, rerender } = renderHook(({ q }) => useHttpReferenceOptions(COMPANY, '', q), { initialProps: { q: '' } })
+    await waitFor(() => expect(offerOf(result.current)?.items).toHaveLength(1))
+    rerender({ q: 'Bozuk' })
+    await waitFor(() => expect(offerOf(result.current)?.searchFailed).toBe('http-503'))
+    rerender({ q: '' })
+    expect(result.current).not.toEqual({ status: 'unavailable' })
+    expect(offerOf(result.current)?.searching).toBe(true)
+    expect(offerOf(result.current)?.items).toHaveLength(1)
+    await act(async () => { release() })
+    await waitFor(() => expect(offerOf(result.current)?.searching).toBe(false))
+  })
+
+  it('fails closed when the first read of a company fails, and never offers another company\'s page (#1318 review)', async () => {
+    const OTHER_COMPANY = '88888888-8888-4888-8888-888888888888'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const company = (init?.headers as Record<string, string> | undefined)?.['X-Company-Id']
+        if (company === OTHER_COMPANY) return new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })
+        return new Response(JSON.stringify({ ...ACCOUNTS_BODY, nextCursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const { result, rerender } = renderHook(({ company }) => useHttpReferenceOptions(company, ''), { initialProps: { company: COMPANY } })
+    await waitFor(() => expect(result.current.status === 'unavailable' && result.current.header?.accounts).toHaveLength(1))
+    rerender({ company: OTHER_COMPANY })
+    await waitFor(() => expect(result.current.status === 'unavailable' && result.current.missing?.[0]?.source).toBe('accounts'))
+    expect(result.current.status === 'unavailable' && result.current.header).toBeUndefined()
+  })
+
+  it('the kept page keeps the pages added with "Daha fazla cari" while another term is read (#1318 review P3-1)', async () => {
+    const second = { partyId: '11111111-1111-1111-1111-111111111112', companyAccountId: '55555555-5555-5555-5555-555555555552', label: 'ZZ · İkinci sayfa' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const params = new URL(url, 'http://x').searchParams
+        if (params.get('q') === 'Yeni') await new Promise<void>(() => {})
+        const body = params.get('cursor') === 'c2' ? { companyId: COMPANY, accounts: [second], nextCursor: null } : { ...ACCOUNTS_BODY, nextCursor: 'c2' }
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const offerOf = (current: ReturnType<typeof useHttpReferenceOptions>) => (current.status === 'unavailable' ? current.header?.accountsOffer : undefined)
+    const { result, rerender } = renderHook(({ q }) => useHttpReferenceOptions(COMPANY, '', q), { initialProps: { q: '' } })
+    await waitFor(() => expect(offerOf(result.current)?.nextCursor).toBe('c2'))
+    act(() => offerOf(result.current)?.loadMore())
+    await waitFor(() => expect(offerOf(result.current)?.items).toHaveLength(2))
+    rerender({ q: 'Yeni' })
+    expect(offerOf(result.current)?.searching).toBe(true)
+    expect(offerOf(result.current)?.items).toHaveLength(2)
+  })
+
   it('is unavailable until the answer arrives, then names what the owners do not offer and offers the header', async () => {
     respond(200, ACCOUNTS_BODY)
     const { result } = renderHook(() => useHttpReferenceOptions(COMPANY, ''))
