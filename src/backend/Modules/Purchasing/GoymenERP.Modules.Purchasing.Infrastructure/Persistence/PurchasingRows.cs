@@ -58,6 +58,9 @@ internal sealed class PurchaseRequestLineRow : IPurchasingTenantRow
     public string ProductVersion { get; set; } = string.Empty;
     public Guid UnitId { get; set; }
     public bool UnitIsKilogram { get; set; }
+
+    /// <summary>B2c-2: the quantity is a service measure (saat; <c>QuantityUnit.Measure</c>), never kilograms or whole pieces.</summary>
+    public bool UnitIsMeasure { get; set; }
     public decimal Quantity { get; set; }
     public int? SourceKind { get; set; }
     public Guid? SourceDocumentId { get; set; }
@@ -133,6 +136,15 @@ internal sealed class PurchaseOrderLineRow : IPurchasingTenantRow
     public string ProductVersion { get; set; } = string.Empty;
     public Guid UnitId { get; set; }
     public bool UnitIsKilogram { get; set; }
+
+    /// <summary>B2c-2: the quantity is a service measure (saat; <c>QuantityUnit.Measure</c>); only on a service line.</summary>
+    public bool UnitIsMeasure { get; set; }
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09, Issue #1189 7560369948 item 4): the line buys a service (HZM) card — no goods receipt, no stock
+    /// entry, no theoretical kg; the incoming invoice binds it directly (<c>InvoiceServiceLineBindings</c>). Written once.
+    /// </summary>
+    public bool IsService { get; set; }
     public decimal Ordered { get; set; }
     public decimal Technical { get; set; }
     public decimal Accepted { get; set; }

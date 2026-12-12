@@ -26,9 +26,10 @@ public sealed class PurchaseOrderLine
 {
     private bool closureReopenedByReceiptAdjustment;
     internal PurchaseOrderLine(Guid id, Guid productId, Guid unitId, Quantity quantity, PurchaseOrderLineKind kind,
-        Guid? parentLineId, Guid? sourceRequestLineId, PurchaseOrderLinePrice? price = null)
+        Guid? parentLineId, Guid? sourceRequestLineId, PurchaseOrderLinePrice? price = null, bool isService = false)
     {
         Price = price;
+        IsService = isService;
         Id = id;
         ProductId = productId;
         UnitId = unitId;
@@ -41,6 +42,7 @@ public sealed class PurchaseOrderLine
         CancelledQuantity = Quantity.Zero(quantity.Unit);
         ClosedQuantity = Quantity.Zero(quantity.Unit);
         DefinitiveReturnQuantity = Quantity.Zero(quantity.Unit);
+        InvoicedServiceQuantity = Quantity.Zero(quantity.Unit);
     }
 
     public Guid Id { get; }
@@ -50,6 +52,15 @@ public sealed class PurchaseOrderLine
     public Guid UnitId { get; }
 
     public Quantity Quantity { get; }
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4 "Mal kabul atlansın"; KIM-D67, KIM-D108, KIM-D125):
+    /// the line buys a service (HZM) card. It has no goods receipt and no stock entry (<see cref="PurchaseOrder.RecordAcceptance"/>
+    /// refuses it), is never future stock supply and needs no theoretical kg; the incoming invoice closes it. Set once with the line
+    /// from the Product owner's answer, never changed.
+    /// </summary>
+    public bool IsService { get; }
+
     public PurchaseOrderLineKind Kind { get; }
     public Guid? ParentLineId { get; }
     public Guid? SourceRequestLineId { get; }
@@ -70,7 +81,7 @@ public sealed class PurchaseOrderLine
     public PurchaseOrderLineTheoreticalKilograms? TheoreticalKilograms { get; private set; }
 
     /// <summary>True for a piece-unit general line, the only kind that needs a theoretical kg snapshot before approval.</summary>
-    public bool NeedsTheoreticalKilograms => Kind == PurchaseOrderLineKind.General && Quantity.Unit == QuantityUnit.Piece;
+    public bool NeedsTheoreticalKilograms => Kind == PurchaseOrderLineKind.General && Quantity.Unit == QuantityUnit.Piece && !IsService;
 
     internal void RecordTheoreticalKilograms(PurchaseOrderLineTheoreticalKilograms snapshot)
     {
@@ -128,6 +139,31 @@ public sealed class PurchaseOrderLine
         .Subtract(ClosedQuantity).Subtract(DefinitiveReturnQuantity);
 
     /// <summary>
+    /// SINAN-CEVAP 7581557712 (#1189, "Evet, faturasız kalan kapansın"): the quantity incoming invoices already bound to this service
+    /// (HZM) line, given by the owner store under the order's line locks just before a remainder cancel or a line closure; zero
+    /// otherwise and on a goods line. It is not stored on the line: the invoice bindings are its source.
+    /// </summary>
+    public Quantity InvoicedServiceQuantity { get; private set; }
+
+    /// <summary>
+    /// SINAN-CEVAP 7581557712: what a remainder cancel or a line closure moves — the remainder, less the invoiced part of a service
+    /// line (6 of 10 saat invoiced → 4). The invoiced part stays committed, so the line ends complete at the invoiced quantity and its
+    /// invoice cap (ordered − cancelled − closed) equals what was invoiced.
+    /// </summary>
+    public Quantity UninvoicedRemainder => RemainingQuantity.Subtract(InvoicedServiceQuantity);
+
+    internal void BindInvoicedServiceQuantity(Quantity invoiced)
+    {
+        if (!IsService || Kind != PurchaseOrderLineKind.General || invoiced.Unit != Quantity.Unit || invoiced.IsGreaterThan(RemainingQuantity))
+        {
+            throw new PurchasingRuleException(PurchasingRuleCodes.InternalInvariant,
+                "İç tutarsızlık: faturalanan hizmet miktarı satırın kalanını aşıyor veya hizmet satırına ait değil.");
+        }
+
+        InvoicedServiceQuantity = invoiced;
+    }
+
+    /// <summary>
     /// A3 API-30 (ALS-D33): the line's current delivery schedule (termin dilimleri), empty until one is recorded; its slices sum to
     /// <see cref="Quantity"/>. Only <see cref="PurchaseOrder.SetLineDeliverySchedule"/> replaces it, always as a whole set.
     /// </summary>
@@ -173,7 +209,8 @@ public sealed class PurchaseOrderLine
     internal void CancelRemainder()
     {
         // ALS-D92: after revival only the newly opened remainder is cancelled again.
-        CancelledQuantity = CancelledQuantity.Add(RemainingQuantity);
+        // SINAN-CEVAP 7581557712: a service line's invoiced part is not cancelled.
+        CancelledQuantity = CancelledQuantity.Add(UninvoicedRemainder);
     }
 
     /// <summary>
@@ -188,7 +225,8 @@ public sealed class PurchaseOrderLine
                 "İç tutarsızlık: satır zaten kapalı veya kapanış kaydı satır türüyle uyuşmuyor.");
         }
 
-        ClosedQuantity = ClosedQuantity.Add(RemainingQuantity);
+        // SINAN-CEVAP 7581557712: a service line's invoiced part is not closed.
+        ClosedQuantity = ClosedQuantity.Add(UninvoicedRemainder);
         Closure = closure;
         closureReopenedByReceiptAdjustment = false;
         if (closure is not null)

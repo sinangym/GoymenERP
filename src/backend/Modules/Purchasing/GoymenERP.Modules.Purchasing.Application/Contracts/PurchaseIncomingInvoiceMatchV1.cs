@@ -8,11 +8,20 @@ namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 public sealed record PurchaseInvoiceReceiptSelectionV1(Guid InvoiceLineId, Guid PurchaseOrderId, Guid AcceptanceId, string Quantity);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PurchaseInvoiceAdditionalCostSelectionV1(Guid InvoiceLineId, Guid PurchaseOrderId, Guid CostId, string NetAmount);
+/// <summary>
+/// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4 "Mal kabul atlansın"): an invoice line's share of a
+/// service (HZM) order line, which has no goods receipt. The caller names the order line and the quantity only; the owner reads the
+/// rest.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseInvoiceServiceLineSelectionV1(Guid InvoiceLineId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Quantity);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PurchaseIncomingInvoiceMatchRequestV1(string ExpectedVersion, IReadOnlyList<PurchaseInvoiceReceiptSelectionV1> Receipts,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseInvoiceAdditionalCostSelectionV1>? AdditionalCosts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseInvoiceAdditionalCostSelectionV1>? AdditionalCosts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseInvoiceServiceLineSelectionV1>? ServiceLines = null);
 public sealed record PurchaseIncomingInvoiceMatchSourceV1(IReadOnlyList<PurchaseInvoiceReceiptMatch> Receipts, PurchaseInvoiceVariancePolicy Policy,
-    IReadOnlyList<PurchaseInvoiceAdditionalCostMatch>? AdditionalCosts = null);
+    IReadOnlyList<PurchaseInvoiceAdditionalCostMatch>? AdditionalCosts = null,
+    IReadOnlyList<PurchaseInvoiceServiceLineMatch>? ServiceLines = null);
 
 /// <summary>ALS-D8/D14/D15: invoked inside the Purchasing invoice store's transaction with every selected order line locked.
 /// Actual Purchasing receipts and prices plus versioned Settings facts are read; no client-supplied expected amounts.</summary>
@@ -40,4 +49,14 @@ public interface IPurchaseIncomingInvoiceMatchSourceV1
         IReadOnlyList<PurchaseInvoiceReceiptSelectionV1> selected, IReadOnlyList<PurchaseInvoiceAdditionalCostSelectionV1> expenses,
         CancellationToken cancellationToken = default) => expenses.Count == 0 ? ReadAsync(invoice, selected, cancellationToken)
         : throw new PurchasingServiceException(503, "service_unavailable");
+
+    /// <summary>
+    /// B2c-2: receipts, expenses and service-line shares in one read under the same order locks. A source that does not implement
+    /// service lines stays closed (503) for them and unchanged for everything else.
+    /// </summary>
+    Task<PurchaseIncomingInvoiceMatchSourceV1> ReadWithServiceLinesAsync(PurchaseIncomingInvoice invoice,
+        IReadOnlyList<PurchaseInvoiceReceiptSelectionV1> selected, IReadOnlyList<PurchaseInvoiceAdditionalCostSelectionV1> expenses,
+        IReadOnlyList<PurchaseInvoiceServiceLineSelectionV1> serviceLines, CancellationToken cancellationToken = default) =>
+        serviceLines.Count == 0 ? ReadWithAdditionalCostsAsync(invoice, selected, expenses, cancellationToken)
+            : throw new PurchasingServiceException(503, "service_unavailable");
 }

@@ -221,7 +221,7 @@ function MarginSection({ margin, explain }: { readonly margin: DraftMargin; read
                     {line.state === 'Unavailable' ? (
                       <>
                         <td data-testid={`sales-price-control-margin-line-${line.lineNo}-state`}>
-                          {`${T.margin.unavailable}: ${T.margin.reason[line.unavailableReason]}`}
+                          {`${line.unavailableReason === 'ServiceLine' ? T.margin.notApplicable : T.margin.unavailable}: ${T.margin.reason[line.unavailableReason]}`}
                         </td>
                         <td className={styles.numeric}>{T.status.none}</td>
                         <td className={styles.numeric}>{T.status.none}</td>

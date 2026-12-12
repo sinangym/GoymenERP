@@ -45,7 +45,20 @@ public sealed record SalesPriceFloorDecisionSourceV1(Guid CompanyId, Guid DraftI
     int Revision, string State, string ApprovalState, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly BusinessDate,
     IReadOnlyList<SalesPriceFloorDecisionSourceLineV1> Lines);
 public sealed record SalesPriceFloorDecisionSourceLineV1(Guid LineId, int LineNo, Guid ProductId, string ProductVersion,
-    string ProductCode, string ProductName, Guid OrderUnitId, string Quantity, CommercialDraftFields Commercial);
+    string ProductCode, string ProductName, Guid OrderUnitId, string Quantity, CommercialDraftFields Commercial,
+    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): set only by WithServiceFact; omitted when false so goods-line digests stay as before.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsServiceLine = false)
+{
+    /// <summary>
+    /// #1293 B P1-1: a service (HZM) line (no stock unit) has no floor control. The flag is set only where it changes the
+    /// floor predicate — a service line that would wait by its price alone — which is exactly the line the decision receipt
+    /// marks (no control, unchanged by the decision). The live and the receipt-derived sources thus have equal digests, and the
+    /// Work host's post-commit receipt proof matches. Every live source (the store, and its test double) builds its lines here.
+    /// </summary>
+    public SalesPriceFloorDecisionSourceLineV1 WithServiceFact(bool hasNoStockUnit) =>
+        hasNoStockUnit && SalesOrderDraft.IsBelowPriceFloor(Commercial) ? this with { IsServiceLine = true } : this;
+}
 
 /// <summary>
 /// Private proof of the original command, its two stored disclosure variants and its immutable commercial Audit facts.
@@ -64,9 +77,15 @@ public sealed record SalesPriceFloorOriginalLineV1(Guid LineId, int LineNo, Comm
 public static class SalesPriceFloorDecisionDigestsV1
 {
     /// <summary>Stored snapshot identity binding, using the native net formatter; this does not calculate a second price policy.</summary>
-    public static bool MatchesCommercialSnapshot(CommercialDraftFields commercial)
+    public static bool MatchesCommercialSnapshot(CommercialDraftFields commercial) => MatchesCommercialSnapshot(commercial, false);
+
+    /// <summary>
+    /// #1293 B P1-1: <paramref name="serviceLine"/> is the source line's <c>IsServiceLine</c> (a below-floor service (HZM) line,
+    /// <c>WithServiceFact</c>). Such a line has no floor control, so its only valid snapshot carries no exception request.
+    /// </summary>
+    public static bool MatchesCommercialSnapshot(CommercialDraftFields commercial, bool serviceLine)
     {
-        if (!SalesOrderDraft.IsBelowPriceFloor(commercial)) return commercial.FloorException is null;
+        if (serviceLine || !SalesOrderDraft.IsBelowPriceFloor(commercial)) return commercial.FloorException is null;
         if (commercial.Reference is not { } reference || commercial.FloorException is not { } value
             || string.IsNullOrWhiteSpace(value.RequestedBy) || value.PriceListId != reference.PriceListId
             || value.PriceListVersionNo != reference.VersionNo || value.PriceUnitId != reference.PriceUnitId

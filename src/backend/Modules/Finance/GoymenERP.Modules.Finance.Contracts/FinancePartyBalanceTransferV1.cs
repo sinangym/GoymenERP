@@ -61,10 +61,15 @@ public sealed record FinancePartyBalanceTransferCurrencyV1(
     Guid CurrencyId, PartyLedgerBalanceSide Side, string Amount,
     string OpenReceivable, string OpenPayable);
 
+/// <summary>
+/// The server's reading of the predecessor account. P2-f1d (SINAN-CEVAP 7578572430 item 2): <c>EndorsementCount</c> counts the
+/// endorsed customer instruments whose UNALLOCATED credit moves with the balance (the instrument itself and its documentary
+/// risk stay with its own account).
+/// </summary>
 public sealed record FinancePartyBalanceTransferPreviewV1(
     Guid CompanyId, FinancePartyBalanceTransferOwnerProofV1 OwnerProof, string SnapshotVersion,
     IReadOnlyList<FinancePartyBalanceTransferCurrencyV1> Currencies, int OpenItemCount,
-    int ReceiptCount, int PaymentCount, bool CanRecord);
+    int ReceiptCount, int PaymentCount, bool CanRecord, int EndorsementCount);
 
 /// <summary>
 /// The client selects no amount, currency or subset. The server rereads the full balance under its transaction and

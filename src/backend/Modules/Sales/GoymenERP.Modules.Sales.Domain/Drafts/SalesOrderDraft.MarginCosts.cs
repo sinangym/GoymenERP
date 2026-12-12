@@ -60,7 +60,8 @@ public sealed partial class SalesOrderDraft
         {
             snapshot.Validate();
             var line = Lines.SingleOrDefault(candidate => candidate.Id == snapshot.LineId);
-            if (line is null || snapshot.Revision != Revision || snapshot.ProductId != line.Product.ProductId
+            // B2c-2b (#1279 A P3-2): a service line never pins a margin cost.
+            if (line is null || line.IsServiceLine || snapshot.Revision != Revision || snapshot.ProductId != line.Product.ProductId
                 // SAT-D438: a non-kg line may pin its cost in the named kg cost unit; a kg line pins in its own unit only.
                 || (snapshot.UnitId != line.OrderUnit.UnitId
                     && (line.OrderUnit.IsKilogram || costKilogramUnitId is not { } kilogram || snapshot.UnitId != kilogram))

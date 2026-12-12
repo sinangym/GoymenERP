@@ -9,7 +9,7 @@ namespace GoymenERP.Purchasing.UnitTests;
 /// profile through the owner's port. The stub below answers only what a test sets; every
 /// identity is synthetic, none is the approved GDC profile.
 /// </summary>
-public sealed class PurchaseUnitVerifierTests
+public sealed partial class PurchaseUnitVerifierTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid Unit = Guid.Parse("55555555-5555-4555-8555-555555555555");

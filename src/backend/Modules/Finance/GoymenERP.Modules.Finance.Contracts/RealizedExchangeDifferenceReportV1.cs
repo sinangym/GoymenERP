@@ -30,6 +30,9 @@ public enum RealizedExchangeDifferenceSourceV1
     Payment = 2,
     OffsetReceivable = 3,
     OffsetPayable = 4,
+
+    /// <summary>P2-f1d (SINAN-CEVAP 7578572430 item 1): an endorsed customer instrument's allocation (no money moves).</summary>
+    Endorsement = 5,
 }
 
 /// <summary>

@@ -77,7 +77,15 @@ public sealed class CustomerInstrumentService(
     public const string CollectCommand = "finance.customer-instrument.collect";
     public const string EndorseCommand = "finance.customer-instrument.endorse";
 
+    /// <summary>#1292 review A P3-1 / B P3-1: the bulk settlement's own names (its items' key space and its request record).</summary>
+    public const string BulkSettleItemCommand = "finance.customer-instrument.bulk-settle.item";
+    public const string BulkSettleCommand = "finance.customer-instrument.bulk-settle";
+
     private const string EntityType = "Finance.CustomerInstrument";
+
+    /// <summary>P2-f1c: the reason a dishonour's reverse entry carries on each released endorsement allocation.</summary>
+    internal const string DishonourReleaseReason =
+        "Ciro edilen çek/senet karşılıksız döndü; faturaya dağıtımı ters kayıtla geri alındı";
     private const string ReceiptEntityType = "Finance.ReceiptDraft";
     private const int IdentityMaximumLength = 128;
     internal const int ListPageSize = 50;
@@ -199,8 +207,16 @@ public sealed class CustomerInstrumentService(
         return Disclose(result, amountDecision);
     }
 
-    public async Task<CustomerInstrumentCommandResult> ChangeStatusAsync(FinanceContext context, CommandMetadata metadata,
-        CustomerInstrumentStatusChangeRequest request, CancellationToken cancellationToken)
+    public Task<CustomerInstrumentCommandResult> ChangeStatusAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentStatusChangeRequest request, CancellationToken cancellationToken) =>
+        ChangeStatusCoreAsync(context, metadata, request, StatusChangeCommand, cancellationToken);
+
+    /// <summary>
+    /// One status change under a command name: the single command's, or (#1292 review A P3-1) the bulk settlement's item
+    /// name, so an item's derived key never shares a key space with a single status change.
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult> ChangeStatusCoreAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentStatusChangeRequest request, string commandName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -212,9 +228,9 @@ public sealed class CustomerInstrumentService(
             return refused;
         }
 
-        var payloadHash = PayloadHash(StatusChangeCommand, request);
+        var payloadHash = PayloadHash(commandName, request);
         var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
-        if (await PriorAsync(context, StatusChangeCommand, action, keyHash, payloadHash, cancellationToken) is { } prior)
+        if (await PriorAsync(context, commandName, action, keyHash, payloadHash, cancellationToken) is { } prior)
         {
             return prior;
         }
@@ -240,14 +256,14 @@ public sealed class CustomerInstrumentService(
             cancellationToken);
         if (row is null)
         {
-            return await TerminalAsync(context, StatusChangeCommand, action, keyHash, payloadHash, null,
+            return await TerminalAsync(context, commandName, action, keyHash, payloadHash, null,
                 Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", CustomerInstrumentRules.NotFound)),
                 cancellationToken);
         }
 
         if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
         {
-            return await TerminalAsync(context, StatusChangeCommand, action, keyHash, payloadHash, row.Id,
+            return await TerminalAsync(context, commandName, action, keyHash, payloadHash, row.Id,
                 Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
                 cancellationToken);
         }
@@ -311,6 +327,16 @@ public sealed class CustomerInstrumentService(
         }
 
         var now = timeProvider.GetUtcNow();
+        // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsed instrument came back unpaid, so every active allocation of
+        // its endorsement is reversed in this same save (released with the dishonour's date; nothing is deleted).
+        var reversed = new List<(CustomerInstrumentAllocationRow Allocation, string Before)>();
+        if (partyStep && await ReverseEndorsementAllocationsAsync(context, action, row, request.OccurredOn, now, reversed,
+                cancellationToken) is { } reverseRefusal)
+        {
+            dbContext.ChangeTracker.Clear();
+            return reverseRefusal;
+        }
+
         var versionBefore = row.Version;
         var before = InstrumentAudit(row);
         // The movement keeps the bank the step concerns: the new one on a deposit, the one it leaves otherwise.
@@ -327,20 +353,28 @@ public sealed class CustomerInstrumentService(
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
         var result = Succeeded(context, row);
-        AddCommand(context, StatusChangeCommand, keyHash, payloadHash, row.Id, result, now);
-        Audit(context, metadata, envelopes.StatusChange, EntityType, row.Id, "finance.customer-instrument.status-changed.v1",
-            request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
-            partyStep
-                ? $"Ciro edilmiş müşteri çeki/senedi karşılıksız döndü: {from} → {to} (müşteri alacağı ve tedarikçi borcu yeniden açıldı; banka etkisi yok)"
-                : $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
-
+        AddCommand(context, commandName, keyHash, payloadHash, row.Id, result, now);
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
         {
             dbContext.ChangeTracker.Clear();
             return beforeSave;
         }
 
-        if (await SaveAsync(context, StatusChangeCommand, action, keyHash, payloadHash, cancellationToken) is { } lost)
+        // P2-f1c: the audit drafts are queued only after the last fence, so a refusal leaves none behind (a bulk
+        // settlement runs many status changes in one scope).
+        Audit(context, metadata, envelopes.StatusChange, EntityType, row.Id, "finance.customer-instrument.status-changed.v1",
+            request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
+            partyStep
+                ? $"Ciro edilmiş müşteri çeki/senedi karşılıksız döndü: {from} → {to} (müşteri alacağı ve tedarikçi borcu yeniden açıldı; banka etkisi yok)"
+                : $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
+        foreach (var (allocation, allocationBefore) in reversed)
+        {
+            Audit(context, metadata, envelopes.StatusChange, CustomerInstrumentAllocationService.EntityType, allocation.Id,
+                "finance.customer-instrument.allocation.released.v1", "Release", allocation.Version - 1, allocation.Version,
+                allocationBefore, CustomerInstrumentAllocationService.AuditView(allocation), DishonourReleaseReason);
+        }
+
+        if (await SaveAsync(context, commandName, action, keyHash, payloadHash, cancellationToken) is { } lost)
         {
             return lost;
         }
@@ -593,10 +627,16 @@ public sealed class CustomerInstrumentService(
             return prior;
         }
 
-        if (request.InstrumentId == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedVersion)
-            || request.EndorsedOn == default)
+        if (request.InstrumentId == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedVersion))
         {
             return Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", "instrument_identity_invalid"));
+        }
+
+        // #1285 review P3: a missing business date is the date field's own issue, not the instrument's identity.
+        if (request.EndorsedOn == default)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorsedOn", CustomerInstrumentRules.EndorsedOnRequired));
         }
 
         if (request.EndorseePartyId == Guid.Empty || request.EndorseeCompanyAccountId == Guid.Empty)
@@ -711,6 +751,270 @@ public sealed class CustomerInstrumentService(
 
         return Disclose(result, amountDecision);
     }
+
+    /// <summary>
+    /// P2-f1c (SINAN-CEVAP 7568133617 item 1): mark endorsed instruments paid in bulk. The request is only a carrier:
+    /// after the request's own checks (authority, key, 1 to <see cref="CustomerInstrumentRules.BulkSettleMaximumItems"/>
+    /// distinct instruments) each item is ONE <see cref="ChangeStatusAsync"/> SettleEndorsement step — its own fence,
+    /// expected version, command record, audit and save — under a key derived from the request's key and the instrument,
+    /// so a repeated request replays each item it already settled and a stale item is that item's own terminal refusal.
+    /// The outcomes are per item (ASSUMPTION: not all-or-nothing; one item's refusal does not undo another's settlement).
+    /// </summary>
+    public async Task<CustomerInstrumentBulkSettleResult> SettleEndorsementsAsync(FinanceContext context,
+        CommandMetadata metadata, CustomerInstrumentBulkSettleRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        const FinanceAction action = FinanceAction.ChangeCustomerInstrumentStatus;
+        if (await StartAsync(context, metadata, action, null, cancellationToken) is { } refused)
+        {
+            return BulkRefused(context, refused.Outcome, [.. refused.Issues]);
+        }
+
+        var items = request.Items;
+        if (items is null || items.Count == 0 || items.Count > CustomerInstrumentRules.BulkSettleMaximumItems
+            || items.Any(item => item is null || item.InstrumentId == Guid.Empty)
+            || items.Select(item => item.InstrumentId).Distinct().Count() != items.Count)
+        {
+            return BulkRefused(context, CommandOutcome.ValidationFailed,
+                Issue("items", CustomerInstrumentRules.SettlementItemsInvalid));
+        }
+
+        // #1292 review B P3-1 (ADR-011 "same key = same request"): the request is recorded once under its key with the hash
+        // of its whole content; the same key with another list, date or note (or another actor) is a request-level
+        // conflict and no item is attempted.
+        if (await BulkRecordAsync(context, metadata, request, cancellationToken) is { } conflict)
+        {
+            return conflict;
+        }
+
+        // One key per instrument: the request's key is hashed (it may be 128 characters) and the instrument appended.
+        var root = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(metadata.IdempotencyKey)))[..32];
+        var results = new List<CustomerInstrumentBulkSettleItemResult>(items.Count);
+        foreach (var item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            dbContext.ChangeTracker.Clear();
+            var answer = await ChangeStatusCoreAsync(context,
+                new CommandMetadata($"settle:{root}:{item.InstrumentId:N}"),
+                new CustomerInstrumentStatusChangeRequest(item.InstrumentId, item.ExpectedVersion,
+                    CustomerInstrumentTransition.SettleEndorsement, request.OccurredOn, null, request.Note),
+                BulkSettleItemCommand, cancellationToken);
+            results.Add(new CustomerInstrumentBulkSettleItemResult(item.InstrumentId, answer.Outcome, answer.Resource,
+                answer.IsReplay, answer.OriginalCorrelationId, answer.Issues));
+        }
+
+        dbContext.ChangeTracker.Clear();
+        var replay = results.All(result => result.IsReplay)
+            && results.Select(result => result.OriginalCorrelationId).Distinct(StringComparer.Ordinal).Count() == 1;
+        return new CustomerInstrumentBulkSettleResult(CommandOutcome.Succeeded, context.CompanyId, results, replay,
+            replay ? results[0].OriginalCorrelationId : context.CorrelationId, []);
+    }
+
+    /// <summary>
+    /// P2-f1c (item 1): the endorsed instruments that are not settled and whose due date is before the as-of day, oldest
+    /// due first, in a bounded window (<see cref="CustomerInstrumentRules.OverdueEndorsementWindow"/>), optionally of one
+    /// endorsee supplier account. Read-only under <c>ReadCustomerInstruments</c>, fenced before and after like the list;
+    /// every amount only with a fresh <c>ReadCustomerInstrumentAmount</c>.
+    /// </summary>
+    public async Task<ReadResult<CustomerInstrumentOverdueEndorsementPage>> OverdueEndorsementsAuthorizedAsync(
+        FinanceContext context, CustomerInstrumentOverdueEndorsementRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadOutcome.Denied, null);
+        }
+
+        var read = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (read != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadRefusal(read), null);
+        }
+
+        // One endorsee account names both ids; a half-named scope reads nothing.
+        if (request.EndorseePartyId is null != request.EndorseeCompanyAccountId is null
+            || request.EndorseePartyId == Guid.Empty || request.EndorseeCompanyAccountId == Guid.Empty)
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadOutcome.NotFound, null);
+        }
+
+        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        var asOf = request.AsOf;
+        var query = dbContext.CustomerInstruments.AsNoTracking().Where(row => row.Status == endorsed && row.DueOn < asOf);
+        if (request.EndorseePartyId is { } partyId && request.EndorseeCompanyAccountId is { } accountId)
+        {
+            query = query.Where(row => row.EndorseePartyId == partyId && row.EndorseeCompanyAccountId == accountId);
+        }
+
+        var rows = await query.OrderBy(row => row.DueOn).ThenBy(row => row.ReceivedAtUtc).ThenBy(row => row.Id)
+            .Take(CustomerInstrumentRules.OverdueEndorsementWindow + 1)
+            .ToListAsync(cancellationToken);
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
+        var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (again != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadRefusal(again), null);
+        }
+
+        return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadOutcome.Found,
+            new CustomerInstrumentOverdueEndorsementPage(context.CompanyId, asOf,
+                [.. rows.Take(CustomerInstrumentRules.OverdueEndorsementWindow).Select(row => View(row, Disclosure(amount)))],
+                rows.Count > CustomerInstrumentRules.OverdueEndorsementWindow));
+    }
+
+    /// <summary>
+    /// P2-f1c (item 2): the reverse entry of an endorsed instrument's dishonour, staged in the dishonour's own save: each
+    /// active allocation of the endorsement is released (kind Dishonour, the dishonour's date and a fixed reason), its
+    /// amount returns to the invoice item's outstanding amount, and the instrument's allocation state is touched once —
+    /// created when the endorsement was never allocated — so a concurrent allocation of the same endorsement loses the race
+    /// (the state's version, or its key). A dishonour dated before an active allocation is refused.
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult?> ReverseEndorsementAllocationsAsync(FinanceContext context,
+        FinanceAction action, CustomerInstrumentRow row, DateOnly occurredOn, DateTimeOffset now,
+        List<(CustomerInstrumentAllocationRow Allocation, string Before)> reversed, CancellationToken cancellationToken)
+    {
+        // #1292 review A P1-1: the state row (the race fence) is read and tracked FIRST, before the allocation list. An
+        // allocation committed after this read changes the state's version (or inserted its key), so this save loses with
+        // concurrent_change instead of leaving that allocation active on a dishonoured instrument.
+        var state = await dbContext.CustomerInstrumentAllocationStates
+            .SingleOrDefaultAsync(candidate => candidate.InstrumentId == row.Id, cancellationToken);
+        var allocations = await dbContext.CustomerInstrumentAllocations
+            .Where(allocation => allocation.InstrumentId == row.Id && allocation.Status == FinanceAllocationStatuses.Active)
+            .OrderBy(allocation => allocation.CreatedAtUtc).ThenBy(allocation => allocation.Id)
+            .ToListAsync(cancellationToken);
+        var itemIds = allocations.Select(allocation => allocation.OpenItemId).Distinct().ToList();
+        var items = itemIds.Count == 0
+            ? []
+            : await dbContext.OpenItems.Where(item => itemIds.Contains(item.Id)).ToListAsync(cancellationToken);
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } fenced)
+        {
+            return fenced;
+        }
+
+        if (allocations.Any(allocation => allocation.EconomicDate > occurredOn))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("occurredOn", CustomerInstrumentRules.DateBeforeAllocation));
+        }
+
+        if (state is null)
+        {
+            if (allocations.Count > 0)
+            {
+                // The first allocation committed between the state read and the list: it won the race (not recorded).
+                return Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change"));
+            }
+
+            dbContext.CustomerInstrumentAllocationStates.Add(new CustomerInstrumentAllocationStateRow
+            {
+                CompanyId = context.CompanyId,
+                InstrumentId = row.Id,
+                CurrencyId = row.CurrencyId,
+                OriginalAmountText = row.AmountText,
+                UnallocatedAmountText = row.AmountText,
+                Version = 1,
+                UpdatedBy = context.ActorId,
+                UpdatedAtUtc = now,
+            });
+            return null;
+        }
+
+        foreach (var allocation in allocations)
+        {
+            var item = items.Single(candidate => candidate.Id == allocation.OpenItemId);
+            var before = CustomerInstrumentAllocationService.AuditView(allocation);
+            FinanceAllocationMutation mutation;
+            try
+            {
+                mutation = FinanceAllocationPolicy.ReleaseEndorsement(allocation, item, state, null, occurredOn);
+            }
+            catch (FinanceAllocationPolicyException exception)
+            {
+                // A stored allocation Finance cannot reverse exactly: nothing is written, the dishonour is refused.
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", exception.Code));
+            }
+
+            // P2-f1d: the amounts return to the beneficiary that spent them (item 2) and the allocation's realized exchange
+            // difference is reversed in this same save (item 1), as a receipt release does.
+            await CustomerInstrumentAllocationService.RestoreBeneficiaryAsync(dbContext, allocation, row.CompanyAccountId,
+                item, true, cancellationToken);
+            CustomerInstrumentAllocationService.Release(allocation, item, state, mutation,
+                CustomerInstrumentAllocationReleaseKind.Dishonour, context.ActorId, now, DishonourReleaseReason, occurredOn,
+                null);
+            await CustomerInstrumentAllocationService.ReverseExchangeAsync(dbContext, allocation, occurredOn, context.ActorId,
+                now, cancellationToken);
+            reversed.Add((allocation, before));
+        }
+
+        // P2-f1d (item 2): the dishonour re-opened the customer's receivable, so the endorsement's unallocated credit is gone
+        // from every account a balance transfer moved it to (the positions are zeroed, never deleted).
+        await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Endorsement, row.Id,
+            cancellationToken);
+        state.Version = checked(state.Version + 1);
+        state.UpdatedBy = context.ActorId;
+        state.UpdatedAtUtc = now;
+        return null;
+    }
+
+    /// <summary>
+    /// The bulk request's record: absent → written (a lost insert race reads the winner's); present with the same content
+    /// and actor → the request is repeated and every item replays or is measured again; anything else → a conflict.
+    /// </summary>
+    private async Task<CustomerInstrumentBulkSettleResult?> BulkRecordAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentBulkSettleRequest request, CancellationToken cancellationToken)
+    {
+        const FinanceAction action = FinanceAction.ChangeCustomerInstrumentStatus;
+        var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        var payloadHash = PayloadHash(BulkSettleCommand, request);
+        var record = await dbContext.CustomerInstrumentBulkSettlements.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.IdempotencyKeyHash == keyHash, cancellationToken);
+        if (record is null)
+        {
+            if (await FenceAsync(context, action, null, cancellationToken) is { } fenced)
+            {
+                return BulkRefused(context, fenced.Outcome, [.. fenced.Issues]);
+            }
+
+            dbContext.CustomerInstrumentBulkSettlements.Add(new CustomerInstrumentBulkSettlementRow
+            {
+                CompanyId = context.CompanyId,
+                IdempotencyKeyHash = keyHash,
+                ActorId = context.ActorId,
+                PayloadHash = payloadHash,
+                ItemCount = request.Items.Count,
+                CorrelationId = context.CorrelationId,
+                RecordedAtUtc = timeProvider.GetUtcNow(),
+            });
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return null;
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                dbContext.ChangeTracker.Clear();
+                record = await dbContext.CustomerInstrumentBulkSettlements.AsNoTracking()
+                    .SingleOrDefaultAsync(row => row.IdempotencyKeyHash == keyHash, cancellationToken);
+                if (record is null)
+                {
+                    throw;
+                }
+            }
+        }
+
+        return record.PayloadHash == payloadHash && string.Equals(record.ActorId, context.ActorId, StringComparison.Ordinal)
+            ? null
+            : BulkRefused(context, CommandOutcome.IdempotencyConflict);
+    }
+
+    private static CustomerInstrumentBulkSettleResult BulkRefused(FinanceContext context, CommandOutcome outcome,
+        params ValidationIssue[] issues) =>
+        new CustomerInstrumentBulkSettleResult(outcome, context.CompanyId, [], false, context.CorrelationId, issues);
 
     public async Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
         CancellationToken cancellationToken)

@@ -242,16 +242,19 @@ internal static class FinanceRealizedExchangeReportTexts
         RealizedExchangeDifferenceSourceV1.Payment => "Ödeme",
         RealizedExchangeDifferenceSourceV1.OffsetReceivable => "Mahsup (alacak)",
         RealizedExchangeDifferenceSourceV1.OffsetPayable => "Mahsup (borç)",
+        // P2-f1d (SINAN-CEVAP 7578572430 item 1): an endorsed customer instrument's allocation closed a receivable.
+        RealizedExchangeDifferenceSourceV1.Endorsement => "Ciro",
         _ => throw new InvalidOperationException("Unknown realized exchange difference source."),
     };
 
-    /// <summary>A candidate's side: receivables (collected or offset) and payables (paid or offset) point at invoices in opposite directions.</summary>
+    /// <summary>A candidate's side: receivables (collected, offset or endorsed) and payables (paid or offset) point at invoices in opposite directions.</summary>
     public static string SideLabel(RealizedExchangeDifferenceSourceV1 source) => source switch
     {
         RealizedExchangeDifferenceSourceV1.Receipt => "Alacak (tahsilat)",
         RealizedExchangeDifferenceSourceV1.Payment => "Borç (ödeme)",
         RealizedExchangeDifferenceSourceV1.OffsetReceivable => "Alacak (mahsup)",
         RealizedExchangeDifferenceSourceV1.OffsetPayable => "Borç (mahsup)",
+        RealizedExchangeDifferenceSourceV1.Endorsement => "Alacak (ciro)",
         _ => throw new InvalidOperationException("Unknown realized exchange difference source."),
     };
 

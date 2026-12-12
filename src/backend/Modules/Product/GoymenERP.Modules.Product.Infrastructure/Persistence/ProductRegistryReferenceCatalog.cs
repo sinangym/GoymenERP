@@ -87,7 +87,7 @@ public sealed class ProductRegistryReferenceCatalog : IProductReferenceCatalog
 
     /// <summary>
     /// SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D125): a service card's sales or purchase unit is a known Settings
-    /// identity among ton, sefer, saat and adet (<see cref="ProductServiceTradeUnitsV1"/>).
+    /// identity among kg, sefer, saat and adet (<see cref="ProductServiceTradeUnitsV1"/>; SINAN-CEVAP 7568477609).
     /// </summary>
     public async Task<bool> IsServiceTradeUnitValidAsync(Guid id, CancellationToken cancellationToken) =>
         ProductServiceTradeUnitsV1.UnitIds.Contains(id)

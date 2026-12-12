@@ -23,4 +23,29 @@ public sealed partial class SalesOrderDraft
         ArgumentNullException.ThrowIfNull(commercial);
         return NeedsDiscountApproval(commercial);
     }
+
+    /// <summary>
+    /// B2c-2b (SINAN-CEVAP on Issue #1189 7567469098 (1)): a service (HZM) line — no stock unit — has no price-floor control. Every
+    /// reader that knows the line's kind asks this; <paramref name="serviceLine"/> is the stored "no stock unit" fact.
+    /// </summary>
+    public static bool IsBelowPriceFloor(CommercialDraftFields commercial, bool serviceLine) =>
+        !serviceLine && IsBelowPriceFloor(commercial);
+
+    /// <summary>B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no discount-exception control.</summary>
+    public static bool NeedsDiscountExceptionApproval(CommercialDraftFields commercial, bool serviceLine) =>
+        !serviceLine && NeedsDiscountExceptionApproval(commercial);
+
+    /// <inheritdoc cref="IsBelowPriceFloor(CommercialDraftFields, bool)"/>
+    public static bool IsBelowPriceFloor(SalesOrderDraftLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return IsBelowPriceFloor(line.Commercial, line.IsServiceLine);
+    }
+
+    /// <inheritdoc cref="NeedsDiscountExceptionApproval(CommercialDraftFields, bool)"/>
+    public static bool NeedsDiscountExceptionApproval(SalesOrderDraftLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return NeedsDiscountExceptionApproval(line.Commercial, line.IsServiceLine);
+    }
 }

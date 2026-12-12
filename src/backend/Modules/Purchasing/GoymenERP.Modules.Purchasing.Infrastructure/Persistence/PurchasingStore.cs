@@ -109,6 +109,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 ProductVersion = ProductVersionOf(productVersionsByLineId, line.Id),
                 UnitId = line.UnitId,
                 UnitIsKilogram = line.Quantity.Unit == QuantityUnit.Kilogram,
+                UnitIsMeasure = line.Quantity.Unit == QuantityUnit.Measure,
                 Quantity = RequireFits(line.Quantity.Value),
                 SourceKind = line.Source is { } source ? (int)source.Kind : null,
                 SourceDocumentId = line.Source?.DocumentId,
@@ -403,6 +404,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 ProductVersion = ProductVersionOf(productVersionsByLineId, line.Id),
                 UnitId = line.UnitId,
                 UnitIsKilogram = line.Quantity.Unit == QuantityUnit.Kilogram,
+                UnitIsMeasure = line.Quantity.Unit == QuantityUnit.Measure,
+                IsService = line.IsService,
                 Ordered = RequireFits(line.Quantity.Value),
                 Technical = 0m,
                 Accepted = 0m,
@@ -704,6 +707,10 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         if (requireStillAuthorized is not null) await requireStillAuthorized(cancellationToken);
         if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Şirket bağlamı değişti.");
         if (freshDecisionFence is not null) await freshDecisionFence(cancellationToken);
+        // SINAN-CEVAP 7581557712: a remainder cancel or a line closure moves only a service line's uninvoiced remainder; the invoiced
+        // quantities are read under the same line locks the invoice match takes, so no binding can land between this read and the save.
+        var invoicedServiceLines = PurchasingCommands.IsOrderCancellation(commandName) || PurchasingCommands.IsLineClosure(commandName)
+            ? await BindInvoicedServiceQuantitiesAsync(order, cancellationToken) : null;
         mutate(order, now);
         if (order.Version != versionBefore + 1 || order.Id != row.Id || order.CompanyId != companyId || order.Lines.Count != lineRows.Count
             || order.Acceptances.Count != acceptanceRows.Count || (admission is null ? order.ServiceMemberships.Count != membershipCountBefore : !admission.MatchesAdded(order, membershipCountBefore))
@@ -713,6 +720,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         {
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir; satır ve kabul payı eklemez.");
         }
+
+        // SINAN-CEVAP 7581557712: after the command every service line still covers what was invoiced (its cap equals it at most).
+        if (invoicedServiceLines is not null) RequireInvoicedServiceQuantitiesKept(order, invoicedServiceLines);
 
         // A3 API-30: the schedule command replaces exactly one line's schedule; every other command replaces none.
         var rescheduled = order.Lines.Where(line => !ReferenceEquals(schedulesBefore[line.Id], line.DeliverySchedule)).ToArray();
@@ -813,8 +823,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             }
         }
 
+        // SINAN-CEVAP 7581557712: each cancel row keeps what it held back on invoiced service lines, replayed on every rebuild.
         foreach (var change in order.CancellationHistory.Where(change => change.OrderVersionAfter > versionBefore))
-            dbContext.CancellationHistory.Add(CancellationRow(companyId, order.Id, change));
+            dbContext.CancellationHistory.Add(CancellationRow(companyId, order.Id, change, InvoicedServiceLinesJson(invoicedServiceLines)));
 
         foreach (var line in reclosed)
         {
@@ -837,6 +848,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 RecordedBy = change.RecordedBy,
                 RecordedAtUtc = change.RecordedAtUtc,
                 CorrelationId = envelope.CorrelationId.Trim(),
+                // SINAN-CEVAP 7581557712: what the closure held back on an invoiced service line, replayed on every rebuild.
+                InvoicedServiceQuantity = change.Closed && invoicedServiceLines?.GetValueOrDefault(line.Id) is > 0m and var held ? held : null,
             });
             dbContext.OutboxMessages.Add(LineClosedMessage(companyId, order, line.Id, change.Closed, audit, envelope, now));
         }
@@ -1296,7 +1309,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var request = PurchaseRequest.Create(row.Id, row.CompanyId, row.CreatedBy, row.CreatedAtUtc);
         foreach (var line in lines)
         {
-            request.AddLine(request.Version, line.LineId, line.ProductId, line.UnitId, Quantity.Of(line.Quantity, UnitOf(line.UnitIsKilogram)), row.CreatedAtUtc,
+            request.AddLine(request.Version, line.LineId, line.ProductId, line.UnitId, Quantity.Of(line.Quantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)), row.CreatedAtUtc,
                 SourceOf(line));
         }
 
@@ -1444,13 +1457,13 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         foreach (var line in lines)
         {
-            var quantity = Quantity.Of(line.Ordered, UnitOf(line.UnitIsKilogram));
+            var quantity = Quantity.Of(line.Ordered, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure));
             switch ((PurchaseOrderLineKind)line.Kind)
             {
                 case PurchaseOrderLineKind.General:
                     order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId,
                         supplierHistory is null || supplierHistory.Revisions.Length == 0 ? PriceOf(line) : supplierHistory.OriginalPrice(line.LineId),
-                        row.CreatedAtUtc);
+                        line.IsService, row.CreatedAtUtc);
                     break;
                 case PurchaseOrderLineKind.Technical:
                     if (PriceOf(line) is not null)
@@ -1589,6 +1602,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 orderedCancellations.Dequeue();
                 if (cancellation.CompanyId != row.CompanyId || cancellation.OrderId != row.Id)
                     throw new InvalidOperationException("Cancellation history belongs to another order.");
+                // SINAN-CEVAP 7581557712: the cancel's own held-back invoiced service quantities (never the current bindings).
+                order.BindInvoicedServiceQuantities(InvoicedServiceLinesOf(cancellation, lines));
                 order.Cancel(order.Version, cancellation.RecordedBy, cancellation.Reason, cancellation.RecordedAtUtc);
                 continue;
             }
@@ -1620,7 +1635,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 order.Version,
                 acceptance.AcceptanceId,
                 acceptance.LineId,
-                Quantity.Of(acceptance.Quantity, UnitOf(sourceLine.UnitIsKilogram)),
+                Quantity.Of(acceptance.Quantity, UnitOf(sourceLine.UnitIsKilogram, sourceLine.UnitIsMeasure)),
                 acceptance.RecordedAtUtc);
             if (order.Version != acceptance.OrderVersionAfter)
             {
@@ -1656,14 +1671,18 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                     new PurchaseOrderLineTheoreticalKilograms(kilogramsPerUnit, line.TheoreticalKilogramsSourceVersion!));
         }
 
+        // SINAN-CEVAP 7581557712: the replayed held-back quantities belong to their events only; a rebuilt order holds none.
+        order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity>());
         return order;
     }
 
-    internal static PurchaseOrderCancellationHistoryRow CancellationRow(Guid companyId, Guid orderId, PurchaseOrderCancellationEvent change) => new PurchaseOrderCancellationHistoryRow()
+    internal static PurchaseOrderCancellationHistoryRow CancellationRow(Guid companyId, Guid orderId, PurchaseOrderCancellationEvent change,
+        string? invoicedServiceLinesJson = null) => new PurchaseOrderCancellationHistoryRow()
     {
         CompanyId = companyId, OrderId = orderId, OrderVersionAfter = change.OrderVersionAfter,
         RecordedBy = change.Cancellation.CancelledBy, Reason = change.Cancellation.Reason,
         RecordedAtUtc = change.Cancellation.CancelledAtUtc,
+        InvoicedServiceLinesJson = invoicedServiceLinesJson,
     };
 
     private static void ReplayReceiptAdjustment(PurchaseOrder order, PurchaseOrderRow row, IReadOnlyList<PurchaseOrderLineRow> lines,
@@ -1683,9 +1702,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 throw new InvalidOperationException("Replacement receipt differs from its immutable adjustment.");
         }
         var change = order.AdjustReceipt(order.Version, adjustment.AdjustmentId, adjustment.AcceptanceId,
-            Quantity.Of(adjustment.UndoQuantity, UnitOf(line.UnitIsKilogram)), adjustment.IsSupplierReturn, adjustment.ReplacementExpected,
+            Quantity.Of(adjustment.UndoQuantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)), adjustment.IsSupplierReturn, adjustment.ReplacementExpected,
             adjustment.RecordedBy, adjustment.Reason, adjustment.RecordedAtUtc, adjustment.NewAcceptanceId,
-            Quantity.Of(adjustment.NewAcceptedQuantity, UnitOf(line.UnitIsKilogram)));
+            Quantity.Of(adjustment.NewAcceptedQuantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)));
         if (change.OrderVersionAfter != adjustment.OrderVersionAfter || change.Revived != adjustment.Revived
             || change.NetOpenedQuantity.Value != adjustment.NetOpenedQuantity)
             throw new InvalidOperationException("Receipt adjustment history differs from the rebuilt owner result.");
@@ -1740,7 +1759,16 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         if (closure.Closed)
         {
+            // SINAN-CEVAP 7581557712: the closure's own held-back invoiced quantity (never the current bindings).
+            var closedLine = lines.Single(candidate => candidate.LineId == closure.LineId);
+            order.BindInvoicedServiceQuantities(closure.InvoicedServiceQuantity is { } held
+                ? new Dictionary<Guid, Quantity> { [closure.LineId] = Quantity.Of(held, UnitOf(closedLine.UnitIsKilogram, closedLine.UnitIsMeasure)) }
+                : new Dictionary<Guid, Quantity>());
             order.CloseLine(order.Version, closure.LineId, closure.RecordedBy, closure.Reason, closure.RecordedAtUtc);
+        }
+        else if (closure.InvoicedServiceQuantity is not null)
+        {
+            throw new InvalidOperationException("Yeniden açma kaydı faturalanan hizmet miktarı taşımaz.");
         }
         else
         {
@@ -1770,7 +1798,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         var line = lines.SingleOrDefault(candidate => candidate.LineId == first.LineId)
             ?? throw new InvalidOperationException("Kayıtlı termin diliminin sipariş satırı bulunamadı.");
-        var unit = UnitOf(line.UnitIsKilogram);
+        var unit = UnitOf(line.UnitIsKilogram, line.UnitIsMeasure);
         var recorded = order.SetLineDeliverySchedule(order.Version, first.LineId,
             [.. revision.Select(slice => new PurchaseOrderDeliverySliceInput(slice.SliceId, Quantity.Of(slice.Quantity, unit), slice.DeliveryDate))],
             first.RecordedBy, first.RecordedAtUtc);
@@ -1780,7 +1808,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         }
     }
 
-    private static QuantityUnit UnitOf(bool isKilogram) => isKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
+    private static QuantityUnit UnitOf(bool isKilogram) => PurchaseLineQuantityUnits.Of(isKilogram, isMeasure: false);
+
+    private static QuantityUnit UnitOf(bool isKilogram, bool isMeasure) => PurchaseLineQuantityUnits.Of(isKilogram, isMeasure);
 
     /// <summary>A2a-1: the stored money snapshot, or null when the order has none (the CHECK keeps the five facts together); A2a-1c: with the
     /// stored unit-price scale, null for an order recorded before it (its unit prices keep the amount scale).</summary>

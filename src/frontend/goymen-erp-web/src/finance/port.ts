@@ -26,8 +26,12 @@ import type {
   ReverseRequest,
 } from './contract'
 import type {
+  CreateCustomerInstrumentAllocationRequest,
+  CustomerInstrumentBulkSettleRequest,
   CustomerInstrumentCollectRequest,
   CustomerInstrumentEndorseRequest,
+  CustomerInstrumentOverdueEndorsementRequest,
+  ReleaseCustomerInstrumentAllocationRequest,
   CustomerInstrumentReceiveRequest,
   CustomerInstrumentRiskRequest,
   CustomerInstrumentStatusChangeRequest,
@@ -124,6 +128,35 @@ export interface FinanceReceiptPort {
     scope: FinanceScope,
     idempotencyKey: string,
     request: CustomerInstrumentEndorseRequest,
+  ): Promise<PortReply>
+  /**
+   * P2-f1c: `GET /finance/customer-instruments/overdue-endorsements?asOf=` →
+   * `ReadResult<CustomerInstrumentOverdueEndorsementPage>` (endorsed, not settled, due before the day).
+   */
+  overdueEndorsements(
+    scope: FinanceScope,
+    request: CustomerInstrumentOverdueEndorsementRequest,
+    signal: AbortSignal,
+  ): Promise<PortReply>
+  /** P2-f1c: `POST …/endorsement-settlements` → `CustomerInstrumentBulkSettleResult` (one command per item). */
+  settleEndorsements(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CustomerInstrumentBulkSettleRequest,
+  ): Promise<PortReply>
+  /** P2-f1c: `GET …/{id}/allocations` → `ReadResult<CustomerInstrumentAllocationPage>`. */
+  customerInstrumentAllocations(scope: FinanceScope, instrumentId: string, signal: AbortSignal): Promise<PortReply>
+  /** P2-f1c: `POST …/{id}/allocations` → `CustomerInstrumentAllocationCommandResult` (F-03, no money event). */
+  allocateCustomerInstrument(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CreateCustomerInstrumentAllocationRequest,
+  ): Promise<PortReply>
+  /** P2-f1c: `POST …/allocations/{allocationId}/release` → `CustomerInstrumentAllocationCommandResult`. */
+  releaseCustomerInstrumentAllocation(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: ReleaseCustomerInstrumentAllocationRequest,
   ): Promise<PortReply>
 
   /** P2-f1b: `GET /finance/given-instruments?cursor=` → `ReadResult<GivenInstrumentPage>`. */

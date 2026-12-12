@@ -64,6 +64,7 @@ export const PRICE_CONTROL_TEXT = {
     state: 'Durum',
     computed: 'Hesaplandı',
     unavailable: 'Kullanılamıyor',
+    notApplicable: 'Uygulanmaz',
     noPercent: 'Oran yok: net satış sıfır veya negatif',
     percentValue: (value: string) => `%${value}`,
     explain: 'Açıklama',
@@ -80,6 +81,8 @@ export const PRICE_CONTROL_TEXT = {
       AmountOutOfRange: 'Marj tutarı gösterilebilir aralığın dışında',
       CostRepinPolicyPending: 'Bu satırın maliyetini yeniden sabitleme kararı bekleniyor',
       FormulaGoldenPending: 'Marj formülünün bağımsız örnek doğrulaması bekleniyor',
+      // B2c-2b / #1293 B P3-3: information, not an error — a service (HZM) line has no margin control (SINAN-CEVAP 7567469098 (1)).
+      ServiceLine: 'hizmet satırında marj kontrolü yapılmaz',
     },
   },
   source: {

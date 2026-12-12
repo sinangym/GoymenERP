@@ -25,6 +25,9 @@ namespace GoymenERP.Modules.Finance.Contracts;
 //                      re-opens BOTH (reverse party rows; nothing is deleted)
 //   SettleEndorsement  Endorsed → EndorsementSettled: the endorsed instrument matured and was paid to the endorsee; on
 //                      or after the due date only; no party or money effect — it only leaves the documentary risk
+//   P2-f1c             the endorsement is an F-03 source (CustomerInstrumentEndorsementV1.cs): allocated to the customer's
+//                      open invoice items like a receipt; the endorsed dishonour reverses those allocations in its save;
+//                      the overdue Endorsed instruments are listed and settled in bulk, one SettleEndorsement each
 //
 // Not here, each behind the blocker that holds it (see the module README):
 //  - "teminat" (bank collateral) and its risk/limit effect: OPEN-010 (haircut/risk policy) and no credit-facility master;
@@ -291,8 +294,23 @@ public interface ICustomerInstrumentService
     Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext context, CommandMetadata metadata,
         CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// P2-f1c (SINAN-CEVAP 7568133617 item 1): settle (mark paid) endorsed instruments in bulk; each item is its own
+    /// SettleEndorsement status change with its own outcome.
+    /// </summary>
+    Task<CustomerInstrumentBulkSettleResult> SettleEndorsementsAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentBulkSettleRequest request, CancellationToken cancellationToken);
+
     Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// P2-f1c (item 1): the endorsed, not settled instruments due before the as-of day (read-only,
+    /// <c>ReadCustomerInstruments</c>; amounts only with <c>ReadCustomerInstrumentAmount</c>). A half-named endorsee is
+    /// NotFound (the endpoint's 400).
+    /// </summary>
+    Task<ReadResult<CustomerInstrumentOverdueEndorsementPage>> OverdueEndorsementsAuthorizedAsync(FinanceContext context,
+        CustomerInstrumentOverdueEndorsementRequest request, CancellationToken cancellationToken);
 
     Task<ReadResult<CustomerInstrumentDetail>> DetailAuthorizedAsync(FinanceContext context, Guid instrumentId,
         CancellationToken cancellationToken);
@@ -358,6 +376,21 @@ public static class CustomerInstrumentRules
     public const string EndorseeNotSupplier = "instrument_endorsee_not_supplier";
     public const string EndorseeSameAccount = "instrument_endorsee_same_account";
     public const string EndorsementNotDue = "instrument_endorsement_not_due";
+
+    /// <summary>P2-f1c (#1285 review P3): an endorsement without its business date names the date field.</summary>
+    public const string EndorsedOnRequired = "instrument_endorsed_on_required";
+
+    /// <summary>P2-f1c: a bulk settlement names 1 to <see cref="BulkSettleMaximumItems"/> distinct instruments.</summary>
+    public const string SettlementItemsInvalid = "instrument_settlement_items_invalid";
+
+    /// <summary>P2-f1c: the dishonour of an endorsed instrument may not be dated before one of its active allocations.</summary>
+    public const string DateBeforeAllocation = "instrument_date_before_allocation";
+
+    /// <summary>P2-f1c: the most instruments one bulk settlement carries (each is its own command).</summary>
+    public const int BulkSettleMaximumItems = 100;
+
+    /// <summary>P2-f1c: the bounded window of the overdue endorsed instrument list.</summary>
+    public const int OverdueEndorsementWindow = 200;
 
     /// <summary>
     /// The status a change leads to, or null when DEC-FIN-016's first release does not allow it from here. Collected

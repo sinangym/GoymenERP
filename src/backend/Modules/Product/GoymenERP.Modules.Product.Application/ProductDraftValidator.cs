@@ -152,8 +152,8 @@ public sealed class ProductDraftValidator(IProductReferenceCatalog catalog)
         {
             // U-08 minimal (PRD-UNIT-1): stock, purchase and sales roles are open; the others are refused
             // without asking the catalogue until their own decision. SINAN-CEVAP 2026-12-09 (#1189 7560369948;
-            // KIM-D125): a service (HZM) card has no stock unit, and its sales and purchase units are among ton,
-            // sefer, saat and adet. Uygulama ayrıntısı (geri alınabilir): both refusals reuse the existing
+            // KIM-D125): a service (HZM) card has no stock unit, and its sales and purchase units are among kg,
+            // sefer, saat and adet (SINAN-CEVAP 7568477609 replaced ton with kg). Uygulama ayrıntısı (geri alınabilir): both refusals reuse the existing
             // `invalid_reference` code on the unit's own field.
             if (id.HasValue && (!OpenUnitRoles.Contains(field)
                 || !(field == "references.units.stock"

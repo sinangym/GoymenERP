@@ -10,7 +10,7 @@ import { isDateOnly as isDateText } from './dateOnly'
 import { isNonNegativeDecimalText, isPositiveDecimalText } from './decimalText'
 
 export type RealizedExchangeStatus = 'Calculated' | 'Pending' | 'BaseUnknown' | 'Rounding'
-export type RealizedExchangeSource = 'Receipt' | 'Payment' | 'OffsetReceivable' | 'OffsetPayable'
+export type RealizedExchangeSource = 'Receipt' | 'Payment' | 'OffsetReceivable' | 'OffsetPayable' | 'Endorsement'
 export type RealizedExchangeEffect = 'Zero' | 'Gain' | 'Loss'
 
 export interface RealizedExchangeLine {
@@ -66,7 +66,7 @@ const LINE_KEYS = ['allocationId', 'source', 'openItemId', 'partyId', 'companyAc
   'settlementDay', 'invoiceRate', 'settlementRate', 'baseTry', 'settledTry', 'effect', 'difference', 'completed']
 const CANDIDATE_KEYS = ['partyId', 'companyAccountId', 'source', 'gainTry', 'lossTry', 'netEffect', 'netTry', 'lines']
 const STATUSES: readonly RealizedExchangeStatus[] = ['Calculated', 'Pending', 'BaseUnknown', 'Rounding']
-const SOURCES: readonly RealizedExchangeSource[] = ['Receipt', 'Payment', 'OffsetReceivable', 'OffsetPayable']
+const SOURCES: readonly RealizedExchangeSource[] = ['Receipt', 'Payment', 'OffsetReceivable', 'OffsetPayable', 'Endorsement']
 const EFFECTS: readonly RealizedExchangeEffect[] = ['Zero', 'Gain', 'Loss']
 
 function isRecord(value: unknown): value is Record<string, unknown> {

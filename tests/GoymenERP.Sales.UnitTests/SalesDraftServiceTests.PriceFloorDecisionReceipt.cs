@@ -42,6 +42,8 @@ public sealed partial class SalesDraftServiceTests
     [InlineData("permission")] [InlineData("missing-result")] [InlineData("unknown-result")]
     [InlineData("private-result")] [InlineData("unknown-audit")]
     [InlineData("changed-price")] [InlineData("changed-requester")] [InlineData("changed-reason")]
+    // B2c-2b: an unrequested, unchanged below-floor line is the undecided service-line shape; a "decision" of only such lines is none.
+    [InlineData("dropped-exception")]
     public async Task Floor_original_receipt_rejects_unproven_or_changed_native_attempt_Audit_and_result(string fault)
     {
         var f = await FloorReceiptFixture(); var audit = f.Audit;
@@ -71,6 +73,12 @@ public sealed partial class SalesDraftServiceTests
             if (fault == "changed-requester") after["lines"]![0]!["floorException"]!["requestedBy"] = "other";
             if (fault == "changed-reason") after["lines"]![0]!["floorException"]!["reason"] = "";
             audit = audit with { AfterJson = after.ToJsonString() };
+        }
+        if (fault == "dropped-exception")
+        {
+            var before = JsonNode.Parse(audit.BeforeJson)!; var after = JsonNode.Parse(audit.AfterJson)!;
+            before["lines"]![0]!["floorException"] = null; after["lines"]![0]!["floorException"] = null;
+            audit = audit with { BeforeJson = before.ToJsonString(), AfterJson = after.ToJsonString() };
         }
         var stored = AuditEvent.Create(new(audit, AuditEventIntegrity.Compute(audit)));
         IReadOnlyList<AuditEvent> events = fault == "missing-audit" ? [] : fault == "duplicate-audit" ? [stored, stored] : [stored];
@@ -120,14 +128,22 @@ public sealed partial class SalesDraftServiceTests
 
     private static async Task<FloorReceiptFixtureV1> FloorReceiptFixture(bool creatorApproves = false, bool canonicalVersion = false)
     {
-        var (world, id) = await FloorPurposeWorld(creatorApproves); var draft = Assert.Single(world.Store.Drafts);
+        var (world, id) = await FloorPurposeWorld(creatorApproves);
+        return await FloorReceiptFor(world, id, canonicalVersion);
+    }
+
+    /// <summary>The decision names exactly the lines the domain names (#1293 B P1-1: never a service line of a mixed draft).</summary>
+    private static async Task<FloorReceiptFixtureV1> FloorReceiptFor(World world, Guid id, bool canonicalVersion)
+    {
+        var draft = Assert.Single(world.Store.Drafts);
         var expected = draft.Version; var before = FloorAuditPicture(draft);
         var request = new SalesDraftPriceFloorExceptionApprovalRequest((canonicalVersion ? "" : "0") + expected.ToString(CultureInfo.InvariantCulture),
-            draft.Lines.Select(x => new SalesDraftPriceFloorExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
+            draft.Lines.Where(SalesOrderDraft.IsBelowPriceFloor)
+                .Select(x => new SalesDraftPriceFloorExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
         var response = await world.Service().ApprovePriceFloorExceptionsAsync(id, request, Metadata("SENTETIK-floor-receipt", correlation: "SENTETIK-floor-original"));
         var after = FloorAuditPicture(draft); var stored = world.Store.FloorPurposeStoredResult("SENTETIK-floor-receipt");
         var hash = SalesDraftRequestHash.Compute(SalesDraftCommands.ApprovePriceFloorExceptionsV1, id, request);
-        var key = SalesStore.IdempotencyKeyHash("SENTETIK-floor-receipt"); var now = draft.Lines[0].Commercial.FloorException!.ApprovedAtUtc!.Value;
+        var key = SalesStore.IdempotencyKeyHash("SENTETIK-floor-receipt"); var now = draft.Lines.First(SalesOrderDraft.IsBelowPriceFloor).Commercial.FloorException!.ApprovedAtUtc!.Value;
         var envelope = new SalesDraftWriteEnvelope(world.User.Id, SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove, [],
             "SENTETIK-floor-original", null, "SENTETIK-floor-receipt", "Web");
         var attempt = new DraftAttemptRow { CompanyId = Company, DraftId = id, CommandName = SalesDraftCommands.ApprovePriceFloorExceptionsV1,

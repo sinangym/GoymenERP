@@ -108,6 +108,18 @@ for i, row in enumerate(bad, start=2):
 wb.save(f"{T}/SENTETIK_Acilis_cari_HATALI_test.xlsx")
 
 # ---------------- finans
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def fx(cur, day, outst):
+    """SENTETIK fatura kuru ve TL karşılığı (YOL-D103/D105, FNS-D164); rastgele sayı üretmez."""
+    if cur == "TRY":
+        return None, None
+    base = {"USD": Decimal("34.2150"), "EUR": Decimal("37.0480")}[cur]
+    rate = base + Decimal(day.toordinal() % 30) / Decimal(100)
+    tl = (Decimal(str(outst)) * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return float(rate), float(tl)
+
 DAY0 = dt.date(2026, 11, 30)
 wb = openpyxl.load_workbook(f"{T}/Acilis_finans_GDC_v1.xlsx")
 ar, ap, cs = wb["Acik_Alacak"], wb["Acik_Borc"], wb["Cek_Senet"]
@@ -120,8 +132,8 @@ for k, p in enumerate(customers):
         orig = round(random.uniform(40000, 640000) if cur == "TRY" else random.uniform(3000, 40000), 2)
         outst = orig if j else round(orig * random.choice([1, 1, 0.6, 0.35]), 2)
         ar.append_row = None
-        for col, v in enumerate(["MIKRO", f"AR-{code}-{j + 1}", code, "Fatura", f"SNT{2026}{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 45, 60, 90])), cur, orig, outst], start=1):
-            ar.cell(r, col, v)
+        for col, v in enumerate(["MIKRO", f"AR-{code}-{j + 1}", code, "Fatura", f"SNT{2026}{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 45, 60, 90])), cur, orig, outst, *fx(cur, dd, outst)], start=1):
+            if v is not None: ar.cell(r, col, v)
         r += 1
 for p in customers[:2]:
     code = p["codes"]["Customer"]
@@ -135,8 +147,10 @@ for k, p in enumerate(suppliers):
     for j in range(1 + k % 2):
         dd = DAY0 - dt.timedelta(days=random.randint(3, 60))
         orig = round(random.uniform(240000, 2400000) if cur == "TRY" else random.uniform(20000, 180000), 2)
-        for col, v in enumerate(["MIKRO", f"AP-{code}-{j + 1}", code, "Fatura", f"TED{r:05d}", dd, dd + dt.timedelta(days=random.choice([30, 60, 90])), cur, orig, round(orig * random.choice([1, 0.5]), 2)], start=1):
-            ap.cell(r, col, v)
+        due = dd + dt.timedelta(days=random.choice([30, 60, 90]))
+        outst = round(orig * random.choice([1, 0.5]), 2)
+        for col, v in enumerate(["MIKRO", f"AP-{code}-{j + 1}", code, "Fatura", f"TED{r:05d}", dd, due, cur, orig, outst, *fx(cur, dd, outst)], start=1):
+            if v is not None: ap.cell(r, col, v)
         r += 1
 code = suppliers[0]["codes"]["Supplier"]
 for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04d}", DAY0 - dt.timedelta(days=7), None, "TRY", 487300.0, 487300.0], start=1):
@@ -144,13 +158,13 @@ for col, v in enumerate(["MIKRO", f"AP-{code}-AV", code, "Avans", f"TED-AV-{r:04
 r = 2
 for k in range(5):
     p = customers[k]
-    for col, v in enumerate(["MIKRO", f"CK-R-{k + 1}", "Received", "Cheque" if k < 4 else "Note", f"{9000000 + k * 137}", "SENTETIK Banka A" if k < 4 else "",
+    for col, v in enumerate(["MIKRO", f"CK-R-{k + 1}", "Received", "Cheque" if k < 4 else "Note", f"{9000000 + k * 137}", "SENTETIK Banka A" if k < 4 else "", f"SENTETIK Keşideci {k + 1}",
                              p["codes"]["Customer"], DAY0 + dt.timedelta(days=15 * (k + 1)), "TRY", round(random.uniform(48000, 300000), 2), "InPortfolio" if k != 2 else "AtBank"], start=1):
         if v != "": cs.cell(r, col, v)
     r += 1
 for k in range(3):
     p = suppliers[k]
-    for col, v in enumerate(["MIKRO", f"CK-G-{k + 1}", "Given", "Cheque", f"{9100000 + k * 211}", "SENTETIK Banka B", p["codes"]["Supplier"],
+    for col, v in enumerate(["MIKRO", f"CK-G-{k + 1}", "Given", "Cheque", f"{9100000 + k * 211}", "SENTETIK Banka B", "SENTETIK GDC (kendi çekimiz)", p["codes"]["Supplier"],
                              DAY0 + dt.timedelta(days=20 * (k + 1)), "TRY", round(random.uniform(200000, 900000), 2), "InPortfolio"], start=1):
         cs.cell(r, col, v)
     r += 1
@@ -200,7 +214,7 @@ def pick(sheet, names):
         if row[ni] in names:
             out[row[ni]] = (row[ki], row[li])
     return out
-CARDS = [  # name, sheet, mikro code (each card its own code: KIM-D90 multi-card codes cannot be loaded today), type
+CARDS = [  # name, sheet, mikro code (one code per card in this set; v2 rows carry productCode, so KIM-D90 multi-card codes also load), type
     ("SICAK RULO 3x1500 S235JR", "SAC", "153.01.SRL", "coil"), ("SICAK RULO 2x1250 S235JR", "SAC", "153.01.SRL02", "coil"),
     ("SICAK RULO 5x1500 S355J2+N", "SAC", "153.01.SRL355", "coil"), ("SOĞUK RULO 1x1250 DC01", "SAC", "153.02.SGRL", "coil"),
     ("GALVANİZ RULO 0,5x1000 DX51D Z100", "SAC", "153.03.GLV", "coil"), ("SICAK SAC 3x1500x3000 S235JR", "SAC", "153.04.SSAC", "sheet"),
@@ -219,14 +233,15 @@ for sh in {c[1] for c in CARDS}:
 missing = [c[0] for c in CARDS if c[0] not in info]
 assert not missing, missing
 wb = openpyxl.load_workbook(f"{T}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx")
-sy, mc, de = wb["Sayim"], wb["Maliyet"], wb["Dis_Depo_Emanet"]
+sy, mc, de = wb["Sayim"], wb["Maliyet"], wb["Dis_Depo"]
 LOC = ["OSM-H2", "OSM-H4", "OSM-H5", "OSM-H7", "GAZ-DEP"]
+ERP = {name: f"URN-SNT-{i:04d}" for i, (name, *_x) in enumerate(CARDS, start=1)}  # SENTETIK ERP ürün kodları
 r, lbl, used = 2, 1, set()
 for name, sh, mk, typ in CARDS:
     kgm, boy = info[name]
     for j in range(random.randint(1, 3)):
         loc = random.choice(LOC)
-        adet, kg, note, teo = None, None, "", ""
+        adet, kg, note, basis = None, None, "", "Weighed"
         if typ == "coil":
             kg = round(random.uniform(6000, 21000), 1) if "BANT" not in name else round(random.uniform(800, 3000), 1)
         elif typ == "sheet":
@@ -235,28 +250,31 @@ for name, sh, mk, typ in CARDS:
             kg = round(t * w * ln * 7.85e-6 * adet, 1)
         elif typ == "long":
             adet = random.choice([25, 37, 49, 61, 100]) if kgm and kgm < 15 else random.randint(4, 20)
-            kg = round(float(kgm) * (boy / 1000) * adet, 3); teo = "E"; note = f"SENTETIK teorik kg = {kgm} kg/m × {boy / 1000:g} m × {adet} adet"
+            kg = round(float(kgm) * (boy / 1000) * adet, 3); basis = "Theoretical"; note = f"SENTETIK teorik kg = {kgm} kg/m × {boy / 1000:g} m × {adet} adet"
         elif typ == "mesh":
-            adet = random.randint(20, 80); kg = round(32.39 * adet, 2); teo = "E"; note = f"SENTETIK teorik kg = 32,39 kg/levha × {adet} (TS 4559 aday)"
+            adet = random.randint(20, 80); kg = round(32.39 * adet, 2); basis = "Theoretical"; note = f"SENTETIK teorik kg = 32,39 kg/levha × {adet} (TS 4559 aday)"
         else:
             kg = round(random.uniform(500, 4000), 1)
         heat = f"SNT{random.randint(10000, 99999)}" if typ in ("coil", "sheet") else ""
         coil = f"R{random.randint(1000, 9999)}" if typ == "coil" else ""
-        vals = ["SAYIM", f"SF-{(r - 2) // 10 + 1:03d}/{(r - 2) % 10 + 1}", loc, f"SAY-{lbl:04d}", name, mk, heat, coil, kg, "", adet, teo, "", note]
+        vals = ["SAYIM", f"SF-{(r - 2) // 10 + 1:03d}/{(r - 2) % 10 + 1}", loc, f"SAY-{lbl:04d}", ERP[name], mk, heat, coil, kg, adet, basis, "", note, name]
         for col, v in enumerate(vals, start=1):
             if v not in ("", None): sy.cell(r, col, v)
         used.add((loc, mk)); r += 1; lbl += 1
-# dış depo (ekstre) + emanet: v1 sistem kabul etmez; hazırlık sekmesi Dis_Depo_Emanet
+# emanet/fason: Sayim sekmesinde sahip cari koduyla ayrı satır (stok değerine girmez; maliyet satırı yok)
+vals = ["SAYIM", "SF-EMN/1", "OSM-H5", f"SAY-{lbl:04d}", ERP["SICAK RULO 2x1250 S235JR"], "153.01.SRL02", "", "R0001", 9500.0, None, "Weighed",
+        customers[0]["codes"]["Customer"], "SENTETIK emanet: fason dilme için müşteri malı", "SICAK RULO 2x1250 S235JR"]
+for col, v in enumerate(vals, start=1):
+    if v not in ("", None): sy.cell(r, col, v)
+r += 1; lbl += 1
+# dış depo (ekstre): sistem henüz kabul etmez; hazırlık sekmesi Dis_Depo
 dr = 2
 for loc, name, mk in [("EXT-BASTUG", "SICAK SAC 3x1500x3000 S235JR", "153.04.SSAC"), ("EXT-TOSCELIK", "SICAK RULO 3x1500 S235JR", "153.01.SRL")]:
-    vals = ["DisDepo", loc, f"SAY-{lbl:04d}", name, mk, "", "", round(random.uniform(15000, 40000), 1), None, "", "", "SENTETIK EKS-001", "SENTETIK: dış depo ekstresi"]
+    vals = [f"SENTETIK EKS-001/{dr - 1}", f"SAY-{lbl:04d}", loc, ERP[name], mk, "", "", round(random.uniform(15000, 40000), 1), None, "Weighed",
+            "SENTETIK EKS-001", "SENTETIK: dış depo ekstresi", name]
     for col, v in enumerate(vals, start=1):
         if v not in ("", None): de.cell(dr, col, v)
     used.add((loc, mk)); dr += 1; lbl += 1
-vals = ["Emanet", "OSM-H5", f"SAY-{lbl:04d}", "SICAK RULO 2x1250 S235JR", "153.01.SRL02", "", "R0001", 9500.0, None, "", customers[0]["codes"]["Customer"], "", "SENTETIK emanet: fason dilme için müşteri malı"]
-for col, v in enumerate(vals, start=1):
-    if v not in ("", None): de.cell(dr, col, v)
-lbl += 1
 cost = {}
 for i, (loc, mk) in enumerate(sorted(used), start=2):
     cost.setdefault(mk, round(random.uniform(24, 46), 2))

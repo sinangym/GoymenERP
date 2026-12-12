@@ -264,6 +264,153 @@ public sealed class CustomerInstrumentPersistenceModelTests
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
 
+    [Fact]
+    public void The_endorsement_allocation_migration_creates_both_tables_and_its_Down_refuses_first_while_one_exists()
+    {
+        using var context = SqlModelContext();
+        var design = context.GetService<IDesignTimeModel>().Model;
+        foreach (var type in new[] { typeof(CustomerInstrumentAllocationRow), typeof(CustomerInstrumentAllocationStateRow) })
+        {
+            var entity = context.Model.FindEntityType(type)!;
+            Assert.Equal(FinanceDbContext.Schema, entity.GetSchema());
+            Assert.Single(entity.GetDeclaredQueryFilters());
+            Assert.DoesNotContain(entity.GetProperties(), property => property.ClrType == typeof(decimal));
+            Assert.True(entity.FindProperty("Version")!.IsConcurrencyToken);
+        }
+        var bulk = context.Model.FindEntityType(typeof(CustomerInstrumentBulkSettlementRow))!;
+        Assert.Equal(FinanceDbContext.Schema, bulk.GetSchema());
+        Assert.Single(bulk.GetDeclaredQueryFilters());
+        Assert.Equal(["CompanyId", "IdempotencyKeyHash"], bulk.FindPrimaryKey()!.Properties.Select(property => property.Name));
+
+        var allocations = design.FindEntityType(typeof(CustomerInstrumentAllocationRow))!;
+        Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_Release"
+            && check.Sql == FinanceDbContext.CustomerInstrumentAllocationReleaseCheck);
+        Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_Status"
+            && check.Sql == FinanceDbContext.AllocationStatusCheck);
+        Assert.False(allocations.FindProperty(nameof(CustomerInstrumentAllocationRow.EconomicDate))!.IsNullable);
+        Assert.Contains(allocations.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(CustomerInstrumentRow));
+        Assert.Contains(allocations.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(FinanceOpenItemRow));
+        // The receipt allocation's keys keep their meaning: an endorsement never names a receipt source.
+        Assert.DoesNotContain(allocations.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(ReceiptDraftRow));
+        var states = design.FindEntityType(typeof(CustomerInstrumentAllocationStateRow))!;
+        Assert.Equal(["CompanyId", "InstrumentId"], states.FindPrimaryKey()!.Properties.Select(property => property.Name));
+
+        var migration = new AddCustomerInstrumentAllocations();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52573", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentAllocations]", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentAllocationStates]", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentBulkSettlements]", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void The_endorsement_fx_and_transfer_migration_widens_the_checks_and_its_Down_refuses_first_with_52574()
+    {
+        // P2-f1d (SINAN-CEVAP 7578572430 items 1 and 2).
+        using var context = SqlModelContext();
+        var design = context.GetService<IDesignTimeModel>().Model;
+        var allocations = design.FindEntityType(typeof(CustomerInstrumentAllocationRow))!;
+        Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_CrossCurrency"
+            && check.Sql == FinanceDbContext.AllocationCrossCurrencyCheck);
+        Assert.Contains(allocations.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentAllocations_Beneficiary"
+            && check.Sql == FinanceDbContext.AllocationBeneficiaryCheck);
+        foreach (var name in new[] { nameof(CustomerInstrumentAllocationRow.ItemCurrencyId),
+                     nameof(CustomerInstrumentAllocationRow.ItemAmountText), nameof(CustomerInstrumentAllocationRow.ExchangeRateText),
+                     nameof(CustomerInstrumentAllocationRow.RateDay), nameof(CustomerInstrumentAllocationRow.AllocationPartyId),
+                     nameof(CustomerInstrumentAllocationRow.AllocationAccountId) })
+        {
+            Assert.True(allocations.FindProperty(name)!.IsNullable, name);
+        }
+
+        Assert.Equal("varchar(64)", allocations.FindProperty(nameof(CustomerInstrumentAllocationRow.ItemAmountText))!.GetColumnType());
+        var assignments = design.FindEntityType(typeof(FinancePartyBalanceAssignmentRow))!;
+        Assert.Contains(assignments.GetCheckConstraints(), check => check.Name == "CK_PartyBalanceAssignments_Identity"
+            && check.Sql == FinanceDbContext.PartyBalanceAssignmentIdentityCheck && check.Sql!.StartsWith("[Kind] IN (1,2,3,4) ", StringComparison.Ordinal));
+        var facts = design.FindEntityType(typeof(FinanceRealizedExchangeDifferenceRow))!;
+        Assert.Contains(facts.GetCheckConstraints(), check => check.Name == "CK_RealizedExchangeDifferences_Shape"
+            && check.Sql == FinanceDbContext.RealizedExchangeDifferenceCheck
+            && check.Sql!.StartsWith("[SourceKind] IN (1, 2, 3, 4, 5) ", StringComparison.Ordinal));
+
+        var migration = new AddEndorsementAllocationFxAndTransfer();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52574", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstrumentAllocations]", guard, StringComparison.Ordinal);
+        Assert.Contains("[SourceKind] = 5", guard, StringComparison.Ordinal);
+        Assert.Contains("[Kind] = 4", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Theory]
+    [InlineData("amount")]
+    [InlineData("item-side")]
+    [InlineData("beneficiary")]
+    [InlineData("release-twice")]
+    [InlineData("release-without-kind")]
+    [InlineData("release-before-date")]
+    [InlineData("delete")]
+    public void An_endorsement_allocation_is_released_once_with_its_facts_and_never_edited_or_deleted(string change)
+    {
+        using var context = MemoryContext();
+        var allocation = new CustomerInstrumentAllocationRow
+        {
+            Id = Guid.NewGuid(), CompanyId = CompanyA, InstrumentId = Guid.NewGuid(), OpenItemId = Guid.NewGuid(),
+            CurrencyId = Guid.NewGuid(), AmountText = "400.00", Status = 1, Version = 1, Reason = "SENTETIK dağıtım",
+            EconomicDate = new DateOnly(2026, 10, 1), CreatedBy = "synthetic-actor", CreatedAtUtc = At,
+        };
+        context.CustomerInstrumentAllocations.Add(allocation);
+        context.SaveChanges();
+
+        void Release(int kind, DateOnly on)
+        {
+            allocation.Status = 2;
+            allocation.Version = 2;
+            allocation.ReleaseKind = kind;
+            allocation.ReleasedBy = "synthetic-actor";
+            allocation.ReleasedAtUtc = At;
+            allocation.ReleaseReason = "SENTETIK karşılıksız";
+            allocation.ReleaseEconomicDate = on;
+        }
+
+        switch (change)
+        {
+            case "amount":
+                allocation.AmountText = "300.00";
+                break;
+            case "item-side":
+                // P2-f1d: a release never rewrites the item side, its rate or its rate day (the receipt guard).
+                Release((int)CustomerInstrumentAllocationReleaseKind.Command, new DateOnly(2026, 10, 2));
+                allocation.ItemAmountText = "1";
+                break;
+            case "beneficiary":
+                Release((int)CustomerInstrumentAllocationReleaseKind.Command, new DateOnly(2026, 10, 2));
+                allocation.AllocationAccountId = Guid.NewGuid();
+                break;
+            case "release-twice":
+                Release((int)CustomerInstrumentAllocationReleaseKind.Dishonour, new DateOnly(2026, 10, 2));
+                context.SaveChanges();
+                allocation.ReleaseReason = "changed";
+                allocation.Version = 3;
+                break;
+            case "release-without-kind":
+                Release((int)CustomerInstrumentAllocationReleaseKind.Command, new DateOnly(2026, 10, 2));
+                allocation.ReleaseKind = null;
+                break;
+            case "release-before-date":
+                Release((int)CustomerInstrumentAllocationReleaseKind.Command, new DateOnly(2026, 9, 30));
+                break;
+            default:
+                context.CustomerInstrumentAllocations.Remove(allocation);
+                break;
+        }
+
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
     private static CustomerInstrumentRow Instrument() => new()
     {
         Id = Guid.NewGuid(), CompanyId = CompanyA, Version = 1, Kind = (int)CustomerInstrumentKind.Cheque,

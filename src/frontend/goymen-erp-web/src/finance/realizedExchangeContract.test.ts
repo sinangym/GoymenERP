@@ -56,6 +56,17 @@ describe('realized exchange report decoder', () => {
     expect(decoded.value.candidates[0].source).toBe('OffsetReceivable')
   })
 
+  it('accepts an endorsement allocation as its own source (P2-f1d)', () => {
+    const decoded = decode(exchangeReport({
+      lines: [exchangeLine({ source: 'Endorsement' })],
+      candidates: [{ ...CANDIDATE, source: 'Endorsement' }],
+    }))
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.value.lines[0].source).toBe('Endorsement')
+    expect(decoded.value.candidates[0].source).toBe('Endorsement')
+  })
+
   it('maps the two stated refusals and nothing else', () => {
     const answer = (value: unknown) => decodeRealizedExchangeAnswer(value, COMPANY_A, EXCHANGE_FROM_DAY, EXCHANGE_TO_DAY)
     expect(answer({ realizedExchangeRefusal: 'TooManyFacts' })).toEqual({

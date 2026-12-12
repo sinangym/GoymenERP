@@ -8,9 +8,9 @@ public enum QuantityUnit
     Kilogram = 1,
     Piece = 2,
     /// <summary>
-    /// A service measure that is neither kilograms nor whole pieces — a service (HZM) sales line ordered in ton or saat
-    /// (SINAN-CEVAP 2026-12-09, Issue #1189 7564357876). At most three decimals here; the line's tighter Settings profile scale
-    /// (ton 3, saat 2) is the owning module's check. It never stands for physical stock and is never converted to kilograms.
+    /// A service measure that is neither kilograms nor whole pieces — a service (HZM) line ordered in saat (SINAN-CEVAP
+    /// 2026-12-09, Issue #1189 7564357876; ton is used on no card since SINAN-CEVAP 7568477609). At most three decimals here; the
+    /// line's tighter Settings profile scale (saat 2) is the owning module's check. It never stands for physical stock and is never converted to kilograms.
     /// </summary>
     Measure = 3,
 }
@@ -49,7 +49,7 @@ public readonly record struct Quantity<TRefusals> : IComparable<Quantity<TRefusa
     /// <summary>Ö2: kilograms carry at most three decimals.</summary>
     public const int KilogramScale = 3;
 
-    private const string UnitMismatchMessage = "Miktar birimleri farklı; kg ile adet birlikte işlenemez.";
+    private const string UnitMismatchMessage = "Miktar birimleri farklı; farklı birimdeki miktarlar birlikte işlenemez.";
     private const string BelowZeroMessage = "Çıkarılan miktar eldeki miktardan büyük olamaz.";
 
     private Quantity(decimal value, QuantityUnit unit)
