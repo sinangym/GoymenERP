@@ -32,6 +32,68 @@ public sealed partial class SalesOrderDraft
         return basisQuantity;
     }
 
+    /// <summary>
+    /// The service line's quantity in the invoice basis revision (SAT-D103, the revision the invoice owner prices on): the
+    /// customer-accepted archive when a newer revision was rejected by the customer; else the current line when the current revision
+    /// is approved; else the last approved archive (a rejected or pending re-approval). Null when the line is not a service line of
+    /// the order, the basis does not hold it, or no revision was ever approved.
+    /// </summary>
+    public decimal? ServiceLineBasisQuantity(Guid lineId)
+    {
+        if (AllLines.FirstOrDefault(candidate => candidate.Id == lineId) is not { IsServiceLine: true } line)
+        {
+            return null;
+        }
+
+        var archived = CustomerAcceptedFallback
+            ?? (ApprovalState == InternalApprovalState.Approved ? null : archivedRevisions.LastOrDefault());
+        if (archived is null)
+        {
+            return ApprovalState == InternalApprovalState.Approved && !line.IsRemoved ? line.Quantity.Value : null;
+        }
+
+        return archived.Lines.FirstOrDefault(item => item.LineId == lineId) is { } basisLine
+            && decimal.TryParse(basisLine.QuantityText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
+            && quantity > 0m ? quantity : null;
+    }
+
+    /// <summary>
+    /// Sinan on Issue #1189 (P2-2, "Onaylı miktar faturalanınca tamam"): the quantity a service line is complete at on the invoicing
+    /// axes — the basis quantity (<see cref="ServiceLineBasisQuantity"/>) minus what was cancelled or closed: on a cancelled order the
+    /// invoiced part the cancellation kept, on a force-closed order the line's kept ("shipped" = invoiced) total, on a closed line
+    /// its total at the closure; otherwise the basis quantity. Null when unknown (not a service line, no basis, or a stored
+    /// closure figure that does not read). Never a cap: what a line may still take is <see cref="ServiceLineInvoiceCap"/>.
+    /// </summary>
+    public decimal? ServiceLineInvoiceTarget(Guid lineId)
+    {
+        if (AllLines.FirstOrDefault(candidate => candidate.Id == lineId) is not { IsServiceLine: true })
+        {
+            return null;
+        }
+
+        if (Cancellation is { } cancellation)
+        {
+            return cancellation.InvoicedServiceLines?.FirstOrDefault(item => item.LineId == lineId)?.Quantity ?? 0m;
+        }
+
+        if (ForceClosure is { } closure)
+        {
+            return closure.Lines.FirstOrDefault(item => item.LineId == lineId) is { } closed ? Text(closed.Shipped) : null;
+        }
+
+        var basis = ServiceLineBasisQuantity(lineId);
+        if (basis is null)
+        {
+            return null;
+        }
+
+        return lineClosures.FirstOrDefault(item => item.LineId == lineId) is { } lineClosure ? Text(lineClosure.ShippedAtClosure) : basis;
+
+        static decimal? Text(string value) =>
+            decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity) && quantity >= 0m
+                ? quantity : null;
+    }
+
     /// <summary>The current service lines of the order (the ones a dispatch note never carries).</summary>
     public IReadOnlyList<SalesOrderDraftLine> ServiceLines => [.. lines.Where(line => line.IsServiceLine)];
 

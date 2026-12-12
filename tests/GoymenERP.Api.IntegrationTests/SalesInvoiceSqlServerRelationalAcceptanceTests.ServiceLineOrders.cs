@@ -9,8 +9,8 @@ namespace GoymenERP.Api.IntegrationTests;
 /// B2c-3 review round (PR #1308) against a REAL SQL Server: the order side of service (HZM) line invoicing — a cancelled order
 /// never gives a released quantity back (Issue #1189, "Siparişin geri açılması gerekir"), a cancellation and an invoice of the
 /// same service line meet on the invoice counter, the candidate page is filtered and paged in SQL (old fully invoiced orders
-/// never starve a new one), a rejected revision keeps the archived basis quantity, and the invoiced-quantity read is
-/// Unavailable for an order holding a service line. Every identity is SENTETIK / NOT_ENV.
+/// never starve a new one), a rejected revision keeps the archived basis quantity, and the invoiced-quantity read includes
+/// finalized service invoice lines and proves their official cancellation (Issue #1189 P2-2). Every identity is SENTETIK / NOT_ENV.
 /// </summary>
 public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
 {
@@ -190,27 +190,63 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task The_order_invoiced_quantity_read_is_unavailable_for_an_order_holding_a_service_line_on_real_sql()
+    public async Task The_order_invoiced_quantity_read_includes_finalized_service_lines_and_proves_their_official_cancellation_on_real_sql()
     {
+        // Sinan, Issue #1189 P2-2 ("Onaylı miktar faturalanınca tamam"): a finalized service invoice line is invoiced quantity.
         await using var run = await Run.StartAsync();
         var order = await ApprovedServiceOrderAsync(run, CompanyA, "svc-axis-order");
         var line = order.Lines[0].Id;
+        var empty = await ReadOrderInvoiceQuantityAsync(run, CompanyA, order.Id);
+        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Available, empty.Outcome);
+        Assert.Empty(empty.Lines);
 
-        // A service line with nothing invoiced yet, then one with an invoice: neither is answered as a shipment-only total.
-        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Unavailable, (await ReadOrderInvoiceQuantityAsync(run, CompanyA, order.Id)).Outcome);
+        // A draft (not finalized) service invoice is not invoiced quantity yet.
         await using (var scope = run.Store(CompanyA))
         {
-            await scope.Invoices.StoreInvoiceAsync(run.Envelope("svc-axis-invoice"), Hash('a'),
-                number => ServiceInvoice(Guid.NewGuid(), number, run.Actor, order.Id, line, "4"),
-                [new SalesServiceLineInvoiceGuardV1(order.Id, order.Version, line, 0m, 10m, 4m)]);
+            await scope.Invoices.StoreInvoiceAsync(run.Envelope("svc-axis-draft"), Hash('a'),
+                number => ServiceInvoice(Guid.NewGuid(), number, run.Actor, order.Id, line, "2"),
+                [new SalesServiceLineInvoiceGuardV1(order.Id, order.Version, line, 0m, 10m, 2m)]);
         }
 
+        var drafted = await ReadOrderInvoiceQuantityAsync(run, CompanyA, order.Id);
+        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Available, drafted.Outcome);
+        Assert.Empty(drafted.Lines);
+
+        var approver = "SENTETIK-approver-" + Guid.NewGuid().ToString("N");
+        var finalizer = Guid.NewGuid().ToString("D");
+        var finalized = await FinalizedAsync(run, "svc-axis", "SENTETIK-SVC-AX", Guid.NewGuid().ToString("D"), approver, finalizer,
+            (id, number) => ServiceInvoice(id, number, run.Actor, order.Id, line, "4"),
+            [new SalesServiceLineInvoiceGuardV1(order.Id, order.Version, line, 2m, 10m, 4m)]);
         var read = await ReadOrderInvoiceQuantityAsync(run, CompanyA, order.Id);
-        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Unavailable, read.Outcome);
-        Assert.Null(read.SourceVersion);
+        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Available, read.Outcome);
+        var billed = Assert.Single(read.Lines);
+        Assert.Equal((finalized.Id, line, 4m, "Normal"), (billed.InvoiceId, billed.SalesOrderLineId, billed.Quantity, billed.InvoiceKind));
+        Assert.Equal(finalized.Version, billed.FinalizedVersion);
+        Assert.Equal(await run.ScalarAsync<Guid>("SELECT AdmissionId FROM sales.InvoiceFinalizations WHERE InvoiceId = @id",
+            ("@id", finalized.Id)), billed.AdmissionId);
+        Assert.NotNull(read.SourceVersion);
+        Assert.False(read.HasOfficiallyCancelledInvoices ?? false);
+
+        // The proved official cancellation releases the line and is answered as a cancelled-invoice proof.
+        await using (var scope = run.OfficialStore(CompanyA))
+        {
+            await scope.Store.RecordAsync(run.Envelope("svc-axis-cancel", actor: finalizer, permission: SalesPermissionManifestV1.InvoicesFinalize),
+                Hash('f'), SalesOfficialInvoiceKindV1.Normal, finalized.Id, finalized.Version, "SENTETIK", OfficialProof(finalized),
+                _ => Task.CompletedTask);
+        }
+
+        var cancelled = await ReadOrderInvoiceQuantityAsync(run, CompanyA, order.Id);
+        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Available, cancelled.Outcome);
+        Assert.Empty(cancelled.Lines);
+        Assert.True(cancelled.HasOfficiallyCancelledInvoices);
+        var proof = Assert.Single(cancelled.CancelledInvoices!);
+        Assert.Equal((finalized.Id, billed.AdmissionId, finalized.Version), (proof.InvoiceId, (Guid?)proof.AdmissionId, proof.OriginalFinalizedVersion));
+        Assert.NotEqual(read.SourceVersion, cancelled.SourceVersion);
 
         // Another company still reads its own (empty) evidence.
-        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Available, (await ReadOrderInvoiceQuantityAsync(run, CompanyB, order.Id)).Outcome);
+        var other = await ReadOrderInvoiceQuantityAsync(run, CompanyB, order.Id);
+        Assert.Equal(SalesOrderInvoicedQuantityReadOutcomeV1.Available, other.Outcome);
+        Assert.Empty(other.Lines);
     }
 
     /// <summary>The cancellation of a stored approved service order through the real Sales store, keeping <paramref name="invoiced"/>.</summary>

@@ -45,8 +45,13 @@ public interface ISalesOrderOwnerAxesSourceV1
 public sealed record SalesOrderClosureQueryV1(Guid CompanyId, Guid OrderId, Guid PartyId, Guid CompanyAccountId,
     bool IsSubcontractService, IReadOnlyList<SalesOrderClosureLineV1> Lines);
 
+/// <summary>
+/// One order line of the closure query. B2c-3 (Sinan, Issue #1189 P2-2 "Onaylı miktar faturalanınca tamam"): a service (HZM) line
+/// carries <paramref name="ServiceInvoiceTarget"/>, the quantity its invoicing is complete at (approved basis − cancelled − closed,
+/// exact invariant text; null when unknown); a stock line leaves it null and keeps the shipment rule.
+/// </summary>
 public sealed record SalesOrderClosureLineV1(Guid LineId, Guid ProductId, Guid UnitId, bool UnitIsKilogram,
-    string? ShippedQuantity);
+    string? ShippedQuantity, bool IsServiceLine = false, string? ServiceInvoiceTarget = null);
 
 /// <summary>The three composed owner axes of one order.</summary>
 public sealed record SalesOrderOwnerAxesV1(Guid CompanyId, Guid OrderId, SalesOrderOwnerAxisV1 Source, SalesOrderOwnerAxisV1 Invoicing,

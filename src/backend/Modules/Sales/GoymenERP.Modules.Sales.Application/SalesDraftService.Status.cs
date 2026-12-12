@@ -127,7 +127,9 @@ public sealed partial class SalesDraftService
             var query = new SalesOrderClosureQueryV1(scope.CompanyId, draft.Id, draft.Header.PartyId,
                 draft.Header.CompanyAccountId, draft.IsSubcontractService,
                 draft.Lines.Select(line => new SalesOrderClosureLineV1(line.Id, line.Product.ProductId, line.OrderUnit.UnitId,
-                    line.OrderUnit.IsKilogram, realization.Lines.SingleOrDefault(item => item.LineId == line.Id)?.Shipped)).ToArray());
+                    line.OrderUnit.IsKilogram, realization.Lines.SingleOrDefault(item => item.LineId == line.Id)?.Shipped,
+                    line.IsServiceLine, line.IsServiceLine && draft.ServiceLineInvoiceTarget(line.Id) is { } target
+                        ? target.ToString(CultureInfo.InvariantCulture) : null)).ToArray());
             answer = await GuardedAsync(scope, permission, () => owner.ReadOrderOwnerAxesAsync(query,
                 async token => { _ = await RequireStillAsync(scope, permission, token); }, cancellationToken), cancellationToken);
         }

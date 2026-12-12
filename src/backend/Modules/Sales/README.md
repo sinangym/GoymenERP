@@ -1211,9 +1211,23 @@ order is never invoiced here (`service_line_not_invoiceable`, not listed): it ke
    be open (approved, or rejected with an archived revision) and that hold a service line with something left, newest first
    (`createdAtUtc desc, id desc`), with an account-bound `nextCursor` (`invalid_cursor` for another list's cursor) — old fully
    invoiced orders never starve a new one.
-8. The order invoiced-quantity read (`ISalesOrderInvoicedQuantityReadPortV1`, delivery progress and the owner axes) is
-   `Unavailable` for an order holding a service line or a service invoice line: what "fully invoiced" means for a service line
-   on those axes (against the ordered quantity, no shipment) is not decided, so it is never answered as a shipment-only total.
+8. Sinan, Issue #1189 P2-2 ("Onaylı miktar faturalanınca tamam"): the order invoiced-quantity read
+   (`ISalesOrderInvoicedQuantityReadPortV1`) includes a FINALIZED, unreleased service invoice line with its order line and
+   quantity, carrying the invoice's finalization `admissionId` and `finalizedVersion` (both omitted on a shipment line); a
+   draft, submitted or approved one is not invoiced yet. Each such line is proved from Sales' own rows (one finalization row,
+   one finalized event naming the line once with `serviceLineSource`); an officially cancelled service-only invoice is answered
+   as a cancelled-invoice proof from its official cancellation row and event; anything inconsistent is `Unavailable`. A
+   stock-only order's answer and token are unchanged. A service line's **invoicing target** is the domain's
+   `ServiceLineInvoiceTarget`: the approved basis quantity (the `Basis` archive rule) − cancelled − closed — i.e. the quantity a
+   cancellation kept as invoiced, the force-closed or line-closed invoiced quantity, else the basis; unknown (no approved basis)
+   → null. Delivery progress shows the real invoiced quantity of a service line and its remaining = max(target − invoiced, 0)
+   (no progress when the target or the read is unavailable). The owner invoicing and financial-closure axes (normal orders;
+   subcontract orders unchanged) count a service line complete when invoiced = target (compared instead of the shipped shares;
+   a shipment share on a service line, a missing target or a service invoice line without its finalization identity →
+   Unknown); its Finance settlement is read with that identity. A service-only order with nothing to invoice (target 0) is
+   invoicing complete but never financially complete (no settlement proves it). **Realization is unchanged:** a service line
+   is never shipped, so its realization line stays `NotStarted` and the axis never reaches `Completed` — `readyToClose` is
+   never true for an open order holding a service line (a user closure is 409) until that is decided.
 
 The finalized event carries `serviceLineSource` instead of `shipmentSource` for such a line (stock-only events are byte
 identical); Accounting skips it for inventory cost and COGS. A customer return of a service line is refused (not decided).

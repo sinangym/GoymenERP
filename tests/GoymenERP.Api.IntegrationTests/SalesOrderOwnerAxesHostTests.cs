@@ -30,6 +30,48 @@ public sealed partial class SalesOrderOwnerAxesHostTests
     }
 
     [Theory]
+    [InlineData(true, "10", 10, true, true)]
+    [InlineData(false, "10", 10, true, true)]
+    [InlineData(true, "10", 4, false, false)]
+    [InlineData(false, "4", 4, true, true)]
+    public async Task A_service_line_is_invoiced_complete_when_finalized_invoices_hold_its_target(bool serviceOnly, string target,
+        int billed, bool invoicingComplete, bool financialComplete)
+    {
+        // Sinan, Issue #1189 P2-2 ("Onaylı miktar faturalanınca tamam"): the target is the approved basis − cancelled − closed.
+        var f = new Fixture { WithServiceLine = true, ServiceOnly = serviceOnly, ServiceTarget = target, ServiceBilled = billed };
+        var answer = await f.Read();
+        Assert.Equal((invoicingComplete, financialComplete), (answer!.Invoicing.Complete, answer.FinancialClosure.Complete));
+        if (financialComplete)
+        {
+            // The service invoice's Finance settlement is read with the admission identity its finalized line carries.
+            Assert.Contains(f.ServiceInvoice, f.FinanceIds);
+            Assert.Equal(serviceOnly ? 1 : 2, f.FinanceIds.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, 10, false)]
+    [InlineData("10", 10, true)]
+    public async Task A_service_line_without_a_target_or_a_finalization_identity_is_unreadable(string? target, int billed, bool noAdmission)
+    {
+        var f = new Fixture { WithServiceLine = true, ServiceOnly = true, ServiceTarget = target, ServiceBilled = billed,
+            ServiceWithoutAdmission = noAdmission };
+        var answer = await f.Read();
+        Assert.Equal((SalesDraftStatusAxisStatesV1.Unreadable, SalesDraftStatusAxisStatesV1.Unreadable),
+            (answer!.Invoicing.State, answer.FinancialClosure.State));
+    }
+
+    [Fact]
+    public async Task A_service_line_with_a_zero_target_and_no_invoice_completes_invoicing_but_proves_no_settlement()
+    {
+        var f = new Fixture { WithServiceLine = true, ServiceOnly = true, ServiceTarget = "0", ServiceBilled = 0m };
+        var answer = await f.Read();
+        Assert.True(answer!.Invoicing.Complete);
+        Assert.False(answer.FinancialClosure.Complete);
+        Assert.Equal(0, f.FinanceCalls);
+    }
+
+    [Theory]
     [InlineData("purchasing")]
     [InlineData("production")]
     [InlineData("physical-allocation")]
@@ -120,7 +162,17 @@ public sealed partial class SalesOrderOwnerAxesHostTests
         private readonly CorrelationContext correlation = new();
         private readonly Guid shipment = Guid.NewGuid(), otherShipment = Guid.NewGuid(), note = Guid.NewGuid(), invoiceLine = Guid.NewGuid(), otherInvoiceLine = Guid.NewGuid();
         public Fixture() { Company.Set(CompanyId); User = new CurrentUser(CompanyId); correlation.Set("SENTETIK-closure", null, "Web", null, null); }
-        public SalesOrderClosureQueryV1 Query => new(CompanyId, Order, Party, Account, false, [new(Line, Product, Unit, true, "10")]);
+        public SalesOrderClosureQueryV1 Query => new(CompanyId, Order, Party, Account, false,
+            [.. ServiceOnly ? [] : new SalesOrderClosureLineV1[] { new(Line, Product, Unit, true, "10") },
+                .. WithServiceLine ? new SalesOrderClosureLineV1[] { new(ServiceLineId, Product, Unit, true, "0", true, ServiceTarget) } : []]);
+        // B2c-3 (Sinan, Issue #1189 P2-2): a service (HZM) line with its invoicing target and what finalized invoices hold of it.
+        public readonly Guid ServiceLineId = Guid.NewGuid(), ServiceInvoice = Guid.NewGuid();
+        private readonly Guid serviceInvoiceLine = Guid.NewGuid();
+        public bool WithServiceLine { get; init; }
+        public bool ServiceOnly { get; init; }
+        public string? ServiceTarget { get; init; } = "10";
+        public decimal ServiceBilled { get; init; }
+        public bool ServiceWithoutAdmission { get; init; }
         public SalesOrderOwnerAxesHostV1 Host() => new(Company, User, correlation, this, this, this, this, this, this, this, this, this,
             ComposeSubcontract ? this : null, ComposeSubcontract ? this : null, ComposeSubcontract ? this : null);
         public Task<SalesOrderOwnerAxesV1?> Read() => Host().ReadOrderOwnerAxesAsync(Query, Fence);
@@ -129,7 +181,7 @@ public sealed partial class SalesOrderOwnerAxesHostTests
         private SalesInvoiceableShipmentV1 Share(Guid id) => new(note, "SENTETIK-001", null, DateTimeOffset.UnixEpoch,
             Party, Account, id == shipment ? 1 : 2, id, DateTimeOffset.UnixEpoch,
             Fault == "foreign-shipment" ? Guid.NewGuid() : Order, Line, Product, Unit, TwoInvoices ? 5m : 10m);
-        private SalesInvoiceableShipmentV1[] Shares => TwoInvoices ? [Share(shipment), Share(otherShipment)] : [Share(shipment)];
+        private SalesInvoiceableShipmentV1[] Shares => ServiceOnly ? [] : TwoInvoices ? [Share(shipment), Share(otherShipment)] : [Share(shipment)];
         public Task<SalesInvoiceableShipmentAnswerV1> ReadInvoiceableShipmentsAsync(SalesInvoiceableShipmentQueryV1 query, CancellationToken cancellationToken)
         {
             Assert.Equal(new[] { Order }, query.OrderIds); Assert.Equal(Account, query.CompanyAccountId);
@@ -172,8 +224,10 @@ public sealed partial class SalesOrderOwnerAxesHostTests
                 // B2c-3 (PR #1308 P2-2): the Sales read is Unavailable for an order holding a service line; the axes never complete.
                 : Fault == "invoiced-quantity-unavailable" ? new SalesOrderInvoicedQuantityReadV1(CompanyId, Order, SalesOrderInvoicedQuantityReadOutcomeV1.Unavailable, [], null)
                 : new SalesOrderInvoicedQuantityReadV1(CompanyId, Order, SalesOrderInvoicedQuantityReadOutcomeV1.Available,
-                Shares.Select(x => new SalesOrderInvoicedQuantityLineV1(x.ShipmentId == shipment ? Invoice : OtherInvoice,
-                    x.ShipmentId == shipment ? invoiceLine : otherInvoiceLine, Line, Unit, x.Quantity, "Normal", "billed:1")).ToArray(), "billed:1", CancelledProofs is { Length: > 0 } || Fault == "historical-cancelled" ? true : Fault == "missing-invoice-history" ? null : false, CancelledProofs));
+                [.. Shares.Select(x => new SalesOrderInvoicedQuantityLineV1(x.ShipmentId == shipment ? Invoice : OtherInvoice,
+                    x.ShipmentId == shipment ? invoiceLine : otherInvoiceLine, Line, Unit, x.Quantity, "Normal", "billed:1")),
+                    .. WithServiceLine && ServiceBilled > 0m ? new[] { new SalesOrderInvoicedQuantityLineV1(ServiceInvoice, serviceInvoiceLine,
+                        ServiceLineId, Unit, ServiceBilled, "Normal", "billed:1", ServiceWithoutAdmission ? null : Admission, 4) } : []], "billed:1", CancelledProofs is { Length: > 0 } || Fault == "historical-cancelled" ? true : Fault == "missing-invoice-history" ? null : false, CancelledProofs));
         public Task<SalesOrderAllocationReadAnswerV2> ReadOrderAllocationsAsync(Guid orderId, CancellationToken cancellationToken) =>
             Task.FromResult(new SalesOrderAllocationReadAnswerV2(CompanyId, Order,
                 OpenSource is "physical-allocation" or "future-allocation" ? [new(Line, OpenSource == "physical-allocation" ? SalesOrderAllocationKindsV2.Physical : SalesOrderAllocationKindsV2.FutureSupply, 1, 1m, OpenSource == "physical-allocation" ? null : Unit)] : []));

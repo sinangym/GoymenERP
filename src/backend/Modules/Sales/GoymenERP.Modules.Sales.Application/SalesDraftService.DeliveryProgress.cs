@@ -94,7 +94,8 @@ public sealed partial class SalesDraftService
             {
                 var totals = recorded.GetValueOrDefault(line.Id);
                 return LineProgress(line, totals, ShippedByOf(answer!, line.Id, totals.Shipped), returned[line.Id].ApprovedReturned,
-                    invoices?.Quantities.GetValueOrDefault(line.Id), invoices?.Version);
+                    invoices?.Quantities.GetValueOrDefault(line.Id), invoices?.Version,
+                    line.IsServiceLine ? draft.ServiceLineInvoiceTarget(line.Id) : null);
             })]);
     }
 
@@ -169,7 +170,8 @@ public sealed partial class SalesDraftService
     }
 
     private static SalesDraftLineDeliveryProgressV1 LineProgress(SalesOrderDraftLine line, (decimal Shipped, decimal Delivered) recorded,
-        IReadOnlyList<string>? shippedBy, string approvedReturned, decimal? invoiced, string? invoiceSourceVersion)
+        IReadOnlyList<string>? shippedBy, string approvedReturned, decimal? invoiced, string? invoiceSourceVersion,
+        decimal? serviceTarget = null)
     {
         var unit = line.Quantity.Unit;
         Quantity shipped;
@@ -201,10 +203,36 @@ public sealed partial class SalesDraftService
             // Inconsistent owner snapshots, such as returns exceeding shipped kg, cannot yield a plausible remainder.
             throw CustomerReturnAnswerInvalid();
         }
+        // B2c-3 (Sinan, Issue #1189 P2-2 "Onaylı miktar faturalanınca tamam"): a service (HZM) line never ships; its invoice
+        // progress is the real invoiced quantity against the approved basis quantity − cancelled − closed
+        // (SalesOrderDraft.ServiceLineInvoiceTarget) in place of the net delivered one. An unknown target shows no progress.
+        SalesDraftLineInvoiceProgressV1? invoiceProgress;
+        if (line.IsServiceLine)
+        {
+            Quantity? target = null;
+            try
+            {
+                target = serviceTarget is { } value ? Quantity.Of(value, unit) : null;
+            }
+            catch (ArgumentException)
+            {
+                target = null;
+            }
+
+            invoiceProgress = open.Invoiced is { } billed && target is { } goal && invoiceSourceVersion is not null
+                ? new(QuantityText(billed), QuantityText(goal.IsGreaterThan(billed) ? goal.Subtract(billed) : Quantity.Zero(unit)),
+                    invoiceSourceVersion)
+                : null;
+        }
+        else
+        {
+            invoiceProgress = open.Invoiced is { } billed && open.DeliveredNotInvoiced is { } unbilled && invoiceSourceVersion is not null
+                ? new(QuantityText(billed), QuantityText(unbilled), invoiceSourceVersion) : null;
+        }
+
         return new SalesDraftLineDeliveryProgressV1(line.Id, line.LineNo, line.OrderUnit.UnitId, line.QuantityText,
             QuantityText(shipped), QuantityText(delivered), QuantityText(open.Open), QuantityText(open.Excess), shippedBy,
-            open.Invoiced is { } billed && open.DeliveredNotInvoiced is { } unbilled && invoiceSourceVersion is not null
-                ? new(QuantityText(billed), QuantityText(unbilled), invoiceSourceVersion) : null);
+            invoiceProgress);
     }
 
     private async Task<(IReadOnlyDictionary<Guid, decimal> Quantities, string Version)?> ReadInvoicedQuantitiesAsync(

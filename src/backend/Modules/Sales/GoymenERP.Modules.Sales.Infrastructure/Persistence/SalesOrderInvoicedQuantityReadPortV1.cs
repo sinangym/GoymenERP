@@ -10,10 +10,12 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
 
 /// <summary>
-/// Reads only Sales-owned invoice evidence. No amount, external document query, stock or invoice mutation. B2c-3 (review P2-2):
-/// an order that holds a service (HZM) line — or any invoice line without a shipment — is <c>Unavailable</c> (fail-closed): a
-/// service line has no shipment claim, and what "fully invoiced" means for it on the delivery-progress and closure axes (against
-/// the ordered quantity, not a shipped one) is not decided, so this read never answers it as zero invoiced.
+/// Reads only Sales-owned invoice evidence. No amount, external document query, stock or invoice mutation. B2c-3 (Sinan, Issue
+/// #1189 P2-2 "Onaylı miktar faturalanınca tamam"): a service (HZM) invoice line has no shipment claim, so it is proved here from the
+/// same native evidence the claim read uses — the invoice header, its one finalization, its one finalized event naming the line's
+/// order line source and quantity, and for an official cancellation its one cancellation record and event. Only a finalized,
+/// unreleased line counts as invoiced (the shipment lines' semantics); an officially cancelled service-only invoice adds its
+/// retained proof; anything inconsistent is <c>Unavailable</c>. A subcontract order keeps its own evidence below.
 /// </summary>
 public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICompanyContext company,
     ISalesSubcontractServiceInvoiceStore subcontractInvoices, ISalesFinalizedShipmentClaimReadPortV1? normalClaims = null)
@@ -30,7 +32,6 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
         if (companyId == Guid.Empty || salesOrderId == Guid.Empty || freshConsumerFence is null) return Unavailable();
         try
         {
-            if (await HoldsServiceLinesAsync()) return Unavailable();
             var before = await DiscoverAsync();
             if (before.Normal.Length > 0 && normalClaims is null) return Unavailable();
             var lines = new List<SalesOrderInvoicedQuantityLineV1>();
@@ -142,14 +143,79 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
                         line.Input.Quantity, "Subcontract", sourceVersion));
                 if (lines.Count > MaximumEvidenceLines) return Unavailable();
             }
+            var serviceInvoices = (before.Service ?? []).GroupBy(row => row.InvoiceId).ToArray();
+            foreach (var invoice in serviceInvoices)
+            {
+                var head = invoice.First();
+                if (invoice.Any(row => row.State != head.State || row.Version != head.Version || row.Quantity <= 0m
+                        || row.SalesOrderLineId == Guid.Empty || row.UnitId == Guid.Empty)
+                    || !Enum.IsDefined((SalesInvoiceState)head.State)) return Unavailable();
+                var state = (SalesInvoiceState)head.State;
+                var released = state is SalesInvoiceState.Cancelled or SalesInvoiceState.Rejected or SalesInvoiceState.OfficiallyCancelled;
+                if (invoice.Any(row => row.ReleasedAtUtc.HasValue != released)) return Unavailable();
+                if (state is not (SalesInvoiceState.Finalized or SalesInvoiceState.OfficiallyCancelled)) continue;
+                await Fence();
+                var finalizations = await db.InvoiceFinalizations.AsNoTracking()
+                    .Where(row => row.CompanyId == companyId && row.InvoiceId == invoice.Key).Take(2).ToArrayAsync(cancellationToken);
+                var finalizedEvents = await db.OutboxMessages.AsNoTracking().Where(row => row.CompanyId == companyId
+                        && row.AggregateId == invoice.Key && row.EventType == SalesStore.InvoiceFinalizedEventType)
+                    .Take(2).ToArrayAsync(cancellationToken);
+                await Fence();
+                if (finalizations is not [var finalized] || finalizedEvents is not [var finalizedEvent] || finalized.AdmissionId == Guid.Empty
+                    || finalized.FinalizedVersion != (state == SalesInvoiceState.Finalized ? head.Version : head.Version - 1)
+                    || finalizedEvent.Id == Guid.Empty || finalizedEvent.AggregateType != "Sales.Invoice"
+                    || finalizedEvent.AggregateVersion != finalized.FinalizedVersion || finalizedEvent.SchemaVersion != 1
+                    || finalizedEvent.Sequence != 1) return Unavailable();
+                var payload = JsonSerializer.Deserialize<ServicePayload>(finalizedEvent.PayloadJson, Json);
+                if (payload is null || payload.CompanyId != companyId || payload.InvoiceId != invoice.Key
+                    || payload.AdmissionId != finalized.AdmissionId || payload.Version != finalized.FinalizedVersion || payload.Lines is null
+                    || invoice.Any(row => payload.Lines.Count(item => item is not null && item.LineId == row.LineId && item.LineNo == row.LineNo
+                        && item.ShipmentSource is null && item.Quantity == row.Quantity && item.ServiceLineSource is { } source
+                        && source.SalesOrderId == salesOrderId && source.SalesOrderLineId == row.SalesOrderLineId) != 1)) return Unavailable();
+                var payloadSha = Sha(finalizedEvent.PayloadJson);
+                if (state == SalesInvoiceState.Finalized)
+                {
+                    var serviceVersion = Sha(JsonSerializer.Serialize(new { companyId, invoice.Key, head.Version, finalized.AdmissionId,
+                        finalized.FinalizedVersion, EventId = finalizedEvent.Id, PayloadSha256 = payloadSha,
+                        Lines = invoice.Select(row => new { row.LineId, row.SalesOrderLineId, row.UnitId, row.Quantity }).ToArray() }, Json));
+                    versions.Add(serviceVersion);
+                    foreach (var row in invoice)
+                        lines.Add(new SalesOrderInvoicedQuantityLineV1(invoice.Key, row.LineId, row.SalesOrderLineId, row.UnitId, row.Quantity,
+                            "Normal", serviceVersion, finalized.AdmissionId, finalized.FinalizedVersion));
+                    continue;
+                }
+
+                // Officially cancelled: a mixed invoice is proved by its shipment claim's retained history above; a service-only one here.
+                if (before.Normal.Any(row => row.InvoiceId == invoice.Key)) continue;
+                await Fence();
+                var cancellations = await db.OfficialInvoiceCancellations.AsNoTracking()
+                    .Where(row => row.CompanyId == companyId && row.Kind == 1 && row.InvoiceId == invoice.Key).Take(2).ToArrayAsync(cancellationToken);
+                var cancellationEvents = await db.OutboxMessages.AsNoTracking().Where(row => row.CompanyId == companyId
+                        && row.AggregateId == invoice.Key && row.EventType == SalesOfficialInvoiceCancellationCommandsV1.EventType)
+                    .Take(2).ToArrayAsync(cancellationToken);
+                await Fence();
+                if (cancellations is not [var official] || cancellationEvents is not [var officialEvent]
+                    || official.InvoiceVersion != head.Version || official.FinalizedVersion != finalized.FinalizedVersion
+                    || official.AdmissionId != finalized.AdmissionId || official.CancellationId == Guid.Empty
+                    || officialEvent.Id != official.CancellationId || officialEvent.AggregateType != "Sales.Invoice"
+                    || officialEvent.AggregateVersion != head.Version || officialEvent.SchemaVersion != 1 || officialEvent.Sequence != 1
+                    || invoice.Any(row => row.ReleasedAtUtc != official.RecordedAtUtc)) return Unavailable();
+                var serviceProof = new SalesOrderCancelledInvoiceProofV1(companyId, invoice.Key, "Normal", finalized.AdmissionId,
+                    finalized.FinalizedVersion, head.Version, finalizedEvent.Id, payloadSha, official.CancellationId, officialEvent.Id,
+                    Sha(officialEvent.PayloadJson), official.RecordedAtUtc);
+                if (!cancelled.TryAdd(invoice.Key, serviceProof)) return Unavailable();
+                versions.Add(Sha(JsonSerializer.Serialize(new { invoice.Key, head.Version, official.CancellationId,
+                    FinalizedPayload = payloadSha, CancellationPayload = serviceProof.CancellationPayloadSha256 }, Json)));
+            }
+            if (lines.Count > MaximumEvidenceLines) return Unavailable();
             if (!normalHistoricalLines.Order().SequenceEqual(before.Normal.Where(x => x.State == (int)SalesInvoiceState.OfficiallyCancelled)
                     .Select(x => (x.InvoiceId, x.LineId)).Order())) return Unavailable();
             var expectedCancelled = before.Normal.Where(x => x.State == (int)SalesInvoiceState.OfficiallyCancelled).Select(x => x.InvoiceId)
-                .Concat(before.Subcontract.Where(x => x.State == (int)SalesSubcontractServiceInvoiceState.OfficiallyCancelled).Select(x => x.Id)).Distinct().Order();
+                .Concat(before.Subcontract.Where(x => x.State == (int)SalesSubcontractServiceInvoiceState.OfficiallyCancelled).Select(x => x.Id))
+                .Concat((before.Service ?? []).Where(x => x.State == (int)SalesInvoiceState.OfficiallyCancelled).Select(x => x.InvoiceId)).Distinct().Order();
             if (!cancelled.Keys.Order().SequenceEqual(expectedCancelled)) return Unavailable();
             var cancelledProofs = cancelled.Values.OrderBy(x => x.InvoiceId).ToArray();
             var after = await DiscoverAsync();
-            if (await HoldsServiceLinesAsync()) return Unavailable();
             if (JsonSerializer.Serialize(before, Json) != JsonSerializer.Serialize(after, Json)
                 || lines.Any(line => line.InvoiceId == Guid.Empty || line.InvoiceLineId == Guid.Empty
                     || line.SalesOrderLineId == Guid.Empty || line.UnitId == Guid.Empty || line.Quantity <= 0m)
@@ -161,6 +227,7 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
             return new SalesOrderInvoicedQuantityReadV1(companyId, salesOrderId, SalesOrderInvoicedQuantityReadOutcomeV1.Available,
                 lines.AsReadOnly(), version,
                 after.Normal.Any(x => x.State == (int)SalesInvoiceState.OfficiallyCancelled)
+                || (after.Service ?? []).Any(x => x.State == (int)SalesInvoiceState.OfficiallyCancelled)
                 || after.Subcontract.Any(x => x.State == (int)SalesSubcontractServiceInvoiceState.OfficiallyCancelled), cancelledProofs);
         }
         catch (OperationCanceledException) { throw; }
@@ -179,25 +246,13 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
             await freshConsumerFence(cancellationToken);
             if (!company.IsResolved || company.CompanyId != companyId) throw new UnauthorizedAccessException();
         }
-        async Task<bool> HoldsServiceLinesAsync()
-        {
-            await Fence();
-            // A subcontract (fason, SAT-D175) order keeps its own invoice evidence; B2c-3 service lines are on the other orders.
-            var holds = await db.DraftLines.AsNoTracking().AnyAsync(line => line.CompanyId == companyId && line.DraftId == salesOrderId
-                    && line.StockUnitId == null && db.Drafts.Any(draft => draft.CompanyId == companyId && draft.Id == salesOrderId
-                        && !draft.IsSubcontractService), cancellationToken)
-                || await db.InvoiceLines.AsNoTracking().AnyAsync(line => line.CompanyId == companyId && line.SalesOrderId == salesOrderId
-                    && line.ShipmentId == null, cancellationToken);
-            await Fence();
-            return holds;
-        }
         async Task<Discovery> DiscoverAsync()
         {
             await Fence();
             var normal = await (from line in db.InvoiceLines.AsNoTracking()
                                 join header in db.Invoices.AsNoTracking() on new { line.CompanyId, Id = line.InvoiceId }
                                     equals new { header.CompanyId, header.Id }
-                                // B2c-3: a service (HZM) line has no shipment claim; an order holding one is Unavailable above.
+                                // B2c-3: a service (HZM) line has no shipment claim; it is read and proved separately below.
                                 where line.CompanyId == companyId && line.SalesOrderId == salesOrderId && line.ShipmentId != null
                                 orderby line.InvoiceId, line.LineNo
                                 select new NormalLine(line.InvoiceId, line.LineId, line.ShipmentId!.Value,
@@ -208,9 +263,19 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
                 .OrderBy(row => row.Id).Select(row => new SubcontractHeader(row.Id, row.Version, row.State))
                 .Take(MaximumEvidenceLines + 1).ToArrayAsync(cancellationToken);
             await Fence();
-            if (normal.Length > MaximumEvidenceLines || subcontract.Length > MaximumEvidenceLines)
+            var service = await (from line in db.InvoiceLines.AsNoTracking()
+                                 join header in db.Invoices.AsNoTracking() on new { line.CompanyId, Id = line.InvoiceId }
+                                     equals new { header.CompanyId, header.Id }
+                                 where line.CompanyId == companyId && line.SalesOrderId == salesOrderId && line.ShipmentId == null
+                                 orderby line.InvoiceId, line.LineNo
+                                 select new ServiceLine(line.InvoiceId, line.LineId, line.LineNo, line.SalesOrderLineId, line.UnitId,
+                                     line.Quantity, line.ReleasedAtUtc, header.State, header.Version)).Take(MaximumEvidenceLines + 1)
+                .ToArrayAsync(cancellationToken);
+            await Fence();
+            if (normal.Length > MaximumEvidenceLines || subcontract.Length > MaximumEvidenceLines || service.Length > MaximumEvidenceLines)
                 throw new InvalidOperationException("Invoice quantity evidence exceeds its bounded read.");
-            return new Discovery(normal, subcontract);
+            // A stock-only order's snapshot (and so its source version) keeps its earlier shape.
+            return new Discovery(normal, subcontract, service.Length == 0 ? null : service);
         }
     }
 
@@ -221,5 +286,12 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
     private static string Sha(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     private sealed record NormalLine(Guid InvoiceId, Guid LineId, Guid ShipmentId, DateTimeOffset? ReleasedAtUtc, int State, long Version);
     private sealed record SubcontractHeader(Guid Id, long Version, int State);
-    private sealed record Discovery(NormalLine[] Normal, SubcontractHeader[] Subcontract);
+    private sealed record ServiceLine(Guid InvoiceId, Guid LineId, int LineNo, Guid SalesOrderLineId, Guid UnitId, decimal Quantity,
+        DateTimeOffset? ReleasedAtUtc, int State, long Version);
+    private sealed record ServicePayload(Guid CompanyId, Guid InvoiceId, long Version, Guid AdmissionId, ServicePayloadLine[]? Lines);
+    private sealed record ServicePayloadLine(Guid LineId, int LineNo, decimal Quantity, SalesInvoiceShipmentSourceV1? ShipmentSource,
+        SalesInvoiceServiceLineSourceV1? ServiceLineSource);
+    private sealed record Discovery(NormalLine[] Normal, SubcontractHeader[] Subcontract,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        ServiceLine[]? Service = null);
 }
