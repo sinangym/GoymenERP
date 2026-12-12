@@ -1,9 +1,10 @@
 import type {WorkSalesQuoteConversionPreview} from './workSalesQuoteConversionDecision'
+import {formatFactValue} from './workText'
 import {SALES_QUOTE_CONVERSION_WORK_TEXT as T} from './workSalesQuoteConversionText'
 import styles from './Work.module.css'
 type Value=string|number|boolean|null
 type Row=readonly [string,Value]
-function Facts({rows}:{readonly rows:readonly Row[]}){return <dl className={styles.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap'}}>{value===null?T.none:typeof value==='boolean'?value?T.yes:T.no:String(value)}</dd></div>)}</dl>}
+function Facts({rows}:{readonly rows:readonly Row[]}){return <dl className={styles.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap'}}>{value===null?T.none:typeof value==='boolean'?value?T.yes:T.no:formatFactValue(String(value))}</dd></div>)}</dl>}
 export function WorkSalesQuoteConversionFacts({human:h}:{readonly human:WorkSalesQuoteConversionPreview}) {
  const d=h.quote,q=d.quote,r=h.request,f=T.fields
  return <section aria-label={T.title}><h3>{T.title}</h3><p>{T.readOnly}</p><h4>{T.request}</h4>

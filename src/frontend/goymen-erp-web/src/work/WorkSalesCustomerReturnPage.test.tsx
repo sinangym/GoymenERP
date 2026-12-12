@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {formatFactValue} from './workText'
 import {useEffect} from 'react'
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {createMemoryRouter, RouterProvider} from 'react-router'
@@ -39,12 +40,12 @@ describe('Sales return complete readonly human and actual common Work protocol (
     const h = decode(human('PendingApproval', '9007199254740993', true), COMPANY_A, id, date, amount)
     expect(h).not.toBeNull(); if (h === null) return
     render(<WorkSalesCustomerReturnFacts human={h}/>); const region = screen.getByRole('region', {name: T.title}), c = h.customerReturn
-    for (const [field, value] of Object.entries(c)) if (typeof value === 'string' && field !== 'state') expect(region.textContent).toContain(value)
+    for (const [field, value] of Object.entries(c)) if (typeof value === 'string' && field !== 'state') expect(region.textContent).toContain(formatFactValue(String(value)))
     for (const l of c.lines) {
-      for (const value of Object.values(l)) if (typeof value === 'string') expect(region.textContent).toContain(value)
-      for (const a of [l.amounts, l.functionalAmounts]) if (a !== null) for (const value of Object.values(a)) expect(region.textContent).toContain(value)
+      for (const value of Object.values(l)) if (typeof value === 'string') expect(region.textContent).toContain(formatFactValue(String(value)))
+      for (const a of [l.amounts, l.functionalAmounts]) if (a !== null) for (const value of Object.values(a)) expect(region.textContent).toContain(formatFactValue(String(value)))
     }
-    for (const a of [c.totals, c.functionalTotals]) if (a !== null) for (const value of Object.values(a)) expect(region.textContent).toContain(value)
+    for (const a of [c.totals, c.functionalTotals]) if (a !== null) for (const value of Object.values(a)) expect(region.textContent).toContain(formatFactValue(String(value)))
     for (const label of Object.values(T.fields)) expect(within(region).getAllByText(label, {exact: true}).length).toBeGreaterThan(0)
     for (const role of ['button', 'textbox', 'checkbox', 'combobox'] as const) expect(within(region).queryByRole(role)).toBeNull()
     for (const field of ['sourceFactsDigest', 'previewDigest', 'originalDecisionReceipt', 'currentResponseDigest', 'payloadHash', 'auditIntegrityHash']) expect(region.textContent).not.toContain(field)

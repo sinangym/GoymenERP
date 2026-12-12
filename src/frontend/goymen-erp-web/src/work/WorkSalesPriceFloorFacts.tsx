@@ -1,9 +1,10 @@
 import type {WorkSalesPriceFloorPreview} from './workSalesPriceFloorDecision'
+import {formatFactValue} from './workText'
 import {SALES_PRICE_FLOOR_WORK_TEXT as T} from './workSalesPriceFloorText'
 import styles from './Work.module.css'
 type Value=string|number|boolean|null
 type Row=readonly [string,Value]
-function Facts({rows}:{readonly rows:readonly Row[]}){return <dl className={styles.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap'}}>{value===null?T.none:typeof value==='boolean'?value?T.yes:T.no:String(value)}</dd></div>)}</dl>}
+function Facts({rows}:{readonly rows:readonly Row[]}){return <dl className={styles.facts}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap'}}>{value===null?T.none:typeof value==='boolean'?value?T.yes:T.no:formatFactValue(String(value))}</dd></div>)}</dl>}
 export function WorkSalesPriceFloorFacts({human:h}:{readonly human:WorkSalesPriceFloorPreview}){
  const f=T.fields
  return <section aria-label={T.title}><h3>{T.title}</h3><p>{T.readOnly}</p>
