@@ -2642,6 +2642,18 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         {
                             ["Microsoft.Data.SqlClient"] = 1
                         }),
+                // P2-f1c (#1292/#1305, SINAN-CEVAP 7568133617 md.2): the endorsement allocation writer references SqlException
+                // only to classify a 2601/2627 race on the allocation state row after SaveChanges, like CustomerInstrumentService.
+                // No connection, command, raw SQL or DbContext construction. Its command-name constant is CreateCommandName so the
+                // DB-API token CreateCommand stays unallowed.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentAllocationService.cs"] =
+                    new(
+                        "b05db1f6d6c9b34612178cb02eb2a89cfd1c8a5dc83b0d885e4f641bac03fac2",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
                 // DEC-FIN (#1266 P2-f1b, tren-5; #1271 tren-6): the given cheque / promissory-note writer references SqlException only to
                 // classify a 2601/2627 unique-key race after SaveChanges, like CustomerInstrumentService. No connection, command, raw SQL or
                 // DbContext construction. #1293 A P2-2: registered on the B2c-2 head because the train never pinned it; the fingerprint
