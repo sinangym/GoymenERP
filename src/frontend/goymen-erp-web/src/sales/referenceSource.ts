@@ -60,6 +60,12 @@ export interface AccountsOffer {
   readonly loadMore: () => void
   /** True while the page shown is the previous term's and the new term's page is being read. */
   readonly searching?: boolean
+  /**
+   * #1294 review N3: the new term's read failed; the page shown is the last one read for this company (the form, the
+   * typed term and its focus stay). `retrySearch` reads the term again.
+   */
+  readonly searchFailed?: string | null
+  readonly retrySearch?: () => void
 }
 
 /** The longest customer search term the search-and-choose boxes accept (screen review C4; the order form's limit). */
@@ -138,6 +144,8 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
   // SAME term (X → Y → X) is not appended to the newer first page.
   const [state, setState] = useState<(Held<AccountPages> & { readonly generation: number }) | null>(null)
   const generations = useRef(0)
+  // The last first page answered for a company: offered while another term is read, or after its read failed.
+  const [lastReady, setLastReady] = useState<{ readonly key: string; readonly items: readonly AccountOption[] } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [more, setMore] = useState<{ readonly generation: number; readonly key: string; readonly loading: boolean; readonly failed: string | null }>({ generation: -1, key: '', loading: false, failed: null })
   useEffect(() => {
@@ -153,6 +161,7 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
       generations.current += 1
       const generation = generations.current
       setState({ key, value, generation })
+      if (outcome.type === 'ready') setLastReady({ key, items: outcome.accounts })
       setMore({ generation, key, loading: false, failed: null })
     })
     return () => controller.abort()
@@ -183,11 +192,23 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
   // Screen review C4 (#1294 P1): while a new term of the SAME company is read, the last answered page stays offered,
   // so the form (and the search box with the typed term and its focus) is not torn down between keystrokes. Its
   // continuation is not offered until the new page answers (`loadMore` refuses a page of another key).
-  const stale = state !== null && state.key !== key && state.key.startsWith(`${companyId}|`) && state.value.status === 'ready'
-  if (stale) {
+  const current = state !== null && state.key === key ? state : null
+  const kept = lastReady !== null && lastReady.key !== key && lastReady.key.startsWith(`${companyId}|`) ? lastReady : null
+  if (kept !== null && current === null) {
     return {
       status: 'ready',
-      data: { items: state.value.data.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: true },
+      data: { items: kept.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: true },
+    }
+  }
+  // #1294 review N3: the new term's read failed, but an earlier page of this company was read: it stays offered with
+  // the reason and a retry, instead of the whole form turning into "the references cannot be read".
+  if (kept !== null && current !== null && current.value.status === 'unavailable') {
+    return {
+      status: 'ready',
+      data: {
+        items: kept.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: false,
+        searchFailed: current.value.reason, retrySearch: current.value.retry,
+      },
     }
   }
   if (state === null || state.key !== key) return { status: 'loading' }
@@ -202,6 +223,7 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
       moreFailed: more.key === key ? more.failed : null,
       loadMore,
       searching: false,
+      searchFailed: null,
     },
   }
 }

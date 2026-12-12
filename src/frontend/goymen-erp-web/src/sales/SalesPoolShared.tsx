@@ -431,9 +431,10 @@ export function PoolCustomerField({
   const page = options.accounts.map((account) => ({ key: `${account.partyId}|${account.companyAccountId}`, label: account.label }))
   const [chosen, setChosen] = useState<SearchPickerOption | null>(null)
   const onPage = page.find((option) => option.key === value) ?? null
-  // #1297 review P3-1: a customer set from outside (a resumed attempt, a quote from a request) that no page names is
-  // still shown, never an empty box over a value that would be sent.
-  const kept = onPage ?? (chosen !== null && chosen.key === value ? chosen : value === '' ? null : { key: value, label: F.customerKept })
+  // #1297 review P3-1: a customer set from outside (a resumed pending attempt) that no page names is still shown, never
+  // an empty box over a value that would be sent. Only a whole value (party and account) is named (#1316 review).
+  const whole = partyId !== '' && companyAccountId !== ''
+  const kept = onPage ?? (chosen !== null && chosen.key === value ? chosen : whole ? { key: value, label: F.customerKept } : null)
   const listed = kept === null || onPage !== null ? page : [...page, kept]
   return (
     <>
@@ -463,6 +464,14 @@ export function PoolCustomerField({
           />
         )}
       </Field>
+      {offer !== null && offer.searchFailed != null ? (
+        <p role="alert" data-testid="sales-pool-customer-search-failed">
+          {F.customersSearchFailed(offer.searchFailed)}{' '}
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={offer.retrySearch}>
+            {F.customersSearchRetry}
+          </Button>
+        </p>
+      ) : null}
       {offer !== null && offer.nextCursor !== null ? (
         <div>
           <Button type="button" variant="ghost" size="sm" disabled={disabled || offer.loadingMore} onClick={offer.loadMore}>
