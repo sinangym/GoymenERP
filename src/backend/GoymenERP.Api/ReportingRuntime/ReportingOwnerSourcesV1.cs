@@ -145,8 +145,10 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
                     return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
                 if (item.Status != FinanceOpenItemStatusV1.Open) continue;
                 if (money.CurrencyId != item.CurrencyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
-                // P2-e3 (YOL-D115): the opening file's dishonoured cheque / protested note receivable is shown apart.
-                var dishonoured = item.SourceKind == FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
+                // P2-e3 (YOL-D115): the opening file's dishonoured cheque / protested note receivable is shown apart, and so
+                // (SINAN-CEVAP 7655514554 item 2, YOL-D116) is the receivable an opening instrument re-opens on its dishonour.
+                var dishonoured = item.SourceKind is FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
                 if (asOf is not null)
                 {
                     if (item.HistoricalPositions is not { Count: > 0 } positions

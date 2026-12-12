@@ -200,7 +200,49 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
         Assert.Contains("[ItemKind] = 'KarsiliksizEvrak'", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[SourceKind] = '" + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable + "'", guard.Sql,
             StringComparison.Ordinal);
+        Assert.Contains("[LinkedInstrumentId] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstruments] WHERE [Status] = 10", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[ToStatus] = 10 OR [FromStatus] = 10", guard.Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        // Down restores #1307's instrument texts exactly.
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentOpeningStateCheck);
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstrumentMovements_Status" && add.Sql == FinanceDbContext.CustomerInstrumentMovementOpeningStatusCheck);
+    }
+
+    [Fact]
+    public void A_dishonoured_instrument_line_links_at_most_one_live_line_per_instrument_and_only_its_own_kind_links()
+    {
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): the link is resolved once and stored on the line.
+        using var context = Context();
+        var line = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(FinanceOpenItemOpeningBatchLineRow))!;
+        Assert.True(line.FindProperty(nameof(FinanceOpenItemOpeningBatchLineRow.LinkedInstrumentId))!.IsNullable);
+        var index = Assert.Single(line.GetIndexes(), index => index.GetDatabaseName() == "UX_OpenItemOpeningBatchLines_LinkedInstrument");
+        Assert.True(index.IsUnique);
+        Assert.Equal("[LinkedInstrumentId] IS NOT NULL AND [Released] = 0", index.GetFilter());
+        Assert.Contains(line.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(CustomerInstrumentRow));
+        Assert.Contains("([LinkedInstrumentId] IS NULL OR [ItemKind] = 'KarsiliksizEvrak')", FinanceDbContext.OpenItemOpeningLineCheck,
+            StringComparison.Ordinal);
+        // The settled status: only an opening bounced / protested instrument, only from and back to 4 / 5.
+        Assert.Contains("([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5)", FinanceDbContext.CustomerInstrumentStateCheck,
+            StringComparison.Ordinal);
+        Assert.Contains("([ToStatus] <> 10 OR ISNULL([FromStatus], 0) IN (4, 5)) AND (ISNULL([FromStatus], 0) <> 10 OR [ToStatus] IN (4, 5))",
+            FinanceDbContext.CustomerInstrumentMovementStatusCheck, StringComparison.Ordinal);
+        Assert.Equal(10, (int)CustomerInstrumentStatus.DishonouredSettled);
+    }
+
+    [Fact]
+    public void The_reconciliation_report_lists_exactly_the_finance_dishonoured_instrument_warnings()
+    {
+        // SINAN-CEVAP 7655514554 item 3: contracts/migration/opening-templates-v1.json names them for the receivables kind.
+        using var contract = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(Root(), "contracts", "migration", "opening-templates-v1.json")));
+        var receivables = contract.RootElement.GetProperty("kinds").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind);
+        Assert.Equal(FinanceOpenItemOpeningBatchCodesV1.ReconciliationExceptions,
+            receivables.GetProperty("reconciliationExceptions").EnumerateArray().Select(code => code.GetString()!));
+        Assert.Equal(["opening_instrument_not_found", "opening_instrument_mismatch"], FinanceOpenItemOpeningBatchCodesV1.ReconciliationExceptions);
     }
 
     private static FinanceDbContext Context()

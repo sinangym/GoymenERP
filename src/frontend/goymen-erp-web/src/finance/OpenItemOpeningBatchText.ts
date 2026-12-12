@@ -173,7 +173,8 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   matched_by_sales_code: 'Cari, Mikro satış koduyla eşleşti.',
   matched_by_purchase_code: 'Cari, Mikro alış koduyla eşleşti.',
   due_on_advance: 'Avans veya fazla ödeme satırında vade var; yazıldığı gibi tutulur.',
-  opening_instrument_not_found: 'Bu carinin bu numarada açılışta yüklenmiş karşılıksız çeki / protestolu senedi yok; satır yazıldığı gibi kabul edilir.',
+  opening_instrument_not_found: 'Bu carinin bu numarada açılışta yüklenmiş karşılıksız çeki / protestolu senedi yok; satır yüklenir, açılış mutabakatında listelenir.',
+  opening_instrument_mismatch: 'Bu numaradaki açılış karşılıksız çeki / protestolu senedinin tutarı veya para birimi farklı; satır yüklenir ama evrakla eşleşmez (tahsilat evrakın riskini düşürmez), açılış mutabakatında listelenir.',
   lira_value_not_allowed: 'TL kalemde fatura kuru ve TL karşılığı boş bırakılır.',
   functional_amount_differs: 'Mikro TL karşılığı ERP hesabından farklı; ERP değeri (açık tutar × fatura kuru, kuruşa yarım yukarı) kaydedilir.',
 }

@@ -79,6 +79,14 @@ public enum CustomerInstrumentStatus
     /// final, no party, risk or bank effect, its serial free again. Nothing is deleted.
     /// </summary>
     OpeningReversed = 9,
+
+    /// <summary>
+    /// P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note whose receivable — the open
+    /// receivables file's <c>KarsiliksizEvrak</c> item linked to it — has been fully collected; it leaves the documentary risk.
+    /// Reached and left only by Finance when that item's outstanding reaches zero or rises again (an allocation released),
+    /// never by a user command; each step is a recorded movement.
+    /// </summary>
+    DishonouredSettled = 10,
 }
 
 /// <summary>The status changes WITHOUT a money effect. Collection is its own command: it is the one money effect.</summary>

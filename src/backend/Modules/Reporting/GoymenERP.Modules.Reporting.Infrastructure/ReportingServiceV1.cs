@@ -374,7 +374,9 @@ public sealed class ReportingServiceV1(
         if (requested is null || requested.Count == 0)
             return report.Columns.Select(column => new ReportingSheetColumnV1(column.Id, column.Kind)).ToArray();
         if (requested.Distinct(StringComparer.Ordinal).Count() != requested.Count) throw new ReportingException(status, code, "columns");
-        return requested.Select(id => report.Columns.FirstOrDefault(column => string.Equals(column.Id, id, StringComparison.Ordinal))
+        // A row-identifying column is never dropped (two rows would look alike); left out, it is appended.
+        var required = ReportingCatalogV1.RequiredColumns(report.Id).Where(id => !requested.Contains(id, StringComparer.Ordinal));
+        return requested.Concat(required).Select(id => report.Columns.FirstOrDefault(column => string.Equals(column.Id, id, StringComparison.Ordinal))
                 is { } column ? new ReportingSheetColumnV1(column.Id, column.Kind) : throw new ReportingException(status, code, "columns"))
             .ToArray();
     }

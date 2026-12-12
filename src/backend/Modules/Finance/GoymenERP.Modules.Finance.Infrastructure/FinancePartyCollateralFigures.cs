@@ -43,7 +43,11 @@ internal static class FinancePartyCollateralFigures
         DateOnly? ValidUntil, Guid CollateralId = default, long Revision = 0, Guid? BankInstitutionId = null,
         string? BankSourceVersion = null, string? ResolvedRatePercent = null);
 
-    internal sealed record PortfolioInstrument(int Status, Guid CurrencyId, string AmountText);
+    /// <summary>
+    /// <paramref name="Collected"/> (P2-e3): for an opening bounced / protested instrument linked to a KarsiliksizEvrak item,
+    /// what has been collected on that item; it is taken off the instrument's amount.
+    /// </summary>
+    internal sealed record PortfolioInstrument(int Status, Guid CurrencyId, string AmountText, string? Collected = null);
 
     internal sealed record CurrencyAmount(Guid CurrencyId, string Amount);
 
@@ -130,13 +134,13 @@ internal static class FinancePartyCollateralFigures
             // protested stays in it. P2-f1a: an endorsed one stays in it until its endorsement is settled (paid).
             if ((CustomerInstrumentStatus)instrument.Status is CustomerInstrumentStatus.Collected
                 or CustomerInstrumentStatus.ReturnedToCustomer or CustomerInstrumentStatus.EndorsementSettled
-                or CustomerInstrumentStatus.OpeningReversed)
+                or CustomerInstrumentStatus.OpeningReversed or CustomerInstrumentStatus.DishonouredSettled)
             {
                 continue;
             }
 
             if (instrument.CurrencyId == Guid.Empty
-                || !FinanceExactDecimalText.TryParsePositive(instrument.AmountText, out var amount))
+                || !FinanceDishonouredInstrumentLink.TryRemaining(instrument.AmountText, instrument.Collected, out var amount))
             {
                 return Figure.Unavailable(DocumentaryRiskUnreadable);
             }

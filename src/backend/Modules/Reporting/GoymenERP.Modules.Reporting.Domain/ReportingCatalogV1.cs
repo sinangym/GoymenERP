@@ -144,6 +144,13 @@ public static class ReportingCatalogV1
         ]),
     ];
 
+    /// <summary>
+    /// Columns a selection never drops (a saved view or an export that leaves one out gets it appended): they tell two rows
+    /// of the same other keys apart. P2-e3 review B: the party aging's dishonoured instrument row beside the invoices'.
+    /// </summary>
+    public static IReadOnlyList<string> RequiredColumns(string reportId) =>
+        reportId == PartyAging ? ["dishonouredInstrument"] : [];
+
     public static ReportingReportDefinitionV1? Find(string? reportId) =>
         reportId is null ? null : Reports.FirstOrDefault(report => string.Equals(report.Id, reportId, StringComparison.Ordinal));
 }

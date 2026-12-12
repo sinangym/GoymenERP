@@ -441,17 +441,31 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
         var balances = await PartyOpeningBalancesAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
         foreach (var item in accepted.Where(item => balances.Contains((item.Account.CompanyAccountId, item.CurrencyId))))
             Add(issues, item.Line.LineNumber, "partyCode", FinanceOpenItemOpeningBatchCodesV1.PartyOpeningBalanceExists);
-        // P2-e3 (YOL-D112, YOL-D115): the receivable of an opening dishonoured cheque / protested note comes from this file; the
-        // instrument opening carries the instrument itself (documentary risk only, no party row), so the two meet once. A line
-        // whose Cari has no such opening instrument with this serial number is only warned about (the instrument file may come
-        // later; the serial alone is matched, the amount and the drawer are not compared).
+        // P2-e3 (YOL-D112, YOL-D115, SINAN-CEVAP 7655514554 items 1 and 3): the receivable of an opening dishonoured cheque /
+        // protested note comes from this file; the instrument opening carries the instrument itself (documentary risk only, no
+        // party row), so the two meet once. The line is linked, here and once, to the one opening bounced / protested instrument
+        // of the same Cari account with this serial number, currency and amount (the open amount); collections on the item then
+        // lower that instrument's risk. No such instrument, or one that differs in currency or amount (or several), is only a
+        // warning — the line loads unlinked, the instrument keeps its whole risk, and the reconciliation report lists the line.
+        var links = new Dictionary<int, Guid>();
         var dishonouredLines = accepted.Where(item => item.SourceKind == FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable).ToArray();
         if (dishonouredLines.Length > 0)
         {
             var instruments = await OpeningDishonouredInstrumentsAsync([.. dishonouredLines.Select(item => item.Account.CompanyAccountId).Distinct()],
                 cancellationToken);
-            foreach (var item in dishonouredLines.Where(item => !instruments.Contains((item.Account.CompanyAccountId, item.Line.DocumentNumber))))
-                Add(warnings, item.Line.LineNumber, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentNotFound);
+            foreach (var item in dishonouredLines)
+            {
+                var serials = instruments.Where(instrument => instrument.CompanyAccountId == item.Account.CompanyAccountId
+                    && string.Equals(instrument.SerialNumber, item.Line.DocumentNumber, StringComparison.Ordinal)).ToArray();
+                var exact = serials.Where(instrument => instrument.CurrencyId == item.CurrencyId
+                    && FinanceExactDecimalText.Equal(instrument.AmountText, item.Line.OutstandingAmount)).ToArray();
+                if (serials.Length == 0)
+                    Add(warnings, item.Line.LineNumber, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentNotFound);
+                else if (exact.Length != 1)
+                    Add(warnings, item.Line.LineNumber, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentMismatch);
+                else
+                    links[item.Line.LineNumber] = exact[0].Id;
+            }
         }
 
         await RequireStillAsync(scope, cancellationToken);
@@ -482,6 +496,7 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
                 ExchangeRateText = foreign && functional is not null ? line.ExchangeRate : null, FunctionalAmountText = functional,
                 MikroFunctionalAmountText = foreign && functional is not null ? line.MikroFunctionalAmount : null,
                 Warnings = string.Join(',', lineWarnings.Distinct(StringComparer.Ordinal)), OpenItemId = Derive(id, "open-item", line.LineNumber),
+                LinkedInstrumentId = links.TryGetValue(line.LineNumber, out var instrumentId) ? instrumentId : null,
             });
         }
 

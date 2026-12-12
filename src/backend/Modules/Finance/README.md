@@ -1258,12 +1258,35 @@ günüdür; para birimi, kur ve TL karşılığı kuralları faturayla aynıdır
 `item_kind_not_in_template`). Onay `opening.dishonoured-instrument-receivable.v1` türlü, yönü alacak bir açık kalem yazar; tahsilat
 bu kaleme dağıtılabilir, cari ekstresi açık kalemi diğer açılış alacakları gibi bir kez okur. Açılıştaki karşılıksız/protestolu evrak
 satırı cari satırı yazmaz (yalnız evraklı risk); risk portunda bu kalem açık alacaktır, evrak ise evraklı riskte ve karşılanan
-kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez sayılır. Yaşlandırma raporu (`party-aging`) bu kalemleri ayrı
-satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak"). Cari için aynı numarada açılışta yüklenmiş
-karşılıksız/protestolu evrak yoksa satır engellenmez, `opening_instrument_not_found` uyarısı verilir (yalnız numara eşleşir; tutar,
-keşideci karşılaştırılmaz). `20261212152542_AddDishonouredInstrumentOpeningItems` `CK_OpenItemOpeningBatchLines_Facts` ve
-`CK_OpenItems_Direction` kısıtlarını genişletir; Down, böyle bir satır veya açık kalem varken ilk adımda `THROW 52576` ile durur
-(forward fix).
+kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez sayılır.
+
+SINAN-CEVAP 7655514554:
+- **Madde 1 (tahsilatla risk düşer):** dosya çözümlenirken satır, aynı cari hesabın aynı numaralı, aynı para birimli ve tutarı satırın
+  açık tutarına eşit tek açılış Bounced/Protested evrakına bir kez bağlanır (`OpenItemOpeningBatchLines.LinkedInstrumentId`,
+  canlı satırda evrak başına tek bağ — `UX_OpenItemOpeningBatchLines_LinkedInstrument`); sonradan numara ile yeniden eşleştirme
+  yapılmaz. Bağlı evrakın evraklı riski (ve karşılanan kısmı) tutarından kalemde tahsil edilen kadar (kalemin ilk tutarı − açık
+  tutarı) düşer, sıfırın altına inmez (`FinanceDishonouredInstrumentLink`; risk portu ve kredi paneli aynı hesabı kullanır).
+  Kalemin açık tutarı sıfıra inince evrak, aynı kayıtta, bir sonraki sürümüne kayıtlı bir adımla `DishonouredSettled` (10)
+  durumuna geçer ve riskten çıkar; dağıtım geri alınıp tutar yeniden açılınca açılış durumuna (4/5) geri döner. Adımı kullanıcı
+  komutu değil, kalemin açık tutarını değiştiren her yazım (dağıtım, geri alma, mahsup, mahsup ters kaydı) `FinanceDbContext`
+  kayıt adımında yapar; sürüm çitleri (kalem + evrak, `CustomerInstrumentMovements` sürüm tekilliği) yarışı belirler, aynı
+  durumdaki evrak için adım yazılmaz (idempotent). Hareketin `CorrelationId`'si kalemin kimliği ve sürümüdür
+  (`open-item:<id>:v<n>`), tarihi kaydın İstanbul iş günüdür. Bağsız (eşleşmeyen) satırda evrak bütün riskiyle kalır.
+  **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
+- **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
+  (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
+  Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
+  olabilir (ayrıntı `src/backend/Modules/Reporting/README.md`).
+- **Madde 3:** cari için aynı numarada açılış karşılıksız/protestolu evrakı yoksa `opening_instrument_not_found`, varsa ama tutarı /
+  para birimi farklıysa (ya da birden çok eşleşme varsa) `opening_instrument_mismatch` uyarısı verilir; satır yüklenir, bağlanmaz.
+  İki kod sözleşmede (`contracts/migration/opening-templates-v1.json`, `reconciliationExceptions`) açılış mutabakat raporunun
+  listelediği istisnalardır: `tools/migration/reconcile_opening_totals.py --exceptions` bu satırları rapordaki `exceptions`
+  listesine yazar (çıkış kodunu değiştirmez).
+
+`20261212163346_AddDishonouredInstrumentOpeningItems` `CK_OpenItemOpeningBatchLines_Facts`, `CK_OpenItems_Direction`,
+`CK_CustomerInstruments_State` (10) ve `CK_CustomerInstrumentMovements_Status` (yalnız 4/5 → 10 ve 10 → 4/5) kısıtlarını genişletir,
+`LinkedInstrumentId` kolonunu, filtreli tekil indeksini ve FK'sını ekler; Down, böyle bir satır, açık kalem, bağ, `DishonouredSettled`
+evrak veya bu duruma giren/çıkan hareket varken ilk adımda `THROW 52576` ile durur (forward fix).
 
 ### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
 

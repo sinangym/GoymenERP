@@ -434,13 +434,24 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                 && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
                     || row.Status == endorsed))
-            .Select(row => new { row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus })
+            .Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus })
             .ToListAsync(cancellationToken);
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument linked to a KarsiliksizEvrak item
+        // counts only what is not yet collected on that item (a DishonouredSettled one is not read at all).
+        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
+            .Select(row => row.Id).ToList();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken) is not { } collected)
+        {
+            var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
+            return (unreadable, unreadable);
+        }
+
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         var covering = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
-            if (row.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(row.AmountText, out var amount))
+            if (row.CurrencyId == Guid.Empty
+                || !FinanceDishonouredInstrumentLink.TryRemaining(row.AmountText, collected.GetValueOrDefault(row.Id), out var amount))
             {
                 var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
                 return (unreadable, unreadable);

@@ -20,7 +20,7 @@ import {
   releaseOpenItemOpeningKey,
   submitOpenItemOpeningBatch,
 } from './OpenItemOpeningBatchHttp'
-import { OPEN_ITEM_OPENING_MAPPED_CODES } from './OpenItemOpeningBatchText'
+import { OPEN_ITEM_OPENING_MAPPED_CODES, openItemOpeningIssueText } from './OpenItemOpeningBatchText'
 import {
   approvedOpenItemView,
   OIO_BATCH,
@@ -66,6 +66,8 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
     expect(decodeOpenItemOpeningBatchView(openItemView({ totals: dishonoured }))?.totals[0].itemKind).toBe('KarsiliksizEvrak')
     expect(decodeOpenItemOpeningPreview(openItemPreview({ templateKind: 'payables', totals: dishonoured }))).toBeNull()
     expect(decodeOpenItemOpeningBatchView(openItemView({ templateKind: 'payables', totals: dishonoured }))).toBeNull()
+    expect(openItemOpeningIssueText('opening_instrument_mismatch'))
+      .toContain('açılış mutabakatında listelenir')
     expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ itemKind: 'KarsiliksizEvrak', documentNumber: 'CEK-SENTETIK-7',
       dueOn: '2026-11-20' })]))?.items[0].itemKind).toBe('KarsiliksizEvrak')
   })

@@ -23,6 +23,9 @@ export type CustomerInstrumentStatus =
   | 'Endorsed'
   | 'EndorsementSettled'
   | 'OpeningReversed'
+  // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument whose KarsiliksizEvrak receivable is
+  // fully collected; reached and left by Finance only.
+  | 'DishonouredSettled'
 export type CustomerInstrumentTransition =
   | 'DepositForCollection'
   | 'WithdrawFromBank'
@@ -34,7 +37,7 @@ export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect' 
 const KINDS: readonly string[] = ['Cheque', 'PromissoryNote']
 const STATUSES: readonly string[] = [
   'InPortfolio', 'AtBankForCollection', 'Collected', 'Bounced', 'Protested', 'ReturnedToCustomer', 'Endorsed',
-  'EndorsementSettled', 'OpeningReversed',
+  'EndorsementSettled', 'OpeningReversed', 'DishonouredSettled',
 ]
 const ACTIONS: readonly string[] = [
   'DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'SettleEndorsement', 'Collect', 'Endorse',
@@ -231,6 +234,8 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   }
   if ((v.status === 'Endorsed' || v.status === 'EndorsementSettled') && !endorsee) return FAIL
   if ((v.status === 'InPortfolio' || v.status === 'AtBankForCollection' || collected) && endorsee) return FAIL
+  // P2-e3: a settled dishonoured opening instrument holds no bank, collection or endorsee (CK_CustomerInstruments_State).
+  if (v.status === 'DishonouredSettled' && endorsee) return FAIL
   const amount = decodeAmount(v.amount, v.currencyId)
   if (amount === null) return FAIL
   return ok({

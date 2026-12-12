@@ -362,6 +362,28 @@ public sealed class ReportingServiceTests
     }
 
     [Fact]
+    public async Task A_party_aging_export_or_saved_view_that_leaves_out_the_dishonoured_flag_keeps_it_so_rows_stay_distinct()
+    {
+        // P2-e3 review B: without the flag two rows of the same party, account and currency would look alike.
+        var harness = new ReportingHarness();
+        var party = Guid.Parse("e0000000-0000-4000-8000-000000000004");
+        var account = Guid.Parse("e1000000-0000-4000-8000-000000000004");
+        var tryCurrency = Guid.Parse("e2000000-0000-4000-8000-000000000001");
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 12, 1), "100"));
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 10, 1), "40", DishonouredInstrument: true));
+        var parameters = new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" };
+        var file = await harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead,
+            ErpPermissions.ReportingExport).ExportAsync("party-aging", new ReportingExportRequestV1("csv", parameters, 1, 100, ["partyId", "total"]));
+        var text = Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
+        Assert.Equal($"Cari kimliği,Toplam açık,Karşılıksız evrak\r\n{party:D},100,Hayır\r\n{party:D},40,Evet\r\n", text);
+        var view = await harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead)
+            .CreateSavedViewAsync(new ReportingSavedViewRequestV1("party-aging", "SENTETIK", parameters, ["partyId", "total"], null), Meta("pa"));
+        Assert.Equal(["partyId", "total", "dishonouredInstrument"], view.View.Columns);
+        Assert.Equal(["dishonouredInstrument"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.PartyAging));
+        Assert.Empty(ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.StockAging));
+    }
+
+    [Fact]
     public async Task The_auditor_package_carries_receivable_and_payable_aging_as_of_the_period_end_for_a_finance_reader()
     {
         var harness = new ReportingHarness();

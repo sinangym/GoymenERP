@@ -166,6 +166,17 @@ public static class FinanceOpenItemOpeningBatchCodesV1
     public const string OpeningInstrumentNotFound = "opening_instrument_not_found";
 
     /// <summary>
+    /// P2-e3 (SINAN-CEVAP 7655514554 item 3): the Cari has an opening bounced / protested instrument with this serial number
+    /// but its currency or amount differs from the line's open amount (or more than one such instrument matches). The line
+    /// loads, is not linked to an instrument (the instrument keeps its whole documentary risk) and is listed in the opening
+    /// reconciliation report.
+    /// </summary>
+    public const string OpeningInstrumentMismatch = "opening_instrument_mismatch";
+
+    /// <summary>The line warnings the opening reconciliation report lists (contracts/migration/opening-templates-v1.json).</summary>
+    public static IReadOnlyList<string> ReconciliationExceptions { get; } = [OpeningInstrumentNotFound, OpeningInstrumentMismatch];
+
+    /// <summary>
     /// YOL-D105: the file's Mikro TL value differs from the TL value the ERP computes (open amount × invoice rate, FNS-D164
     /// rounding). The ERP value is recorded; the line is not blocked.
     /// </summary>

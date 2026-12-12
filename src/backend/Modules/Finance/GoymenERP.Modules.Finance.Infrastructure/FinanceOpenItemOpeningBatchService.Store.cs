@@ -478,22 +478,27 @@ public sealed partial class FinanceOpenItemOpeningBatchService
         return held;
     }
 
+    private sealed record OpeningDishonouredInstrument(Guid Id, Guid CompanyAccountId, string SerialNumber, Guid CurrencyId,
+        string AmountText);
+
     /// <summary>
-    /// P2-e3: the (account, serial number) pairs of the customer instruments the instrument opening loaded as bounced (cheque)
-    /// or protested (note), whatever their status now.
+    /// P2-e3: the customer instruments the instrument opening loaded as bounced (cheque) or protested (note) on these accounts,
+    /// except an opening reversed one (its serial is free again).
     /// </summary>
-    private async Task<IReadOnlySet<(Guid CompanyAccountId, string SerialNumber)>> OpeningDishonouredInstrumentsAsync(
+    private async Task<IReadOnlyList<OpeningDishonouredInstrument>> OpeningDishonouredInstrumentsAsync(
         IReadOnlyCollection<Guid> accounts, CancellationToken cancellationToken)
     {
         const int bounced = (int)CustomerInstrumentStatus.Bounced;
         const int protested = (int)CustomerInstrumentStatus.Protested;
-        var found = new HashSet<(Guid, string)>();
+        const int reversed = (int)CustomerInstrumentStatus.OpeningReversed;
+        var found = new List<OpeningDishonouredInstrument>();
         foreach (var chunk in accounts.Chunk(1000))
-            foreach (var row in await dbContext.CustomerInstruments.AsNoTracking()
-                         .Where(instrument => chunk.Contains(instrument.CompanyAccountId)
-                             && (instrument.OpeningStatus == bounced || instrument.OpeningStatus == protested))
-                         .Select(instrument => new { instrument.CompanyAccountId, instrument.SerialNumber }).ToListAsync(cancellationToken))
-                found.Add((row.CompanyAccountId, row.SerialNumber));
+            found.AddRange(await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(instrument => chunk.Contains(instrument.CompanyAccountId) && instrument.Status != reversed
+                    && (instrument.OpeningStatus == bounced || instrument.OpeningStatus == protested))
+                .Select(instrument => new OpeningDishonouredInstrument(instrument.Id, instrument.CompanyAccountId,
+                    instrument.SerialNumber, instrument.CurrencyId, instrument.AmountText))
+                .ToListAsync(cancellationToken));
         return found;
     }
 

@@ -194,15 +194,21 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        // P2-e3: Finance's writers save asynchronously; a synchronous save of a changed dishonoured instrument item still
+        // records its instrument's step (no synchronization context in the host).
+        FinanceDishonouredInstrumentLink.SyncAsync(this, CancellationToken.None).GetAwaiter().GetResult();
         ApplyWriteGuards();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): whichever writer moved a KarsiliksizEvrak item's outstanding (an allocation, a
+        // release, an offset or its reversal), its linked opening instrument settles or re-opens in the same save.
+        await FinanceDishonouredInstrumentLink.SyncAsync(this, cancellationToken);
         ApplyWriteGuards();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     private void ConfigureReceiptDrafts(ModelBuilder modelBuilder)
@@ -1524,7 +1530,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// status 1 or 2; SINAN-CEVAP 7545199574 item 1) is collected as a bank inflow only and names none, so the customer is
     /// never credited twice. OpeningReversed (9) is reached only by an opening instrument and holds no collection.
     /// </summary>
-    internal const string CustomerInstrumentStateCheck =
+    internal const string CustomerInstrumentOpeningStateCheck =
         "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
         + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
@@ -1535,6 +1541,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR "
         + "([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)";
+
+    /// <summary>
+    /// P2-e3 (AddDishonouredInstrumentOpeningItems): the P2-f2 rule with the dishonoured settlement (10) — an opening bounced
+    /// cheque / protested note whose linked <c>KarsiliksizEvrak</c> receivable is fully collected.
+    /// </summary>
+    internal const string CustomerInstrumentStateCheck = CustomerInstrumentOpeningStateCheck + " OR "
+        + "([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL "
+        + "AND [EndorseePartyId] IS NULL)";
 
     /// <summary>
     /// P2-f2: an opening instrument names its opening date and opening status together (1, 2, 4, 5 or 7; a cheque bounces,
@@ -1565,8 +1579,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
 
     /// <summary>P2-f2: the movement statuses, the opening reversal (9) included (never a step out of it).</summary>
-    internal const string CustomerInstrumentMovementStatusCheck =
+    internal const string CustomerInstrumentMovementOpeningStatusCheck =
         "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
+
+    /// <summary>
+    /// P2-e3: the movement statuses with the dishonoured settlement (10): reached only from a bounced / protested instrument
+    /// and left only back to it (an allocation released).
+    /// </summary>
+    internal const string CustomerInstrumentMovementStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 10)) "
+        + "AND ([ToStatus] <> 10 OR ISNULL([FromStatus], 0) IN (4, 5)) AND (ISNULL([FromStatus], 0) <> 10 OR [ToStatus] IN (4, 5))";
 
     /// <summary>
     /// P2-f1a: exactly the PARTY steps name the endorsee — the endorsement (1 → 7) and the dishonour of an endorsed
@@ -3126,12 +3148,18 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && Equals(entry.OriginalValues[nameof(CustomerInstrumentRow.OpeningStatus)], current.OpeningStatus);
         var openingReversal = to == CustomerInstrumentStatus.OpeningReversed && current.OpeningStatus is { } openingStatus
             && originalVersion == 1 && originalStatus == openingStatus && current.CollectionSourceId is null;
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note settles when its linked
+        // dishonoured instrument receivable is fully collected, and returns to its opening status when that collection is
+        // released (FinanceDishonouredInstrumentLink); no user command reaches or leaves DishonouredSettled.
+        var dishonouredSettlement = current.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+            && ((originalStatus == current.OpeningStatus && to == CustomerInstrumentStatus.DishonouredSettled)
+                || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus));
         return originalCollection is null
             && endorseeHolds
             && openingHolds
             && current.Version == checked(originalVersion + 1)
             && Enum.IsDefined(kind) && Enum.IsDefined(from) && Enum.IsDefined(to)
-            && (openingReversal || CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to));
+            && (openingReversal || dishonouredSettlement || CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to));
     }
 
     private static bool IsAllowedAllocationRelease(
