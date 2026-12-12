@@ -10,9 +10,12 @@ public sealed partial class FinanceOpenItemReadService
         List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations,
         List<HistoricalAllocation> EndorsementAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers,
         List<HistoricalOffset> Offsets);
-    /// <summary>FX-F: an approved party offset touching this item (either leg); dated by its own occurred-on day.</summary>
+    /// <summary>
+    /// FX-F: an approved party offset touching this item (either leg); dated by its own occurred-on day. FX-F3: the
+    /// occurred-on day of its approved reversal, if any, which restored the amount from that day.
+    /// </summary>
     private sealed record HistoricalOffset(Guid Id, Guid CompanyId, Guid PartyId, Guid AccountId, Guid CurrencyId,
-        Guid ReceivableOpenItemId, Guid PayableOpenItemId, string Amount, DateOnly OccurredOn);
+        Guid ReceivableOpenItemId, Guid PayableOpenItemId, string Amount, DateOnly OccurredOn, DateOnly? ReversedOn = null);
     private sealed record HistoricalCancellation(FinanceInvoiceCancellationRow Row, Guid OpenItemId, string ReversedAmount);
     private sealed record HistoricalAllocation(Guid Id, Guid CompanyId, Guid CurrencyId, string Amount,
         int Status, long Version, DateOnly? EconomicDate, DateOnly? ReleaseEconomicDate, Guid? ReleaseCancellationId, Guid? PartyId, Guid? AccountId, bool SourceRecorded);
@@ -100,6 +103,7 @@ public sealed partial class FinanceOpenItemReadService
         // the cancellation and the balance transfer refuse an item with a proposed or approved offset (both orders).
         if (evidence.Offsets.Count != 0 && (cancellation is not null || evidence.Transfers.Count != 0)) return false;
         if (evidence.Offsets.Select(offset => offset.Id).Distinct().Count() != evidence.Offsets.Count) return false;
+        var reversedOffsets = 0;
         foreach (var offset in evidence.Offsets)
         {
             var leg = row.Direction == FinanceOpenItemDirectionCodes.Receivable ? offset.ReceivableOpenItemId : offset.PayableOpenItemId;
@@ -109,9 +113,17 @@ public sealed partial class FinanceOpenItemReadService
                 || !FinanceExactDecimalText.TryParsePositive(offset.Amount, out var offsetAmount)) return false;
             all = all.Add(offsetAmount);
             if (offset.OccurredOn <= asOf) throughDate = throughDate.Add(offsetAmount);
+            // FX-F3: an approved reversal stepped the version once more and restored the amount from its own day.
+            if (offset.ReversedOn is { } reversedOn)
+            {
+                if (reversedOn == default || reversedOn < offset.OccurredOn) return false;
+                reversedOffsets++;
+                restored = restored.Add(offsetAmount);
+                if (reversedOn <= asOf) restoredThroughDate = restoredThroughDate.Add(offsetAmount);
+            }
         }
         if (row.Version != 1L + evidence.Credits.Count + allocations.Length + releasedCount + evidence.Cancellations.Count + transferCount
-            + evidence.Offsets.Count
+            + evidence.Offsets.Count + reversedOffsets
             || restored.CompareTo(all) > 0 || restoredThroughDate.CompareTo(throughDate) > 0) return false;
         var effectiveNow = all.Subtract(restored);
         var effectiveThen = throughDate.Subtract(restoredThroughDate);

@@ -23,7 +23,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// fact a receipt or payment allocation records (kuruş rounding per item, invoice candidate list; a missing rate stays
 /// pending until completed, FNS-D170). Without a composed rate source a foreign offset is refused, never stored unmeasured.
 /// </summary>
-public sealed class FinancePartyOffsetServiceV1(
+public sealed partial class FinancePartyOffsetServiceV1(
     FinanceDbContext database,
     ICompanyContext company,
     ICurrentUser user,
@@ -78,8 +78,11 @@ public sealed class FinancePartyOffsetServiceV1(
     {
         if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new FinancePartyOffsetReadResultV1(refused, null, null);
         var row = await database.PartyOffsets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == offsetId, cancellationToken);
+        var reversals = row is null ? [] : await database.PartyOffsetReversals.AsNoTracking().Where(x => x.OffsetId == offsetId)
+            .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         if (await ReadFenceAsync(context, cancellationToken) is { } late) return new FinancePartyOffsetReadResultV1(late, null, null);
-        return row is null ? new FinancePartyOffsetReadResultV1(ReadOutcome.NotFound, null, null) : new FinancePartyOffsetReadResultV1(ReadOutcome.Found, View(row), null);
+        return row is null ? new FinancePartyOffsetReadResultV1(ReadOutcome.NotFound, null, null)
+            : new FinancePartyOffsetReadResultV1(ReadOutcome.Found, View(row), null, reversals.Select(ReversalView).ToArray());
     }
 
     public async Task<FinancePartyOffsetReadResultV1> PendingAuthorizedAsync(FinanceContext context,

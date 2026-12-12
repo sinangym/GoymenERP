@@ -402,7 +402,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-D: +1 cross-currency receipt allocation and ledger SQL fact, ordinal-sorted (188e464a -> 18555ad1).
                 // Re-fingerprinted for #1293 A P2-2: train-side facts (tren-6/tren-7), value from guard_fingerprint.py (18555ad1… -> c0c44836…).
                 // tren-8 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (c0c44836 -> 28ca6876).
-                "28ca68767a1e2813477bf5a6fbeb67b7c254664ded34118183a8e48b0232d4e2",
+                // FX-F3: +1 party offset reversal SQL fact, ordinal-sorted (28ca6876 -> f7341612).
+                "f7341612f5a8594b439e47a553ef58933cd11faf492ebc6010fcfa7ffe723da0",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1165,7 +1166,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change) (5eccf6a1… -> 93de6fb1…).
             // #1292/#1305/#1306 (P2-f1c/f1d): customer instrument allocation, allocation state and bulk-settlement tables (company
             // filter), their release/write guards and the cross-currency/beneficiary columns; measured on the tren-8 tree fc87ef6c (93de6fb1… -> bd064ce6…).
-            "bd064ce636c250b38e27a51b5d52cfc2c07a3d8322b6e405a814a59398eebfcb",
+            // FX-F3: PartyOffsetReversals (company filter, company-leading FK to the offset, live-reversal index) and its
+            // single-decision / no-delete write guard (bd064ce6… -> 02a9fa05…).
+            "02a9fa05a14d2d0a443008d2220a1a274fd7462f402fae60f7ba9be16df455a7",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1780,7 +1783,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Measured closure source: a2a5adbf -> b275eb31; existing API counts retained; full K3 pending.
                 // FX-D (FNS-D159): the receipt side in the receipt's currency, the item side (currency, amount) in the item's (b275eb31 -> d426e6ce).
                 // tren-8 combined tree (FinanceSales owner DTO sites): re-fingerprinted on the train head (d426e6ce -> 5deaea00).
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("5deaea00113e93ee898ccedea931f37ddd4fca47193c2e885c0dc2c11fa5a1f4", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // FX-F3: the settlement proof also reads the approved reversals of its offsets (company-filtered); no API count change (5deaea00 -> 16749362).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("1674936253f13b61b2043675965e6639aeba3b5d185fd93e0df67282c41c2769", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
@@ -2683,7 +2687,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs"] =
                     new(
-                        "dad5cd15159652926aac794db43517f79dd50eb80586604fdc507814c95257e2",
+                        // FX-F3: the offset read also lists the offset's reversals; SqlClient count unchanged (dad5cd15… -> b5d38ba7…).
+                        "b5d38ba7e1802180a2887795c4f56eb0f36462e1abd1c107800b6297fdcbb373",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3391,7 +3396,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // FX-D (FNS-D159): the dated history reads the open item side (currency, amount) of each allocation (04f052d0 -> fe8d9238).
                         // tren-8 combined tree (FinanceOpenItemReadService): re-fingerprinted on the train head (fe8d9238 -> aa71cde1).
-                        "aa71cde1f84a7f0f3e94ff3a3514b53b95e3f903242b4d7d9d34744502db4dba",
+                        // FX-F3: the dated history reads each offset's approved reversal day (company-filtered subquery) (aa71cde1 -> faa40419).
+                        "faa404197733079bfbf89c1f0ba3582fe21210642c2938a9d9ab2d84783f09fe",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
@@ -7174,6 +7180,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // refuses (52585, used by no other migration) while an offset leg fact exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261210073544_WidenRealizedExchangeSourcesForOffsets.cs"] =
                     new("426ceece178c8912c00f5f7ab0083a1ad1bdd658551bdffa4067d03474d6bee9", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // FX-F3: party offset reversals (pure DDL Up); the Down refuses (52586, used by no other migration) while a
+                // reversal exists (forward fix).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =
+                    new("9e2885e5feaceb21d6e63e2c1810b476a0389c638b6d04e904e161c56a9fba36", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =

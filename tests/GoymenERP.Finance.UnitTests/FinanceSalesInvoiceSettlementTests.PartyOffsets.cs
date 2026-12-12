@@ -37,6 +37,33 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
         Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Unknown, Project(OffsetProof("6", offsets)).Status);
     }
 
+    [Fact]
+    public void A_reversed_offset_no_longer_settles_the_item_and_a_stray_reversal_makes_it_unknown()
+    {
+        // FX-F3: the approved reversal restored the outstanding; the offset no longer counts as applied.
+        var offset = Offset("4");
+        var reversal = Reversal(offset.Id);
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Open,
+            Project(OffsetProof("10", offset) with { OffsetReversals = [reversal] }).Status);
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Unknown,
+            Project(OffsetProof("6", offset) with { OffsetReversals = [reversal] }).Status);
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Unknown,
+            Project(OffsetProof("10", offset) with { OffsetReversals = [Mutate(Reversal(offset.Id), x => x.Status = FinancePartyOffsetStatuses.Proposed)] }).Status);
+    }
+
+    private static FinancePartyOffsetReversalRow Reversal(Guid offsetId) => new()
+    {
+        Id = Guid.NewGuid(), CompanyId = Company, OffsetId = offsetId, OccurredOn = new DateOnly(2026, 11, 25),
+        Reason = "SENTETIK", Status = FinancePartyOffsetStatuses.Approved, ProposedBy = "SENTETIK-a", ProposedAtUtc = Now,
+        DecidedBy = "SENTETIK-b", DecidedAtUtc = Now, Version = 2,
+    };
+
+    private static FinancePartyOffsetReversalRow Mutate(FinancePartyOffsetReversalRow row, Action<FinancePartyOffsetReversalRow> change)
+    {
+        change(row);
+        return row;
+    }
+
     private static FinancePartyOffsetRow Offset(string amount) => new()
     {
         Id = Guid.NewGuid(), CompanyId = Company, PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency,
