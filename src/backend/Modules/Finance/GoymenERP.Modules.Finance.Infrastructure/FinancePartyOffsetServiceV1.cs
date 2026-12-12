@@ -76,23 +76,23 @@ public sealed partial class FinancePartyOffsetServiceV1(
     public async Task<FinancePartyOffsetReadResultV1> GetAuthorizedAsync(FinanceContext context, Guid offsetId,
         CancellationToken cancellationToken)
     {
-        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new(refused, null, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new FinancePartyOffsetReadResultV1(refused, null, null);
         var row = await database.PartyOffsets.AsNoTracking().SingleOrDefaultAsync(x => x.Id == offsetId, cancellationToken);
         var reversals = row is null ? [] : await database.PartyOffsetReversals.AsNoTracking().Where(x => x.OffsetId == offsetId)
             .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new(late, null, null);
-        return row is null ? new(ReadOutcome.NotFound, null, null)
-            : new(ReadOutcome.Found, View(row), null, reversals.Select(ReversalView).ToArray());
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new FinancePartyOffsetReadResultV1(late, null, null);
+        return row is null ? new FinancePartyOffsetReadResultV1(ReadOutcome.NotFound, null, null)
+            : new FinancePartyOffsetReadResultV1(ReadOutcome.Found, View(row), null, reversals.Select(ReversalView).ToArray());
     }
 
     public async Task<FinancePartyOffsetReadResultV1> PendingAuthorizedAsync(FinanceContext context,
         CancellationToken cancellationToken)
     {
-        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new(refused, null, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new FinancePartyOffsetReadResultV1(refused, null, null);
         var rows = await database.PartyOffsets.AsNoTracking().Where(x => x.Status == FinancePartyOffsetStatuses.Proposed)
             .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new(late, null, null);
-        return new(ReadOutcome.Found, null, new FinancePartyOffsetPageV1(rows.Select(View).ToArray()));
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new FinancePartyOffsetReadResultV1(late, null, null);
+        return new FinancePartyOffsetReadResultV1(ReadOutcome.Found, null, new FinancePartyOffsetPageV1(rows.Select(View).ToArray()));
     }
 
     private async Task<FinancePartyOffsetCommandResultV1> ProposeCoreAsync(FinanceContext context, CommandMetadata metadata,
@@ -388,16 +388,16 @@ public sealed partial class FinancePartyOffsetServiceV1(
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command + "|" + JsonSerializer.Serialize(request, Json))))
             .ToLowerInvariant();
 
-    internal static FinancePartyOffsetViewV1 View(FinancePartyOffsetRow row) => new(row.Id, row.CompanyId, row.PartyId,
+    internal static FinancePartyOffsetViewV1 View(FinancePartyOffsetRow row) => new FinancePartyOffsetViewV1(row.Id, row.CompanyId, row.PartyId,
         row.CompanyAccountId, row.CurrencyId, row.ReceivableOpenItemId, row.PayableOpenItemId, row.AmountText, row.OccurredOn,
         row.Reason, (FinancePartyOffsetStatusV1)row.Status, row.ProposedBy, row.ProposedAtUtc, row.DecidedBy, row.DecidedAtUtc,
         row.DecisionReason, row.Version.ToString(CultureInfo.InvariantCulture));
 
     private static FinancePartyOffsetCommandResultV1 Succeeded(FinanceContext context, FinancePartyOffsetRow row) =>
-        new(CommandOutcome.Succeeded, View(row), null, false, context.CorrelationId);
+        new FinancePartyOffsetCommandResultV1(CommandOutcome.Succeeded, View(row), null, false, context.CorrelationId);
 
     private static FinancePartyOffsetCommandResultV1 Refused(FinanceContext context, CommandOutcome outcome, string? code = null) =>
-        new(outcome, null, code, false, context?.CorrelationId);
+        new FinancePartyOffsetCommandResultV1(outcome, null, code, false, context?.CorrelationId);
 }
 
 public sealed record FinancePartyOffsetEnvelopes(FinanceAuditEnvelope Propose, FinanceAuditEnvelope Approve);

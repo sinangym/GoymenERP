@@ -54,11 +54,11 @@ public sealed partial class FinancePartyOffsetServiceV1
     public async Task<FinancePartyOffsetReadResultV1> PendingReversalsAuthorizedAsync(FinanceContext context,
         CancellationToken cancellationToken)
     {
-        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new(refused, null, null);
+        if (await ReadFenceAsync(context, cancellationToken) is { } refused) return new FinancePartyOffsetReadResultV1(refused, null, null);
         var rows = await database.PartyOffsetReversals.AsNoTracking().Where(x => x.Status == FinancePartyOffsetStatuses.Proposed)
             .OrderBy(x => x.ProposedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new(late, null, null);
-        return new(ReadOutcome.Found, null, null, rows.Select(ReversalView).ToArray());
+        if (await ReadFenceAsync(context, cancellationToken) is { } late) return new FinancePartyOffsetReadResultV1(late, null, null);
+        return new FinancePartyOffsetReadResultV1(ReadOutcome.Found, null, null, rows.Select(ReversalView).ToArray());
     }
 
     private async Task<FinancePartyOffsetCommandResultV1> ProposeReversalCoreAsync(FinanceContext context,
@@ -217,7 +217,7 @@ public sealed partial class FinancePartyOffsetServiceV1
             AiContextJson: null, envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent, context.CorrelationId,
             context.CausationId, metadata.IdempotencyKey));
 
-    internal static FinancePartyOffsetReversalViewV1 ReversalView(FinancePartyOffsetReversalRow row) => new(row.Id,
+    internal static FinancePartyOffsetReversalViewV1 ReversalView(FinancePartyOffsetReversalRow row) => new FinancePartyOffsetReversalViewV1(row.Id,
         row.CompanyId, row.OffsetId, row.OccurredOn, row.Reason, (FinancePartyOffsetStatusV1)row.Status, row.ProposedBy,
         row.ProposedAtUtc, row.DecidedBy, row.DecidedAtUtc, row.DecisionReason, row.Version.ToString(CultureInfo.InvariantCulture));
 }

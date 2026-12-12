@@ -2660,6 +2660,21 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         {
                             ["Microsoft.Data.SqlClient"] = 1
                         }),
+                // FX-F (#1295, FNS-D157): the party offset service references SqlException only to classify a 2601/2627
+                // unique-key race after SaveChanges (two proposals for the same item, or a replayed command receipt), like
+                // CustomerInstrumentService. No connection, command, raw SQL or DbContext construction; its reads and
+                // writes go through the injected FinanceDbContext with its company query filters. Registered on tren-8
+                // after the combined-tree guard measured it; its target-typed news are spelled out so none reads as a
+                // context construction.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs"] =
+                    new(
+                        // FX-F3: the offset read also lists the offset's reversals; SqlClient count unchanged (dad5cd15… -> b5d38ba7…).
+                        "b5d38ba7e1802180a2887795c4f56eb0f36462e1abd1c107800b6297fdcbb373",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
                 // R47: the manual-payment writer references SqlException only to classify SQL
                 // unique-key races after SaveChanges. Exact fingerprint/API count keeps this from
                 // authorizing a connection, command, raw SQL or a DbContext construction.
