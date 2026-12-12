@@ -384,6 +384,7 @@ export function bankAccountCard(overrides: Json = {}): Json {
     accountNumber: null,
     moneyEligibility: 'Eligible',
     pendingIbanChange: null,
+    code: null,
     ...overrides,
   }
 }

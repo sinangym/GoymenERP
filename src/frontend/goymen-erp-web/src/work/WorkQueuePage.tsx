@@ -29,7 +29,7 @@ export function WorkQueuePage() {
   const namespace = key === null ? null : contextKeyString(key)
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   const inboxEnabled = WORK_INBOX_CAPABILITIES.some((capability) => hasCapability(shell, capability))
-  return <section className={styles.page} aria-labelledby="work-queue-heading" data-testid="work-queue">
+  return <section className={`${styles.page} ${styles.queuePage}`} aria-labelledby="work-queue-heading" data-testid="work-queue">
     <Link className={styles.backLink} to={WORK_ROUTE.approvals}>← {Q.backToInbox}</Link>
     <Link to={WORK_MANAGEMENT_ROUTE}>{WORK_MANAGEMENT_TEXT.title}</Link>
     <header className={styles.header}>

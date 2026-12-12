@@ -328,6 +328,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.ProposedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.Status });
+
+        // YOL-D118: the short code, unique per company over every account that has one (proposed or approved).
+        // ASCII by its rule, stored normalised; the check keeps an empty or untrimmed value out of the column.
+        entity.Property(x => x.Code).HasMaxLength(FinanceBankAccountCode.MaximumLength).IsUnicode(false);
+        entity.ToTable(table => table.HasCheckConstraint("CK_BankAccounts_Code", BankAccountCodeCheck));
+        entity.HasIndex(x => new { x.CompanyId, x.Code }, "UX_BankAccounts_CompanyId_Code").IsUnique()
+            .HasFilter("[Code] IS NOT NULL");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -339,6 +346,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// approver would see an IBAN with no proposer to be different from, and Ö4 would have nothing to
     /// compare against.
     /// </summary>
+    /// <summary>YOL-D118: a stored bank account code is absent or a non-empty, trimmed value (the migration uses the same text).</summary>
+    internal const string BankAccountCodeCheck =
+        "[Code] IS NULL OR (LEN([Code]) > 0 AND DATALENGTH([Code]) = LEN([Code]) AND LEFT([Code], 1) <> ' ')";
+
     internal const string PendingIbanCheck =
         "([PendingIban] IS NULL AND [PendingIbanProposedBy] IS NULL AND [PendingIbanProposedAtUtc] IS NULL "
         + "AND [PendingIbanReason] IS NULL) OR "

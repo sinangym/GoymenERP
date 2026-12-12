@@ -232,6 +232,13 @@ internal sealed class BankAccountRow : IFinanceTenantRow
     public DateTimeOffset? PendingIbanProposedAtUtc { get; set; }
     public string? PendingIbanReason { get; set; }
 
+    /// <summary>
+    /// YOL-D118 (SINAN-CEVAP #1189 7657376509, item 4): the account's short code, stored normalised
+    /// (<see cref="Contracts.FinanceBankAccountCode"/>) and unique per company. NULL for a legacy account and for one
+    /// proposed without a code; nothing backfills or invents one.
+    /// </summary>
+    public string? Code { get; set; }
+
     public int Status { get; set; }
     public long Version { get; set; }
     public string ProposedBy { get; set; } = string.Empty;

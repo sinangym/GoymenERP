@@ -386,15 +386,19 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
         /// <summary>The count of Cari answers so far (a test hook reference point).</summary>
         public int ResolveCalls => resolveCalls;
 
-        /// <summary>An approved, money-movement-eligible Finance bank account named by its code (SENTETIK).</summary>
-        public async Task<Guid> SeedBankAsync(string name, Guid currency, string? iban = "TR330006100519786457841326")
+        /// <summary>
+        /// An approved, money-movement-eligible Finance bank account carrying this code (SENTETIK). YOL-D118: its display name
+        /// differs from the code, so a file line resolves it by the code only.
+        /// </summary>
+        public async Task<Guid> SeedBankAsync(string code, Guid currency, string? iban = "TR330006100519786457841326",
+            string? displayName = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(CompanyA);
             await using var db = new FinanceDbContext(Options(Factory.DatabaseConnectionString), companyContext);
             var row = new BankAccountRow
             {
-                Id = Guid.NewGuid(), CompanyId = CompanyA, CurrencyId = currency, DisplayName = name, BankName = "SENTETIK",
+                Id = Guid.NewGuid(), CompanyId = CompanyA, CurrencyId = currency, DisplayName = displayName ?? $"SENTETIK hesap {code}", Code = code, BankName = "SENTETIK",
                 AccountType = "Vadesiz", Iban = iban, MoneyMovementEligible = true, Status = 2, Version = 2,
                 ProposedBy = "SENTETIK-bank-maker", ProposedAtUtc = DateTimeOffset.UtcNow, ApprovedBy = "SENTETIK-bank-checker",
                 ApprovedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow,

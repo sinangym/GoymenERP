@@ -334006,7 +334006,8 @@
           "iban",
           "accountNumber",
           "moneyEligibility",
-          "pendingIbanChange"
+          "pendingIbanChange",
+          "code"
         ],
         "type": "object",
         "properties": {
@@ -334051,6 +334052,12 @@
               {
                 "$ref": "#/components/schemas/BankAccountPendingIbanChange"
               }
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -334287,6 +334294,12 @@
             ]
           },
           "accountNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
             "type": [
               "null",
               "string"

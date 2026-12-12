@@ -294,7 +294,8 @@ function CardLine({ card }: { readonly card: BankAccountCard }) {
   return (
     <p className={styles.hint}>
       {`${BANK_CARD.bank}: ${text(card.bankName)} · ${BANK_CARD.type}: ${text(card.accountType)} · `}
-      {`${BANK_CARD.iban}: ${card.iban ?? BANK_CARD.noIban}`}
+      {`${BANK_CARD.iban}: ${card.iban ?? BANK_CARD.noIban} · `}
+      {`${BANK_CARD.code}: ${card.code ?? BANK_CARD.noCode}`}
     </p>
   )
 }

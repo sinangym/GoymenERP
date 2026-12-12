@@ -1336,6 +1336,7 @@ reddedilir (`finance_allocation_source_opening_instrument`). Ciro edilmiş açı
 karşılıksız/protestolu açılış evrakı da satır yazmaz (alacak P2-e açık kalemiyle taşınır, evraklı risk sayılır). Verilen açılış
 çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Alınan çekte çekin bankası ve şubesi (`bankName`, `branchName`) ile tahsile
 verildiği kendi banka hesabımız (`collectionBankAccountCode`, yalnız AtBank) ayrı ayrı saklanır (SINAN-CEVAP 7591553851 madde 5);
+banka hesabı kolonları (`collectionBankAccountCode`, `ownBankAccountCode`) hesabın kısa **kodudur**, adı değil (YOL-D118, aşağıda);
 verilen evrakta banka adı ve şube boş kalır (dolu satır `field_not_allowed`). Bir dosyada tek kesim tarihi vardır: ilk satırın `asOfDate`'inden farklı tarihli
 satır `as_of_date_mismatch` ile durur. Seri anahtarı yaygın farklarda veritabanının kimlik indeksleri gibi karşılaştırılır (büyük/küçük harf ve
 sondaki boşluk farkı yok sayılır), böylece "AKBANK"/"Akbank " çakışması önizlemede yakalanır. Yalnız collation'ın bildiği eşitlikler
@@ -1352,3 +1353,21 @@ evrakın tam tutarını kullanır, kalan açık tutarı değil. Kapanmış tedar
 kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
 silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
 (alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.
+
+### YOL-D118 banka hesabı kodu
+
+SINAN-CEVAP #1189 7657376509 madde 4: açılış çek/senet dosyasındaki `collectionBankAccountCode` ve `ownBankAccountCode`
+kolonlarına banka hesabının sistemdeki kısa kodu yazılır; eski görünen ad eşleşmesinin yerine geçer.
+`20261212183211_AddBankAccountCode`, `BankAccounts` tablosuna boş geçilebilir `Code` (`varchar(32)`) kolonunu,
+şirket içinde tekil filtreli indeksi (`UX_BankAccounts_CompanyId_Code`, `[Code] IS NOT NULL`; önerilmiş ve onaylı bütün hesaplar)
+ve `CK_BankAccounts_Code` kontrolünü (boş/boşluklu kod yok) ekler. Eski satırlar NULL kalır, kod uydurulmaz. Down, kodu dolu bir hesap
+varken ilk adımda `THROW 52577` ile durur (forward fix); kodsuz depo geri alınır.
+
+Kod kuralı (`FinanceBankAccountCode`, Settings indirim grubu kodu kuralıyla aynı): kırpılır ve büyük harfe çevrilir (invariant),
+sonra 1–32 karakter A–Z, 0–9, `_` veya `-`, harf ya da rakamla başlar. Kod öneri anında (`BankAccountProposeRequest.code`,
+isteğe bağlı) verilir; geçersizse `bank_account_code_invalid`, şirkette başka hesapta varsa `bank_account_code_taken` döner,
+yarışta indeks reddeder (`concurrent_change`). Kod verilmeyen öneri eski idempotency özetiyle aynı kalır (null özete girmez).
+Kart (`BankAccountCard.code`) ve F-04 listesi kodu gösterir. Açılış dosyasında kod aynı biçimde normalize edilip onaylı hesabın
+koduyla karşılaştırılır (büyük/küçük harf farkı yok); bulunamazsa `bank_account_unknown`. Onay öncesi yeniden denetim hesabı
+satırda saklanan kimlikle okur. **Açık:** mevcut (kodsuz) hesaba sonradan kod verme veya kodu değiştirme komutu yazılmadı;
+bunun IBAN değişikliği gibi Ö4 onayına girip girmeyeceği iş kararıdır (NEEDS-SINAN).
