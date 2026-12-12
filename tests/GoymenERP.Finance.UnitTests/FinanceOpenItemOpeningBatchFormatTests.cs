@@ -233,6 +233,18 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
     }
 
     [Fact]
+    public void Every_risk_view_status_has_a_risk_state_and_a_settled_dishonoured_instrument_is_no_exposure()
+    {
+        // Review A v2 P1-1: the risk view maps every status it reads (the opening reversal is left out before it).
+        foreach (var status in Enum.GetValues<CustomerInstrumentStatus>().Where(status => status != CustomerInstrumentStatus.OpeningReversed))
+            _ = CustomerInstrumentRisk.StateOf(status, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 12));
+        var settled = CustomerInstrumentRisk.StateOf(CustomerInstrumentStatus.DishonouredSettled, new DateOnly(2026, 12, 1),
+            new DateOnly(2026, 12, 12));
+        Assert.Equal(CustomerInstrumentRiskState.Collected, settled);
+        Assert.False(CustomerInstrumentRisk.IsOpenExposure(settled));
+    }
+
+    [Fact]
     public void The_reconciliation_report_lists_exactly_the_finance_dishonoured_instrument_warnings()
     {
         // SINAN-CEVAP 7655514554 item 3: contracts/migration/opening-templates-v1.json names them for the receivables kind.

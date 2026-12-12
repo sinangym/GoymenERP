@@ -1272,6 +1272,21 @@ SINAN-CEVAP 7655514554:
   kayıt adımında yapar; sürüm çitleri (kalem + evrak, `CustomerInstrumentMovements` sürüm tekilliği) yarışı belirler, aynı
   durumdaki evrak için adım yazılmaz (idempotent). Hareketin `CorrelationId`'si kalemin kimliği ve sürümüdür
   (`open-item:<id>:v<n>`), tarihi kaydın İstanbul iş günüdür. Bağsız (eşleşmeyen) satırda evrak bütün riskiyle kalır.
+  Adım, kayıt adımında isteğin denetim toplayıcısına (`FinanceDbContext`'in kapsamlı `IAuditEventCollector`'ı) kendi denetim olayını
+  ekler (`finance.customer-instrument.dishonoured-settled.v1` / `-reopened.v1`, aktör `System`
+  `finance.dishonoured-instrument-link`, tetikleyen kullanıcı ve kalem sürümü onay bağlamında); hareketin ve olayın
+  `CorrelationId`'si aynı kayıttaki komut/olgu satırlarının (ör. dağıtımın komut kaydı) taşıdığı tetikleyen isteğin kimliğidir —
+  yoksa ya da birden çoksa kalemin kimliği ve sürümü (`open-item:<id>:v<n>`). Write guard 4/5 ↔ 10 adımını yalnız bu kayıt adımı
+  kalemin açık tutarını okuyup yetkilendirdiyse kabul eder; bağlı evrak aynı kayıtta başka bir yoldan da değişiyorsa kayıt
+  reddedilir (sessizce atlanmaz). Senkron `SaveChanges` adımı async'i bekleyerek çalıştırır (host'ta senkronizasyon bağlamı yok).
+  DEC-FIN-016 çek/senet risk görünümü (`RiskAuthorizedAsync`) bağlı evrakı görünümün gününde tahsil edilmemiş tutarıyla gösterir:
+  her dağıtım / mahsup ekonomik tarihinden (tarihsiz eski dağıtım kayıt iş gününden), geri alma ve ters kayıt kendi tarihinden
+  itibaren sayılır; tarihsiz toplam kalemin ilk tutarı − açık tutarına eşit değilse görünüm `Unavailable` döner. O gün tamamen
+  tahsil edilmiş ya da `DishonouredSettled` evrak "Tahsil edildi" kovasında, açık riskin dışında görünür.
+  **Bilinen sınır (#1325 review B P3-1; NEEDS-SINAN 7656265936 madde 3 açık):** bağ yalnız dosya çözümlenirken kurulur. Açılış
+  evrakı yanlış yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı
+  kalır, aynı belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf).
+  Yeniden bağlama kurulmadı.
   **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
 - **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
   (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").

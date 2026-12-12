@@ -719,7 +719,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
-            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext), companyContext, collector);
+            // As the host's DI does (P2-e3): the context gets the request's collector for the steps it takes on its own.
+            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext, collector), companyContext, collector);
         }
 
         private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector,

@@ -23,7 +23,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// </list>
 /// The audit sidecar is Audit's table, written in the same save and filtered the same way.
 /// </summary>
-public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> options, ICompanyContext companyContext)
+/// <param name="auditEvents">
+/// P2-e3 (review A v2): the request's audit collector (scoped, the same one the services and the audit interceptor use), so a
+/// step Finance takes on its own inside a save — the dishonoured instrument settlement — is audited with that save. Absent
+/// (design time, tools), the step is still recorded as its movement.
+/// </param>
+public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> options, ICompanyContext companyContext,
+    GoymenERP.Modules.Audit.Application.Contracts.IAuditEventCollector? auditEvents = null)
     : DbContext(options)
 {
     public const string Schema = "finance";
@@ -192,11 +198,23 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>
+    /// P2-e3 (review A v2 P3): the dishonoured instrument steps the save step authorised after reading the linked item's
+    /// outstanding (zero → settle, above zero → back). The write guard accepts a 4/5 ↔ 10 step only when it is here.
+    /// </summary>
+    private readonly HashSet<(Guid InstrumentId, long Version, int To)> authorizedDishonouredSteps = [];
+
+    internal void AuthorizeDishonouredStep(Guid instrumentId, long version, int to) =>
+        authorizedDishonouredSteps.Add((instrumentId, version, to));
+
+    internal bool IsAuthorizedDishonouredStep(Guid instrumentId, long version, int to) =>
+        authorizedDishonouredSteps.Contains((instrumentId, version, to));
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         // P2-e3: Finance's writers save asynchronously; a synchronous save of a changed dishonoured instrument item still
         // records its instrument's step (no synchronization context in the host).
-        FinanceDishonouredInstrumentLink.SyncAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, CancellationToken.None).GetAwaiter().GetResult();
         ApplyWriteGuards();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
@@ -206,7 +224,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     {
         // P2-e3 (SINAN-CEVAP 7655514554 item 1): whichever writer moved a KarsiliksizEvrak item's outstanding (an allocation, a
         // release, an offset or its reversal), its linked opening instrument settles or re-opens in the same save.
-        await FinanceDishonouredInstrumentLink.SyncAsync(this, cancellationToken);
+        await FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, cancellationToken);
         ApplyWriteGuards();
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
@@ -3125,7 +3143,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// DEC-FIN-016: one allowed status step (<see cref="CustomerInstrumentRules"/>) per save, the version moving by
     /// exactly one; a collected instrument (its collection source set) never changes again.
     /// </summary>
-    private static bool IsAllowedCustomerInstrumentChange(
+    private bool IsAllowedCustomerInstrumentChange(
         Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IFinanceTenantRow> entry,
         CustomerInstrumentRow current)
     {
@@ -3153,7 +3171,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         // released (FinanceDishonouredInstrumentLink); no user command reaches or leaves DishonouredSettled.
         var dishonouredSettlement = current.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
             && ((originalStatus == current.OpeningStatus && to == CustomerInstrumentStatus.DishonouredSettled)
-                || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus));
+                || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus))
+            && authorizedDishonouredSteps.Contains((current.Id, current.Version, current.Status));
         return originalCollection is null
             && endorseeHolds
             && openingHolds

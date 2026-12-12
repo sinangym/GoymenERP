@@ -61,25 +61,59 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
 
         // A partial collection lowers the cheque's risk by the same amount; the cheque stays bounced.
         var first = await CollectAsync(run, owners, "SENTETIK-KE-TAHSIL-2", "300.00", "ke-2");
-        Assert.Equal(CommandOutcome.Succeeded, (await AllocateAsync(run, first, itemId, "1", "300.00", "ke-2")).Outcome);
+        Assert.Equal(CommandOutcome.Succeeded,
+            (await AllocateAsync(run, first, itemId, "1", "300.00", "ke-2", new DateOnly(2026, 12, 6))).Outcome);
         Assert.Equal("4|1", await InstrumentAsync(run, cheque));
         await AssertRiskAsync(run, owners, receivable: 600m, documentary: 600m);
+        // Review A v2 P2: the DEC-FIN-016 risk view shows the same remaining amount.
+        var partial = await RiskViewAsync(run, owners);
+        Assert.Equal((1, "600.00"), (partial.Dishonoured.Count, partial.Dishonoured.Amount.Money!.Amount));
+        Assert.Equal((1, "600.00"), (partial.OpenExposure.Count, partial.OpenExposure.Amount.Money!.Amount));
+        // Review B v2 P2-1: a dated view deducts a collection only from its economic date on.
+        var before = await RiskViewAsync(run, owners, new DateOnly(2026, 12, 5));
+        Assert.Equal((1, "900.00"), (before.Dishonoured.Count, before.Dishonoured.Amount.Money!.Amount));
+        var onTheDay = await RiskViewAsync(run, owners, new DateOnly(2026, 12, 6));
+        Assert.Equal((1, "600.00"), (onTheDay.Dishonoured.Count, onTheDay.Dishonoured.Amount.Money!.Amount));
 
         // The full collection settles the cheque: one recorded step 4 -> 10 on its next version, out of the risk.
         var second = await CollectAsync(run, owners, "SENTETIK-KE-TAHSIL-3", "600.00", "ke-3");
-        var full = await AllocateAsync(run, second, itemId, "2", "600.00", "ke-3");
+        var full = await AllocateAsync(run, second, itemId, "2", "600.00", "ke-3", new DateOnly(2026, 12, 8));
         Assert.Equal(CommandOutcome.Succeeded, full.Outcome);
         Assert.Equal("10|2", await InstrumentAsync(run, cheque));
         Assert.Equal("4>10|2", await run.ScalarAsync<string>(
             "SELECT STRING_AGG(CONCAT(FromStatus, '>', ToStatus, '|', Version), ';') FROM finance.CustomerInstrumentMovements "
             + "WHERE InstrumentId = @i AND FromStatus IS NOT NULL", ("@i", cheque)));
         await AssertRiskAsync(run, owners, receivable: null, documentary: null);
+        // Review A v2 P1-1: the risk view reads a settled instrument (with the collected ones, no exposure), never a 500.
+        var settledView = await RiskViewAsync(run, owners);
+        Assert.Equal((0, "0.00"), (settledView.Dishonoured.Count, settledView.Dishonoured.Amount.Money!.Amount));
+        Assert.Equal((3, "1800.00"), (settledView.Collected.Count, settledView.Collected.Amount.Money!.Amount));
+        Assert.Equal((0, "0.00"), (settledView.OpenExposure.Count, settledView.OpenExposure.Amount.Money!.Amount));
+        // Fully collected as of its economic date (before the step's recording day): already with the collected ones.
+        var collectedThen = await RiskViewAsync(run, owners, new DateOnly(2026, 12, 8));
+        Assert.Equal((0, "0.00"), (collectedThen.Dishonoured.Count, collectedThen.Dishonoured.Amount.Money!.Amount));
+        Assert.Equal((1, 1, "600.00"), (collectedThen.Collected.Count - 2,
+            (await RiskViewAsync(run, owners, new DateOnly(2026, 12, 7))).Dishonoured.Count,
+            (await RiskViewAsync(run, owners, new DateOnly(2026, 12, 7))).Dishonoured.Amount.Money!.Amount));
+        // Review A v2 P2: the automatic step is audited in the same save under the triggering allocation's correlation id.
+        Assert.Equal("System|finance.dishonoured-instrument-link|Settle|1|2|1", await run.ScalarAsync<string>("""
+            SELECT CONCAT(e.ActorType, '|', e.ActorId, '|', e.Operation, '|', e.EntityVersionBefore, '|', e.EntityVersionAfter, '|',
+                IIF(e.CorrelationId COLLATE DATABASE_DEFAULT = a.CorrelationId COLLATE DATABASE_DEFAULT, 1, 0))
+            FROM audit.AuditEvents e JOIN audit.AuditEvents a ON a.EntityId = @allocation
+            WHERE e.EventType = 'finance.customer-instrument.dishonoured-settled.v1' AND e.EntityId = @instrument
+            """, ("@allocation", full.Resource!.Id.ToString("D")), ("@instrument", cheque.ToString("D"))));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CustomerInstrumentMovements m JOIN audit.AuditEvents a ON a.EntityId = @allocation "
+            + "AND a.CorrelationId COLLATE DATABASE_DEFAULT = m.CorrelationId COLLATE DATABASE_DEFAULT "
+            + "WHERE m.InstrumentId = @instrument AND m.ToStatus = 10",
+            ("@allocation", full.Resource!.Id.ToString("D")), ("@instrument", cheque)));
 
         // Releasing the second allocation re-opens 600 on the item and steps the cheque back with its risk.
         await using (var allocation = run.Allocations(CompanyA))
         {
             var released = await allocation.Service.ReleaseAsync(allocation.Context, Key("ke-release"),
-                new ReleaseFinanceAllocationRequest(full.Resource!.Id, "1", "3", "SENTETIK yanlış dağıtım"), CancellationToken.None);
+                new ReleaseFinanceAllocationRequest(full.Resource!.Id, "1", "3", "SENTETIK yanlış dağıtım", new DateOnly(2026, 12, 10)),
+                CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, released.Outcome);
         }
 
@@ -88,6 +122,21 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             "SELECT STRING_AGG(CONCAT(FromStatus, '>', ToStatus, '|', Version), ';') WITHIN GROUP (ORDER BY Version) "
             + "FROM finance.CustomerInstrumentMovements WHERE InstrumentId = @i AND FromStatus IS NOT NULL", ("@i", cheque)));
         await AssertRiskAsync(run, owners, receivable: 600m, documentary: 600m);
+        var reopened = await RiskViewAsync(run, owners);
+        Assert.Equal((1, "600.00"), (reopened.Dishonoured.Count, reopened.Dishonoured.Amount.Money!.Amount));
+        // Before the release's economic date the full collection still stood.
+        Assert.Equal(0, (await RiskViewAsync(run, owners, new DateOnly(2026, 12, 9))).Dishonoured.Count);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = 'finance.customer-instrument.dishonoured-reopened.v1' AND EntityId = @i",
+            ("@i", cheque.ToString("D"))));
+        // Review A v2 P3: the write guard accepts the step only from the save step that read the item (a direct change refuses).
+        await using (var direct = run.Context(CompanyA))
+        {
+            var row = direct.CustomerInstruments.Single(instrument => instrument.Id == cheque);
+            row.Status = (int)CustomerInstrumentStatus.DishonouredSettled;
+            row.Version++;
+            await Assert.ThrowsAsync<InvalidOperationException>(() => direct.SaveChangesAsync());
+        }
 
         // The database holds the rule too: a settled cheque never steps anywhere but back, and only an opening bounced /
         // protested instrument can be settled.
@@ -98,6 +147,15 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
                 RecordedBy, RecordedAtUtc, CorrelationId)
             VALUES (NEWID(), @c, @i, 99, 10, 6, '2026-12-12', N'SENTETIK', SYSDATETIMEOFFSET(), N'SENTETIK'); SELECT 1
             """, ("@c", CompanyA), ("@i", cheque)));
+    }
+
+    private static async Task<CustomerInstrumentRiskFigures> RiskViewAsync(Run run, Owners owners, DateOnly? asOf = null)
+    {
+        await using var reader = run.Instruments(CompanyA, owners);
+        var view = await reader.Service.RiskAuthorizedAsync(reader.Context,
+            new CustomerInstrumentRiskRequest(asOf ?? new DateOnly(2027, 12, 31), owners.Party, owners.Account), CancellationToken.None);
+        Assert.Equal(ReadOutcome.Found, view.Outcome);
+        return Assert.Single(view.Resource!.Customers).Figures;
     }
 
     private static async Task AssertRiskAsync(Run run, Owners owners, decimal? receivable, decimal? documentary)
@@ -125,11 +183,12 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
     }
 
     private static async Task<FinanceAllocationCommandResult> AllocateAsync(Run run, Guid sourceId, Guid itemId, string itemVersion,
-        string amount, string key)
+        string amount, string key, DateOnly? economicDate = null)
     {
         await using var allocation = run.Allocations(CompanyA);
         return await allocation.Service.CreateAsync(allocation.Context, Key($"{key}-allocate"),
-            new CreateFinanceAllocationRequest(Guid.NewGuid(), sourceId, "1", itemId, itemVersion, amount, "SENTETIK karşılıksız evrak tahsilatı"),
+            new CreateFinanceAllocationRequest(Guid.NewGuid(), sourceId, "1", itemId, itemVersion, amount, "SENTETIK karşılıksız evrak tahsilatı",
+                EconomicDate: economicDate),
             CancellationToken.None);
     }
 

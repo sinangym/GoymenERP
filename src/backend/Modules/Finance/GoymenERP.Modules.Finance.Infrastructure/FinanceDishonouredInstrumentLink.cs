@@ -1,3 +1,6 @@
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +60,81 @@ internal static class FinanceDishonouredInstrumentLink
         return collected;
     }
 
+    /// <summary>
+    /// Review B v2 P2-1: per linked instrument, what had been collected on its <c>KarsiliksizEvrak</c> item AS OF a business
+    /// day — every receipt, payment and endorsement allocation dated (economic date; an undated one by its recording day) on or before it and not released by then,
+    /// and every approved offset of it on or before it and not reversed by then. The undated sum must equal the item's own
+    /// initial amount less its outstanding; a reduction Finance does not read here (or an undated one) makes it null.
+    /// </summary>
+    internal static async Task<IReadOnlyDictionary<Guid, string>?> CollectedAsOfAsync(FinanceDbContext dbContext,
+        IReadOnlyCollection<Guid> instrumentIds, DateOnly asOf, CancellationToken cancellationToken)
+    {
+        if (instrumentIds.Count == 0) return new Dictionary<Guid, string>();
+        var kind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
+        var items = await (
+                from line in dbContext.OpenItemOpeningBatchLines.AsNoTracking()
+                join item in dbContext.OpenItems.AsNoTracking() on line.OpenItemId equals item.Id
+                where line.LinkedInstrumentId != null && !line.Released && instrumentIds.Contains(line.LinkedInstrumentId!.Value)
+                    && item.SourceKind == kind
+                select new { InstrumentId = line.LinkedInstrumentId!.Value, item.Id, item.OriginalAmountText, item.OutstandingAmountText })
+            .ToListAsync(cancellationToken);
+        var itemIds = items.Select(item => item.Id).ToList();
+        var reductions = new List<(Guid ItemId, string Amount, DateOnly? On, DateOnly? UndoneOn, bool Undone)>();
+        reductions.AddRange((await dbContext.Allocations.AsNoTracking().Where(row => itemIds.Contains(row.OpenItemId))
+                .Select(row => new { row.OpenItemId, Amount = row.ItemAmountText ?? row.AmountText, EconomicDate = (DateOnly?)row.EconomicDate,
+                    row.CreatedAtUtc, row.ReleaseEconomicDate, row.ReleasedAtUtc, row.Status }).ToListAsync(cancellationToken))
+            .Select(row => (row.OpenItemId, row.Amount, Dated(row.EconomicDate, row.CreatedAtUtc),
+                row.ReleaseEconomicDate ?? (row.ReleasedAtUtc is { } released ? BusinessDay(released) : null),
+                row.Status == FinanceAllocationStatuses.Released)));
+        reductions.AddRange((await dbContext.PaymentAllocations.AsNoTracking().Where(row => itemIds.Contains(row.OpenItemId))
+                .Select(row => new { row.OpenItemId, Amount = row.ItemAmountText ?? row.AmountText, EconomicDate = (DateOnly?)row.EconomicDate,
+                    row.CreatedAtUtc, row.ReleaseEconomicDate, row.ReleasedAtUtc, row.Status }).ToListAsync(cancellationToken))
+            .Select(row => (row.OpenItemId, row.Amount, Dated(row.EconomicDate, row.CreatedAtUtc),
+                row.ReleaseEconomicDate ?? (row.ReleasedAtUtc is { } released ? BusinessDay(released) : null),
+                row.Status == FinanceAllocationStatuses.Released)));
+        reductions.AddRange((await dbContext.CustomerInstrumentAllocations.AsNoTracking().Where(row => itemIds.Contains(row.OpenItemId))
+                .Select(row => new { row.OpenItemId, Amount = row.ItemAmountText ?? row.AmountText, EconomicDate = (DateOnly?)row.EconomicDate,
+                    row.CreatedAtUtc, row.ReleaseEconomicDate, row.ReleasedAtUtc, row.Status }).ToListAsync(cancellationToken))
+            .Select(row => (row.OpenItemId, row.Amount, Dated(row.EconomicDate, row.CreatedAtUtc),
+                row.ReleaseEconomicDate ?? (row.ReleasedAtUtc is { } released ? BusinessDay(released) : null),
+                row.Status == FinanceAllocationStatuses.Released)));
+        var approved = FinancePartyOffsetStatuses.Approved;
+        reductions.AddRange((await dbContext.PartyOffsets.AsNoTracking()
+                .Where(row => row.Status == approved && itemIds.Contains(row.ReceivableOpenItemId))
+                .Select(row => new
+                {
+                    row.ReceivableOpenItemId, row.AmountText, row.OccurredOn,
+                    ReversedOn = dbContext.PartyOffsetReversals.Where(reversal => reversal.OffsetId == row.Id && reversal.Status == approved)
+                        .Select(reversal => (DateOnly?)reversal.OccurredOn).SingleOrDefault(),
+                }).ToListAsync(cancellationToken))
+            .Select(row => (row.ReceivableOpenItemId, row.AmountText, (DateOnly?)row.OccurredOn, row.ReversedOn, row.ReversedOn != null)));
+
+        var collected = new Dictionary<Guid, string>();
+        foreach (var item in items)
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(item.OriginalAmountText, out var original)
+                || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding)
+                || outstanding.CompareTo(original) > 0) return null;
+            var total = original.Subtract(original);
+            var dated = total;
+            foreach (var reduction in reductions.Where(reduction => reduction.ItemId == item.Id))
+            {
+                if (!FinanceExactDecimalText.TryParsePositive(reduction.Amount, out var amount) || reduction.On is not { } on
+                    || reduction.Undone && reduction.UndoneOn is null) return null;
+                if (!reduction.Undone) total = total.Add(amount);
+                if (on <= asOf && !(reduction.Undone && reduction.UndoneOn <= asOf)) dated = dated.Add(amount);
+            }
+
+            // Every reduction of the item is read here, or the figure is not answered.
+            if (total.CompareTo(original.Subtract(outstanding)) != 0 || !collected.TryAdd(item.InstrumentId, dated.Text)) return null;
+        }
+
+        return collected;
+    }
+
+    /// <summary>An allocation's day: its economic date, or (recorded before dates were required) its recording business day.</summary>
+    private static DateOnly? Dated(DateOnly? economicDate, DateTimeOffset createdAtUtc) => economicDate ?? BusinessDay(createdAtUtc);
+
     /// <summary>The instrument's remaining documentary amount: its amount less the collected part, never below zero.</summary>
     internal static bool TryRemaining(string amountText, string? collectedText, out FinanceExactDecimalText remaining)
     {
@@ -73,12 +151,22 @@ internal static class FinanceDishonouredInstrumentLink
         return true;
     }
 
+    /// <summary>The audit actor of the step Finance takes on its own (the triggering user is in the audit's context).</summary>
+    internal const string StepActor = "finance.dishonoured-instrument-link";
+
+    internal const string SettledEventType = "finance.customer-instrument.dishonoured-settled.v1";
+    internal const string ReopenedEventType = "finance.customer-instrument.dishonoured-reopened.v1";
+
     /// <summary>
     /// Called by <see cref="FinanceDbContext"/> before every save: for each tracked <c>KarsiliksizEvrak</c> item whose outstanding
     /// changed, steps its linked opening instrument to <see cref="CustomerInstrumentStatus.DishonouredSettled"/> at zero, or back
-    /// to its opening status above zero. Idempotent: an instrument already in the target status is left alone.
+    /// to its opening status above zero. Idempotent: an instrument already in the target status is left alone. Each step is
+    /// authorised for the save's write guard only here (after the item's outstanding was read), records its movement and —
+    /// with the request's audit collector — its audit event under the triggering command's correlation id (the one the
+    /// save's own command or fact rows carry; the item's version marker when they name none or several).
     /// </summary>
-    internal static async Task SyncAsync(FinanceDbContext dbContext, CancellationToken cancellationToken)
+    internal static async Task SyncAsync(FinanceDbContext dbContext, IAuditEventCollector? auditEvents,
+        CancellationToken cancellationToken)
     {
         var kind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
         var changed = dbContext.ChangeTracker.Entries<FinanceOpenItemRow>()
@@ -92,16 +180,26 @@ internal static class FinanceDishonouredInstrumentLink
             .Where(line => itemIds.Contains(line.OpenItemId) && !line.Released && line.LinkedInstrumentId != null)
             .Select(line => new { line.OpenItemId, InstrumentId = line.LinkedInstrumentId!.Value })
             .ToListAsync(cancellationToken);
+        var correlation = TriggeringCorrelation(dbContext);
         foreach (var link in links)
         {
             var item = changed.Single(row => row.Id == link.OpenItemId);
             var instrument = dbContext.CustomerInstruments.Local.FirstOrDefault(row => row.Id == link.InstrumentId)
                 ?? await dbContext.CustomerInstruments.SingleOrDefaultAsync(row => row.Id == link.InstrumentId, cancellationToken);
             if (instrument is null || instrument.CompanyId != item.CompanyId
-                || instrument.OpeningStatus is not ((int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested)
-                || dbContext.Entry(instrument).State != EntityState.Unchanged)
+                || instrument.OpeningStatus is not ((int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested))
             {
                 continue;
+            }
+
+            // Review B v2 P3-2: the instrument changing in the same save as its linked item would leave the step undecided;
+            // no writer does that today, so it is refused rather than skipped.
+            if (dbContext.Entry(instrument).State != EntityState.Unchanged)
+            {
+                // This save step already took the instrument's step (a save retried on the same context): nothing more.
+                if (dbContext.IsAuthorizedDishonouredStep(instrument.Id, instrument.Version, instrument.Status)) continue;
+                throw new InvalidOperationException(
+                    "Karşılıksız evrak alacağı ile bağlı evrak aynı kayıtta birlikte değişemez; evrak adımı belirlenemedi.");
             }
 
             var settled = FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding) && outstanding.IsZero;
@@ -111,6 +209,7 @@ internal static class FinanceDishonouredInstrumentLink
             else continue;
 
             var from = instrument.Status;
+            var before = AuditJson(instrument);
             var day = BusinessDay(item.UpdatedAtUtc);
             var occurredOn = day > instrument.StatusChangedOn ? day : instrument.StatusChangedOn;
             instrument.Status = to;
@@ -118,17 +217,53 @@ internal static class FinanceDishonouredInstrumentLink
             instrument.StatusChangedOn = occurredOn;
             instrument.UpdatedBy = item.UpdatedBy;
             instrument.UpdatedAtUtc = item.UpdatedAtUtc;
+            dbContext.AuthorizeDishonouredStep(instrument.Id, instrument.Version, to);
+            var settling = to == (int)CustomerInstrumentStatus.DishonouredSettled;
+            var correlationId = correlation ?? $"open-item:{item.Id:N}:v{item.Version}";
             dbContext.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
             {
                 Id = Guid.NewGuid(), CompanyId = instrument.CompanyId, InstrumentId = instrument.Id, Version = instrument.Version,
-                FromStatus = from, ToStatus = to, OccurredOn = occurredOn,
-                Note = to == (int)CustomerInstrumentStatus.DishonouredSettled ? SettledNote : ReopenedNote,
-                RecordedBy = item.UpdatedBy, RecordedAtUtc = item.UpdatedAtUtc,
-                // The step belongs to the item's change: its version names the allocation, offset or release that moved it.
-                CorrelationId = $"open-item:{item.Id:N}:v{item.Version}",
+                FromStatus = from, ToStatus = to, OccurredOn = occurredOn, Note = settling ? SettledNote : ReopenedNote,
+                RecordedBy = item.UpdatedBy, RecordedAtUtc = item.UpdatedAtUtc, CorrelationId = correlationId,
             });
+            auditEvents?.Enqueue(new AuditEventDraft(instrument.CompanyId, settling ? SettledEventType : ReopenedEventType,
+                "Finance.CustomerInstrument", instrument.Id.ToString("D"), settling ? "Settle" : "Reopen", instrument.Version - 1,
+                instrument.Version, AuditActorTypes.System, StepActor, StepActor, [], before, AuditJson(instrument),
+                settling ? SettledNote : ReopenedNote,
+                JsonSerializer.Serialize(new
+                {
+                    rule = "SINAN-CEVAP 7655514554 item 1", triggeredBy = item.UpdatedBy, openItemId = item.Id,
+                    openItemVersion = item.Version, outstanding = item.OutstandingAmountText,
+                }),
+                AuditAiInvolvement.None, null, SourceChannels.System, null, null, correlationId, null,
+                $"{StepActor}:{instrument.Id:N}:v{instrument.Version}"));
         }
     }
+
+    /// <summary>
+    /// The correlation id the save's own new command / fact rows carry (an allocation, its command record, an offset…), when
+    /// they all name the same one; null otherwise.
+    /// </summary>
+    private static string? TriggeringCorrelation(FinanceDbContext dbContext)
+    {
+        var values = dbContext.ChangeTracker.Entries()
+            .Where(entry => entry.State == EntityState.Added)
+            .Select(entry => entry.Metadata.FindProperty("CorrelationId") is { ClrType: var type } property && type == typeof(string)
+                ? entry.Property(property.Name).CurrentValue as string : null)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.Ordinal)
+            .Take(2)
+            .ToList();
+        return values.Count == 1 ? values[0] : null;
+    }
+
+    /// <summary>The instrument's identities and status for the audit (the face value is never copied into audit JSON).</summary>
+    private static string AuditJson(CustomerInstrumentRow row) => JsonSerializer.Serialize(new
+    {
+        row.Id, version = row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        status = ((CustomerInstrumentStatus)row.Status).ToString(), row.PartyId, row.CompanyAccountId, row.SerialNumber,
+        row.StatusChangedOn, openingStatus = row.OpeningStatus is { } opening ? ((CustomerInstrumentStatus)opening).ToString() : null,
+    });
 
     /// <summary>The Europe/Istanbul business day of an instant (UTC when the zone is not installed).</summary>
     internal static DateOnly BusinessDay(DateTimeOffset instant) =>

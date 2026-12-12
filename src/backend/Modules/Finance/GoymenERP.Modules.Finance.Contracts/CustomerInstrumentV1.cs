@@ -352,6 +352,9 @@ public static class CustomerInstrumentRisk
             CustomerInstrumentStatus.Collected => CustomerInstrumentRiskState.Collected,
             CustomerInstrumentStatus.Endorsed => CustomerInstrumentRiskState.Endorsed,
             CustomerInstrumentStatus.EndorsementSettled => CustomerInstrumentRiskState.EndorsementSettled,
+            // P2-e3 (SINAN-CEVAP 7655514554 item 1): its receivable was collected in full; it is shown with the collected
+            // instruments (no exposure). The risk view leaves the opening reversal (9) out before this point.
+            CustomerInstrumentStatus.DishonouredSettled => CustomerInstrumentRiskState.Collected,
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown customer instrument status."),
         };
 
