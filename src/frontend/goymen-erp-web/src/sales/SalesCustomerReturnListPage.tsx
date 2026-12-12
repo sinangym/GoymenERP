@@ -5,6 +5,9 @@
  * whole list at once (no cursor).
  *
  * The columns are what `SalesCustomerReturnSummaryView` carries. The amount is the server's text, never recomputed.
+ *
+ * KLN-D126 (#1189 7657376509 item 6): a return is started only from inside its document. The company-wide list offers no
+ * "new return" link; only the list narrowed to one invoice (`?fatura=`, the document context) does, and it carries that invoice.
  */
 import { Link, useSearchParams } from 'react-router'
 import { fetchCustomerReturnPage } from './customerReturnApi'
@@ -55,13 +58,16 @@ function CustomerReturnList({ namespace, invoiceId }: { readonly namespace: stri
         <h1 id="customer-returns-heading" className={styles.title}>
           {T.heading}
         </h1>
-        {canCreate ? (
-          <Link className={styles.primaryLink} to={SALES_ROUTE.customerReturnCreate}>
+        {canCreate && invoiceId !== null ? (
+          <Link
+            className={styles.primaryLink}
+            to={`${SALES_ROUTE.customerReturnCreate}?${CUSTOMER_RETURN_INVOICE_PARAM}=${encodeURIComponent(invoiceId)}`}>
             {T.create}
           </Link>
         ) : null}
       </div>
       <p className={styles.muted}>{T.intro}</p>
+      {invoiceId === null ? <p className={styles.muted} data-testid="customer-returns-start-from-invoice">{T.startFromInvoice}</p> : null}
       {invoiceId === null ? null : (
         <div className={styles.actions}>
           <p role="status" className={styles.muted} data-testid="customer-returns-filter">

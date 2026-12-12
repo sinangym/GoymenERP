@@ -119,6 +119,8 @@ public static class SalesModuleExtensions
         services.AddScoped<ISalesOrderLineReferencePortV1, SalesOrderLineReferencePort>();
         // WP14 (YOL-D29): order lines by promised day for the OTIF report; no authority, creates nothing.
         services.AddScoped<ISalesOrderPromiseReadPortV1, SalesOrderPromiseReadPort>();
+        // KLN-D126: the company's customer returns by customer document date for the read-only report; no authority, creates nothing.
+        services.AddScoped<ISalesCustomerReturnReportReadPortV1, SalesCustomerReturnReportReadPort>();
         services.AddScoped<ISalesOrderCostRateSourceReadPortV1, SalesOrderCostRateSourceReadPortV1>();
         // S-3 / SAT-D175 (EK25): the Sales-owned subcontract service order read port for the Production consumer (URT-D22), over
         // the same company-filtered store; the Production lane binds its consumer to it.

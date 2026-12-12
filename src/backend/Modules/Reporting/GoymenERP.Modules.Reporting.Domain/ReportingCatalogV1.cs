@@ -59,6 +59,7 @@ public static class ReportingCatalogV1
     public const string Recall = "recall";
     public const string Intercompany = "intercompany";
     public const string PartyAging = "party-aging";
+    public const string CustomerReturns = "customer-returns";
 
     public const string DirectionReceivable = "receivable";
     public const string DirectionPayable = "payable";
@@ -142,14 +143,33 @@ public static class ReportingCatalogV1
             // P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): a dishonoured cheque / protested note's receivable is its own row.
             Col("dishonouredInstrument", ReportingColumnKindV1.Flag),
         ]),
+        // KLN-D126 (#1189 7657376509 item 6): every customer return, read-only (view and export); a return is started only from its
+        // invoice. Gated exactly as Sales' company-wide return list (the return read and the price read: the rows carry amounts).
+        new(CustomerReturns, "sales", [ErpPermissions.SalesReturnsRead, ErpPermissions.SalesOrdersPriceRead],
+        [
+            Date("from"), Date("to"),
+        ],
+        [
+            Col("customerDocumentNo", ReportingColumnKindV1.Text), Col("customerDocumentDate", ReportingColumnKindV1.Date),
+            Col("originalDocumentNo", ReportingColumnKindV1.Text), Col("partyId", ReportingColumnKindV1.Identifier),
+            Col("state", ReportingColumnKindV1.Text), Col("currencyId", ReportingColumnKindV1.Identifier),
+            Col("lineTotalAmount", ReportingColumnKindV1.Number), Col("isShipmentLinked", ReportingColumnKindV1.Flag),
+            Col("needsReview", ReportingColumnKindV1.Flag), Col("lineCount", ReportingColumnKindV1.Number),
+            Col("createdAt", ReportingColumnKindV1.Instant), Col("customerReturnId", ReportingColumnKindV1.Identifier),
+        ]),
     ];
 
     /// <summary>
     /// Columns a selection never drops (a saved view or an export that leaves one out gets it appended): they tell two rows
-    /// of the same other keys apart. P2-e3 review B: the party aging's dishonoured instrument row beside the invoices'.
+    /// of the same other keys apart. P2-e3 review B: the party aging's dishonoured instrument row beside the invoices'. KLN-D126:
+    /// a customer return row keeps its return id (the customer's document number is unique only per customer).
     /// </summary>
-    public static IReadOnlyList<string> RequiredColumns(string reportId) =>
-        reportId == PartyAging ? ["dishonouredInstrument"] : [];
+    public static IReadOnlyList<string> RequiredColumns(string reportId) => reportId switch
+    {
+        PartyAging => ["dishonouredInstrument"],
+        CustomerReturns => ["customerReturnId"],
+        _ => [],
+    };
 
     public static ReportingReportDefinitionV1? Find(string? reportId) =>
         reportId is null ? null : Reports.FirstOrDefault(report => string.Equals(report.Id, reportId, StringComparison.Ordinal));

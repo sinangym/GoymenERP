@@ -49,6 +49,17 @@ describe('decodeBankAccountMasterPage', () => {
     })
   })
 
+  it('keeps the normalised bank account code of the card (YOL-D118)', () => {
+    const decoded = decodeBankAccountMasterPage({
+      companyId: COMPANY_A,
+      items: [masterItem({ card: bankAccountCard({ code: 'SNT-BNK_01' }) })],
+    }, COMPANY_A)
+    expect(decoded).toEqual({
+      ok: true,
+      value: { companyId: COMPANY_A, items: [expect.objectContaining({ card: expect.objectContaining({ code: 'SNT-BNK_01' }) })] },
+    })
+  })
+
   it('keeps an exact pending IBAN change separate from the currently approved card IBAN', () => {
     const card = bankAccountCard({
       iban: 'TR330006100519786457841326',
@@ -95,6 +106,14 @@ describe('decodeBankAccountMasterPage', () => {
       companyId: COMPANY_A,
       items: [masterItem({ card: bankAccountCard({ pendingIbanChange: { ...PENDING_IBAN, reason: ' ' } }) })],
     }],
+    // YOL-D118: the code is a required member (null when absent) in the server's normalised form only.
+    ['a card without the code member', {
+      companyId: COMPANY_A,
+      items: [masterItem({ card: Object.fromEntries(Object.entries(bankAccountCard()).filter(([key]) => key !== 'code')) })],
+    }],
+    ['a lower-case code', { companyId: COMPANY_A, items: [masterItem({ card: bankAccountCard({ code: 'snt-01' }) })] }],
+    ['an empty code', { companyId: COMPANY_A, items: [masterItem({ card: bankAccountCard({ code: '' }) })] }],
+    ['a code longer than 32', { companyId: COMPANY_A, items: [masterItem({ card: bankAccountCard({ code: 'A'.repeat(33) }) })] }],
     ['an account of another company', { companyId: COMPANY_A, items: [masterItem({ account: pending({ companyId: COMPANY_B }) })] }],
     ['the same account twice', { companyId: COMPANY_A, items: [masterItem(), masterItem()] }],
   ])('refuses %s', (_label, value) => {
@@ -171,6 +190,7 @@ describe('bank-account command rules', () => {
       branchCode: null,
       iban: null,
       accountNumber: null,
+      code: null,
     },
   }
   const approve: BankAccountRequest = { operation: 'bank-account-approve', accountId: ACCOUNT, body: { expectedVersion: '1' } }

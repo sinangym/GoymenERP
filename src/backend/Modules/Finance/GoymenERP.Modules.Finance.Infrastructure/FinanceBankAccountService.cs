@@ -26,6 +26,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// A given IBAN must be structurally valid (<see cref="FinanceIban"/>), which is arithmetic and NOT
 /// proof of ownership — that is Ö4's approval — and no bank datum is derived from it. A currency
 /// change and closing are still not decided and not built.</item>
+/// <item><b>Code (YOL-D118, SINAN-CEVAP #1189 7657376509 item 4):</b> an optional short code given at propose,
+/// normalised by <see cref="FinanceBankAccountCode"/> and unique per company over every account. The opening
+/// cheque/note file names a bank account by it. Setting or changing the code of an EXISTING account is not built:
+/// whether that change needs Ö4 like the IBAN change is an open business question, not guessed here.</item>
 /// <item><b>Money eligibility (B3, Sinan #66 5750700247):</b> the card DECLARES whether it may move
 /// money, and <c>IsUsableForReceipt</c> derives from that declaration — approval alone no longer makes
 /// an account usable. The declaration has THREE states because the third is the answer's point: a row
@@ -117,6 +121,13 @@ public sealed partial class FinanceBankAccountService(
             return Refused(context, CommandOutcome.ValidationFailed, cardRefused);
         }
 
+        // YOL-D118: a code that IS given must be a code; absent and blank are the same thing (no code).
+        var code = Held(request.Code) is { } givenCode ? FinanceBankAccountCode.Normalize(givenCode) : null;
+        if (code is not null && !FinanceBankAccountCode.IsValid(code))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("code", "bank_account_code_invalid"));
+        }
+
         var payloadHash = PayloadHash(ProposeCommand, request);
         if (await PriorAsync(context, metadata, FinanceAction.ProposeBankAccount, ProposeCommand, payloadHash, cancellationToken)
             is { } prior)
@@ -145,6 +156,13 @@ public sealed partial class FinanceBankAccountService(
             return currencyRefused;
         }
 
+        // YOL-D118: unique per company over every account (the company filter applies); the filtered unique
+        // index answers a race that slips past this read, which the save turns into concurrent_change.
+        if (code is not null && await dbContext.BankAccounts.AnyAsync(account => account.Code == code, cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("code", "bank_account_code_taken"));
+        }
+
         var now = timeProvider.GetUtcNow();
         var row = new BankAccountRow
         {
@@ -159,6 +177,7 @@ public sealed partial class FinanceBankAccountService(
             // Stored NORMALISED, so the value kept is the value validated — see CardRefusal.
             Iban = request.Iban is null ? null : FinanceIban.Normalize(request.Iban),
             AccountNumber = Held(request.AccountNumber),
+            Code = code,
             // B3: a card written from now on always states this, so it is never NULL here. NULL is
             // reserved for the rows that predate the declaration, and this path cannot produce one.
             MoneyMovementEligible = request.MoneyMovementEligible,
@@ -762,7 +781,7 @@ public sealed partial class FinanceBankAccountService(
     /// </summary>
     private static BankAccountCard Card(BankAccountRow row) =>
         new BankAccountCard(row.BankName ?? string.Empty, row.AccountType ?? string.Empty,
-            row.BranchName, row.BranchCode, row.Iban, row.AccountNumber, Eligibility(row), PendingIbanChange(row));
+            row.BranchName, row.BranchCode, row.Iban, row.AccountNumber, Eligibility(row), PendingIbanChange(row), row.Code);
 
     /// <summary>
     /// B3's three states. NULL is <see cref="BankAccountMoneyEligibility.Undeclared"/> and never
@@ -1106,6 +1125,7 @@ public sealed partial class FinanceBankAccountService(
         status = row.Status == Approved ? "Approved" : "Proposed",
         row.CurrencyId,
         row.DisplayName,
+        row.Code,
         row.ProposedBy,
         row.ApprovedBy,
     }, new JsonSerializerOptions(JsonSerializerDefaults.Web));

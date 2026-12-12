@@ -35,6 +35,11 @@ namespace GoymenERP.Modules.Finance.Contracts;
 /// money-eligible proposal without a valid IBAN is refused. Declaring <c>false</c> is how K2's IBAN-less
 /// special credit or term account is defined, and it stays out of the money path by its own statement.
 /// </para>
+/// <para>
+/// YOL-D118 (SINAN-CEVAP #1189 7657376509, item 4): <paramref name="Code"/> is the account's optional short code
+/// (<see cref="FinanceBankAccountCode"/>), unique per company, which the opening cheque/note file names the account by.
+/// It is omitted from the idempotency payload when absent, so a proposal written before the field existed replays.
+/// </para>
 /// </summary>
 public sealed record BankAccountProposeRequest(
     string DisplayName,
@@ -45,7 +50,8 @@ public sealed record BankAccountProposeRequest(
     string? BranchName = null,
     string? BranchCode = null,
     string? Iban = null,
-    string? AccountNumber = null);
+    string? AccountNumber = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Code = null);
 
 // Approve: Ö4 (#66 5722637822) — a single authorized person other than the one who proposed it.
 public sealed record BankAccountApproveRequest(Guid AccountId, string ExpectedVersion);
@@ -97,6 +103,9 @@ public sealed record BankAccountIbanChangeBody(string ExpectedVersion, string Ib
 /// Reading the master already requires the narrow <c>finance.bank-account.read</c> name, so an actor
 /// without it — a Sevkiyatçı, for instance — receives no account at all, and therefore no IBAN.
 /// </para>
+/// <para>
+/// YOL-D118: <c>Code</c> is the account's short code (normalised), or null for an account proposed without one.
+/// </para>
 /// </summary>
 public sealed record BankAccountCard(
     string BankName,
@@ -106,7 +115,8 @@ public sealed record BankAccountCard(
     string? Iban,
     string? AccountNumber,
     BankAccountMoneyEligibility MoneyEligibility,
-    BankAccountPendingIbanChange? PendingIbanChange);
+    BankAccountPendingIbanChange? PendingIbanChange,
+    string? Code);
 
 /// <summary>
 /// B3: what the card SAYS about money movement. Three states and never null, because the third one is

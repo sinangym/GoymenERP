@@ -52,7 +52,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
     private const int CodeMaximumLength = 128;
     private const int CurrencyCodeMaximumLength = 16;
     private const int AmountMaximumLength = 64;
-    private const int BankAccountNameMaximumLength = 200;
+    // YOL-D118: the file names a bank account by its short code (FinanceBankAccountCode), not by its display name.
+    private const int BankAccountCodeMaximumLength = FinanceBankAccountCode.MaximumLength;
     private const int ReasonMaximumLength = 1000;
     private const int LegalNameMaximumLength = 300;
     internal const int ReceivedDirection = 1;
@@ -288,8 +289,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             .Select(line => EndorseeErpCode(line))).Distinct(StringComparer.Ordinal).ToArray();
         var resolved = await ResolvePartiesAsync(scope, codes, cancellationToken);
         var candidates = await CurrencyCandidatesAsync(scope, cancellationToken);
-        var banks = await BankAccountsAsync([.. lines.Where(line => line.BankAccountId is not null)
-            .Select(line => line.BankAccountName!).Distinct(StringComparer.Ordinal)], cancellationToken);
+        var banks = await BankAccountsByIdAsync([.. lines.Where(line => line.BankAccountId is not null)
+            .Select(line => line.BankAccountId!.Value).Distinct()], cancellationToken);
         var serials = await SerialsInUseAsync([.. lines.Select(line => (line.Direction, line.SerialNumber))], cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         var blocks = new List<LineBlock>();
@@ -396,7 +397,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var resolved = codes.Length == 0 ? [] : await ResolvePartiesAsync(scope, codes, cancellationToken);
         var candidates = await CurrencyCandidatesAsync(scope, cancellationToken);
         var banks = await BankAccountsAsync([.. parsed.SelectMany(line => new[] { line.CollectionBankAccountCode, line.OwnBankAccountCode })
-            .Where(code => code.Length is > 0 and <= BankAccountNameMaximumLength).Distinct(StringComparer.Ordinal)], cancellationToken);
+            .Where(code => code.Length is > 0 and <= BankAccountCodeMaximumLength).Select(FinanceBankAccountCode.Normalize)
+            .Where(FinanceBankAccountCode.IsValid).Distinct(StringComparer.Ordinal)], cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
 
         var profiles = new Dictionary<(Guid, string, DateOnly), MoneyProfileV1?>();
@@ -441,9 +443,11 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             BankAccountRow? bank = null;
             var bankCode = received ? line.CollectionBankAccountCode : line.OwnBankAccountCode;
             var bankField = received ? "collectionBankAccountCode" : "ownBankAccountCode";
-            if (bankCode.Length is > 0 and <= BankAccountNameMaximumLength && (!received || line.Status == FinanceInstrumentOpeningBatchFormatV1.AtBank))
+            if (bankCode.Length is > 0 and <= BankAccountCodeMaximumLength && (!received || line.Status == FinanceInstrumentOpeningBatchFormatV1.AtBank))
             {
-                var found = banks.Where(candidate => string.Equals(candidate.DisplayName, bankCode, StringComparison.Ordinal)).ToArray();
+                // YOL-D118: matched by the account's code, normalised the same way it is stored (case-insensitive).
+                var normalizedBankCode = FinanceBankAccountCode.Normalize(bankCode);
+                var found = banks.Where(candidate => string.Equals(candidate.Code, normalizedBankCode, StringComparison.Ordinal)).ToArray();
                 if (found.Length != 1) Add(issues, line.LineNumber, bankField, FinanceInstrumentOpeningBatchCodesV1.BankAccountUnknown);
                 else if (currencyId is { } bankCurrency && !BankEligible(found[0], bankCurrency, !received))
                     Add(issues, line.LineNumber, bankField, FinanceInstrumentOpeningBatchCodesV1.BankAccountIneligible);
@@ -617,7 +621,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             else Optional(line.BankName, "bankName", CustomerInstrumentRules.PartyTextMaximumLength);
             Conditional(line.EndorseePartyCode, "endorseePartyCode", status == FinanceInstrumentOpeningBatchFormatV1.Endorsed, CodeMaximumLength);
             Conditional(line.CollectionBankAccountCode, "collectionBankAccountCode", status == FinanceInstrumentOpeningBatchFormatV1.AtBank,
-                BankAccountNameMaximumLength);
+                BankAccountCodeMaximumLength);
             Forbid(line.OwnBankAccountCode, "ownBankAccountCode");
         }
         else if (direction == FinanceInstrumentOpeningBatchFormatV1.Given)
@@ -631,7 +635,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             Forbid(line.BranchName, "branchName");
             Forbid(line.EndorseePartyCode, "endorseePartyCode");
             Forbid(line.CollectionBankAccountCode, "collectionBankAccountCode");
-            Require(line.OwnBankAccountCode, "ownBankAccountCode", BankAccountNameMaximumLength);
+            Require(line.OwnBankAccountCode, "ownBankAccountCode", BankAccountCodeMaximumLength);
         }
 
         return line with { Valid = issues.Count == before };

@@ -32,6 +32,7 @@ public sealed class ReportingServiceV1(
     IReportingIntercompanySourceV1 intercompany,
     IReportingTrialBalanceSourceV1 trialBalance,
     IReportingPartyAgingSourceV1 partyAging,
+    IReportingCustomerReturnSourceV1 customerReturns,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time) : IReportingServiceV1
@@ -110,6 +111,7 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.Recall => await RecallAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.Intercompany => await IntercompanyAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.PartyAging => await PartyAgingAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.CustomerReturns => await CustomerReturnsAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -230,6 +232,41 @@ public sealed class ReportingServiceV1(
         };
         if (ReportingOtifCalculatorV1.Percent(otifLines, rows.Count) is { } percent) summary.Add(new("otifPercent", percent));
         return Table(actor, report, set, rows, page, pageSize, answer.HasMore, summary, []);
+    }
+
+    /// <summary>
+    /// KLN-D126: Sales' customer returns of the period, one row each, as Sales answers them. The amount is Sales' exact text (only
+    /// checked to be an invariant number, never recomputed or summed across currencies); a row outside the period, a duplicate id,
+    /// an empty id or an unordered page is a malformed owner answer (fail-closed). Read-only: nothing is started from here.
+    /// </summary>
+    private async Task<ReportingTableV1> CustomerReturnsAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var from = set.Date("from");
+        var to = set.Date("to");
+        var answer = await customerReturns.ReadAsync(actor.CompanyId, from, to, page, pageSize, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.Rows.Count > pageSize || answer.Rows.Select(row => row.CustomerReturnId).Distinct().Count() != answer.Rows.Count)
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = new List<IReadOnlyList<string?>>(answer.Rows.Count);
+        DateOnly? previous = null;
+        foreach (var row in answer.Rows)
+        {
+            if (row.CustomerReturnId == Guid.Empty || row.PartyId == Guid.Empty || row.CurrencyId == Guid.Empty
+                || row.CustomerDocumentDate < from || row.CustomerDocumentDate > to || row.CustomerDocumentDate < previous
+                || string.IsNullOrWhiteSpace(row.CustomerDocumentNo) || string.IsNullOrWhiteSpace(row.State) || row.LineCount < 0)
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            _ = OwnerNumber(row.LineTotalAmount);
+            previous = row.CustomerDocumentDate;
+            rows.Add([row.CustomerDocumentNo, DateText(row.CustomerDocumentDate), row.OriginalDocumentNo, row.PartyId.ToString("D"), row.State,
+                row.CurrencyId.ToString("D"), row.LineTotalAmount, Flag(row.IsShipmentLinked), Flag(row.NeedsReview),
+                row.LineCount.ToString(CultureInfo.InvariantCulture),
+                row.CreatedAtUtc.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture), row.CustomerReturnId.ToString("D")]);
+        }
+
+        return Table(actor, report, set, rows, page, pageSize, answer.HasMore,
+            [new ReportingSummaryItemV1("pageRows", rows.Count.ToString(CultureInfo.InvariantCulture))], []);
     }
 
     /// <summary>

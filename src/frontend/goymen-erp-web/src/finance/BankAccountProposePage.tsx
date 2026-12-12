@@ -32,6 +32,8 @@ import {
   PROPOSE_BANK,
   PROPOSE_BRANCH_CODE,
   PROPOSE_BRANCH_NAME,
+  PROPOSE_CODE,
+  PROPOSE_CODE_HINT,
   PROPOSE_CURRENCY,
   PROPOSE_CURRENCY_PLACEHOLDER,
   PROPOSE_ELIGIBLE,
@@ -111,6 +113,7 @@ export function BankAccountProposePage() {
   const [branchCode, setBranchCode] = useState('')
   const [iban, setIban] = useState('')
   const [accountNumber, setAccountNumber] = useState('')
+  const [code, setCode] = useState('')
   // Unchecked by default, and that is fail-closed on purpose: a card nobody declared for money must
   // not become money-eligible because a checkbox started on.
   const [eligible, setEligible] = useState(false)
@@ -118,7 +121,7 @@ export function BankAccountProposePage() {
   const frozen = isBankFrozen(command.state)
   const done = command.state.phase === 'succeeded'
 
-  const entered = [name, currencyId, bankName, accountType, branchName, branchCode, iban, accountNumber]
+  const entered = [name, currencyId, bankName, accountType, branchName, branchCode, iban, accountNumber, code]
   // Unsaved input and an unresolved key are dirty work: a company switch must ask first.
   const dirty = frozen || (!done && (entered.some((value) => value !== '') || eligible))
   const shellDispatch = useShellDispatch()
@@ -145,6 +148,7 @@ export function BankAccountProposePage() {
         branchCode: held(branchCode),
         iban: held(iban),
         accountNumber: held(accountNumber),
+        code: held(code),
       },
     })
   }
@@ -224,6 +228,7 @@ export function BankAccountProposePage() {
             ) : null}
           </div>
           {text('finance-bank-bank', PROPOSE_BANK, bankName, setBankName, { error: errors.bankName })}
+          {text('finance-bank-code', PROPOSE_CODE, code, setCode, { hint: PROPOSE_CODE_HINT, optional: true })}
           {text('finance-bank-type', PROPOSE_TYPE, accountType, setAccountType, {
             hint: PROPOSE_TYPE_HINT,
             error: errors.accountType,
