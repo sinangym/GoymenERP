@@ -26,7 +26,7 @@ import {
   type OrderAttemptState,
 } from './orderAttempt'
 import { SalesContactInformationSourceContext, SalesCurrencySourceContext, SalesReferenceSourceContext } from './referenceSource'
-import { HEADER_REVISION_TEXT as T, reinstatementPendingText } from './salesText'
+import { HEADER_REVISION_TEXT as T, ORDER_DRAFT_TEXT, reinstatementPendingText } from './salesText'
 import { SalesDueTermsEditor } from './SalesDueTermsEditor'
 import { BuyerTaxFields } from './SalesTaxFields'
 import { buyerTaxInputOf, readOptions, situationOf, type BuyerTaxInput } from './orderTax'
@@ -36,6 +36,7 @@ import { contextKey, contextKeyString, hasCapability, type ShellState } from '..
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import styles from './SalesPages.module.css'
 import { Button } from '../ui/Button'
+import { SearchPicker, type SearchPickerOption } from '../ui/SearchPicker'
 
 type HeaderAttempt = OrderAttemptState<HeaderRevisionRequest, DraftMutation>
 
@@ -181,6 +182,10 @@ function HeaderRevisionEditor({
   const useReferences = useContext(SalesReferenceSourceContext)
   const references = useReferences(companyId, detail.draft.businessDate, accountSearch)
   const accounts = references.status === 'ready' ? references.options.accounts : references.header?.accounts ?? null
+  const accountsSearching =
+    (references.status === 'ready' ? references.accountsOffer?.searching : references.header?.accountsOffer.searching) === true
+  // Screen review C4: the account chosen from an earlier search page stays offered (and named) after a later term.
+  const [chosenAccount, setChosenAccount] = useState<SearchPickerOption | null>(null)
   const useCurrencies = useContext(SalesCurrencySourceContext)
   const currencies = useCurrencies(companyId, detail.draft.businessDate)
   const useContactInformation = useContext(SalesContactInformationSourceContext)
@@ -262,7 +267,12 @@ function HeaderRevisionEditor({
   }
 
   const accountValue = `${values.partyId}|${values.companyAccountId}`
-  const currentAccountListed = accounts?.some((a) => `${a.partyId}|${a.companyAccountId}` === accountValue) ?? false
+  const accountPage: SearchPickerOption[] = (accounts ?? []).map((a) => ({ key: `${a.partyId}|${a.companyAccountId}`, label: a.label }))
+  const accountOnPage = accountPage.find((option) => option.key === accountValue) ?? null
+  // The order's own account when no page names it: the server publishes no name for it here, so it is the current one.
+  const accountKept: SearchPickerOption = accountOnPage
+    ?? (chosenAccount !== null && chosenAccount.key === accountValue ? chosenAccount : { key: accountValue, label: T.currentAccount })
+  const accountOptions = accountOnPage === null ? [...accountPage, accountKept] : accountPage
   const currencyListed = currencies.status === 'ready' && currencies.data.some((c) => c.currencyId === values.currencyId)
   const refValue = (ref: OwnerRef | null) => (ref === null ? '' : `${ref.id}|${ref.expectedVersion}`)
   const parseRef = (value: string): OwnerRef | null => {
@@ -286,17 +296,27 @@ function HeaderRevisionEditor({
 
       <fieldset className={styles.line} disabled={disabled}>
         <legend>{T.account}</legend>
-        <label htmlFor={`${accountId}-search`}>{T.accountSearch}</label>
-        <input id={`${accountId}-search`} value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} />
         <label htmlFor={accountId}>{T.account}</label>
-        <select id={accountId} value={accountValue} onChange={(event) => chooseAccount(event.target.value)}
-          disabled={accounts === null}>
-          {currentAccountListed ? null : <option value={accountValue}>{T.currentAccount}</option>}
-          {(accounts ?? []).map((a) => (
-            <option key={`${a.partyId}|${a.companyAccountId}`} value={`${a.partyId}|${a.companyAccountId}`}>{a.label}</option>
-          ))}
-        </select>
-        {accounts === null ? <span className={styles.muted}>{T.accountsUnavailable}</span> : null}
+        <SearchPicker
+          control={{ id: accountId, 'aria-describedby': `${accountId}-hint` }}
+          options={accounts === null ? null : accountOptions}
+          loading={accountsSearching}
+          selectedKey={accountValue}
+          selectedLabel={accountKept.label}
+          onSearch={setAccountSearch}
+          onSelect={(key) => {
+            // Leaving the box emptied keeps the order's account: a header always names one.
+            if (key === '') return
+            setChosenAccount(accountOptions.find((option) => option.key === key) ?? null)
+            chooseAccount(key)
+          }}
+          text={ORDER_DRAFT_TEXT.references.accountPicker}
+          disabled={disabled || accounts === null}
+          testId="sales-header-account-picker"
+        />
+        <span id={`${accountId}-hint`} className={styles.muted}>
+          {accounts === null ? T.accountsUnavailable : ORDER_DRAFT_TEXT.references.accountPickerHint}
+        </span>
 
         <label htmlFor={currencyId}>{T.currency}</label>
         <select id={currencyId} value={values.currencyId} disabled={currencies.status !== 'ready'}
