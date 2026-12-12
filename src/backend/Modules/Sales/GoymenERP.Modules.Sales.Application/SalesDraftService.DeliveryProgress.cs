@@ -235,20 +235,26 @@ public sealed partial class SalesDraftService
             invoiceProgress);
     }
 
+    /// <summary>
+    /// The finalized invoiced quantity per order line from <see cref="ISalesOrderInvoicedQuantityReadPortV1"/>, fenced on
+    /// <paramref name="permission"/> (the draft read by default; the caller's own name on the status/closure path). Null when
+    /// the owner is not composed, fails or answers anything malformed (fail-closed).
+    /// </summary>
     private async Task<(IReadOnlyDictionary<Guid, decimal> Quantities, string Version)?> ReadInvoicedQuantitiesAsync(
-        Scope scope, SalesOrderDraft draft, CancellationToken token)
+        Scope scope, SalesOrderDraft draft, CancellationToken token, string? permission = null)
     {
         if (invoicedQuantities is null) return null;
+        permission ??= bindings.ReadPermission;
         SalesOrderInvoicedQuantityReadV1? source;
         try
         {
-            source = await GuardedAsync(scope, bindings.ReadPermission,
+            source = await GuardedAsync(scope, permission,
                 () => invoicedQuantities.ReadAsync(scope.CompanyId, draft.Id,
-                    async ct => { await RequireStillAsync(scope, bindings.ReadPermission, ct); }, token), token);
+                    async ct => { await RequireStillAsync(scope, permission, ct); }, token), token);
         }
         catch (OperationCanceledException) { throw; }
         catch (SalesDraftServiceException error) when (error.Status is 401 or 403) { throw; }
-        catch { await RequireStillAsync(scope, bindings.ReadPermission, token); return null; }
+        catch { await RequireStillAsync(scope, permission, token); return null; }
         var prefix = ISalesOrderInvoicedQuantityReadPortV1.SourceVersionPrefix;
         if (source is null || source.CompanyId != scope.CompanyId || source.SalesOrderId != draft.Id
             || source.Outcome != SalesOrderInvoicedQuantityReadOutcomeV1.Available || source.Lines is null
