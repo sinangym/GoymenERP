@@ -2220,6 +2220,46 @@ export function decodeContactInformationOptions(
   return { partyId, companyAccountId, accountVersion: o.accountVersion, addresses, contacts }
 }
 
+/**
+ * `GET /api/v1/sales/references/account-default-currency?partyId=&companyAccountId=` → `SalesAccountDefaultCurrencyV1`
+ * (#1189 7657376509 item 7): the currency a new order or quote of the chosen customer account starts in — the customer's
+ * single credit-limit currency (`CustomerCreditLimit`) or, without one, the company's functional currency
+ * (`CompanyFunctionalCurrency`). A suggestion only; never an amount.
+ */
+export type AccountDefaultCurrencySource = 'CustomerCreditLimit' | 'CompanyFunctionalCurrency'
+
+export interface AccountDefaultCurrency {
+  readonly partyId: string
+  readonly companyAccountId: string
+  readonly currencyId: string
+  readonly source: AccountDefaultCurrencySource
+}
+
+const ACCOUNT_DEFAULT_CURRENCY_KEYS = ['companyId', 'partyId', 'companyAccountId', 'currencyId', 'source'] as const
+const isAccountDefaultCurrencySource = (v: unknown): v is AccountDefaultCurrencySource =>
+  v === 'CustomerCreditLimit' || v === 'CompanyFunctionalCurrency'
+
+/** Bound to the company and party account it was read for; any other key, source or identity is malformed (null). */
+export function decodeAccountDefaultCurrency(
+  value: unknown,
+  companyId: string,
+  partyId: string,
+  companyAccountId: string,
+): AccountDefaultCurrency | null {
+  const o = exact(value, ACCOUNT_DEFAULT_CURRENCY_KEYS)
+  if (
+    o === null ||
+    o.companyId !== companyId ||
+    o.partyId !== partyId ||
+    o.companyAccountId !== companyAccountId ||
+    !isReferenceId(o.currencyId) ||
+    !isAccountDefaultCurrencySource(o.source)
+  ) {
+    return null
+  }
+  return { partyId, companyAccountId, currencyId: o.currencyId, source: o.source }
+}
+
 /** SAT-D115: the customer's rejection of the CURRENT revision, or null. */
 export function currentRevisionRejection(detail: DraftDetail): CustomerRejectionFacts | null {
   return detail.customerAcceptance.rejections.find((rejection) => rejection.revision === detail.draft.revision) ?? null

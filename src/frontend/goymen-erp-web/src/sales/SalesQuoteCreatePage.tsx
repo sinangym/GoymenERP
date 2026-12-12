@@ -35,6 +35,7 @@ import {
   type PoolFormValues,
 } from './poolForm'
 import { POOL_SUBJECT_TEXT, POOL_TEXT } from './poolText'
+import { useAccountCurrencyDefault } from './accountDefaultCurrency'
 import {
   QUOTE_FROM_REQUEST_PARAM,
   SALES_POOL_ROUTE,
@@ -189,6 +190,15 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
   const options = usePoolOptions(companyId, values.businessDate, accountSearch, productSearch)
   const currencies = usePoolCurrencies(companyId, values.businessDate)
   const fromRequests = requests.length > 0
+  // #1189 7657376509 item 7: the chosen customer's currency (else the company's) preselected until the person picks one.
+  const currencyDefault = useAccountCurrencyDefault({
+    companyId,
+    partyId: values.partyId,
+    companyAccountId: values.companyAccountId,
+    currencyId: values.currencyId,
+    offered: currencies.options,
+    apply: (currencyId) => setValues((current) => ({ ...current, currencyId })),
+  })
   const requestIds = requests.map((detail) => detail.request.id)
   // SAT-D39: the Settings default validity is a suggestion for an untouched, empty field — never a value the person did not see.
   const [validityTouched, setValidityTouched] = useState(false)
@@ -259,7 +269,11 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
         ? F.currencyLoading
         : currencies.state.status === 'unavailable'
           ? F.referencesUnavailable(currencies.state.reason)
-          : undefined
+          : currencyDefault.source === 'CustomerCreditLimit'
+            ? F.currencyFromCustomer
+            : currencyDefault.source === 'CompanyFunctionalCurrency'
+              ? F.currencyFromCompany
+              : undefined
 
   return (
     <section className={`${styles.page} ${styles.form}`} aria-labelledby="pool-quote-create-heading">
@@ -330,7 +344,10 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
           <Field id={cssId(POOL_FIELD.currency)} label={F.currency} error={errors[POOL_FIELD.currency]} help={currencyHelp}>
             {(control) => (
               <select {...control} className={styles.control} value={values.currencyId} disabled={disabled || currencies.state.status !== 'ready'}
-                onChange={(event) => update({ currencyId: event.target.value })}>
+                onChange={(event) => {
+                  currencyDefault.markManual()
+                  update({ currencyId: event.target.value })
+                }}>
                 <option value="">{F.currencyPlaceholder}</option>
                 {currencies.options.map((currency) => (
                   <option key={currency.currencyId} value={currency.currencyId}>{currency.label}</option>
