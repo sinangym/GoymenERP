@@ -50,6 +50,7 @@ import {
   CREDIT_LIMIT_SUCCESS,
   CREDIT_LIMIT_TEXT as T,
   creditLimitAccountName,
+  creditLimitHiddenParty,
   creditLimitCurrencyReference,
   creditLimitIssueText,
   shortCreditLimitReference,
@@ -188,6 +189,8 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
         </div>
       : null
 
+  const parties = partyNames(page)
+  const hiddenParties = page.items.some((account) => page.partyDisplays[account.companyAccountId] === undefined)
   return frame(<>
     {page.items.length === 0
       ? <StateBlock state={{ kind: 'empty-no-data' }} subject={T.subject} />
@@ -201,7 +204,7 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
           </tr></thead>
           <tbody>
             {page.items.map((account) => {
-              const party = partyName(page, account.companyAccountId)
+              const party = parties.get(account.companyAccountId) ?? ''
               const open = selected === account.companyAccountId
               return <tr key={account.companyAccountId} data-account={account.companyAccountId}>
                 <td>{party}</td>
@@ -217,9 +220,10 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
             })}
           </tbody>
         </table>}
+    {hiddenParties ? <p className={styles.hint}>{T.partyHidden}</p> : null}
     {canApprove || canPropose ? null : <p className={styles.hint}>{T.pendingHidden}</p>}
     {selected !== null
-      ? <AccountDetail key={selected} companyAccountId={selected} party={partyName(page, selected)} binding={attemptBinding} scope={scope} names={names}
+      ? <AccountDetail key={selected} companyAccountId={selected} party={parties.get(selected) ?? ''} binding={attemptBinding} scope={scope} names={names}
           candidates={candidates.data} onRetryCandidates={() => void candidates.refetch()}
           canPropose={canPropose} canApprove={canApprove} />
       : null}
@@ -227,10 +231,16 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
   </>)
 }
 
-/** Screen review G4: the party Cari answered for this account, or an honest "not shown"; never an id fragment. */
-function partyName(page: CreditLimitListPage, companyAccountId: string): string {
-  const display = page.partyDisplays[companyAccountId]
-  return display === undefined ? T.partyHidden : financePartyLabel(display)
+/**
+ * Screen review G4: each account named by the party Cari answered for it; never an id fragment. Accounts whose party
+ * Cari does not show are numbered in list order, so every row, open button and detail heading stays distinct.
+ */
+function partyNames(page: CreditLimitListPage): ReadonlyMap<string, string> {
+  let hidden = 0
+  return new Map(page.items.map((account) => {
+    const display = page.partyDisplays[account.companyAccountId]
+    return [account.companyAccountId, display === undefined ? creditLimitHiddenParty(++hidden) : financePartyLabel(display)]
+  }))
 }
 
 type QueryScope = ReturnType<typeof useQueryScope>
