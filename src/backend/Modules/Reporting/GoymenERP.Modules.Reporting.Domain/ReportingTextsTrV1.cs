@@ -73,7 +73,7 @@ public static class ReportingTextsTrV1
         ["lineTotalAmount"] = "İade toplamı",
         ["isShipmentLinked"] = "Sevkiyata bağlı",
         ["needsReview"] = "Kur farkı incelemesi gerekli",
-        ["lineCount"] = "Satır sayısı",
+        ["lineCount"] = "Satır",
         ["createdAt"] = "Oluşturulma (UTC)",
         ["customerReturnId"] = "İade kimliği",
     };
@@ -88,12 +88,42 @@ public static class ReportingTextsTrV1
         ["baseUnitPositionsNotAged"] = "Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu",
     };
 
+    /// <summary>
+    /// The display texts of a report's wire enum cells (report id → column id → wire value → text), the same texts the report screen
+    /// shows (reportingText.ts cellValueLabels). Only the exported file uses them; the run result keeps the owner's wire value for the
+    /// screen to map. A value without a text is written as sent, as the screen shows it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> CellValueLabels { get; } =
+        new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal)
+        {
+            // KLN-D126: the Sales return states as the Sales return list shows them (customerReturnText.ts CUSTOMER_RETURN_STATE_TEXT).
+            [ReportingCatalogV1.CustomerReturns] = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["state"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Draft"] = "Taslak",
+                    ["PendingApproval"] = "Onay bekliyor",
+                    ["Approved"] = "Onaylandı",
+                    ["Finalized"] = "Kesinleşti",
+                    ["Rejected"] = "Reddedildi",
+                    ["Cancelled"] = "İptal edildi",
+                },
+            },
+        };
+
     public const string SourceStatusTitle = "Kaynak durumu";
 
     public const string FlagTrue = "Evet";
     public const string FlagFalse = "Hayır";
 
     public static string Header(string columnId) => ColumnHeaders.TryGetValue(columnId, out var text) ? text : columnId;
+
+    /// <summary>The exported text of one cell: the report's display text for a wire enum value, otherwise the value unchanged.</summary>
+    public static string? CellValue(string reportId, string columnId, string? value) =>
+        value is not null && CellValueLabels.TryGetValue(reportId, out var columns) && columns.TryGetValue(columnId, out var labels)
+            && labels.TryGetValue(value, out var text)
+            ? text
+            : value;
 
     public static string SourceStatusLabel(string statusId) =>
         SourceStatusLabels.TryGetValue(statusId, out var text) ? text : statusId;

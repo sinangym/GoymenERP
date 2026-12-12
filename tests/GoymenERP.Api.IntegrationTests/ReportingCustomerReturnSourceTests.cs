@@ -2,6 +2,7 @@ using GoymenERP.Api.ReportingRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain.CustomerReturns;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -50,6 +51,32 @@ public sealed class ReportingCustomerReturnSourceTests
         Assert.Empty(owner.Asked);
         var unwired = new ReportingSalesCustomerReturnSourceV1(new ServiceCollection().BuildServiceProvider(), Context());
         Assert.Equal(ReportingSourceOutcomeV1.NotConnected, (await unwired.ReadAsync(Company, From, To, 1, 50)).Outcome);
+    }
+
+    [Fact]
+    public void Every_sales_return_state_has_an_export_text_equal_to_the_return_screens_text()
+    {
+        // The exported file writes the state as the screen shows it; a new Sales state without a text here would leave in the file as
+        // its wire name while the screen shows Turkish.
+        var labels = ReportingTextsTrV1.CellValueLabels[ReportingCatalogV1.CustomerReturns]["state"];
+        var states = Enum.GetNames<SalesCustomerReturnState>();
+        Assert.Equal(states.Order(StringComparer.Ordinal), labels.Keys.Order(StringComparer.Ordinal));
+        var screen = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "frontend", "goymen-erp-web", "src", "sales", "customerReturnText.ts"));
+        var start = screen.IndexOf("CUSTOMER_RETURN_STATE_TEXT", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var block = screen[start..screen.IndexOf('}', start)];
+        foreach (var state in states)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(labels[state]));
+            Assert.Contains($"  {state}: '{labels[state]}',", block, StringComparison.Ordinal);
+        }
+    }
+
+    private static string RepositoryRoot()
+    {
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        while (current is not null && !File.Exists(Path.Combine(current.FullName, "AGENTS.md"))) current = current.Parent;
+        return current?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
     private static SalesCustomerReturnSummaryView Summary() => new(Return, "PendingApproval", "2", Invoice, "SENTETIK-FTR-1", "SENTETIK-MIF-1",
