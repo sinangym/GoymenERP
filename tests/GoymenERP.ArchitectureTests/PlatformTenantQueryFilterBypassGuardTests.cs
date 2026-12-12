@@ -803,7 +803,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2c-3 follow-up: +1 service-line revision floor fact (sales_revision_below_invoiced), ordinal-sorted (5ddbbf75… -> 2da977d9…).
                 // B2c-3 P2-2 (Issue #1189): the service-line Unavailable read fact renamed to the included-quantity fact (770a6c10… -> 8b1d5e73…).
                 // B2c-3 realization (Issue #1189): +1 service-only user-closure fact, ordinal-sorted (8b1d5e73… -> 20b7e116…).
-                "20b7e1162cc4458df17484ae0c846f509b5c7b769dd76ff91e3f024a5bd09990",
+                // KLN-D126 customer return report: +1 report read port fact, ordinal-sorted (20b7e116… -> 8d4f9e0e…).
+                "8d4f9e0ea9383f25190ca5462a8b609342028ed72a879c13da1c020896611958",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1836,7 +1837,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeModuleExtensions.cs"] = new("601a1e01037f0e1125509f2e8f36a567285c4674b315dc25b76e8792b3c06d7d",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Native owner initializer, one provider-selected MigrateAsync/EnsureCreatedAsync branch; K3 pending.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("0cbb21d672f3bdc86a5f3b2d0b8bfe3f60ddaf03c6b012c1f8bbaa40ea3d8987",
+                // Re-fingerprinted for KLN-D126: the not-connected customer return source default (TryAdd); tokens unchanged (0cbb21d6… -> bee6cf88…).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingModuleExtensions.cs"] = new("bee6cf880f634d74e7e7be3d6fe19b467618db07e5b719c43a179cecff8a75fe",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["MigrateAsync"] = 1, ["EnsureCreatedAsync"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/GoymenERP.Api/PurchasingRuntime/PurchaseUnorderedPhysicalReceiptHostV1.cs"] =
@@ -3954,7 +3956,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration, stok_lojistik): STK-S16: the optional allocation read port V2 passed to the cancellation impact read; reviewed tokens unchanged (bf9e0937… -> dbb50d2c…).
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (dbb50d2c… -> 1944e0bd…).
                 // Source candidate cf039b3eb: measured ff79e120 -> 898c6efd; semantic K3 acceptance remains pending.
-                        "898c6efd967246d8611b16679ad3bf062f3ab6c073633a8a29e991326779b00b",
+                        // Re-fingerprinted for KLN-D126: the customer return report read port is a DI-only registration; reviewed tokens unchanged (898c6efd… -> 8d37730c…).
+                        "8d37730ce36b9ec1dda16db08ba9279541aaf279baf9faf758f6a45c718f7f88",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

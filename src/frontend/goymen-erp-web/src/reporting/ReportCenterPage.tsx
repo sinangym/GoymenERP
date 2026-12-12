@@ -29,6 +29,7 @@ function ReportCenterBody() {
           {catalog.reports.map((report) => <li key={report.id} className={styles.card}>
             <Link to={reportRoute(report.id)}>{T.reports[report.id] ?? report.id}</Link>
             <span className={styles.note}> · {T.owner}: {report.ownerModule}</span>
+            {T.descriptions[report.id] === undefined ? null : <p className={styles.note}>{T.descriptions[report.id]}</p>}
           </li>)}
           {catalog.canBuildAuditorPackage ? <li className={styles.card}><Link to={REPORTING_ROUTE.auditor}>{T.auditorOpen}</Link></li> : null}
         </ul>}

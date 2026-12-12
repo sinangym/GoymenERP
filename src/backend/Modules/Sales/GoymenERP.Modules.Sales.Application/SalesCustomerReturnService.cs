@@ -717,7 +717,8 @@ public sealed partial class SalesCustomerReturnService(
                 line.Functional is { } functional ? Amounts(functional, functionalScale!.Value) : null))]);
     }
 
-    internal static SalesCustomerReturnSummaryView Summary(SalesCustomerReturn item) => new(
+    /// <summary>The list summary of one return (also the report centre's row, KLN-D126): the same exact texts.</summary>
+    public static SalesCustomerReturnSummaryView Summary(SalesCustomerReturn item) => new(
         item.Id,
         item.State.ToString(),
         item.Version.ToString(CultureInfo.InvariantCulture),
