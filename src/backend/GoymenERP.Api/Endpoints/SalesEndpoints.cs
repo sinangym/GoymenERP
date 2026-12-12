@@ -38,6 +38,8 @@ public static partial class SalesEndpoints
     // SALES-A2a: the two list reads of the create form's selects.
     public const string ContactInformationPath = "/api/v1/sales/references/contact-information";
     public const string CurrenciesPath = "/api/v1/sales/references/currencies";
+    // #1189 7657376509 item 7: the suggested currency of a new order or quote of one customer account.
+    public const string AccountDefaultCurrencyPath = "/api/v1/sales/references/account-default-currency";
     // SAT-D27 (1): the satış sorumlusu picker.
     public const string SalesOwnersPath = "/api/v1/sales/references/sales-owners";
     public const string DraftsPath = SalesDraftApiV1.DraftPath;
@@ -196,6 +198,35 @@ public static partial class SalesEndpoints
             .ProducesErpBadRequest("validation_failed")
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // #1189 7657376509 item 7: the currency a new order or quote of the chosen customer account starts in — the customer's
+        // single credit-limit currency, otherwise the company's functional currency. Same binding as the contact-information read;
+        // a suggestion only, never an amount. 503 (code-less) while the customer-finance owner cannot answer.
+        group.MapGet("/account-default-currency", async (
+            [FromQuery] Guid partyId,
+            [FromQuery] Guid companyAccountId,
+            HttpContext httpContext,
+            ISalesReferenceReadService service,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            if (!HasOnlySingleQuery(httpContext.Request.Query, ContactInformationQueryNames, ContactInformationQueryNames)
+                || partyId == Guid.Empty || companyAccountId == Guid.Empty)
+            {
+                return Problem(StatusCodes.Status400BadRequest, "validation_failed");
+            }
+
+            return ToHttpResult(await service.GetAccountDefaultCurrencyAsync(
+                new(partyId, companyAccountId), cancellationToken),
+                [400, 401, 403, 503],
+                ["validation_failed"]);
+        })
+            .WithName("GetSalesAccountDefaultCurrencyReferenceV1")
+            .Produces<SalesAccountDefaultCurrencyV1>()
+            .ProducesErpBadRequest("validation_failed")
+            .AllowsEmptyErpBadRequestBody()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
