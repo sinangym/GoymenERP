@@ -9,8 +9,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import detailResponseRaw from './examples/detail-response.json?raw'
 import { SALES_HEADER_WRITE_CAPABILITY } from './capabilities'
-import { HEADER_REVISION_TEXT as T, HEADER_SUMMARY_TEXT as S, ORDER_DETAIL_TEXT } from './salesText'
-import { ACCOUNT, ADDRESS, ADDRESS_TEXT, ALL_SALES, COMPANY_A, CURRENCY, installFetch, json, OTHER_ACCOUNT, PARTY, renderSalesApp } from './testHarness'
+import { HEADER_REVISION_TEXT as T, HEADER_SUMMARY_TEXT as S, ORDER_DETAIL_TEXT, ORDER_DRAFT_TEXT } from './salesText'
+import { ACCOUNT, ADDRESS, ADDRESS_TEXT, ALL_SALES, COMPANY_A, CURRENCY, installFetch, json, OPTIONS_A, OTHER_ACCOUNT, PARTY, renderSalesApp } from './testHarness'
+import type { UseReferenceOptions } from './referenceSource'
 
 const DRAFT = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const OWNER = '0e0e0e0e-0e0e-40e0-80e0-0e0e0e0e0e0e'
@@ -57,6 +58,15 @@ const headerPosts = <C extends { readonly url: string; readonly method: string }
 async function openForm() {
   const entry = await screen.findByTestId('sales-header-revision')
   fireEvent.click(within(entry).getByRole('button', { name: T.open }))
+}
+
+
+/** Screen review C4: the header's account is one search-and-choose box; open it and click the account in its list. */
+async function chooseHeaderAccount(form: HTMLElement, label: string) {
+  fireEvent.click(within(form).getByRole('combobox', { name: T.account }))
+  const list = within(form).getByRole('listbox', { name: ORDER_DRAFT_TEXT.references.accountPicker.listLabel })
+  fireEvent.mouseDown(within(list).getByRole('option', { name: label }))
+  fireEvent.click(within(list).getByRole('option', { name: label }))
 }
 
 describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
@@ -182,7 +192,7 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     await waitFor(() => expect(within(form).getByRole('option', { name: ADDRESS_TEXT })).toBeTruthy())
     expect((within(form).getByLabelText(T.deliveryAddress) as HTMLSelectElement).value).toBe(`${ADDRESS}|4`)
 
-    fireEvent.change(within(form).getByLabelText(T.account), { target: { value: `${PARTY}|${OTHER_ACCOUNT}` } })
+    await chooseHeaderAccount(form, 'ABC Demir — B hesabı')
     expect((within(form).getByLabelText(T.deliveryAddress) as HTMLSelectElement).value).toBe('')
     fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'SENTETIK hesap değişti' } })
     fireEvent.click(within(form).getByRole('button', { name: T.submit }))
@@ -192,6 +202,39 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     expect(alert.textContent).toContain(T.fieldCode.sales_header_revision_priced_lines)
     const [sent] = headerPosts(harness.calls)
     expect(JSON.parse(sent.body as string)).toMatchObject({ companyAccountId: OTHER_ACCOUNT, deliveryAddress: null, dueTerms: null })
+  })
+
+  it('one search-and-choose box for the account: names the current one, searches the source, keeps a chosen account (C4)', async () => {
+    const terms: string[] = []
+    const searching: UseReferenceOptions = (companyId, _businessDate, accountSearch = '') => {
+      terms.push(accountSearch)
+      return companyId === COMPANY_A
+        ? { status: 'ready', options: { ...OPTIONS_A, accounts: OPTIONS_A.accounts.filter((a) => accountSearch === '' || a.label.includes(accountSearch)) } }
+        : { status: 'unavailable' }
+    }
+    const harness = installFetch({
+      capabilities: WITH_HEADER,
+      onDetail: () => json(detail()),
+      onHeader: () => json(header()),
+      onHeaderRevision: () => json({ status: 503 }, 503),
+    })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, searching)
+    await openForm()
+    const form = await screen.findByTestId('sales-header-revision-form')
+    const box = within(form).getByRole('combobox', { name: T.account }) as HTMLInputElement
+    expect(box.value).toBe('ABC Demir — A hesabı')
+    expect(within(form).queryByLabelText('Cari ara')).toBeNull()
+    await chooseHeaderAccount(form, 'ABC Demir — B hesabı')
+    // A later term whose page lacks B: B stays chosen and named, and is still what is sent.
+    fireEvent.change(box, { target: { value: 'A hesabı' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(terms.at(-1)).toBe('A hesabı'))
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box.value).toBe('ABC Demir — B hesabı')
+    fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'SENTETIK hesap değişti' } })
+    fireEvent.click(within(form).getByRole('button', { name: T.submit }))
+    await waitFor(() => expect(headerPosts(harness.calls)).toHaveLength(1))
+    expect(JSON.parse(headerPosts(harness.calls)[0].body as string)).toMatchObject({ partyId: PARTY, companyAccountId: OTHER_ACCOUNT })
   })
 
   it('says which owner record blocks a customer change and changes nothing', async () => {
@@ -207,7 +250,7 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
     await openForm()
     const form = await screen.findByTestId('sales-header-revision-form')
-    fireEvent.change(within(form).getByLabelText(T.account), { target: { value: `${PARTY}|${OTHER_ACCOUNT}` } })
+    await chooseHeaderAccount(form, 'ABC Demir — B hesabı')
     fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'neden' } })
     fireEvent.click(within(form).getByRole('button', { name: T.submit }))
     const alert = await within(form).findByRole('alert')
@@ -228,7 +271,7 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
     await openForm()
     const form = await screen.findByTestId('sales-header-revision-form')
-    fireEvent.change(within(form).getByLabelText(T.account), { target: { value: `${PARTY}|${OTHER_ACCOUNT}` } })
+    await chooseHeaderAccount(form, 'ABC Demir — B hesabı')
     fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'SENTETIK hesap değişti' } })
     fireEvent.click(within(form).getByRole('button', { name: T.submit }))
     const alert = await within(form).findByRole('alert')
