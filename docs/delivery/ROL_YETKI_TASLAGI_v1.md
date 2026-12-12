@@ -666,6 +666,21 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `reporting.auditor-package.export` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; YOL-D13/ROL-D13: denetçiye sistem erişimi yok, paket dışa aktarılır. |
 | `reporting.intercompany.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | KARARLI | ROL-D15, ROL-D24: grup içi döküm GM + SYS + MUHM. |
 
+### Finans — tren-8 envanter kayıtları (8 izin)
+
+Kayıtlı izinlerin eşlik tablosuna eklenmesidir; rol önerisi veya grant değildir. Kayıtlı izin sayısı 327, Critical 17 değişmez.
+
+| İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `finance.customer-instrument.endorse` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1a (#1285)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.amount.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.issue` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.pay` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.given-instrument.status.change` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.party-offsets.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 
 Bu hücreler **öneri; atama insan kapısı**dır: hiçbir role, seed'e veya kişiye atanmaz, Critical sınıfı değiştirilmez.
