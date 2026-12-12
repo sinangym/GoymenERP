@@ -66,15 +66,20 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Theory]
-    [InlineData(10, 10, "Completed", true)]
-    [InlineData(10, 4, "Partial", false)]
-    [InlineData(0, 10, "Partial", false)]
-    public async Task A_stock_and_service_order_is_realized_only_when_both_lines_are(int shipped, int billed, string state, bool ready)
+    [InlineData(10, 10, "Completed", true, true)]
+    [InlineData(10, 4, "Partial", false, true)]
+    [InlineData(0, 10, "Partial", false, true)]
+    // Review B P2-1: no tolerance in force — the partly shipped stock line is unjudged (PolicyUnavailable), the service line
+    // needs no tolerance and keeps its own state; the axis is PolicyUnavailable (never complete).
+    [InlineData(5, 4, "PolicyUnavailable", false, false)]
+    [InlineData(5, 10, "PolicyUnavailable", false, false)]
+    public async Task A_stock_and_service_order_is_realized_only_when_both_lines_are(int shipped, int billed, string state, bool ready,
+        bool withPolicy)
     {
         var invoicing = await InvoiceWorld.CreateAsync();
         var world = invoicing.World;
         world.Products.ServiceProducts.Add(ServiceProduct);
-        world.SalesPolicies = new FakeSalesPolicies(Ladder123());
+        world.SalesPolicies = withPolicy ? new FakeSalesPolicies(Ladder123()) : null;
         var created = (await world.Service().CreateDraftAsync(new CreateSalesOrderDraftRequest("Order", Party, Account, Day, Currency,
             [
                 new SalesOrderDraftLineRequest(Guid.NewGuid(), Product, "7", KgUnit, "10"),
@@ -94,8 +99,13 @@ public sealed partial class SalesDraftServiceTests
         var status = await world.Service().GetDraftStatusAsync(order.Draft.Id);
 
         Assert.Equal((state, ready), (status.Realization.State, status.ReadyToClose));
-        Assert.Equal(shipped == 10 ? "Completed" : "NotStarted", status.Realization.Lines.Single(line => line.LineId == stock).State);
-        Assert.Equal(billed == 10 ? "Completed" : "Partial", status.Realization.Lines.Single(line => line.LineId == service).State);
+        Assert.Equal(!withPolicy ? "PolicyUnavailable" : shipped == 10 ? "Completed" : "NotStarted",
+            status.Realization.Lines.Single(line => line.LineId == stock).State);
+        var serviceLine = status.Realization.Lines.Single(line => line.LineId == service);
+        Assert.Equal(billed == 10 ? ("Completed", "None", "0") : ("Partial", "Under", "6"),
+            (serviceLine.State, serviceLine.Direction, serviceLine.Deviation));
+        Assert.Null(serviceLine.Band);
+        if (!withPolicy) Assert.Null(status.Realization.Tolerance);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace GoymenERP.Sales.UnitTests;
 /// <summary>
 /// B2c-3, Sinan on Issue #1189 (P2-2, "Onaylı miktar faturalanınca tamam"): a service (HZM) line's invoice progress is the real
 /// invoiced quantity against its target — the approved basis quantity minus what was cancelled or closed — in place of a net
-/// delivered quantity; the realization figures (shipped, remaining) are unchanged.
+/// delivered quantity; its remaining is target − invoiced and nothing is "delivered, not invoiced".
 /// </summary>
 public sealed partial class SalesDraftServiceTests
 {
@@ -24,18 +24,19 @@ public sealed partial class SalesDraftServiceTests
             InvoiceQuantityToken));
 
         var line = Assert.Single((await world.Service().GetDraftDeliveryProgressAsync(service.Draft.Id)).Lines);
-        Assert.Equal(new("4", "6", InvoiceQuantityToken), line.InvoiceProgress);
-        // Realization is not changed by this rule: a service line never ships, so its remaining stays the ordered quantity.
-        Assert.Equal(("0", "0", "10"), (line.Shipped, line.Delivered, line.Remaining));
+        // Review B P3-1: nothing is "delivered, not invoiced" on a service line; its remaining is target − invoiced.
+        Assert.Equal(new("4", "0", InvoiceQuantityToken), line.InvoiceProgress);
+        Assert.Equal(("0", "0", "6"), (line.Shipped, line.Delivered, line.Remaining));
 
         billed = 10m;
-        Assert.Equal(new("10", "0", InvoiceQuantityToken),
-            Assert.Single((await world.Service().GetDraftDeliveryProgressAsync(service.Draft.Id)).Lines).InvoiceProgress);
+        line = Assert.Single((await world.Service().GetDraftDeliveryProgressAsync(service.Draft.Id)).Lines);
+        Assert.Equal((new SalesDraftLineInvoiceProgressV1("10", "0", InvoiceQuantityToken), "0"), (line.InvoiceProgress, line.Remaining));
 
-        // An unreadable invoice source is no progress, never zero.
+        // An unreadable invoice source is no progress, never zero; the remaining falls back to the delivery rule.
         world.InvoicedQuantities = new FakeInvoicedQuantities(order => new(Company, order,
             SalesOrderInvoicedQuantityReadOutcomeV1.Unavailable, [], null));
-        Assert.Null(Assert.Single((await world.Service().GetDraftDeliveryProgressAsync(service.Draft.Id)).Lines).InvoiceProgress);
+        line = Assert.Single((await world.Service().GetDraftDeliveryProgressAsync(service.Draft.Id)).Lines);
+        Assert.Equal(((SalesDraftLineInvoiceProgressV1?)null, "10"), (line.InvoiceProgress, line.Remaining));
     }
 
     [Fact]

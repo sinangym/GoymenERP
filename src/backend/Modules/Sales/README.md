@@ -1220,16 +1220,24 @@ order is never invoiced here (`service_line_not_invoiceable`, not listed): it ke
    stock-only order's answer and token are unchanged. A service line's **invoicing target** is the domain's
    `ServiceLineInvoiceTarget`: the approved basis quantity (the `Basis` archive rule) − cancelled − closed — i.e. the quantity a
    cancellation kept as invoiced, the force-closed or line-closed invoiced quantity, else the basis; unknown (no approved basis)
-   → null. Delivery progress shows the real invoiced quantity of a service line and its remaining = max(target − invoiced, 0)
-   (no progress when the target or the read is unavailable). The owner invoicing and financial-closure axes (normal orders;
+   → null. The kept quantity counts every ACTIVE invoice at that moment, finalized or still awaiting submission, approval or
+   matching: if such an invoice is later rejected, cancelled or officially cancelled, its quantity is released but never
+   invoiceable again (item 4), so finalized invoices stay below the kept target and the order's invoicing and realization axes
+   stay incomplete until a reopen path exists (Sinan, Issue #1189 7598605831: "Siparişin geri açılması gerekir"; Sales has
+   none today). Delivery progress shows the real invoiced quantity of a service line, its remaining (`Kalan`) =
+   max(target − invoiced, 0) and its "delivered, not invoiced" = 0 (it delivers nothing); when the target or the read is
+   unavailable there is no invoice progress and the remaining stays ordered − delivered. The owner invoicing and financial-closure axes (normal orders;
    subcontract orders unchanged) count a service line complete when invoiced = target (compared instead of the shipped shares;
    a shipment share on a service line, a missing target or a service invoice line without its finalization identity →
    Unknown); its Finance settlement is read with that identity. A service-only order with nothing to invoice (target 0) is
    invoicing complete but never financially complete (no settlement proves it). **Realization** (Sinan, Issue #1189:
    "Onaylı miktar faturalanınca"): a service line of a normal order is realized by that same finalized invoiced quantity
    against its target, never by a shipment and with no tolerance — invoiced = target → `Completed` (direction `None`,
-   deviation 0), some → `Partial`, none → `NotStarted` (both `Under` by target − invoiced); an unreadable read, an unknown
-   target or more invoiced than the target → the line `Unreadable` and the axis `Unreadable` (fail-closed). Its `shipped` /
+   deviation 0), some → `Partial` (`Under` by target − invoiced), none → `NotStarted` (the one `NotStarted` shape: `Under`
+   by the measured `ordered` quantity, even when a cancellation or closure took the target below it); never a band. An
+   unreadable read, an unknown target or more invoiced than the target → the whole axis `Unreadable` in its existing shape
+   (every line `Unreadable`, fail-closed). Without a tolerance in force the axis is `PolicyUnavailable` as before, and a
+   service line keeps its own unbanded state there (it needs none). Its `shipped` /
    `delivered` stay the delivery owner's figures. Stock lines are unchanged; a stock + service order is `Completed` only when
    both are; `readyToClose` and the user closure follow the existing rules. Subcontract orders are unchanged (their service
    lines are never judged this way and the invoiced quantity is not read for them).

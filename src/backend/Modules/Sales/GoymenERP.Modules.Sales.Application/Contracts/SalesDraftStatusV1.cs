@@ -124,7 +124,10 @@ public sealed record SalesDraftDeliveryToleranceV1(
 /// (<c>Within</c>/<c>Warn</c>/<c>Approval</c>/<c>Block</c>) is null when not measured. One shape per state: a <c>NotStarted</c>
 /// line always carries <c>direction</c> "Under", <c>deviation</c> = <c>ordered</c> and no band; a <c>PolicyUnavailable</c>,
 /// <c>Unreadable</c> or <c>PendingReapproval</c> line carries no direction, deviation or band (nothing shipped on an open line, an open
-/// under-delivered line outside the tolerance — SAT-D16 — or no tolerance). <c>closedRemainder</c> is the recorded force-closure
+/// under-delivered line outside the tolerance — SAT-D16 — or no tolerance). A service (HZM) line of a normal order (Issue #1189)
+/// is judged by its finalized invoiced quantity against its target with no tolerance: <c>Completed</c> ("None", 0) when equal,
+/// <c>Partial</c> ("Under", target − invoiced) when some, <c>NotStarted</c> when none, never a band — so in a
+/// <c>PolicyUnavailable</c> axis it keeps that unbanded state beside the lines that needed the tolerance. <c>closedRemainder</c> is the recorded force-closure
 /// remainder (No 30), null otherwise. <c>warning</c> is true exactly when the line counts <c>Completed</c> in spite of a deviation
 /// in the warn band (SAT-D29: an over-delivery between the warn and the approval percent; SAT-D31: a force-closed shortfall in
 /// the warn band). <c>approvedOverDelivery</c> is true when an approval-band over-delivery was approved (SAT-D30: "Tamamlandı +

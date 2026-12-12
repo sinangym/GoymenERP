@@ -205,8 +205,11 @@ public sealed partial class SalesDraftService
         }
         // B2c-3 (Sinan, Issue #1189 P2-2 "Onaylı miktar faturalanınca tamam"): a service (HZM) line never ships; its invoice
         // progress is the real invoiced quantity against the approved basis quantity − cancelled − closed
-        // (SalesOrderDraft.ServiceLineInvoiceTarget) in place of the net delivered one. An unknown target shows no progress.
+        // (SalesOrderDraft.ServiceLineInvoiceTarget) in place of the net delivered one: its remaining is target − invoiced
+        // (never below zero) and nothing is "delivered, not invoiced" (it delivers nothing). An unknown target or invoiced
+        // read shows no invoice progress and leaves the remaining at the delivery rule (ordered − delivered).
         SalesDraftLineInvoiceProgressV1? invoiceProgress;
+        var remaining = open.Open;
         if (line.IsServiceLine)
         {
             Quantity? target = null;
@@ -219,10 +222,12 @@ public sealed partial class SalesDraftService
                 target = null;
             }
 
-            invoiceProgress = open.Invoiced is { } billed && target is { } goal && invoiceSourceVersion is not null
-                ? new(QuantityText(billed), QuantityText(goal.IsGreaterThan(billed) ? goal.Subtract(billed) : Quantity.Zero(unit)),
-                    invoiceSourceVersion)
-                : null;
+            invoiceProgress = null;
+            if (open.Invoiced is { } billed && target is { } goal && invoiceSourceVersion is not null)
+            {
+                remaining = goal.IsGreaterThan(billed) ? goal.Subtract(billed) : Quantity.Zero(unit);
+                invoiceProgress = new(QuantityText(billed), QuantityText(Quantity.Zero(unit)), invoiceSourceVersion);
+            }
         }
         else
         {
@@ -231,7 +236,7 @@ public sealed partial class SalesDraftService
         }
 
         return new SalesDraftLineDeliveryProgressV1(line.Id, line.LineNo, line.OrderUnit.UnitId, line.QuantityText,
-            QuantityText(shipped), QuantityText(delivered), QuantityText(open.Open), QuantityText(open.Excess), shippedBy,
+            QuantityText(shipped), QuantityText(delivered), QuantityText(remaining), QuantityText(open.Excess), shippedBy,
             invoiceProgress);
     }
 

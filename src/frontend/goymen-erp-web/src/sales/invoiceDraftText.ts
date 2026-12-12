@@ -63,6 +63,9 @@ export const INVOICE_SERVICE_LINE_TEXT = {
   loadMore: 'Daha fazla hizmet satırı yükle',
   loadingMore: 'Hizmet satırları yükleniyor…',
   moreFailed: 'Sonraki hizmet satırları okunamadı; gösterilen satırlar duruyor. Yeniden deneyin.',
+  hiddenChosen: (count: number) =>
+    `Liste yeniden okundu: seçtiğiniz ${count} hizmet satırı şu an gösterilmiyor ve faturaya eklenmeyecek. ` +
+    'Seçiminiz saklandı; satırları yeniden görmek için daha fazla hizmet satırı yükleyin.',
   quantityError: {
     required: 'Miktar girin.',
     invalid: 'Miktar bir sayı olmalı.',

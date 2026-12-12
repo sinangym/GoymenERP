@@ -292,6 +292,36 @@ describe('B2c-3 service lines on S-08', () => {
     expect(cursorReads.every((call) => call.url.includes(`companyAccountId=${ACCOUNT}`))).toBe(true)
   })
 
+  it('keeps a choice on a next page when the first page is read again, says it is not sent, and shows it chosen again', async () => {
+    // Review B P3-3: the read again drops the next pages; the chosen line there is kept, not sent, and named on screen.
+    const user = userEvent.setup()
+    const fetch = installPoolFetch((call) => {
+      if (isServiceLines(call) && call.url.includes('cursor=')) return json(serviceLines([serviceItem({ salesOrderLineId: LINE_2, lineNo: 3 })]))
+      if (isServiceLines(call)) return json(serviceLines([serviceItem()], 'SENTETIK-next'))
+      if (isCandidates(call)) return json(invoiceable())
+      if (isCreate(call)) return problem(409, { code: 'service_line_over_invoiced',
+        errors: [{ field: 'serviceLines[0].quantity', code: 'service_line_over_invoiced' }] })
+      throw new Error(`unexpected ${call.method} ${call.url}`)
+    }, WRITE)
+    renderPool(FILTERED)
+    const section = await serviceSection()
+    await within(section).findByTestId(`sales-invoice-service-line-${LINE_1}-select`)
+    await user.click(within(section).getByTestId('sales-invoice-service-lines-load-more'))
+    await user.click(await within(section).findByTestId(`sales-invoice-service-line-${LINE_2}-select`))
+    expect(within(section).queryByTestId('sales-invoice-service-lines-hidden-chosen')).toBeNull()
+
+    // A conflict reads both lists again: the second page is gone, its chosen line is kept but not sent.
+    await user.click(within(section).getByTestId('sales-invoice-service-only-draft-create'))
+    expect((await within(section).findByTestId('sales-invoice-service-lines-hidden-chosen')).textContent).toBe(ST.hiddenChosen(1))
+    expect(within(section).queryByTestId(`sales-invoice-service-line-${LINE_2}-select`)).toBeNull()
+    expect(fetch.posts()).toHaveLength(1)
+
+    // The next page brings it back, still chosen; the note goes away.
+    await user.click(within(section).getByTestId('sales-invoice-service-lines-load-more'))
+    expect(((await within(section).findByTestId(`sales-invoice-service-line-${LINE_2}-select`)) as HTMLInputElement).checked).toBe(true)
+    expect(within(section).queryByTestId('sales-invoice-service-lines-hidden-chosen')).toBeNull()
+  })
+
   it('explains service_line_over_invoiced with the line and reads both lists again', async () => {
     const user = userEvent.setup()
     const fetch = serve(() => problem(409, {

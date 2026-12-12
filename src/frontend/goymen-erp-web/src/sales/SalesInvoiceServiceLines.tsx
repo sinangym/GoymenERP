@@ -34,6 +34,7 @@ export function SalesInvoiceServiceLines({
   loadingMore = false,
   moreFailed = false,
   onLoadMore,
+  hiddenChosen = 0,
 }: {
   readonly companyAccountId: string
   /** The service-line read of the account (the pages read so far); undefined while the first read is in flight. */
@@ -44,6 +45,8 @@ export function SalesInvoiceServiceLines({
   readonly moreFailed?: boolean
   /** Reads the next page with the server's cursor; a failed page is retried with the SAME cursor, never automatically. */
   readonly onLoadMore?: () => void
+  /** Chosen lines no longer shown (the first page was read again and dropped the next pages): kept, but not sent. */
+  readonly hiddenChosen?: number
   readonly drafts: ServiceLineDrafts
   readonly onDraftsChange: (next: ServiceLineDrafts) => void
   readonly canCreate: boolean
@@ -77,6 +80,11 @@ export function SalesInvoiceServiceLines({
       ) : data.items.length === 0 ? null : (
         <ServiceLineTable lines={data.items} drafts={drafts} onDraftsChange={onDraftsChange} editable={canCreate} />
       )}
+      {hiddenChosen > 0 ? (
+        <p role="status" className={styles.notice} data-testid="sales-invoice-service-lines-hidden-chosen">
+          {ST.hiddenChosen(hiddenChosen)}
+        </p>
+      ) : null}
       {moreFailed ? (
         <p role="alert" className={styles.notice} data-testid="sales-invoice-service-lines-more-failed">{ST.moreFailed}</p>
       ) : null}

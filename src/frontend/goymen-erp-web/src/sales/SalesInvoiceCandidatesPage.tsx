@@ -16,7 +16,7 @@
  * group's draft or make a service-only draft. Both lists are read again after a draft is prepared or a conflict.
  */
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { fetchInvoiceCandidates } from './dispatchApi'
@@ -110,6 +110,9 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
   } | null>(null)
   const [serviceMoreState, setServiceMoreState] = useState<{ readonly base: number; readonly phase: 'loading' | 'failed' } | null>(null)
   const loadingServiceMore = useRef(false)
+  // The next-page read is cancelled when the screen goes away; its answer then changes nothing.
+  const serviceMoreAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => serviceMoreAbort.current?.abort(), [])
   const firstService = services.data?.type === 'ok-single' ? services.data.data : null
   const moreService = serviceMore !== null && serviceMore.base === services.dataUpdatedAt ? serviceMore : null
   const moreServiceState = serviceMoreState !== null && serviceMoreState.base === services.dataUpdatedAt ? serviceMoreState.phase : null
@@ -124,8 +127,11 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
     loadingServiceMore.current = true
     setServiceMoreState({ base, phase: 'loading' })
     const snapshot = boundary.capture()
-    const outcome = await fetchInvoiceServiceLineCandidates(companyId, companyAccountId, undefined, serviceNextCursor)
+    const abort = new AbortController()
+    serviceMoreAbort.current = abort
+    const outcome = await fetchInvoiceServiceLineCandidates(companyId, companyAccountId, abort.signal, serviceNextCursor)
     loadingServiceMore.current = false
+    if (abort.signal.aborted) return
     if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
     if (outcome.type !== 'ok-single') {
       setServiceMoreState({ base, phase: 'failed' })
@@ -141,6 +147,11 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
     setServiceMoreState(null)
   }
   const serviceSelection: ServiceLineSelection = serviceLineSelection(serviceItems, serviceDrafts)
+  // Review B P3-3: a read again of the first page drops the next pages; chosen lines on them are kept (a later page brings
+  // them back chosen) but are not sent, and the screen says so instead of shrinking the selection silently.
+  const shownServiceLines = new Set(serviceItems.map((item) => item.salesOrderLineId.toLowerCase()))
+  const hiddenChosen = firstService === null ? 0 : Object.entries(serviceDrafts)
+    .filter(([lineId, draft]) => draft.chosen && !shownServiceLines.has(lineId.toLowerCase())).length
   const serviceLabelOf = (salesOrderLineId: string) => {
     const line = serviceItems.find((item) => item.salesOrderLineId.toLowerCase() === salesOrderLineId.toLowerCase())
     return line === undefined ? null : serviceLineLabel(line)
@@ -208,6 +219,7 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
         loadingMore={moreServiceState === 'loading'}
         moreFailed={moreServiceState === 'failed'}
         onLoadMore={() => void loadMoreServices()}
+        hiddenChosen={hiddenChosen}
         drafts={serviceDrafts}
         onDraftsChange={setServiceDrafts}
         canCreate={canCreate}
