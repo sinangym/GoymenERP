@@ -172,11 +172,13 @@ def ar_extra(L, r, last):
     same = (f'(COUNTIFS({base},Cek_Senet!$E$2:$E${last},"Bounced",Cek_Senet!$N$2:$N${last},""&{cu},Cek_Senet!$O$2:$O${last},{oa})'
             f'+COUNTIFS({base},Cek_Senet!$E$2:$E${last},"Protested",Cek_Senet!$N$2:$N${last},""&{cu},Cek_Senet!$O$2:$O${last},{oa}))')
     is_k = f'{k}="KarsiliksizEvrak"'
+    os_ = f"{L['outstandingAmount']}{r}"
     return [
         f'IF(AND({is_k},{due}=""),"KarsiliksizEvrak satırında dueOn (karşılıksız/protesto günü) zorunlu; ","")',
         f'IF(AND({is_k},{doc}<>"",{found}=0),"Uyarı: Cek_Senet sekmesinde bu cari ve seri no ile karşılıksız/protestolu alınan evrak yok; sistem satırı yükler, evrak bağlanmaz ve mutabakatta listelenir; ","")',
-        f'IF(AND({is_k},{doc}<>"",{found}=1,ISNUMBER({oa}),{same}=0),"Uyarı: Cek_Senet sekmesindeki evrakla para birimi veya tutar (originalAmount) tutmuyor; evrak bağlanmaz ve mutabakatta listelenir; ","")',
-        f'IF(AND({is_k},{found}>1),"Uyarı: Cek_Senet sekmesinde bu cari ve seri no ile birden çok evrak var; evrak bağlanmaz ve mutabakatta listelenir; ","")',
+        f'IF(AND({is_k},{doc}<>"",{found}>=1,ISNUMBER({oa}),{same}=0),"Uyarı: Cek_Senet sekmesindeki evrakla para birimi veya tutar (originalAmount) tutmuyor; evrak bağlanmaz ve mutabakatta listelenir; ","")',
+        f'IF(AND({is_k},{same}>1),"Uyarı: Cek_Senet sekmesinde bu cari, seri no, para birimi ve tutarla birden çok evrak var; evrak bağlanmaz ve mutabakatta listelenir; ","")',
+        f'IF(AND({is_k},ISNUMBER({oa}),ISNUMBER({os_}),{os_}<{oa}),"Uyarı: kısmen ödenmiş evrak; ilk tutarla (originalAmount) bağlama karara bağlandı ama sistemde henüz yok (ayrı dilim). O gelene kadar sistem açık tutarı karşılaştırır, evrak bağlanmaz, tam riskte kalır ve mutabakatta listelenir; ","")',
     ]
 
 
@@ -258,7 +260,7 @@ build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayım
 
 build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC) — nasıl doldurulur",
       "Bu dosya finans açılışının hazırlık dosyasıdır: açık alacak ve borçlar fatura bazında (YOL-D52), çek/senet portföyü (YOL-D53), banka/kasa hesap tanımları, kasa/banka açılış bakiyeleri ve kredi anapara bakiyeleri. Cari kodu olarak Mikro cari kodu yazılır (cari açılış dosyasındaki sourceId/integrationCode). Dövizli kalemler kendi dövizinde yazılır; açık alacak/borçta her dövizli kalemin fatura kuru ve TL karşılığı da yazılır: TL karşılığını ERP kalan açık tutar × fatura kuru olarak hesaplar, dosyadaki değer yalnız karşılaştırma içindir, tutmazsa uyarı çıkar (YOL-D103, YOL-D105); yuvarlama kalem bazında kuruşa, yarım yukarı (FNS-D164). TL kalemde iki kolon boş kalır. Açılış bakiyelerini Finans önerir, Finans Müdürü (yoksa Genel Müdür) onaylar; hazırlayan onaylayamaz (ROL-D41, YOL-D51).",
-      [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81). Açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı 'KarsiliksizEvrak' kalem türüyle bu sekmeye yazılır: belge no = çek/senet seri no, vade = karşılıksız/protesto günü (zorunlu). Sistem satırı aynı carinin Cek_Senet sekmesindeki karşılıksız/protestolu evrakına (aynı seri no, para birimi ve tutar) bir kez bağlar; tahsilat bu kaleme dağıtıldıkça evrakın riski de düşer. Eşleşmeyen satır yine yüklenir, turuncu uyarı verir ve açılış mutabakat raporunda listelenir (YOL-D115; SINAN-CEVAP 7654029844, 7655514554, 7657376509).",
+      [("Acik_Alacak", "Müşteri açık kalemleri (Mikro 120). Faturaya bağlanmamış avans/fazla ödeme ayrı satırdır, 'kalemTuru' ile (YOL-D81). Açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı 'KarsiliksizEvrak' kalem türüyle bu sekmeye yazılır: belge no = çek/senet seri no, vade = karşılıksız/protesto günü (zorunlu). Sistem satırı aynı carinin Cek_Senet sekmesindeki karşılıksız/protestolu evrakına (aynı seri no, para birimi ve tutar) bir kez bağlar. Canlı öncesi kısmen ödenmiş evrakta ilk tutarla (originalAmount) karşılaştırma karara bağlandı (SINAN-CEVAP 7657376509 md.1) ama sistemde henüz yoktur; o dilim gelene kadar sistem açık tutarı karşılaştırır ve kısmen ödenmiş evrak bağlanmaz (Kontrol bunu turuncu uyarıyla gösterir); tahsilat bu kaleme dağıtıldıkça evrakın riski de düşer. Eşleşmeyen satır yine yüklenir, turuncu uyarı verir ve açılış mutabakat raporunda listelenir (YOL-D115; SINAN-CEVAP 7654029844, 7655514554, 7657376509).",
         [("sourceSystem", "sys", "enum:MIKRO", True, "MIKRO.", 11), SID,
          ("partyCode", "sys", "code", True, "Müşterinin Mikro cari kodu.", 14),
          ("kalemTuru", "sys", "enum:Fatura|Avans|FazlaOdeme|KarsiliksizEvrak", True, "Fatura satırı, faturaya bağlanmamış avans/fazla ödeme (YOL-D81) veya açılışta elde bulunan karşılıksız çekin/protestolu senedin alacağı (KarsiliksizEvrak, YOL-D115).", 11),

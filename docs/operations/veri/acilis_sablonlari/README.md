@@ -81,8 +81,11 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
   evrak) yine yüklenir, turuncu uyarı verir (`opening_instrument_not_found`, `opening_instrument_mismatch`) ve açılış
   mutabakat raporunda listelenir (`python3 tools/migration/reconcile_opening_totals.py ... --exceptions`); evrak tam riskte
   kalır. Ters sırada yüklenirse satır bağlanmaz; sonradan bağlama yoktur. Kontrol sütunu aynı dosyadaki `Cek_Senet`
-  sekmesine bakarak bu uyarıları önceden gösterir. Canlı öncesi kısmen ödenmiş evrakta karşılaştırma ilk tutarla
-  (`originalAmount`) yapılır (SINAN-CEVAP 7657376509 md.1; sistem tarafı ayrı dilimde gelir).
+  sekmesine bakarak bu uyarıları önceden gösterir (cari kodunu metin olarak karşılaştırır; sistemin cari çözümlemesini
+  göremez). Canlı öncesi kısmen ödenmiş evrakta ilk tutarla (`originalAmount`) karşılaştırma karara bağlandı
+  (SINAN-CEVAP 7657376509 md.1) ama sistemde henüz yoktur: o dilim gelene kadar sistem açık tutarı karşılaştırır,
+  kısmen ödenmiş evrak bağlanmaz, tam riskte kalır ve mutabakatta listelenir. Kontrol böyle satırda ayrıca geçici
+  turuncu uyarı verir.
 - `erpUrunKarti` hazırlık kolonudur (S-2 önerilen kart adı, ERP kodu belli olana kadar yardımcı) ve
   CSV'ye yazılmaz. Aynı Mikro kodu farklı ERP kartlarına düşebilir (KIM-D90); her satır kendi
   `productCode`'unu taşır.

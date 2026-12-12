@@ -185,7 +185,7 @@ for k, (kind, status, cur) in enumerate(RECEIVED):
     if status in ("Bounced", "Protested"):
         code = p["codes"]["Customer"]
         outst = amount if status == "Bounced" else round(amount * 0.6, 2)
-        line = ["MIKRO", f"AR-{code}-KE", code, "KarsiliksizEvrak", row[5], row[10], due, cur, amount, outst]
+        line = ["MIKRO", f"AR-{code}-KE", code, "KarsiliksizEvrak", row[5], row[10], due + dt.timedelta(days=2), cur, amount, outst]  # dueOn = bounce/protest day
         for col, v in enumerate(line, start=1):
             ar.cell(ar_next, col, v)
         ar_next += 1
