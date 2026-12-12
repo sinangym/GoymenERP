@@ -25,6 +25,7 @@ internal sealed class ReportingHarness
     public FakeTrialBalance TrialBalance { get; } = new();
     public FakePartyAging PartyAging { get; } = new();
     public FakeIntercompany Intercompany { get; } = new();
+    public FakeCustomerReturns CustomerReturns { get; } = new();
     public Action? SavingExport { get; set; }
     public Action? SavedExport { get; set; }
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
@@ -42,7 +43,7 @@ internal sealed class ReportingHarness
         var user = new FakeUser(actor, companyId);
         LastCompany = company; LastUser = user;
         return new ReportingServiceV1(Database(company), company, user, authority, StockAging, NotConnected, Recall,
-            Intercompany, TrialBalance, PartyAging, Audit, new FakeCorrelation(), new FixedTime());
+            Intercompany, TrialBalance, PartyAging, CustomerReturns, Audit, new FakeCorrelation(), new FixedTime());
     }
 
     public ReportingDbContext Database(ICompanyContext? company = null) => new(
@@ -223,4 +224,20 @@ internal sealed class FakeIntercompany : IReportingIntercompanySourceV1
     public Task<ReportingIntercompanySourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
         CancellationToken cancellationToken = default)
     { AfterRead?.Invoke(); return Task.FromResult(new ReportingIntercompanySourcePageV1(Outcome, companyId, Rows, false)); }
+}
+
+internal sealed class FakeCustomerReturns : IReportingCustomerReturnSourceV1
+{
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
+    public List<(Guid Company, DateOnly From, DateOnly To, int Page, int PageSize)> Asked { get; } = [];
+    public List<ReportingCustomerReturnSourceRowV1> Rows { get; } = [];
+    public bool HasMore { get; set; }
+    public Guid? AnswerAs { get; set; }
+
+    public Task<ReportingCustomerReturnSourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        Asked.Add((companyId, from, to, page, pageSize));
+        return Task.FromResult(new ReportingCustomerReturnSourcePageV1(Outcome, AnswerAs ?? companyId, Rows, HasMore));
+    }
 }
