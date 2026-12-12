@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 319,
+  "count": 327,
   "critical_count": 17,
-  "company_wide_count": 304,
-  "role_matrix_rows": 319,
+  "company_wide_count": 312,
+  "role_matrix_rows": 327,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -15934,7 +15934,321 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "ALS-D133 registered only; native service control source a8f78eae3. No role proposal or effective grant. Exact-head SQL/browser/CI/K3 pending."
+    },
+    {
+      "permission": "finance.customer-instrument.endorse",
+      "constant": "FinanceCustomerInstrumentEndorse",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 6,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:787",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2161",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2504",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:71",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs:78",
+            "src/backend/Modules/Finance/README.md:148"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/FinanceCustomerInstrumentPermissionRegistrationTests.cs:20"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.given-instrument.read",
+      "constant": "FinanceGivenInstrumentRead",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 18,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:795",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2162",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2505",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:73",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:78",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:243",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:305",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:588",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:618",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:648",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:678",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:711",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:744",
+            "src/backend/GoymenERP.Api/Shell/ShellCapabilityRegistryAuthorities.cs:790",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:77",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:86",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Shell/FinanceShellCapabilityProvider.cs:339",
+            "src/backend/Modules/Finance/README.md:177"
+          ]
+        },
+        "frontend": {
+          "occurrences": 1,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/finance/GivenInstrumentsPage.tsx:12"
+          ]
+        },
+        "test": {
+          "occurrences": 2,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/FinanceGivenInstrumentPermissionRegistrationTests.cs:15",
+            "tests/GoymenERP.Finance.UnitTests/FinanceShellCapabilityProviderTests.cs:149"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.given-instrument.amount.read",
+      "constant": "FinanceGivenInstrumentAmountRead",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 4,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:796",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2163",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2506",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:78"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/FinanceGivenInstrumentPermissionRegistrationTests.cs:16"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.given-instrument.issue",
+      "constant": "FinanceGivenInstrumentIssue",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 5,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:797",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2164",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2507",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:79",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs:63"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/FinanceGivenInstrumentPermissionRegistrationTests.cs:17"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.given-instrument.pay",
+      "constant": "FinanceGivenInstrumentPay",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 5,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:798",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2165",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2508",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:80",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs:64"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/FinanceGivenInstrumentPermissionRegistrationTests.cs:18"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.given-instrument.status.change",
+      "constant": "FinanceGivenInstrumentStatusChange",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 4,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:799",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2166",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2509",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePermissionNames.cs:81"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/FinanceGivenInstrumentPermissionRegistrationTests.cs:19"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.party-offsets.propose",
+      "constant": "FinancePartyOffsetsPropose",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 6,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:822",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2170",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2513",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePartyOffsetV1.cs:12",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs:41",
+            "src/backend/Modules/Finance/README.md:717"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 2,
+          "locations": [
+            "tests/GoymenERP.Finance.UnitTests/FinancePartyOffsetServiceTests.cs:195",
+            "tests/GoymenERP.Identity.UnitTests/FinancePartyOffsetPermissionRegistrationTests.cs:9"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+    },
+    {
+      "permission": "finance.party-offsets.approve",
+      "constant": "FinancePartyOffsetsApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 5,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:823",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2171",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2514",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/FinancePartyOffsetV1.cs:13",
+            "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyOffsetServiceV1.cs:42"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 2,
+          "locations": [
+            "tests/GoymenERP.Finance.UnitTests/FinancePartyOffsetServiceTests.cs:196",
+            "tests/GoymenERP.Identity.UnitTests/FinancePartyOffsetPermissionRegistrationTests.cs:10"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
     }
   ],
-  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance."
+  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows with no role proposal (327)."
 }
