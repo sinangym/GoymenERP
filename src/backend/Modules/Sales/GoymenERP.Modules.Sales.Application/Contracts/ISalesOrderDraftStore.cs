@@ -292,6 +292,26 @@ public interface ISalesOrderDraftStore
         throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Staged acceptance is not supported.");
 
     /// <summary>
+    /// B2c-3: the quantity of each service order line among <paramref name="salesOrderLineIds"/> on ACTIVE invoice lines of this
+    /// company — what an order close or cancel keeps as invoiced (the rest is closed). Absent lines hold nothing.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> FindActiveServiceInvoicedQuantitiesAsync(IReadOnlyCollection<Guid> salesOrderLineIds,
+        CancellationToken cancellationToken = default) =>
+        throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Service line invoicing is not supported.");
+
+    /// <summary>
+    /// B2c-3 (review P2-1): this company's open (neither cancelled nor closed) orders of <paramref name="companyAccountId"/> whose
+    /// invoicing gate can be open (internally approved, or rejected with an approved archive), that are not subcontract (fason) orders and that hold at least
+    /// one active service (HZM) line SQL cannot call fully invoiced (active invoiced sum below its current quantity, or an archived
+    /// revision whose quantity text SQL does not compare) — newest first (created, id), at most <paramref name="limit"/>, after
+    /// the opaque <paramref name="cursor"/> of the previous page (bound to the company and the account); <c>NextCursor</c> reaches
+    /// the rest. The caller decides the gate, the basis revision and what is left to invoice.
+    /// </summary>
+    Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor,
+        CancellationToken cancellationToken = default) =>
+        throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Service line orders are not supported.");
+
+    /// <summary>
     /// F-018 / plan S1: the limit warnings recorded on the company's draft, newest first and at most
     /// <see cref="SalesDraftRiskWarningsApiV1.MaximumListed"/> + 1 (so the caller knows whether more exist; append-only, no
     /// amount). Another company's draft, or none, is null (never 403).
@@ -741,3 +761,6 @@ public sealed record SalesOrderRiskWarningRecord(
     DateTimeOffset RecordedAtUtc,
     DateOnly CheckBusinessDay,
     string RiskSourceContract);
+
+/// <summary>B2c-3: one page of the orders holding service lines of one customer account; <c>NextCursor</c> null on the last page.</summary>
+public sealed record SalesServiceLineOrderPage(IReadOnlyList<SalesOrderDraft> Items, string? NextCursor);

@@ -51,7 +51,8 @@ public sealed class AccountingInventoryCostSourceReaderV1(ICompanyContext compan
         {
             if (line is null || line.LineId == Guid.Empty || line.LineNo < 1 || !lineIds.Add(line.LineId)
                 || !numbers.Add(line.LineNo)) throw Invalid("sales_cost_line_invalid");
-            if (line.ItemType == "Service")
+            // B2c-3: a service (HZM) order line invoiced without a dispatch note names its order line instead of a shipment.
+            if (line.ItemType == "Service" || line.ServiceLineSource is not null)
             {
                 if (line.ShipmentSource is not null) throw Invalid("sales_cost_service_shipment_invalid");
                 continue;
