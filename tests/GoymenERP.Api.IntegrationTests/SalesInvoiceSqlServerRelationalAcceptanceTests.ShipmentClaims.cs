@@ -15,7 +15,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var invoice = await FinalizedAsync(run, "claim", "SENTETIK-CLAIM-1", Guid.NewGuid().ToString("D"),
             "SENTETIK-checker", "SENTETIK-finalizer");
-        var ids = invoice.Lines.Select(x => x.Share.ShipmentId).ToArray(); var unknown = Guid.NewGuid();
+        var ids = invoice.Lines.Select(x => x.Share.ShipmentId!.Value).ToArray(); var unknown = Guid.NewGuid();
         var payload = await run.ScalarAsync<string>("SELECT PayloadJson FROM sales.OutboxMessages WHERE CompanyId=@company AND AggregateId=@id AND EventType=N'sales.invoice.finalized.v1'",
             ("@company", CompanyA), ("@id", invoice.Id));
         var eventId = await run.ScalarAsync<Guid>("SELECT Id FROM sales.OutboxMessages WHERE CompanyId=@company AND AggregateId=@id AND EventType=N'sales.invoice.finalized.v1'",
@@ -83,7 +83,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
                 return Task.CompletedTask;
             }
             var result = await new SalesFinalizedShipmentClaimReadPortV1(scope.Context, company)
-                .ReadAsync(CompanyA, [invoice.Lines[0].Share.ShipmentId], Fence);
+                .ReadAsync(CompanyA, [invoice.Lines[0].Share.ShipmentId!.Value], Fence);
             Assert.Equal(SalesShipmentClaimReadOutcomeV1.Unavailable, result.Outcome);
             Assert.Empty(result.Items); Assert.Null(result.SourceVersion); Assert.Equal(3, calls);
         }
@@ -143,7 +143,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
                 invoice.Id, invoice.Version, "SENTETIK", OfficialProof(invoice), _ => Task.CompletedTask);
         var cancelled = await run.ScalarAsync<string>("SELECT PayloadJson FROM sales.OutboxMessages WHERE CompanyId=@company AND Id=@id",
             ("@company", CompanyA), ("@id", cancellation.Cancellation.CancellationId));
-        var ids = invoice.Lines.Select(x => x.Share.ShipmentId).ToArray();
+        var ids = invoice.Lines.Select(x => x.Share.ShipmentId!.Value).ToArray();
         await using (var scope = run.Store(CompanyA))
         {
             var reader = new SalesFinalizedShipmentClaimReadPortV1(scope.Context, new ClaimCompany(CompanyA));

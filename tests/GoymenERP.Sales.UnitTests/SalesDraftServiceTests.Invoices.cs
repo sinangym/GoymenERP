@@ -861,7 +861,7 @@ public sealed partial class SalesDraftServiceTests
     }
 
     /// <summary>An in-memory invoice store with the attempt rules of the real one (same key + content + actor replays; else 409).</summary>
-    private sealed class FakeInvoiceStore : ISalesInvoiceStore
+    private sealed partial class FakeInvoiceStore : ISalesInvoiceStore
     {
         public Dictionary<Guid, SalesInvoice> Stored { get; } = [];
         public Dictionary<string, (string Hash, string Actor, Guid Invoice, string Correlation)> Attempts { get; } = [];

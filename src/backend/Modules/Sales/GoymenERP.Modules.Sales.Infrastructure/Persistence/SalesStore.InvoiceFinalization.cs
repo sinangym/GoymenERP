@@ -265,7 +265,7 @@ public sealed partial class SalesStore
             functionalNet = functionalTotals?.Net.Amount,
             functionalVat = functionalTotals?.Vat.Amount,
             functionalWithholding = functionalTotals?.Withholding.Amount,
-            lines = invoice.Lines.OrderBy(line => line.LineNo).Select(line => new
+            lines = invoice.Lines.OrderBy(line => line.LineNo).Select(line => line.Share.IsServiceLine ? (object)new
             {
                 lineId = line.Id,
                 line.LineNo,
@@ -286,8 +286,32 @@ public sealed partial class SalesStore
                 functionalVat = line.Functional?.Amounts.Vat.Amount,
                 functionalWithholding = line.Functional?.Amounts.Withholding.Amount,
                 functionalPayable = line.Functional?.Amounts.Payable.Amount,
-                shipmentSource = new SalesInvoiceShipmentSourceV1(line.Share.ShipmentId, line.Share.DispatchNoteId,
-                    line.Share.NoteLineNo, line.Share.SalesOrderId, line.Share.SalesOrderLineId, line.Share.PriceBasisRevision,
+                // B2c-3: a service (HZM) line has no shipment; its order line is its source (a stock-only event is unchanged).
+                serviceLineSource = new SalesInvoiceServiceLineSourceV1(line.Share.SalesOrderId, line.Share.SalesOrderLineId,
+                    line.Share.PriceBasisRevision, line.Share.ProductId, line.Share.UnitId, line.Share.QuantityText),
+            } : new
+            {
+                lineId = line.Id,
+                line.LineNo,
+                line.Share.ProductId,
+                line.Share.UnitId,
+                line.Share.Quantity,
+                line.Share.Tax.ItemType,
+                line.Share.Tax.BuyerSituation,
+                line.VatPercent,
+                line.WithholdingShare,
+                line.Share.Tax.ExemptionCode,
+                line.Share.Tax.WithholdingCode,
+                net = line.Amounts.Net.Amount,
+                vat = line.Amounts.Vat.Amount,
+                withholding = line.Amounts.Withholding.Amount,
+                payable = line.Amounts.Payable.Amount,
+                functionalNet = line.Functional?.Amounts.Net.Amount,
+                functionalVat = line.Functional?.Amounts.Vat.Amount,
+                functionalWithholding = line.Functional?.Amounts.Withholding.Amount,
+                functionalPayable = line.Functional?.Amounts.Payable.Amount,
+                shipmentSource = new SalesInvoiceShipmentSourceV1(line.Share.ShipmentId!.Value, line.Share.DispatchNoteId!.Value,
+                    line.Share.NoteLineNo!.Value, line.Share.SalesOrderId, line.Share.SalesOrderLineId, line.Share.PriceBasisRevision,
                     line.Share.ProductId, line.Share.UnitId, line.Share.QuantityText),
             }).ToArray(),
         }, Json);
