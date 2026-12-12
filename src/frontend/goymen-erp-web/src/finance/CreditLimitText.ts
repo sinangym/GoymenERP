@@ -45,8 +45,8 @@ export const CREDIT_LIMIT_TEXT = {
   ownPending: 'Sizin öneriniz — önerenden farklı bir onay yetkilisi karar vermeli.',
   pendingHidden: 'Bekleyen öneriler yalnız öneri veya onay yetkisi olana gösterilir.',
   detailHeading: 'Hesap ayrıntısı',
-  /** The Cari owner does not show this account's party to the caller (screen review G4: no id fragment instead). */
-  partyHidden: 'Cari bu yetkiyle gösterilmiyor',
+  /** Shown once under the table when Cari does not show some accounts' party to the caller (screen review G4). */
+  partyHidden: 'Bazı hesapların carisi bu yetkiyle gösterilmiyor; bu hesaplar listedeki sırasıyla numaralandı.',
   effectiveHeading: 'Geçerli limit',
   pendingHeading: 'Bekleyen öneri',
   newHeading: 'Yeni hesap için limit',
@@ -152,6 +152,9 @@ export const creditLimitIssueText = (code: string): string => CREDIT_LIMIT_ISSUE
 /** A short, non-identifying reference for an id the read carries without a name. */
 export const shortCreditLimitReference = (id: string): string => id.slice(0, 8)
 
-export const creditLimitAccountName = (reference: string): string => `Cari hesap ${reference} ayrıntısını aç`
+export const creditLimitAccountName = (party: string): string => `${party} ayrıntısını aç`
+
+/** An account whose party Cari does not show: told apart by its place among such rows, never by an id fragment. */
+export const creditLimitHiddenParty = (ordinal: number): string => `Carisi gösterilmeyen hesap ${ordinal}`
 
 export const creditLimitCurrencyReference = (reference: string): string => `Para birimi ${reference}`
