@@ -730,6 +730,48 @@ public sealed class ReportingServiceTests
         Assert.Equal(("reporting.report.exported.v1", 1), (Assert.Single(harness.Audit.Events).EventType, file.RowCount));
     }
 
+    [Fact]
+    public async Task A_customer_return_export_writes_the_state_as_the_screen_shows_it_while_the_run_keeps_the_wire_value()
+    {
+        var harness = new ReportingHarness();
+        harness.CustomerReturns.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 7), "PendingApproval"));
+        harness.CustomerReturns.Rows.Add(ReturnRow(2, new DateOnly(2026, 11, 8), "Cancelled"));
+        harness.CustomerReturns.Rows.Add(ReturnRow(3, new DateOnly(2026, 11, 9), "SENTETIK-FutureState"));
+        var service = harness.Service(Reader, [.. ReturnRead, ErpPermissions.ReportingExport]);
+
+        // The run result is the owner's wire value; the screen maps it (reportingText.ts cellValueLabels).
+        var table = await service.RunAsync("customer-returns", ReturnPeriod(), null, null);
+        Assert.Equal(new string?[] { "PendingApproval", "Cancelled", "SENTETIK-FutureState" }, table.Rows.Select(row => row[4]).ToArray());
+
+        // The file has no screen: the state leaves as the screen's text; a state without a text is written as sent (as the screen shows it).
+        var csv = await service.ExportAsync("customer-returns", new ReportingExportRequestV1("csv", ReturnPeriod(), 1, 100,
+            ["customerDocumentNo", "state", "lineCount"]));
+        Assert.Equal("Müşteri belge no,Durum,Satır,İade kimliği\r\n"
+            + "SENTETIK-MIF-1,Onay bekliyor,1,7e000000-0000-4000-8000-000000000001\r\n"
+            + "SENTETIK-MIF-2,İptal edildi,1,7e000000-0000-4000-8000-000000000002\r\n"
+            + "SENTETIK-MIF-3,SENTETIK-FutureState,1,7e000000-0000-4000-8000-000000000003\r\n",
+            Encoding.UTF8.GetString(csv.Content, 3, csv.Content.Length - 3));
+
+        var xlsx = await service.ExportAsync("customer-returns", new ReportingExportRequestV1("xlsx", ReturnPeriod(), 1, 100, ["state"]));
+        using var archive = new ZipArchive(new MemoryStream(xlsx.Content));
+        var sheet = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
+        Assert.Contains("<t xml:space=\"preserve\">Onay bekliyor</t>", sheet, StringComparison.Ordinal);
+        Assert.Contains("<t xml:space=\"preserve\">İptal edildi</t>", sheet, StringComparison.Ordinal);
+        Assert.DoesNotContain(">PendingApproval<", sheet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_the_customer_return_state_has_export_value_texts_and_an_other_column_or_report_keeps_its_value()
+    {
+        Assert.Equal(new[] { "customer-returns" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        Assert.Equal(new[] { "state" }, ReportingTextsTrV1.CellValueLabels["customer-returns"].Keys.ToArray());
+        Assert.Equal("Kesinleşti", ReportingTextsTrV1.CellValue("customer-returns", "state", "Finalized"));
+        Assert.Equal("Finalized", ReportingTextsTrV1.CellValue("customer-returns", "customerDocumentNo", "Finalized"));
+        // The intercompany status has no screen text (reportingText.ts), so its file keeps the owner's value.
+        Assert.Equal("Finalized", ReportingTextsTrV1.CellValue("intercompany", "status", "Finalized"));
+        Assert.Null(ReportingTextsTrV1.CellValue("customer-returns", "state", null));
+    }
+
     private static async Task<(int, string)> Code(Func<Task> action)
     {
         var exception = await Assert.ThrowsAsync<ReportingException>(action);
