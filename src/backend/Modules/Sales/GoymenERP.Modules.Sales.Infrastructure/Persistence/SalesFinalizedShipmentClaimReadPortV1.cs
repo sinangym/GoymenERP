@@ -55,9 +55,9 @@ public sealed class SalesFinalizedShipmentClaimReadPortV1(SalesDbContext db, ICo
         async Task<Snapshot> ReadSnapshot()
         {
             if (ids.Length == 0) return new Snapshot([], [], [], []);
-            var lines = await Rows(db.InvoiceLines.AsNoTracking().Where(x => x.CompanyId == companyId && ids.Contains(x.ShipmentId))
+            var lines = await Rows(db.InvoiceLines.AsNoTracking().Where(x => x.CompanyId == companyId && x.ShipmentId != null && ids.Contains(x.ShipmentId.Value))
                 .OrderBy(x => x.InvoiceId).ThenBy(x => x.LineNo)
-                .Select(x => new Line(x.CompanyId, x.InvoiceId, x.LineId, x.LineNo, x.ShipmentId, x.DispatchNoteId, x.NoteLineNo,
+                .Select(x => new Line(x.CompanyId, x.InvoiceId, x.LineId, x.LineNo, x.ShipmentId!.Value, x.DispatchNoteId!.Value, x.NoteLineNo!.Value,
                     x.SalesOrderId, x.SalesOrderLineId, x.PriceBasisRevision, x.ProductId, x.UnitId, x.QuantityText, x.ReleasedAtUtc)));
             var invoiceIds = lines.Select(x => x.InvoiceId).Distinct().ToArray();
             if (invoiceIds.Length == 0) return new Snapshot(lines, [], [], []);
@@ -148,11 +148,16 @@ public sealed class SalesFinalizedShipmentClaimReadPortV1(SalesDbContext db, ICo
             if (body is null || body.CompanyId != companyId || body.InvoiceId != header.InvoiceId
                 || body.Version != finalized.Version || body.AdmissionId != finalized.AdmissionId || body.FinalizedBy != finalized.FinalizedBy
                 || body.Lines is not { Length: > 0 and <= MaximumHistoryRows }
+                // B2c-3: a service (HZM) line carries its order line source instead of a shipment source — exactly one of them.
                 || body.Lines.Any(x => x is null || x.LineId == Guid.Empty || x.LineNo < 1
-                    || x.ShipmentSource is null || x.ShipmentSource.ShipmentId == Guid.Empty)
+                    || (x.ShipmentSource is null) == (x.ServiceLineSource is null)
+                    || x.ShipmentSource is not null && x.ShipmentSource.ShipmentId == Guid.Empty
+                    || x.ServiceLineSource is not null && (x.ServiceLineSource.SalesOrderId == Guid.Empty
+                        || x.ServiceLineSource.SalesOrderLineId == Guid.Empty))
                 || body.Lines.Select(x => x.LineId).Distinct().Count() != body.Lines.Length
                 || body.Lines.Select(x => x.LineNo).Distinct().Count() != body.Lines.Length
-                || body.Lines.Select(x => x.ShipmentSource!.ShipmentId).Distinct().Count() != body.Lines.Length) throw Invalid();
+                || body.Lines.Where(x => x.ShipmentSource is not null).Select(x => x.ShipmentSource!.ShipmentId).Distinct().Count()
+                    != body.Lines.Count(x => x.ShipmentSource is not null)) throw Invalid();
             var sourceLine = body.Lines.Single(x => x.LineId == line.LineId && x.LineNo == line.LineNo);
             var expected = new SalesInvoiceShipmentSourceV1(line.ShipmentId, line.DispatchNoteId, line.NoteLineNo,
                 line.SalesOrderId, line.SalesOrderLineId, line.PriceBasisRevision, line.ProductId, line.UnitId, line.QuantityText);
@@ -216,7 +221,8 @@ public sealed class SalesFinalizedShipmentClaimReadPortV1(SalesDbContext db, ICo
     private static string Encode<T>(T value) => JsonSerializer.Serialize(value, Json);
     private static string Sha(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private sealed record Payload(Guid CompanyId, Guid InvoiceId, long Version, Guid AdmissionId, string FinalizedBy, PayloadLine[] Lines);
-    private sealed record PayloadLine(Guid LineId, int LineNo, Guid ProductId, Guid UnitId, decimal Quantity, SalesInvoiceShipmentSourceV1? ShipmentSource);
+    private sealed record PayloadLine(Guid LineId, int LineNo, Guid ProductId, Guid UnitId, decimal Quantity, SalesInvoiceShipmentSourceV1? ShipmentSource,
+        SalesInvoiceServiceLineSourceV1? ServiceLineSource = null);
     internal sealed record Line(Guid CompanyId, Guid InvoiceId, Guid LineId, int LineNo, Guid ShipmentId, Guid DispatchNoteId,
         int NoteLineNo, Guid SalesOrderId, Guid SalesOrderLineId, int PriceBasisRevision, Guid ProductId, Guid UnitId,
         string QuantityText, DateTimeOffset? ReleasedAtUtc);

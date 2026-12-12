@@ -391,6 +391,12 @@ internal sealed class DraftCancellationRow : ISalesTenantRow
     public string ImpactToken { get; set; } = string.Empty;
     public string ImpactJson { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// B2c-3 (SINAN-CEVAP #1189 7592231410 item 4): the quantity of each service line on active invoices at the cancellation, as a
+    /// JSON array of <c>{ lineId, quantity }</c> (exact invariant text) — only that part stays invoiceable. Null when none.
+    /// </summary>
+    public string? InvoicedServiceLinesJson { get; set; }
 }
 
 /// <summary>

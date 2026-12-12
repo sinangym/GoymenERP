@@ -18,7 +18,8 @@ namespace GoymenERP.Modules.Sales.Application;
 /// company's delivery tolerance read ONLY through <see cref="ISettingsSalesPolicyProviderV1"/> for the order's business date
 /// (SAT-D29 b; the date Sales reads its other Settings profiles on). The tolerance is asked only when a line needs it. A missing,
 /// refused, inactive, out-of-window, other-company or malformed policy is <c>PolicyUnavailable</c> — never a default; an
-/// owner that is not composed, fails or answers a malformed value is <c>Unreadable</c> — never zero.</item>
+/// owner that is not composed, fails or answers a malformed value is <c>Unreadable</c> — never zero. A service (HZM) line of a
+/// normal order is judged instead by its finalized invoiced quantity against its target (Issue #1189).</item>
 /// <item><b>Owner composition</b>: source/allocation, invoicing and financial closure are read through the
 /// <see cref="ISalesOrderOwnerAxesSourceV1"/> seam. No composition means NoSource; missing evidence never means completion.
 /// The invoicing axis carries the Sales-owned
@@ -127,7 +128,9 @@ public sealed partial class SalesDraftService
             var query = new SalesOrderClosureQueryV1(scope.CompanyId, draft.Id, draft.Header.PartyId,
                 draft.Header.CompanyAccountId, draft.IsSubcontractService,
                 draft.Lines.Select(line => new SalesOrderClosureLineV1(line.Id, line.Product.ProductId, line.OrderUnit.UnitId,
-                    line.OrderUnit.IsKilogram, realization.Lines.SingleOrDefault(item => item.LineId == line.Id)?.Shipped)).ToArray());
+                    line.OrderUnit.IsKilogram, realization.Lines.SingleOrDefault(item => item.LineId == line.Id)?.Shipped,
+                    line.IsServiceLine, line.IsServiceLine && draft.ServiceLineInvoiceTarget(line.Id) is { } target
+                        ? target.ToString(CultureInfo.InvariantCulture) : null)).ToArray());
             answer = await GuardedAsync(scope, permission, () => owner.ReadOrderOwnerAxesAsync(query,
                 async token => { _ = await RequireStillAsync(scope, permission, token); }, cancellationToken), cancellationToken);
         }
@@ -286,10 +289,15 @@ public sealed partial class SalesDraftService
         var returned = withReturns ? await ApprovedReturnsAsync(scope, permission, draft, cancellationToken) : null;
         var closed = draft.State == SalesDraftState.Closed;
         // SAT-D17: a line closed with a shortfall is measured as a closed line, beside the lines of a closed order.
-        var needsTolerance = ordered.Any(line => SalesRealizationCalculator.NeedsTolerance(recorded[line.Id].Shipped,
-            closed || draft.IsLineClosed(line.Id)));
+        var serviceLines = !draft.IsSubcontractService && ordered.Any(line => line.IsServiceLine);
+        var needsTolerance = ordered.Any(line => !(serviceLines && line.IsServiceLine)
+            && SalesRealizationCalculator.NeedsTolerance(recorded[line.Id].Shipped, closed || draft.IsLineClosed(line.Id)));
         var policy = needsTolerance ? await ToleranceAsync(scope, permission, draft, cancellationToken) : null;
         var policyUnavailable = needsTolerance && policy is null;
+        // Sinan, Issue #1189 ("Onaylı miktar faturalanınca"): a service (HZM) line of a normal order is realized by its finalized
+        // invoiced quantity against its target (approved basis − cancelled − closed), never by a shipment. Read only when the
+        // order holds one; subcontract orders are unchanged. Such a line needs no tolerance.
+        var invoiced = serviceLines ? await ReadInvoicedQuantitiesAsync(scope, draft, cancellationToken, permission) : null;
 
         var lines = new List<(SalesDraftLineRealizationV1 Wire, LineRealizationState State, bool Warning)>(ordered.Length);
         foreach (var line in ordered)
@@ -297,6 +305,32 @@ public sealed partial class SalesDraftService
             var (shipped, delivered) = recorded[line.Id];
             var (basisQuantity, basisText) = basis.Lines[line.Id];
             var lineClosed = closed || draft.IsLineClosed(line.Id);
+            if (serviceLines && line.IsServiceLine)
+            {
+                // An unreadable read, an unknown target or more invoiced than it: the whole axis is unread (fail-closed).
+                if (ServiceLineRealization(draft.ServiceLineInvoiceTarget(line.Id), basisQuantity.Value,
+                        invoiced is { } read ? read.Quantities.GetValueOrDefault(line.Id) : null) is not { } service)
+                {
+                    return Unreadable(ordered, basis);
+                }
+
+                Quantity deviation;
+                try
+                {
+                    deviation = Quantity.Of(service.Deviation, line.Quantity.Unit);
+                }
+                catch (ArgumentException)
+                {
+                    return Unreadable(ordered, basis);
+                }
+
+                lines.Add((new SalesDraftLineRealizationV1(line.Id, line.LineNo, line.OrderUnit.UnitId, basisText,
+                    QuantityText(shipped), QuantityText(delivered), service.State.ToString(), service.Direction.ToString(),
+                    QuantityText(deviation), null, false, false, ClosedRemainder(draft, line.Id), returned?.GetValueOrDefault(line.Id)),
+                    service.State, false));
+                continue;
+            }
+
             if (policyUnavailable && SalesRealizationCalculator.NeedsTolerance(shipped, lineClosed))
             {
                 // No approved tolerance: the facts stay visible, nothing is judged (no direction, deviation, band or state).
@@ -470,6 +504,19 @@ public sealed partial class SalesDraftService
             return null;
         }
     }
+
+    /// <summary>
+    /// A service line's realization (Sinan, Issue #1189): invoiced = target → <see cref="LineRealizationState.Completed"/>;
+    /// nothing invoiced → <see cref="LineRealizationState.NotStarted"/> (the one NotStarted shape: "Under" by the measured
+    /// quantity); between → <see cref="LineRealizationState.Partial"/> ("Under" by target − invoiced). An unknown target or
+    /// invoiced read, or more invoiced than the target, is null (never judged, fail-closed). No tolerance applies: exact.
+    /// </summary>
+    private static (LineRealizationState State, DeliveryDeviationDirection Direction, decimal Deviation)? ServiceLineRealization(
+        decimal? target, decimal measured, decimal? invoiced) =>
+        target is not { } goal || invoiced is not { } billed || goal < 0m || billed < 0m || billed > goal ? null
+        : billed == goal ? (LineRealizationState.Completed, DeliveryDeviationDirection.None, 0m)
+        : billed == 0m ? (LineRealizationState.NotStarted, DeliveryDeviationDirection.Under, measured)
+        : (LineRealizationState.Partial, DeliveryDeviationDirection.Under, goal - billed);
 
     private static SalesDraftRealizationAxisV1 Unreadable(IReadOnlyList<SalesOrderDraftLine> ordered, MeasurementBasis basis) =>
         new(SalesDraftStatusAxisStatesV1.Unreadable, false, basis.Revision, null,
