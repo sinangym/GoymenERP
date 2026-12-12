@@ -25,7 +25,7 @@ import {
   type OrderAttemptSnapshot,
   type OrderAttemptState,
 } from './orderAttempt'
-import { SalesContactInformationSourceContext, SalesCurrencySourceContext, SalesReferenceSourceContext } from './referenceSource'
+import { ACCOUNT_SEARCH_MAX_LENGTH, SalesContactInformationSourceContext, SalesCurrencySourceContext, SalesReferenceSourceContext } from './referenceSource'
 import { HEADER_REVISION_TEXT as T, ORDER_DRAFT_TEXT, reinstatementPendingText } from './salesText'
 import { SalesDueTermsEditor } from './SalesDueTermsEditor'
 import { BuyerTaxFields } from './SalesTaxFields'
@@ -311,11 +311,13 @@ function HeaderRevisionEditor({
             chooseAccount(key)
           }}
           text={ORDER_DRAFT_TEXT.references.accountPicker}
+          maxLength={ACCOUNT_SEARCH_MAX_LENGTH}
           disabled={disabled || accounts === null}
           testId="sales-header-account-picker"
         />
         <span id={`${accountId}-hint`} className={styles.muted}>
-          {accounts === null ? T.accountsUnavailable : ORDER_DRAFT_TEXT.references.accountPickerHint}
+          {/* #1312 review: a locked form does not invite typing; the state notice above says why it is locked. */}
+          {accounts === null ? T.accountsUnavailable : disabled ? null : ORDER_DRAFT_TEXT.references.accountPickerHint}
         </span>
 
         <label htmlFor={currencyId}>{T.currency}</label>
