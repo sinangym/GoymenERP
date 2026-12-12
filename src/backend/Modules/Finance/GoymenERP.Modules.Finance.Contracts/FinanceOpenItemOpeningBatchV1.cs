@@ -167,7 +167,8 @@ public static class FinanceOpenItemOpeningBatchCodesV1
 
     /// <summary>
     /// P2-e3 (SINAN-CEVAP 7655514554 item 3): the Cari has an opening bounced / protested instrument with this serial number
-    /// but its currency or amount differs from the line's open amount (or more than one such instrument matches). The line
+    /// but its currency or amount differs from the line's document amount (<c>originalAmount</c>, SINAN-CEVAP 7657376509; or more
+    /// than one such instrument matches). The line
     /// loads, is not linked to an instrument (the instrument keeps its whole documentary risk) and is listed in the opening
     /// reconciliation report.
     /// </summary>

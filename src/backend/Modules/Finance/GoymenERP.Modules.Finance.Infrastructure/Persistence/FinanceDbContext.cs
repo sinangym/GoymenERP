@@ -204,6 +204,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// </summary>
     private readonly HashSet<(Guid InstrumentId, long Version, int To)> authorizedDishonouredSteps = [];
 
+    /// <summary>The request's audit collector the host gave this context (null at design time and in tools).</summary>
+    internal GoymenERP.Modules.Audit.Application.Contracts.IAuditEventCollector? AuditEvents => auditEvents;
+
     internal void AuthorizeDishonouredStep(Guid instrumentId, long version, int to) =>
         authorizedDishonouredSteps.Add((instrumentId, version, to));
 

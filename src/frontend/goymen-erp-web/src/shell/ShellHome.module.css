@@ -1,0 +1,11 @@
+/*
+ * K-4 (SINAN-CEVAP #1189, 12 Dec 2026): the home page fits a phone before go-live. Its way-in links are
+ * touch-sized there (WCAG 2.5.8 asks 24px; 44px is the comfortable size); the desktop layout is unchanged.
+ */
+@media (max-width: 767px) {
+  .page a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

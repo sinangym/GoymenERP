@@ -17,6 +17,7 @@ import { MyTasksHomeEntry } from '../work/MyTasksPage'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
 import { SHELL_HOME_TEXT as T } from './shellHomeText'
+import styles from './ShellHome.module.css'
 
 export function ShellHome() {
   const state = useShellState()
@@ -26,7 +27,7 @@ export function ShellHome() {
   const featuresClosed = capabilityFailClosed(state)
 
   return (
-    <section aria-labelledby="shell-home-heading">
+    <section className={styles.page} aria-labelledby="shell-home-heading">
       <h1 id="shell-home-heading">{T.heading}</h1>
       <p>
         {T.activeCompany}{' '}
