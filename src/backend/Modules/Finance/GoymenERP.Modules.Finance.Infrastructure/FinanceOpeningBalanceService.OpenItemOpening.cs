@@ -12,6 +12,7 @@ public sealed partial class FinanceOpeningBalanceService
         FinanceOpenItemSourceKinds.OpeningReceivableInvoice, FinanceOpenItemSourceKinds.OpeningPayableInvoice,
         FinanceOpenItemSourceKinds.OpeningCustomerAdvance, FinanceOpenItemSourceKinds.OpeningCustomerOverpayment,
         FinanceOpenItemSourceKinds.OpeningSupplierAdvance, FinanceOpenItemSourceKinds.OpeningSupplierOverpayment,
+        FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable,
     ];
 
     /// <summary>

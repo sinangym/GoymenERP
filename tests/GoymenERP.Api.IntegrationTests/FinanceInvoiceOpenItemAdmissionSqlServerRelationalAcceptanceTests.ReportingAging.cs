@@ -118,7 +118,8 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
             var file = await service.ExportAsync(ReportingCatalogV1.PartyAging,
                 new("csv", parameters, 1, 100, ["overdue31To60", "total"]));
             Assert.Equal(1, file.RowCount);
-            Assert.EndsWith($"{expected},{expected}\r\n", Encoding.UTF8.GetString(file.Content));
+            // P2-e3 (review B): the dishonoured instrument flag is appended to every party aging selection; an invoice is "Hayır".
+            Assert.EndsWith($"{expected},{expected},Hayır\r\n", Encoding.UTF8.GetString(file.Content));
             Assert.Equal(file.ContentSha256, ReportingFileWritersV1.Sha256(file.Content));
             Assert.False(finance.ChangeTracker.HasChanges());
             return file;

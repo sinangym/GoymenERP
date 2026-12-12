@@ -10,7 +10,7 @@ import { isDateOnly } from './dateOnly'
 export type OpenItemOpeningTemplateKind = 'receivables' | 'payables'
 export type OpenItemOpeningBatchStatus = 'Submitted' | 'Approved' | 'Rejected'
 export type OpenItemOpeningLineState = 'Pending' | 'Applied' | 'Excluded' | 'Released'
-export type OpenItemOpeningItemKind = 'Fatura' | 'Avans' | 'FazlaOdeme'
+export type OpenItemOpeningItemKind = 'Fatura' | 'Avans' | 'FazlaOdeme' | 'KarsiliksizEvrak'
 
 export const OPEN_ITEM_OPENING_TEMPLATE_KINDS: readonly OpenItemOpeningTemplateKind[] = ['receivables', 'payables']
 
@@ -143,7 +143,7 @@ const DECIMAL = /^\d+(\.\d+)?$/
 const QUEUE_MAXIMUM_ITEMS = 50
 const STATUSES: readonly OpenItemOpeningBatchStatus[] = ['Submitted', 'Approved', 'Rejected']
 const STATES: readonly OpenItemOpeningLineState[] = ['Pending', 'Applied', 'Excluded', 'Released']
-const ITEM_KINDS: readonly OpenItemOpeningItemKind[] = ['Fatura', 'Avans', 'FazlaOdeme']
+const ITEM_KINDS: readonly OpenItemOpeningItemKind[] = ['Fatura', 'Avans', 'FazlaOdeme', 'KarsiliksizEvrak']
 
 const PREVIEW_FIELDS = ['templateKind', 'fileName', 'contentSha256', 'lineCount', 'totals', 'issues', 'warnings'] as const
 const VIEW_FIELDS = [
@@ -238,6 +238,10 @@ function totals(value: unknown): OpenItemOpeningTotal[] | null {
   return items !== null && new Set(items.map((item) => `${item.itemKind}|${item.currencyCode}`)).size === items.length ? items : null
 }
 
+/** P2-e3: a dishonoured instrument (`KarsiliksizEvrak`) is a receivables item only; a payables total of it is not the server's answer. */
+const kindsFitTemplate = (templateKind: OpenItemOpeningTemplateKind, sums: readonly OpenItemOpeningTotal[]) =>
+  templateKind === 'receivables' || sums.every((item) => item.itemKind !== 'KarsiliksizEvrak')
+
 /** The issues of a refused file, approval or exclusion, from a 409/422 problem body; absent is empty, malformed is null. */
 export function decodeOpenItemOpeningProblemIssues(body: unknown): readonly OpenItemOpeningIssue[] | null {
   const source = record(body)
@@ -252,7 +256,7 @@ export function decodeOpenItemOpeningPreview(value: unknown): OpenItemOpeningPre
   const sums = totals(source.totals)
   const issues = list(source.issues, issue)
   const warnings = list(source.warnings, issue)
-  if (sums === null || issues === null || warnings === null) return null
+  if (sums === null || issues === null || warnings === null || !kindsFitTemplate(source.templateKind, sums)) return null
   return {
     templateKind: source.templateKind, fileName: source.fileName, contentSha256: source.contentSha256,
     lineCount: source.lineCount, totals: sums, issues, warnings,
@@ -266,7 +270,7 @@ export function decodeOpenItemOpeningBatchView(value: unknown): OpenItemOpeningB
     !text(source.fileName) || !sha(source.contentSha256) || !count(source.lineCount, 1) || !count(source.warningCount, 0) ||
     !text(source.submittedBy) || !instant(source.submittedAtUtc) || !count(source.version, 1)) return null
   const sums = totals(source.totals)
-  if (sums === null) return null
+  if (sums === null || !kindsFitTemplate(source.templateKind, sums)) return null
   const status = source.status
   const decided = status !== 'Submitted'
   // A decided batch names its decider and time; a waiting one names neither. Only a rejection must carry a reason.

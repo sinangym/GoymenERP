@@ -36,6 +36,7 @@ public static class ReportingTextsTrV1
         ["dueUnknown"] = "Vadesi bilinmeyen",
         ["total"] = "Toplam açık",
         ["itemCount"] = "Açık kalem",
+        ["dishonouredInstrument"] = "Karşılıksız evrak",
         ["orderedQuantity"] = "Sipariş miktarı",
         ["shippedQuantity"] = "Sevk miktarı",
         ["inFullDate"] = "Tam sevk tarihi",

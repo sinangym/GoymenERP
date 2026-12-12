@@ -45,6 +45,12 @@ public enum GivenInstrumentStatus
     Paid = 2,
     Returned = 3,
     Cancelled = 4,
+
+    /// <summary>
+    /// P2-f2: an opening given instrument entered by mistake and reversed by the opening batch (untouched since the
+    /// opening); final, no party or bank effect (its opening debt and its issue cancel out), its serial free again.
+    /// </summary>
+    OpeningReversed = 5,
 }
 
 /// <summary>The status changes other than payment (payment is its own command: the one bank outflow).</summary>

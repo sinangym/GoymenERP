@@ -73,6 +73,20 @@ public enum CustomerInstrumentStatus
 
     /// <summary>P2-f1a: an endorsed instrument that matured and was paid to the endorsee; it leaves the documentary risk.</summary>
     EndorsementSettled = 8,
+
+    /// <summary>
+    /// P2-f2: an opening instrument entered by mistake and reversed by the opening batch (untouched since the opening);
+    /// final, no party, risk or bank effect, its serial free again. Nothing is deleted.
+    /// </summary>
+    OpeningReversed = 9,
+
+    /// <summary>
+    /// P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note whose receivable — the open
+    /// receivables file's <c>KarsiliksizEvrak</c> item linked to it — has been fully collected; it leaves the documentary risk.
+    /// Reached and left only by Finance when that item's outstanding reaches zero or rises again (an allocation released),
+    /// never by a user command; each step is a recorded movement.
+    /// </summary>
+    DishonouredSettled = 10,
 }
 
 /// <summary>The status changes WITHOUT a money effect. Collection is its own command: it is the one money effect.</summary>
@@ -338,6 +352,9 @@ public static class CustomerInstrumentRisk
             CustomerInstrumentStatus.Collected => CustomerInstrumentRiskState.Collected,
             CustomerInstrumentStatus.Endorsed => CustomerInstrumentRiskState.Endorsed,
             CustomerInstrumentStatus.EndorsementSettled => CustomerInstrumentRiskState.EndorsementSettled,
+            // P2-e3 (SINAN-CEVAP 7655514554 item 1): its receivable was collected in full; it is shown with the collected
+            // instruments (no exposure). The risk view leaves the opening reversal (9) out before this point.
+            CustomerInstrumentStatus.DishonouredSettled => CustomerInstrumentRiskState.Collected,
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown customer instrument status."),
         };
 

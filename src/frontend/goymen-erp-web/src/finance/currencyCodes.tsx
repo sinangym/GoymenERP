@@ -18,6 +18,25 @@ import { useFinanceRead } from './financePort'
 
 export type CurrencyCodes = ReadonlyMap<string, string> | null
 
+/**
+ * The Turkish lira's published, versioned currency identity (`SettingsCurrencyIdentitiesV1.TurkishLira`, the identity the
+ * server's TRY rate source names). Used only to tell which side of a TRY / foreign pair is the foreign one; the server
+ * checks the pair again on every command.
+ */
+export const TURKISH_LIRA_CURRENCY_ID = '9e60dcf0-f4bd-5bca-b464-f9a2db98e31a'
+
+/**
+ * P2-f1d (FNS-D159): the currency a cross-currency amount is entered in — the foreign side of a TRY / foreign pair. Two
+ * foreign currencies (which the server refuses) keep both sides so the refusal stays the server's.
+ */
+export function crossAmountCurrencies(sourceCurrencyId: string, itemCurrencyId: string): readonly string[] {
+  const source = sourceCurrencyId.toLowerCase()
+  const item = itemCurrencyId.toLowerCase()
+  if (source === TURKISH_LIRA_CURRENCY_ID) return [itemCurrencyId]
+  if (item === TURKISH_LIRA_CURRENCY_ID) return [sourceCurrencyId]
+  return [sourceCurrencyId, itemCurrencyId]
+}
+
 /** The code when a real read gave it, otherwise the labelled reference. */
 export function currencyShown(currencyId: string, codes: CurrencyCodes): string {
   return codes?.get(currencyId) ?? currencyFallback(currencyId)

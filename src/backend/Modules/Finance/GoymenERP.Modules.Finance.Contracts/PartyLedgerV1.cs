@@ -114,6 +114,28 @@ public enum PartyLedgerEntryKind
 
     /// <summary>P2-f1a: the same dishonour on the supplier's side — the debt re-opens (credit), its own row.</summary>
     EndorsedInstrumentToSupplierReversal = 25,
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7545199574 item 1): an opening received cheque / note in the portfolio or at the bank — the
+    /// customer's opening receivable written at its face value on the opening date (debit), closed at once by
+    /// <see cref="OpeningInstrumentClosure"/> (Mikro's way: the balance equals Mikro's).
+    /// </summary>
+    OpeningInstrumentReceivable = 26,
+
+    /// <summary>P2-f2: the same instrument closing that opening receivable (credit); its later collection credits nothing.</summary>
+    OpeningInstrumentClosure = 27,
+
+    /// <summary>
+    /// P2-f2 (7545199574 item 1 (4)): an instrument that closed its receivable at the opening was dishonoured or returned
+    /// to the customer — the receivable re-opens (debit), its own row.
+    /// </summary>
+    OpeningInstrumentReopened = 28,
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7555933914 item 4): an opening own given cheque / note — the supplier's opening debt written on the
+    /// opening date (credit), closed at once by the instrument's issue row (<see cref="GivenInstrumentIssue"/>).
+    /// </summary>
+    OpeningGivenInstrumentDebt = 29,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>

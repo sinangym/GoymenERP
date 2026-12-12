@@ -295,6 +295,7 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
         var issues = new List<FinanceOpenItemOpeningIssueV1>();
         var warnings = new List<FinanceOpenItemOpeningIssueV1>();
         var parsed = new List<ParsedLine>();
+        var templateItemKinds = FinanceOpenItemOpeningBatchFormatV1.ItemKindsOf(TemplateName(template));
         for (var index = 1; index < rows.Count; index++)
         {
             var lineNumber = index + 1;
@@ -307,7 +308,9 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
 
             string Cell(int column) => cells[column].Trim();
             var documentDate = ParseDate(Cell(5), "documentDate", required: true);
-            var dueOn = ParseDate(Cell(6), "dueOn", required: false);
+            // P2-e3 (YOL-D115): a dishonoured cheque / protested note carries its dishonour / protest day as its due date.
+            var dishonoured = Cell(3) == FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument;
+            var dueOn = ParseDate(Cell(6), "dueOn", required: dishonoured);
             var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), documentDate, dueOn, Cell(7), Cell(8), Cell(9),
                 Cell(10), Cell(11));
             Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
@@ -316,6 +319,8 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
             if (line.ItemKind.Length == 0) Add(issues, lineNumber, "kalemTuru", FinanceOpenItemOpeningBatchCodesV1.Required);
             else if (!FinanceOpenItemOpeningBatchFormatV1.ItemKinds.Contains(line.ItemKind, StringComparer.Ordinal))
                 Add(issues, lineNumber, "kalemTuru", FinanceOpenItemOpeningBatchCodesV1.ValueInvalid);
+            else if (!templateItemKinds.Contains(line.ItemKind, StringComparer.Ordinal))
+                Add(issues, lineNumber, "kalemTuru", FinanceOpenItemOpeningBatchCodesV1.ItemKindNotInTemplate);
             Require(line.DocumentNumber, "documentNumber", DocumentNumberMaximumLength);
             Require(line.CurrencyCode, "currencyCode", CurrencyCodeMaximumLength);
             var original = Amount(line.OriginalAmount, "originalAmount");
@@ -422,8 +427,7 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
                 }
             }
 
-            if (account is not null && currencyId is { } found
-                && FinanceOpenItemOpeningBatchFormatV1.ItemKinds.Contains(line.ItemKind, StringComparer.Ordinal))
+            if (account is not null && currencyId is { } found && templateItemKinds.Contains(line.ItemKind, StringComparer.Ordinal))
                 accepted.Add((line, account, found, FinanceOpenItemOpeningBatchFormatV1.SourceKindOf(TemplateName(template), line.ItemKind)));
         }
 
@@ -437,6 +441,33 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
         var balances = await PartyOpeningBalancesAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
         foreach (var item in accepted.Where(item => balances.Contains((item.Account.CompanyAccountId, item.CurrencyId))))
             Add(issues, item.Line.LineNumber, "partyCode", FinanceOpenItemOpeningBatchCodesV1.PartyOpeningBalanceExists);
+        // P2-e3 (YOL-D112, YOL-D115, SINAN-CEVAP 7655514554 items 1 and 3): the receivable of an opening dishonoured cheque /
+        // protested note comes from this file; the instrument opening carries the instrument itself (documentary risk only, no
+        // party row), so the two meet once. The line is linked, here and once, to the one opening bounced / protested instrument
+        // of the same Cari account with this serial number, currency and amount (the open amount); collections on the item then
+        // lower that instrument's risk. No such instrument, or one that differs in currency or amount (or several), is only a
+        // warning — the line loads unlinked, the instrument keeps its whole risk, and the reconciliation report lists the line.
+        var links = new Dictionary<int, Guid>();
+        var dishonouredLines = accepted.Where(item => item.SourceKind == FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable).ToArray();
+        if (dishonouredLines.Length > 0)
+        {
+            var instruments = await OpeningDishonouredInstrumentsAsync([.. dishonouredLines.Select(item => item.Account.CompanyAccountId).Distinct()],
+                cancellationToken);
+            foreach (var item in dishonouredLines)
+            {
+                var serials = instruments.Where(instrument => instrument.CompanyAccountId == item.Account.CompanyAccountId
+                    && string.Equals(instrument.SerialNumber, item.Line.DocumentNumber, StringComparison.Ordinal)).ToArray();
+                var exact = serials.Where(instrument => instrument.CurrencyId == item.CurrencyId
+                    && FinanceExactDecimalText.Equal(instrument.AmountText, item.Line.OutstandingAmount)).ToArray();
+                if (serials.Length == 0)
+                    Add(warnings, item.Line.LineNumber, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentNotFound);
+                else if (exact.Length != 1)
+                    Add(warnings, item.Line.LineNumber, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentMismatch);
+                else
+                    links[item.Line.LineNumber] = exact[0].Id;
+            }
+        }
+
         await RequireStillAsync(scope, cancellationToken);
 
         var lines = new List<FinanceOpenItemOpeningBatchLineRow>();
@@ -465,10 +496,11 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
                 ExchangeRateText = foreign && functional is not null ? line.ExchangeRate : null, FunctionalAmountText = functional,
                 MikroFunctionalAmountText = foreign && functional is not null ? line.MikroFunctionalAmount : null,
                 Warnings = string.Join(',', lineWarnings.Distinct(StringComparer.Ordinal)), OpenItemId = Derive(id, "open-item", line.LineNumber),
+                LinkedInstrumentId = links.TryGetValue(line.LineNumber, out var instrumentId) ? instrumentId : null,
             });
         }
 
-        var totals = Totals(parsed.Where(line => FinanceOpenItemOpeningBatchFormatV1.ItemKinds.Contains(line.ItemKind, StringComparer.Ordinal)
+        var totals = Totals(parsed.Where(line => templateItemKinds.Contains(line.ItemKind, StringComparer.Ordinal)
                 && line.CurrencyCode.Length > 0 && FinancePartyCreditLimitService.IsExactAmount(line.OutstandingAmount))
             .Select(line => (line.ItemKind, line.CurrencyCode, line.OutstandingAmount)));
         var preview = new FinanceOpenItemOpeningPreviewV1(TemplateName(template), name, sha, parsed.Count, totals,

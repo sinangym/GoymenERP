@@ -38,7 +38,12 @@ internal static class FinancePartyBalanceTransferSnapshotReader
         // (re-opened) endorsement has no credit left; the instrument itself never moves.
         const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
         const int settled = (int)CustomerInstrumentStatus.EndorsementSettled;
+        // P2-f2: an opening instrument whose customer was credited before the ERP carries no endorsement credit to move.
+        const int openingInPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+        const int openingAtBank = (int)CustomerInstrumentStatus.AtBankForCollection;
         var endorsements = await database.CustomerInstruments.AsNoTracking().Where(x => (x.Status == endorsed || x.Status == settled)
+                && (x.OpeningStatus == null || (x.OpeningStatus != openingInPortfolio && x.OpeningStatus != openingAtBank
+                    && x.OpeningStatus != endorsed))
                 && (x.PartyId == party && x.CompanyAccountId == account
                     || held.Any(a => a.Kind == FinanceBalanceAssignmentKinds.Endorsement && a.SourceId == x.Id)))
             .OrderBy(x => x.Id).Take(take).ToListAsync(cancellationToken);

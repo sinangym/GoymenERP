@@ -65,7 +65,7 @@ export const REPORTING_TEXT = {
     shippedByPromisedDate: 'Termine kadar sevk', shippedQuantity: 'Sevk miktarı', inFullDate: 'Tam sevk tarihi', otif: 'Zamanında ve tam', step: 'Adım',
     entryInherited: 'Giriş tarihi devralındı', partyId: 'Cari', companyAccountId: 'Cari hesap', currencyId: 'Para birimi', notDue: 'Vadesi gelmemiş',
     overdue0To30: '0-30 gün', overdue31To60: '31-60 gün', overdue61To90: '61-90 gün', overdue90Plus: '90+ gün', dueUnknown: 'Vadesi bilinmeyen',
-    total: 'Toplam açık', itemCount: 'Açık kalem',
+    total: 'Toplam açık', itemCount: 'Açık kalem', dishonouredInstrument: 'Karşılıksız evrak',
     occurredAt: 'Zaman', quantityKg: 'Miktar kg', partyRole: 'Taraf rolü', partyCode: 'Cari kodu', partyName: 'Cari unvanı', sourceKind: 'Kaynak türü',
     sourceId: 'Kaynak', documentDate: 'Belge tarihi', documentKind: 'Belge türü', documentNumber: 'Belge no',
     counterpartyCompanyId: 'Karşı grup şirketi', initialAmount: 'İlk tutar', outstandingAmount: 'Açık tutar', status: 'Durum',

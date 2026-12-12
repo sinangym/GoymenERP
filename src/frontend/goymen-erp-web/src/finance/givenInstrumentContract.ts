@@ -13,12 +13,13 @@ import { isDateOnly } from './dateOnly'
 import { isPositiveDecimalText } from './decimalText'
 
 export type GivenInstrumentKind = 'Cheque' | 'PromissoryNote'
-export type GivenInstrumentStatus = 'Issued' | 'Paid' | 'Returned' | 'Cancelled'
+export type GivenInstrumentStatus = 'Issued' | 'Paid' | 'Returned' | 'Cancelled' | 'OpeningReversed'
 export type GivenInstrumentTransition = 'Return' | 'Cancel'
 export type GivenInstrumentAction = 'Pay' | GivenInstrumentTransition
 
 const KINDS: readonly string[] = ['Cheque', 'PromissoryNote']
-const STATUSES: readonly string[] = ['Issued', 'Paid', 'Returned', 'Cancelled']
+// P2-f2: OpeningReversed is an opening instrument reversed by the opening batch (final).
+const STATUSES: readonly string[] = ['Issued', 'Paid', 'Returned', 'Cancelled', 'OpeningReversed']
 const ACTIONS: readonly string[] = ['Pay', 'Return', 'Cancel']
 
 export interface GivenInstrumentView {
