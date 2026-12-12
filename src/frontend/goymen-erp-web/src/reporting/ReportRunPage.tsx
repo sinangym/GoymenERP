@@ -75,6 +75,7 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
   return <section className={styles.page} aria-labelledby="report-heading">
     <Link to={REPORTING_ROUTE.center}>{T.back}</Link>
     <h1 id="report-heading">{title}</h1>
+    {T.descriptions[definition.id] === undefined ? null : <p className={styles.note}>{T.descriptions[definition.id]}</p>}
     <form className={styles.form} aria-label={T.parameters} onSubmit={(event) => { event.preventDefault(); setPage(1); setSubmitted({ ...draft }) }}>
       {definition.parameters.map((parameter) => <label key={parameter.id}>
         <span>{T.parameterLabels[parameter.id] ?? parameter.id}{parameter.required ? ` (${T.required})` : ''}</span>
@@ -116,9 +117,11 @@ function withRequiredColumns(definition: ReportDefinition, columns: readonly str
   return definition.columns.map((column) => column.id).filter((id) => columns.includes(id) || required.includes(id))
 }
 
-function Cell({ column, value }: { readonly column: ReportColumn; readonly value: string | null }) {
+function Cell({ reportId, column, value }: { readonly reportId: string; readonly column: ReportColumn; readonly value: string | null }) {
   if (value === null) return <td className={styles.note}>{T.unknownCell}</td>
   if (column.kind === 'flag') return <td>{value === 'true' ? T.flagTrue : T.flagFalse}</td>
+  const label = T.cellValueLabels[reportId]?.[column.id]?.[value]
+  if (label !== undefined) return <td>{label}</td>
   if (column.kind === 'instant') return <td><time dateTime={value}>{value}</time></td>
   return <td className={column.kind === 'number' ? styles.number : undefined}>{value}</td>
 }
@@ -139,7 +142,7 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
         <table className={styles.table}>
           <caption>{title} — {T.page} {table.page}</caption>
           <thead><tr>{shown.map(({ column }) => <th key={column.id} scope="col">{T.columnLabels[column.id] ?? column.id}</th>)}</tr></thead>
-          <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{shown.map(({ column, index }) => <Cell key={column.id} column={column} value={row[index]} />)}</tr>)}</tbody>
+          <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{shown.map(({ column, index }) => <Cell key={column.id} reportId={definition.id} column={column} value={row[index]} />)}</tr>)}</tbody>
         </table>
       </div>}
     <div className={styles.actions}>

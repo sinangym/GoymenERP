@@ -65,6 +65,17 @@ public static class ReportingTextsTrV1
         ["credit"] = "Alacak",
         ["balanceSide"] = "Bakiye yönü",
         ["balance"] = "Bakiye",
+        // KLN-D126: the customer return report (the same texts as the Sales return list).
+        ["customerDocumentNo"] = "Müşteri belge no",
+        ["customerDocumentDate"] = "Müşteri belge tarihi",
+        ["originalDocumentNo"] = "Asıl satış faturası",
+        ["state"] = "Durum",
+        ["lineTotalAmount"] = "İade toplamı",
+        ["isShipmentLinked"] = "Sevkiyata bağlı",
+        ["needsReview"] = "Kur farkı incelemesi gerekli",
+        ["lineCount"] = "Satır sayısı",
+        ["createdAt"] = "Oluşturulma (UTC)",
+        ["customerReturnId"] = "İade kimliği",
     };
 
     /// <summary>Source status labels; the same texts the report screen shows (reportingText.ts summaryLabels).</summary>

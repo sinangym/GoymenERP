@@ -117,6 +117,23 @@ describe('UI-70b S-10 list', () => {
     expect(fetch.calls).toHaveLength(1)
   })
 
+  it('KLN-D126: the company-wide list offers no new return; only the list of one invoice does, carrying that invoice', async () => {
+    installPoolFetch((call) => {
+      if (call.url === LIST_URL || call.url === `${LIST_URL}?invoiceId=${INVOICE_ID}`) return json({ items: [returnSummary()] })
+      return unexpected(call)
+    }, READ)
+    renderPool('/satis/iadeler')
+    await screen.findByRole('table', { name: T.list.caption })
+    expect(screen.queryByRole('link', { name: T.list.create })).toBeNull()
+    expect(screen.getByTestId('customer-returns-start-from-invoice').textContent).toBe(T.list.startFromInvoice)
+    cleanup()
+
+    renderPool(`/satis/iadeler?fatura=${INVOICE_ID}`)
+    await screen.findByRole('table', { name: T.list.caption })
+    expect(screen.getByRole('link', { name: T.list.create }).getAttribute('href')).toBe(`/satis/iadeler/yeni?fatura=${INVOICE_ID}`)
+    expect(screen.queryByTestId('customer-returns-start-from-invoice')).toBeNull()
+  })
+
   it('shows the empty list, and a malformed filter is not sent', async () => {
     const fetch = installPoolFetch((call) => (call.url === LIST_URL ? json({ items: [] }) : unexpected(call)), READ)
     renderPool('/satis/iadeler?fatura=not-an-id')
