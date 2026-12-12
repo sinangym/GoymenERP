@@ -797,7 +797,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2c-3 (service line invoicing): +4 SalesInvoice facts (store, counter race, release, Down 52556), ordinal-sorted (dd2f1acf… -> 5ddbbf75…).
                 // B2c-3 follow-up: +1 service-line revision floor fact (sales_revision_below_invoiced), ordinal-sorted (5ddbbf75… -> 2da977d9…).
                 // B2c-3 P2-2 (Issue #1189): the service-line Unavailable read fact renamed to the included-quantity fact (770a6c10… -> 8b1d5e73…).
-                "8b1d5e739d18192c12716612ec1d9bc802b9f168180fed9e8bb3dbd1b7fce71f",
+                // B2c-3 realization (Issue #1189): +1 service-only user-closure fact, ordinal-sorted (8b1d5e73… -> 20b7e116…).
+                "20b7e1162cc4458df17484ae0c846f509b5c7b769dd76ff91e3f024a5bd09990",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
