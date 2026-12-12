@@ -20,6 +20,7 @@ import {
   currencyCandidates,
   jsonResponse,
   listPage,
+  OB_ACCOUNT,
   OB_CASH,
   OB_COMPANY,
   OB_CURRENCY,
@@ -177,10 +178,14 @@ describe('OpeningBalancePage list', () => {
     const cash = await row(proposed().id)
     expect(cash.getAttribute('data-status')).toBe('Proposed')
     expect(cash.textContent).toContain('150.000,50')
-    // A recorded party opening stays readable: its target, party reference and direction.
+    // A recorded party opening stays readable: its target, its party and direction. The page carried no
+    // party name for it, so the row says the party is not shown, never an id fragment (screen review G4).
     const party = await row(partyProposed().id)
     expect(party.textContent).toContain(OPENING_BALANCE_TARGET.PartyAccount)
-    expect(party.textContent).toContain(shortOpeningReference(OB_PARTY))
+    expect(party.textContent).toContain(T.partyHidden)
+    expect(party.textContent).not.toContain(shortOpeningReference(OB_PARTY))
+    expect(cash.textContent).toContain(T.targetNameMissing)
+    expect(cash.textContent).not.toContain(shortOpeningReference(OB_CASH))
     expect(party.textContent).toContain(OPENING_BALANCE_DIRECTION.Debit)
     const rejectedRow = await row(rejected().id)
     expect(rejectedRow.textContent).toContain('SENTETIK red gerekçesi')
@@ -188,6 +193,26 @@ describe('OpeningBalancePage list', () => {
     expect(root().querySelector('form')).toBeNull()
     expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
     expect(calls.some((call) => call.url.endsWith('/currency-candidates'))).toBe(false)
+  })
+
+  it('names the cash or bank account and the party from the page, not by id fragments', async () => {
+    const bank = approved({ targetKind: 'BankAccount', targetId: OB_ACCOUNT })
+    serve({ list: () => jsonResponse(listPage([proposed(), partyProposed(), bank], OB_COMPANY,
+      [{ partyId: OB_PARTY, code: 'C-SENTETIK-01', legalName: 'SENTETIK Cari A.Ş.', tradeName: null }],
+      [{ targetKind: 'CashAccount', targetId: OB_CASH, displayName: 'SENTETIK Merkez Kasa' },
+        { targetKind: 'BankAccount', targetId: OB_ACCOUNT, displayName: 'SENTETIK Banka TL' }])) })
+    renderPage()
+    const cash = await row(proposed().id)
+    expect(cash.textContent).toContain(OPENING_BALANCE_TARGET.CashAccount)
+    expect(cash.textContent).toContain('SENTETIK Merkez Kasa')
+    expect(cash.textContent).not.toContain(T.targetNameMissing)
+    expect((await row(bank.id)).textContent).toContain('SENTETIK Banka TL')
+    const party = await row(partyProposed().id)
+    expect(party.textContent).toContain(T.partyDisplay('C-SENTETIK-01', 'SENTETIK Cari A.Ş.'))
+    expect(party.textContent).not.toContain(T.partyHidden)
+    // A party target is named by the Cari column; the account list carries no name for it.
+    expect(party.textContent).not.toContain(T.targetNameMissing)
+    expect(screen.queryByRole('columnheader', { name: 'Hedef kimliği' })).toBeNull()
   })
 
   it('shows an empty list as empty', async () => {

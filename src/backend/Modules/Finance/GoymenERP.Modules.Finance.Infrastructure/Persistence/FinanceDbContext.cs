@@ -2914,6 +2914,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinancePartyOffsetRow.Status), nameof(FinancePartyOffsetRow.DecidedBy),
                         nameof(FinancePartyOffsetRow.DecidedAtUtc), nameof(FinancePartyOffsetRow.DecisionReason),
                     ],
+                    // FX-F3: a reversal's facts never change; only its single decision is written.
+                    FinancePartyOffsetReversalRow =>
+                    [
+                        nameof(FinancePartyOffsetReversalRow.Status), nameof(FinancePartyOffsetReversalRow.DecidedBy),
+                        nameof(FinancePartyOffsetReversalRow.DecidedAtUtc), nameof(FinancePartyOffsetReversalRow.DecisionReason),
+                    ],
                     // P2-f1c: an endorsement allocation is only released (the guard above admits one version step).
                     CustomerInstrumentAllocationRow =>
                     [
