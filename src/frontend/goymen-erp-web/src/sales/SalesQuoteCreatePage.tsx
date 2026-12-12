@@ -171,6 +171,12 @@ function initialValues(requests: readonly SalesRequestDetail[]): PoolFormValues 
   }
 }
 
+function sameExceptCurrency(a: PoolFormValues, b: PoolFormValues): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof PoolFormValues)[])
+  for (const k of keys) if (k !== 'currencyId' && a[k] !== b[k]) return false
+  return true
+}
+
 function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; readonly requests: readonly SalesRequestDetail[] }) {
   const navigate = useNavigate()
   const canOpen = useSalesPoolCapability('quotesDetail')
@@ -233,7 +239,10 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
     },
     { values },
   )
-  usePoolDirty(scope, attempt.frozen || (attempt.state.phase !== 'completed' && values !== initial))
+  // #1327 review P3-2: an applied currency suggestion alone is not a change of the person.
+  const changed = values !== initial
+    && !(currencyDefault.suggested && sameExceptCurrency(values, initial))
+  usePoolDirty(scope, attempt.frozen || (attempt.state.phase !== 'completed' && changed))
 
   useEffect(() => {
     if (summaryRequest > 0) document.getElementById('pool-error-summary')?.focus()

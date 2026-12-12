@@ -155,6 +155,32 @@ describe('the new order starts in the chosen customer’s currency', () => {
     await chooseAccount(OTHER_ACCOUNT)
     expect(currencySelect().value).toBe(SECOND_CURRENCY)
   })
+
+  it('takes back the previous customer’s suggestion when the next customer’s cannot be read (#1327 review P2-1)', async () => {
+    const aOnly: UseAccountDefaultCurrency = (companyId, partyId, companyAccountId) =>
+      companyAccountId === ACCOUNT ? suggesting(companyId, partyId, companyAccountId) : failing(companyId, partyId, companyAccountId)
+    await openOrder(aOnly)
+    await chooseAccount(ACCOUNT)
+    await waitFor(() => expect(currencySelect().value).toBe(SECOND_CURRENCY))
+    await chooseAccount(OTHER_ACCOUNT)
+    await waitFor(() => expect(currencySelect().value).toBe(''))
+    expect(screen.queryByTestId('sales-currency-default-hint')).toBeNull()
+  })
+
+  it('takes back the previous customer’s suggestion when the next one is not in the currency list', async () => {
+    const UNOFFERED = 'dddddddd-1111-4111-8111-000000000499'
+    const unoffered: UseAccountDefaultCurrency = (companyId, partyId, companyAccountId) =>
+      companyAccountId === ACCOUNT
+        ? suggesting(companyId, partyId, companyAccountId)
+        : companyId === '' || partyId === '' || companyAccountId === ''
+          ? { status: 'idle' }
+          : { status: 'ready', data: { partyId, companyAccountId, currencyId: UNOFFERED, source: 'CustomerCreditLimit' } }
+    await openOrder(unoffered)
+    await chooseAccount(ACCOUNT)
+    await waitFor(() => expect(currencySelect().value).toBe(SECOND_CURRENCY))
+    await chooseAccount(OTHER_ACCOUNT)
+    await waitFor(() => expect(currencySelect().value).toBe(''))
+  })
 })
 
 describe('the new quote starts in the customer’s currency', () => {
