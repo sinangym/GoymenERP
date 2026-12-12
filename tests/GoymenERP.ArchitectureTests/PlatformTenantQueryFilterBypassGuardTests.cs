@@ -1778,7 +1778,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Measured closure source: a2a5adbf -> b275eb31; existing API counts retained; full K3 pending.
                 // FX-D (FNS-D159): the receipt side in the receipt's currency, the item side (currency, amount) in the item's (b275eb31 -> d426e6ce).
                 // tren-8 combined tree (FinanceSales owner DTO sites): re-fingerprinted on the train head (d426e6ce -> 5deaea00).
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("5deaea00113e93ee898ccedea931f37ddd4fca47193c2e885c0dc2c11fa5a1f4", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // FX-F3: the settlement proof also reads the approved reversals of its offsets (company-filtered); no API count change (5deaea00 -> 16749362).
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = new("1674936253f13b61b2043675965e6639aeba3b5d185fd93e0df67282c41c2769", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // tren-8 combined tree (FinanceSales closure source): re-fingerprinted on the train head (13532be0 -> b3e2565f).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs"] = new("b3e2565f13a9056a4fdc8a443473b267cdf262c08833e28c845ed06172a4d242", new Dictionary<string, int>(StringComparer.Ordinal)),
@@ -3378,7 +3379,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // FX-D (FNS-D159): the dated history reads the open item side (currency, amount) of each allocation (04f052d0 -> fe8d9238).
                         // tren-8 combined tree (FinanceOpenItemReadService): re-fingerprinted on the train head (fe8d9238 -> aa71cde1).
-                        "aa71cde1f84a7f0f3e94ff3a3514b53b95e3f903242b4d7d9d34744502db4dba",
+                        // FX-F3: the dated history reads each offset's approved reversal day (company-filtered subquery) (aa71cde1 -> faa40419).
+                        "faa404197733079bfbf89c1f0ba3582fe21210642c2938a9d9ab2d84783f09fe",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
