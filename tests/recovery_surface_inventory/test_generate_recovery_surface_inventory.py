@@ -608,7 +608,7 @@ class SupplierConfirmationReplayDiscoveryTests(unittest.TestCase):
         self.assertEqual(expected, generator._discover_replay_enforcement_tables(self.snapshot, (mapping,)))
         self.assertNotIn(expected[0], generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
         self.assertNotIn("KeyHash", generator.IDEMPOTENCY_KEY_HASH_PROPERTIES)
-        self.assertEqual(76, len(generator.DURABLE_STORE_SPECS))
+        self.assertEqual(77, len(generator.DURABLE_STORE_SPECS))
         for evidence in spec.evidence:
             content = generator._read_csharp(self.snapshot, evidence.path)
             if evidence.live_code:
