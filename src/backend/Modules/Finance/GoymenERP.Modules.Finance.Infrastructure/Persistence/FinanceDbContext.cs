@@ -313,16 +313,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>YOL-D118: a stored bank account code is absent or a non-empty, trimmed value (the migration uses the same text).</summary>
+    internal const string BankAccountCodeCheck =
+        "[Code] IS NULL OR (LEN([Code]) > 0 AND DATALENGTH([Code]) = LEN([Code]) AND LEFT([Code], 1) <> ' ')";
+
     /// <summary>
     /// D4: a pending IBAN change is all four members or none of them (the migration that introduced it
     /// uses the same text). A half-written pending change would be a value nobody proposed — the
     /// approver would see an IBAN with no proposer to be different from, and Ö4 would have nothing to
     /// compare against.
     /// </summary>
-    /// <summary>YOL-D118: a stored bank account code is absent or a non-empty, trimmed value (the migration uses the same text).</summary>
-    internal const string BankAccountCodeCheck =
-        "[Code] IS NULL OR (LEN([Code]) > 0 AND DATALENGTH([Code]) = LEN([Code]) AND LEFT([Code], 1) <> ' ')";
-
     internal const string PendingIbanCheck =
         "([PendingIban] IS NULL AND [PendingIbanProposedBy] IS NULL AND [PendingIbanProposedAtUtc] IS NULL "
         + "AND [PendingIbanReason] IS NULL) OR "

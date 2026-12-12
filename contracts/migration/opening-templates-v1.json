@@ -731,7 +731,7 @@
           "name": "collectionBankAccountCode",
           "type": "code",
           "required": false,
-          "description": "Bankadaki (AtBank) çekin tahsil banka hesabı kodu (sistemdeki banka hesabının adı); başka durumda boş."
+          "description": "Bankadaki (AtBank) çekin tahsil banka hesabının sistemdeki kısa kodu (YOL-D118; ad değil; büyük/küçük harf farkı yok; en çok 32 karakter); başka durumda boş."
         },
         {
           "name": "endorseePartyCode",
@@ -743,7 +743,7 @@
           "name": "ownBankAccountCode",
           "type": "code",
           "required": false,
-          "description": "Verilen çek/senedin bankamızdaki hesap kodu (sistemdeki banka hesabının adı); alınanda boş."
+          "description": "Verilen çek/senedin bankamızdaki hesabının sistemdeki kısa kodu (YOL-D118; ad değil; büyük/küçük harf farkı yok; en çok 32 karakter); alınanda boş."
         }
       ],
       "reconciliation": {

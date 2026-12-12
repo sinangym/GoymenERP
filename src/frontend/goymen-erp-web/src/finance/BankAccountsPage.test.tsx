@@ -43,13 +43,14 @@ import {
   currencyFallback,
 } from './bankAccountText'
 import { FINANCE_CAPABILITY } from './capabilities'
-import { RESEND_SAME, UNKNOWN_TITLE } from './financeText'
+import { RESEND_SAME, UNKNOWN_TITLE, issueText } from './financeText'
 import {
   COMPANY_A,
   NO_REPLY,
   bankAccount,
   bankAccountCard,
   body,
+  failedOutcome,
   found,
   recordingPort,
   renderFinance,
@@ -345,6 +346,55 @@ describe('F-04 propose', () => {
     fireEvent.click(screen.getByRole('button', { name: PROPOSE_SUBMIT }))
     expect(commands).toHaveLength(1)
     expect(commands[0].request).toEqual(expect.objectContaining({ code: 'snt-bnk-01' }))
+  })
+
+  it.each([
+    ['bank_account_code_taken', 'codeTaken'],
+    ['bank_account_code_invalid', 'codeInvalid'],
+  ] as const)('shows the server\'s %s refusal at the code field until the code is edited (YOL-D118)', async (issue, error) => {
+    const { port, commands } = recordingPort(responder())
+    renderFinance(routed(<BankAccountProposePage />), { port })
+    fireEvent.change(await screen.findByLabelText(PROPOSE_NAME), { target: { value: 'SENTETIK Ana' } })
+    const codeInput = screen.getByLabelText(new RegExp(`^${PROPOSE_CODE}`)) as HTMLInputElement
+    fireEvent.change(codeInput, { target: { value: 'SNT-BNK-01' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_BANK), { target: { value: 'SENTETIK Banka' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_TYPE), { target: { value: 'SENTETIK Vadesiz' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_CURRENCY), { target: { value: TRY } })
+    fireEvent.click(screen.getByRole('button', { name: PROPOSE_SUBMIT }))
+    expect(commands).toHaveLength(1)
+    expect(codeInput.getAttribute('aria-invalid')).toBe('false')
+
+    await commands[0].resolve(failedOutcome('ValidationFailed', { issues: [{ field: 'code', code: issue }] }))
+
+    // The field itself carries the server's answer, described by the message next to it.
+    const fieldError = await screen.findByText(PROPOSE_ERROR[error])
+    expect(codeInput.getAttribute('aria-invalid')).toBe('true')
+    expect(codeInput.getAttribute('aria-describedby')).toBe(fieldError.id)
+    // The command panel still tells the refusal as a whole.
+    expect(screen.getByRole('alert').textContent).toContain(issueText(issue))
+    // Nothing was proposed: the form stays open.
+    expect(screen.queryByText(PROPOSED_NOTICE)).toBeNull()
+
+    // Editing the code clears the field's message; the server decides again on the next attempt.
+    fireEvent.change(codeInput, { target: { value: 'SNT-BNK-02' } })
+    expect(screen.queryByText(PROPOSE_ERROR[error])).toBeNull()
+    expect(codeInput.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('does not put another member\'s refusal on the code field (YOL-D118)', async () => {
+    const { port, commands } = recordingPort(responder())
+    renderFinance(routed(<BankAccountProposePage />), { port })
+    fireEvent.change(await screen.findByLabelText(PROPOSE_NAME), { target: { value: 'SENTETIK Ana' } })
+    const codeInput = screen.getByLabelText(new RegExp(`^${PROPOSE_CODE}`)) as HTMLInputElement
+    fireEvent.change(codeInput, { target: { value: 'SNT-BNK-01' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_BANK), { target: { value: 'SENTETIK Banka' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_TYPE), { target: { value: 'SENTETIK Vadesiz' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_CURRENCY), { target: { value: TRY } })
+    fireEvent.click(screen.getByRole('button', { name: PROPOSE_SUBMIT }))
+    await commands[0].resolve(failedOutcome('ValidationFailed', { issues: [{ field: 'iban', code: 'bank_account_code_taken' }] }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(codeInput.getAttribute('aria-invalid')).toBe('false')
+    expect(screen.queryByText(PROPOSE_ERROR.codeTaken)).toBeNull()
   })
 
   it('shows the stored code on the card line (YOL-D118)', async () => {

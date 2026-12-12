@@ -125,6 +125,9 @@ export const PROPOSE_ERROR = {
   // B3 + K2: the rule attaches to the DECLARATION, so the message says which choice requires it.
   ibanRequired: 'Ödeme/tahsilatta kullanılacak hesapta IBAN zorunludur.',
   ibanInvalid: 'IBAN biçimi geçersiz. IBAN doğru biçimde olsa bile hesabın size ait olduğunu kanıtlamaz.',
+  // YOL-D118: the server's refusals of the code, shown at the field; the rule itself is the server's.
+  codeInvalid: 'Sunucu bu hesap kodunu kabul etmedi: kod harf ya da rakamla başlamalı, yalnız A-Z, 0-9, alt çizgi ve tire içermeli, en fazla 32 karakter olmalıdır.',
+  codeTaken: 'Sunucu bu hesap kodunu kabul etmedi: bu kod bu şirkette başka bir banka hesabında kullanılıyor. Başka bir kod girin.',
 } as const
 
 /** D4: proposing the IBAN change of an approved account. */
