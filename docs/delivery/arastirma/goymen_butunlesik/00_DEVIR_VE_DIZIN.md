@@ -38,6 +38,7 @@
 | `22_AIKNOWLEDGE_YENIDEN_KULLANIM_KATALOGU.md` | A5: 26 uzmanlık maddesi beş sınıfta, ERP karşılığı, mevcut release-knowledge hattı, ilk dalga |
 | `23_AI_LAB_GUVENLIK_TEST_PLANI_OZET.md` | A7: planlayıcı/composer ayrı test planı özeti, AI-T1…AI-T10 (satır numaralı ayrıntı depo dışında) |
 | `24_DI00_FORMULAID_KATALOGU_VE_GOLDEN_TASLAGI.md` | DI-00: EK-26 FormulaId kataloğu, seçim noktaları (D-17) ve sentetik golden örnekler; yalnız doküman, aktivasyon yok |
+| `25_K6_K8_FORMULAID_VE_GOLDEN_TASLAGI.md` | K-6 brüt marj (satır marjı hesaplayıcısının toplamı) ve K-8 DSO/DIO/DPO + yönetim gelir tablosu: FormulaId taslağı, seçim noktaları ve sentetik golden örnekler; yalnız doküman, aktivasyon yok |
 | `kanit/` | Altı salt-okur araştırma ajanının ham çıktısı |
 
 ## İlk teslimat listesi (talimattaki 11 madde)
