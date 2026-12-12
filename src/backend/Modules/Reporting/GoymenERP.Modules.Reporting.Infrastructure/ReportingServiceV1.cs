@@ -234,7 +234,8 @@ public sealed class ReportingServiceV1(
 
     /// <summary>
     /// YOL-D30: one row per (party, party account, currency) of the chosen direction, the outstanding money of its open items in
-    /// the decided buckets. Currencies are never converted or added together; sums are within one currency only.
+    /// the decided buckets. Currencies are never converted or added together; sums are within one currency only. P2-e3 (YOL-D115):
+    /// a dishonoured cheque / protested note's receivable is a row of its own beside the same account's other items, flagged.
     /// </summary>
     private async Task<ReportingTableV1> PartyAgingAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set, int page,
         int pageSize, CancellationToken cancellationToken)
@@ -256,12 +257,12 @@ public sealed class ReportingServiceV1(
         // A cut list is never presented as the whole sub-ledger.
         if (answer.WindowFull || answer.Items.Count > IReportingPartyAgingSourceV1.MaximumItems)
             throw new ReportingException(503, ReportingProblemCodesV1.SourceWindowFull);
-        var groups = new SortedDictionary<(Guid Party, Guid Account, Guid Currency), (Dictionary<string, decimal> Sums, int Count)>();
+        var groups = new SortedDictionary<(Guid Party, Guid Account, Guid Currency, bool Dishonoured), (Dictionary<string, decimal> Sums, int Count)>();
         foreach (var item in answer.Items)
         {
             var amount = OwnerNumber(item.OutstandingAmount);
             if (amount <= 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
-            var key = (item.PartyId, item.CompanyAccountId, item.CurrencyId);
+            var key = (item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DishonouredInstrument);
             if (!groups.TryGetValue(key, out var group))
                 group = (ReportingPartyAgingCalculatorV1.Columns.ToDictionary(column => column, _ => 0m, StringComparer.Ordinal), 0);
             group.Sums[ReportingPartyAgingCalculatorV1.Bucket(item.DueOn, asOf)] += amount;
@@ -272,7 +273,7 @@ public sealed class ReportingServiceV1(
         [
             pair.Key.Party.ToString("D"), pair.Key.Account.ToString("D"), pair.Key.Currency.ToString("D"),
             .. ReportingPartyAgingCalculatorV1.Columns.Select(column => (string?)Number(pair.Value.Sums[column])),
-            Number(pair.Value.Sums.Values.Sum()), pair.Value.Count.ToString(CultureInfo.InvariantCulture),
+            Number(pair.Value.Sums.Values.Sum()), pair.Value.Count.ToString(CultureInfo.InvariantCulture), Flag(pair.Key.Dishonoured),
         ]).ToArray();
     }
 
@@ -373,7 +374,9 @@ public sealed class ReportingServiceV1(
         if (requested is null || requested.Count == 0)
             return report.Columns.Select(column => new ReportingSheetColumnV1(column.Id, column.Kind)).ToArray();
         if (requested.Distinct(StringComparer.Ordinal).Count() != requested.Count) throw new ReportingException(status, code, "columns");
-        return requested.Select(id => report.Columns.FirstOrDefault(column => string.Equals(column.Id, id, StringComparison.Ordinal))
+        // A row-identifying column is never dropped (two rows would look alike); left out, it is appended.
+        var required = ReportingCatalogV1.RequiredColumns(report.Id).Where(id => !requested.Contains(id, StringComparer.Ordinal));
+        return requested.Concat(required).Select(id => report.Columns.FirstOrDefault(column => string.Equals(column.Id, id, StringComparison.Ordinal))
                 is { } column ? new ReportingSheetColumnV1(column.Id, column.Kind) : throw new ReportingException(status, code, "columns"))
             .ToArray();
     }

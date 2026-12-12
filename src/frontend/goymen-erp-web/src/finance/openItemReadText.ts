@@ -9,6 +9,8 @@ const SOURCE_KIND_LABEL: Readonly<Record<string, string>> = {
   'official.incoming-invoice-installment.v1': 'Onaylı resmî alış faturası taksiti',
   // P2-f2 (SINAN-CEVAP 7591553851 item 2).
   'opening.instrument-reopened-receivable.v1': 'Açılış çeki/senedi karşılıksız / iade — yeniden açılan alacak',
+  // P2-e3 (YOL-D115): the open receivables file's dishonoured cheque / protested note.
+  'opening.dishonoured-instrument-receivable.v1': 'Karşılıksız evrak (açılış alacağı)',
 }
 
 export const sourceKindLabel = (sourceKind: string) => SOURCE_KIND_LABEL[sourceKind] ?? sourceKind

@@ -20,7 +20,7 @@ import {
   releaseOpenItemOpeningKey,
   submitOpenItemOpeningBatch,
 } from './OpenItemOpeningBatchHttp'
-import { OPEN_ITEM_OPENING_MAPPED_CODES } from './OpenItemOpeningBatchText'
+import { OPEN_ITEM_OPENING_MAPPED_CODES, openItemOpeningIssueText } from './OpenItemOpeningBatchText'
 import {
   approvedOpenItemView,
   OIO_BATCH,
@@ -58,6 +58,18 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
     expect(lines?.items[0].originalAmount).toBe('2000.00')
     expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ dueOn: null, itemKind: 'FazlaOdeme' })]))?.items[0].dueOn).toBeNull()
     expect(decodeOpenItemOpeningPendingLines(openItemPendingLines())?.items[0].blocks).toHaveLength(1)
+  })
+
+  it('decodes a dishonoured instrument item of the receivables file and refuses one in the payables file (P2-e3)', () => {
+    const dishonoured = [{ itemKind: 'KarsiliksizEvrak', currencyCode: 'TRY', lines: 1, totalOutstanding: '4000' }]
+    expect(decodeOpenItemOpeningPreview(openItemPreview({ totals: dishonoured }))?.totals[0].itemKind).toBe('KarsiliksizEvrak')
+    expect(decodeOpenItemOpeningBatchView(openItemView({ totals: dishonoured }))?.totals[0].itemKind).toBe('KarsiliksizEvrak')
+    expect(decodeOpenItemOpeningPreview(openItemPreview({ templateKind: 'payables', totals: dishonoured }))).toBeNull()
+    expect(decodeOpenItemOpeningBatchView(openItemView({ templateKind: 'payables', totals: dishonoured }))).toBeNull()
+    expect(openItemOpeningIssueText('opening_instrument_mismatch'))
+      .toContain('açılış mutabakatında listelenir')
+    expect(decodeOpenItemOpeningLines(openItemLines([openItemLine({ itemKind: 'KarsiliksizEvrak', documentNumber: 'CEK-SENTETIK-7',
+      dueOn: '2026-11-20' })]))?.items[0].itemKind).toBe('KarsiliksizEvrak')
   })
 
   it('refuses a missing, an extra, a mistyped and a null field (fail closed)', () => {

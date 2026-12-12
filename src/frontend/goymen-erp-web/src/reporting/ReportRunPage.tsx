@@ -10,7 +10,7 @@ import { Button } from '../ui/Button'
 import { useReportCatalog } from './useReportCatalog'
 import { useReportDownloadScope } from './useReportDownloadScope'
 import { createSavedView, exportReport, fetchSavedViews, passivateSavedView, runReport, updateSavedView } from './reportingApi'
-import { REPORTING_ROUTE, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
+import { REPORTING_ROUTE, requiredColumns, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
 import { namedProblem, refusalText } from './reportingProblems'
 import { REPORTING_TEXT as T } from './reportingText'
 import styles from './Reporting.module.css'
@@ -91,14 +91,15 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
     <fieldset className={styles.columns}>
       <legend>{T.columns}</legend>
       {definition.columns.map((column) => <label key={column.id}>
-        <input type="checkbox" checked={selected.includes(column.id)} onChange={(event) => setSelected(event.target.checked
+        <input type="checkbox" checked={selected.includes(column.id)} disabled={requiredColumns(definition.id).includes(column.id)}
+          onChange={(event) => setSelected(event.target.checked
           ? definition.columns.map((item) => item.id).filter((id) => id === column.id || selected.includes(id))
           : selected.filter((id) => id !== column.id || selected.length === 1))} />
         {T.columnLabels[column.id] ?? column.id}
       </label>)}
     </fieldset>
     <SavedViews company={company} definition={definition} parameters={draft} columns={selected}
-      onApply={(view) => { setDraft({ ...view.parameters }); setSelected(view.columns) }} />
+      onApply={(view) => { setDraft({ ...view.parameters }); setSelected(withRequiredColumns(definition, view.columns)) }} />
     {submitted === null ? null
       : problem !== null ? <p role="alert" className={styles.problem}>{problem}</p>
         : table === null
@@ -108,6 +109,11 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
             onExport={definition.canExport ? download : null} />}
     {message === null ? null : <p role="status">{message}</p>}
   </section>
+}
+
+function withRequiredColumns(definition: ReportDefinition, columns: readonly string[]): readonly string[] {
+  const required = requiredColumns(definition.id).filter((id) => !columns.includes(id))
+  return definition.columns.map((column) => column.id).filter((id) => columns.includes(id) || required.includes(id))
 }
 
 function Cell({ column, value }: { readonly column: ReportColumn; readonly value: string | null }) {

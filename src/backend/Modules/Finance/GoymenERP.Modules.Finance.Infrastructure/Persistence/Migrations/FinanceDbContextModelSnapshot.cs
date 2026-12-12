@@ -1334,7 +1334,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_CustomerInstrumentMovements_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [InstrumentId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))");
+                            t.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 10)) AND ([ToStatus] <> 10 OR ISNULL([FromStatus], 0) IN (4, 5)) AND (ISNULL([FromStatus], 0) <> 10 OR [ToStatus] IN (4, 5))");
 
                             t.HasCheckConstraint("CK_CustomerInstrumentMovements_Text", "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
 
@@ -1479,7 +1479,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_CustomerInstruments_Opening", "([OpeningOn] IS NULL AND [OpeningStatus] IS NULL) OR ([OpeningOn] IS NOT NULL AND [ReceivedOn] <= [OpeningOn] AND (ISNULL([OpeningStatus], 0) IN (1, 2, 7) OR (ISNULL([OpeningStatus], 0) = 4 AND [Kind] = 1) OR (ISNULL([OpeningStatus], 0) = 5 AND [Kind] = 2)))");
 
-                            t.HasCheckConstraint("CK_CustomerInstruments_State", "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND (([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR ([CollectionSourceId] IS NULL AND ISNULL([OpeningStatus], 0) IN (1, 2)))) OR ([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR ([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)");
+                            t.HasCheckConstraint("CK_CustomerInstruments_State", "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR ([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND (([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR ([CollectionSourceId] IS NULL AND ISNULL([OpeningStatus], 0) IN (1, 2)))) OR ([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR ([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR ([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL) OR ([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL)");
 
                             t.HasCheckConstraint("CK_CustomerInstruments_Text", "LEN([SerialNumber]) > 0 AND LEN([Drawer]) > 0 AND LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([ReceivedBy]) > 0 AND LEN([UpdatedBy]) > 0");
 
@@ -4053,6 +4053,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<Guid?>("LinkedInstrumentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("MikroFunctionalAmountText")
                         .HasMaxLength(64)
                         .IsUnicode(false)
@@ -4119,6 +4122,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "BatchId", "LineNumber");
 
+                    b.HasIndex("CompanyId", "LinkedInstrumentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OpenItemOpeningBatchLines_LinkedInstrument")
+                        .HasFilter("[LinkedInstrumentId] IS NOT NULL AND [Released] = 0");
+
                     b.HasIndex("CompanyId", "OpenItemId")
                         .IsUnique();
 
@@ -4136,7 +4144,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Exchange", "([ExchangeRateText] IS NULL AND [FunctionalAmountText] IS NULL AND [MikroFunctionalAmountText] IS NULL) OR ([ExchangeRateText] IS NOT NULL AND [FunctionalAmountText] IS NOT NULL AND [MikroFunctionalAmountText] IS NOT NULL AND LEN([ExchangeRateText]) > 0 AND [ExchangeRateText] NOT LIKE '%[^0-9.]%' AND [ExchangeRateText] LIKE '%[1-9]%' AND LEN([FunctionalAmountText]) > 0 AND [FunctionalAmountText] NOT LIKE '%[^0-9.]%' AND LEN([MikroFunctionalAmountText]) > 0 AND [MikroFunctionalAmountText] NOT LIKE '%[^0-9.]%')");
 
-                            t.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Facts", "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [ItemKind] IN ('Fatura', 'Avans', 'FazlaOdeme') AND LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND LEN([OpenItemSourceKind]) > 0 AND LEN([DocumentNumber]) > 0 AND LEN([CurrencyCode]) > 0 AND LEN([OriginalAmountText]) > 0 AND [OriginalAmountText] NOT LIKE '%[^0-9.]%' AND [OriginalAmountText] LIKE '%[1-9]%' AND LEN([OutstandingAmountText]) > 0 AND [OutstandingAmountText] NOT LIKE '%[^0-9.]%' AND [OutstandingAmountText] LIKE '%[1-9]%'");
+                            t.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Facts", "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [ItemKind] IN ('Fatura', 'Avans', 'FazlaOdeme', 'KarsiliksizEvrak') AND LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND ([ItemKind] <> 'KarsiliksizEvrak' OR ([DueOn] IS NOT NULL AND [OpenItemSourceKind] = 'opening.dishonoured-instrument-receivable.v1')) AND ([LinkedInstrumentId] IS NULL OR [ItemKind] = 'KarsiliksizEvrak') AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND LEN([OpenItemSourceKind]) > 0 AND LEN([DocumentNumber]) > 0 AND LEN([CurrencyCode]) > 0 AND LEN([OriginalAmountText]) > 0 AND [OriginalAmountText] NOT LIKE '%[^0-9.]%' AND [OriginalAmountText] LIKE '%[1-9]%' AND LEN([OutstandingAmountText]) > 0 AND [OutstandingAmountText] NOT LIKE '%[^0-9.]%' AND [OutstandingAmountText] LIKE '%[1-9]%'");
                         });
                 });
 
@@ -4341,7 +4349,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("OpenItems", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_OpenItems_Direction", "[Direction] IN (1, 2) AND ([SourceKind] <> 'official.invoice-installment.v1' OR [Direction] = 1) AND ([SourceKind] <> 'official.incoming-invoice-installment.v1' OR [Direction] = 2) AND ([SourceKind] NOT IN ('opening.receivable-invoice.v1', 'opening.supplier-advance.v1', 'opening.supplier-overpayment.v1', 'opening.instrument-reopened-receivable.v1') OR [Direction] = 1) AND ([SourceKind] NOT IN ('opening.payable-invoice.v1', 'opening.customer-advance.v1', 'opening.customer-overpayment.v1') OR [Direction] = 2)");
+                            t.HasCheckConstraint("CK_OpenItems_Direction", "[Direction] IN (1, 2) AND ([SourceKind] <> 'official.invoice-installment.v1' OR [Direction] = 1) AND ([SourceKind] <> 'official.incoming-invoice-installment.v1' OR [Direction] = 2) AND ([SourceKind] NOT IN ('opening.receivable-invoice.v1', 'opening.supplier-advance.v1', 'opening.supplier-overpayment.v1', 'opening.instrument-reopened-receivable.v1', 'opening.dishonoured-instrument-receivable.v1') OR [Direction] = 1) AND ([SourceKind] NOT IN ('opening.payable-invoice.v1', 'opening.customer-advance.v1', 'opening.customer-overpayment.v1') OR [Direction] = 2)");
 
                             t.HasCheckConstraint("CK_OpenItems_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
 
@@ -7494,6 +7502,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "BatchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.CustomerInstrumentRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LinkedInstrumentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceOpenItemOpeningBatchRow", b =>

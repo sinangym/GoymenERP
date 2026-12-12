@@ -478,6 +478,30 @@ public sealed partial class FinanceOpenItemOpeningBatchService
         return held;
     }
 
+    private sealed record OpeningDishonouredInstrument(Guid Id, Guid CompanyAccountId, string SerialNumber, Guid CurrencyId,
+        string AmountText);
+
+    /// <summary>
+    /// P2-e3: the customer instruments the instrument opening loaded as bounced (cheque) or protested (note) on these accounts,
+    /// except an opening reversed one (its serial is free again).
+    /// </summary>
+    private async Task<IReadOnlyList<OpeningDishonouredInstrument>> OpeningDishonouredInstrumentsAsync(
+        IReadOnlyCollection<Guid> accounts, CancellationToken cancellationToken)
+    {
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protested = (int)CustomerInstrumentStatus.Protested;
+        const int reversed = (int)CustomerInstrumentStatus.OpeningReversed;
+        var found = new List<OpeningDishonouredInstrument>();
+        foreach (var chunk in accounts.Chunk(1000))
+            found.AddRange(await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(instrument => chunk.Contains(instrument.CompanyAccountId) && instrument.Status != reversed
+                    && (instrument.OpeningStatus == bounced || instrument.OpeningStatus == protested))
+                .Select(instrument => new OpeningDishonouredInstrument(instrument.Id, instrument.CompanyAccountId,
+                    instrument.SerialNumber, instrument.CurrencyId, instrument.AmountText))
+                .ToListAsync(cancellationToken));
+        return found;
+    }
+
     /// <summary>The (account, currency) pairs with a proposed or approved party opening balance (FNS-D23).</summary>
     private async Task<IReadOnlySet<(Guid CompanyAccountId, Guid CurrencyId)>> PartyOpeningBalancesAsync(
         IReadOnlyCollection<Guid> accounts, CancellationToken cancellationToken)

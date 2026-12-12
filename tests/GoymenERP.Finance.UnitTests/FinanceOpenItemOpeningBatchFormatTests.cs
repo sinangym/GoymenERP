@@ -29,7 +29,7 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
             .Single(item => item.GetProperty("id").GetString() == templateKind);
         var columns = kind.GetProperty("columns").EnumerateArray().ToArray();
         Assert.Equal(columns.Select(column => column.GetProperty("name").GetString()!), FinanceOpenItemOpeningBatchFormatV1.Columns);
-        Assert.Equal("enum:" + string.Join('|', FinanceOpenItemOpeningBatchFormatV1.ItemKinds),
+        Assert.Equal("enum:" + string.Join('|', FinanceOpenItemOpeningBatchFormatV1.ItemKindsOf(templateKind)),
             columns.Single(column => column.GetProperty("name").GetString() == "kalemTuru").GetProperty("type").GetString());
         Assert.Equal("Finance", kind.GetProperty("owner").GetString());
         Assert.Contains(FinanceOpenItemOpeningBatchHttpCodesV1.Path, kind.GetProperty("currentPath").GetString(), StringComparison.Ordinal);
@@ -39,6 +39,7 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
     [InlineData(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "Fatura", FinanceOpenItemSourceKinds.OpeningReceivableInvoice, FinanceOpenItemDirectionV1.Receivable)]
     [InlineData(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "Avans", FinanceOpenItemSourceKinds.OpeningCustomerAdvance, FinanceOpenItemDirectionV1.Payable)]
     [InlineData(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "FazlaOdeme", FinanceOpenItemSourceKinds.OpeningCustomerOverpayment, FinanceOpenItemDirectionV1.Payable)]
+    [InlineData(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "KarsiliksizEvrak", FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable, FinanceOpenItemDirectionV1.Receivable)]
     [InlineData(FinanceOpenItemOpeningBatchFormatV1.PayablesKind, "Fatura", FinanceOpenItemSourceKinds.OpeningPayableInvoice, FinanceOpenItemDirectionV1.Payable)]
     [InlineData(FinanceOpenItemOpeningBatchFormatV1.PayablesKind, "Avans", FinanceOpenItemSourceKinds.OpeningSupplierAdvance, FinanceOpenItemDirectionV1.Receivable)]
     [InlineData(FinanceOpenItemOpeningBatchFormatV1.PayablesKind, "FazlaOdeme", FinanceOpenItemSourceKinds.OpeningSupplierOverpayment, FinanceOpenItemDirectionV1.Receivable)]
@@ -56,6 +57,20 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
             FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "Iade"));
         Assert.Equal(FinanceOpenItemOpeningBatchCodesV1.KindInvalid,
             Assert.Throws<FinanceOpenItemOpeningBatchException>(() => FinanceOpenItemOpeningBatchService.TemplateOf("customer-credit-limits")).Code);
+    }
+
+    [Fact]
+    public void A_dishonoured_instrument_is_a_receivables_item_only_and_is_not_an_invoice_kind()
+    {
+        Assert.Equal(["Fatura", "Avans", "FazlaOdeme", "KarsiliksizEvrak"],
+            FinanceOpenItemOpeningBatchFormatV1.ItemKindsOf(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind));
+        Assert.Equal(["Fatura", "Avans", "FazlaOdeme"], FinanceOpenItemOpeningBatchFormatV1.ItemKindsOf(FinanceOpenItemOpeningBatchFormatV1.PayablesKind));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FinanceOpenItemOpeningBatchFormatV1.SourceKindOf(
+            FinanceOpenItemOpeningBatchFormatV1.PayablesKind, FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument));
+        Assert.NotEqual(FinanceOpenItemSourceKinds.OpeningReceivableInvoice, FinanceOpenItemOpeningBatchFormatV1.SourceKindOf(
+            FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument));
+        // The stored item kind column (16 characters) holds the new kind's name exactly.
+        Assert.Equal(16, FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument.Length);
     }
 
     [Fact]
@@ -101,7 +116,8 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
         var direction = Assert.Single(item.GetCheckConstraints(), check => check.Name == "CK_OpenItems_Direction").Sql!;
         foreach (var kind in new[] { FinanceOpenItemSourceKinds.OpeningReceivableInvoice, FinanceOpenItemSourceKinds.OpeningPayableInvoice,
                      FinanceOpenItemSourceKinds.OpeningCustomerAdvance, FinanceOpenItemSourceKinds.OpeningSupplierAdvance,
-                     FinanceOpenItemSourceKinds.OpeningCustomerOverpayment, FinanceOpenItemSourceKinds.OpeningSupplierOverpayment })
+                     FinanceOpenItemSourceKinds.OpeningCustomerOverpayment, FinanceOpenItemSourceKinds.OpeningSupplierOverpayment,
+                     FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable })
             Assert.Contains($"'{kind}'", direction, StringComparison.Ordinal);
     }
 
@@ -159,6 +175,86 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
         Assert.Contains("THROW 52551", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[ExchangeRateText] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+    }
+
+    [Fact]
+    public void A_dishonoured_instrument_line_needs_a_due_date_and_its_own_source_kind_and_the_migrations_Down_refuses_while_one_exists()
+    {
+        using var context = Context();
+        var design = context.GetService<IDesignTimeModel>().Model;
+        var line = design.FindEntityType(typeof(FinanceOpenItemOpeningBatchLineRow))!;
+        var facts = Assert.Single(line.GetCheckConstraints(), check => check.Name == "CK_OpenItemOpeningBatchLines_Facts").Sql!;
+        Assert.Equal(FinanceDbContext.OpenItemOpeningLineCheck, facts);
+        Assert.Contains("'KarsiliksizEvrak'", facts, StringComparison.Ordinal);
+        Assert.Contains("[ItemKind] <> 'KarsiliksizEvrak' OR ([DueOn] IS NOT NULL AND [OpenItemSourceKind] = '"
+            + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable + "')", facts, StringComparison.Ordinal);
+        var item = design.FindEntityType(typeof(FinanceOpenItemRow))!;
+        var direction = Assert.Single(item.GetCheckConstraints(), check => check.Name == "CK_OpenItems_Direction").Sql!;
+        Assert.Contains("'" + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable + "') OR [Direction] = 1", direction,
+            StringComparison.Ordinal);
+
+        var migration = new AddDishonouredInstrumentOpeningItems();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52576", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[ItemKind] = 'KarsiliksizEvrak'", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[SourceKind] = '" + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable + "'", guard.Sql,
+            StringComparison.Ordinal);
+        Assert.Contains("[LinkedInstrumentId] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CustomerInstruments] WHERE [Status] = 10", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[ToStatus] = 10 OR [FromStatus] = 10", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        // Down restores #1307's instrument texts exactly.
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentOpeningStateCheck);
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstrumentMovements_Status" && add.Sql == FinanceDbContext.CustomerInstrumentMovementOpeningStatusCheck);
+    }
+
+    [Fact]
+    public void A_dishonoured_instrument_line_links_at_most_one_live_line_per_instrument_and_only_its_own_kind_links()
+    {
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): the link is resolved once and stored on the line.
+        using var context = Context();
+        var line = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(FinanceOpenItemOpeningBatchLineRow))!;
+        Assert.True(line.FindProperty(nameof(FinanceOpenItemOpeningBatchLineRow.LinkedInstrumentId))!.IsNullable);
+        var index = Assert.Single(line.GetIndexes(), index => index.GetDatabaseName() == "UX_OpenItemOpeningBatchLines_LinkedInstrument");
+        Assert.True(index.IsUnique);
+        Assert.Equal("[LinkedInstrumentId] IS NOT NULL AND [Released] = 0", index.GetFilter());
+        Assert.Contains(line.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(CustomerInstrumentRow));
+        Assert.Contains("([LinkedInstrumentId] IS NULL OR [ItemKind] = 'KarsiliksizEvrak')", FinanceDbContext.OpenItemOpeningLineCheck,
+            StringComparison.Ordinal);
+        // The settled status: only an opening bounced / protested instrument, only from and back to 4 / 5.
+        Assert.Contains("([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5)", FinanceDbContext.CustomerInstrumentStateCheck,
+            StringComparison.Ordinal);
+        Assert.Contains("([ToStatus] <> 10 OR ISNULL([FromStatus], 0) IN (4, 5)) AND (ISNULL([FromStatus], 0) <> 10 OR [ToStatus] IN (4, 5))",
+            FinanceDbContext.CustomerInstrumentMovementStatusCheck, StringComparison.Ordinal);
+        Assert.Equal(10, (int)CustomerInstrumentStatus.DishonouredSettled);
+    }
+
+    [Fact]
+    public void Every_risk_view_status_has_a_risk_state_and_a_settled_dishonoured_instrument_is_no_exposure()
+    {
+        // Review A v2 P1-1: the risk view maps every status it reads (the opening reversal is left out before it).
+        foreach (var status in Enum.GetValues<CustomerInstrumentStatus>().Where(status => status != CustomerInstrumentStatus.OpeningReversed))
+            _ = CustomerInstrumentRisk.StateOf(status, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 12));
+        var settled = CustomerInstrumentRisk.StateOf(CustomerInstrumentStatus.DishonouredSettled, new DateOnly(2026, 12, 1),
+            new DateOnly(2026, 12, 12));
+        Assert.Equal(CustomerInstrumentRiskState.Collected, settled);
+        Assert.False(CustomerInstrumentRisk.IsOpenExposure(settled));
+    }
+
+    [Fact]
+    public void The_reconciliation_report_lists_exactly_the_finance_dishonoured_instrument_warnings()
+    {
+        // SINAN-CEVAP 7655514554 item 3: contracts/migration/opening-templates-v1.json names them for the receivables kind.
+        using var contract = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(Root(), "contracts", "migration", "opening-templates-v1.json")));
+        var receivables = contract.RootElement.GetProperty("kinds").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind);
+        Assert.Equal(FinanceOpenItemOpeningBatchCodesV1.ReconciliationExceptions,
+            receivables.GetProperty("reconciliationExceptions").EnumerateArray().Select(code => code.GetString()!));
+        Assert.Equal(["opening_instrument_not_found", "opening_instrument_mismatch"], FinanceOpenItemOpeningBatchCodesV1.ReconciliationExceptions);
     }
 
     private static FinanceDbContext Context()

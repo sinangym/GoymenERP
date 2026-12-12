@@ -232,7 +232,12 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                     // P2-f2 (SINAN-CEVAP 7591553851 item 2): the receivable an opening instrument re-opened on its dishonour
                     // or return is an open item like the invoice a normal dishonoured cheque leaves open — counted once, here,
                     // at its outstanding amount (a collection allocated to it reduces it).
-                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable)
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                    // P2-e3 (YOL-D115): the receivable of a cheque dishonoured / note protested before the opening, from the
+                    // open receivables file — counted once, here. Its opening Bounced / Protested instrument is documentary risk
+                    // and (being a receivable still open) also in the covering part, exactly like a dishonour in the ERP, so
+                    // Sales takes it out of the balance and adds it back after the floor: the amount is not counted twice.
+                    or FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
                 || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
                     itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
@@ -429,13 +434,24 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                 && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
                     || row.Status == endorsed))
-            .Select(row => new { row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus })
+            .Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus })
             .ToListAsync(cancellationToken);
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument linked to a KarsiliksizEvrak item
+        // counts only what is not yet collected on that item (a DishonouredSettled one is not read at all).
+        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
+            .Select(row => row.Id).ToList();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken) is not { } collected)
+        {
+            var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
+            return (unreadable, unreadable);
+        }
+
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         var covering = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
-            if (row.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(row.AmountText, out var amount))
+            if (row.CurrencyId == Guid.Empty
+                || !FinanceDishonouredInstrumentLink.TryRemaining(row.AmountText, collected.GetValueOrDefault(row.Id), out var amount))
             {
                 var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
                 return (unreadable, unreadable);

@@ -181,7 +181,7 @@ public sealed class FinanceInstrumentOpeningBatchFormatTests
         Assert.Contains("[finance].[GivenInstruments] WHERE [OpeningOn] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
         Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(),
-            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentStateCheck);
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentOpeningStateCheck);
         Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(),
             add => add.Name == "CK_GivenInstruments_State" && add.Sql == FinanceDbContext.GivenInstrumentStateCheck);
         // Down restores the P2-f1a / P2-f1b texts exactly.

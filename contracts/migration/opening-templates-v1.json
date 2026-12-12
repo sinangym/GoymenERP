@@ -450,15 +450,15 @@
         },
         {
           "name": "kalemTuru",
-          "type": "enum:Fatura|Avans|FazlaOdeme",
+          "type": "enum:Fatura|Avans|FazlaOdeme|KarsiliksizEvrak",
           "required": true,
-          "description": "Fatura: açık fatura. Avans: alınan avans (Mikro 340), alacağın tersine bizim borcumuz. FazlaOdeme: müşterinin fazla ödemesi, bizim borcumuz (YOL-D81)."
+          "description": "Fatura: açık fatura. Avans: alınan avans (Mikro 340), alacağın tersine bizim borcumuz. FazlaOdeme: müşterinin fazla ödemesi, bizim borcumuz (YOL-D81). KarsiliksizEvrak: açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı; fatura alacağından ayrı görünür, tahsilat bu kaleme dağıtılabilir (YOL-D115)."
         },
         {
           "name": "documentNumber",
           "type": "text",
           "required": true,
-          "description": "Fatura, avans veya ödeme belge no; cari ve kalem türü içinde tekil."
+          "description": "Fatura, avans veya ödeme belge no; KarsiliksizEvrak'ta çek/senet numarası. Cari ve kalem türü içinde tekil."
         },
         {
           "name": "documentDate",
@@ -470,7 +470,7 @@
           "name": "dueOn",
           "type": "date",
           "required": false,
-          "description": "Vade tarihi."
+          "description": "Vade tarihi. KarsiliksizEvrak'ta zorunlu: karşılıksız / protesto günü (YOL-D115)."
         },
         {
           "name": "currencyCode",
@@ -514,13 +514,18 @@
           "outstandingAmount"
         ]
       },
+      "reconciliationExceptions": [
+        "opening_instrument_not_found",
+        "opening_instrument_mismatch"
+      ],
       "decisions": [
         "FNS-D84",
         "FNS-D164",
         "YOL-D52",
         "YOL-D81",
         "YOL-D103",
-        "YOL-D105"
+        "YOL-D105",
+        "YOL-D115"
       ]
     },
     {

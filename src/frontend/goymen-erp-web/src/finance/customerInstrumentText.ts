@@ -36,6 +36,7 @@ export const STATUS_LABEL: Readonly<Record<CustomerInstrumentStatus, string>> = 
   Endorsed: 'Tedarikçiye ciro edildi',
   EndorsementSettled: 'Ciro edildi — ödendi',
   OpeningReversed: 'Açılış ters kaydı',
+  DishonouredSettled: 'Karşılıksız evrak alacağı tahsil edildi (riskten çıktı)',
 }
 
 export function actionLabel(action: CustomerInstrumentAction, kind: CustomerInstrumentKind): string {

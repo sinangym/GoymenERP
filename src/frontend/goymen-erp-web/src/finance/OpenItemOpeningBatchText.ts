@@ -112,6 +112,8 @@ export const OPEN_ITEM_OPENING_ITEM_KIND_TEXT: Readonly<Record<OpenItemOpeningIt
   Fatura: 'Fatura',
   Avans: 'Avans',
   FazlaOdeme: 'Fazla ödeme',
+  // P2-e3 (YOL-D115): a cheque dishonoured / note protested before the opening, still on hand.
+  KarsiliksizEvrak: 'Karşılıksız evrak',
 }
 
 export const OPEN_ITEM_OPENING_STATUS_TEXT: Readonly<Record<OpenItemOpeningBatchStatus, string>> = {
@@ -148,7 +150,8 @@ const FIELD_TEXT: Readonly<Record<string, string>> = {
 const ISSUE_TEXT: Readonly<Record<string, string>> = {
   required: 'Zorunlu alan boş.',
   too_long: 'Değer çok uzun veya geçersiz karakter içeriyor.',
-  value_invalid: 'Değer listede yok (Fatura, Avans veya FazlaOdeme).',
+  value_invalid: 'Değer listede yok (Fatura, Avans, FazlaOdeme veya KarsiliksizEvrak).',
+  item_kind_not_in_template: 'Bu kalem türü bu dosyada kullanılamaz (KarsiliksizEvrak yalnız açık alacak dosyasında).',
   duplicate_in_file: 'Aynı kaynak kaydı dosyada birden çok satırda.',
   source_already_loaded: 'Bu kaynak kaydı daha önce yüklenmiş.',
   date_invalid: 'Tarih YYYY-AA-GG biçiminde gerçek bir gün olmalı.',
@@ -170,6 +173,8 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   matched_by_sales_code: 'Cari, Mikro satış koduyla eşleşti.',
   matched_by_purchase_code: 'Cari, Mikro alış koduyla eşleşti.',
   due_on_advance: 'Avans veya fazla ödeme satırında vade var; yazıldığı gibi tutulur.',
+  opening_instrument_not_found: 'Bu carinin bu numarada açılışta yüklenmiş karşılıksız çeki / protestolu senedi yok; satır yüklenir, açılış mutabakatında listelenir.',
+  opening_instrument_mismatch: 'Bu numaradaki açılış karşılıksız çeki / protestolu senedinin tutarı veya para birimi farklı; satır yüklenir ama evrakla eşleşmez (tahsilat evrakın riskini düşürmez), açılış mutabakatında listelenir.',
   lira_value_not_allowed: 'TL kalemde fatura kuru ve TL karşılığı boş bırakılır.',
   functional_amount_differs: 'Mikro TL karşılığı ERP hesabından farklı; ERP değeri (açık tutar × fatura kuru, kuruşa yarım yukarı) kaydedilir.',
 }

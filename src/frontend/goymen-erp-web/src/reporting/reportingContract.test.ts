@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeCatalog, decodeSavedViews, decodeTable, problemCodeOf, type ReportColumn } from './reportingContract'
+import { decodeCatalog, decodeSavedViews, decodeTable, problemCodeOf, requiredColumns, type ReportColumn } from './reportingContract'
 
 const COMPANY = 'aaaaaaaa-0000-4000-8000-000000000001'
 const OTHER = 'bbbbbbbb-0000-4000-8000-000000000002'
@@ -56,5 +56,12 @@ describe('report centre decoders', () => {
     expect(decodeSavedViews({ companyId: OTHER, reportId: 'stock-aging', items: [] }, COMPANY, 'stock-aging')).toBeNull()
     expect(problemCodeOf({ code: 'reporting_source_not_connected' })).toBe('reporting_source_not_connected')
     expect(problemCodeOf({ title: 'x' })).toBeNull()
+  })
+})
+
+describe('P2-e3 required report columns', () => {
+  it('keeps the party aging dishonoured flag in every selection and nothing for other reports', () => {
+    expect(requiredColumns('party-aging')).toEqual(['dishonouredInstrument'])
+    expect(requiredColumns('stock-aging')).toEqual([])
   })
 })

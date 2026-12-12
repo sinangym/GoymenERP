@@ -344946,7 +344946,8 @@
           "ReturnedToCustomer",
           "Endorsed",
           "EndorsementSettled",
-          "OpeningReversed"
+          "OpeningReversed",
+          "DishonouredSettled"
         ]
       },
       "CustomerInstrumentStatusChangeRequest": {

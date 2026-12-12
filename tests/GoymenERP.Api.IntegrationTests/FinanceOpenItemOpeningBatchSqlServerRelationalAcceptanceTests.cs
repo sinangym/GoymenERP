@@ -325,6 +325,106 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItemOpeningBatches"));
     }
 
+    [SqlServerFact]
+    public async Task A_dishonoured_instrument_opening_item_is_a_receivable_of_its_own_kind_counted_once_beside_its_opening_instrument()
+    {
+        // P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): KarsiliksizEvrak in the open receivables file.
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddDishonouredInstrumentOpeningItems().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var customer = run.Party("CAR-000241", "SENTETIK KAPPA TICARET", salesCode: "120.01.SNT241", isCustomer: true);
+        run.Party("CAR-000242", "SENTETIK LAMDA TEDARIK", purchaseCode: "320.01.SNT242", isSupplier: true);
+        // The instrument opening's bounced cheques of the same customer (documentary risk only, no party row; SENTETIK).
+        foreach (var (serial, amount) in new[] { ("SNT-CEK-077", "750.00"), ("SNT-CEK-079", "500.00") })
+            await run.ExecuteAsync("""
+            INSERT INTO finance.CustomerInstruments (Id, CompanyId, Version, Kind, [Status], PartyId, CompanyAccountId, SerialNumber,
+                Drawer, BankName, DueOn, ReceivedOn, CurrencyId, AmountText, ProfileId, ProfileVersion, StatusChangedOn, OpeningOn,
+                OpeningStatus, ReceivedBy, ReceivedAtUtc, UpdatedBy, UpdatedAtUtc)
+            VALUES (NEWID(), @company, 1, 1, 4, @party, @account, @serial, N'SENTETIK KESIDECI', N'SENTETIK BANKA', '2026-11-20',
+                '2026-10-01', @try, @amount, 'SENTETIK-profil', '1', '2026-11-20', '2026-12-31', 4, N'SENTETIK', SYSDATETIMEOFFSET(),
+                N'SENTETIK', SYSDATETIMEOFFSET());
+            """, ("@company", CompanyA), ("@party", customer.PartyId), ("@account", customer.CompanyAccountId), ("@try", Try),
+                ("@serial", serial), ("@amount", amount));
+
+        await using (var scope = run.Open(CompanyA, Preparer))
+        {
+            // Receivables only; the dishonour / protest day is required as the due date.
+            var payables = await scope.Service.PreviewAsync(FinanceOpenItemOpeningBatchFormatV1.PayablesKind, "SENTETIK-borc.csv",
+                Csv("MIKRO,K-0,320.01.SNT242,KarsiliksizEvrak,SNT-CEK-001,2026-10-01,2026-11-20,TRY,10,10,,"), default);
+            Assert.Equal([(2, "kalemTuru", FinanceOpenItemOpeningBatchCodesV1.ItemKindNotInTemplate)],
+                payables.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            Assert.Empty(payables.Totals);
+            var undated = await scope.Service.PreviewAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-vadesiz.csv",
+                Csv("MIKRO,K-1,120.01.SNT241,KarsiliksizEvrak,SNT-CEK-077,2026-10-01,,TRY,750,750,,"), default);
+            Assert.Equal([(2, "dueOn", FinanceOpenItemOpeningBatchCodesV1.Required)],
+                undated.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+        }
+
+        var file = Csv(
+            "MIKRO,K-1,120.01.SNT241,KarsiliksizEvrak,SNT-CEK-077,2026-10-01,2026-11-20,TRY,750.00,750.00,,",
+            "MIKRO,K-2,CAR-000241,KarsiliksizEvrak,SNT-SEN-078,2026-09-15,2026-11-25,EUR,100,100,35,3500.00",
+            "MIKRO,K-3,CAR-000241,Fatura,SNT-CEK-077,2026-11-01,2027-01-10,TRY,200,200,,",
+            "MIKRO,K-4,CAR-000241,KarsiliksizEvrak,SNT-CEK-079,2026-10-05,2026-11-22,TRY,500,400,,");
+        var applied = await run.SubmitAndApproveAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, file, "ke", preview =>
+        {
+            Assert.Empty(preview.Issues);
+            Assert.Equal([("Fatura", "TRY", 1, "200"), ("KarsiliksizEvrak", "EUR", 1, "100"), ("KarsiliksizEvrak", "TRY", 2, "1150.00")],
+                preview.Totals.Select(total => (total.ItemKind, total.CurrencyCode, total.Lines, total.TotalOutstanding)));
+            // SINAN-CEVAP 7655514554 item 3: no opening bounced / protested instrument with this serial, or one whose amount
+            // or currency differs (500 written, 400 open), is only warned about; the line loads unlinked.
+            Assert.Equal([(2, FinanceOpenItemOpeningBatchCodesV1.MatchedBySalesCode),
+                    (3, FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentNotFound),
+                    (5, FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentMismatch)],
+                preview.Warnings.Select(warning => (warning.LineNumber, warning.Code)));
+        });
+        Assert.Equal((4, 4), (applied.AppliedLines, applied.TotalLines));
+        // Item 1: only the exact match is linked, once, to its instrument.
+        Assert.Equal("K-1:SNT-CEK-077", await run.ScalarAsync<string>("""
+            SELECT STRING_AGG(CONCAT(l.SourceId COLLATE DATABASE_DEFAULT, ':', i.SerialNumber COLLATE DATABASE_DEFAULT), ';') FROM finance.OpenItemOpeningBatchLines l
+            JOIN finance.CustomerInstruments i ON i.Id = l.LinkedInstrumentId
+            """));
+
+        // Its own source kind, the receivable direction, the dishonour day as due date, the invoice's exchange rules.
+        Assert.Equal(
+            "opening.dishonoured-instrument-receivable.v1|1|100|2026-11-25|35|3500.00;"
+            + "opening.dishonoured-instrument-receivable.v1|1|400|2026-11-22||;"
+            + "opening.dishonoured-instrument-receivable.v1|1|750.00|2026-11-20||;"
+            + "opening.receivable-invoice.v1|1|200|2027-01-10||",
+            await run.ScalarAsync<string>("""
+                SELECT STRING_AGG(CONCAT(SourceKind, '|', Direction, '|', OutstandingAmountText, '|', CONVERT(char(10), DueOn, 23), '|',
+                    ExchangeRateText, '|', FunctionalAmountText), ';') WITHIN GROUP (ORDER BY SourceKind, OutstandingAmountText)
+                FROM finance.OpenItems WHERE PartyId = @party
+                """, ("@party", customer.PartyId)));
+        // The database holds the kind's facts too: a dishonoured instrument line keeps its due date and its own source kind,
+        // and the source kind keeps the receivable direction.
+        await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.OpenItemOpeningBatchLines SET DueOn = NULL WHERE SourceId = N'K-1'"));
+        await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.OpenItemOpeningBatchLines SET OpenItemSourceKind = 'opening.receivable-invoice.v1' WHERE SourceId = N'K-1'"));
+        await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.OpenItems SET Direction = 2 WHERE SourceKind = 'opening.dishonoured-instrument-receivable.v1'"));
+
+        await using (var scope = run.Open(CompanyA, Approver))
+        {
+            // Aging reads it as an open receivable as of the opening.
+            Assert.Equal(["100", "200", "400", "750.00"], await run.AsOfAsync(scope, new DateOnly(2026, 12, 31), FinanceOpenItemDirectionV1.Receivable));
+            // Counted once: the item is an open receivable; the opening bounced cheque is documentary risk and, its receivable
+            // being open, in the covering part (Sales takes it out of the balance and adds it back after the floor).
+            var answer = await new FinanceSalesPartyRiskReadPortV1(scope.Db, scope.Company).ReadPartyRiskAsync(customer.PartyId,
+                customer.CompanyAccountId);
+            Assert.Equal([(Eur, 100m), (Try, 1350m)], answer.OpenReceivables.Amounts.OrderBy(amount => amount.CurrencyId == Try)
+                .Select(amount => (amount.CurrencyId, amount.Amount)));
+            // Both opening cheques stay whole in the risk (nothing collected yet; the unlinked one never shrinks).
+            Assert.Equal([(Try, 1250m)], answer.DocumentaryRisk!.Amounts.Select(amount => (amount.CurrencyId, amount.Amount)));
+            Assert.Equal([(Try, 1250m)], answer.DocumentaryRiskCovering!.Amounts.Select(amount => (amount.CurrencyId, amount.Amount)));
+        }
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52576, refused.Number);
+        Assert.Equal(3, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpenItems WHERE SourceKind = 'opening.dishonoured-instrument-receivable.v1'"));
+    }
+
     private static (int Status, string Code) Refusal(FinanceOpenItemOpeningBatchException exception) => (exception.Status, exception.Code);
 
     private static CommandMetadata Key(string key) => new($"SENTETIK-{key}");
