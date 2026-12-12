@@ -1264,8 +1264,9 @@ tahsili yalnız banka girişidir (tahsil kaynağı ve para olayı yok), karşıl
 açar. SINAN-CEVAP 7591553851 madde 2: aynı adım (portföy/bankadan karşılıksız, protesto veya iade; açılışta ya da sonradan ciro
 edilmişse cirodan karşılıksız/protesto) yeniden açılan alacağı bir açık kalem olarak da yazar
 (`opening.instrument-reopened-receivable.v1`, yön alacak; `CK_OpenItems_Direction` genişler): başlangıç ve açık tutar evrakın
-tutarı, ekonomik tarih adımın tarihi, vade evrakın kendi vadesidir (normal karşılıksız çekte açık kalan fatura gibi; Mikro'nun fatura
-vadesi taşınmaz). Dövizli evrakta açılış satırının kuru ve ERP TL karşılığı açık kaleme yazılır. Kalemin makbuzu ve kimliği hareketten
+tutarı, ekonomik tarih ve vade adımın (karşılıksız/iade) tarihidir (SINAN-CEVAP 7652346901: yaşlandırma çekin döndüğü günden
+başlar). Normal (açılış dışı) karşılıksız çek yeni açık kalem yazmaz — müşterinin faturası kendi vadesiyle açık kalır — bu yüzden
+uyulacak ayrı bir vade kuralı yoktur. Dövizli evrakta açılış satırının kuru ve ERP TL karşılığı açık kaleme yazılır. Kalemin makbuzu ve kimliği hareketten
 türetilir, adım tekrarında ikinci kalem yazılmaz; açılış dönemi kapalıysa adım reddedilir. Tahsilat bu kaleme dağıtılır, geçmiş
 tarihli okuma ve yaşlandırma onu karşılıksız tarihinden görür, satış riski açık tutarını bir kez sayar (ayrı ekleme kaldırıldı).
 Cari defter bu açık kalemi okumaz: borç satırı hareketin kendi satırıdır, aynı tutar ikinci kez yazılmaz. Açılıştan sonraki ciro yalnız tedarikçi borcunu yazar; bu çekle ciro dağıtımı

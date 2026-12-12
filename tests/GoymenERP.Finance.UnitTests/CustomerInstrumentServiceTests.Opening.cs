@@ -99,11 +99,11 @@ public sealed partial class CustomerInstrumentServiceTests
                 PartyLedgerEntryKind.OpeningInstrumentReopened],
             ledger.Entries.Select(entry => entry.Kind).Order());
         Assert.Equal((PartyLedgerBalanceSide.Debit, "1000.00"), (ledger.ClosingBalance.Side, ledger.ClosingBalance.Amount.Money!.Amount));
-        // SINAN-CEVAP 7591553851 item 2: the re-opened receivable is ONE open item (due date the instrument's, economic
-        // date the step's), which the party ledger does not read again; the risk counts it once, as an open receivable; a
-        // returned instrument leaves the documentary risk.
+        // SINAN-CEVAP 7591553851 item 2: the re-opened receivable is ONE open item (due and economic date both the step's,
+        // SINAN-CEVAP 7652346901 — not the cheque's own due date), which the party ledger does not read again; the risk
+        // counts it once, as an open receivable; a returned instrument leaves the documentary risk.
         var item = await ReopenedItemAsync(run, id);
-        Assert.Equal((DateOnly?)new DateOnly(2026, 10, 15), item.DueOn);
+        Assert.Equal((DateOnly?)new DateOnly(2026, 9, 25), item.DueOn);
         Assert.Equal((DateOnly?)new DateOnly(2026, 9, 25), item.EconomicDate);
         var risk = await RiskAsync(run);
         Assert.Equal([1000.00m], risk.OpenReceivables.Amounts.Select(amount => amount.Amount));
@@ -129,7 +129,7 @@ public sealed partial class CustomerInstrumentServiceTests
         }
 
         var item = await ReopenedItemAsync(run, id);
-        Assert.Equal(((DateOnly?)bounced, (DateOnly?)new DateOnly(2026, 10, 15)), (item.EconomicDate, item.DueOn));
+        Assert.Equal(((DateOnly?)bounced, (DateOnly?)bounced), (item.EconomicDate, item.DueOn));
         var ledger = await LedgerAsync(run, Party, Account);
         Assert.Equal(3, ledger.Entries.Count);
         Assert.Equal((PartyLedgerBalanceSide.Debit, "1000.00"), (ledger.ClosingBalance.Side, ledger.ClosingBalance.Amount.Money!.Amount));

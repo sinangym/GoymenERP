@@ -21,7 +21,7 @@ public sealed partial class FinanceOpenItemReadServiceTests
         var row = DatedRow();
         row.SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
         row.EconomicDate = new(2026, 11, 10);
-        row.DueOn = new(2026, 10, 15);
+        row.DueOn = new(2026, 11, 10);
         row.OutstandingAmountText = "25.50";
         row.Version = version;
         await using var run = await Run.CreateAsync(row);
@@ -58,7 +58,7 @@ public sealed partial class FinanceOpenItemReadServiceTests
             }
 
             var item = Assert.Single(read.Resource!.Items);
-            Assert.Equal((amount, FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable, (DateOnly?)new DateOnly(2026, 10, 15)),
+            Assert.Equal((amount, FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable, (DateOnly?)new DateOnly(2026, 11, 10)),
                 (item.OutstandingAmount.Money!.Amount, item.SourceKind, item.DueOn));
         }
 

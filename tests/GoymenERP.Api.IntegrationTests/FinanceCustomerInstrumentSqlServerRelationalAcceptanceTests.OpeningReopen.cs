@@ -10,8 +10,8 @@ namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
 /// P2-f2 (SINAN-CEVAP 7591553851 item 2) against a REAL SQL Server: an opening cheque whose receivable the opening closed,
-/// dishonoured after the opening, re-opens that receivable as ONE open item (due date the cheque's, economic date the
-/// dishonour's; admitted by CK_OpenItems_Direction as a receivable, once per step by its unique source); a collection
+/// dishonoured after the opening, re-opens that receivable as ONE open item (due and economic date the dishonour's,
+/// SINAN-CEVAP 7652346901; admitted by CK_OpenItems_Direction as a receivable, once per step by its unique source); a collection
 /// allocated to it settles it; the party ledger keeps the dishonour's own row (never a second debit from the open item) and
 /// the Sales risk counts the item's outstanding once. SENTETIK owner ports and permissions.
 /// </summary>
@@ -35,7 +35,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
                 CancellationToken.None)).Outcome);
         }
 
-        Assert.Equal($"{FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable}|1|1000.00|1000.00|2026-10-15|2026-10-20|1|1",
+        Assert.Equal($"{FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable}|1|1000.00|1000.00|2026-10-20|2026-10-20|1|1",
             await run.ScalarAsync<string>("""
                 SELECT STRING_AGG(CONCAT(o.SourceKind, '|', o.Direction, '|', o.OriginalAmountText, '|', o.OutstandingAmountText, '|',
                     CONVERT(char(10), o.DueOn, 23), '|', CONVERT(char(10), o.EconomicDate, 23), '|', o.Status, '|', o.Version), ';')

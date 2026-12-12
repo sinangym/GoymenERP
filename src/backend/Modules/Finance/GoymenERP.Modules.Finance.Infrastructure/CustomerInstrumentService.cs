@@ -1590,10 +1590,11 @@ public sealed class CustomerInstrumentService(
             : from == CustomerInstrumentStatus.Endorsed && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested);
 
     /// <summary>
-    /// P2-f2: the re-opened receivable as ONE open item, in the status change's own save — like a normal dishonoured cheque,
-    /// whose customer invoice simply stays open: initial and outstanding amount the face value, economic date the step's date,
-    /// due date the instrument's own due date (the payment date agreed for that receivable; Mikro's invoice due date is not
-    /// carried), a foreign-currency item with the opening line's rate and ERP TL value (YOL-D103/D105). Its receipt and id
+    /// P2-f2: the re-opened receivable as ONE open item, in the status change's own save: initial and outstanding amount the
+    /// face value, economic date and due date both the step's (dishonour / return) date — SINAN-CEVAP 7652346901: it ages
+    /// from the day the cheque came back. A normal dishonoured cheque writes no open item (its customer invoice simply stays
+    /// open with its own due date), so there is no other new-item due-date rule to follow. A foreign-currency item keeps the
+    /// opening line's rate and ERP TL value (YOL-D103/D105). Its receipt and id
     /// derive from the movement, so the step writes it once. The party ledger does not read it (the movement's row is the
     /// ledger fact); collections settle it, aging and the sales risk read it.
     /// </summary>
@@ -1631,7 +1632,7 @@ public sealed class CustomerInstrumentService(
             PartyId = row.PartyId, CompanyAccountId = row.CompanyAccountId, CurrencyId = row.CurrencyId,
             OriginalAmountText = row.AmountText, OutstandingAmountText = row.AmountText,
             ExchangeRateText = line?.ExchangeRateText, FunctionalAmountText = line?.FunctionalAmountText,
-            EconomicDate = occurredOn, DueOn = row.DueOn, Status = FinanceOpenItemStatuses.Open, Version = 1,
+            EconomicDate = occurredOn, DueOn = occurredOn, Status = FinanceOpenItemStatuses.Open, Version = 1,
             CreatedBy = context.ActorId, CreatedAtUtc = now, UpdatedBy = context.ActorId, UpdatedAtUtc = now,
         };
         dbContext.OpenItems.Add(item);
