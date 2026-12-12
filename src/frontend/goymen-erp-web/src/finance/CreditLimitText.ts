@@ -23,7 +23,6 @@ export const CREDIT_LIMIT_TEXT = {
   historyCaption: 'Kredi limiti geçmişi',
   historyEmpty: 'Bu hesap için gösterilecek geçmiş kaydı yok.',
   column: {
-    account: 'Cari hesap',
     party: 'Cari',
     limit: 'Geçerli limit',
     pending: 'Bekleyen öneri',
@@ -46,6 +45,8 @@ export const CREDIT_LIMIT_TEXT = {
   ownPending: 'Sizin öneriniz — önerenden farklı bir onay yetkilisi karar vermeli.',
   pendingHidden: 'Bekleyen öneriler yalnız öneri veya onay yetkisi olana gösterilir.',
   detailHeading: 'Hesap ayrıntısı',
+  /** The Cari owner does not show this account's party to the caller (screen review G4: no id fragment instead). */
+  partyHidden: 'Cari bu yetkiyle gösterilmiyor',
   effectiveHeading: 'Geçerli limit',
   pendingHeading: 'Bekleyen öneri',
   newHeading: 'Yeni hesap için limit',
