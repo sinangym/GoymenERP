@@ -350,10 +350,6 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// approver would see an IBAN with no proposer to be different from, and Ö4 would have nothing to
     /// compare against.
     /// </summary>
-    /// <summary>YOL-D118: a stored bank account code is absent or a non-empty, trimmed value (the migration uses the same text).</summary>
-    internal const string BankAccountCodeCheck =
-        "[Code] IS NULL OR (LEN([Code]) > 0 AND DATALENGTH([Code]) = LEN([Code]) AND LEFT([Code], 1) <> ' ')";
-
     internal const string PendingIbanCheck =
         "([PendingIban] IS NULL AND [PendingIbanProposedBy] IS NULL AND [PendingIbanProposedAtUtc] IS NULL "
         + "AND [PendingIbanReason] IS NULL) OR "
