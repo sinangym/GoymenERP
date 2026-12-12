@@ -30,6 +30,7 @@ import {
   IBAN_CHANGE_SUBMIT,
   PROPOSED_NOTICE,
   PROPOSE_BANK,
+  PROPOSE_CODE,
   PROPOSE_CURRENCY,
   PROPOSE_CURRENCY_PLACEHOLDER,
   PROPOSE_ERROR,
@@ -206,6 +207,8 @@ describe('F-04 list', () => {
 
     const accountRow = await screen.findByRole('row', { name: /SENTETIK Onayli IBAN/ })
     expect(accountRow.textContent).toContain(`${BANK_CARD.iban}: ${CURRENT_IBAN}`)
+    // YOL-D118: an account proposed without a code says so instead of showing a blank.
+    expect(accountRow.textContent).toContain(`${BANK_CARD.code}: ${BANK_CARD.noCode}`)
     expect(within(accountRow).getByText(bankPendingIban(PROPOSED_IBAN))).toBeTruthy()
     expect(within(accountRow).getByText(bankPendingIbanReason('SENTETIK banka gecisi'))).toBeTruthy()
     expect(within(accountRow).getByText(BANK_PENDING_IBAN_NOTICE)).toBeTruthy()
@@ -320,6 +323,7 @@ describe('F-04 propose', () => {
       branchCode: null,
       iban: null,
       accountNumber: null,
+      code: null,
     })
 
     await commands[0].resolve(
@@ -328,6 +332,34 @@ describe('F-04 propose', () => {
     expect(await screen.findByText(PROPOSED_NOTICE)).toBeTruthy()
     // The form is closed: a second proposal cannot be sent from it.
     expect(screen.queryByRole('button', { name: PROPOSE_SUBMIT })).toBeNull()
+  })
+
+  it('sends the optional bank account code trimmed and leaves its rule to the server (YOL-D118)', async () => {
+    const { port, commands } = recordingPort(responder())
+    renderFinance(routed(<BankAccountProposePage />), { port })
+    fireEvent.change(await screen.findByLabelText(PROPOSE_NAME), { target: { value: 'SENTETIK Ana' } })
+    fireEvent.change(screen.getByLabelText(new RegExp(`^${PROPOSE_CODE}`)), { target: { value: ' snt-bnk-01 ' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_BANK), { target: { value: 'SENTETIK Banka' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_TYPE), { target: { value: 'SENTETIK Vadesiz' } })
+    fireEvent.change(screen.getByLabelText(PROPOSE_CURRENCY), { target: { value: TRY } })
+    fireEvent.click(screen.getByRole('button', { name: PROPOSE_SUBMIT }))
+    expect(commands).toHaveLength(1)
+    expect(commands[0].request).toEqual(expect.objectContaining({ code: 'snt-bnk-01' }))
+  })
+
+  it('shows the stored code on the card line (YOL-D118)', async () => {
+    const { port } = recordingPort(responder({
+      companyId: COMPANY_A,
+      items: [{
+        account: bankAccount(COMPANY_A, { displayName: 'SENTETIK Kodlu' }),
+        isOwnProposal: false,
+        card: bankAccountCard({ code: 'SNT-BNK-01' }),
+        isOwnPendingIbanProposal: false,
+      }],
+    }))
+    renderFinance(routed(<BankAccountsPage />), { port, shell: shellFor(COMPANY_A, 1, [FINANCE_CAPABILITY.bankAccountsList]) })
+    const accountRow = await screen.findByRole('row', { name: /SENTETIK Kodlu/ })
+    expect(accountRow.textContent).toContain(`${BANK_CARD.code}: SNT-BNK-01`)
   })
 
   it('refuses a name with surrounding spaces before sending', async () => {

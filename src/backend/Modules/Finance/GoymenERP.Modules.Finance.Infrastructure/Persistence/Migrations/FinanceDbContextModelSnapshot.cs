@@ -218,6 +218,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Code")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -275,9 +280,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "Status");
 
+                    b.HasIndex(new[] { "CompanyId", "Code" }, "UX_BankAccounts_CompanyId_Code")
+                        .IsUnique()
+                        .HasFilter("[Code] IS NOT NULL");
+
                     b.ToTable("BankAccounts", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_BankAccounts_Approval", "([Status] = 1 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR ([Status] = 2 AND [ApprovedBy] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedBy] <> [ProposedBy])");
+
+                            t.HasCheckConstraint("CK_BankAccounts_Code", "[Code] IS NULL OR (LEN([Code]) > 0 AND DATALENGTH([Code]) = LEN([Code]) AND LEFT([Code], 1) <> ' ')");
 
                             t.HasCheckConstraint("CK_BankAccounts_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 

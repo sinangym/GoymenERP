@@ -45,6 +45,8 @@ export interface BankAccountCard {
   readonly accountNumber: string | null
   readonly moneyEligibility: MoneyEligibility
   readonly pendingIbanChange: PendingIbanChange | null
+  /** YOL-D118: the account's short code (normalised), or null for an account proposed without one. */
+  readonly code: string | null
 }
 
 export interface BankAccountMasterItem {
@@ -97,6 +99,8 @@ export interface BankAccountProposeRequest {
   readonly branchCode: string | null
   readonly iban: string | null
   readonly accountNumber: string | null
+  /** YOL-D118: optional short code; the server normalises it (trim, upper case) and refuses a taken one. */
+  readonly code: string | null
 }
 
 /** D4: the IBAN-change body — exactly `BankAccountIbanChangeBody` (the account is the route's). */
@@ -166,7 +170,7 @@ function decodeCard(value: unknown): BankAccountCard | null {
     !isRecord(value) ||
     !hasExactKeys(value, [
       'bankName', 'accountType', 'branchName', 'branchCode', 'iban', 'accountNumber',
-      'moneyEligibility', 'pendingIbanChange',
+      'moneyEligibility', 'pendingIbanChange', 'code',
     ])
   ) {
     return null
@@ -179,6 +183,7 @@ function decodeCard(value: unknown): BankAccountCard | null {
     !isNullableText(value.branchCode) ||
     !isNullableText(value.iban) ||
     !isNullableText(value.accountNumber) ||
+    !isNullableCode(value.code) ||
     typeof value.moneyEligibility !== 'string' ||
     !(MONEY_ELIGIBILITIES as readonly string[]).includes(value.moneyEligibility)
   ) {
@@ -196,7 +201,13 @@ function decodeCard(value: unknown): BankAccountCard | null {
     accountNumber: value.accountNumber,
     moneyEligibility: value.moneyEligibility as MoneyEligibility,
     pendingIbanChange: pending,
+    code: value.code,
   }
+}
+
+/** YOL-D118: a stored code is null or the server's normalised form (A-Z, 0-9, '_' or '-', at most 32). */
+function isNullableCode(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(value))
 }
 
 /** `null` is "no pending change"; `undefined` is "this is not the contract" — the two must not be confused. */

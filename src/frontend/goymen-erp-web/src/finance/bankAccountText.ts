@@ -49,6 +49,8 @@ export const BANK_CARD = {
   iban: 'IBAN',
   missing: 'Girilmemiş',
   noIban: 'IBAN yok',
+  code: 'Hesap kodu',
+  noCode: 'kod yok',
 } as const
 
 /** D4 (#66 5749046401): the IBAN change waiting for a second authorised person. */
@@ -86,6 +88,10 @@ export const PROPOSE_BRANCH_NAME = 'Şube adı'
 export const PROPOSE_BRANCH_CODE = 'Şube kodu'
 export const PROPOSE_IBAN = 'IBAN'
 export const PROPOSE_ACCOUNT_NUMBER = 'Hesap numarası'
+/** YOL-D118: the short code the opening cheque/note file names this account by. */
+export const PROPOSE_CODE = 'Hesap kodu'
+export const PROPOSE_CODE_HINT =
+  'Kısa kod (ör. ISBANK-TL); açılış çek/senet dosyasında bu hesap bu kodla anılır. Büyük harfe çevrilir ve şirkette tekil olmalıdır.'
 export const PROPOSE_OPTIONAL = 'isteğe bağlı'
 
 /**

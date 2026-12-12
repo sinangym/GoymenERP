@@ -128,7 +128,7 @@ function approvedCompensation(): CreditMovement {
   return { ...row(), id: Compensation, version: '9007199254740993', status: 'Approved', decidedAtUtc: '2026-11-17T10:00:00Z', source: nonCashInput('own') }
 }
 const bankPage = () => ({ companyId: Company, items: [{ account: { id: Bank, companyId: Company, currencyId: Currency, displayName: 'SENTETIK bank', isActive: true, isUsableForReceipt: true, version: '2' },
-  isOwnProposal: false, isOwnPendingIbanProposal: false, card: { bankName: 'SENTETIK', accountType: 'SENTETIK', branchName: null, branchCode: null, iban: null, accountNumber: null, moneyEligibility: 'Eligible', pendingIbanChange: null } }] })
+  isOwnProposal: false, isOwnPendingIbanProposal: false, card: { bankName: 'SENTETIK', accountType: 'SENTETIK', branchName: null, branchCode: null, iban: null, accountNumber: null, moneyEligibility: 'Eligible', pendingIbanChange: null, code: null } }] })
 function mountNonCash(namespace = `SENTETIK-noncash:${crypto.randomUUID()}`) {
   boundary.propose = true
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

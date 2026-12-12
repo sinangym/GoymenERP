@@ -682,15 +682,31 @@ public sealed partial class FinanceInstrumentOpeningBatchService
         return used;
     }
 
-    /// <summary>The Finance bank accounts carrying one of these names (any status: eligibility is judged per line).</summary>
-    private async Task<IReadOnlyList<BankAccountRow>> BankAccountsAsync(IReadOnlyCollection<string> names,
+    /// <summary>
+    /// YOL-D118: the approved Finance bank accounts carrying one of these normalised codes (eligibility is judged per
+    /// line). The code is unique per company, so a code names at most one account.
+    /// </summary>
+    private async Task<IReadOnlyList<BankAccountRow>> BankAccountsAsync(IReadOnlyCollection<string> codes,
         CancellationToken cancellationToken)
     {
-        if (names.Count == 0) return [];
+        if (codes.Count == 0) return [];
         var found = new List<BankAccountRow>();
-        foreach (var chunk in names.Chunk(1000))
+        foreach (var chunk in codes.Chunk(1000))
             found.AddRange(await dbContext.BankAccounts.AsNoTracking()
-                .Where(account => chunk.Contains(account.DisplayName) && account.Status == FinanceBankAccountService.Approved)
+                .Where(account => account.Code != null && chunk.Contains(account.Code) && account.Status == FinanceBankAccountService.Approved)
+                .ToListAsync(cancellationToken));
+        return found;
+    }
+
+    /// <summary>The approved Finance bank accounts a staged batch already resolved, re-read by id before approval.</summary>
+    private async Task<IReadOnlyList<BankAccountRow>> BankAccountsByIdAsync(IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0) return [];
+        var found = new List<BankAccountRow>();
+        foreach (var chunk in ids.Chunk(1000))
+            found.AddRange(await dbContext.BankAccounts.AsNoTracking()
+                .Where(account => chunk.Contains(account.Id) && account.Status == FinanceBankAccountService.Approved)
                 .ToListAsync(cancellationToken));
         return found;
     }
