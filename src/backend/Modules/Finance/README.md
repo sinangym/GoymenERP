@@ -1262,10 +1262,13 @@ kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez s
 
 SINAN-CEVAP 7655514554:
 - **Madde 1 (tahsilatla risk düşer):** dosya çözümlenirken satır, aynı cari hesabın aynı numaralı, aynı para birimli ve tutarı satırın
-  açık tutarına eşit tek açılış Bounced/Protested evrakına bir kez bağlanır (`OpenItemOpeningBatchLines.LinkedInstrumentId`,
-  canlı satırda evrak başına tek bağ — `UX_OpenItemOpeningBatchLines_LinkedInstrument`); sonradan numara ile yeniden eşleştirme
-  yapılmaz. Bağlı evrakın evraklı riski (ve karşılanan kısmı) tutarından kalemde tahsil edilen kadar (kalemin ilk tutarı − açık
-  tutarı) düşer, sıfırın altına inmez (`FinanceDishonouredInstrumentLink`; risk portu ve kredi paneli aynı hesabı kullanır).
+  belge tutarına (`originalAmount`) eşit tek açılış Bounced/Protested evrakına bir kez bağlanır
+  (`OpenItemOpeningBatchLines.LinkedInstrumentId`, canlı satırda evrak başına tek bağ — `UX_OpenItemOpeningBatchLines_LinkedInstrument`);
+  sonradan numara ile yeniden eşleştirme yapılmaz. SINAN-CEVAP 7657376509 kart 1 madde 1: canlı öncesi kısmen ödenmiş evrak da
+  bağlanır (karşılaştırma açık tutarla değil belge tutarıyla). Bağlı evrakın evraklı riski (ve karşılanan kısmı) tutarından tahsil
+  edilen kadar düşer — canlı öncesi ödenen kısım (belge tutarı − kalemin yüklemedeki tutarı) ve kalemde sonradan tahsil edilen
+  (kalemin ilk tutarı − açık tutarı), yani riskte yalnız kalemin açık tutarı durur; sıfırın altına inmez
+  (`FinanceDishonouredInstrumentLink`; risk portu ve kredi paneli aynı hesabı kullanır).
   Kalemin açık tutarı sıfıra inince evrak, aynı kayıtta, bir sonraki sürümüne kayıtlı bir adımla `DishonouredSettled` (10)
   durumuna geçer ve riskten çıkar; dağıtım geri alınıp tutar yeniden açılınca açılış durumuna (4/5) geri döner. Adımı kullanıcı
   komutu değil, kalemin açık tutarını değiştiren her yazım (dağıtım, geri alma, mahsup, mahsup ters kaydı) `FinanceDbContext`
@@ -1281,19 +1284,23 @@ SINAN-CEVAP 7655514554:
   reddedilir (sessizce atlanmaz). Senkron `SaveChanges` adımı async'i bekleyerek çalıştırır (host'ta senkronizasyon bağlamı yok).
   DEC-FIN-016 çek/senet risk görünümü (`RiskAuthorizedAsync`) bağlı evrakı görünümün gününde tahsil edilmemiş tutarıyla gösterir:
   her dağıtım / mahsup ekonomik tarihinden (tarihsiz eski dağıtım kayıt iş gününden), geri alma ve ters kayıt kendi tarihinden
-  itibaren sayılır; tarihsiz toplam kalemin ilk tutarı − açık tutarına eşit değilse görünüm `Unavailable` döner. O gün tamamen
+  itibaren sayılır; canlı öncesi ödenen kısmın kendi dağıtımı olmadığından evrakın açılış gününden itibaren sayılır; tarihsiz
+  dağıtım/mahsup toplamı kalemin ilk tutarı − açık tutarına eşit değilse görünüm `Unavailable` döner. O gün tamamen
   tahsil edilmiş ya da `DishonouredSettled` evrak "Tahsil edildi" kovasında, açık riskin dışında görünür.
-  **Bilinen sınır (#1325 review B P3-1; NEEDS-SINAN 7656265936 madde 3 açık):** bağ yalnız dosya çözümlenirken kurulur. Açılış
-  evrakı yanlış yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı
-  kalır, aynı belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf).
-  Yeniden bağlama kurulmadı.
+  **Yükleme sırası (SINAN-CEVAP 7657376509 kart 1 madde 3):** önce çek/senet (`Cek_Senet`), sonra açık alacak (`Acik_Alacak`)
+  dosyası yüklenir. Bağ yalnız açık alacak dosyası çözümlenirken kurulur; sonradan bağlama kodu yazılmaz. Ters sırada yüklenen
+  satır `opening_instrument_not_found` uyarısı verir ve bağsız kalır (evrak bütün riskiyle). Aynı nedenle açılış evrakı yanlış
+  yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı kalır, aynı
+  belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf, #1325 review B P3-1).
   **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
 - **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
   (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
   Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
   olabilir (ayrıntı `src/backend/Modules/Reporting/README.md`).
-- **Madde 3:** cari için aynı numarada açılış karşılıksız/protestolu evrakı yoksa `opening_instrument_not_found`, varsa ama tutarı /
-  para birimi farklıysa (ya da birden çok eşleşme varsa) `opening_instrument_mismatch` uyarısı verilir; satır yüklenir, bağlanmaz.
+- **Madde 3:** cari için aynı numarada açılış karşılıksız/protestolu evrakı yoksa `opening_instrument_not_found`, varsa ama tutarı
+  satırın belge tutarından / para birimi farklıysa (ya da birden çok eşleşme varsa) `opening_instrument_mismatch` uyarısı verilir;
+  satır yüklenir, bağlanmaz. Mutabakat raporu provada bu araçla çıkarılır, uygulama içi ekran canlı sonrasına kalır
+  (SINAN-CEVAP 7657376509 kart 1 madde 2).
   İki kod sözleşmede (`contracts/migration/opening-templates-v1.json`, `reconciliationExceptions`) açılış mutabakat raporunun
   listelediği istisnalardır: `tools/migration/reconcile_opening_totals.py --exceptions` bu satırları rapordaki `exceptions`
   listesine yazar (çıkış kodunu değiştirmez).

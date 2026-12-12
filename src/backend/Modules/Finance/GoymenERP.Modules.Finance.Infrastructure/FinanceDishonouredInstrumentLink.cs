@@ -32,7 +32,10 @@ internal static class FinanceDishonouredInstrumentLink
 
     /// <summary>
     /// Per linked instrument (of <paramref name="instrumentIds"/>), what has been collected on its <c>KarsiliksizEvrak</c> item:
-    /// the item's initial amount less its outstanding (exact text), or null when a linked item cannot be read.
+    /// the line's document amount less the item's outstanding (exact text), or null when a linked item cannot be read.
+    /// SINAN-CEVAP 7657376509 card 1 item 1: a line links when its document amount (<c>originalAmount</c>) equals the
+    /// instrument's, so what the customer paid before go-live (document amount − the item's amount at load) is collected too,
+    /// and the instrument keeps only the amount still open.
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, string>?> CollectedAsync(FinanceDbContext dbContext,
         IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken)
@@ -44,14 +47,20 @@ internal static class FinanceDishonouredInstrumentLink
                 join item in dbContext.OpenItems.AsNoTracking() on line.OpenItemId equals item.Id
                 where line.LinkedInstrumentId != null && !line.Released && instrumentIds.Contains(line.LinkedInstrumentId!.Value)
                     && item.SourceKind == kind
-                select new { InstrumentId = line.LinkedInstrumentId!.Value, item.OriginalAmountText, item.OutstandingAmountText })
+                select new
+                {
+                    InstrumentId = line.LinkedInstrumentId!.Value, DocumentAmount = line.OriginalAmountText, item.OriginalAmountText,
+                    item.OutstandingAmountText,
+                })
             .ToListAsync(cancellationToken);
         var collected = new Dictionary<Guid, string>();
         foreach (var row in rows)
         {
-            if (!FinanceExactDecimalText.TryParsePositive(row.OriginalAmountText, out var original)
+            if (!FinanceExactDecimalText.TryParsePositive(row.DocumentAmount, out var document)
+                || !FinanceExactDecimalText.TryParsePositive(row.OriginalAmountText, out var original)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out var outstanding)
-                || outstanding.CompareTo(original) > 0 || !collected.TryAdd(row.InstrumentId, original.Subtract(outstanding).Text))
+                || original.CompareTo(document) > 0 || outstanding.CompareTo(original) > 0
+                || !collected.TryAdd(row.InstrumentId, document.Subtract(outstanding).Text))
             {
                 return null;
             }
@@ -62,7 +71,7 @@ internal static class FinanceDishonouredInstrumentLink
 
     /// <summary>
     /// Review B v2 P2-1: per linked instrument, what had been collected on its <c>KarsiliksizEvrak</c> item AS OF a business
-    /// day — every receipt, payment and endorsement allocation dated (economic date; an undated one by its recording day) on or before it and not released by then,
+    /// day — the part paid before go-live (from the opening day on), every receipt, payment and endorsement allocation dated (economic date; an undated one by its recording day) on or before it and not released by then,
     /// and every approved offset of it on or before it and not reversed by then. The undated sum must equal the item's own
     /// initial amount less its outstanding; a reduction Finance does not read here (or an undated one) makes it null.
     /// </summary>
@@ -76,7 +85,12 @@ internal static class FinanceDishonouredInstrumentLink
                 join item in dbContext.OpenItems.AsNoTracking() on line.OpenItemId equals item.Id
                 where line.LinkedInstrumentId != null && !line.Released && instrumentIds.Contains(line.LinkedInstrumentId!.Value)
                     && item.SourceKind == kind
-                select new { InstrumentId = line.LinkedInstrumentId!.Value, item.Id, item.OriginalAmountText, item.OutstandingAmountText })
+                join instrument in dbContext.CustomerInstruments.AsNoTracking() on line.LinkedInstrumentId equals instrument.Id
+                select new
+                {
+                    InstrumentId = line.LinkedInstrumentId!.Value, item.Id, DocumentAmount = line.OriginalAmountText,
+                    item.OriginalAmountText, item.OutstandingAmountText, instrument.OpeningOn,
+                })
             .ToListAsync(cancellationToken);
         var itemIds = items.Select(item => item.Id).ToList();
         var reductions = new List<(Guid ItemId, string Amount, DateOnly? On, DateOnly? UndoneOn, bool Undone)>();
@@ -112,11 +126,14 @@ internal static class FinanceDishonouredInstrumentLink
         var collected = new Dictionary<Guid, string>();
         foreach (var item in items)
         {
-            if (!FinanceExactDecimalText.TryParsePositive(item.OriginalAmountText, out var original)
+            if (!FinanceExactDecimalText.TryParsePositive(item.DocumentAmount, out var document)
+                || !FinanceExactDecimalText.TryParsePositive(item.OriginalAmountText, out var original)
                 || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding)
-                || outstanding.CompareTo(original) > 0) return null;
+                || original.CompareTo(document) > 0 || outstanding.CompareTo(original) > 0 || item.OpeningOn is not { } openingOn) return null;
             var total = original.Subtract(original);
-            var dated = total;
+            // SINAN-CEVAP 7657376509 card 1 item 1: the part paid before go-live (document amount − the item's amount at load)
+            // has no allocation of its own; its day is not known, so it counts from the instrument's opening day on.
+            var dated = openingOn <= asOf ? document.Subtract(original) : total;
             foreach (var reduction in reductions.Where(reduction => reduction.ItemId == item.Id))
             {
                 if (!FinanceExactDecimalText.TryParsePositive(reduction.Amount, out var amount) || reduction.On is not { } on
