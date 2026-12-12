@@ -444,7 +444,8 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
         // P2-e3 (YOL-D112, YOL-D115, SINAN-CEVAP 7655514554 items 1 and 3): the receivable of an opening dishonoured cheque /
         // protested note comes from this file; the instrument opening carries the instrument itself (documentary risk only, no
         // party row), so the two meet once. The line is linked, here and once, to the one opening bounced / protested instrument
-        // of the same Cari account with this serial number, currency and amount (the open amount); collections on the item then
+        // of the same Cari account with this serial number, currency and amount (the document amount, SINAN-CEVAP 7657376509);
+        // collections on the item then
         // lower that instrument's risk. No such instrument, or one that differs in currency or amount (or several), is only a
         // warning — the line loads unlinked, the instrument keeps its whole risk, and the reconciliation report lists the line.
         var links = new Dictionary<int, Guid>();
@@ -457,8 +458,10 @@ public sealed partial class FinanceOpenItemOpeningBatchService(
             {
                 var serials = instruments.Where(instrument => instrument.CompanyAccountId == item.Account.CompanyAccountId
                     && string.Equals(instrument.SerialNumber, item.Line.DocumentNumber, StringComparison.Ordinal)).ToArray();
+                // SINAN-CEVAP 7657376509 card 1 item 1: the document amount (originalAmount) meets the instrument's face value,
+                // so a dishonoured instrument partly paid before go-live links too; its risk is then only the open amount.
                 var exact = serials.Where(instrument => instrument.CurrencyId == item.CurrencyId
-                    && FinanceExactDecimalText.Equal(instrument.AmountText, item.Line.OutstandingAmount)).ToArray();
+                    && FinanceExactDecimalText.Equal(instrument.AmountText, item.Line.OriginalAmount)).ToArray();
                 if (serials.Length == 0)
                     Add(warnings, item.Line.LineNumber, "documentNumber", FinanceOpenItemOpeningBatchCodesV1.OpeningInstrumentNotFound);
                 else if (exact.Length != 1)
