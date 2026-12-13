@@ -1,7 +1,7 @@
-# Sinan Kararları — 12 Aralık 2026 EK5 (açılışta karşılıksız evrak alacağı ve riski, açılış mutabakatı ve yükleme sırası, banka hesabı kodu, mahsup ters kaydı, rol taslağı, müşteri iadesi listesi, sipariş para birimi, Birleşik prompt aşamalı teslim paketinin kalan kararları)
+# Sinan Kararları — 12 Aralık 2026 EK5 (açılışta karşılıksız evrak alacağı ve riski, açılış mutabakatı ve yükleme sırası, banka hesabı kodu, mahsup ters kaydı, rol taslağı, müşteri iadesi listesi, sipariş para birimi, Birleşik prompt aşamalı teslim paketinin kalan kararları, 18 Aralık canlı kapsamı ve ana sayfa grafikleri)
 
-Bu belge önceki karar dosyalarını silmez; YOL-D120–YOL-D127, SAT-D506–SAT-D508, FNS-D180–FNS-D183,
-KLN-D133–KLN-D137, ROL-D50–ROL-D52 ve AI-D75–AI-D76'yı ekler. Değiştirilen önceki hükümler yalnız şunlardır; her biri
+Bu belge önceki karar dosyalarını silmez; YOL-D120–YOL-D128, SAT-D506–SAT-D508, FNS-D180–FNS-D184,
+KLN-D133–KLN-D139, ROL-D50–ROL-D52 ve AI-D75–AI-D77'yi ekler. Değiştirilen önceki hükümler yalnız şunlardır; her biri
 ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken bir cümleyle de yazılıdır:
 
 - **YOL-D116** (açılış çeki sonradan karşılıksız/iade olursa yaşlandırmalı açık kalem): YOL-D120 bu kalemin vadesini
@@ -20,6 +20,10 @@ ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken b
 - **FNS-D135** (13 haftalık nakit planı canlı sonrası, anahtar arkasında): FNS-D181 zamanı Şubat–Mart 2027 olarak
   belirler.
 - **DEC-PRDCT-009** (müşteri/ürün kârlılığı ertelemesi): SAT-D508 ertelemeyi brüt marj görünümü için daraltır.
+- **KLN-D134** (grafik kütüphanesi canlıdan önce; ana sayfa ve rapor grafikleri): KLN-D138 18 Aralık'a girecek
+  grafikleri ana sayfayla sınırlar; rapor grafikleri canlıdan sonraki ilk haftaya kalır. KLN-D139 ana sayfa
+  grafiklerini belirler.
+- **AI-D64** (AI veri sınıfları): AI-D77 tutarlardan türetilen oranları da gizli sınıfa alır.
 
 Diğer bütün hükümler geçerlidir; özellikle ROL-D4, ROL-D35, ROL-D40, SAT-D492, SAT-D505, YOL-D107, YOL-D112,
 YOL-D115, YOL-D117, YOL-D119, FNS-D170, FNS-D176, KLN-D127, GOV-D21 ve GOV-D24 aynen sürer.
@@ -38,9 +42,11 @@ Issue #1189 SINAN-CEVAP kayıtları:
 [7655514554](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7655514554) (S4–S6),
 [7657376509](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7657376509) (S7–S14),
 [7657448424](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7657448424) (S15–S18),
-[7657574848](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7657574848) (S19–S26).
+[7657574848](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7657574848) (S19–S26),
+[7660186861](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7660186861) (S27–S30),
+[7662078536](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7662078536) (S31–S32; ana oturumun kartı).
 
-S11, S16 ve S24'te önerilen seçenek seçilmedi. Sinan bu turda serbest metin yazmadı. Depo herkese açık olduğu için
+S11, S16, S24 ve S29'da önerilen seçenek seçilmedi. Sinan bu turda serbest metin yazmadı. Depo herkese açık olduğu için
 kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz; örnek sayılar kartlardaki örneklerdir.
 
 ## Soru ve cevaplar
@@ -73,6 +79,12 @@ kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz;
 | S24 | Telefondan kullanılacak yönetim ekranı (onay, risk, tahsilat özeti) kapsama alınsın mı? | Canlıdan önce | Onaylarım ve ana sayfa telefona uygun hale getirilir. (Seçilmeyenler: "Canlı sonrası, tasarım denemesiyle (Önerilen)"; "Mobil olmasın".) |
 | S25 | Ayarlar yasal takvimindeki Ba/Bs formları (Ekim 2024'ten beri kaldırıldı) ne olsun? | MM teyidiyle pasif (Önerilen) | Mali müşavir teyidinden sonra pasife alınır, silinmez. (Seçilmeyen: "Hemen pasif".) |
 | S26 | AI canlıya geçtiğinde, ERP internete kapalıyken AI modeline nasıl ulaşılsın? | Ayrı AI erişim servisi (Önerilen) | Denemede yalıtılmış test ağı; canlıda yalnız AI'ya giden ayrı küçük servis; ERP dışarıdan erişilebilir olmaz; kurulum Sinan'ın onayıyla. (Seçilmeyen: "AI canlı sonrası kararla".) |
+| S27 | 18 Aralık canlıda grafik ve telefon kapsamından zorunlu olan ne? (Ana oturuma göre 3–6 günlük ek ekran işi.) | Ana sayfa grafik + mobil (Önerilen) | 18 Aralık'a ana sayfada 2–3 grafik ve Onaylarım + ana sayfanın telefon düzeni; rapor grafikleri canlıdan sonraki ilk haftada. (Seçilmeyenler: "Hepsi 18 Aralık'ta"; "Yalnız telefon düzeni".) |
+| S28 | Brüt marj, gün sayıları, yönetim gelir tablosu, mutabakat mektubu ve Ba/Bs canlı şartı mı? | Canlı sonrası, Ocak (Önerilen) | Canlı şartı değil; FormulaId/golden ve mali müşavir teyidiyle Ocak'ta. (Seçilmeyen: "Brüt marj canlıdan önce".) |
+| S29 | Kodsuz mevcut banka hesabına sonradan kod verme veya kodu değiştirme nasıl olsun? | Tek adımda | Banka hesabı önerme yetkisi olan kişi kodu doğrudan verir/değiştirir; kayıt audit'e yazılır. (Seçilmeyen: "İki kişi onayı, IBAN gibi (Önerilen)".) |
+| S30 | Tutarlardan türetilen oranlar (brüt marj %, tahsilat gün sayısı) AI açılınca gizli sayılsın mı? | Evet, gizli, yalnız yerel (Önerilen) | Tutar gibi gizli sınıf; dış AI servisine gitmez. (Seçilmeyen: "Hayır, oranlar gidebilir".) |
+| S31 | Ana sayfada hangi grafikler olsun? | Onay + Tahsilat + Çek (Önerilen) | Bekleyen onaylar (türe ve gecikmeye göre), müşteri alacak yaşlandırması (vadesi gelmemiş / 0–30 / 31–60 / 61–90 / 90+), müşteri çek/senet riski (portföyde, cirolu, vadesi geçmiş). (Seçilmeyenler: "Yalnız Onay + Tahsilat"; "Onay + Çek (backend'siz)".) |
+| S32 | Ana sayfa grafiklerinde para birimi nasıl gösterilsin? | Para birimi başına ayrı (Önerilen) | TRY, USD, EUR ayrı; hiçbir tutar çevrilmez, kur politikası gerekmez. (Seçilmeyenler: "Yalnız TRY"; "TRY karşılığı toplam".) |
 
 ## Kararlar
 
@@ -80,19 +92,19 @@ kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz;
 |---|---|---|---|
 | YOL-D120 | Açılış çeki sonradan karşılıksız/iade olunca açılan kalemin vadesi (S1) | Vade, çekin karşılıksız ya da iade olduğu gündür. Normal (açılış dışı) karşılıksız çekte farklı bir vade kuralı varsa normal akışın kuralı uygulanır ve uygulayan PR'da not edilir. Bu karar YOL-D116'yı genişletir. | Çek/senet açılışı (P2-f2), açık kalem, yaşlandırma |
 | FNS-D180 | Onaylı cari mahsubun ters kaydı (S2) | Ters kayıt, mahsubun öner ve onay yetkileriyle (`finance.party-offsets.propose` / `.approve`) yapılır; ayrı ters kayıt yetkisi açılmaz. Hazırlayan ≠ onaylayan kuralı sürer; para hareketi yoktur, iki kalem eski haline döner, kur farkı kayıtları ters çevrilir. Bu karar FNS-D157'yi genişletir. | Cari mahsup (FX-F3) |
-| YOL-D121 | Açılışta karşılıksız/protestolu evrakın alacağının kalem türü (S3; YOL-D115'i uygular) | Açık alacak açılış dosyasına (Acik_Alacak) `KarsiliksizEvrak` kalem türü eklenir: belge no = çek/senet seri no, vade = karşılıksız/protesto günü (zorunlu). Raporlarda fatura alacağından ayrı görünür; tahsilat bu kaleme dağıtılabilir. Açık borç dosyasında bu tür yoktur. | Açık kalem açılış biçimi (P2-e3), açılış şablonu |
+| YOL-D121 | Açılışta karşılıksız/protestolu evrakın alacağının kalem türü (S3; YOL-D115'i uygular) | Açık alacak açılış dosyasına (Acik_Alacak) `KarsiliksizEvrak` kalem türü eklenir: belge no = çek/senet seri no, vade = karşılıksız/protesto günü. Raporlarda fatura alacağından ayrı görünür; tahsilat bu kaleme dağıtılabilir. Uygulama ayrıntısı (geri alınabilir): bu kalemde vade zorunludur ve tür yalnız açık alacak dosyasında kabul edilir (açık borç dosyasında yoktur). | Açık kalem açılış biçimi (P2-e3), açılış şablonu |
 | SAT-D506 | KarsiliksizEvrak tahsilatı ve evraklı risk (S4) | KarsiliksizEvrak açık kalemine dağıtılan tahsilat kadar bağlı karşılıksız/protestolu evrakın riskteki tutarı da azalır; kalem tamamen tahsil edilince evrak kapanır ve riskten çıkar. Aynı kuralın normal (açılış dışı) karşılıksız çekte de uygulanması önerildi; bu öneri bu dosyada karar değildir (Sınırlar). | Satış kredi riski, çek/senet açılışı |
 | YOL-D122 | Yaşlandırmada karşılıksız evrak satırı (S5) | Açılış dosyasından gelen KarsiliksizEvrak kalemleri ve açılış çeki sonradan karşılıksız/iade olunca açılan kalemler (YOL-D116) yaşlandırmada aynı "Karşılıksız evrak" satırında görünür; fatura alacağından ayrı izlenir. | Yaşlandırma raporu |
 | YOL-D123 | Eşleşmeyen KarsiliksizEvrak satırı (S6) | Carinin çek/senet açılışında aynı seri numaralı karşılıksız/protestolu evrak yoksa ya da tutar/para birimi farklıysa satır yine yüklenir, turuncu uyarı verir ve açılış mutabakat raporunda listelenir; tutar ve para birimi farkı uyarıya eklenir. Satır reddedilmez. | Açık kalem açılışı (P2-e3), mutabakat raporu |
 | YOL-D124 | Canlı öncesi kısmen ödenmiş karşılıksız evrak (S7) | KarsiliksizEvrak satırı açılış evrakına, satırın açık tutarı yerine ilk tutarı (originalAmount) evrak tutarıyla karşılaştırılarak bağlanır; bağlıysa riskte yalnız açık kalan tutar durur. İlk tutar da tutmazsa YOL-D123'teki uyarı verilir. | Açık kalem açılışı (P2-e3 devamı), satış kredi riski |
 | YOL-D125 | Açılış mutabakat raporu (S8) | Prova için teknik araç (`tools/migration/reconcile_opening_totals.py`, eşleşmeyen satırlar `--exceptions` ile) yeterlidir; rapor provada çıkarılıp Sinan'a depo dışında verilir. Uygulama içi mutabakat ekranı canlı sonrasına kalır; yeni ekran işi açılmaz. | Prova talimatı, açılış araçları |
 | YOL-D126 | Açılış dosyalarının yükleme sırası (S9) | Önce çek/senet açılış dosyası, sonra açık alacak dosyası yüklenir. Sıra prova ve canlı açılış talimatına ve şablon README'sine yazılır. Sonradan bağlama kodu yazılmaz; ters sırada KarsiliksizEvrak satırı bağlanmaz ve YOL-D123'teki uyarıyla görünür. | Açılış talimatı, şablon README'si |
-| YOL-D127 | Açılış çek dosyasında banka hesabının eşleşmesi (S10) | `collectionBankAccountCode` ve `ownBankAccountCode` kolonlarına banka hesabının sistemdeki kısa kodu yazılır ve eşleşme bu kodla yapılır. Banka hesabında kod alanı bugün yoktur; alanın eklenmesi kod işidir. Uygulama ayrıntısı (geri alınabilir): kod alanı sisteme eklenene kadar bugünkü ad eşleşmesi sürer. Bu karar YOL-D118'i günceller. | Banka hesabı kaydı, çek/senet açılışı, açılış şablonu |
+| YOL-D127 | Açılış çek dosyasında banka hesabının eşleşmesi (S10) | `collectionBankAccountCode` ve `ownBankAccountCode` kolonlarına banka hesabının sistemdeki kısa kodu yazılır ve eşleşme bu kodla yapılır. Banka hesabına kod alanı eklenmesi kod işidir (#1326). Uygulama ayrıntısı (geri alınabilir): kod en çok 32 karakter, A–Z, 0–9, `_` ve `-`; büyük/küçük harf fark etmez. Bu karar YOL-D118'i günceller. | Banka hesabı kaydı, çek/senet açılışı, açılış şablonu |
 | ROL-D50 | SYS yedeği ve GM vekilliği (S11) | ROL-D4'teki "SYS, GM vekili olamaz" kuralı SYS yedeğine (`SYSTEM_ADMINISTRATOR_BACKUP`) uygulanmaz; SYS yedeği GM vekili olabilir. Bugünkü davranış sürer; kod değişikliği yoktur. | Rol atama kuralları |
 | KLN-D133 | Şirket geneli müşteri iadesi listesi (S12) | Raporlar altında bütün müşteri iadelerinin salt okunur listesi olur: görüntüleme ve dışa aktarma. İade başlatma yalnız ilgili satış belgesinin içinden yapılır. Bu karar KLN-D126'yı genişletir. | Raporlar menüsü, müşteri iadesi |
 | SAT-D507 | Satış siparişi ve teklifte varsayılan para birimi (S13) | Müşteri seçilince carinin çalıştığı para birimi gelir; tanımlı değilse şirketin işlevsel para birimi (TRY) gelir; kullanıcı değiştirebilir. Uygulama ayrıntısı (geri alınabilir): "carinin çalıştığı para birimi"nin hangi alandan okunacağını ilgili dilim belirler; alan yoksa TRY gelir. | Satış siparişi ve teklif formu |
 | ROL-D51 | Cari mahsup yetkilerinin rol taslağı (S14) | `finance.party-offsets.propose` Finans personeli rolüne, `finance.party-offsets.approve` Finans Müdürü rolüne verilir; GM onaylarda üst yedektir (ROL-D35). Hazırlayan ile onaylayan aynı kişi olamaz (FNS-D180). Bu yalnız rol–yetki taslağı kararıdır; sistemde grant insan kapısıdır ve Sinan'ın ayrıca açık onayını ister. | Rol–yetki taslağı |
-| ROL-D52 | Çek/senet yetkilerinin rol taslağı (S15) | `finance.customer-instrument.endorse`, `finance.given-instrument.issue`, `.pay` ve `.status.change` müşteri çekiyle bugün çalışan rollere (Finans personeli, Finans Müdürü) verilir; `finance.given-instrument.read` ve `.amount.read` bu rollerin yanında GM ve Muhasebe Müdürüne de verilir. Bu yalnız rol–yetki taslağı kararıdır; grant insan kapısıdır. | Rol–yetki taslağı |
+| ROL-D52 | Çek/senet yetkilerinin rol taslağı (S15) | `finance.customer-instrument.endorse`, `finance.given-instrument.issue`, `.pay` ve `.status.change` müşteri çekiyle bugün çalışan rollere (Finans personeli, Finans Müdürü) verilir; `finance.given-instrument.read` ve `.amount.read` bu rollerin yanında GM ve Muhasebe Müdürüne de verilir. Bugün müşteri çeki alma/durum yetkileri yalnız Finans personelindedir (ROL-D11); ciro ve verilen çek yetkilerinin Finans Müdürüne de verilmesi Sinan'ın kartta açıkça andığı "Finans personeli ve Finans Müdürü" ifadesine göredir ve bilerek farklıdır. Bu yalnız rol–yetki taslağı kararıdır; grant insan kapısıdır. | Rol–yetki taslağı |
 | KLN-D134 | Grafik kütüphanesi (S16, S19) | Canlıdan önce Apache ECharts eklenir ve ana sayfa ile rapor grafikleri yapılır. Yalnız frontend bağımlılığıdır; sürüm tam sabitlenir; lisans (Apache-2.0), güncel sürüm ve bilinen açıklar resmî kaynaklardan doğrulanır, `npm audit` kanıtı PR'a yazılır (GOV-D24 ile aynı). Grafikteki sayılar backend'den gelir; formül ekranda yeniden yazılmaz. Bu karar KLN-D131'i günceller. | Frontend, ana sayfa, raporlar |
 | AI-D75 | AI güvenlik ayrıntısının yayımlanmaması (S17) | Herkese açık depoya AI güvenlik boşluklarının dosya/satır düzeyinde tarifi yazılmaz; depoda yalnız özet kalır, ayrıntılı plan Sinan'a depo dışında verilir. Boşluklar AI açılmadan kapatılır. Bu karar AI-D74'ü günceller. | AI güvenlik belgeleri |
 | KLN-D135 | Bordo temada cam (S18) | Bordo temada cam yüzeyi en az %86 opaktır; açık ve koyu temalar ölçülen eşiklerle (%73, %59) kalır. Bu karar KLN-D132'yi genişletir. | Cam teması |
@@ -103,16 +115,21 @@ kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz;
 | KLN-D136 | Mobil yönetim ekranı (S24) | Onaylarım ve ana sayfa (GM'nin onay, risk ve tahsilat özeti) canlıdan önce telefondan kullanılabilir hale getirilir. Uygulama ayrıntısı (geri alınabilir): kapsam bu iki ekranla sınırlıdır; yeni yetki veya veri yüzeyi açılmaz. | Frontend, Onaylarım, ana sayfa |
 | KLN-D137 | Ba/Bs formları (S25) | Mali müşavir kaldırıldığını teyit edince Ba/Bs formları Ayarlar yasal takviminde pasife alınır; silinmez. | Ayarlar, yasal takvim |
 | AI-D76 | AI modeline erişim yolu (S26) | Denemede yalıtılmış test ağı, canlıda yalnız AI'ya giden ayrı bir erişim servisi kullanılır; ERP dışarıdan erişilebilir olmaz. Kurulum, ağ ve secret insan kapısıdır. Bu karar AI-D62'yi genişletir. | AI erişimi, altyapı |
+| KLN-D138 | 18 Aralık canlı kapsamı: grafik ve telefon (S27) | 18 Aralık canlıya ana sayfadaki 2–3 grafik (KLN-D139) ile Onaylarım ve ana sayfanın telefon düzeni (KLN-D136) girer. Rapor grafikleri canlıdan sonraki ilk haftaya kalır. Bu karar KLN-D134'ü daraltır. | Frontend, ana sayfa, Onaylarım |
+| FNS-D184 | Yönetim raporlarının zamanı (S28) | SAT-D508 (brüt marj), FNS-D182 (mutabakat mektubu), FNS-D183 (DSO/DIO/DPO, yönetim gelir tablosu) ve KLN-D137 (Ba/Bs pasifi) canlı şartı değildir; FormulaId/golden ve mali müşavir teyidiyle Ocak 2027'de yapılır. | Raporlar, finans, Ayarlar |
+| YOL-D128 | Mevcut banka hesabına sonradan kod verme (S29) | Kodsuz mevcut banka hesabına kod verme veya kodu değiştirme, banka hesabı önerme yetkisi olan kişi tarafından tek adımda yapılır; işlem audit kaydına yazılır; öneren ≠ onaylayan (dört göz) onayına girmez. Bu karar YOL-D127'yi genişletir. | Banka hesabı kaydı |
+| AI-D77 | Türetilmiş oranların AI veri sınıfı (S30) | Tutarlardan türetilen oranlar (ör. brüt marj %, DSO/DIO/DPO) tutar gibi gizli sınıftadır; yalnız yerelde işlenir, dış AI servisine gitmez. AI canlıda kapalı başladığı için bugün etkisi yoktur. Bu karar AI-D64'ü genişletir. | AI veri sınıflandırması |
+| KLN-D139 | Ana sayfa grafikleri (S31, S32) | Ana sayfada üç grafik olur, hepsi sunucudaki gerçek veriden gelir (DEC-GOV-007) ve yalnız o veriyi görme yetkisi olana görünür: bekleyen onaylar (türe ve gecikmeye göre), müşteri alacak yaşlandırması (vadesi gelmemiş / 0–30 / 31–60 / 61–90 / 90+ gün; toplam küçük bir backend özet ucundan gelir, ekranda toplanmaz), müşteri çek/senet riski (portföyde, cirolu, vadesi geçmiş). Tutarlar para birimi başına ayrı gösterilir; hiçbir tutar başka para birimine çevrilmez. Uygulama ayrıntısı (geri alınabilir): yeni yetki açılmaz, mevcut okuma yetkileri kullanılır. | Frontend ana sayfa, raporlama okuma ucu |
 
 ## Sınırlar
 
 - Sorulmayan ve açık kalan kararlar (`NEEDS-SINAN`): SAT-D506'daki kuralın normal (açılış dışı) karşılıksız çekte de
-  uygulanması (öneri, K3 kod işi); mevcut banka hesabına sonradan kod verilmesinin onaylı (dört göz) olup olmayacağı
-  (YOL-D127); mutabakat mektubunun sıklığı ve tutar eşiği (FNS-D182); nakit planı tampon politikası (OPEN-011);
+  uygulanması (öneri, K3 kod işi); mutabakat mektubunun sıklığı ve tutar eşiği (FNS-D182); nakit planı tampon politikası (OPEN-011);
   Birleşik prompt paketinin K-10 (FormulaId onayı) ve K-12…K-20 maddeleri.
-- SAT-D508 ve FNS-D183 hesapları ile KLN-D134 grafiklerinin sayıları backend hesaplayıcısından gelir; FormulaId ve
-  golden olmadan gösterim açılmaz.
-- YOL-D120, YOL-D121, SAT-D506, YOL-D122–YOL-D124, YOL-D127, FNS-D180 K3 kod dilimleridir (para/risk/migration); bu
+- SAT-D508 ve FNS-D183 hesapları FormulaId ve golden olmadan açılmaz. KLN-D134 ve KLN-D139 grafiklerindeki sayılar
+  backend'den gelir; hesaplanan bir değer (oran, marj, gün sayısı) gösterecek grafik aynı şarta bağlıdır, sayım ve
+  toplam gösteren grafik bağlı değildir.
+- YOL-D120, YOL-D121, SAT-D506, YOL-D122–YOL-D124, YOL-D127, YOL-D128, FNS-D180 K3 kod dilimleridir (para/risk/migration); bu
   dosya kodu değiştirmez.
 - ROL-D51 ve ROL-D52 rol–yetki taslağı kararlarıdır; bu dosya grant vermez ve rol–yetki taslak dosyasını değiştirmez.
 - KLN-D134 yeni bir frontend bağımlılığı ekler; bağımlılık PR'ı lisans, sürüm ve audit kanıtıyla ayrı review'dan geçer.
