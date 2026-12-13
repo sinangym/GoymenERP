@@ -44,6 +44,12 @@ internal sealed class PurchaseFutureSupplyScheduleReadPort(IPurchasingStore stor
             return Missing(PurchaseFutureSupplyScheduleOutcomeV1.NotFound);
         }
 
+        // B2c-2: a service (HZM) line is never received, so it is never future supply.
+        if (line.IsService)
+        {
+            return Missing(PurchaseFutureSupplyScheduleOutcomeV1.NotFound);
+        }
+
         // A technical line does not own a schedule; treating it as an undated general line would change release order.
         if (line.Kind != PurchaseOrderLineKind.General)
         {

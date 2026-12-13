@@ -44,7 +44,7 @@ export const CREATE_FORM_TEXT = {
 } as const
 
 export const REQUEST_LIST_TEXT = {
-  eyebrow: 'P-01',
+  eyebrow: 'Satınalma talebi',
   heading: 'Satın alma talepleri',
   create: 'Yeni talep',
   filter: 'Durum',
@@ -67,7 +67,7 @@ export const REQUEST_LIST_TEXT = {
 } as const
 
 export const REQUEST_CREATE_TEXT = {
-  eyebrow: 'P-01',
+  eyebrow: 'Satınalma talebi',
   heading: 'Yeni satın alma talebi',
   back: '← Satın alma talepleri',
   noContext: 'Yetkili tek şirket bağlamı seçilmeden talep oluşturulamaz.',
@@ -84,7 +84,7 @@ export const REQUEST_CREATE_TEXT = {
 } as const
 
 export const REQUEST_DETAIL_TEXT = {
-  eyebrow: 'P-01-DETAIL',
+  eyebrow: 'Satınalma talebi',
   heading: 'Satın alma talebi',
   subject: 'satın alma talebi',
   replayed: 'Önceki gönderim yanıtı yeniden gösterildi.',
@@ -137,7 +137,7 @@ export const ORDER_LIST_TEXT = {
 } as const
 
 export const ORDER_CREATE_TEXT = {
-  eyebrow: 'P-04',
+  eyebrow: 'Satınalma siparişi',
   heading: 'Yeni satın alma siparişi',
   back: '← Satın alma siparişleri',
   noContext: 'Yetkili tek şirket bağlamı seçilmeden sipariş oluşturulamaz.',

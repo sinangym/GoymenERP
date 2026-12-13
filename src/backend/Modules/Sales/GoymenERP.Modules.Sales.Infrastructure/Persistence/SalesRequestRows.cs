@@ -62,10 +62,10 @@ internal sealed class RequestLineRow : ISalesTenantRow
     public string ProductName { get; set; } = string.Empty;
     public DateOnly ProductEffectiveOn { get; set; }
 
-    public Guid StockUnitCompanyId { get; set; }
-    public Guid StockUnitId { get; set; }
-    public Guid StockUnitProfileId { get; set; }
-    public string StockUnitProfileVersion { get; set; } = string.Empty;
+    public Guid? StockUnitCompanyId { get; set; }
+    public Guid? StockUnitId { get; set; }
+    public Guid? StockUnitProfileId { get; set; }
+    public string? StockUnitProfileVersion { get; set; }
     public Guid SalesUnitCompanyId { get; set; }
     public Guid SalesUnitId { get; set; }
     public Guid SalesUnitProfileId { get; set; }
@@ -161,10 +161,10 @@ internal static class SalesRequestRows
                 ProductCode = product.Code,
                 ProductName = product.Name,
                 ProductEffectiveOn = product.EffectiveOn,
-                StockUnitCompanyId = product.StockUnit.CompanyId,
-                StockUnitId = product.StockUnit.UnitId,
-                StockUnitProfileId = product.StockUnit.ProfileId,
-                StockUnitProfileVersion = product.StockUnit.ProfileVersion,
+                StockUnitCompanyId = product.StockUnit?.CompanyId,
+                StockUnitId = product.StockUnit?.UnitId,
+                StockUnitProfileId = product.StockUnit?.ProfileId,
+                StockUnitProfileVersion = product.StockUnit?.ProfileVersion,
                 SalesUnitCompanyId = product.SalesUnit.CompanyId,
                 SalesUnitId = product.SalesUnit.UnitId,
                 SalesUnitProfileId = product.SalesUnit.ProfileId,
@@ -209,7 +209,7 @@ internal static class SalesRequestRows
             new SalesRequestHeader(row.PartyId, row.CompanyAccountId, row.BusinessDate, row.RequestedDeliveryDate, row.Note),
             [.. lines.Select(line => new SalesRequestLineInput(line.LineId,
                 new ProductSnapshot(line.ProductId, line.ProductVersion, line.ProductCode, line.ProductName, line.ProductEffectiveOn,
-                    new UnitBindingSnapshot(line.StockUnitCompanyId, line.StockUnitId, line.StockUnitProfileId, line.StockUnitProfileVersion),
+                    SalesStockUnitColumns.Restore(line.StockUnitCompanyId, line.StockUnitId, line.StockUnitProfileId, line.StockUnitProfileVersion),
                     new UnitBindingSnapshot(line.SalesUnitCompanyId, line.SalesUnitId, line.SalesUnitProfileId, line.SalesUnitProfileVersion),
                     new UnitBindingSnapshot(line.OrderUnitBindingCompanyId, line.OrderUnitBindingUnitId, line.OrderUnitBindingProfileId,
                         line.OrderUnitBindingProfileVersion)),

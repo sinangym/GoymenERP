@@ -21,7 +21,7 @@ const { testedCommit } = readEnvironment()
 
 const DEVELOPMENT_USER_HEADER = 'X-Development-User'
 const CREATE_ROUTE = '/cari/yeni'
-const KIND_LABEL = 'Taraf türü'
+const KIND_LABEL = 'Cari türü'
 const LEGAL_NAME_LABEL = 'Hukuki ad'
 const SUBMIT_LABEL = 'Cari oluştur'
 const LEGAL_PERSON_KIND = 'Tüzel kişi'

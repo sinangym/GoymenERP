@@ -149,8 +149,93 @@ public sealed class ApprovedUnitProfileCatalog
         ProfileId = Guid.Parse("5ba81ac9-9bea-587b-afbd-d407f541fdc1"),
     };
 
+    /// <summary>KIM-D125 / SINAN-CEVAP 2026-12-09: a trip count is a whole number, so the sefer profile carries no decimals.</summary>
+    public const int TripScale = 0;
+
+    /// <summary>
+    /// GDC sefer (trip), version 1. SINAN-CEVAP 2026-12-09 on Issue #1189 ("'Sefer' birimi: Evet, eklensin": tam sayı,
+    /// kg dönüşümü yok, şirket birim profilinde açık; KIM-D67, KIM-D108, KIM-D125). Scale 0 (<see cref="TripScale"/>);
+    /// not kilogram, and the physical-unit semantics give it no kilogram factor. Profile id: UUIDv5 name
+    /// "unit-profile:10000000-0000-0000-0000-000000000001:trip:v1".
+    /// Uygulama ayrıntısı (geri alınabilir): the profile is opened for GDC, GSP and GIN alike (as the piece profile)
+    /// and effective from the answer's date with no end; the decision says "şirket birim profilinde açık" without
+    /// naming companies or a date.
+    /// </summary>
+    public static readonly ApprovedUnitProfileEntry GdcTripV1 = new(
+        GdcCompanyId,
+        SettingsUnitIdentitiesV1.Trip,
+        UnitCode: "sefer",
+        DimensionCode: "count",
+        IsKilogram: false,
+        ProfileId: Guid.Parse("78f03f9e-2b7e-5422-87c8-c52486299a9b"),
+        Version: 1,
+        Scale: TripScale,
+        IsActive: true,
+        EffectiveFrom: new DateOnly(2026, 12, 9),
+        EffectiveThrough: null,
+        Source: "SINAN-CEVAP 2026-12-09 (Issue #1189; KIM-D67, KIM-D108, KIM-D125)");
+
+    /// <summary>GSP sefer, version 1: as <see cref="GdcTripV1"/>. UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000002:trip:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GspTripV1 = GdcTripV1 with
+    {
+        CompanyId = GspCompanyId,
+        ProfileId = Guid.Parse("ced15539-e6b0-5b34-8c1a-0e06338f18ab"),
+    };
+
+    /// <summary>GIN sefer, version 1: as <see cref="GdcTripV1"/>; GIN stays invoice-closed (DEC-ORG-005).
+    /// UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000003:trip:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GinTripV1 = GdcTripV1 with
+    {
+        CompanyId = GinCompanyId,
+        ProfileId = Guid.Parse("135e7965-ed1b-5aa4-b4c5-7e787f240ce8"),
+    };
+
+    /// <summary>SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876): an hour (saat) carries two decimals.</summary>
+    public const int HourScale = 2;
+
+    /// <summary>
+    /// GDC saat (hour), version 1. SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876, continuing 7560369948; KIM-D67,
+    /// KIM-D108, KIM-D125): 'saat' is opened in the unit profiles of all three companies with two decimals
+    /// (<see cref="HourScale"/>), the same way as sefer. The identity is the existing standard <c>saat</c>/<c>time</c>
+    /// (<see cref="SettingsUnitIdentitiesV1.Hour"/>); not kilogram, no time or billing conversion is implied, and Product
+    /// never treats it as physical stock. Profile id: UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000001:hour:v1".
+    /// Uygulama ayrıntısı (geri alınabilir): effective from the answer's date with no end.
+    /// </summary>
+    public static readonly ApprovedUnitProfileEntry GdcHourV1 = new(
+        GdcCompanyId,
+        SettingsUnitIdentitiesV1.Hour,
+        UnitCode: "saat",
+        DimensionCode: "time",
+        IsKilogram: false,
+        ProfileId: Guid.Parse("3ce536a1-f870-568b-a59b-2f468fa80c2f"),
+        Version: 1,
+        Scale: HourScale,
+        IsActive: true,
+        EffectiveFrom: new DateOnly(2026, 12, 9),
+        EffectiveThrough: null,
+        Source: "SINAN-CEVAP 2026-12-09 (Issue #1189 7564357876; KIM-D67, KIM-D108, KIM-D125)");
+
+    /// <summary>GSP saat, version 1: as <see cref="GdcHourV1"/>. UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000002:hour:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GspHourV1 = GdcHourV1 with
+    {
+        CompanyId = GspCompanyId,
+        ProfileId = Guid.Parse("2a799200-f9bc-5b80-9011-c4239e2daa26"),
+    };
+
+    /// <summary>GIN saat, version 1: as <see cref="GdcHourV1"/>; GIN stays invoice-closed (DEC-ORG-005).
+    /// UUIDv5 name "unit-profile:10000000-0000-0000-0000-000000000003:hour:v1".</summary>
+    public static readonly ApprovedUnitProfileEntry GinHourV1 = GdcHourV1 with
+    {
+        CompanyId = GinCompanyId,
+        ProfileId = Guid.Parse("2615bf75-fb76-5250-8d09-f839ed21478a"),
+    };
+
+    // SINAN-CEVAP 7568477609 on Issue #1189 ("Hizmette de kg olsun"): ton is used on no card, so it carries no company profile
+    // (the B2c-1 GDC/GSP/GIN ton profiles are removed; the Tonne identity and its kilogram factor stay unchanged).
+
     public static ApprovedUnitProfileCatalog Approved { get; } = new(
-        [GdcKilogramV1, GspKilogramV1, GinKilogramV1, GdcPieceV1, GspPieceV1, GinPieceV1]);
+        [GdcKilogramV1, GspKilogramV1, GinKilogramV1, GdcPieceV1, GspPieceV1, GinPieceV1, GdcTripV1, GspTripV1, GinTripV1,
+            GdcHourV1, GspHourV1, GinHourV1]);
 
     private readonly IReadOnlyDictionary<(Guid CompanyId, Guid UnitId), ApprovedUnitProfileEntry[]> _versions;
     private readonly IReadOnlySet<Guid> _companies;

@@ -156,7 +156,7 @@ public sealed partial class PurchasingService
         StoredPurchaseOrder? stored;
         try
         {
-            stored = await GuardedAsync(scope, permission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken);
+            stored = await GuardedAsync(scope, permission, () => store.FindOrderForCancelImpactAsync(orderId, cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {
@@ -168,17 +168,19 @@ public sealed partial class PurchasingService
 
     /// <summary>
     /// The preview is the domain's own rule read without a write: the blocker is exactly the refusal <see cref="PurchaseOrder.Cancel"/>
-    /// would raise for the state (the reason is the caller's), and the remainder to cancel is each line's remaining.
+    /// would raise for the state (the reason is the caller's), and the remainder to cancel is each line's remaining — for a service
+    /// line its uninvoiced remainder (SINAN-CEVAP 7581557712; the store bound the current invoiced quantities), so a fully invoiced
+    /// service-only order shows nothing to cancel.
     /// </summary>
     private static PurchaseOrderCancelImpactView CancelImpact(PurchaseOrder order)
     {
         string? blocker = order.Status != PurchaseOrderStatus.Approved
             ? PurchasingRuleCodes.OrderNotCancellable
-            : order.Lines.All(line => line.RemainingQuantity.IsZero) ? PurchasingRuleCodes.OrderNothingToCancel : null;
+            : order.Lines.All(line => line.UninvoicedRemainder.IsZero) ? PurchasingRuleCodes.OrderNothingToCancel : null;
         return new PurchaseOrderCancelImpactView(order.Id, order.Status.ToString(), order.Version.ToString(CultureInfo.InvariantCulture),
             order.SourceRequestId, blocker is null, blocker, order.Lines.Any(line => !line.AcceptedQuantity.IsZero),
             [.. order.Lines.Select((line, index) => new PurchaseOrderCancelImpactLineView(line.Id, index + 1, line.Kind.ToString(), line.ProductId,
-                line.UnitId, Text(line.CommittedQuantity), Text(line.AcceptedQuantity), blocker is null ? Text(line.RemainingQuantity) : "0"))]);
+                line.UnitId, Text(line.CommittedQuantity), Text(line.AcceptedQuantity), blocker is null ? Text(line.UninvoicedRemainder) : "0"))]);
     }
 
     private Task<PurchaseOrderResponse> CancellationTerminalAsync(Scope scope, string? permission, PurchasingWriteEnvelope envelope, string requestHash,

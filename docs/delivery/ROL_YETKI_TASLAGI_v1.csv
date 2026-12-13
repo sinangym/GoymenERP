@@ -318,3 +318,11 @@ work.delegations.manage,work,hayır,evet,+,,,,,,,,,,,,,,,+,ÖNERİ,"ROL-D27: şi
 purchasing.unordered-commercial-review.decide,purchasing,hayır,evet,,,,,+,,,,,,,,,,,,ÖNERİ,ALS-D130: gerçek siparişsiz hammadde/ticari mal faturası ticari kontrolü; fiziksel kabul ödeme veya muhasebe onayı değildir.
 ai.email.send,ai,hayır,evet,,,,,,,,,,,,,,,,,ÖNERİ,AI-D55: yalnız kayda bağlı somut e-posta gönderiminin insan onayı; alıcı/konu/içerik/ekler bağlıdır. Critical değil; hiçbir role atanmaz. Gerçek hesap ve otomatik gönderim kapalı.
 purchasing.unordered-service-control.decide,purchasing,hayır,evet,,,,,,,,,,,,,,,,,YOK,ALS-D133: ilgili bölümün bağımsız hizmet kabul kontrolü; gerçek kişi/şirket ataması insan kapısıdır. Otomatik rol önerisi veya grant yok.
+finance.customer-instrument.endorse,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (P2-f1a (#1285)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.given-instrument.read,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.given-instrument.amount.read,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.given-instrument.issue,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.given-instrument.pay,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.given-instrument.status.change,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.party-offsets.propose,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."
+finance.party-offsets.approve,finance,hayır,evet,,,,,,,,,,,,,,,,,YOK,"Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır."

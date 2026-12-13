@@ -170,7 +170,7 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
       ? <nav aria-label="Stok pozisyonu"><Link to={stockPositionsPath(stockSearch)}>← Stok pozisyonlarına dön</Link></nav>
       : null}
     <header className={styles.header}>
-      <div><p className={styles.eyebrow}>ST-02</p><h1>{identity.code}</h1></div>
+      <div><h1>{identity.code}</h1></div>
       <span>{identity.documentStatus}</span>
     </header>
     {canReadLabel && actorId !== null ? <LabelPrintPanel labelId={identity.labelId} companyId={companyId}

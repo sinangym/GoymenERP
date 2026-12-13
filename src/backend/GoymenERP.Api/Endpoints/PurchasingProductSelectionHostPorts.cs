@@ -29,7 +29,7 @@ public class ProductPurchaseEligibilityPort(ProductContracts.IProductPurchaseEli
                 && answer.Errors.Count == 0
                 && !string.IsNullOrWhiteSpace(snapshot.ProductVersion))
             {
-                return new(ProductPurchaseEligibilityOutcomeV1.Eligible, snapshot.ProductVersion, []);
+                return new(ProductPurchaseEligibilityOutcomeV1.Eligible, snapshot.ProductVersion, [], snapshot.IsService);
             }
 
             if (answer.Snapshot is null && answer.Errors.Count > 0)

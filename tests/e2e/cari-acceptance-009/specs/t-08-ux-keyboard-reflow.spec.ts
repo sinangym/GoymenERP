@@ -31,7 +31,7 @@ test('T-08a the create flow completes with the keyboard only; every stop has a v
   expect(stops.every((s) => s.focusVisible), 'every keyboard stop shows a visible focus').toBe(true)
 
   await page.keyboard.press('ArrowDown') // native select: first option
-  await expect(page.getByLabel('Taraf türü')).toHaveValue('1')
+  await expect(page.getByLabel('Cari türü')).toHaveValue('1')
   await page.keyboard.press('Tab')
   expect((await activeElement(page)).id).toBe('cari-create-legal-name')
   await page.keyboard.type(LEGAL_NAME)

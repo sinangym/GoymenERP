@@ -228,6 +228,13 @@ public sealed class PurchaseAcceptanceParticipant : IPurchaseAcceptanceParticipa
         }
 
         var line = order.Lines.Single(candidate => candidate.Id == request.PurchaseOrderLineId);
+        if (line.IsService)
+        {
+            // B2c-2 (SINAN-CEVAP 2026-12-09, #1189 7560369948 item 4 "Mal kabul atlansın"): a service (HZM) line takes no goods
+            // receipt and no stock entry; the existing state-conflict code keeps the participant contract unchanged.
+            throw Refused(PurchaseAcceptanceParticipantCodes.OrderStateConflict, 409, "Hizmet satırı mal kabulü almaz; faturayla kapanır.");
+        }
+
         if (validated.AcceptedQuantity > line.RemainingQuantity.Value)
         {
             throw Refused(PurchaseAcceptanceParticipantCodes.QuantityExceedsRemaining, 409, "Kabul miktarı satırın kalan payını aşıyor.");

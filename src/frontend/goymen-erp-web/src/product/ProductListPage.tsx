@@ -164,6 +164,11 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
     [q, lifecycle, roles, roleMatch, completeness, sort, direction, pageSize],
   )
   const filterActive = isFiltered(view)
+  /** Applied filters behind the disclosure (search stays outside it); sort and page size are not filters. */
+  const secondaryCount =
+    (view.lifecycle !== 'all' ? 1 : 0) + (view.roles.length > 0 ? 1 : 0) + (view.completeness !== 'all' ? 1 : 0)
+  // Open on arrival when a filter behind it is already applied, so nothing applied is out of sight.
+  const [moreOpen, setMoreOpen] = useState(() => secondaryCount > 0)
   const filterLabels = useMemo(() => activeFilterLabels(view), [view])
 
   useEffect(() => {
@@ -365,6 +370,16 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
           />
         </div>
 
+        <details
+          className={styles.moreFilters}
+          open={moreOpen}
+          onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+          data-testid="product-more-filters"
+        >
+          <summary>
+            {secondaryCount > 0 ? PRODUCT_LIST_TEXT.moreFiltersCount(secondaryCount) : PRODUCT_LIST_TEXT.moreFilters}
+          </summary>
+          <div className={styles.moreFiltersBody}>
         <div className={styles.field}>
           <label htmlFor="product-lifecycle">{PRODUCT_LIST_TEXT.lifecycleLabel}</label>
           <select
@@ -470,6 +485,9 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
             ))}
           </select>
         </div>
+
+          </div>
+        </details>
 
         {filterActive ? (
           <button type="button" className={styles.secondaryAction} onClick={clearAll}>

@@ -11,7 +11,7 @@ const proof = { ...selection, companyId: company, predecessorPartyVersion: '2', 
   successorName: 'Sentetik yeni cari', linkKind: 'Succession', effectiveOn: '2026-11-17', legalBasis: 'Sentetik dayanak', linkRecordedAtUtc: '2026-11-17T08:00:00Z' }
 const currencies = [{ currencyId: id(5), side: 'Debit', amount: '12345678901234567890.0001', openReceivable: '12345678901234567890.0001', openPayable: '0.0000' }]
 const preview = () => ({ outcome: 'Found', preview: { companyId: company, ownerProof: proof, snapshotVersion: 'a'.repeat(64), currencies,
-  openItemCount: 1, receiptCount: 0, paymentCount: 0, canRecord: true }, transfer: null })
+  openItemCount: 1, receiptCount: 0, paymentCount: 0, canRecord: true, endorsementCount: 0 }, transfer: null })
 const request = (): BalanceTransferRecord => ({ transferId: id(6), selection: { ...selection }, expectedSnapshotVersion: 'a'.repeat(64), occurredOn: '2026-11-17',
   reason: 'Sentetik devir', evidence: { documentId: id(7), versionNo: 1, sha256: 'b'.repeat(64) } })
 const success = () => ({ outcome: 'Succeeded', resource: { id: id(6), companyId: company, version: '1', ownerProof: proof, currencies,

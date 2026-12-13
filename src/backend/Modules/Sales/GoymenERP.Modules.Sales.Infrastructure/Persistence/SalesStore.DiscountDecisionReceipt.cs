@@ -99,7 +99,10 @@ public sealed partial class SalesStore
                     || old.NetUnitPrice != SalesLinePriceCalculator.NetUnitPriceText(prior)
                     || next.NetUnitPrice != SalesLinePriceCalculator.NetUnitPriceText(current)
                     || !FloorJsonEquals(old.Tax.GetRawText(), next.Tax.GetRawText())) return null;
-                if (SalesOrderDraft.NeedsDiscountExceptionApproval(prior))
+                // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no discount-exception control. It never carries a
+                // check and the decision does not name it; the domain refuses a goods line that waits without one, so a checkless,
+                // unchanged line in a recorded decision can only be such a line (the binding marks it the same way).
+                if (SalesOrderDraft.NeedsDiscountExceptionApproval(prior) && !(prior.DiscountCheck is null && current == prior))
                 {
                     if (prior.DiscountCheck is not { IsApproved: false } check
                         || prior.Reference is not null && check.CheckedBy == attempt.ActorId

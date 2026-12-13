@@ -29,7 +29,8 @@ public sealed partial class FinanceOpenItemReadService
             if (source is not null) facts.Add((transfer, source));
         }
         if (facts.Count == 0 || facts.Select(value => value.Source.SourceVersion).Distinct().Count() != facts.Count) return false;
-        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations).ToArray();
+        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations)
+            .Concat(evidence.EndorsementAllocations).ToArray();
         if (allocations.Select(value => value.Id).Distinct().Count() != allocations.Length
             || allocations.Any(value => value.EconomicDate is null || value.EconomicDate < item.EconomicDate
                 || value.ReleaseCancellationId is not null

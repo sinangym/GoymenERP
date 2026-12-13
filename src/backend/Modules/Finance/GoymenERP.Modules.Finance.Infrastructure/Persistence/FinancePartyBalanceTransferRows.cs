@@ -24,6 +24,13 @@ internal static class FinanceBalanceAssignmentKinds
     public const int OpenItem = 1;
     public const int Receipt = 2;
     public const int Payment = 3;
+
+    /// <summary>
+    /// P2-f1d (SINAN-CEVAP 7578572430 item 2): an endorsed customer instrument's UNALLOCATED credit (its allocation state's
+    /// unallocated amount, else its face value). SourceId is the instrument id. Only the credit moves; the instrument, its
+    /// documentary risk and its supplier-side effect stay with the account it names.
+    /// </summary>
+    public const int Endorsement = 4;
 }
 
 /// <summary>

@@ -13,7 +13,7 @@ import styles from './inventory.module.css'
 /** Master v3 §25.5 / DEC-STK-002: the source type every row of this section carries. */
 export const PURCHASE_SUPPLY_SOURCE_TEXT = 'Alış Siparişi'
 /** The name of the table's own scroll surface (screen readers announce it as a region). */
-export const PURCHASE_SUPPLY_SCROLL_LABEL = 'Gelecek arz satırları, yatay kaydırılabilir'
+export const PURCHASE_SUPPLY_SCROLL_LABEL = 'Beklenen alış teslimleri, yatay kaydırılabilir'
 
 type State =
   | { readonly type: 'loading' }
@@ -83,10 +83,10 @@ export function PurchaseSupplySection({ companyId, canOpenOrder, canOpenProduct 
   }
 
   return <section aria-labelledby="purchase-supply-heading" className={styles.supplySection}>
-    <h2 id="purchase-supply-heading">Gelecek arz — Alış Siparişi</h2>
+    <h2 id="purchase-supply-heading">Beklenen alış teslimleri</h2>
     <p>
-      Onaylı alış siparişlerinin mal kabulü bekleyen kalanı (satın alma kaydının kendi kalanı). Bu miktar fiziksel,
-      serbest veya sevk edilebilir stok değildir; mal kabulden önce yukarıdaki kilogramları artırmaz.
+      Onaylı alış siparişlerinden henüz teslim alınmamış miktar. Mal kabul yapılana kadar yukarıdaki stok
+      miktarlarına eklenmez.
     </p>
     {state.type === 'loading' ? <p role="status">Alış siparişi kalanları yükleniyor…</p> : null}
     {state.type === 'failed' ? <p role="alert" className={styles.error}>{state.message}</p> : null}

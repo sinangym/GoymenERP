@@ -1463,17 +1463,16 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<Guid>("StockUnitCompanyId")
+                    b.Property<Guid?>("StockUnitCompanyId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("StockUnitId")
+                    b.Property<Guid?>("StockUnitId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("StockUnitProfileId")
+                    b.Property<Guid?>("StockUnitProfileId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("StockUnitProfileVersion")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -1510,6 +1509,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_DraftLines_Quantity", "[Quantity] > 0 AND LEN([QuantityText]) > 0");
 
                             t.HasCheckConstraint("CK_DraftLines_Scale", "[OrderUnitProfileScale] >= 0 AND [OrderUnitScale] >= 0 AND [OrderUnitScale] <= [OrderUnitProfileScale] AND [OrderUnitScale] <= 3");
+
+                            t.HasCheckConstraint("CK_DraftLines_StockUnit", "([StockUnitCompanyId] IS NULL AND [StockUnitId] IS NULL AND [StockUnitProfileId] IS NULL AND [StockUnitProfileVersion] IS NULL) OR ([StockUnitCompanyId] IS NOT NULL AND [StockUnitId] IS NOT NULL AND [StockUnitProfileId] IS NOT NULL AND [StockUnitProfileVersion] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_DraftLines_Tax", "[TaxJson] IS NULL OR ISJSON([TaxJson]) = 1");
 
@@ -3624,17 +3625,16 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<Guid>("StockUnitCompanyId")
+                    b.Property<Guid?>("StockUnitCompanyId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("StockUnitId")
+                    b.Property<Guid?>("StockUnitId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("StockUnitProfileId")
+                    b.Property<Guid?>("StockUnitProfileId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("StockUnitProfileVersion")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -3659,6 +3659,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_QuoteLines_Quantity", "[Quantity] > 0 AND LEN([QuantityText]) > 0");
 
                             t.HasCheckConstraint("CK_QuoteLines_Scale", "[OrderUnitProfileScale] >= 0 AND [OrderUnitScale] >= 0 AND [OrderUnitScale] <= [OrderUnitProfileScale] AND [OrderUnitScale] <= 3");
+
+                            t.HasCheckConstraint("CK_QuoteLines_StockUnit", "([StockUnitCompanyId] IS NULL AND [StockUnitId] IS NULL AND [StockUnitProfileId] IS NULL AND [StockUnitProfileVersion] IS NULL) OR ([StockUnitCompanyId] IS NOT NULL AND [StockUnitId] IS NOT NULL AND [StockUnitProfileId] IS NOT NULL AND [StockUnitProfileVersion] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_QuoteLines_Window", "[OrderUnitEffectiveThrough] IS NULL OR [OrderUnitEffectiveThrough] >= [OrderUnitEffectiveFrom]");
                         });
@@ -4082,17 +4084,16 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<Guid>("StockUnitCompanyId")
+                    b.Property<Guid?>("StockUnitCompanyId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("StockUnitId")
+                    b.Property<Guid?>("StockUnitId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("StockUnitProfileId")
+                    b.Property<Guid?>("StockUnitProfileId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("StockUnitProfileVersion")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -4111,6 +4112,8 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_RequestLines_Quantity", "[Quantity] > 0 AND LEN([QuantityText]) > 0");
 
                             t.HasCheckConstraint("CK_RequestLines_Scale", "[OrderUnitProfileScale] >= 0 AND [OrderUnitScale] >= 0 AND [OrderUnitScale] <= [OrderUnitProfileScale] AND [OrderUnitScale] <= 3");
+
+                            t.HasCheckConstraint("CK_RequestLines_StockUnit", "([StockUnitCompanyId] IS NULL AND [StockUnitId] IS NULL AND [StockUnitProfileId] IS NULL AND [StockUnitProfileVersion] IS NULL) OR ([StockUnitCompanyId] IS NOT NULL AND [StockUnitId] IS NOT NULL AND [StockUnitProfileId] IS NOT NULL AND [StockUnitProfileVersion] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_RequestLines_Window", "[OrderUnitEffectiveThrough] IS NULL OR [OrderUnitEffectiveThrough] >= [OrderUnitEffectiveFrom]");
                         });

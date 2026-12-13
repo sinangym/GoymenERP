@@ -471,6 +471,10 @@ internal sealed class CustomerInstrumentRow : IFinanceTenantRow
 
     /// <summary>The recorded receipt source its collection created; set exactly once, with <c>Collected</c>.</summary>
     public Guid? CollectionSourceId { get; set; }
+
+    /// <summary>P2-f1a: the supplier account it was endorsed to; set exactly once, with <c>Endorsed</c>, and kept after.</summary>
+    public Guid? EndorseePartyId { get; set; }
+    public Guid? EndorseeCompanyAccountId { get; set; }
     public string ReceivedBy { get; set; } = string.Empty;
     public DateTimeOffset ReceivedAtUtc { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
@@ -492,6 +496,13 @@ internal sealed class CustomerInstrumentMovementRow : IFinanceTenantRow
     public DateOnly OccurredOn { get; set; }
     public Guid? TreasuryAccountId { get; set; }
     public Guid? CollectionSourceId { get; set; }
+
+    /// <summary>
+    /// P2-f1a: the endorsee supplier account, only on a PARTY step — the endorsement (the customer's receivable and the
+    /// supplier's debt close) and the dishonour of an endorsed instrument (both re-open). The party ledgers read it.
+    /// </summary>
+    public Guid? EndorseePartyId { get; set; }
+    public Guid? EndorseeCompanyAccountId { get; set; }
     public string? Note { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }

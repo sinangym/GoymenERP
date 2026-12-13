@@ -65,10 +65,17 @@ export const ORDER_DRAFT_TEXT = {
   notChosen: '— seçilmedi —',
   /** SALES-A2a: the header selects' own read states (each real answer, never a guessed option). */
   references: {
-    /** #361: the customer select is one page of the Cari owner's list; the search and the continuation are the server's own. */
-    accountSearch: 'Cari ara',
-    accountSearchHint: 'Kod ya da ada göre; eşleştirmeyi sunucu yapar.',
-    accountSearchSubmit: 'Ara',
+    /**
+     * Screen review C4: the one search-and-choose box for the customer (ui/SearchPicker). #361: the list is one page of
+     * the Cari owner's list; the search and the continuation are the server's own.
+     */
+    accountPicker: {
+      listLabel: 'Cari hesaplar',
+      empty: 'Aramaya uyan cari yok.',
+      loading: 'Cariler okunuyor…',
+      count: (count: number) => `${count} cari listelendi`,
+    },
+    accountPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
     accountsMore: 'Daha fazla cari',
     accountsMoreLoading: 'Yükleniyor…',
     accountsMoreFailed: (reason: string) => `Sonraki cariler okunamadı (${reason}); listelenenler yerinde kaldı.`,
@@ -364,12 +371,12 @@ export const COMMERCIAL_STAGE_TEXT: Record<CommercialStage, string> = {
 export const ORDER_LIST_TEXT = {
   /** SAT-D175 (EK25): the list's short mark of an incoming subcontract service ("fason hizmet") order. */
   subcontract: 'Fason',
-  heading: 'Satış siparişi taslakları',
+  heading: 'Satış siparişleri',
   newDraft: 'Yeni taslak',
   /** KLN-D117: the list was opened from a stock label row to allocate that label. */
   allocationLabelContext: (labelCode: string) =>
     `${labelCode} etiketini tahsis etmek için onaylı bir sipariş açın; siparişin tahsis bölümünde etiket kodu aranmaya hazır gelir.`,
-  caption: 'Seçili şirketteki sipariş taslakları, en yeni önce',
+  caption: 'Seçili şirketteki satış siparişleri ve taslakları, en yeni önce',
   documentNo: 'Belge no',
   /** The record-bound Cari, as the Cari owner publishes it for this Sales record. */
   party: 'Cari',
@@ -1722,6 +1729,8 @@ export const ORDER_TAX_TEXT = {
   itemType: { Steel: 'Demir', Scrap: 'Hurda', Service: 'Hizmet' } as Readonly<Record<string, string>>,
   situationFallback: (code: string) => code,
   // Form inputs (create, header revision, price revision).
+  /** Screen review C4: the group is named apart from its first field, so the name is not read twice. */
+  buyerTaxLegend: 'Alıcı vergisi',
   buyerSituationLabel: 'Alıcı vergi durumu',
   buyerSituationHint:
     "Ayarlar'daki alıcı durumu listesinden seçilir; yeni sipariş “Normal” başlar. İhraç kayıtlı / istisna belgeli " +
@@ -1871,7 +1880,6 @@ export const HEADER_REVISION_TEXT = {
   dueTermsWithheld:
     'Vade koşulları fiyat görme yetkisiyle gösterilir. Bu yetki olmadan başlık revizyonu yapılamaz; vade bilinmeden değiştirilmez.',
   account: 'Cari hesap',
-  accountSearch: 'Cari ara',
   accountsUnavailable: 'Cari listesi okunamadı; cari hesap değiştirilemez.',
   currentAccount: 'Mevcut cari hesap',
   currency: 'Para birimi',

@@ -182,6 +182,10 @@ export const FAMILY_FIELD_ERROR_TEXT: Readonly<Record<string, string>> = {
   family_unit_path_mismatch: 'Birim seçimi ürün ailesinin kuralıyla uyuşmuyor.',
   family_policy_unavailable: 'Ürün ailesi kuralları şu anda okunamıyor.',
   family_policy_invalid: 'Ürün ailesi kuralları geçersiz.',
+  /** On `familyId`: the card's family cannot be used for this command (e.g. its rule set is not available). */
+  family_rule_set_unavailable: 'Bu kartın ailesi bu işlemde kullanılamıyor; ürün ailesini kontrol edin.',
+  /** On `familyId`: a stock-kept group needs a family before the card can be activated. */
+  product_family_required_for_activation: 'Stoklu gruptaki kart, ailesi atanmadan aktif yapılamaz.',
 }
 
 export function fieldErrorText(code: string): string {
@@ -245,7 +249,7 @@ export function productFieldPathLabel(path: string): string {
  * would pull an unfinished decision forward rather than complete this one.
  */
 export const PENDING_REFERENCE_NOTE =
-  'Teknik alanlar yayımlanmış aile şablonundan gelir. Takip politikası henüz düzenlenemez; eksik taslak kullanıma onaylanmış ürün anlamına gelmez.'
+  'Teknik alanlar ürün ailesinden gelir. Takip politikası henüz değiştirilemez.'
 
 /**
  * A catalogue the server could not read. Distinct from an empty one: README —
@@ -283,6 +287,9 @@ export const PRODUCT_LIST_TEXT = {
   directionAsc: 'Artan',
   directionDesc: 'Azalan',
   clearFilters: 'Filtreleri temizle',
+  /** Screen review B: the secondary filters and the list order sit in one disclosure; the count names what is applied. */
+  moreFilters: 'Filtreler',
+  moreFiltersCount: (count: number) => `Filtreler (${count})`,
   pageSizeLabel: 'Sayfa boyutu',
   loadMore: 'Sonraki sayfa',
   loadingMore: 'Sonraki sayfa yükleniyor…',
@@ -354,6 +361,8 @@ export const PRODUCT_ACTIVATION_TEXT = {
   forbidden: 'Bu ürünü aktifleştirme yetkiniz yok.',
   unauthenticated: 'Oturum sonlandı; aktivasyon uygulanmadı.',
   failed: 'Aktivasyon uygulanmadı. Kartı yenileyip yeniden deneyin.',
+  /** Heads the server's field messages when activation was refused for missing or invalid data. */
+  validationTitle: 'Aktivasyon uygulanmadı; önce şunları düzeltin:',
   unknownTitle: 'Aktivasyon sonucu doğrulanamadı',
   unknownDetail:
     'İşlem uygulanmış olabilir. Aynı işlem anahtarıyla tekrar deneyerek sonucu güvenle doğrulayın.',
@@ -458,9 +467,9 @@ export const PRODUCT_CREATE_TEXT = {
    * expect the button to do.
    */
   draftNote:
-    'Yeni ürün taslak olarak oluşturulur. Taslak kesin işlemlerde kullanılamaz; aktivasyon ayrı bir işlemdir.',
+    'Yeni ürün taslak olarak kaydedilir; kullanıma açılması için ürün kartından aktifleştirilmesi gerekir.',
   /** §7: the code is server-generated and is not declared before the response. */
-  codeNote: 'Ürün kodunu sunucu, seçilen kod grubunun ön ekinden üretir. Kod kayıttan sonra görünür.',
+  codeNote: 'Ürün kodu, seçtiğiniz kod grubuna göre kayıttan sonra verilir.',
   nameLabel: 'Ürün adı',
   nameHint: 'Ad her iki Göymen şirketinde ortaktır.',
   /**
@@ -488,7 +497,7 @@ export const PRODUCT_CREATE_TEXT = {
   optional: 'isteğe bağlı',
   rolesLabel: 'Ticari ve operasyonel roller',
   rolesHint:
-    'Rol gruptan bağımsızdır; birden fazla rol seçilebilir. Belirtilmeyen rol "değerlendirilmedi" olarak kalır, hayır olarak kaydedilmez.',
+    'Birden fazla rol seçebilirsiniz. Seçmediğiniz roller "hayır" olarak değil, "değerlendirilmedi" olarak kalır.',
   roleYes: 'Evet',
   roleNo: 'Hayır',
   roleUnset: 'Belirtilmedi',

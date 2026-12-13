@@ -462,7 +462,7 @@ for (const [width, height] of VIEWPORTS) {
       await openWorkDetail(page, COUNT_KIND, pair.countId, pair.countLabelId, pair.countLabelCode)
       await openNativeLabel(page, pair.countLabelId)
       await expect(page.getByRole('heading', { level: 1, name: pair.countLabelCode, exact: true })).toBeVisible()
-      await expect(page.getByRole('heading', { level: 2, name: 'Sayım ve fark (ST-05)', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'Sayım ve fark', exact: true })).toBeVisible()
       await approveCount(page, pool, pair)
 
       // The decided count disappears; the independent scrap stays and opens its own native panel.

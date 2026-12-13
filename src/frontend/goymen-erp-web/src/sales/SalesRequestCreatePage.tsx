@@ -131,7 +131,6 @@ function RequestCreate({ companyId }: { readonly companyId: string }) {
             companyAccountId={values.companyAccountId}
             error={errors[POOL_FIELD.customer]}
             disabled={disabled}
-            search={accountSearch}
             onSearch={setAccountSearch}
             onChoose={(partyId, companyAccountId) => update({ partyId, companyAccountId })}
           />

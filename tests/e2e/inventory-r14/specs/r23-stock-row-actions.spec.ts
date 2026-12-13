@@ -32,7 +32,7 @@ const CAPABILITIES = '/api/v1/shell/capabilities'
 const LABEL = 'SYNR23-ROW-ACTION-1'
 const MENU = `${LABEL} işlemleri`
 const MENU_LIST = `${LABEL} için işlemler`
-const COUNT_PANEL = 'Sayım ve fark (ST-05)'
+const COUNT_PANEL = 'Sayım ve fark'
 
 function apiHeaders(actor: string): Record<string, string> {
   return { [DEVELOPMENT_USER_HEADER]: actor, 'X-Company-Id': companyId }
@@ -115,7 +115,7 @@ test('AT-063 opens permitted stock row actions on the row label and returns to t
     await signInAs(page, counterActor)
     await openFilteredPositions(page, LABEL)
     await expect(page.getByLabel('Etiket kodu', { exact: true })).toHaveValue(LABEL)
-    await expect(page.getByRole('heading', { name: 'Gelecek arz — Alış Siparişi' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Beklenen alış teslimleri' })).toHaveCount(0)
     const row = page.locator(`tr[data-label-id="${labelId}"]`)
     await expect(row.getByText(productCode, { exact: true })).toBeVisible()
     await expect(row.getByText(productName, { exact: true })).toBeVisible()

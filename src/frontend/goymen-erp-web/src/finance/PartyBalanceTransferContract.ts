@@ -39,6 +39,8 @@ export interface BalanceTransferPreview {
   readonly receiptCount: number
   readonly paymentCount: number
   readonly canRecord: boolean
+  /** P2-f1d (SINAN-CEVAP 7578572430 madde 2): endorsed instruments whose unallocated credit moves with the balance. */
+  readonly endorsementCount: number
 }
 export interface BalanceTransferEvidence { readonly documentId: string; readonly versionNo: number; readonly sha256: string }
 export interface BalanceTransferRecord {
@@ -109,9 +111,9 @@ export function decodeBalanceTransferPreview(value: unknown, companyId: string,
   const envelope = rec(value)
   if (envelope === null || !exact(envelope, ['outcome', 'preview', 'transfer']) || envelope.outcome !== 'Found' || envelope.transfer !== null) return FAIL
   const v = rec(envelope.preview)
-  if (v === null || !exact(v, ['companyId', 'ownerProof', 'snapshotVersion', 'currencies', 'openItemCount', 'receiptCount', 'paymentCount', 'canRecord'])
+  if (v === null || !exact(v, ['companyId', 'ownerProof', 'snapshotVersion', 'currencies', 'openItemCount', 'receiptCount', 'paymentCount', 'canRecord', 'endorsementCount'])
     || v.companyId !== companyId || !hash(v.snapshotVersion) || typeof v.canRecord !== 'boolean'
-    || !['openItemCount', 'receiptCount', 'paymentCount'].every((k) => typeof v[k] === 'number' && Number.isSafeInteger(v[k]) && (v[k] as number) >= 0)) return FAIL
+    || !['openItemCount', 'receiptCount', 'paymentCount', 'endorsementCount'].every((k) => typeof v[k] === 'number' && Number.isSafeInteger(v[k]) && (v[k] as number) >= 0)) return FAIL
   const proof = owner(v.ownerProof, companyId)
   const money = currencies(v.currencies)
   if (proof === null || money === null || !Object.entries(expected).every(([k, item]) => proof[k as keyof BalanceTransferSelection] === item)) return FAIL

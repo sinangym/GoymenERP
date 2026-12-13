@@ -487,7 +487,7 @@ describe('AT-018 list price on the order line', () => {
 
 
 describe('SAT-S12 recorded margin cost source states', () => {
-  it.each(['FormulaGoldenPending', 'CostRepinPolicyPending'] as const)('decodes %s without a value and accepts the recorded snapshot kind', (reason) => {
+  it.each(['FormulaGoldenPending', 'CostRepinPolicyPending', 'ServiceLine'] as const)('decodes %s without a value and accepts the recorded snapshot kind', (reason) => {
     const body = pricing('4')
     const margin = { disclosure: 'Visible', costBasis: 'PurchaseCostOnly', kind: 'Snapshot',
       lines: body.lines.map((line) => ({ lineId: line.lineId, lineNo: line.lineNo, state: 'Unavailable',

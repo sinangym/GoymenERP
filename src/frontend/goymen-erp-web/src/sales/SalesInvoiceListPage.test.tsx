@@ -249,6 +249,39 @@ describe('UI-63 S-09 Satış faturaları', () => {
     expect(own.getAttribute('href')).toBe(`/satis/iadeler?fatura=${INVOICE_ID}`)
   })
 
+  it('each return link follows its own capability: create alone shows only "İade başlat", list alone only the invoice\'s returns', async () => {
+    const respond = (call: Parameters<Parameters<typeof installPoolFetch>[0]>[0]) => {
+      if (isList(call)) return json(page([summary()]))
+      if (call.url.endsWith(`/sales/invoices/${INVOICE_ID}`)) return json(invoiceDetail())
+      return notFound(call)
+    }
+    for (const [capability, shown, hidden] of [
+      [SALES_CAPABILITY.customerReturnsCreate, 'sales-invoices-start-return', 'sales-invoices-invoice-returns'],
+      [SALES_CAPABILITY.customerReturnsList, 'sales-invoices-invoice-returns', 'sales-invoices-start-return'],
+    ] as const) {
+      const user = userEvent.setup()
+      installPoolFetch(respond, [...GRANTED, capability])
+      const { unmount } = renderPool(ROUTE)
+      await screen.findByRole('table', { name: T.caption })
+      await user.click(screen.getByRole('button', { name: T.openLabel(INVOICE_NO) }))
+      const detail = await screen.findByTestId('sales-invoices-detail')
+      expect(within(detail).getByTestId(shown)).toBeTruthy()
+      expect(within(detail).queryByTestId(hidden)).toBeNull()
+      unmount()
+    }
+  })
+
+  it('a withheld-amount invoice shows no return link even with both return capabilities (SAT-D238)', async () => {
+    const withheld = summary({ amountDisclosure: 'Withheld', payableAmount: null, functionalPayableAmount: null })
+    installPoolFetch((call) => (isList(call) ? json(page([withheld])) : notFound(call)),
+      [...GRANTED, SALES_CAPABILITY.customerReturnsCreate, SALES_CAPABILITY.customerReturnsList])
+    renderPool(`${ROUTE}?fatura=${INVOICE_ID}`)
+    const hint = await screen.findByTestId('sales-invoices-detail-withheld')
+    expect(within(hint).queryByTestId('sales-invoices-start-return')).toBeNull()
+    expect(within(hint).queryByTestId('sales-invoices-invoice-returns')).toBeNull()
+    expect(screen.queryByTestId('sales-invoices-start-return')).toBeNull()
+  })
+
   it('the opened invoice draws neither return link without the return capabilities', async () => {
     const user = userEvent.setup()
     installPoolFetch((call) => {

@@ -19,9 +19,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// <item><b>Two people (FNS-D23):</b> a holder of <c>finance.opening-balances.propose</c> proposes; a holder of
 /// <c>finance.opening-balances.approve</c> other than the proposer approves or rejects (here and in
 /// <c>CK_OpeningBalances_Decision</c>).</item>
-/// <item><b>Target:</b> an approved cash or bank account in the opening's currency; or an active (party, company account)
-/// pair read through <see cref="IFinancePartyAccountPort"/> with one Settings money currency candidate and a direction.
-/// One live (proposed or approved) opening per (target kind, target, currency).</item>
+/// <item><b>Target:</b> an approved cash or bank account in the opening's currency. A party account target is no longer
+/// accepted for a new proposal (SINAN-CEVAP 7560779188, YOL-D52): party openings are entered only as P2-e open item
+/// openings, refused with <see cref="PartyTargetClosed"/>. Existing party proposals and balances (an active (party,
+/// company account) pair read through <see cref="IFinancePartyAccountPort"/> with one Settings money currency candidate and
+/// a direction) are still approved, rejected and reversed as before. One live (proposed or approved) opening per (target
+/// kind, target, currency).</item>
 /// <item><b>Amount:</b> exact decimal text greater than zero, stored as given, never rounded or converted. A negative bank
 /// opening (overdraft) is refused: not decided.</item>
 /// <item><b>AsOfDate (FNS-D86):</b> a Europe/Istanbul business date, not after today's (ASSUMPTION-FIN-S9-ASOF); an
@@ -57,6 +60,12 @@ public sealed partial class FinanceOpeningBalanceService(
     public const string ProposeReversalCommand = "finance.opening-balance.reversal.propose";
     public const string ApproveReversalCommand = "finance.opening-balance.reversal.approve";
     public const string RejectReversalCommand = "finance.opening-balance.reversal.reject";
+
+    /// <summary>
+    /// SINAN-CEVAP 7560779188 (YOL-D52, P2-e): a new opening proposal for a party account target is refused with this code
+    /// (422, field <c>targetKind</c>); party openings are entered only as open item openings.
+    /// </summary>
+    public const string PartyTargetClosed = "opening_balance_party_target_closed";
     private const string EntityType = "Finance.OpeningBalance";
     internal const int CashAccountKind = 1;
     internal const int BankAccountKind = 2;
@@ -100,6 +109,14 @@ public sealed partial class FinanceOpeningBalanceService(
         if (await PriorAsync(context, metadata, action, ProposeCommand, payloadHash, cancellationToken) is { } prior)
         {
             return prior;
+        }
+
+        // SINAN-CEVAP 7560779188 (YOL-D52, P2-e): a party opening is entered only as invoice-based open items, so a new
+        // single-amount party proposal is refused before any owner read and is not recorded (a validation refusal, like
+        // the other shape refusals). A stored answer of the same key has already replayed above.
+        if (request.TargetKind == OpeningBalanceTargetKind.PartyAccount)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("targetKind", PartyTargetClosed));
         }
 
         if (PayloadRefusal(context, request) is { } invalid)

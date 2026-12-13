@@ -259,6 +259,13 @@ internal sealed class SettingsUnitProfileAdministration(
             return Unstored(reasonRefusal, metadata);
         }
 
+        // #1293 B P3-4 (SINAN-CEVAP 7568477609 on Issue #1189: ton is removed from the trade units; the Tonne identity and its kg
+        // factor stay). Uygulama ayrıntısı (geri alınabilir): the editor records no active ton profile, so no company reopens it.
+        if (unitId == SettingsUnitIdentitiesV1.Tonne && isActive)
+        {
+            return Unstored(Answers.Invalid("Ton birimi şirket birim profili olarak kullanıma açılamaz."), metadata);
+        }
+
         var subject = companyId.ToString("D") + ":" + unitId.ToString("D");
         var keyHash = IdempotencyHash.ComputeKey(metadata.IdempotencyKey);
         var requestHash = IdempotencyHash.ComputePayload(new

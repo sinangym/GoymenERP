@@ -47,7 +47,7 @@ function InventoryOpeningDetail({ namespace }: { readonly namespace: string | nu
     return <main className={styles.page}><StateBlock state={{ kind: 'malformed-response' }} subject="açılış sayımı" onRetry={() => void query.refetch()} /></main>
   }
   return <main className={styles.page}>
-    <header className={styles.header}><div><p className={styles.eyebrow}>ST-05-OPENING</p><h1>Açılış sayımı</h1></div><Link to={INVENTORY_OPENING_ROUTE.home}>← İlk stok</Link></header>
+    <header className={styles.header}><div><h1>Açılış sayımı</h1></div><Link to={INVENTORY_OPENING_ROUTE.home}>← İlk stok</Link></header>
     <dl className={styles.facts}>
       <div><dt>Sayım</dt><dd className={styles.mono}>{count.countId}</dd></div>
       <div><dt>Lokasyon</dt><dd className={styles.mono}>{count.locationId}</dd></div>

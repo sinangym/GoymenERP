@@ -52,7 +52,7 @@ vi.mock('./LabelAllocationPanel', () => ({
   LabelAllocationPanel: ({ startRelease }: { readonly startRelease?: boolean }) =>
     <section aria-label="Satış tahsisleri" data-start-release={String(startRelease === true)}><h2>Satış tahsisleri</h2></section>,
 }))
-vi.mock('./StockCountPanel', () => ({ StockCountPanel: () => <section aria-label="Sayım ve fark (ST-05)"><h2>Sayım ve fark (ST-05)</h2></section> }))
+vi.mock('./StockCountPanel', () => ({ StockCountPanel: () => <section aria-label="Sayım ve fark"><h2>Sayım ve fark</h2></section> }))
 vi.mock('./StockScrapPanel', () => ({ StockScrapPanel: () => <section aria-label="Hurda / fire çıkışı"><h2>Hurda / fire çıkışı</h2></section> }))
 vi.mock('./LabelTransformationPanel', () => ({ LabelTransformationPanel: () => <section aria-label="Bölme / birleştirme"><h2>Bölme / birleştirme</h2></section> }))
 vi.mock('../shell/shellContext', () => ({
@@ -264,7 +264,7 @@ describe('AT-063 ST-01 row actions', () => {
     const target = document.getElementById('islem-sayim')
     expect(target).not.toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(target))
-    expect(within(target!).getByRole('heading', { name: 'Sayım ve fark (ST-05)' })).toBeTruthy()
+    expect(within(target!).getByRole('heading', { name: 'Sayım ve fark' })).toBeTruthy()
 
     await user.click(screen.getByRole('link', { name: '← Stok pozisyonlarına dön' }))
     await screen.findByText('LBL-1')
@@ -306,7 +306,7 @@ describe('AT-064 ST-01 purchase remainder as future supply', () => {
     mount()
     await screen.findByText('LBL-1')
     expect(api.purchase).not.toHaveBeenCalled()
-    expect(screen.queryByRole('heading', { name: 'Gelecek arz — Alış Siparişi' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Beklenen alış teslimleri' })).toBeNull()
   })
 
   it('shows the owner remainder with source Alış Siparişi and never adds it to physical or free kg', async () => {
@@ -370,7 +370,7 @@ describe('AT-064 ST-01 purchase remainder as future supply', () => {
     expect(surface.tabIndex).toBe(0)
     expect(surface.className.split(' ')).toEqual(expect.arrayContaining([inventoryStyles.tableWrap, inventoryStyles.supplyScroll]))
     // The section is contained in the page's grid, so the table — not the page — scrolls sideways on a phone.
-    const section = screen.getByRole('heading', { name: 'Gelecek arz — Alış Siparişi' }).closest('section')!
+    const section = screen.getByRole('heading', { name: 'Beklenen alış teslimleri' }).closest('section')!
     expect(section.className.split(' ')).toContain(inventoryStyles.supplySection)
     expect(within(table).getAllByRole('cell')).toHaveLength(11)
     expect(within(table).getAllByRole('link').map((link) => link.textContent)).toEqual(['Satın alma siparişi …99999999', 'Ürün kartı'])

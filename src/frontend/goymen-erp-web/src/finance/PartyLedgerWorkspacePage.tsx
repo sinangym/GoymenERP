@@ -9,6 +9,7 @@ import { LEDGER_QUERY, partyLedgerPath } from './capabilities'
 import { isBoundUuid } from './contract'
 import { OpenPartyAccounts, PartyAccountOpenItems } from './PartyAccounts'
 import { PartyLedger, type PartyLedgerRange } from './PartyLedger'
+import { RealizedExchangeReport } from './RealizedExchangeReport'
 import {
   WORKSPACE_ACCOUNTS_LOADING,
   WORKSPACE_ACCOUNTS_PARTIAL,
@@ -44,6 +45,7 @@ interface PickerList {
  *
  * M-03 (`openAccounts`, Muhasebe > Cari Hesaplar only): above the picker, the company's party accounts with open
  * items and their open receivable / open payable per currency; under the chosen ledger, that account's open items.
+ * FX-E (`openAccounts` only): at the foot, the company's realized exchange difference report, read when asked.
  */
 export function PartyLedgerWorkspacePage({
   companyId,
@@ -118,6 +120,7 @@ export function PartyLedgerWorkspacePage({
       {chosen && openAccounts ? (
         <PartyAccountOpenItems companyId={companyId} partyId={partyId} companyAccountId={companyAccountId} />
       ) : null}
+      {openAccounts ? <RealizedExchangeReport companyId={companyId} labels={labels} /> : null}
     </section>
   )
 }

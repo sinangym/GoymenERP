@@ -36,6 +36,7 @@ import { inventoryRoutes } from '../inventory/inventoryRoutes'
 import { identityRoutes } from '../identity/identityRoutes'
 import { auditRoutes } from '../audit/auditRoutes'
 import { settingsRoutes } from '../settings/settingsRoutes'
+import { settingsCategoryRoutes } from './settingsCategoryRoutes'
 import { documentBrandingRoutes } from './documentBrandingRoutes'
 import { searchRoutes } from '../search/searchRoutes'
 import { workRoutes } from '../work/workRoutes'
@@ -247,6 +248,7 @@ export const shellRoutes: RouteObject[] = [
       // UI-K02: the read-only audit log (`/ayarlar/denetim-kaydi`), behind its own capability gate.
       ...auditRoutes,
       ...settingsRoutes,
+      ...settingsCategoryRoutes,
       ...documentBrandingRoutes,
       /**
        * AT-002: the global search results (`/arama`), declared in `src/search/searchRoutes.tsx` behind the shared entry

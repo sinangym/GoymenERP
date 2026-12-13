@@ -62,6 +62,12 @@ public enum SalesLineMarginUnavailableReason
 
     /// <summary>SAT-D265(5): independent formula golden acceptance is not yet in main.</summary>
     FormulaGoldenPending = 14,
+
+    /// <summary>
+    /// B2c-2b, SINAN-CEVAP on Issue #1189 7567469098 (1): a service (HZM) line — the Product owner named no stock unit — has no
+    /// margin control. No cost is read or pinned for it and no margin is shown (#1279 A P3-2); it is never a missing cost.
+    /// </summary>
+    ServiceLine = 15,
 }
 
 /// <summary>Why no cost value is available for a line — the cost side's own fail-closed states (SAT-D258, SAT-D262; no warehouse state — SAT-D272).</summary>

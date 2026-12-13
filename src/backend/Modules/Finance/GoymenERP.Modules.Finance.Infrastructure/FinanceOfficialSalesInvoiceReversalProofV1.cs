@@ -63,14 +63,17 @@ internal static class FinanceOfficialSalesInvoiceReversalProofV1
             foreach (var allocation in proof.Allocations.Where(x => x.OpenItemId == item.Id))
             {
                 if (allocation.CompanyId != company || allocation.Id == Guid.Empty || allocation.SourceId == Guid.Empty
-                    || allocation.CurrencyId != item.CurrencyId || allocation.Status != FinanceAllocationStatuses.Released
+                    || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
+                    || allocation.Status != FinanceAllocationStatuses.Released
                     || allocation.Version < 2 || !Text(allocation.ReleasedBy) || !Text(allocation.ReleaseReason)
                     || allocation.ReleasedAtUtc is not { } releasedAt || releasedAt > cancellation.CancelledAtUtc
                     || releasedAt < allocation.CreatedAtUtc || !FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var allocationAmount)
-                    || allocationAmount.CompareTo(itemOriginal) > 0
+                    || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var itemAmount)
+                    || itemAmount.CompareTo(itemOriginal) > 0
                     || releasedAt == cancellation.CancelledAtUtc && (!confirmed || allocation.ReleasedBy != cancellation.ActorId
                         || allocation.ReleaseReason != cancellation.Reason)
-                    || !ReleasedSourceIsConsistent(company, allocation.SourceId, item.CurrencyId, allocationAmount, proof)) return false;
+                    // FX-D (FNS-D159): the receipt side is checked in the receipt's own currency and amount.
+                    || !ReleasedSourceIsConsistent(company, allocation.SourceId, allocation.CurrencyId, allocationAmount, proof)) return false;
             }
         }
         return true;

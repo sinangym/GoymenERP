@@ -6,6 +6,9 @@
  * exactly one class. A module rule such as `.field select[aria-invalid='true']` therefore always wins, and a control
  * that has any class (ui/Button, a module class) is never touched. Checkbox, radio, file, range, colour and hidden
  * inputs are left alone in every rule. Every value is a --goy-ds-* token.
+ *
+ * Screen review D: the same scoping gives class-less links the accent colour (no browser blue/purple) and class-less
+ * h1/h2/h3 one size step each, so a section heading is never larger than its page title.
  */
 
 .nativeBase :where(
@@ -78,4 +81,37 @@
   ):where(:not([class]):disabled) {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Screen review D: links without a class of their own. */
+.nativeBase :where(a[href]):where(:not([class])) {
+  color: var(--goy-ds-color-accent-text);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.nativeBase :where(a[href]):where(:not([class]):visited) {
+  color: var(--goy-ds-color-accent-text);
+}
+.nativeBase :where(a[href]):where(:not([class]):hover) {
+  color: var(--goy-ds-color-accent-hover);
+}
+.nativeBase :where(a[href]):where(:not([class]):focus-visible) {
+  outline: 2px solid var(--goy-ds-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--goy-ds-radius-xs);
+}
+
+/* Screen review D: headings without a class of their own, one step each. */
+.nativeBase :where(h1):where(:not([class])) {
+  font-size: var(--goy-ds-font-size-h1);
+  font-weight: var(--goy-ds-font-weight-semibold);
+}
+.nativeBase :where(h2):where(:not([class])) {
+  font-size: var(--goy-ds-font-size-h2);
+  font-weight: var(--goy-ds-font-weight-semibold);
+}
+.nativeBase :where(h3):where(:not([class])) {
+  font-size: var(--goy-ds-font-size-h3);
+  font-weight: var(--goy-ds-font-weight-semibold);
 }
