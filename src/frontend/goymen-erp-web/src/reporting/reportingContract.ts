@@ -127,6 +127,8 @@ const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'party-aging': ['dishonouredInstrument'],
   // KLN-D126: a customer return row keeps its return id (the customer's document number is unique only per customer).
   'customer-returns': ['customerReturnId'],
+  // The per-currency receivable aging: a row is its currency (amounts of two currencies are never one row).
+  'receivable-aging-summary': ['currencyId'],
 }
 
 export function requiredColumns(reportId: string): readonly string[] {

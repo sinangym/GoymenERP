@@ -13,6 +13,7 @@ host adaptörüyle (`GoymenERP.Api/ReportingRuntime`) bağlanır; hesap (yaş, y
 | `stock-aging` | Inventory | `inventory.labels.read` + `inventory.balances.read` | `IInventoryStockAgingReadPortV1` |
 | `recall` | Inventory | aynı | `IInventoryLabelTraceV1` (STK-S33) |
 | `party-aging` | Finance | `finance.open-items.read` + `finance.open-items.amount.read` | `IFinanceOpenItemReadServiceV1` |
+| `receivable-aging-summary` | Finance | aynı | `IFinanceOpenItemReadServiceV1` — müşteri alacağının para birimi başına yaş kovası toplamları ve karşılıksız evrak tutarı (ana sayfa grafiği, SINAN-CEVAP 7662078536; çevrim yok) |
 | `otif` | Sales × Logistics | `sales.reports.read` | `ISalesOrderPromiseReadPortV1` (yeni) × `ISalesInvoiceableShipmentReadPortV1` |
 | `intercompany` | Counterparty × Finance | `reporting.intercompany.read` + Finance open-item okuma izinleri | `ICounterpartyGroupCompanyLinkReadPortV1` (yeni) × `IFinanceOpenItemReadServiceV1` |
 

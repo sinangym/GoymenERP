@@ -37,6 +37,7 @@ public static class ReportingTextsTrV1
         ["total"] = "Toplam açık",
         ["itemCount"] = "Açık kalem",
         ["dishonouredInstrument"] = "Karşılıksız evrak",
+        ["dishonouredAmount"] = "Karşılıksız evrak tutarı",
         ["orderedQuantity"] = "Sipariş miktarı",
         ["shippedQuantity"] = "Sevk miktarı",
         ["inFullDate"] = "Tam sevk tarihi",
