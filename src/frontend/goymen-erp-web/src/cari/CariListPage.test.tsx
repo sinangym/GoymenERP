@@ -1959,7 +1959,7 @@ describe('C-01 client contract on the wire (PR #230 080e7a1)', () => {
       if (node === null) throw new Error('contract block not rendered')
       return node
     })
-    expect(block.textContent).toContain('Uyumlu istemci gerekli')
+    expect(block.textContent).toContain('Ekran güncel değil')
     expect(block.textContent).not.toContain('farkı gözden geçirin')
     expect(queryStateBlock('conflict')).toBeNull()
   })

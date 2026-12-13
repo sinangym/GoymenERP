@@ -728,7 +728,7 @@ describe('C-06 controlled boundaries — stubbed transport, never an API accepta
     await user.type(control('cari-contact-phone'), '0212 555 00 00')
     await user.click(saveButton())
     const refusal = await findByFailure('contract-not-ready')
-    expect(refusal.textContent).toContain('Uyumlu istemci gerekli')
+    expect(refusal.textContent).toContain('Ekran güncel değil')
     expect(fetchLog.contactUpdates()).toHaveLength(0)
   })
 

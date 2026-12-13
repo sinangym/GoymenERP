@@ -60,7 +60,7 @@ export const PLAN_CREATE_TEXT = {
     'Bu şirket için bu oturumda bekleyen bir plan kaydı okunamadı. Önceki gönderimin sonucu bilinmediği için bu '
     + 'ekrandan yeni plan gönderilmez; kayıtlı planlar okunabilir.',
   noSession:
-    'Sunucu bu oturum için oturum bağlayıcısı vermedi. Bekleyen bir plan kaydının bu oturuma ait olduğu doğrulanamayacağı '
+    'Oturum bilginiz sunucudan alınamadı. Bekleyen bir plan kaydının bu oturuma ait olduğu doğrulanamayacağı '
     + 'için bu ekrandan yeni plan gönderilmez; kayıtlı planlar okunabilir.',
   notDurable:
     'Plan, sayfa yenilense de aynı istek ve anahtarla yeniden gönderilebilecek biçimde saklanamadı; istek gönderilmedi.',
@@ -128,7 +128,7 @@ export const PLAN_DETAIL_TEXT = {
     'Bu plan için bu oturumda bekleyen bir komut kaydı okunamadı. Önceki işlemin sonucu bilinmediği için bu ekrandan '
     + 'yeni düzenleme, onay veya emir gönderilmez; plan yalnız okunabilir.',
   noSession:
-    'Sunucu bu oturum için oturum bağlayıcısı vermedi. Bekleyen bir komut kaydının bu oturuma ait olduğu doğrulanamayacağı '
+    'Oturum bilginiz sunucudan alınamadı. Bekleyen bir işlemin bu oturuma ait olduğu doğrulanamayacağı '
     + 'için bu ekrandan düzenleme, onay veya emir gönderilmez; plan yalnız okunabilir.',
   notDurable:
     'Düzenleme, sayfa yenilense de aynı istek ve anahtarla yeniden gönderilebilecek biçimde saklanamadı; istek gönderilmedi.',
