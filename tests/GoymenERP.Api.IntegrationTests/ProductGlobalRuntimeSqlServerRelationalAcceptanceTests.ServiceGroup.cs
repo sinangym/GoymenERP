@@ -72,7 +72,8 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
         {
             using var client = factory.CreateClientFor("group-bootstrap-admin", CompanyA);
 
-            // A stock unit, a family or a unit outside ton/sefer/saat/adet on an HZM card is refused; nothing is stored.
+            // A stock unit, a family or a unit outside kg/sefer/saat/adet (SINAN-CEVAP 7568477609 replaced ton with kg) on an HZM card
+            // is refused; nothing is stored.
             var empty = await SnapshotAsync(factory.DatabaseConnectionString);
             using (var stocked = await PostServiceGroupCardAsync(client, ProductInitialCodeGroupV1.HzmGroupId, "b2c-hzm-stock",
                        new(Stock: SettingsUnitIdentitiesV1.Kilogram, Sales: SettingsUnitIdentitiesV1.Piece)))
@@ -80,12 +81,12 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
                 Assert.Equal(HttpStatusCode.BadRequest, stocked.StatusCode);
                 Assert.Equal(["references.units.stock:invalid_reference"], await ServiceGroupErrorsAsync(stocked));
             }
-            using (var kilogram = await PostServiceGroupCardAsync(client, ProductInitialCodeGroupV1.HzmGroupId, "b2c-hzm-kg",
-                       new(Purchase: SettingsUnitIdentitiesV1.Kilogram, Sales: SettingsUnitIdentitiesV1.Metre)))
+            using (var tonne = await PostServiceGroupCardAsync(client, ProductInitialCodeGroupV1.HzmGroupId, "b2c-hzm-ton",
+                       new(Purchase: SettingsUnitIdentitiesV1.Tonne, Sales: SettingsUnitIdentitiesV1.Metre)))
             {
-                Assert.Equal(HttpStatusCode.BadRequest, kilogram.StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, tonne.StatusCode);
                 Assert.Equal(["references.units.purchase:invalid_reference", "references.units.sales:invalid_reference"],
-                    await ServiceGroupErrorsAsync(kilogram));
+                    await ServiceGroupErrorsAsync(tonne));
             }
             Assert.Equal(empty, await SnapshotAsync(factory.DatabaseConnectionString));
 
