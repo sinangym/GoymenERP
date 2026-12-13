@@ -14,7 +14,7 @@ const reversalFields=['proposalId','companyId','sourceJournalId','reversalJourna
 export function WorkSourceVoucherFacts({human}:{readonly human:WorkSourceVoucherPreview}) {
   const v=human.voucher,reversal=v.reversalProposal
   return <section aria-label={T.title}><h3>{T.title}</h3><p>{T.readOnly}</p><dl className={styles.facts}>
-    {headerFields.map(key=><div key={key}><dt>{T.fields[key]}</dt><dd>{key==='status'?N.statuses[v.status]:key==='documentKind'?v.documentKind==='sales-invoice'?N.sale:N.purchase:isInstantField(key)?instantNode(v[key] as string|null)??T.absent:v[key]??T.absent}</dd></div>)}
+    {headerFields.map(key=><div key={key}><dt>{T.fields[key]}</dt><dd>{key==='status'?N.statuses[v.status]:key==='documentKind'?v.documentKind==='sales-invoice'?N.sale:N.purchase:isInstantField(key)?instantNode(v[key])??T.absent:v[key]??T.absent}</dd></div>)}
     <div><dt>{T.fields.createdAtUtc}</dt><dd>{instantNode(human.createdAtUtc)}</dd></div>
     <div><dt>{T.fields.sourceCancelled}</dt><dd>{human.sourceCancelled?T.yes:T.no}</dd></div>
     <div><dt>{T.fields.periodOpen}</dt><dd>{human.periodOpen?T.yes:T.no}</dd></div>
@@ -22,6 +22,6 @@ export function WorkSourceVoucherFacts({human}:{readonly human:WorkSourceVoucher
     <tbody>{v.lines.map(line=><tr key={line.lineNumber}>{lineFields.map(key=><td key={key}>{key==='side'?line.side===1?N.debit:N.credit:line[key]??T.absent}</td>)}</tr>)}</tbody></table>
     {v.status==='PeriodWaiting'?<p role="note">{N.period}</p>:null}
     {reversal==null?null:<><h4>{T.reversal}</h4><dl className={styles.facts}>{reversalFields.map(key=><div key={key}><dt>{T.fields[key]}</dt>
-      <dd>{key==='status'?REVERSAL_STATUS_LABEL[reversal.status]:isInstantField(key)?instantNode(reversal[key] as string|null)??T.absent:reversal[key]??T.absent}</dd></div>)}</dl></>}
+      <dd>{key==='status'?REVERSAL_STATUS_LABEL[reversal.status]:isInstantField(key)?instantNode(reversal[key])??T.absent:reversal[key]??T.absent}</dd></div>)}</dl></>}
   </section>
 }
