@@ -41,8 +41,8 @@ describe('foldTurkish', () => {
 
 describe('filterCommands', () => {
   const commands: PaletteCommand[] = [
-    { id: 'screen:a', kind: 'screen', label: 'Cari Kartlar', context: 'Cari', path: '/cari' },
-    { id: 'screen:b', kind: 'screen', label: 'Satış Siparişleri', context: 'Satış', path: '/satis' },
+    { id: 'screen:a', kind: 'screen', label: 'Cari kartlar', context: 'Cari', path: '/cari' },
+    { id: 'screen:b', kind: 'screen', label: 'Satış siparişleri', context: 'Satış', path: '/satis' },
     { id: 'create:c', kind: 'create', label: 'Yeni ürün', context: '', path: '/urun/yeni' },
   ]
 

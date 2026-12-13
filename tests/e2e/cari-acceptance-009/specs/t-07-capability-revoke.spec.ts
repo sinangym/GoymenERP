@@ -14,9 +14,9 @@ test('T-07a without the create and link grants the routes close non-disclosingly
   const slug = 't07a-ungranted-routes'
   const lane = await TLane.install(page, { preferCompany: A_ID, capabilities: () => LIST_ONLY })
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Cari Kartlar' })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('link', { name: 'Cari kartlar' })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('link', { name: 'Yeni Cari' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Cariyi Şirkete Bağla' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Cariyi şirkete bağla' })).toHaveCount(0)
 
   await page.goto('/cari/yeni')
   await expect(page.locator('[data-state="not-found"]')).toBeVisible({ timeout: 60_000 })
@@ -26,6 +26,7 @@ test('T-07a without the create and link grants the routes close non-disclosingly
   await expect(page.getByRole('radio')).toHaveCount(0)
   const body = await page.locator('body').innerText()
   expect(body).not.toContain('Yeni Cari')
+  expect(body).not.toContain('Cariyi şirkete bağla')
   expect(body).not.toContain('Cariyi Şirkete Bağla')
   expect(lane.creates()).toHaveLength(0)
   expect(lane.links()).toHaveLength(0)

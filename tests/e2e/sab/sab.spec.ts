@@ -32,7 +32,7 @@ const TERMINATED = '[data-state="unauthenticated"]'
 async function expectCentrallyTerminated(page: Page): Promise<void> {
   await expect(page.locator(TERMINATED)).toBeVisible({ timeout: 30_000 })
   await expect(
-    page.getByRole('link', { name: 'Cari Kartlar' }),
+    page.getByRole('link', { name: 'Cari kartlar' }),
     'the shell nav survived, so this was a LOCAL failure, not a central termination',
   ).toHaveCount(0)
   await expect(
@@ -171,7 +171,7 @@ test('SAB-007 a terminated session cannot be resurfaced by leaving and returning
   // resurface is the one where the shell keeps living — a pushState route change
   // and a popstate — so the route is entered by clicking the nav link.
   await page.goto('/')
-  await page.getByRole('link', { name: 'Cari Kartlar' }).click()
+  await page.getByRole('link', { name: 'Cari kartlar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Cari Kartlar' })).toBeVisible({
     timeout: 30_000,
   })
@@ -339,7 +339,7 @@ test('SAB-009 a company switch cancels the old read, so no stale 403 reaches the
     'a stale 403 for the departed company revoked the new capability',
   ).toBeVisible()
   expect(await rows(page).locator('td:first-child').allInnerTexts()).toEqual(gspCodes)
-  await expect(page.getByRole('link', { name: 'Cari Kartlar' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Cari kartlar' })).toBeVisible()
   await expect(picker).toHaveValue(GSP)
   await expect(page.locator(TERMINATED)).toHaveCount(0)
 })

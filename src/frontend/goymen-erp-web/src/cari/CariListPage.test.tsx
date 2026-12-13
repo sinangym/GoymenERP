@@ -171,7 +171,7 @@ describe('C-01 capability gating (DEC-GOV-007 / ERP-000K §8.1)', () => {
     installFetch()
     renderAt('/cari')
     expect(await screen.findByRole('heading', { name: 'Cari Kartlar' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Cari Kartlar' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Cari kartlar' })).toBeTruthy()
   })
 
   it('without the capability: no nav entry and a deep link mounts nothing', async () => {
@@ -180,7 +180,7 @@ describe('C-01 capability gating (DEC-GOV-007 / ERP-000K §8.1)', () => {
     // non-disclosing: the same neutral block as any unknown page
     expect(await findStateBlock('not-found')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Cari Kartlar' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Cari Kartlar' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Cari kartlar' })).toBeNull()
     expect(screen.getByText(/henüz uygulanmış modül yok/i)).toBeTruthy()
   })
 
@@ -350,7 +350,7 @@ describe('C-01 states', () => {
     // route itself; the block is the same non-disclosing one an unknown page gets.
     await waitFor(() => expect(document.querySelector('[data-state]')).not.toBeNull())
     expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Cari Kartlar' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Cari kartlar' })).toBeNull()
   })
 
   it('a malformed page fails closed instead of rendering a partial list', async () => {
@@ -887,7 +887,7 @@ describe('C-01 continuation failure — what must NOT be masked (Q8=A kapsam dı
     await waitFor(() => expect(document.querySelector('[data-state]')).not.toBeNull())
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText('C-0001')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Cari Kartlar' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Cari kartlar' })).toBeNull()
   })
 
   it('a malformed second page is NOT hidden behind "rows preserved"', async () => {

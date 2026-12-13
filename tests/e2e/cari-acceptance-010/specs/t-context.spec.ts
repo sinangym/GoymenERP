@@ -111,7 +111,7 @@ test('ME-003 current candidate 403 revokes Link during the session; an already p
     await refetch(page, 'candidates')
     await expect(page.locator('[data-state="not-found"]')).toBeVisible()
     await expect(page.getByRole('radio')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Cariyi Şirkete Bağla', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Cariyi şirkete bağla', exact: true })).toHaveCount(0)
     const after = await shell(page)
     expect(after.epoch).toBe(before.epoch)
     expect(after.actor).toBe(before.actor)

@@ -140,7 +140,7 @@ test('C01A-HISTORY-REVOKE-forward a revoked grant closes the route and issues no
   //    cache this case exists to interrogate.
   await page.goto('/')
   await markSession(page, sessionToken)
-  await page.getByRole('link', { name: 'Cari Kartlar' }).click()
+  await page.getByRole('link', { name: 'Cari kartlar' }).click()
   await expect(page.getByRole('row', { name: new RegExp(FIXTURE_ROW) })).toBeVisible({
     timeout: 40_000,
   })

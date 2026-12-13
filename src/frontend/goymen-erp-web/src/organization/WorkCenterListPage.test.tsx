@@ -229,7 +229,7 @@ describe('ORG-03 work centre list', () => {
   })
 
   it('carries a nav label, because a screen reachable from nowhere is not reachable (K5)', () => {
-    expect(ORGANIZATION_NAV_LABEL[ORGANIZATION_CAPABILITY.workCentersList]).toBe('İş Merkezleri')
+    expect(ORGANIZATION_NAV_LABEL[ORGANIZATION_CAPABILITY.workCentersList]).toBe('İş merkezleri')
     expect(PATH).toBe('/ayarlar/organizasyon/is-merkezleri')
   })
 })
