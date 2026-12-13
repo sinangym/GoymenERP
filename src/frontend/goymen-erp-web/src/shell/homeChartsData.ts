@@ -7,6 +7,8 @@ import type { EChartOption } from '../ui/charts/EChart'
 
 export const RECEIVABLE_AGING_REPORT_ID = 'receivable-aging-summary'
 export const AGING_BUCKETS = ['notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown'] as const
+/** Every column the home aging card reads; a table without one of them is a malformed answer, never drawn from blanks. */
+export const AGING_CARD_COLUMNS = ['currencyId', ...AGING_BUCKETS, 'total', 'itemCount', 'dishonouredAmount'] as const
 
 export interface KindCounts { readonly kind: string; readonly overdue: number; readonly notOverdue: number; readonly unknown: number }
 
@@ -27,6 +29,7 @@ export function countInbox(inbox: WorkInbox): readonly KindCounts[] {
 export const barLength = (wire: string | null): number => (wire === null ? 0 : Number(wire))
 
 const TR_NUMBER = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 })
+const TR_COMPACT = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 })
 
 /**
  * An axis tick or tooltip value in Turkish digits (1.234.567,5). ECharts' own formatter writes "1,234,567.5", which a Turkish
@@ -35,6 +38,15 @@ const TR_NUMBER = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 })
 export function chartNumberTr(value: unknown): string {
   const number = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(number) ? TR_NUMBER.format(number) : '—'
+}
+
+/**
+ * An axis tick, short (1,5 B / 1,2 Mn) so large amounts fit a 360px phone without the ticks running together (UX measurement
+ * on #1345). The tooltip and the card's text keep the whole number.
+ */
+export function chartAxisTr(value: unknown): string {
+  const number = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(number) ? TR_COMPACT.format(number) : '—'
 }
 
 export interface BarShape {
@@ -52,7 +64,7 @@ export function barOption(categories: readonly string[], series: readonly { read
     grid: { left: 8, right: 8, top: 8, bottom: legend ? 40 : 8, containLabel: true },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: unknown) => chartNumberTr(value) },
     ...(legend ? { legend: { type: 'scroll', bottom: 0 } } : {}),
-    xAxis: { type: 'value', axisLabel: { formatter: (value: number) => chartNumberTr(value) }, ...(shape.counts ? { minInterval: 1 } : {}) },
+    xAxis: { type: 'value', axisLabel: { formatter: (value: number) => chartAxisTr(value), hideOverlap: true }, ...(shape.counts ? { minInterval: 1 } : {}) },
     yAxis: { type: 'category', data: [...categories], inverse: true },
     series: series.map((entry) => ({ type: 'bar', name: entry.name, data: [...entry.data], ...(shape.stacked ? { stack: 'total' } : {}) })),
   }

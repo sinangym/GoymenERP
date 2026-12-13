@@ -6,6 +6,8 @@
 .canvas {
   width: 100%;
   min-width: 0;
+  /* A label ECharts places past the plot never widens the card on a phone. */
+  overflow: hidden;
 }
 
 /* The text equivalent stays in the accessibility tree and in reading order, out of sight (the chart shows the same). */

@@ -26,14 +26,19 @@ type Axis = Record<string, unknown>
 
 // Axis labels and lines take the theme's secondary text and border tokens (ECharts' defaults are fixed greys).
 function axisColours(option: EChartOption, colors: ChartColors): EChartOption {
+  // An axis' own line settings win field by field; the theme colour stays unless the axis names its own.
+  const line = (own: unknown) => {
+    const given = (own ?? {}) as Axis
+    return { ...given, lineStyle: { ...(colors.line ? { color: colors.line } : {}), ...(given.lineStyle as Axis | undefined) } }
+  }
   const paint = (axis: unknown): unknown => {
     if (axis === null || typeof axis !== 'object' || Array.isArray(axis)) return axis
     const given = axis as Axis
     return {
       ...given,
       axisLabel: { ...(colors.secondaryText ? { color: colors.secondaryText } : {}), ...(given.axisLabel as Axis | undefined) },
-      axisLine: { lineStyle: { ...(colors.line ? { color: colors.line } : {}) }, ...(given.axisLine as Axis | undefined) },
-      splitLine: { lineStyle: { ...(colors.line ? { color: colors.line } : {}) }, ...(given.splitLine as Axis | undefined) },
+      axisLine: line(given.axisLine),
+      splitLine: line(given.splitLine),
     }
   }
   const source = option as Record<string, unknown>

@@ -37,7 +37,7 @@ export const HOME_CHARTS_TEXT = {
     } as Readonly<Record<string, string>>,
     total: 'Toplam açık',
     totalLine: (currency: string, total: string, dishonoured: string) =>
-      `${currency} toplam açık alacak: ${total}; bunun ${dishonoured} tutarı karşılıksız çek/protestolu senet.`,
+      `${currency} toplam açık alacak: ${total}. Karşılıksız çek/protestolu senet (toplamın içinde): ${dishonoured}.`,
     itemCount: 'Açık kalem',
     dishonoured: 'Karşılıksız çek/protestolu senet (toplamın içinde)',
     windowFull: 'Açık kalem sayısı okuma sınırını aştığı için yaşlandırma eksik gösterilmez. Raporlar sayfasından daha dar bir okuma yapın.',

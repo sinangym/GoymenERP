@@ -42,7 +42,7 @@ import { RISK_LABEL } from '../finance/customerInstrumentText'
 import { amountShown, amountText } from '../finance/sourceView'
 import { formatDecimalTextTr } from '../finance/decimalText'
 import { istanbulToday } from '../sales/orderDraftForm'
-import { AGING_BUCKETS, RECEIVABLE_AGING_REPORT_ID, barLength, barOption, countInbox } from './homeChartsData'
+import { AGING_BUCKETS, AGING_CARD_COLUMNS, RECEIVABLE_AGING_REPORT_ID, barLength, barOption, countInbox } from './homeChartsData'
 import styles from './ShellHome.module.css'
 const AGING_PAGE_SIZE = 500
 /** The risk states drawn as bars; the open exposure overlaps them, so it is printed beside the chart, not drawn. */
@@ -192,7 +192,9 @@ function ReceivableAgingCard({ report }: { readonly report: ReportDefinition }) 
   return (
     <ChartCard id="home-chart-aging" title={T.aging.title}>
       <p>{T.aging.asOf(asOf)}</p>
-      {data.data.rows.length === 0
+      {AGING_CARD_COLUMNS.some((column) => !data.data.columns.includes(column))
+        ? <StateBlock state={{ kind: 'malformed-response' }} subject={T.aging.subject} onRetry={() => void query.refetch()} />
+        : data.data.rows.length === 0
         ? <StateBlock state={{ kind: 'empty-no-data' }} subject={T.aging.subject} />
         : <WithCurrencyCodes>{(codes) => <AgingBody table={data.data} asOf={asOf} codes={codes} />}</WithCurrencyCodes>}
       {data.data.hasMore ? <p role="note">{T.aging.more}</p> : null}

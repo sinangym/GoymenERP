@@ -128,9 +128,7 @@ const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   // KLN-D126: a customer return row keeps its return id (the customer's document number is unique only per customer).
   'customer-returns': ['customerReturnId'],
   // The per-currency receivable aging: a row is its currency (amounts of two currencies are never one row).
-  // The home chart reads every column; a catalogue without one is malformed, never drawn from undefined (#1345 review B P3).
-  'receivable-aging-summary': ['currencyId', 'notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown',
-    'total', 'itemCount', 'dishonouredAmount'],
+  'receivable-aging-summary': ['currencyId'],
 }
 
 export function requiredColumns(reportId: string): readonly string[] {

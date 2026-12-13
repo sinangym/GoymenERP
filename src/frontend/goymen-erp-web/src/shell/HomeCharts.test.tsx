@@ -47,7 +47,7 @@ vi.mock('../ui/charts/EChart', () => ({
 
 import { HomeCharts } from './HomeCharts'
 import { HOME_CHARTS_TEXT as T } from './homeChartsText'
-import { countInbox } from './homeChartsData'
+import { AGING_BUCKETS, countInbox } from './homeChartsData'
 import { WORK_INBOX_CAPABILITIES } from '../work/workInboxKinds'
 import { inboxKindText } from '../work/workInboxText'
 import { FINANCE_CAPABILITY } from '../finance/capabilities'
@@ -203,6 +203,7 @@ describe('Home charts', () => {
       expect(fakes.runReport).toHaveBeenCalledWith(COMPANY, 'receivable-aging-summary', AGING_REPORT.columns, { asOf: istanbulToday() }, 1, 500,
         expect.anything())
       expect(optionOf('home-chart-aging-chart').yAxis.data).toHaveLength(1)
+      expect(optionOf('home-chart-aging-chart').series.map((series) => series.name)).toEqual(AGING_BUCKETS.map((name) => T.aging.buckets[name]))
       expect(optionOf('home-chart-aging-chart').series.map((series) => [series.data, series.stack])).toEqual([
         [[100.5], 'total'], [[10], 'total'], [[60], 'total'], [[30], 'total'], [[5], 'total'], [[1], 'total']])
       const rows = within(chart).getAllByRole('row')
@@ -214,7 +215,7 @@ describe('Home charts', () => {
       // The total and its dishonoured part are visible on the card, as the server's text (the table is for screen readers).
       const totalLine = screen.getByTestId('home-chart-aging-total').textContent ?? ''
       expect(totalLine).toContain('999,25')
-      expect(totalLine).toContain(' 40 ')
+      expect(totalLine).toContain(': 40.')
       // Another currency replaces the bars; it is never added to the first.
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
       expect(optionOf('home-chart-aging-chart').series.map((series) => series.data)).toEqual([[0], [0], [7], [0], [0], [0]])
@@ -247,6 +248,13 @@ describe('Home charts', () => {
       fakes.runReport.mockResolvedValue(agingTable([]))
       renderHome()
       await expectState('home-chart-aging', 'empty-no-data')
+      // A table without one of the card's columns is a malformed answer: no chart is drawn from blanks.
+      cleanup(); client.clear()
+      const table = agingTable([[TRY, '1', '0', '0', '0', '0', '0', '1', '1', '0']])
+      fakes.runReport.mockResolvedValue({ ...table, data: { ...table.data, columns: AGING_COLUMNS.filter((name) => name !== 'dishonouredAmount') } })
+      renderHome()
+      await expectState('home-chart-aging', 'malformed-response')
+      expect(screen.queryByTestId('home-chart-aging-chart')).toBeNull()
     })
   })
 

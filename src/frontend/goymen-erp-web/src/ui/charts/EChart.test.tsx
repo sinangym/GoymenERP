@@ -94,4 +94,13 @@ describe('EChart wrapper', () => {
     expect(option.yAxis.axisLine).toEqual({ lineStyle: { color: '#333333' } })
     expect(option.yAxis.data).toEqual(['SENTETIK-a'])
   })
+
+  it('keeps the theme line colour when an axis sets other line fields, and the axis\u2019 own colour when it names one', () => {
+    document.documentElement.style.setProperty('--goy-ds-color-border', '#333333')
+    render(<EChart option={{ ...OPTION, xAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed' } }, axisLine: { lineStyle: { color: '#999999' } } } }}
+      description="SENTETIK">{null}</EChart>)
+    const option = fakes.instance.setOption.mock.calls[0][0]
+    expect(option.xAxis.splitLine).toEqual({ lineStyle: { color: '#333333', type: 'dashed' } })
+    expect(option.xAxis.axisLine).toEqual({ lineStyle: { color: '#999999' } })
+  })
 })
