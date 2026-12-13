@@ -27,7 +27,7 @@
 
 .secondaryLink {
   padding: 0.45rem 0.9rem;
-  border: 1px solid var(--color-border, #9aa5b1);
+  border: 1px solid var(--goy-ds-color-border-control);
   border-radius: 0.25rem;
   color: inherit;
   text-decoration: none;
@@ -36,8 +36,8 @@
 .primaryLink {
   padding: 0.45rem 0.9rem;
   border-radius: 0.25rem;
-  background: #236442;
-  color: #fff;
+  background: var(--goy-ds-color-accent);
+  color: var(--goy-ds-color-on-accent);
   font-weight: 700;
   text-decoration: none;
 }
@@ -56,9 +56,9 @@
 
 .filter select {
   padding: 0.35rem 0.5rem;
-  border: 1px solid var(--color-border, #9aa5b1);
+  border: 1px solid var(--goy-ds-color-border-control);
   border-radius: 0.25rem;
-  background: var(--color-surface, #fff);
+  background: var(--goy-ds-color-surface);
   color: inherit;
 }
 
@@ -74,13 +74,13 @@
 .caption {
   text-align: left;
   padding-bottom: 0.5rem;
-  color: var(--color-text-muted, #52606d);
+  color: var(--goy-ds-color-text-tertiary);
 }
 
 .table th,
 .table td {
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border-subtle, #cbd2d9);
+  border-bottom: 1px solid var(--goy-ds-color-border-control);
   text-align: left;
   vertical-align: top;
 }
@@ -110,19 +110,19 @@
 }
 
 .badgeDraft {
-  background: var(--color-neutral-surface, #e4e7eb);
-  color: var(--color-neutral-text, #3e4c59);
+  background: var(--goy-ds-color-surface-pressed);
+  color: var(--goy-ds-color-text-secondary);
 }
 
 .badgeApproved {
-  background: var(--color-success-surface, #e3f9e5);
-  color: var(--color-success-text, #0b6b2f);
+  background: var(--goy-ds-color-surface-muted);
+  color: var(--goy-ds-color-success);
 }
 
 .help,
 .muted {
   margin: 0;
-  color: var(--color-text-muted, #52606d);
+  color: var(--goy-ds-color-text-tertiary);
   font-size: 0.9375rem;
 }
 
