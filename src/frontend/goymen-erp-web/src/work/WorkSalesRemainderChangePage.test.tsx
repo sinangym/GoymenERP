@@ -1,4 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import {useEffect} from 'react'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
@@ -43,7 +44,7 @@ function result(approve=true,replayed=false){return json({companyId:COMPANY_A,ki
 describe('quantity-only remainder human and frozen native decisions',()=>{
  it('shows all10/19/9 current native fields in readonly sections without private proof or prices',()=>{
   const h=human();render(<WorkSalesRemainderChangeFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
-  for(const value of [h.draftId,h.documentNo,h.version,h.revision.toString(),h.change.changeNo.toString(),h.change.revision,h.change.lineId,h.change.lineNo.toString(),h.change.orderedQuantity,h.change.requestedQuantity!,h.change.reason,h.change.requestedBy,h.change.requestedAtUtc,h.change.loadedAtRequest,h.change.shippedAtRequest,h.change.deliveredAtRequest,h.line.productId,h.line.productCode,h.line.productName,h.line.orderUnitId,h.line.orderUnitCode,h.line.currentQuantity])expect(region.textContent).toContain(value)
+  for(const value of [h.draftId,h.documentNo,h.version,h.revision.toString(),h.change.changeNo.toString(),h.change.revision,h.change.lineId,h.change.lineNo.toString(),h.change.orderedQuantity,h.change.requestedQuantity!,h.change.reason,h.change.requestedBy,h.change.requestedAtUtc,h.change.loadedAtRequest,h.change.shippedAtRequest,h.change.deliveredAtRequest,h.line.productId,h.line.productCode,h.line.productName,h.line.orderUnitId,h.line.orderUnitCode,h.line.currentQuantity])expectFactShown(region,String(value))
   for(const title of [T.change,T.order,T.line])expect(within(region).getByRole('heading',{name:title})).toBeTruthy()
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
   for(const field of ['sourceFactsDigest','previewDigest','originalRemainderDecisionReceipt','payloadHash','unitPrice','salesRemainderChangeProof'])expect(region.textContent).not.toContain(field)

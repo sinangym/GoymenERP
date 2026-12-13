@@ -140,6 +140,9 @@ public enum FinanceAction
     EndorseCustomerInstrument,
     // FX-F (FNS-D157/D144): the approved party offset (cari mahsup); proposal and decision are separate names.
     ProposePartyOffset, ApprovePartyOffset,
+    // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): giving or changing a bank account's short code in one step.
+    // It maps onto the EXISTING finance.bank-account.propose name: "banka hesabı önerme yetkisi olan kişi" decides it.
+    SetBankAccountCode,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

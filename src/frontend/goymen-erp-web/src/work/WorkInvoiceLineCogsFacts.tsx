@@ -4,12 +4,13 @@ import type { PurchaseCostShipment } from '../accounting/postedPurchaseCostProof
 import { INVOICE_LINE_COGS_TEXT as C } from '../accounting/invoiceLineCogsText'
 import { WORK_DECISION_TEXT as T } from './workDecisionText'
 import styles from './Work.module.css'
+import {instantNode,isInstantField} from './factInstant'
 const ratio=(value:CostProofRatio)=>`${value.numerator} / ${value.denominator}`
 type Fields=Readonly<Partial<Record<keyof typeof T.invoiceLineCogsFields,string|number|boolean|null>>>
 function Facts({fields}:{readonly fields:Fields}) {
   return <dl className={styles.facts}>{Object.entries(fields).map(([key,value])=><div key={key}>
     <dt>{T.invoiceLineCogsFields[key as keyof typeof T.invoiceLineCogsFields]}</dt>
-    <dd>{value===null?T.reversalAbsent:typeof value==='boolean'?value?T.invoiceLineCogsYes:T.invoiceLineCogsNo:value}</dd>
+    <dd>{value===null?T.reversalAbsent:typeof value==='boolean'?value?T.invoiceLineCogsYes:T.invoiceLineCogsNo:isInstantField(key)&&typeof value==='string'?instantNode(value):value}</dd>
   </div>)}</dl>
 }
 function Returns({rows}:{readonly rows:readonly CostProofReturn[]}) {

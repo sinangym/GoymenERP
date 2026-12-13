@@ -1,4 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,renderHook,screen,within,waitFor} from '@testing-library/react'
 import {WorkOrganizationCompanyTaxIdFacts} from './WorkOrganizationCompanyTaxIdFacts'
 import {ORGANIZATION_COMPANY_TAX_ID_WORK_TEXT as T,ORGANIZATION_COMPANY_TAX_ID_WORK_KIND as kind,
@@ -25,7 +26,7 @@ describe('staged company VKN facts and existing frozen decision protocol',()=>{
   const h=human(COMPANY_A);h.companyVersion='9223372036854775807';h.companyVkn='1111111114';h.isCurrent=false
   render(<WorkOrganizationCompanyTaxIdFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
   expect(region.querySelectorAll('dt')).toHaveLength(15)
-  for(const value of [h.companyVersion,h.companyVersionAtRequest,h.companyVkn,h.request.currentVkn!,h.request.proposedVkn,h.request.reason,h.request.requestedBy,h.request.requestedAtUtc])expect(region.textContent).toContain(value)
+  for(const value of [h.companyVersion,h.companyVersionAtRequest,h.companyVkn,h.request.currentVkn!,h.request.proposedVkn,h.request.reason,h.request.requestedBy,h.request.requestedAtUtc])expectFactShown(region,String(value))
   expect(within(region).getByRole('note').textContent).toBe(T.stale)
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
   for(const key of ['sourceFactsDigest','previewDigest','approvalReceipt','organizationCompanyTaxIdProof','rowVersion'])expect(region.textContent).not.toContain(key)
@@ -37,7 +38,7 @@ describe('staged company VKN facts and existing frozen decision protocol',()=>{
  it.each(['approved','rejected'] as const)('shows native lowercase %s decision and its full optional note without interpreting a company-row version as request version',status=>{
   const h=human(COMPANY_A);h.companyVersion='9007199254740994';h.isCurrent=false;h.request={...h.request,status,decidedBy:actor,decidedAtUtc:'2026-11-28T09:00:00Z',decisionNote:'n'.repeat(1000)}
   render(<WorkOrganizationCompanyTaxIdFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
-  expect(region.textContent).toContain(h.request.decisionNote);expect(region.textContent).toContain(actor);expect(region.textContent).toContain(h.request.decidedAtUtc)
+  expect(region.textContent).toContain(h.request.decisionNote);expect(region.textContent).toContain(actor);expectFactShown(region,String(h.request.decidedAtUtc))
   expect(screen.getByText(status==='approved'?'Onaylandı':'Reddedildi')).toBeTruthy();expect(screen.queryByRole('note')).toBeNull();expect(screen.queryByRole('button')).toBeNull()
  })
  it('restores only the original four fields, note and company version after a different current/stale proposal appears',async()=>{

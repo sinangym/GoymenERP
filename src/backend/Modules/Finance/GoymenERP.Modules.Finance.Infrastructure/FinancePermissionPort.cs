@@ -60,6 +60,9 @@ public sealed class FinancePermissionPort(
         // approve the other. A new name here would be a grant nobody decided.
         FinanceAction.ProposeBankAccountIbanChange => ErpPermissions.FinanceBankAccountPropose,
         FinanceAction.ApproveBankAccountIbanChange => ErpPermissions.FinanceBankAccountApprove,
+        // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): whoever may propose a bank account gives or changes its
+        // code directly, without Ö4. The existing name, deliberately; a new one would be a grant nobody decided.
+        FinanceAction.SetBankAccountCode => ErpPermissions.FinanceBankAccountPropose,
         FinanceAction.SaveManualBankPaymentDraft => FinancePermissionNames.ManualBankPaymentDraftSave,
         FinanceAction.ReadManualBankPayments => FinancePermissionNames.ManualBankPaymentDraftRead,
         FinanceAction.ApproveManualBankPayment => FinancePermissionNames.ManualBankPaymentApprove,
