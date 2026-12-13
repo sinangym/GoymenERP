@@ -286,7 +286,7 @@ function RiskBody({ totals, codes }: { readonly totals: readonly CustomerInstrum
     <CurrencyPicker id="home-chart-risk-currency" currencies={currencies} value={selected.currencyId} onChange={setChosen} codes={codes} />
     {byAmount ? null : <p role="note" data-testid="home-chart-risk-counts-only">{T.risk.countsOnly}</p>}
     <p data-testid="home-chart-risk-exposure">{T.risk.exposure(exposure.count, amountText(amountShown(exposure.amount)))}</p>
-    <EChart option={option} description={description} testId="home-chart-risk-chart" height={300}>
+    <EChart option={option} description={description} testId="home-chart-risk-chart" height={380}>
       <p>{description}</p>
       <table>
         <caption>{T.risk.tableCaption(shown)}</caption>

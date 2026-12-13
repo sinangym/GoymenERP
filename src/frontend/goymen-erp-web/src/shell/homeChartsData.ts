@@ -50,6 +50,12 @@ export function chartAxisTr(value: unknown): string {
   return Number.isFinite(number) ? TR_COMPACT.format(number) : '—'
 }
 
+/** A bar's printed value: whole below a million (2.000), short above it (1,2 Mn) so it stays beside the bar on a phone. */
+export function barValueTr(value: unknown): string {
+  const number = typeof value === 'number' ? value : Number(value)
+  return Math.abs(number) < 1_000_000 ? chartNumberTr(number) : chartAxisTr(number)
+}
+
 export interface BarShape {
   /** Series share one bar per category, each series a segment. */
   readonly stacked: boolean
@@ -57,11 +63,12 @@ export interface BarShape {
   readonly counts: boolean
 }
 
-/** Category labels never take more than this from the plot; a longer one is cut and read whole in the tooltip. */
-export const CATEGORY_LABEL_WIDTH = 112
+/** Category labels never take more than this from the plot; a longer one wraps onto more lines, never cut (UX: two cut
+ * labels read alike on a phone, where the tooltip needs a tap). */
+export const CATEGORY_LABEL_WIDTH = 128
 
 // Legend sits under the plot and scrolls on narrow phones, so it never overlaps the category labels (UX 360 px finding).
-// Category labels are cut at CATEGORY_LABEL_WIDTH, and single (unstacked) bars print their value at the bar's end, so a
+// Category labels wrap at CATEGORY_LABEL_WIDTH, and single (unstacked) bars print their value at the bar's end, so a
 // small bucket next to a large one still reads (UX phone finding on the risk card). The tooltip is confined to the chart:
 // its host clips overflow, and a tall tooltip would otherwise lose its top on a phone.
 export function barOption(categories: readonly string[], series: readonly { readonly name: string; readonly data: readonly number[] }[],
@@ -72,12 +79,12 @@ export function barOption(categories: readonly string[], series: readonly { read
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, valueFormatter: (value: unknown) => chartNumberTr(value) },
     ...(legend ? { legend: { type: 'scroll', bottom: 0 } } : {}),
     xAxis: { type: 'value', axisLabel: { formatter: (value: number) => chartAxisTr(value), hideOverlap: true }, ...(shape.counts ? { minInterval: 1 } : {}) },
-    yAxis: { type: 'category', data: [...categories], inverse: true, axisLabel: { width: CATEGORY_LABEL_WIDTH, overflow: 'truncate' } },
+    yAxis: { type: 'category', data: [...categories], inverse: true, axisLabel: { width: CATEGORY_LABEL_WIDTH, overflow: 'break' } },
     series: series.map((entry) => ({
       type: 'bar', name: entry.name, data: [...entry.data],
       ...(shape.stacked
         ? { stack: 'total' }
-        : { label: { show: true, position: 'right', formatter: (params: { readonly value: unknown }) => chartAxisTr(params.value) } }),
+        : { label: { show: true, position: 'right', formatter: (params: { readonly value: unknown }) => barValueTr(params.value) } }),
     })),
   }
 }

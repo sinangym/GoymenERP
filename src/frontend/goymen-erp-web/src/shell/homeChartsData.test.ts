@@ -23,14 +23,23 @@ describe('home chart numbers', () => {
     expect((option as unknown as { tooltip: { confine: boolean } }).tooltip.confine).toBe(true)
   })
 
-  it('cuts long category labels and prints each single bar\u2019s value so a small bucket still reads on a phone', () => {
+  it('wraps long category labels and prints each single bar\u2019s value so a small bucket still reads on a phone', () => {
     type Shaped = { yAxis: { axisLabel: { width: number; overflow: string } }; grid: { right: number }
       series: { label?: { show: boolean; position: string; formatter: (params: { value: unknown }) => string }; stack?: string }[] }
     const single = barOption(['SENTETIK uzun bir kova adı'], [{ name: 'SENTETIK', data: [700] }], { stacked: false, counts: false }) as unknown as Shaped
-    expect(single.yAxis.axisLabel).toEqual({ width: CATEGORY_LABEL_WIDTH, overflow: 'truncate' })
+    expect(single.yAxis.axisLabel).toEqual({ width: CATEGORY_LABEL_WIDTH, overflow: 'break' })
     expect(single.series[0].label?.show).toBe(true)
     expect(single.series[0].label?.formatter({ value: 1234567.5 })).toBe('1,2\u00a0Mn')
     expect(single.series[0].label?.formatter({ value: 700 })).toBe('700')
+    expect(single.series[0].label?.formatter({ value: 2000 })).toBe('2.000')
+    // A bar's value is never rounded below a million: a count or amount reads exactly (delta review A P2-1).
+    expect(single.series[0].label?.formatter({ value: 123 })).toBe('123')
+    expect(single.series[0].label?.formatter({ value: 149.99 })).toBe('149,99')
+    expect(single.series[0].label?.formatter({ value: 125000 })).toBe('125.000')
+    const counts = barOption(['SENTETIK'], [{ name: 'SENTETIK', data: [123] }], { stacked: false, counts: true }) as unknown as Shaped
+    expect(counts.series[0].label?.formatter({ value: 123 })).toBe('123')
+    expect(counts.series[0].label?.formatter({ value: 999 })).toBe('999')
+    expect(single.series[0].label?.formatter({ value: 999999.5 })).toBe('999.999,5')
     expect(single.grid.right).toBeGreaterThan(8)
     const stacked = barOption(['SENTETIK'], [{ name: 'a', data: [1] }, { name: 'b', data: [2] }], { stacked: true, counts: true }) as unknown as Shaped
     expect(stacked.series.map((entry) => [entry.stack, entry.label])).toEqual([['total', undefined], ['total', undefined]])
