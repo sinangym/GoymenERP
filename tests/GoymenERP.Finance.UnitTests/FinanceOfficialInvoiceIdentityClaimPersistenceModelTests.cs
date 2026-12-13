@@ -122,8 +122,16 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
                 "20261129213530_RetainInvoiceEconomicDates", "20261129220448_RetainAllocationEconomicDates",
                 "20261129224042_RetainCancellationEconomicDates", "20261206192433_AddCreditLimitOpeningBatches",
                 "20261206221031_AddOpenItemOpeningBatches", "20261209063140_AddOpenItemOpeningLineExchange",
-            "20261209144804_AddManualBankPaymentPurpose" },
-            context.Database.GetMigrations().TakeLast(13));
+            "20261209144804_AddManualBankPaymentPurpose",
+            "20261209154235_AddGivenInstruments",
+            "20261209171501_AddRealizedExchangeDifferences",
+                "20261209190237_AddCrossCurrencyAllocations",
+                "20261209193646_AddCustomerInstrumentEndorsement",
+                "20261209235741_AddPartyOffsets",
+                "20261210073544_WidenRealizedExchangeSourcesForOffsets",
+                "20261210073605_AddCustomerInstrumentAllocations",
+                "20261210103102_AddEndorsementAllocationFxAndTransfer" },
+            context.Database.GetMigrations().TakeLast(21));
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new BindOfficialInvoiceClaimsToAdmissionReceipts();
         var up = Assert.IsType<SqlOperation>(migration.UpOperations[0]).Sql;

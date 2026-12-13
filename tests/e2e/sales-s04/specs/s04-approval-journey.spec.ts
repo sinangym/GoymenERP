@@ -247,7 +247,7 @@ test('S04-04 the reader sees the approval facts and no command', async ({ page }
   await expect(page.getByLabel('Ret nedeni (isteğe bağlı)')).toHaveCount(0)
 
   await page.goto('/satis/siparisler')
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId(`sales-row-approval-${draftId}`)).toHaveText('Taslak · Onaylı')
 })
 
@@ -259,7 +259,7 @@ test('S04-05 the S-02 list filters by the server\'s approval state', async ({ pa
     if (request.method() === 'GET' && url.pathname === DRAFTS_PATH) queries.push(url.searchParams.get('approvalState') ?? '')
   })
   await page.goto('/satis/siparisler')
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible({ timeout: 30_000 })
   const filter = page.getByLabel('İç onay durumu')
   await expect(filter.locator('option')).toHaveText(['Tümü', 'Hazırlanıyor', 'Onay bekliyor', 'Onaylı', 'Reddedildi', 'Geri çekildi'])
 
@@ -341,7 +341,7 @@ test('S04-06 authorized allocation saves, closes, reopens, releases and reopens 
     await expectLinkedCount(1)
 
     await page.goto('/satis/siparisler')
-    await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible()
     await page.locator(`a[href="${DETAIL_ROUTE}"]`).click()
     await openOrderTab(page, ORDER_TAB_NAME.allocation)
     const reopened = page.getByTestId(`sales-allocation-${created.allocationId}`)

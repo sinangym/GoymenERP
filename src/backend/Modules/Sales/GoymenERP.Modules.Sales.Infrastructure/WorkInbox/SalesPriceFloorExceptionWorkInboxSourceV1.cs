@@ -47,7 +47,7 @@ internal sealed partial class SalesPriceFloorExceptionWorkInboxSourceV1(
         {
             SalesWorkInboxItemsV1.RequireCompany(companyId, draft.CompanyId);
             var belowFloor = draft.Lines
-                .Where(line => SalesOrderDraft.IsBelowPriceFloor(line.Commercial))
+                .Where(line => SalesOrderDraft.IsBelowPriceFloor(line.Commercial, line.IsServiceLine))
                 .OrderBy(line => line.LineNo)
                 .ToArray();
             if (belowFloor.Length == 0

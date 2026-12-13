@@ -8,7 +8,7 @@ import {
 } from '../cari/openingBatchRoute'
 import { NAV_CAPABILITIES } from './AppShell'
 import { CAPABILITY, CAPABILITY_NAV_LABEL, CAPABILITY_ROUTE } from './capabilities'
-import { NAV_GROUPS } from './navigation'
+import { NAV_GROUPS, placedEntries } from './navigation'
 import { shellRoutes } from './router'
 
 /**
@@ -29,7 +29,7 @@ describe('shell ↔ Cari opening batch contract', () => {
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.cariOpeningBatchesApprove]).toBe('Cari açılış onayları')
     for (const id of [CARI_OPENING_PREPARE_CAPABILITY, CARI_OPENING_APPROVE_CAPABILITY]) {
       expect(NAV_CAPABILITIES.filter((item) => item === id)).toHaveLength(1)
-      expect(NAV_GROUPS.filter((group) => group.entries.includes(id)).map((group) => group.id)).toEqual(['settings'])
+      expect(NAV_GROUPS.filter((group) => placedEntries(group).includes(id)).map((group) => group.id)).toEqual(['settings'])
     }
     expect(NAV_GROUPS.find((group) => group.id === 'cari')?.entries).not.toContain(CARI_OPENING_PREPARE_CAPABILITY)
   })

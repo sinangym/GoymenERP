@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import createResponseRaw from './examples/create-response.json?raw'
 import { resetPendingDrafts } from './pendingDrafts'
@@ -40,7 +40,9 @@ function recordingSource(asked: (string | undefined)[]): UseReferenceOptions {
 }
 
 async function fillHeaderAndLine() {
-  await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+  await userEvent.click(screen.getByRole('combobox', { name: T.field.customer }))
+  await userEvent.keyboard('{ArrowDown}')
+  await userEvent.click(within(screen.getByRole('listbox', { name: T.references.accountPicker.listLabel })).getAllByRole('option').find((option) => option.getAttribute('data-value') === `${PARTY}|${ACCOUNT}`)!)
   fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
   await userEvent.selectOptions(screen.getByLabelText(T.field.currency), CURRENCY)
   await userEvent.selectOptions(screen.getByLabelText(T.field.product), PRODUCT)

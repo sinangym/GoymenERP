@@ -37,7 +37,7 @@ export function usePoolOptions(companyId: string, businessDate: string, accountS
     return {
       loading: false,
       accounts: source.options.accounts,
-      accountsOffer: null,
+      accountsOffer: source.accountsOffer ?? null,
       accountsUnavailable: null,
       products: source.options.products,
       productsUnavailable: null,

@@ -4,7 +4,10 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// Product-owned, authorized batch projection for Inventory stock rows. A reference is returned only
 /// when the requested version is the exact currently stored Product version; an older label is never
 /// relabelled with the current Product name or nominal dimensions. This read does not decide stock
-/// eligibility, availability, allocation, lifecycle or location display.
+/// eligibility, availability, allocation, lifecycle or location display. A card with no family
+/// (<c>familyId</c> <c>required</c>) or of a family outside the released definition (<c>familyId</c>
+/// <c>family_rule_set_unavailable</c>) keeps its exact identity, carries no technical facts and refuses
+/// only its own item; a missing, malformed or synthetic release is still 503 for the whole batch.
 /// </summary>
 public interface IProductStockDisplayReferencesV1
 {
@@ -17,6 +20,7 @@ public interface IProductStockDisplayReferencesV1
 /// Product-owned, authorized batch predicate for Inventory filters over exact-version technical facts.
 /// Unlike the display port, one ProductId may occur with multiple stored versions; Product reads the
 /// current records once and returns only the exact product/version pairs whose accepted typed facts match.
+/// A card with no family or a family outside the release is never a match (and never fails the batch).
 /// </summary>
 public interface IProductStockTechnicalMatcherV1
 {

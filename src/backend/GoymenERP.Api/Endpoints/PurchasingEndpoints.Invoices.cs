@@ -53,7 +53,9 @@ public static partial class PurchasingEndpoints
             [FromServices] IPurchaseIncomingInvoiceWorkflowV1 service, ICorrelationContext correlation, CancellationToken token) =>
             MutateAsync(context, correlation, PurchaseIncomingInvoiceWireV1.ReadMatch,
                 async (request, metadata) => PurchaseIncomingInvoiceWireV1.Response(await service.MatchAsync(id, request, metadata, token)), token))
-            .WithName("MatchPurchaseIncomingInvoiceV1").Accepts<PurchaseIncomingInvoiceMatchRequestV1>("application/json"));
+            .WithName("MatchPurchaseIncomingInvoiceV1").Accepts<PurchaseIncomingInvoiceMatchRequestV1>("application/json"),
+            // #1293 A P3-1: a service line's own refusals of the match are documented (over-invoicing, an undecided rate day).
+            PurchaseIncomingInvoice.ServiceLineOverInvoiced, PurchaseIncomingInvoice.ServiceLineRateDayPending);
         InvoiceMutation(group.MapPost("/{id:guid}/variance-approval", (Guid id, HttpContext context,
             [FromServices] IPurchaseIncomingInvoiceWorkflowV1 service, ICorrelationContext correlation, CancellationToken token) =>
             MutateAsync(context, correlation, PurchaseIncomingInvoiceWireV1.ReadApproval,
@@ -72,14 +74,14 @@ public static partial class PurchasingEndpoints
         MapIncomingInvoiceUnorderedMatching(group);
         MapIncomingInvoiceDuplicateChecks(group);
     }
-    private static void InvoiceMutation(RouteHandlerBuilder endpoint) => endpoint
+    private static void InvoiceMutation(RouteHandlerBuilder endpoint, params string[] conflicts) => endpoint
         .WithIdempotencyContract(PurchasingApiV1.MutationStatus, 409).Produces<PurchaseIncomingInvoiceCommandResponseV1>()
         .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid).AllowsEmptyErpBadRequestBody()
         .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
-        .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
+        .ProducesErpConflict([PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
             PurchasingProblemCodesV1.ConcurrentChange, PurchaseIncomingInvoice.StateConflict, PurchaseIncomingInvoice.MakerChecker,
             PurchaseIncomingInvoice.MatchRequired, PurchaseIncomingInvoice.VarianceApprovalRequired, PurchaseIncomingInvoice.SourceMismatch,
-            PurchaseIncomingInvoice.PieceQuantityInvalid)
+            PurchaseIncomingInvoice.PieceQuantityInvalid, .. conflicts])
         .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
     private static void InvoiceWorkspaceRead(RouteHandlerBuilder endpoint) => endpoint
         .ProducesErpBadRequest("validation_failed").AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()

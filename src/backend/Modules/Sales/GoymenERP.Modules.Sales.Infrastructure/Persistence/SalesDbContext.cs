@@ -949,6 +949,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.ToTable("DraftLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_DraftLines_LineNo", "[LineNo] >= 1");
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
+            table.HasCheckConstraint("CK_DraftLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_DraftLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [OrderUnitId] <> '00000000-0000-0000-0000-000000000000' AND [OrderUnitProfileId] <> '00000000-0000-0000-0000-000000000000'");
@@ -980,7 +982,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.Property(x => x.ProductCode).HasMaxLength(128).IsRequired();
         entity.Property(x => x.ProductName).HasMaxLength(256).IsRequired();
         entity.Property(x => x.ProductEffectiveOn).HasColumnType("date");
-        entity.Property(x => x.StockUnitProfileVersion).HasMaxLength(128).IsRequired();
+        entity.Property(x => x.StockUnitProfileVersion).HasMaxLength(128);
         entity.Property(x => x.SalesUnitProfileVersion).HasMaxLength(128).IsRequired();
         entity.Property(x => x.OrderUnitBindingProfileVersion).HasMaxLength(128).IsRequired();
         entity.Property(x => x.OrderUnitCode).HasMaxLength(64).IsRequired();
@@ -1124,6 +1126,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.ToTable("QuoteLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_QuoteLines_LineNo", "[LineNo] >= 1");
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
+            table.HasCheckConstraint("CK_QuoteLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_QuoteLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [OrderUnitId] <> '00000000-0000-0000-0000-000000000000' AND [OrderUnitProfileId] <> '00000000-0000-0000-0000-000000000000'");
@@ -1141,7 +1145,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.Property(x => x.ProductCode).HasMaxLength(128).IsRequired();
         line.Property(x => x.ProductName).HasMaxLength(256).IsRequired();
         line.Property(x => x.ProductEffectiveOn).HasColumnType("date");
-        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128).IsRequired();
+        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128);
         line.Property(x => x.SalesUnitProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitBindingProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitCode).HasMaxLength(64).IsRequired();
@@ -1286,6 +1290,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.ToTable("RequestLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_RequestLines_LineNo", "[LineNo] >= 1");
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
+            table.HasCheckConstraint("CK_RequestLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_RequestLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [OrderUnitId] <> '00000000-0000-0000-0000-000000000000' AND [OrderUnitProfileId] <> '00000000-0000-0000-0000-000000000000'");
@@ -1301,7 +1307,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.Property(x => x.ProductCode).HasMaxLength(128).IsRequired();
         line.Property(x => x.ProductName).HasMaxLength(256).IsRequired();
         line.Property(x => x.ProductEffectiveOn).HasColumnType("date");
-        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128).IsRequired();
+        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128);
         line.Property(x => x.SalesUnitProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitBindingProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitCode).HasMaxLength(64).IsRequired();

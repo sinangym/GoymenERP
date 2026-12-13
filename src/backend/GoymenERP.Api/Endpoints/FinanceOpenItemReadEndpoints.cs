@@ -66,6 +66,7 @@ public static class FinanceOpenItemReadEndpoints
             .ProducesErpAuthenticatedProblems();
         MapPartyAccountEndpoints(endpoints);
         MapFxValuationEndpoint(endpoints);
+        endpoints.MapRealizedExchangeDifferenceReportEndpoints();
         return endpoints;
     }
 

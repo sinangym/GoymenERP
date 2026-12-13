@@ -573,6 +573,16 @@ public sealed class FinanceAiReadToolsTests
         public Task<CustomerInstrumentCommandResult> CollectAsync(FinanceContext context, CommandMetadata metadata,
             CustomerInstrumentCollectRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext context, CommandMetadata metadata,
+            CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<CustomerInstrumentBulkSettleResult> SettleEndorsementsAsync(FinanceContext context, CommandMetadata metadata,
+            CustomerInstrumentBulkSettleRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ReadResult<CustomerInstrumentOverdueEndorsementPage>> OverdueEndorsementsAuthorizedAsync(FinanceContext context,
+            CustomerInstrumentOverdueEndorsementRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<ReadResult<CustomerInstrumentDetail>> DetailAuthorizedAsync(FinanceContext context, Guid instrumentId,
             CancellationToken cancellationToken) => throw new NotSupportedException();
 

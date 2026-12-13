@@ -135,7 +135,8 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             Assert.True(index > 0);
             // Later reviewed empty migrations are rolled down too; the target remains immediately BEFORE the piece migration.
             Assert.Equal(new[] { "20261122101114_AddSalesPieceLineKilograms", "20261122201322_AddSalesOrderSignedApprovals",
-                "20261123075846_AddSalesApprovalRequests", "20261129205205_RequireSignedApprovalDeactivationKind" }, applied[index..]);
+                "20261123075846_AddSalesApprovalRequests", "20261129205205_RequireSignedApprovalDeactivationKind",
+                "20261209175541_AllowServiceLineWithoutStockUnit" }, applied[index..]);
             beforePiece = applied[index - 1];
             await scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece);
         }

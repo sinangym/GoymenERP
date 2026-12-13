@@ -58,7 +58,7 @@ public sealed partial class FinanceOpeningBalanceTests
         bool reversal, bool reversedCarry, bool foreignCarry)
     {
         await using var run = new Run();
-        var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        var opening = await ExistingPartyProposalAsync(run);
         OpeningBalanceView? reversing = null;
         if (reversal)
         {
@@ -361,8 +361,9 @@ public sealed partial class FinanceOpeningBalanceTests
     [InlineData("negative", "amount", "opening_amount_invalid")]
     [InlineData("zero", "amount", "opening_amount_invalid")]
     [InlineData("cash-with-party", "targetKind", "opening_target_kind_invalid")]
-    [InlineData("party-without-direction", "direction", "opening_direction_required")]
-    [InlineData("party-without-party", "partyId", "identity_required")]
+    // SINAN-CEVAP 7560779188: a party target is refused as closed before its shape is read.
+    [InlineData("party-without-direction", "targetKind", FinanceOpeningBalanceService.PartyTargetClosed)]
+    [InlineData("party-without-party", "targetKind", FinanceOpeningBalanceService.PartyTargetClosed)]
     public async Task A_proposal_names_an_eligible_target_its_currency_and_an_exact_positive_amount(string fault,
         string field, string code)
     {
@@ -384,37 +385,33 @@ public sealed partial class FinanceOpeningBalanceTests
         Assert.Empty(await run.AllRowsAsync());
     }
 
+    // SINAN-CEVAP 7560779188 (YOL-D52): a new party opening is never proposed, so no Counterparty answer (an eligible pair, a
+    // passive account, a missing pair, an unavailable owner) or Settings currency candidate reaches a proposal any more:
+    // each is refused as closed before Counterparty is asked, and nothing is stored.
     [Theory]
-    [InlineData("found", CommandOutcome.Succeeded, null)]
-    [InlineData("passive-account", CommandOutcome.ValidationFailed, "party_account_ineligible")]
-    [InlineData("not-found", CommandOutcome.ValidationFailed, "party_account_ineligible")]
-    [InlineData("unavailable", CommandOutcome.Unavailable, "party_account_unavailable")]
-    [InlineData("not-a-candidate", CommandOutcome.ValidationFailed, "currency_not_a_candidate")]
-    public async Task A_party_opening_needs_Counterpartys_active_pair_and_a_Settings_currency_candidate(string fault,
-        CommandOutcome outcome, string? code)
+    [InlineData("found")]
+    [InlineData("passive-account")]
+    [InlineData("not-found")]
+    [InlineData("unavailable")]
+    [InlineData("not-a-candidate")]
+    public async Task A_party_opening_proposal_is_refused_as_closed_before_Counterparty_or_Settings_is_asked(string fault)
     {
         await using var run = new Run();
-        IFinancePartyAccountPort parties = fault switch
+        var parties = new CountingParty(fault switch
         {
             "passive-account" => new FixedParty(accountActive: false),
             "not-found" => new FixedParty(ReadOutcome.NotFound),
             "unavailable" => new FixedParty(ReadOutcome.Unavailable),
             _ => new FixedParty(),
-        };
+        });
         var request = fault == "not-a-candidate" ? PartyRequest() with { CurrencyId = OtherCurrency } : PartyRequest();
 
         var result = await run.ProposeAsync(Specialist, request, parties: parties);
 
-        if (code is null)
-        {
-            Assert.Equal(outcome, result.Outcome);
-            Assert.Equal((OpeningBalanceTargetKind.PartyAccount, Party, OpeningBalanceDirection.Credit),
-                (result.Resource!.TargetKind, result.Resource.PartyId, result.Resource.Direction));
-        }
-        else
-        {
-            AssertIssue(result, outcome, code == "currency_not_a_candidate" ? "currencyId" : "targetId", code);
-        }
+        AssertIssue(result, CommandOutcome.ValidationFailed, "targetKind", FinanceOpeningBalanceService.PartyTargetClosed);
+        Assert.Equal(0, parties.Calls);
+        Assert.Empty(await run.AllRowsAsync());
+        Assert.Empty(await run.CommandsAsync());
     }
 
     [Fact]
@@ -645,7 +642,7 @@ public sealed partial class FinanceOpeningBalanceTests
         await run.RejectAsync(Manager, new OpeningBalanceRejectRequest(rejected.Id, "1", Reason));
         Assert.Empty(await run.MovementsAsync());
 
-        var proposed = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        var proposed = await ExistingPartyProposalAsync(run);
         const string key = "SENTETIK-approve-key";
         var approved = await run.ApproveAsync(Manager, new OpeningBalanceApproveRequest(proposed.Id, "1"), key: key);
         var replay = await run.ApproveAsync(Manager, new OpeningBalanceApproveRequest(proposed.Id, "1"), key: key);
@@ -963,6 +960,25 @@ public sealed partial class FinanceOpeningBalanceTests
     private static OpeningBalanceProposeRequest PartyRequest() =>
         new(OpeningBalanceTargetKind.PartyAccount, Account, Party, Currency, OpeningBalanceDirection.Credit, "100", AsOf);
 
+    /// <summary>
+    /// A party proposal made before SINAN-CEVAP 7560779188 closed the party target for new proposals: the row the propose
+    /// path wrote for <see cref="PartyRequest"/>, seeded directly, so the decision, reversal and read paths of existing party
+    /// openings keep their proof. The view is the list's, as the proposer sees it.
+    /// </summary>
+    private static async Task<OpeningBalanceView> ExistingPartyProposalAsync(Run run)
+    {
+        var row = await run.SeedAsync(PartyProposal());
+        return (await run.ListAsync(Specialist)).Resource!.Items.Single(item => item.Id == row.Id);
+    }
+
+    private static OpeningBalanceRow PartyProposal() => new()
+    {
+        Id = Guid.NewGuid(), CompanyId = CompanyA, TargetKind = FinanceOpeningBalanceService.PartyAccountKind,
+        TargetId = Account, PartyId = Party, CurrencyId = Currency, Direction = FinanceOpeningBalanceService.CreditDirection,
+        AmountText = "100", AsOfDate = AsOf, Status = FinanceOpeningBalanceService.Proposed,
+        OpeningPeriodVersion = PeriodVersion, ProposedBy = Specialist, ProposedAtUtc = At, Version = 1, UpdatedAtUtc = At,
+    };
+
     private static OpeningBalanceRow Proposal(int status) => new()
     {
         Id = Guid.NewGuid(), CompanyId = CompanyA, TargetKind = FinanceOpeningBalanceService.CashAccountKind,
@@ -1153,6 +1169,12 @@ public sealed partial class FinanceOpeningBalanceTests
             return await context.OpeningBalanceCommands.AsNoTracking().ToListAsync();
         }
 
+        public async Task<List<AuditEvent>> AllAuditsAsync()
+        {
+            await using var context = Memory(CompanyA);
+            return await context.Set<AuditEvent>().AsNoTracking().ToListAsync();
+        }
+
         public async Task<List<AuditEvent>> AuditsAsync(Guid id)
         {
             var entityId = id.ToString("D");
@@ -1254,6 +1276,18 @@ public sealed partial class FinanceOpeningBalanceTests
                 ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found, new PartyAccountEligibility(partyId,
                     companyAccountId, context.CompanyId, accountActive, Label: null, IsPartyActive: true))
                 : new ReadResult<PartyAccountEligibility>(outcome, null));
+    }
+
+    private sealed class CountingParty(IFinancePartyAccountPort inner) : IFinancePartyAccountPort
+    {
+        public int Calls { get; private set; }
+
+        public Task<ReadResult<PartyAccountEligibility>> GetAuthorizedAsync(FinanceContext context, Guid partyId,
+            Guid companyAccountId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return inner.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
+        }
     }
 
     /// <summary>Never reached: the refusal comes before Counterparty is asked.</summary>

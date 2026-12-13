@@ -124,7 +124,7 @@ describe('AppShell in local-account mode — ID-1F', () => {
     installServer(server)
     renderShell()
     await signIn()
-    expect(await screen.findByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(await screen.findByText('Hoş geldiniz')).toBeTruthy()
     expect(server.logins).toBe(1)
     expect(screen.getByRole('button', { name: LOGOUT_TEXT.action })).toBeTruthy()
   })
@@ -132,7 +132,7 @@ describe('AppShell in local-account mode — ID-1F', () => {
   it('never sends the development identity header', async () => {
     const fetchMock = installServer({ session: BINDING_1, capabilityStatus: 200, logins: 0, logouts: 0 })
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     for (const call of fetchMock.mock.calls) {
       const headers = (call[1]?.headers ?? {}) as Record<string, string>
       expect(Object.keys(headers).map((key) => key.toLowerCase()), String(call[0])).not.toContain('x-development-user')
@@ -169,7 +169,7 @@ describe('AppShell in local-account mode — ID-1F', () => {
     const server: Server = { session: BINDING_1, capabilityStatus: 200, logins: 0, logouts: 0 }
     const fetchMock = installServer(server)
     renderShell()
-    await screen.findByText('Ortak kabuk hazır')
+    await screen.findByText('Hoş geldiniz')
     await userEvent.setup().click(screen.getByRole('button', { name: LOGOUT_TEXT.action }))
     const status = await screen.findByRole('status')
     expect(status.getAttribute('data-notice')).toBe('signed-out')
@@ -191,7 +191,7 @@ describe('AppShell in local-account mode — ID-1F', () => {
 
     server.capabilityStatus = 200
     await signIn()
-    expect(await screen.findByText('Ortak kabuk hazır')).toBeTruthy()
+    expect(await screen.findByText('Hoş geldiniz')).toBeTruthy()
     expect(server.logins).toBe(2)
   })
 
@@ -208,6 +208,6 @@ describe('AppShell in local-account mode — ID-1F', () => {
     await signIn()
     const alert = await screen.findByRole('alert')
     expect(alert.getAttribute('data-problem')).toBe('refused')
-    await waitFor(() => expect(screen.queryByText('Ortak kabuk hazır')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Hoş geldiniz')).toBeNull())
   })
 })

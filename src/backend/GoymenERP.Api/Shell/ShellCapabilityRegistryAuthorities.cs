@@ -70,11 +70,13 @@ internal static class ShellCapabilityRegistryAuthorities
     // Work row below re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // WP15: Settings 1.22 (merged after WP-A5 1.21) adds the legal deadline calendar and upcoming legal deadlines screens;
     // re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:6dlqernF2ywqvVJS1MHJ_is1nOY2m4kTB3GeL71CUPU";
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:de2VJNPEqBu54p1Sgo8mWSqmyEFgLfm2ufiXS4xXQ_k";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:QUX3ErR64QiVGovMSyF2bXxWBjmw6kwuMNcJlhpWJ38";
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:Ya0KivBaYUfBkMppxYL5wZ3AWJ2y69ozG90QxSI2e9A";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -238,8 +240,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15AndPublishedFinanceV15 =
-        "sha256:P2R-2iUxai2-WFUcKe2B6HeBa7xxnKzNn9Po4LORz1s";
+        "sha256:mwC5zeT4ZgwcBt_XR2pmF7Zgvkk6cEHSMywTl8F9QFk";
 
     // FIN-UI-1c: ... + Manufacturing 1.0 staged: the normal host (C+O+P+S(published)+F(published)+M(staged)).
     // Computed by the ComputeRevision reproduction and, independently, by ORG (DATA ONLY); pinned by test.
@@ -299,8 +302,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15PublishedFinanceV15AndPublishedManufacturingV15 =
-        "sha256:c0qHnxpH0nMggJ4J9wQophNxn9S_fax_n8KWgeb4JuI";
+        "sha256:giHPnSSfOsNxyg9sJOY52pCUeypGe-o8VxW9GD_6Mpg";
 
     // LOG-PUBLISH: ... + Logistics 1.1 PUBLISHED (the loading-instruction routes plus shipment/delivery actions,
     // master v3 §27.8): the normal host (C+O+P+S(published)+F(published)+M(published)+L(published)). Computed by
@@ -581,8 +585,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15AndPublishedLogisticsV13 =
-        "sha256:t-XrxHM4gS1DOK3fGuCeZseyK-wAyurTXCgzuW8fC6g";
+        "sha256:WBwjMvzrYYWcvg6VelsfVx9XxTxAh5k1_qXMqZspM2g";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -610,8 +615,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:njQNa9cBD8j1MRvcdsnReXltGkwe_3Ug4l18-ia6wE8";
+        "sha256:yS4OGXNHXB6spPAZv-xP3lyND-vf5kFrPM977kMzpPA";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -639,8 +645,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:SOhVKZXmo5ilQhoy4-qqN8SujZPFEFSL-i5_YP8wJFI";
+        "sha256:3WpwF1lB3wafvVg4Uyx_w9HCDYQ_-AWQZmgJu0-x0pE";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -668,8 +675,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:dXVsrQ0loOPC19KDxkx7X0DvrTA44j82FB1Em1g4dnA";
+        "sha256:IGWG61K4vjxaOPyvva-ZdV7YWppYRwN6sX3y0jS56hE";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -700,8 +708,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:AVN3UyrVNaE40R6ANKDK2CUIt67m0GeATU1WK8U7d24";
+        "sha256:IaYvFNcX46IvZtz6gt1_v6Hp7kAk5wYZjZVgLkL87PY";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -732,8 +741,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:agsA6pD5-T-7uFVX6qAdPseCpcDdpWtjpJH6ZP5hHTg";
+        "sha256:5wppf-RZb_ygHjZqwZzEbnbnUs-lrCpco2Wcxojup2o";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -777,8 +787,9 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
 // WP12 (FNS-D121): Counterparty 1.6 (the C-03 IBAN read/manage controls) re-derived every live row carrying Counterparty,
 // including the two disposable C-01 envelopes (their contract version follows the owner; the IBAN controls stay closed there),
 // IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
+    // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:QL30y0r1VI2rla8-L4uvsGizsxM-LekTazRg6D76zvk"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:pgJYQJVa-NfB6T_eJNGXuBXV0TkR82NJ1qOq3DkrBGA"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";

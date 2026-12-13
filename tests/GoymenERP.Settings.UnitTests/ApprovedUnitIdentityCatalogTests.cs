@@ -29,11 +29,14 @@ public sealed class ApprovedUnitIdentityCatalogTests
             new UnitIdentityV1(Guid.Parse("addb2ea5-bf3f-519b-98d4-7e5e568f7aaf"), "saat", "time", false),
             new UnitIdentityV1(Guid.Parse("ac628f64-616f-5099-a22a-43620e571e63"), "gün", "time", false),
             new UnitIdentityV1(Guid.Parse("da00d1f1-4649-59e1-889e-f8d9accd280a"), "hizmet", "count", false),
+            new UnitIdentityV1(Guid.Parse("ca0c4d26-9f34-5cfd-9b8d-9402e7949292"), "sefer", "count", false),
         }.OrderBy(identity => identity.Code, StringComparer.Ordinal), await catalog.ListAsync());
-        // AK-1: kg and piece carry company profiles; metre and tonne remain identities only.
-        Assert.Equal(6, ApprovedUnitProfileCatalog.Approved.Entries.Count);
+        // AK-1: kg and piece carry company profiles; SINAN-CEVAP 2026-12-09 adds sefer, then saat (#1189 7564357876); ton was
+        // removed again (SINAN-CEVAP 7568477609); metre and tonne remain identities only.
+        Assert.Equal(12, ApprovedUnitProfileCatalog.Approved.Entries.Count);
         Assert.All(ApprovedUnitProfileCatalog.Approved.Entries,
-            entry => Assert.Contains(entry.UnitId, new[] { Kg, SettingsUnitIdentitiesV1.Piece }));
+            entry => Assert.Contains(entry.UnitId, new[] { Kg, SettingsUnitIdentitiesV1.Piece, SettingsUnitIdentitiesV1.Trip,
+                SettingsUnitIdentitiesV1.Hour }));
         Assert.Equal(expected, await catalog.ReadAsync(Kg));
     }
 
@@ -46,6 +49,7 @@ public sealed class ApprovedUnitIdentityCatalogTests
         { "litre", SettingsUnitIdentitiesV1.Litre.ToString("D") }, { "kit", SettingsUnitIdentitiesV1.Kit.ToString("D") },
         { "set", SettingsUnitIdentitiesV1.Set.ToString("D") }, { "hour", SettingsUnitIdentitiesV1.Hour.ToString("D") },
         { "day", SettingsUnitIdentitiesV1.Day.ToString("D") }, { "service", SettingsUnitIdentitiesV1.Service.ToString("D") },
+        { "trip", SettingsUnitIdentitiesV1.Trip.ToString("D") },
     };
 
     [Theory]

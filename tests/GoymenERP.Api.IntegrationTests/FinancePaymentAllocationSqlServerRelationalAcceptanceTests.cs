@@ -112,7 +112,9 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         Assert.Contains(notRecorded.Issues, issue => issue.Code == "finance_allocation_reference_invalid");
         var euro = await run.RecordPaymentAsync("100.00", currency: Euro);
         var otherCurrency = await run.CreateAsync("refuse-currency", Allocate(euro, payable, "1"));
-        Assert.Contains(otherCurrency.Issues, issue => issue.Code == "finance_allocation_reference_invalid");
+        // FNS-D159: a foreign payment may settle a TRY payable, but only at the payment day's rate; a host without the
+        // Settings rate record cannot convert it and refuses.
+        Assert.Contains(otherCurrency.Issues, issue => issue.Code == "finance_allocation_rate_unavailable");
         var withoutEvent = await run.RecordPaymentAsync("100.00", withMoneyEvent: false);
         var noEvent = await run.CreateAsync("refuse-event", Allocate(withoutEvent, payable, "1"));
         Assert.Contains(noEvent.Issues, issue => issue.Code == "finance_allocation_reference_invalid");
@@ -377,7 +379,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
     private static CreateFinancePaymentAllocationRequest Allocate(Guid payment, Guid openItem, string amount) =>
         new(Guid.NewGuid(), payment, "3", openItem, "1", amount, "SENTETIK tedarikci odemesi dagitimi");
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 

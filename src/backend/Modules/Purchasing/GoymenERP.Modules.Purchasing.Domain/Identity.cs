@@ -27,6 +27,22 @@ public sealed class PurchasingRuleException(string code, string message) : Inval
 /// <summary>The stable refusal codes of the Purchasing domain.</summary>
 public static class PurchasingRuleCodes
 {
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4 "Mal kabul atlansın"): a service (HZM) order line
+    /// has no goods receipt and no stock entry; it is closed by the incoming invoice.
+    /// </summary>
+    public const string ServiceLineNotReceivable = "purchasing_service_line_not_receivable";
+
+    /// <summary>
+    /// B2c-2: a service line is in a service unit (kg; saat as a service measure; sefer, adet as whole counts — SINAN-CEVAP 7568477609);
+    /// a service measure is used only on a service line. Uygulama ayrıntısı (geri alınabilir): a service line is not broken down
+    /// into technical slices (a technical slice is a steel breakdown of a goods line).
+    /// </summary>
+    public const string ServiceLineUnitInvalid = "purchasing_service_line_unit_invalid";
+
+    /// <summary>B2c-2, Uygulama ayrıntısı (geri alınabilir): a service line has no technical breakdown.</summary>
+    public const string ServiceLineNotBreakable = "purchasing_service_line_not_breakable";
+
     /// <summary>AK-3 (SAT-D437): a theoretical kg/piece snapshot is not positive, too fine or without its source version.</summary>
     public const string TheoreticalKilogramsInvalid = "purchasing_theoretical_kilograms_invalid";
 

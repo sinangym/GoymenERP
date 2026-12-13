@@ -62,7 +62,7 @@ internal sealed partial class SalesDiscountExceptionWorkInboxSourceV1(
             }
 
             var overLimit = draft.Lines
-                .Where(line => SalesOrderDraft.NeedsDiscountExceptionApproval(line.Commercial))
+                .Where(line => SalesOrderDraft.NeedsDiscountExceptionApproval(line.Commercial, line.IsServiceLine))
                 .OrderBy(line => line.LineNo)
                 .ToArray();
             if (overLimit.Length == 0

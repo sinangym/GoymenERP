@@ -108,6 +108,14 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
         }
 
         var itemIds = items.Select(row => row.Id).ToArray();
+        // FX-F: an item with a proposed or approved party offset is not cancelled here; the offset is decided (or, once
+        // the reversal slice exists, reversed) first. The refusal names the offset instead of an unknown stored shape.
+        if (await dbContext.PartyOffsets.AsNoTracking().AnyAsync(row => row.Status != FinancePartyOffsetStatuses.Rejected
+                && (itemIds.Contains(row.ReceivableOpenItemId) || itemIds.Contains(row.PayableOpenItemId)), cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("invoiceId", FinancePartyOffsetCodesV1.OpenItemHasOffset));
+        }
         var allocations = await dbContext.Allocations
             .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
             .OrderBy(row => row.Id)
@@ -117,7 +125,13 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
             .OrderBy(row => row.Id)
             .ToListAsync(cancellationToken);
-        if ((allocations.Count > 0 || paymentAllocations.Count > 0) && !cancellation.ReleaseActiveAllocations)
+        // P2-f1c: an active ENDORSEMENT allocation (an endorsed customer instrument's F-03 allocation) is released the same way.
+        var endorsementAllocations = await dbContext.CustomerInstrumentAllocations
+            .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
+            .OrderBy(row => row.Id)
+            .ToListAsync(cancellationToken);
+        if ((allocations.Count > 0 || paymentAllocations.Count > 0 || endorsementAllocations.Count > 0)
+            && !cancellation.ReleaseActiveAllocations)
         {
             // The warning: the producer shows it and asks again with the confirmation (SAT-D96).
             return Refused(context, CommandOutcome.ValidationFailed,
@@ -136,6 +150,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 throw new InvalidOperationException("Stored allocation source state is missing.");
             }
             if (!FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)
+                || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var itemAmount)
+                || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
                 || !FinanceExactDecimalText.TryParseNonNegative(sourceState.UnallocatedAmountText, out var available)
                 || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))
             {
@@ -154,11 +170,18 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleaseReason = cancellation.Reason;
             allocation.ReleaseEconomicDate = cancellation.EconomicDate;
             allocation.ReleaseCancellationId = cancellation.CancellationId;
+            // FX-C: the released allocation's realized exchange difference is reversed in the same save (append-only).
+            if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                    FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, allocation.Id, cancellation.EconomicDate,
+                    context.ActorId, now, cancellationToken) is { } exchangeReversal)
+            {
+                dbContext.RealizedExchangeDifferences.Add(exchangeReversal);
+            }
             sourceState.UnallocatedAmountText = available.Add(amount).Text;
             sourceState.Version = checked(sourceState.Version + 1);
             sourceState.UpdatedBy = context.ActorId;
             sourceState.UpdatedAtUtc = now;
-            item.OutstandingAmountText = outstanding.Add(amount).Text;
+            item.OutstandingAmountText = outstanding.Add(itemAmount).Text;
             item.Status = FinanceOpenItemStatuses.Open;
         }
         foreach (var allocation in paymentAllocations)
@@ -172,6 +195,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 throw new InvalidOperationException("Stored payment allocation state is missing.");
             }
             if (!FinanceExactDecimalText.TryParsePositive(allocation.AmountText, out var amount)
+                || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var itemAmount)
+                || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
                 || !FinanceExactDecimalText.TryParseNonNegative(paymentState.UnallocatedAmountText, out var available)
                 || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding))
             {
@@ -190,13 +215,79 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleaseReason = cancellation.Reason;
             allocation.ReleaseEconomicDate = cancellation.EconomicDate;
             allocation.ReleaseCancellationId = cancellation.CancellationId;
+            // FX-C: the released allocation's realized exchange difference is reversed in the same save (append-only).
+            if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                    FinanceRealizedExchangeDifferenceSources.PaymentAllocation, allocation.Id, cancellation.EconomicDate,
+                    context.ActorId, now, cancellationToken) is { } exchangeReversal)
+            {
+                dbContext.RealizedExchangeDifferences.Add(exchangeReversal);
+            }
             paymentState.UnallocatedAmountText = available.Add(amount).Text;
             paymentState.Version = checked(paymentState.Version + 1);
             paymentState.UpdatedBy = context.ActorId;
             paymentState.UpdatedAtUtc = now;
-            item.OutstandingAmountText = outstanding.Add(amount).Text;
+            item.OutstandingAmountText = outstanding.Add(itemAmount).Text;
             item.Status = FinanceOpenItemStatuses.Open;
         }
+        var endorsementStates = new Dictionary<Guid, CustomerInstrumentAllocationStateRow>();
+        foreach (var allocation in endorsementAllocations)
+        {
+            var item = items.Single(row => row.Id == allocation.OpenItemId);
+            if (!endorsementStates.TryGetValue(allocation.InstrumentId, out var endorsementState))
+            {
+                endorsementState = await dbContext.CustomerInstrumentAllocationStates
+                    .SingleOrDefaultAsync(row => row.InstrumentId == allocation.InstrumentId, cancellationToken);
+                if (endorsementState is null)
+                {
+                    dbContext.ChangeTracker.Clear();
+                    throw new InvalidOperationException("Stored endorsement allocation state is missing.");
+                }
+
+                endorsementStates.Add(allocation.InstrumentId, endorsementState);
+            }
+
+            // #1292 review A P3-2: the receipt / payment releases write the cancellation's date as it is (null for a legacy
+            // request, possibly before the allocation). An endorsement allocation's release carries a date that is never
+            // before the allocation's own (CK_CustomerInstrumentAllocations_Release), so the cancellation's date is used when
+            // it is on or after the allocation's and the allocation's own date otherwise. The dated open-item read refuses a
+            // release whose date differs from its cancellation's in both paths alike (fail closed, never a guessed history).
+            FinanceAllocationMutation mutation;
+            try
+            {
+                mutation = FinanceAllocationPolicy.ReleaseEndorsement(allocation, item, endorsementState, null,
+                    cancellation.EconomicDate is { } releasedOn && releasedOn >= allocation.EconomicDate
+                        ? releasedOn : allocation.EconomicDate);
+            }
+            catch (FinanceAllocationPolicyException)
+            {
+                dbContext.ChangeTracker.Clear();
+                return Refused(context, CommandOutcome.ValidationFailed,
+                    new ValidationIssue("invoiceId", StoredStateNotUnderstoodCode));
+            }
+
+            // P2-f1d (item 2): the endorsement credit returns to the beneficiary that spent it (the item's own positions are
+            // cleared with the cancellation below, as for a receipt).
+            var instrumentAccount = await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(row => row.Id == allocation.InstrumentId).Select(row => row.CompanyAccountId)
+                .SingleAsync(cancellationToken);
+            await CustomerInstrumentAllocationService.RestoreBeneficiaryAsync(dbContext, allocation, instrumentAccount, item,
+                false, cancellationToken);
+            var endorsementReleasedOn = cancellation.EconomicDate is { } cancelledOn && cancelledOn >= allocation.EconomicDate
+                ? cancelledOn : allocation.EconomicDate;
+            // The cancellation's own version step covers its automatic releases (the item is not bumped per release).
+            CustomerInstrumentAllocationService.Release(allocation, item, endorsementState, mutation,
+                CustomerInstrumentAllocationReleaseKind.InvoiceCancellation, context.ActorId, now, cancellation.Reason,
+                endorsementReleasedOn, cancellation.CancellationId, bumpOpenItem: false);
+            // P2-f1d (item 1): the released allocation's realized exchange difference is reversed in the same save.
+            await CustomerInstrumentAllocationService.ReverseExchangeAsync(dbContext, allocation, endorsementReleasedOn, context.ActorId,
+                now, cancellationToken);
+        }
+
+        foreach (var endorsementState in endorsementStates.Values)
+        {
+            endorsementState.Version = checked(endorsementState.Version + 1);
+        }
+
         if (items.Any(row => row.Status != FinanceOpenItemStatuses.Open
             || !FinanceExactDecimalText.Equal(row.OutstandingAmountText, row.OriginalAmountText)))
         {
@@ -249,7 +340,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             dbContext.ChangeTracker.Clear();
             return late;
         }
-        Audit(context, metadata, cancellation, kind, items.Count, allocations.Select(row => row.Id).Concat(paymentAllocations.Select(row => row.Id)).ToArray());
+        Audit(context, metadata, cancellation, kind, items.Count, allocations.Select(row => row.Id).Concat(paymentAllocations.Select(row => row.Id))
+            .Concat(endorsementAllocations.Select(row => row.Id)).ToArray());
 
         try
         {

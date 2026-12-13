@@ -132,11 +132,12 @@
   width: max-content;
   max-width: min(360px, 80vw);
   padding: var(--goy-ds-space-2) var(--goy-ds-space-3);
-  border: 1px solid var(--goy-ds-color-border);
+  border: 1px solid var(--goy-ds-glass-border, var(--goy-ds-color-border));
   border-radius: var(--goy-ds-radius-md);
-  background: var(--goy-ds-color-surface);
+  background: var(--goy-ds-glass-l2-bg);
   color: var(--goy-ds-color-text);
-  box-shadow: var(--goy-ds-shadow-1);
+  box-shadow: var(--goy-ds-glass-highlight), var(--goy-ds-shadow-3, var(--goy-ds-shadow-1));
+  backdrop-filter: var(--goy-ds-glass-backdrop-2);
   font-size: var(--goy-ds-font-size-sm);
   font-weight: var(--goy-ds-font-weight-regular);
   line-height: 1.45;

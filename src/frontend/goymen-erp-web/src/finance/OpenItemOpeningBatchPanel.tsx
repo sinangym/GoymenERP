@@ -52,6 +52,9 @@ import {
 } from './OpenItemOpeningBatchText'
 import styles from '../cari/CariOpeningBatch.module.css'
 
+/** In-page anchor: the cash/bank opening form links here for party openings. */
+export const OPEN_ITEM_OPENING_PANEL_ID = 'open-item-opening-file'
+
 /**
  * P2-e (YOL-D51, YOL-D52, YOL-D55, YOL-D81, FNS-D23): the open receivables (120) and payables (320) opening file on the
  * opening balances screen. A holder of `finance.opening-balances.propose` chooses the template, previews and submits the
@@ -65,7 +68,7 @@ export function OpenItemOpeningBatchPanel({ companyId, namespace, canPrepare, ca
 }) {
   if (!canPrepare && !canApprove) return null
   const binding: OpenItemOpeningKeyBinding = { sessionBinding, actorId, companyId }
-  return <section aria-label={T.title} className={styles.page} data-panel="open-item-opening">
+  return <section id={OPEN_ITEM_OPENING_PANEL_ID} aria-label={T.title} className={styles.page} data-panel="open-item-opening">
     <h2>{T.title}</h2>
     <p>{T.intro}</p>
     {canPrepare ? <OpeningUpload binding={binding} /> : null}

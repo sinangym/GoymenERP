@@ -14,7 +14,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Purpose_read_uses_only_approval_authority_and_exact_retained_target_without_general_list_permission(bool reversal)
     {
-        await using var run = new Run(); var proposal = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        await using var run = new Run(); var proposal = await ExistingPartyProposalAsync(run);
         var id = proposal.Id;
         if (reversal)
         {
@@ -39,7 +39,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Purpose_read_denies_its_own_maker_and_foreign_company_but_reversal_does_not_exclude_the_opening_maker(bool reversal)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!; var id = opening.Id;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run); var id = opening.Id;
         const string reversalMaker = "SENTETIK-reversal-maker";
         if (reversal)
         {
@@ -60,7 +60,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData(false)] [InlineData(true)]
     public async Task Purpose_final_consumer_cancellation_never_releases_found_facts_even_when_the_callback_completes_normally(bool reversal)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!; var id = opening.Id;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run); var id = opening.Id;
         if (reversal) { await run.ApproveAsync(Manager, new(id, "1")); id = (await run.ProposeReversalAsync(Specialist, new(id, "2", Reason))).Resource!.Reversal!.Id; }
         for (var cancelAt = 1; cancelAt <= (reversal ? 8 : 6); cancelAt++)
         {
@@ -73,7 +73,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData("permission")] [InlineData("actor")] [InlineData("company")] [InlineData("delegation")]
     public async Task Purpose_read_rechecks_live_context_permission_and_consumer_delegation_before_release(string fault)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run);
         await using var scope = new OpeningReadScope(run, Manager); var calls = 0;
         async Task Fence(CancellationToken _)
         {
@@ -93,7 +93,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [InlineData(false, PermissionDecision.Unavailable)] [InlineData(true, PermissionDecision.Unavailable)]
     public async Task Purpose_owner_authority_is_rechecked_after_normal_completion_of_the_final_consumer(bool reversal, PermissionDecision decision)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!; var id = opening.Id;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run); var id = opening.Id;
         if (reversal) { await run.ApproveAsync(Manager, new(id, "1")); id = (await run.ProposeReversalAsync(Specialist, new(id, "2", Reason))).Resource!.Reversal!.Id; }
         await using var scope = new OpeningReadScope(run, Manager); var calls = 0; var final = reversal ? 8 : 6;
         var answer = await scope.Read(reversal, id, _ => { if (++calls == final) scope.Permissions.Override = decision; return Task.CompletedTask; });
@@ -104,7 +104,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Theory] [InlineData(PermissionDecision.Denied)] [InlineData(PermissionDecision.Unavailable)]
     public async Task Purpose_original_owner_refusal_is_not_overridden_when_a_later_consumer_restores_authority(PermissionDecision decision)
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run);
         await using var scope = new OpeningReadScope(run, Manager); scope.Permissions.Override = decision; var calls = 0;
         var answer = await scope.Read(false, opening.Id, _ => { if (++calls == 2) scope.Permissions.Override = PermissionDecision.Allowed; return Task.CompletedTask; });
         Assert.Equal(2, calls); Assert.Equal(decision == PermissionDecision.Denied ? ReadOutcome.Denied : ReadOutcome.Unavailable, answer.Outcome); Assert.Null(answer.Resource);
@@ -113,7 +113,7 @@ public sealed partial class FinanceOpeningBalanceTests
     [Fact]
     public async Task Purpose_final_version_fence_refuses_a_mixed_pending_read_after_a_native_concurrent_decision()
     {
-        await using var run = new Run(); var opening = (await run.ProposeAsync(Specialist, PartyRequest())).Resource!;
+        await using var run = new Run(); var opening = await ExistingPartyProposalAsync(run);
         await using var scope = new OpeningReadScope(run, Manager); var calls = 0;
         var answer = await scope.Read(false, opening.Id, async _ =>
         { if (++calls == 4) Assert.Equal(CommandOutcome.Succeeded, (await run.ApproveAsync("SENTETIK-other-checker", new(opening.Id, "1"))).Outcome); });

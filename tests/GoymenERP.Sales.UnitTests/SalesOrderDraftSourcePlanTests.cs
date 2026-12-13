@@ -146,6 +146,19 @@ public sealed class SalesOrderDraftSourcePlanTests
     }
 
     [Fact]
+    public void A_kilogram_service_line_is_refused_because_it_moves_no_stock()
+    {
+        // #1293 B P3-1: a service (HZM) card has no stock unit; even sold in kg its line is never source-planned.
+        var draft = SalesOrderDraft.Create(Guid.NewGuid(), Company, "SO-2026-000001", Header(), Money(), T0);
+        var input = Line(Guid.NewGuid(), "100");
+        var service = draft.AddLine(draft.Version, input with { Product = input.Product with { StockUnit = null } }, T0);
+        Assert.True(service.IsServiceLine);
+
+        Assert.Equal(SalesRuleCodes.SourcePlanUnitUnsupported,
+            CodeOf(() => draft.RecordSourcePlan(draft.Version, Planner, new SourcePlanInput([new(service.Id, 0m, 0m, 100m, 0m, 0m)], false), T0)));
+    }
+
+    [Fact]
     public void A_closed_line_a_cancelled_or_withdrawn_order_and_a_pending_revision_refuse()
     {
         var closed = ApprovedDraft(out var closedLine);

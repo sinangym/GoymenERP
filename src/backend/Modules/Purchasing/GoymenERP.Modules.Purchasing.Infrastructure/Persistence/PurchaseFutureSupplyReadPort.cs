@@ -39,7 +39,8 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
 
         var companyId = companyContext.CompanyId;
         var line = await dbContext.OrderLines.AsNoTracking()
-            .Where(row => row.OrderId == orderId && row.LineId == lineId)
+            // B2c-2: a service (HZM) line is never received, so it is never future supply (NotFound).
+            .Where(row => row.OrderId == orderId && row.LineId == lineId && !row.IsService)
             .Select(row => new LineFacts(row.CompanyId, row.OrderId, row.LineId, row.LineNo, row.Kind, row.ParentLineId,
                 row.SourceRequestLineId, row.ProductId, row.ProductVersion, row.UnitId, row.UnitIsKilogram, row.Ordered, row.Technical,
                 row.Accepted, row.Cancelled, row.Closed, row.DefinitiveReturned))
@@ -112,7 +113,7 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
         var folded =
             from line in dbContext.OrderLines.AsNoTracking()
             join order in dbContext.Orders.AsNoTracking() on new { line.CompanyId, Id = line.OrderId } equals new { order.CompanyId, order.Id }
-            where order.Status == ApprovedStatus && line.Kind == GeneralKind && line.ProductId == productId
+            where order.Status == ApprovedStatus && line.Kind == GeneralKind && line.ProductId == productId && !line.IsService
             let sliceOrdered = technical
                 .Where(slice => slice.CompanyId == line.CompanyId && slice.OrderId == line.OrderId && slice.ParentLineId == line.LineId)
                 .Sum(slice => (decimal?)slice.Ordered) ?? 0m

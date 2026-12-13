@@ -13,7 +13,7 @@ export const PURCHASE_KG_PRICE_UNAVAILABLE_TEXT: Readonly<Record<string, string>
 }
 
 export const PURCHASE_ORDER_DETAIL_TEXT = {
-  eyebrow: 'P-05 · Satınalma Sipariş 360',
+  eyebrow: 'Satınalma siparişi',
   heading: 'Satın alma siparişi',
   summaryHeading: 'Sipariş özeti',
   status: 'Durum',

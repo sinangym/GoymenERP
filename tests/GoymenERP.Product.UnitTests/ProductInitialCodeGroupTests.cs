@@ -63,6 +63,17 @@ public sealed class ProductInitialCodeGroupTests
     }
 
     [Fact]
+    public void Only_the_four_stockable_groups_require_a_family_before_activation()
+    {
+        var stockable = ProductInitialCodeGroupV1.Released()
+            .Where(group => ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds.Contains(group.Id))
+            .Select(group => group.Prefix);
+
+        Assert.Equal(["SAC", "BRP", "INS", "HAD"], stockable);
+        Assert.Equal(4, ProductInitialCodeGroupV1.FamilyRequiredForActivationGroupIds.Count);
+    }
+
+    [Fact]
     public void The_opening_groups_migration_is_the_last_one_keeps_the_snapshot_and_its_Down_refuses_first_with_52550()
     {
         using var context = new ProductDbContext(new DbContextOptionsBuilder<ProductDbContext>()

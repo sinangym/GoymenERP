@@ -61,8 +61,14 @@ describe('GOY-DS-001 primitives.module.css', () => {
 })
 
 describe('index.css', () => {
-  it('only gains the namespaced token and local font imports; its existing rules are unchanged', () => {
+  it('only gains the namespaced token, glass theme (A-PG2) and local font imports; its existing rules are unchanged', () => {
     const lines = indexCss.split('\n').map((l) => l.trim()).filter(Boolean)
-    expect(lines).toEqual(["@import './ui/tokens.css';", "@import './ui/fonts.css';", 'body { margin: 0; }', '#root { min-height: 100vh; }'])
+    expect(lines).toEqual([
+      "@import './ui/tokens.css';",
+      "@import './ui/themes/glass.css';",
+      "@import './ui/fonts.css';",
+      'body { margin: 0; }',
+      '#root { min-height: 100vh; }',
+    ])
   })
 })

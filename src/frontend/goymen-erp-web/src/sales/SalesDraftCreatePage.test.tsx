@@ -61,10 +61,23 @@ afterEach(() => {
 const formVisible = () => waitFor(() => screen.getByRole('heading', { name: T.heading }))
 const saveButton = () => screen.getByRole('button', { name: T.save })
 
+/** Screen review C4: the customer is one search-and-choose box (ui/SearchPicker). */
+const customerBox = () => screen.getByRole('combobox', { name: T.field.customer }) as HTMLInputElement
+const chosenAccountKey = () => customerBox().getAttribute('data-value')
+const accountList = () => screen.getByRole('listbox', { name: T.references.accountPicker.listLabel, hidden: true })
+const listedAccounts = () => within(accountList()).queryAllByRole('option').map((option) => option.textContent)
+async function chooseAccount(key: string) {
+  await userEvent.click(customerBox())
+  await userEvent.keyboard('{ArrowDown}')
+  const option = within(accountList()).getAllByRole('option').find((candidate) => candidate.getAttribute('data-value') === key)
+  if (option === undefined) throw new Error(`no customer option ${key}`)
+  await userEvent.click(option)
+}
+
 /** Fills the form a person would fill to send #257's example request (1000 kg, 400 + 600). */
 async function fillExample(slices: readonly string[] = ['400', '600']) {
   await formVisible()
-  await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+  await chooseAccount(`${PARTY}|${ACCOUNT}`)
   fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
   await userEvent.selectOptions(screen.getByLabelText(T.field.currency), CURRENCY)
   await userEvent.selectOptions(screen.getByLabelText(T.field.product), PRODUCT)
@@ -106,9 +119,9 @@ describe('mounting', () => {
     renderSalesApp(PATH)
     await formVisible()
     expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe(istanbulToday())
-    const help = screen.getByText(T.references.accountSearchHint)
+    const help = screen.getByText(T.references.accountPickerHint)
     expect(help.hidden).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: `Yardım: ${T.references.accountSearch}` }))
+    await userEvent.click(screen.getByRole('button', { name: `Yardım: ${T.field.customer}` }))
     expect(help.hidden).toBe(false)
     expect(screen.getByText(T.summary.noEffects).hidden).toBe(true)
   })
@@ -122,7 +135,7 @@ describe('mounting', () => {
     const groups: ReadonlyArray<readonly [string, string]> = [
       [T.pricing.legend, T.pricing.help],
       [H.dueTerms, H.dueTermsHint],
-      [ORDER_TAX_TEXT.buyerSituationLabel, ORDER_TAX_TEXT.buyerSituationHint],
+      [ORDER_TAX_TEXT.buyerTaxLegend, ORDER_TAX_TEXT.buyerSituationHint],
     ]
     for (const [name, hint] of groups) {
       const group = screen.getAllByRole('group', { name })[0]
@@ -130,6 +143,16 @@ describe('mounting', () => {
       expect(describedText(group), name).toContain(hint)
     }
     expect(screen.queryAllByRole('group', { name: /Yardım:/ })).toHaveLength(0)
+  })
+
+  it('names the buyer tax group apart from its situation field, so the same words are not read twice', async () => {
+    installFetch({ capabilities: [...ALL_SALES, SALES_PRICE_WRITE_CAPABILITY] })
+    renderSalesApp(PATH)
+    await fillExample()
+    const group = screen.getAllByRole('group', { name: ORDER_TAX_TEXT.buyerTaxLegend })[0]
+    expect(within(group).getByLabelText(ORDER_TAX_TEXT.buyerSituationLabel)).toBeTruthy()
+    expect(ORDER_TAX_TEXT.buyerTaxLegend).not.toBe(ORDER_TAX_TEXT.buyerSituationLabel)
+    expect(screen.queryAllByRole('group', { name: ORDER_TAX_TEXT.buyerSituationLabel })).toHaveLength(0)
   })
 
   it('mounts nothing and calls nothing without the create capability', async () => {
@@ -519,34 +542,61 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     const fetch = installFetch({ onCreate: () => deferred<Response>().promise })
     renderSalesApp(PATH, searching)
     await fillExample()
-    const customer = screen.getByLabelText(T.field.customer) as HTMLSelectElement
-    await userEvent.selectOptions(customer, `${PARTY}|${OTHER_ACCOUNT}`)
-    // A search that matches only the A account: the page is [A]; the chosen B is merged back in, still selected.
-    await userEvent.type(screen.getByTestId('sales-customer-search'), 'A hesabı')
-    await userEvent.click(screen.getByTestId('sales-customer-search-button'))
-    await waitFor(() => expect(Array.from(customer.options).map((o) => o.textContent)).toEqual([T.choose, 'ABC Demir — A hesabı', 'ABC Demir — B hesabı']))
-    expect(customer.value).toBe(`${PARTY}|${OTHER_ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${OTHER_ACCOUNT}`)
+    // A search that matches only the A account: the page is [A]; the chosen B is merged back in, still chosen.
+    await userEvent.clear(customerBox())
+    await userEvent.type(customerBox(), 'A hesabı{Enter}')
+    await waitFor(() => expect(listedAccounts()).toEqual(['ABC Demir — A hesabı', 'ABC Demir — B hesabı']))
+    await userEvent.keyboard('{Escape}')
+    expect(chosenAccountKey()).toBe(`${PARTY}|${OTHER_ACCOUNT}`)
+    expect(customerBox().value).toBe('ABC Demir — B hesabı')
     // Choosing A from the searched page drops the merged B option: only the page and the current choice are offered.
-    await userEvent.selectOptions(customer, `${PARTY}|${ACCOUNT}`)
-    expect(Array.from(customer.options).map((o) => o.textContent)).toEqual([T.choose, 'ABC Demir — A hesabı'])
+    await chooseAccount(`${PARTY}|${ACCOUNT}`)
+    await userEvent.keyboard('{ArrowDown}')
+    expect(listedAccounts()).toEqual(['ABC Demir — A hesabı'])
+    await userEvent.keyboard('{Escape}')
     // Back to B through its own search, then a search excluding it again: B is shown, and the submit carries B.
-    await userEvent.clear(screen.getByTestId('sales-customer-search'))
-    await userEvent.type(screen.getByTestId('sales-customer-search'), 'B hesabı')
-    await userEvent.click(screen.getByTestId('sales-customer-search-button'))
+    await userEvent.clear(customerBox())
+    await userEvent.type(customerBox(), 'B hesabı{Enter}')
     // (A is the current choice now, so it is the one merged in beside the page's B.)
-    await waitFor(() => expect(Array.from(customer.options).map((o) => o.textContent)).toEqual([T.choose, 'ABC Demir — B hesabı', 'ABC Demir — A hesabı']))
-    await userEvent.selectOptions(customer, `${PARTY}|${OTHER_ACCOUNT}`)
-    await userEvent.clear(screen.getByTestId('sales-customer-search'))
-    await userEvent.type(screen.getByTestId('sales-customer-search'), 'A hesabı')
-    await userEvent.click(screen.getByTestId('sales-customer-search-button'))
-    await waitFor(() => expect(Array.from(customer.options).map((o) => o.textContent)).toEqual([T.choose, 'ABC Demir — A hesabı', 'ABC Demir — B hesabı']))
-    expect(customer.value).toBe(`${PARTY}|${OTHER_ACCOUNT}`)
+    await waitFor(() => expect(listedAccounts()).toEqual(['ABC Demir — B hesabı', 'ABC Demir — A hesabı']))
+    await userEvent.click(within(accountList()).getByRole('option', { name: 'ABC Demir — B hesabı' }))
+    await userEvent.clear(customerBox())
+    await userEvent.type(customerBox(), 'A hesabı{Enter}')
+    await waitFor(() => expect(listedAccounts()).toEqual(['ABC Demir — A hesabı', 'ABC Demir — B hesabı']))
+    await userEvent.keyboard('{Escape}')
+    expect(chosenAccountKey()).toBe(`${PARTY}|${OTHER_ACCOUNT}`)
     // The submit carries B and is not refused as "no longer offered".
     await userEvent.click(saveButton())
     await screen.findByText(T.attempt.submitting)
     expect(document.getElementById(`${ORDER_FIELD.customer}-error`)).toBeNull()
     const body = JSON.parse(fetch.salesCalls()[0].body as string)
     expect(body).toMatchObject({ partyId: PARTY, companyAccountId: OTHER_ACCOUNT })
+  })
+
+  it('on the ready path, says the list is being read while a new term is read, and offers the continuation (#1294 review N1, N4)', async () => {
+    let searching = false
+    const loadMore = vi.fn()
+    const source: UseReferenceOptions = (companyId) =>
+      companyId === COMPANY_A
+        ? {
+            status: 'ready',
+            options: OPTIONS_A,
+            accountsOffer: { items: OPTIONS_A.accounts, nextCursor: searching ? null : 'c2', loadingMore: false, moreFailed: null, loadMore, searching },
+          }
+        : { status: 'unavailable' }
+    installFetch({ onCreate: () => deferred<Response>().promise })
+    renderSalesApp(PATH, source)
+    await fillExample()
+    await userEvent.click(screen.getByTestId('sales-customer-more'))
+    expect(loadMore).toHaveBeenCalledTimes(1)
+    // A new term is sent (Enter); the source now answers with the old page, marked as being searched.
+    searching = true
+    await userEvent.type(customerBox(), 'Demir{Enter}')
+    await waitFor(() => expect(within(accountList()).queryAllByRole('option')).toHaveLength(0))
+    expect(screen.getAllByRole('status').some((node) => node.textContent === T.references.accountPicker.loading)).toBe(true)
+    // The old page has no continuation while the new term is read; "end of list" would be wrong then.
+    expect(screen.queryByTestId('sales-customer-more-status')).toBeNull()
   })
 
   it('sends null when nothing is chosen; choosing another account clears the chosen references', async () => {
@@ -556,7 +606,7 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     await userEvent.selectOptions(screen.getByLabelText(T.field.deliveryAddress), ADDRESS)
     await userEvent.selectOptions(screen.getByLabelText(T.field.deliveryContact), CONTACT)
 
-    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${OTHER_ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${OTHER_ACCOUNT}`)
     const address = screen.getByLabelText(T.field.deliveryAddress) as HTMLSelectElement
     expect(address.value).toBe('')
     // The other account lists nothing: the selects say so and cannot be chosen from.
@@ -564,7 +614,7 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     expect(address.options[0].textContent).toBe(T.references.noAddress)
     expect((screen.getByLabelText(T.field.deliveryContact) as HTMLSelectElement).options[0].textContent).toBe(T.references.noContact)
 
-    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${ACCOUNT}`)
     expect((screen.getByLabelText(T.field.deliveryAddress) as HTMLSelectElement).value).toBe('')
     await userEvent.click(saveButton())
     await screen.findByText(T.attempt.submitting)
@@ -580,7 +630,7 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     installFetch()
     renderSalesApp(PATH, controlledSource, { contactInformation: failing })
     await formVisible()
-    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${ACCOUNT}`)
 
     expect(screen.getByTestId('sales-delivery-status').textContent).toContain(
       T.references.deliveryUnavailable('http-503:service_unavailable'),
@@ -688,7 +738,7 @@ describe('GOY-DS layout (SALES-DS-CREATE-01)', () => {
     ])
     // Every visible field keeps its own label; the optional details are not drawn until asked for.
     expect(labelsInOrder()).toEqual([
-      T.references.accountSearch, T.field.customer, T.field.businessDate, T.field.currency,
+      T.field.customer, T.field.businessDate, T.field.currency,
       // MOD-03 → Sales (SAT-D140): the buyer tax situation follows the due terms in the order section.
       T.field.deliveryAddress, T.field.deliveryContact, ORDER_TAX_TEXT.buyerSituationLabel,
       // SAT-D175 (EK25): the "fason hizmet" flag opens the lines section (before the product search it narrows).
@@ -742,7 +792,7 @@ describe('GOY-DS layout (SALES-DS-CREATE-01)', () => {
     const fetch = installFetch({ onCreate: () => json('{}', 500) })
     renderSalesApp(PATH)
     await formVisible()
-    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${ACCOUNT}`)
     fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
     await userEvent.selectOptions(screen.getByLabelText(T.field.currency), CURRENCY)
     await userEvent.selectOptions(screen.getByLabelText(T.field.product), PRODUCT)
@@ -797,7 +847,7 @@ describe('GOY-DS layout (SALES-DS-CREATE-01)', () => {
     expect(within(summary).getByTestId('sales-summary-customer').textContent).toBe(T.notChosen)
     expect(within(summary).getByTestId('sales-summary-lines').textContent).toBe(T.notChosen)
 
-    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${ACCOUNT}`)
     fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
     await userEvent.selectOptions(screen.getByLabelText(T.field.product), PRODUCT)
     await userEvent.type(screen.getByLabelText(T.field.quantity), '1.250,5')
@@ -1065,12 +1115,12 @@ describe('inline customer creation owner selection', () => {
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input).includes('/sales/references/accounts') ? offers() : original(input, init)))
     renderSalesApp(PATH)
     await formVisible()
-    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+    await chooseAccount(`${PARTY}|${ACCOUNT}`)
     fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
     await userEvent.type(screen.getByLabelText(T.field.quantity), '420')
     await userEvent.click(screen.getByRole('button', { name: 'Quick test create' }))
     await waitFor(() => expect(offers).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect((screen.getByLabelText(T.field.customer) as HTMLSelectElement).value).toBe(eligible ? 'aaaabbbb-1111-4111-8111-111111111111|aaaabbbb-2222-4222-8222-222222222222' : `${PARTY}|${ACCOUNT}`))
+    await waitFor(() => expect(chosenAccountKey()).toBe(eligible ? 'aaaabbbb-1111-4111-8111-111111111111|aaaabbbb-2222-4222-8222-222222222222' : `${PARTY}|${ACCOUNT}`))
     expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2026-09-13')
     expect((screen.getByLabelText(T.field.quantity) as HTMLInputElement).value).toBe('420')
   })
@@ -1097,14 +1147,14 @@ it('consumes a session-bound AI draft only through the native human form and nev
   await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, draft: source } } }))
   await userEvent.click(await screen.findByRole('button', { name: DOCUMENT.date }))
   expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2026-11-20')
-  expect((screen.getByLabelText(T.field.customer) as HTMLSelectElement).value).toBe('')
-  await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+  expect(chosenAccountKey()).toBe('')
+  await chooseAccount(`${PARTY}|${ACCOUNT}`)
   await userEvent.selectOptions(screen.getByLabelText(T.field.currency), CURRENCY)
   await userEvent.click(screen.getByRole('button', { name: DOCUMENT.lines }))
   expect((screen.getByLabelText(T.field.product) as HTMLSelectElement).value).toBe(PRODUCT)
   expect((screen.getByLabelText(T.field.quantity) as HTMLInputElement).value).toBe('10')
   expect((screen.getByLabelText(T.field.orderUnit) as HTMLSelectElement).value).toBe(KG)
-  expect((screen.getByLabelText(T.field.customer) as HTMLSelectElement).value).toBe(`${PARTY}|${ACCOUNT}`)
+  expect(chosenAccountKey()).toBe(`${PARTY}|${ACCOUNT}`)
   expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
   // Browser history can outlive a login; a handoff from another native session is never consumed.
   await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, sessionBinding: 'other-session', draft: source } } }))

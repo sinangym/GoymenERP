@@ -64,7 +64,7 @@ public sealed class FinanceShellRegistrationTests
         // route and its record control; FIN-S9 (Finance 1.13) the opening-balance route and its propose/approve controls; WP12 (Finance 1.18) the bank-statement route and its import/match controls. A declaration still grants nothing: each route or control service measures its own
         // Finance permission afresh.
         // All current Finance declarations, including the independently staged bank purpose.
-        Assert.Equal(69, finance.Length);
+        Assert.Equal(70, finance.Length);
         Assert.All(finance, item => Assert.Equal(
             !FinanceShellCapabilityRegistryTests.TrainStagedCapabilities.Contains(item.Declaration.CapabilityId),
             item.Declaration.ImplementationAvailable));

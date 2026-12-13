@@ -120,10 +120,10 @@ internal sealed class DraftLineRow : ISalesTenantRow
     public string ProductName { get; set; } = string.Empty;
     public DateOnly ProductEffectiveOn { get; set; }
 
-    public Guid StockUnitCompanyId { get; set; }
-    public Guid StockUnitId { get; set; }
-    public Guid StockUnitProfileId { get; set; }
-    public string StockUnitProfileVersion { get; set; } = string.Empty;
+    public Guid? StockUnitCompanyId { get; set; }
+    public Guid? StockUnitId { get; set; }
+    public Guid? StockUnitProfileId { get; set; }
+    public string? StockUnitProfileVersion { get; set; }
     public Guid SalesUnitCompanyId { get; set; }
     public Guid SalesUnitId { get; set; }
     public Guid SalesUnitProfileId { get; set; }
