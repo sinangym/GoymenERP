@@ -28,7 +28,7 @@ import { salesQuoteConversionHuman } from './salesQuoteConversionDecisionFixture
 import { salesRemainderChangeHuman } from './salesRemainderChangeDecisionFixture'
 import { salesRequestHuman } from './salesRequestDecisionFixture'
 import { salesRiskExceptionHuman } from './salesRiskExceptionDecisionFixture'
-import { sourceVoucherHuman } from './sourceVoucherDecisionFixture'
+import { sourceVoucherHuman, sourceVoucherReversalHuman } from './sourceVoucherDecisionFixture'
 import { WorkApprovedSourceCatalogFacts } from './WorkApprovedSourceCatalogFacts'
 import { WorkIdentityAccessGrantFacts } from './WorkIdentityAccessGrantFacts'
 import { WorkInventoryCostCancellationFacts } from './WorkInventoryCostCancellationFacts'
@@ -73,6 +73,15 @@ function decoded(raw: { readonly companyId: string; readonly kind: string; reado
 
 afterEach(cleanup)
 
+/** The normal journal fixture is a Draft; an approved one carries its approver, approval instant, period and posting. */
+function approvedNormalJournal() {
+  const id = 'cccccccc-0000-4000-8000-000000000001'
+  const raw = normalJournalFixture(COMPANY, id)
+  return { ...raw, pending: false, normalJournalDraft: { ...raw.normalJournalDraft, draft: { ...raw.normalJournalDraft.draft,
+    status: 'Approved', approvedByUserId: 'aaaaaaaa-0000-4000-8000-000000000074', approvedAtUtc: '2026-11-27T09:30:00.0000001+00:00',
+    periodId: 'aaaaaaaa-0000-4000-8000-000000000075', postedJournalId: id } } }
+}
+
 /** The return fixture is wire-shaped; its own test reads it through the return decoder the same way. */
 function customerReturn() {
   const human = decodeWorkSalesCustomerReturnPreview(salesCustomerReturnHuman('Approved'), COMPANY, salesCustomerReturnId,
@@ -105,12 +114,14 @@ const cases: readonly Case[] = [
   ['identity access grant', panel(() => identityAccessGrantHuman(), WorkIdentityAccessGrantFacts)],
   ['company tax id', panel(() => organizationCompanyTaxIdHuman(COMPANY), WorkOrganizationCompanyTaxIdFacts)],
   ['source voucher', panel(() => sourceVoucherHuman(COMPANY), WorkSourceVoucherFacts)],
+  ['source voucher (approved, reversal decided)', panel(() => sourceVoucherReversalHuman(COMPANY, true), WorkSourceVoucherFacts)],
   ['approved source catalog (active)', fromPreview(() => approvedSourceCatalogFixture(COMPANY, 'cccccccc-0000-4000-8000-000000000051', '3', '2', 'Superseded'), 'approvedSourceCatalog', WorkApprovedSourceCatalogFacts)],
   ['inventory cost cancellation (approved)', fromPreview(() => inventoryCostCancellationFixture(COMPANY), 'inventoryCostCancellation', WorkInventoryCostCancellationFacts)],
   ['inventory cost (posted)', fromPreview(() => inventoryCostFixture(COMPANY), 'inventoryCost', WorkInventoryCostFacts)],
   ['invoice line cogs (approved)', fromPreview(() => invoiceLineCogsFixture(COMPANY, true, '9223372036854775807'), 'invoiceLineCogs', WorkInvoiceLineCogsFacts)],
   ['manufacturing cost difference (posted)', fromPreview(() => manufacturingCostFixture(COMPANY, '9223372036854775807', 'Posted'), 'manufacturingCostDifference', WorkManufacturingCostDifferenceFacts)],
   ['normal journal', fromPreview(() => normalJournalFixture(COMPANY, 'cccccccc-0000-4000-8000-000000000001'), 'normalJournalDraft', WorkNormalJournalFacts)],
+  ['normal journal (approved)', fromPreview(() => approvedNormalJournal(), 'normalJournalDraft', WorkNormalJournalFacts)],
   ['posting account mapping (active)', fromPreview(() => postingMappingFixture(COMPANY, '9007199254740993', '9223372036854775806', 'Superseded'), 'postingAccountMapping', WorkPostingAccountMappingFacts)],
 ]
 
