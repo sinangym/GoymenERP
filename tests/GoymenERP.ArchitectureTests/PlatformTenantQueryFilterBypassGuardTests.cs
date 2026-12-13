@@ -1827,7 +1827,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Seven in-memory ReportingCatalogV1.Find calls, never DbSet.Find; K3 pending.
                 // tren-9 combined tree (ReportingServiceV1, #1331/#1336): re-fingerprinted on the train head (eaedca9f -> 3ef45976).
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("3ef459768bc89291d6d27cd17f2ca1b4147e0d81b0372dae15938fc0db7df9dc", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                // tren-10 (#1345 receivable-aging-summary: ReceivableAgingSummaryAsync + shared AgingGroupsAsync read helper): re-fingerprinted 3ef45976 -> 4b7aa9b2; .Find stays 8, ReportingDbContext result sites stay 26; the added code only reads through the existing IReportingPartyAgingSourceV1 port (no SaveChanges, no raw SQL).
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("4b7aa9b2d7c9b7115a3be57e3ac2b3a02c51d3a2d8144de1c61bb71c641cc924", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
