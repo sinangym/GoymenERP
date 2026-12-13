@@ -418,7 +418,7 @@ test('B-C01-004 sorting, search and filters are done by the server, and focus su
   // let goBack race the forward navigation and occasionally left no Cari re-entry
   // for the request waiter below to observe.
   await expect(page).toHaveURL((url) => url.pathname === '/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Ortak kabuk hazır' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoş geldiniz' })).toBeVisible()
   const restoredRead = page.waitForRequest((request) => {
     const url = new URL(request.url())
     return url.pathname === '/api/v1/counterparties'

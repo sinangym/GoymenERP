@@ -26,7 +26,7 @@ const COMPANY_A = '10000000-0000-0000-0000-000000000001'
 const COMPANY_B = '10000000-0000-0000-0000-000000000002'
 
 /** Exact strings from src/cari/cariCommandText.ts and src/documents/documentsText.ts. */
-const KIND_LABEL = 'Taraf türü'
+const KIND_LABEL = 'Cari türü'
 const LEGAL_NAME_LABEL = 'Hukuki ad'
 const SUBMIT_LABEL = 'Cari oluştur'
 const LEGAL_PERSON_KIND = 'Tüzel kişi'

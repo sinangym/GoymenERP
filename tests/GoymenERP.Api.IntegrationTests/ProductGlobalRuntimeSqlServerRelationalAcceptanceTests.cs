@@ -637,16 +637,20 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
                 return await client.SendAsync(message);
             }
 
-            // DEC-PRD-010 compatibility: family-less and legacy coil/band drafts do not acquire the
-            // cut-sheet-only completeness prerequisite.
+            // DEC-PRD-010 compatibility: legacy coil/band drafts do not acquire the cut-sheet-only completeness
+            // prerequisite. A family-less SAC draft is created, but since SINAN-CEVAP 2026-12-09 (#1189) it is not
+            // activated until its family is assigned (422 familyId product_family_required_for_activation).
             var familyless = await CreateCardAsync(new CreateProductDraftRequest(
                 "Ailesiz eski ürün", ProductInitialCodeGroupV1.SacGroupId), "product-familyless-legacy");
             using (var familylessResponse = await ActivateAsync(familyless.Card.Product.Id,
                        "product-familyless-legacy-activate", "1"))
             {
-                Assert.Equal(HttpStatusCode.OK, familylessResponse.StatusCode);
-                var body = (await familylessResponse.Content.ReadFromJsonAsync<ProductMutationResponse>())!;
-                Assert.Equal(("Active", "2"), (body.Card.Product.Lifecycle, body.Card.Product.Version));
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, familylessResponse.StatusCode);
+                var problem = await familylessResponse.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal(ProductApiV1.ValidationFailed, problem.GetProperty("code").GetString());
+                var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
+                Assert.Equal(("familyId", ProductFamilyPolicyCodesV1.RequiredForActivation),
+                    (error.GetProperty("field").GetString(), error.GetProperty("code").GetString()));
             }
 
             var legacyCoil = await CreateCardAsync(new CreateProductDraftRequest(

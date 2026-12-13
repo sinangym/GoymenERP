@@ -57,12 +57,14 @@ public sealed partial class SalesOrderDraft
 
     /// <summary>
     /// SAT-D437: whether the line needs its own figure at an approval — a non-kilogram order unit and no snapshot that still
-    /// names its product and unit. A kilogram line never does (its theoretical kg is its quantity).
+    /// names its product and unit. A kilogram line never does (its theoretical kg is its quantity), and neither does a service
+    /// (HZM) line: the owner names no stock unit, the line moves no stock and has no kilogram meaning (SINAN-CEVAP 2026-12-09,
+    /// Issue #1189; KIM-D108).
     /// </summary>
     public bool NeedsKilogramsPerUnit(SalesOrderDraftLine line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return !line.OrderUnit.IsKilogram && KilogramsPerUnitOf(line.Id) is null;
+        return !line.OrderUnit.IsKilogram && line.Product.StockUnit is not null && KilogramsPerUnitOf(line.Id) is null;
     }
 
     /// <summary>SAT-D437: pins the figures read at the internal approval of the current revision (same save as the approval).</summary>
@@ -77,7 +79,7 @@ public sealed partial class SalesOrderDraft
         {
             snapshot.Validate();
             var line = Lines.SingleOrDefault(candidate => candidate.Id == snapshot.LineId);
-            if (line is null || line.OrderUnit.IsKilogram || snapshot.Revision != Revision
+            if (line is null || line.OrderUnit.IsKilogram || line.Product.StockUnit is null || snapshot.Revision != Revision
                 || snapshot.ProductId != line.Product.ProductId || snapshot.UnitId != line.OrderUnit.UnitId
                 || snapshot.RecordedAtUtc != Approval.DecidedAtUtc
                 || kilogramsPerUnit.Any(item => item.LineId == snapshot.LineId && item.Revision == snapshot.Revision))

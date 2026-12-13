@@ -54,7 +54,9 @@ public sealed partial class SalesOrderDraft
             throw StateConflict("Kapatılmış satırın kaynak planı değiştirilmez.");
         }
 
-        if (!line.OrderUnit.IsKilogram || line.Quantity.Unit != QuantityUnit.Kilogram)
+        // #1293 B P3-1: a service (HZM) line has no stock, so even in kg it is never source-planned.
+        // Uygulama ayrıntısı (geri alınabilir).
+        if (line.IsServiceLine || !line.OrderUnit.IsKilogram || line.Quantity.Unit != QuantityUnit.Kilogram)
         {
             throw new SalesRuleException(SalesRuleCodes.SourcePlanUnitUnsupported,
                 "Kilogram dışındaki birimde tahsis miktarı satır birimine çevrilmez; kaynak planı kaydedilmez.", lineId);

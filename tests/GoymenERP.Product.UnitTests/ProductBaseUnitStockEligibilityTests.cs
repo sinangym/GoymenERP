@@ -50,6 +50,40 @@ public sealed class ProductBaseUnitStockEligibilityTests
     }
 
     [Theory]
+    [InlineData("non-steel", ProductFamilyPolicyCodesV1.RuleSetUnavailable)]
+    [InlineData("no-family", ProductFamilyPolicyCodesV1.Required)]
+    public async Task Ordered_stock_eligibility_refuses_an_uncovered_or_family_less_card_as_its_own_field_error_not_503(
+        string fault, string code)
+    {
+        var world = NonSteel();
+        if (fault == "no-family") world.Records.Record = world.Records.Record! with { FamilyId = null };
+        var source = new DefinitionSource(Definition());
+        var service = new ProductStockEligibilityService(world.Company, world.User, world.Authorization, world.Records,
+            new ProductFamilyRequirementPolicyV2(source), new ProductUnitProfileAdapter(world.Settings, world.Company));
+
+        var result = await service.EvaluateAsync(Selection, default);
+
+        Assert.Null(result.Snapshot);
+        Assert.Equal(new ProductFieldError("familyId", code), result.Errors[0]);
+        Assert.DoesNotContain(result.Errors, error => error.Field.StartsWith("references.attributes", StringComparison.Ordinal));
+        Assert.Equal(0, world.Settings.Calls);
+    }
+
+    [Fact]
+    public async Task Without_a_released_definition_ordered_stock_eligibility_stays_503()
+    {
+        var world = NonSteel();
+        world.Records.Record = world.Records.Record! with { FamilyId = null };
+        var service = new ProductStockEligibilityService(world.Company, world.User, world.Authorization, world.Records,
+            new ProductFamilyRequirementPolicyV2(new UnavailableProductFamilyDefinitionSourceV2()),
+            new ProductUnitProfileAdapter(world.Settings, world.Company));
+
+        var error = await Assert.ThrowsAsync<ProductOperationException>(() => service.EvaluateAsync(Selection, default));
+
+        Assert.Equal((503, UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode), (error.StatusCode, error.Code));
+    }
+
+    [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task Unordered_base_selection_uses_only_the_fixed_company_receipt_permission_and_rechecks_revocation(bool revoke)
     {
@@ -156,8 +190,10 @@ public sealed class ProductBaseUnitStockEligibilityTests
         var definition = new DefinitionSource(Definition());
         var legacy = new ProductStockEligibilityService(world.Company, world.User, world.Authorization, world.Records,
             new ProductFamilyRequirementPolicyV2(definition), new ProductUnitProfileAdapter(world.Settings, world.Company));
-        var error = await Assert.ThrowsAsync<ProductOperationException>(() => legacy.EvaluateAsync(Selection, default));
-        Assert.Equal(503, error.StatusCode);
+        // The non-steel card is refused on its own family field (no longer a 503 for the whole read).
+        var result = await legacy.EvaluateAsync(Selection, default);
+        Assert.Null(result.Snapshot);
+        Assert.Contains(new ProductFieldError("familyId", ProductFamilyPolicyCodesV1.RuleSetUnavailable), result.Errors);
         Assert.Equal(0, world.Settings.Calls);
     }
 

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
@@ -38,7 +39,7 @@ internal static class FinancePartyBalanceTransferPolicy
         if (sources.Select(x => (x.Kind, x.SourceId)).Distinct().Count() != sources.Count
             || sources.Any(x => x.SourceId == Guid.Empty || x.SourceVersion < 1 || x.AssignmentVersion < 0
                 || x.CurrentPartyId != owner.PredecessorPartyId || x.CurrentAccountId != owner.PredecessorAccountId
-                || x.Kind is < 1 or > 3))
+                || x.Kind is < FinanceBalanceAssignmentKinds.OpenItem or > FinanceBalanceAssignmentKinds.Endorsement))
             throw new InvalidOperationException("Bakiye devir kaynak kimliği okunamadı.");
         foreach (var source in sources) { Parse(source.OriginalAmount); Parse(source.AvailableAmount); }
         var json = JsonSerializer.Serialize(new

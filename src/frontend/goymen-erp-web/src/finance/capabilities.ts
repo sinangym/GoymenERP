@@ -32,6 +32,8 @@ export const FINANCE_CAPABILITY = {
   receiptsDetail: 'finance.receipts.detail',
   /** Customer cheque / note portfolio — read-only route, independent from receipt-list access. */
   customerInstrumentsList: 'finance.customer-instruments.list',
+  /** P2-f1b: the given (own) cheque / note register — its own read route; issue / pay / return are its controls. */
+  givenInstrumentsList: 'finance.given-instruments.list',
   /** F-04 Banka Hesapları — the bank-account master. */
   bankAccountsList: 'finance.bank-accounts.list',
   /** F-04 — propose a bank account. */
@@ -114,6 +116,7 @@ export const FINANCE_ROUTE = {
   receiptsDraft: '/finans/tahsilatlar/yeni',
   receiptsDetail: '/finans/tahsilatlar/:sourceId',
   customerInstrumentsList: '/finans/musteri-cek-senetleri',
+  givenInstrumentsList: '/finans/verilen-cek-senetleri',
   reversalApprovals: '/finans/ters-kayit-onaylari',
   bankAccountsList: '/finans/banka-hesaplari',
   bankAccountsPropose: '/finans/banka-hesaplari/yeni',
@@ -159,6 +162,18 @@ export const INSTRUMENT_QUERY = 'cekSenet'
 
 export const portfolioInstrumentPath = (instrumentId: string) =>
   `${FINANCE_ROUTE.customerInstrumentsList}?${new URLSearchParams({ [INSTRUMENT_QUERY]: instrumentId }).toString()}`
+
+/**
+ * P2-f1b: the given instrument whose detail is open on its register route; `partyId` + `companyAccountId` (the Cari
+ * account entry, as for a receipt draft) open the issue form for that supplier account.
+ */
+export const GIVEN_INSTRUMENT_QUERY = 'verilenCek'
+
+export const givenInstrumentPath = (instrumentId: string) =>
+  `${FINANCE_ROUTE.givenInstrumentsList}?${new URLSearchParams({ [GIVEN_INSTRUMENT_QUERY]: instrumentId }).toString()}`
+
+export const givenInstrumentIssuePath = (partyId: string, companyAccountId: string) =>
+  `${FINANCE_ROUTE.givenInstrumentsList}?${new URLSearchParams({ partyId, companyAccountId }).toString()}`
 
 /**
  * The party ledger (cari hesap ekstresi) is addressed by these query parameters on its routes — Muhasebe > Cari

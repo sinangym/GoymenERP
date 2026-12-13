@@ -35,7 +35,16 @@ public static class ProductSalesPreconditions
         if (card.Product.Roles.Sellable is not { Value: true, Provenance: "manual" or "derived" })
             errors.Add(new("productId", "not_sellable"));
 
-        if (card.References.Units?.Stock is not Guid stock || stock == Guid.Empty)
+        // SINAN-CEVAP 2026-12-09 (#1189 7560369948; KIM-D108): a service (HZM) card has no stock unit and no family;
+        // a stored one of either is not a service card the decision describes and is refused, never ignored.
+        if (ProductServiceCodeGroupV1.IsService(card.Product.GroupId))
+        {
+            if (card.References.Units?.Stock is not null)
+                errors.Add(new("references.units.stock", "invalid_reference"));
+            if (card.Product.FamilyId is not null)
+                errors.Add(new("familyId", "invalid_reference"));
+        }
+        else if (card.References.Units?.Stock is not Guid stock || stock == Guid.Empty)
             errors.Add(new("references.units.stock", "invalid_reference"));
         if (card.References.Units?.Sales is not Guid sales || sales == Guid.Empty)
             errors.Add(new("references.units.sales", "invalid_reference"));

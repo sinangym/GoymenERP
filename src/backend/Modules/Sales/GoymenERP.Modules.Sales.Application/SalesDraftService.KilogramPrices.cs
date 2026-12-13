@@ -104,6 +104,9 @@ public sealed partial class SalesDraftService
             // (EK2) land, a surcharged line fails closed on every figure: line and document, theoretical and actual (K18 / N2).
             var surcharged = total.NetAmountBeforeSurcharge is { } before && total.NetAmount is { } net && before.Amount != net.Amount;
             var amount = surcharged ? null : total.NetAmount?.Amount;
+            // SINAN-CEVAP 7578572430 item 3 on Issue #1189 ("Hepsi birlikte", #1293 B P2-1): a service (HZM) line in kg enters the
+            // document kg price with its amount and kg like a goods kg line; a saat/sefer/adet service line has no kg/unit, so the
+            // document figure stays unavailable (K17/K18 rule), unchanged.
             var perUnit = line.OrderUnit.IsKilogram ? (decimal?)1m : draft.KilogramsPerUnitOf(line.Id)?.KilogramsPerUnit;
             var theoreticalKg = TheoreticalKg(line.Quantity.Value, perUnit);
             theoreticalDocument.Add(new(amount, theoreticalKg));

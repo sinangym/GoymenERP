@@ -131,6 +131,25 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
+    public void Discount_and_floor_inboxes_leave_out_a_checkless_service_line_and_still_list_the_goods_line_of_the_same_draft()
+    {
+        // B2c-2b, SINAN-CEVAP #1189 7567469098 (1): a service (HZM) line has no discount or floor control, so its checkless manual
+        // price neither hides the draft's real pending exception nor is listed itself.
+        var reference = SalesWorkInboxTestDoubles.Reference("100", "95");
+        var raw = new GoymenERP.Modules.Sales.Domain.Drafts.CommercialDraftFields("90", SalesWorkInboxTestDoubles.PriceUnit, null, reference);
+        var goods = SalesOrderDraft.WithDiscountLimitCheck(raw, SalesDiscountLimit.Undefined, "checker-A", SalesWorkInboxTestDoubles.T0);
+        var service = SalesWorkInboxTestDoubles.Line(2, raw) with { IsServiceLine = true };
+        var draft = SalesWorkInboxTestDoubles.Draft(1, [SalesWorkInboxTestDoubles.Line(1, goods), service]);
+
+        var discount = Assert.Single(SalesDiscountExceptionWorkInboxSourceV1.Project(SalesWorkInboxTestDoubles.Company, [draft], 10, true).Items);
+        Assert.Single(discount.Rules);
+        Assert.Empty(SalesPriceFloorExceptionWorkInboxSourceV1.Project(SalesWorkInboxTestDoubles.Company,
+            [draft with { Lines = [service] }], 10, true).Items);
+        Assert.Empty(SalesDiscountExceptionWorkInboxSourceV1.Project(SalesWorkInboxTestDoubles.Company,
+            [draft with { Lines = [service] }], 10, true).Items);
+    }
+
+    [Fact]
     public async Task Discount_source_final_price_disclosure_reduces_rules_and_context_drift_releases_nothing()
     {
         foreach (var drift in new[] { false, true })

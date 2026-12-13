@@ -185,15 +185,22 @@ public sealed class SalesOrderLineReferencePort(ISalesOrderDraftStore store, ICo
     /// archiving the rejected one as it was approved), and until then they ship under the accepted revision when it holds them.
     /// That state is stable — every change of an approved order opens the next revision. While a removal is being prepared or
     /// waits for a decision the removed line is not offered (NotFound; fail-closed); an approved (and accepted) removal is final.
+    /// <para>
+    /// Every physical consumer (loading/dispatch planning, allocation, the Inventory future demand, linked supply) reads these lines.
+    /// B2c-2b (SINAN-CEVAP on Issue #1189 7567469098 (2), #1279 A P3-4): a service (HZM) line of a normal order needs no dispatch
+    /// or waybill and moves no stock, so it is never offered here — it answers NotFound and is left out of the loading page. A
+    /// subcontract service order (SAT-D175) keeps its own delivery flow unchanged (#1293 B P3-2: one summary).
+    /// </para>
     /// </summary>
     internal static IEnumerable<SalesOrderDraftLine> ShippableLines(SalesOrderDraft draft)
     {
         var customerRejected = draft.ApprovalState == InternalApprovalState.Approved && !draft.IsCustomerAccepted
             && draft.CustomerAcceptedFallback is not null && draft.IsCustomerRejected(draft.Revision);
-        return customerRejected
+        var lines = customerRejected
             ? draft.AllLines.Where(line => !line.IsRemoved
                 || (line.RemovedInRevision == draft.Revision && line.AddedInRevision != draft.Revision && Stand(draft, line).RefusedState is null))
             : draft.Lines.OrderBy(line => line.LineNo);
+        return lines.Where(line => draft.IsSubcontractService || !line.IsServiceLine);
     }
 
     private const string CustomerAcceptancePending = "CustomerAcceptancePending";

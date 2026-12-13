@@ -97,6 +97,69 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
     }
 
     [Fact]
+    public async Task Supplier_debt_closed_by_a_given_cheque_or_an_endorsement_to_a_dual_role_account_is_not_deducted()
+    {
+        // SINAN-CEVAP 7568133617 item 3 (SAT-D492 deducts only OPEN supplier debt). Dual-role account: receivable 40, supplier
+        // invoice 80. An own cheque of 80 given to it (P2-f1b, issued) or a customer cheque of 80 endorsed to it (P2-f1a)
+        // closed that debt, so the 80 is no longer a deduction (risk 40, Sales golden 11); a returned own cheque or an
+        // endorsement that came back unpaid re-opened it (deducted again); an excess is an advance, never below zero.
+        FinanceOpenItemRow SupplierInvoice(string amount)
+        {
+            var row = Row(amount, amount);
+            row.SourceKind = FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment;
+            row.Direction = FinanceOpenItemDirectionCodes.Payable;
+            return row;
+        }
+
+        GivenInstrumentRow Given(GivenInstrumentStatus status, string amount, Guid? currency = null) => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, Version = 1, Kind = 1, Status = (int)status, PartyId = Party,
+            CompanyAccountId = Account, BankAccountId = Guid.NewGuid(), SerialNumber = "SENTETIK-" + Guid.NewGuid().ToString("N")[..8],
+            DueOn = new DateOnly(2027, 1, 15), IssuedOn = new DateOnly(2026, 12, 1), CurrencyId = currency ?? Try,
+            AmountText = amount, ProfileId = "SENTETIK-profile", ProfileVersion = "1", StatusChangedOn = new DateOnly(2026, 12, 1),
+            IssuedBy = "SENTETIK", UpdatedBy = "SENTETIK",
+        };
+
+        CustomerInstrumentRow EndorsedToIt(CustomerInstrumentStatus status, string amount) => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, Version = 2, Kind = 1, Status = (int)status, PartyId = Guid.NewGuid(),
+            CompanyAccountId = Guid.NewGuid(), SerialNumber = "SENTETIK-" + Guid.NewGuid().ToString("N")[..8], Drawer = "SENTETIK",
+            BankName = "SENTETIK BANKA", DueOn = new DateOnly(2027, 1, 15), ReceivedOn = new DateOnly(2026, 12, 1), CurrencyId = Try,
+            AmountText = amount, ProfileId = "SENTETIK-profile", ProfileVersion = "1", StatusChangedOn = new DateOnly(2026, 12, 2),
+            ReceivedBy = "SENTETIK", UpdatedBy = "SENTETIK", EndorseePartyId = Party, EndorseeCompanyAccountId = Account,
+        };
+
+        async Task<SalesPartyRiskReadAnswerV1> Read(GivenInstrumentRow[] given, CustomerInstrumentRow[] instruments,
+            string supplierInvoice = "80.00")
+        {
+            await using var run = await Run.CreateAsync([Row("40.00", "40.00"), SupplierInvoice(supplierInvoice)], payments: [],
+                instruments: instruments, given: given);
+            return await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+        }
+
+        // Without any instrument the open supplier invoice is deducted (the SAT-D492 baseline).
+        AssertAmounts((await Read([], [])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 80m));
+        // Golden: the own cheque of 80 given to the supplier closed the 80 — nothing is deducted; the receivable stays 40.
+        var givenAnswer = await Read([Given(GivenInstrumentStatus.Issued, "80.00")], []);
+        AssertAmounts(givenAnswer.BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 0m));
+        AssertAmounts(givenAnswer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 40m));
+        AssertAmounts((await Read([Given(GivenInstrumentStatus.Paid, "80.00")], [])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 0m));
+        // Endorsement variant: a customer cheque of 80 endorsed to this account (endorsed or settled) closed it as well.
+        AssertAmounts((await Read([], [EndorsedToIt(CustomerInstrumentStatus.Endorsed, "80.00")])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 0m));
+        AssertAmounts((await Read([], [EndorsedToIt(CustomerInstrumentStatus.EndorsementSettled, "80.00")])).BalanceDeductions!,
+            new SalesPartyRiskAmountV1(Try, 0m));
+        // Re-opened: a returned / cancelled own cheque, or an endorsement that came back unpaid, closes nothing.
+        AssertAmounts((await Read([Given(GivenInstrumentStatus.Returned, "80.00"), Given(GivenInstrumentStatus.Cancelled, "80.00")],
+            [EndorsedToIt(CustomerInstrumentStatus.Bounced, "80.00")])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 80m));
+        // Partial: 30 closed, 50 still open; an excess (100 for 80) is an advance — down to zero, never a negative deduction.
+        AssertAmounts((await Read([Given(GivenInstrumentStatus.Issued, "30.00")], [])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 50m));
+        AssertAmounts((await Read([Given(GivenInstrumentStatus.Issued, "60.00")],
+            [EndorsedToIt(CustomerInstrumentStatus.Endorsed, "40.00")])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 0m));
+        // Another currency's instrument never closes this currency's debt.
+        AssertAmounts((await Read([Given(GivenInstrumentStatus.Issued, "80.00", Usd)], [])).BalanceDeductions!, new SalesPartyRiskAmountV1(Try, 80m));
+    }
+
+    [Fact]
     public async Task Open_supplier_invoices_of_the_same_account_are_deductions_and_a_supplier_advance_we_gave_is_neither()
     {
         FinanceOpenItemRow Payable(string kind, string outstanding, Guid? currency = null, int direction = FinanceOpenItemDirectionCodes.Payable,
@@ -802,7 +865,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             OutgoingMoneyEventRow[]? outgoing = null, OutgoingMoneyEventReversalRow[]? paymentReversals = null,
             PartyCreditLimitRow[]? limits = null, PartyCollateralRow[]? collaterals = null,
             FinancePartyBalanceAssignmentRow[]? assignments = null, FinancePaymentAllocationStateRow[]? paymentStates = null,
-            CustomerInstrumentRow[]? instruments = null)
+            CustomerInstrumentRow[]? instruments = null, GivenInstrumentRow[]? given = null)
         {
             var run = new Run();
             var companies = rows.Select(row => row.CompanyId).Concat(payments.Select(row => row.CompanyId))
@@ -824,6 +887,7 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
                 db.PartyBalanceAssignments.AddRange((assignments ?? []).Where(row => row.CompanyId == company));
                 db.PaymentAllocationStates.AddRange((paymentStates ?? []).Where(row => row.CompanyId == company));
                 db.CustomerInstruments.AddRange((instruments ?? []).Where(row => row.CompanyId == company));
+                db.GivenInstruments.AddRange((given ?? []).Where(row => row.CompanyId == company));
                 await db.SaveChangesAsync();
             }
 

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   fetchAccountOptions,
   fetchContactInformationOptions,
@@ -58,7 +58,12 @@ export interface AccountsOffer {
   readonly loadingMore: boolean
   readonly moreFailed: string | null
   readonly loadMore: () => void
+  /** True while the page shown is the previous term's and the new term's page is being read. */
+  readonly searching?: boolean
 }
+
+/** The longest customer search term the search-and-choose boxes accept (screen review C4; the order form's limit). */
+export const ACCOUNT_SEARCH_MAX_LENGTH = 200
 
 /** What the form can already show while the lines wait for the product list. */
 export interface HeaderOptions {
@@ -70,7 +75,13 @@ export interface HeaderOptions {
 
 export type ReferenceSourceState =
   | { readonly status: 'unavailable'; readonly missing?: readonly MissingReference[]; readonly header?: HeaderOptions }
-  | { readonly status: 'ready'; readonly options: OrderDraftOptions; readonly productOffer?: ProductOffer }
+  | {
+      readonly status: 'ready'
+      readonly options: OrderDraftOptions
+      readonly productOffer?: ProductOffer
+      /** The accounts offer (continuation, `searching`) behind `options.accounts`; absent from test sources. */
+      readonly accountsOffer?: AccountsOffer
+    }
 
 /** Search values are the servers' own `q` parameters ('' = no search); the source re-reads when either changes. */
 export type UseReferenceOptions = (
@@ -123,9 +134,12 @@ type AccountPages = { readonly items: readonly AccountOption[]; readonly nextCur
 function useHttpAccountOptions(companyId: string, accountSearch: string): ReferenceReadState<AccountsOffer> {
   const q = accountSearch.trim()
   const key = companyId === '' ? null : `${companyId}|${q}`
-  const [state, setState] = useState<Held<AccountPages> | null>(null)
+  // #1297 review P3-2: each answered first page gets its own generation, so a continuation of an earlier read of the
+  // SAME term (X → Y → X) is not appended to the newer first page.
+  const [state, setState] = useState<(Held<AccountPages> & { readonly generation: number }) | null>(null)
+  const generations = useRef(0)
   const [attempt, setAttempt] = useState(0)
-  const [more, setMore] = useState<{ readonly key: string; readonly loading: boolean; readonly failed: string | null }>({ key: '', loading: false, failed: null })
+  const [more, setMore] = useState<{ readonly generation: number; readonly key: string; readonly loading: boolean; readonly failed: string | null }>({ generation: -1, key: '', loading: false, failed: null })
   useEffect(() => {
     if (key === null) return
     const controller = new AbortController()
@@ -136,8 +150,10 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
         outcome.type === 'ready'
           ? { status: 'ready', data: { items: outcome.accounts, nextCursor: outcome.nextCursor } }
           : { status: 'unavailable', reason: failureReason(outcome) ?? 'malformed', retry }
-      setState({ key, value })
-      setMore({ key, loading: false, failed: null })
+      generations.current += 1
+      const generation = generations.current
+      setState({ key, value, generation })
+      setMore({ generation, key, loading: false, failed: null })
     })
     return () => controller.abort()
   }, [companyId, q, key, attempt])
@@ -145,18 +161,35 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
     if (key === null || state === null || state.key !== key || state.value.status !== 'ready') return
     const cursor = state.value.data.nextCursor
     if (cursor === null || (more.key === key && more.loading)) return
-    setMore({ key, loading: true, failed: null })
-    const page = state.value.data
+    const generation = state.generation
+    setMore({ generation, key, loading: true, failed: null })
     fetchAccountOptions(companyId, undefined, { q, cursor }).then((outcome) => {
+      // #1294 review N2: a continuation that answers after another term was typed is dropped; it never writes its
+      // older key over the newer term's page.
       if (outcome.type === 'ready') {
-        setState({ key, value: { status: 'ready', data: { items: [...page.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } })
-        setMore({ key, loading: false, failed: null })
+        setState((current) =>
+          current === null || current.key !== key || current.generation !== generation || current.value.status !== 'ready'
+            ? current
+            : { key, generation, value: { status: 'ready', data: { items: [...current.value.data.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } },
+        )
+        setMore((current) => (current.generation === generation ? { generation, key, loading: false, failed: null } : current))
         return
       }
-      setMore({ key, loading: false, failed: failureReason(outcome) ?? 'malformed' })
+      const failed = failureReason(outcome) ?? 'malformed'
+      setMore((current) => (current.generation === generation ? { generation, key, loading: false, failed } : current))
     })
   }, [companyId, key, more.key, more.loading, q, state])
   if (key === null) return { status: 'idle' }
+  // Screen review C4 (#1294 P1): while a new term of the SAME company is read, the last answered page stays offered,
+  // so the form (and the search box with the typed term and its focus) is not torn down between keystrokes. Its
+  // continuation is not offered until the new page answers (`loadMore` refuses a page of another key).
+  const stale = state !== null && state.key !== key && state.key.startsWith(`${companyId}|`) && state.value.status === 'ready'
+  if (stale) {
+    return {
+      status: 'ready',
+      data: { items: state.value.data.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: true },
+    }
+  }
   if (state === null || state.key !== key) return { status: 'loading' }
   if (state.value.status !== 'ready') return state.value
   const pages = state.value.data
@@ -168,6 +201,7 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
       loadingMore: more.key === key && more.loading,
       moreFailed: more.key === key ? more.failed : null,
       loadMore,
+      searching: false,
     },
   }
 }
@@ -277,6 +311,7 @@ export const useHttpReferenceOptions: UseReferenceOptions = (
         products: products.data.items,
       },
       productOffer: products.data,
+      accountsOffer: accounts.data,
     }
   }
   return {

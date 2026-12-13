@@ -14,6 +14,9 @@ public static class ProductFamilyDefinitionRulesV2
     public const string InvalidDefinitionCode = "product_family_policy_invalid";
     public const int MaximumMillimetreDecimals = 3;
 
+    /// <summary>The card field a per-card family refusal is reported on (the card's own <c>familyId</c>).</summary>
+    public const string FamilyIdField = "familyId";
+
     private static readonly string[] BandCoilMeasureRoles =
         [ProductTemplateFieldRolesV2.Thickness, ProductTemplateFieldRolesV2.Width];
     private static readonly string[] CutSheetPlateMeasureRoles =
@@ -30,6 +33,28 @@ public static class ProductFamilyDefinitionRulesV2
         {
             throw new ProductOperationException(InvalidDefinitionCode, 503);
         }
+    }
+
+    /// <summary>
+    /// The released family of one card, or the per-card field error that refuses it: no family at all is
+    /// <c>familyId</c> <see cref="ProductFamilyPolicyCodesV1.Required"/>, a family the release does not hold is
+    /// <c>familyId</c> <see cref="ProductFamilyPolicyCodesV1.RuleSetUnavailable"/>. Exactly one of the result and
+    /// <paramref name="error"/> is non-null. The definition itself must already be well formed; a missing or
+    /// malformed release stays the definition source's 503, never a card error.
+    /// </summary>
+    public static ProductFamilyV2? FamilyOf(ProductFamilyDefinitionV2 definition, Guid? familyId,
+        out ProductFieldError? error)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        if (familyId is not Guid id)
+        {
+            error = new(FamilyIdField, ProductFamilyPolicyCodesV1.Required);
+            return null;
+        }
+
+        var family = definition.Families.SingleOrDefault(candidate => candidate.Id == id);
+        error = family is null ? new(FamilyIdField, ProductFamilyPolicyCodesV1.RuleSetUnavailable) : null;
+        return family;
     }
 
     /// <summary>The one template serving <paramref name="familyId"/> in a well-formed release, or null.</summary>

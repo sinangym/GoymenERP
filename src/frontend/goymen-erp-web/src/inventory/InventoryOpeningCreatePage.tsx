@@ -205,7 +205,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
   if (attempt.phase === 'completed') {
     const count = attempt.result.response
     return <main className={styles.page}><section className={styles.successCard} role="status">
-      <p className={styles.eyebrow}>ST-05-OPENING</p><h1>Açılış sayımı kaydedildi</h1>
+      <h1>Açılış sayımı kaydedildi</h1>
       <p className={styles.mono}>{count.countId} · {count.lines.length} parça</p>
       {attempt.result.replayed ? <p>Önceki kayıtlı sonuç yeniden gösterildi.</p> : null}
       <div className={styles.actions}>
@@ -217,7 +217,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
   const frozen = attempt.phase === 'submitting' || attempt.phase === 'unknown' ||
     (attempt.phase === 'failed' && attempt.unresolvedSince !== undefined)
   return <main className={styles.page}>
-    <header className={styles.header}><div><p className={styles.eyebrow}>ST-05-OPENING</p><h1>Yeni açılış sayımı</h1></div><Link to={INVENTORY_OPENING_ROUTE.home}>← İlk stok</Link></header>
+    <header className={styles.header}><div><h1>Yeni açılış sayımı</h1></div><Link to={INVENTORY_OPENING_ROUTE.home}>← İlk stok</Link></header>
     {attempt.phase === 'unknown' ? <section className={styles.warningCard} role="alert"><p>{attempt.reason}</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot, attempt.reason)}>Aynı anahtarla yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section> : null}
     {attempt.phase === 'failed' && attempt.unresolvedSince !== undefined && attempt.snapshot !== undefined
       ? <section className={styles.warningCard} role="alert"><p>{attempt.message} Önceki gönderimin sonucu hâlâ bilinmiyor.</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot!, attempt.unresolvedSince)}>Aynı anahtarla yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section>

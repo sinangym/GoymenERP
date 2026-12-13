@@ -127,6 +127,7 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.expense-payments.draft", "F-25-EXPENSE-PAYMENTS", "finance.expense-payments.workspace"),
                 ("finance.expense-payments.record", "F-25-EXPENSE-PAYMENTS", "finance.expense-payments.workspace"),
                 ("finance.expense-payments.workspace", "F-25-EXPENSE-PAYMENTS", null),
+                ("finance.given-instruments.list", "F-02-GIVEN-INSTRUMENTS", null),
                 ("finance.manual-bank-payment-reversal.work-decision", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", null),
                 ("finance.manual-bank-payment.work-decision", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", null),
                 ("finance.manual-bank-payments.approve", "F-02-PAYMENT-DETAIL", "finance.manual-bank-payments.detail"),
@@ -186,7 +187,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(69, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(70, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

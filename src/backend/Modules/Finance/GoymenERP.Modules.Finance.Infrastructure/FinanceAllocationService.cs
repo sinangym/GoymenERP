@@ -20,7 +20,8 @@ public sealed class FinanceAllocationService(
     IFinancePermissionPort permissions,
     IAuditEventCollector auditEvents,
     FinanceAuditEnvelope envelope,
-    TimeProvider timeProvider) : IFinanceAllocationService
+    TimeProvider timeProvider,
+    IFinanceTryRateSourceV1? tryRates = null) : IFinanceAllocationService
 {
     internal const string CreateCommandName = "finance.allocation.create.v1";
     internal const string ReleaseCommandName = "finance.allocation.release.v1";
@@ -68,8 +69,23 @@ public sealed class FinanceAllocationService(
             return await TerminalAsync(context, metadata, CreateCommandName, payloadHash,
                 source.Id, null, request.AllocationId, refusal, cancellationToken);
         }
+        // #1292 review B v2 P3-2: one allocation id per receivable item across the receipt and endorsement allocation
+        // tables (the dated open-item read proves an item's allocations together); an id an endorsement allocation already
+        // holds is refused, never merged. Payment allocations close payable items only, so they never share an item.
+        // A cross-table unique index is not possible; the check-then-insert race is closed where it matters by the open
+        // item's version token: two allocations of the same item (receipt or endorsement) both bump it, so the second
+        // save is a concurrent_change. Two allocations of different items with one id never meet in a dated item read.
+        if (await dbContext.CustomerInstrumentAllocations.AsNoTracking().AnyAsync(
+                row => row.Id == request.AllocationId, cancellationToken))
+        {
+            var refusal = Refused(context, CommandOutcome.ValidationFailed,
+                Issue("allocationId", CustomerInstrumentAllocationService.IdInUseCode));
+            return await TerminalAsync(context, metadata, CreateCommandName, payloadHash,
+                source.Id, null, request.AllocationId, refusal, cancellationToken);
+        }
 
         FinanceAllocationMutation mutation;
+        FinanceCrossCurrencyPlan? crossCurrency = null;
         try
         {
             var sourcePositions = await FinancePartyBalanceAssignment.ReadAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt,
@@ -80,14 +96,23 @@ public sealed class FinanceAllocationService(
                 openItem.OutstandingAmountText, true, cancellationToken);
             var sourceOwner = sourcePositions.Select(request.AllocationPartyId, request.AllocationAccountId);
             var itemOwner = itemPositions.Select(request.AllocationPartyId, request.AllocationAccountId);
+            // Refusals that need neither a rate nor an amount come first, with their own codes.
+            FinanceAllocationPolicy.Preflight(source, openItem, sourceState, normalizedRequest,
+                sourceOwner.CompanyAccountId, itemOwner.CompanyAccountId);
+            // FX-D (FNS-D159): a TRY / foreign pair is converted at the source day's rate; the same currency is not. A
+            // foreign source closes a TRY item within the rounding rule of what this beneficiary can still reach.
+            crossCurrency = await FinanceCrossCurrencyAllocation.PlanAsync(tryRates, source.CurrencyId, openItem.CurrencyId,
+                request.AmountCurrencyId, normalizedRequest.Amount, source.OccurredOn, itemOwner.AvailableAmount, cancellationToken);
             // Preserve the source/open-item refusal contract before checking narrower beneficiary capacity.
             // This policy is pure; both owner positions are still checked before any balance is spent.
             mutation = FinanceAllocationPolicy.Create(source, openItem, sourceState, normalizedRequest,
-                sourceOwner.CompanyAccountId, itemOwner.CompanyAccountId);
-            FinanceAllocationPositions.RequireAvailable(sourceOwner, normalizedRequest.Amount);
-            FinanceAllocationPositions.RequireAvailable(itemOwner, normalizedRequest.Amount);
-            sourcePositions.Spend(sourceOwner, normalizedRequest.Amount);
-            itemPositions.Spend(itemOwner, normalizedRequest.Amount);
+                sourceOwner.CompanyAccountId, itemOwner.CompanyAccountId, crossCurrency);
+            var sourceAmount = crossCurrency?.SourceAmount ?? normalizedRequest.Amount;
+            var itemAmount = crossCurrency?.ItemAmount ?? normalizedRequest.Amount;
+            FinanceAllocationPositions.RequireAvailable(sourceOwner, sourceAmount);
+            FinanceAllocationPositions.RequireAvailable(itemOwner, itemAmount);
+            sourcePositions.Spend(sourceOwner, sourceAmount);
+            itemPositions.Spend(itemOwner, itemAmount);
         }
         catch (FinanceAllocationPolicyException exception)
         {
@@ -131,7 +156,11 @@ public sealed class FinanceAllocationService(
             SourceId = source.Id,
             OpenItemId = openItem.Id,
             CurrencyId = source.CurrencyId,
-            AmountText = normalizedRequest.Amount,
+            AmountText = crossCurrency?.SourceAmount ?? normalizedRequest.Amount,
+            ItemCurrencyId = crossCurrency?.ItemCurrencyId,
+            ItemAmountText = crossCurrency?.ItemAmount,
+            ExchangeRateText = crossCurrency?.ExchangeRate,
+            RateDay = crossCurrency?.RateDay,
             AllocationPartyId = request.AllocationPartyId,
             AllocationAccountId = request.AllocationAccountId,
             Reason = normalizedRequest.Reason,
@@ -142,6 +171,24 @@ public sealed class FinanceAllocationService(
             EconomicDate = request.EconomicDate,
         };
         dbContext.Allocations.Add(allocation);
+        // FX-C (FNS-D158): the TL measurement of a foreign settlement rides the same SaveChanges; no money moves.
+        if (await FinanceRealizedExchangeDifferences.RecordAsync(tryRates,
+                FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, context.CompanyId, allocation.Id, openItem,
+                request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
+                FinanceAllocationSides.ItemAmount(allocation), source.OccurredOn, request.EconomicDate, context.ActorId, now,
+                cancellationToken) is { } difference)
+        {
+            dbContext.RealizedExchangeDifferences.Add(difference);
+        }
+        // SINAN-CEVAP Issue #1189: a foreign source that closed a TRY item records the closed remainder as its own row.
+        if (crossCurrency is { RoundingDifference: not null } rounding)
+        {
+            dbContext.RealizedExchangeDifferences.Add(FinanceRealizedExchangeDifferences.Rounding(rounding,
+                FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, context.CompanyId, allocation.Id, openItem,
+                request.AllocationPartyId ?? openItem.PartyId, request.AllocationAccountId ?? openItem.CompanyAccountId,
+                source.OccurredOn, request.EconomicDate, context.ActorId, now));
+        }
+
         var result = Succeeded(context, allocation);
         AddCommand(context, metadata, CreateCommandName, payloadHash, null, allocation.Id, result, now);
         return await SaveAsync(context, metadata, CreateCommandName, payloadHash,
@@ -199,7 +246,8 @@ public sealed class FinanceAllocationService(
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt,
             allocation.SourceId, originalAccount, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.OpenItem,
-            openItem.Id, openItem.CompanyAccountId, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
+            openItem.Id, openItem.CompanyAccountId, allocation.AllocationAccountId, FinanceAllocationSides.ItemAmount(allocation),
+            cancellationToken);
 
         var now = timeProvider.GetUtcNow();
         var before = AuditJson(allocation);
@@ -218,6 +266,13 @@ public sealed class FinanceAllocationService(
         openItem.Version = checked(openItem.Version + 1);
         openItem.UpdatedBy = context.ActorId;
         openItem.UpdatedAtUtc = now;
+
+        if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
+                FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, allocation.Id, request.EconomicDate,
+                context.ActorId, now, cancellationToken) is { } reversal)
+        {
+            dbContext.RealizedExchangeDifferences.Add(reversal);
+        }
 
         var result = Succeeded(context, allocation);
         AddCommand(context, metadata, ReleaseCommandName, payloadHash, null, allocation.Id, result, now);
@@ -392,7 +447,8 @@ public sealed class FinanceAllocationService(
         row.Id, row.CompanyId, row.SourceId, row.OpenItemId, row.CurrencyId, row.AmountText,
         (FinanceAllocationStatus)row.Status, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
         row.Reason, row.CreatedBy, row.CreatedAtUtc, row.ReleasedBy, row.ReleasedAtUtc, row.ReleaseReason,
-        row.AllocationPartyId, row.AllocationAccountId, row.EconomicDate, row.ReleaseEconomicDate);
+        row.AllocationPartyId, row.AllocationAccountId, row.EconomicDate, row.ReleaseEconomicDate,
+        row.ItemCurrencyId, row.ItemAmountText, row.ExchangeRateText, row.RateDay);
 
     private static string AuditJson(FinanceAllocationRow row) => JsonSerializer.Serialize(View(row), Json);
 

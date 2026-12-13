@@ -51,8 +51,9 @@ public sealed partial class OpenApiContractGenerationTests
         new("post", "/api/v1/products/{id}/deactivation", "DeactivateProductV1",
             AuthenticatedResponses("200:application/json", "400:application/problem+json", "404:application/problem+json", "409:application/problem+json", "415:", "503:application/problem+json"),
             "#/components/schemas/ChangeProductLifecycleRequest", ["path:id:true:type:string;format:uuid"]),
+        // B2c-1 (#1260 review A P2-1): reactivation answers the activation 422 for a family-less card.
         new("post", "/api/v1/products/{id}/reactivation", "ReactivateProductV1",
-            AuthenticatedResponses("200:application/json", "400:application/problem+json", "404:application/problem+json", "409:application/problem+json", "415:", "503:application/problem+json"),
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "404:application/problem+json", "409:application/problem+json", "415:", "422:application/problem+json", "503:application/problem+json"),
             "#/components/schemas/ChangeProductLifecycleRequest", ["path:id:true:type:string;format:uuid"]),
     ];
 

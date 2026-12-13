@@ -27,7 +27,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Callers are the factory's development users with synthetic roles created in this test's own database. API
 /// evidence, not the FIN-01 browser outcome.
 /// </summary>
-public sealed class FinanceCustomerInstrumentApiSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -293,6 +293,9 @@ public sealed class FinanceCustomerInstrumentApiSqlServerRelationalAcceptanceTes
                 services.AddScoped<IFinancePartyAccountPort, SyntheticParties>();
                 services.RemoveAll<IFinanceRecordPeriodRule>();
                 services.AddScoped<IFinanceRecordPeriodRule, SyntheticOpenPeriodRule>();
+                // P2-f1a/P2-f1c: the endorsee's Supplier role (a SENTETIK stand-in for Counterparty's V2 port).
+                services.RemoveAll<IFinancePartyAccountPortV2>();
+                services.AddScoped<IFinancePartyAccountPortV2, SyntheticSuppliers>();
             });
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
@@ -334,6 +337,39 @@ public sealed class FinanceCustomerInstrumentApiSqlServerRelationalAcceptanceTes
             command.Parameters.AddWithValue("@cur", Lira);
             await command.ExecuteNonQueryAsync();
             return id;
+        }
+
+        /// <summary>P2-f1c: one SENTETIK open receivable item of the portfolio's customer account (TRY), version 1.</summary>
+        public async Task<Guid> OpenItemAsync(string amount)
+        {
+            var companyContext = new CompanyContext();
+            companyContext.Set(CompanyA);
+            await using var context = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+                .UseSqlServer(Factory.DatabaseConnectionString).Options, companyContext);
+            var batchId = Guid.NewGuid();
+            const string kind = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment;
+            context.OpenItemSourceBatches.Add(new FinanceOpenItemSourceBatchRow
+            {
+                Id = batchId, CompanyId = CompanyA, SourceKind = kind, SourceVersion = "synthetic-v1",
+                SourceChecksum = new string('d', 64),
+                IdempotencyKeyHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+                PayloadHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+                ActorId = "synthetic-finance-open-item-fixture", ResultJson = "{}",
+                CorrelationId = "synthetic-finance-open-item-fixture", AdmittedAtUtc = DateTimeOffset.UtcNow,
+            });
+            var row = new FinanceOpenItemRow
+            {
+                Direction = FinanceOpenItemDirectionCodes.Receivable, Id = Guid.NewGuid(), CompanyId = CompanyA,
+                SourceKind = kind, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(), SourceVersion = "1",
+                SourceBatchId = batchId, SourceBatchVersion = "synthetic-v1", SourceBatchChecksum = new string('d', 64),
+                PartyId = Party, CompanyAccountId = PartyAccount, CurrencyId = Lira,
+                OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
+                CreatedBy = "synthetic-finance-open-item-fixture", CreatedAtUtc = DateTimeOffset.UtcNow,
+                UpdatedBy = "synthetic-finance-open-item-fixture", UpdatedAtUtc = DateTimeOffset.UtcNow,
+            };
+            context.OpenItems.Add(row);
+            await context.SaveChangesAsync();
+            return row.Id;
         }
 
         /// <summary>A synthetic role with exactly these permissions in one company, assigned to a development user.</summary>

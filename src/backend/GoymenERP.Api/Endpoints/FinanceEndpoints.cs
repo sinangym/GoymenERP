@@ -37,6 +37,7 @@ public static partial class FinanceEndpoints
     public const string CashTransferAccountContextPath = "/api/v1/finance/cash-transfers/account-context";
     public const string AllocationsPath = "/api/v1/finance/allocations";
     public const string PaymentAllocationsPath = "/api/v1/finance/payment-allocations";
+    public const string RealizedExchangeCompletionsPath = "/api/v1/finance/realized-exchange-differences/completions";
     public const string CustomerInstrumentsPath = "/api/v1/finance/customer-instruments";
     public const string PartyLedgerPath = "/api/v1/finance/party-ledger";
     public const string PartyBalancePath = "/api/v1/finance/party-balance";
@@ -106,7 +107,9 @@ public static partial class FinanceEndpoints
         MapCashTransferEndpoints(endpoints);
         MapFinanceAllocationEndpoints(endpoints);
         MapFinancePaymentAllocationEndpoints(endpoints);
+        MapRealizedExchangeCompletionEndpoint(endpoints);
         MapCustomerInstrumentEndpoints(endpoints);
+        MapGivenInstrumentEndpoints(endpoints);
         MapBankAccountEndpoints(endpoints);
         MapCashAccountEndpoints(endpoints);
         MapCreditLimitEndpoints(endpoints);
@@ -795,6 +798,263 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
+        // P2-f1a (SINAN-CEVAP 7555933914 item 1): endorse to a supplier — one party fact closes the customer's receivable
+        // and the supplier's debt, no bank movement; the period follows endorsedOn (a closed period is a 422).
+        endpoints.MapPost(CustomerInstrumentsPath + "/{instrumentId:guid}/endorse", async (
+                Guid instrumentId,
+                HttpContext httpContext,
+                ICustomerInstrumentService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (await ReadBodyAsync<CustomerInstrumentEndorseRequest>(httpContext, cancellationToken) is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                if (request.InstrumentId != instrumentId)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var result = await service.EndorseAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("EndorseFinanceCustomerInstrumentV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CustomerInstrumentEndorseRequest>("application/json")
+            .Produces<CustomerInstrumentCommandResult>(StatusCodes.Status200OK)
+            .Produces<CustomerInstrumentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<CustomerInstrumentCommandResult>(StatusCodes.Status409Conflict)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // P2-f1c (SINAN-CEVAP 7568133617 item 1): mark endorsed instruments paid in bulk. Each item is its own
+        // SettleEndorsement status change (own expected version, command record, audit and save) under a key derived from
+        // this request's key; the 200 answer reports every item's own outcome (per item, not all-or-nothing).
+        endpoints.MapPost(CustomerInstrumentsPath + "/endorsement-settlements", async (
+                HttpContext httpContext,
+                ICustomerInstrumentService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (await ReadBodyAsync<CustomerInstrumentBulkSettleRequest>(httpContext, cancellationToken) is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                var result = await service.SettleEndorsementsAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("SettleFinanceCustomerInstrumentEndorsementsV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CustomerInstrumentBulkSettleRequest>("application/json")
+            .Produces<CustomerInstrumentBulkSettleResult>(StatusCodes.Status200OK)
+            .Produces<CustomerInstrumentBulkSettleResult>(StatusCodes.Status409Conflict)
+            .Produces<CustomerInstrumentBulkSettleResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // P2-f1c (item 1): the endorsed, not settled instruments due before an exact ISO date (optionally of one endorsee
+        // account: both ids or neither), oldest due first, in a bounded window.
+        endpoints.MapGet(CustomerInstrumentsPath + "/overdue-endorsements", async (
+                [FromQuery] DateOnly asOf,
+                [FromQuery] Guid? endorseePartyId,
+                [FromQuery] Guid? endorseeCompanyAccountId,
+                HttpContext httpContext,
+                ICustomerInstrumentService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                var rawAsOf = httpContext.Request.Query["asOf"];
+                if (rawAsOf.Count != 1 || !FinanceIsoDate.TryParse(rawAsOf[0], out var isoAsOf) || isoAsOf != asOf)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var result = await service.OverdueEndorsementsAuthorizedAsync(
+                    Context(companyContext, currentUser, correlation),
+                    new CustomerInstrumentOverdueEndorsementRequest(asOf, endorseePartyId, endorseeCompanyAccountId),
+                    cancellationToken);
+                // The list has no "not found": the service answers NotFound only for a half-named endorsee.
+                return result.Outcome == ReadOutcome.NotFound
+                    ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                    : Read(result);
+            })
+            .WithName("GetFinanceCustomerInstrumentOverdueEndorsementsV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .Produces<CustomerInstrumentOverdueEndorsementPage>()
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpServiceUnavailable();
+
+        // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsement as an F-03 source — its allocations to the customer's
+        // open invoice items, behind the allocation permissions (as for a receipt).
+        endpoints.MapGet(CustomerInstrumentsPath + "/{instrumentId:guid}/allocations", async (
+                Guid instrumentId,
+                HttpContext httpContext,
+                ICustomerInstrumentAllocationService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                return Read(await service.ListAuthorizedAsync(Context(companyContext, currentUser, correlation), instrumentId,
+                    cancellationToken));
+            })
+            .WithName("GetFinanceCustomerInstrumentAllocationsV1")
+            .WithTags("Finance")
+            .RequireAuthorization(ErpPermissions.FinanceAllocationRead)
+            .RequireCompanyContext()
+            .Produces<CustomerInstrumentAllocationPage>()
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable();
+
+        endpoints.MapPost(CustomerInstrumentsPath + "/{instrumentId:guid}/allocations", async (
+                Guid instrumentId,
+                HttpContext httpContext,
+                ICustomerInstrumentAllocationService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (await ReadBodyAsync<CreateCustomerInstrumentAllocationRequest>(httpContext, cancellationToken)
+                    is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                if (request.InstrumentId != instrumentId)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var result = await service.CreateAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("CreateFinanceCustomerInstrumentAllocationV1")
+            .WithTags("Finance")
+            .RequireAuthorization(ErpPermissions.FinanceAllocationWrite)
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CreateCustomerInstrumentAllocationRequest>("application/json")
+            .Produces<CustomerInstrumentAllocationCommandResult>(StatusCodes.Status200OK)
+            .Produces<CustomerInstrumentAllocationCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<CustomerInstrumentAllocationCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        endpoints.MapPost(CustomerInstrumentsPath + "/allocations/{allocationId:guid}/release", async (
+                Guid allocationId,
+                HttpContext httpContext,
+                ICustomerInstrumentAllocationService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (await ReadBodyAsync<ReleaseCustomerInstrumentAllocationRequest>(httpContext, cancellationToken)
+                    is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                if (request.AllocationId != allocationId)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var result = await service.ReleaseAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("ReleaseFinanceCustomerInstrumentAllocationV1")
+            .WithTags("Finance")
+            .RequireAuthorization(ErpPermissions.FinanceAllocationWrite)
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<ReleaseCustomerInstrumentAllocationRequest>("application/json")
+            .Produces<CustomerInstrumentAllocationCommandResult>(StatusCodes.Status200OK)
+            .Produces<CustomerInstrumentAllocationCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<CustomerInstrumentAllocationCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
         endpoints.MapGet(CustomerInstrumentsPath, async (
                 [FromQuery] string? cursor,
                 HttpContext httpContext,
@@ -1089,6 +1349,51 @@ public static partial class FinanceEndpoints
             .Produces<FinanceAllocationCommandResult>(StatusCodes.Status200OK)
             .Produces<FinanceAllocationCommandResult>(StatusCodes.Status409Conflict)
             .Produces<FinanceAllocationCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+    }
+
+    /// <summary>
+    /// FX-C (SINAN-CEVAP 2026-12-09): completes the pending realized exchange differences of one settlement day at that
+    /// day's TCMB forex selling rate once it is in the Settings record. Behind the allocation write authority; no money moves.
+    /// </summary>
+    private static void MapRealizedExchangeCompletionEndpoint(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost(RealizedExchangeCompletionsPath, async (
+                HttpContext httpContext,
+                IFinanceRealizedExchangeCompletionServiceV1 service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<CompleteRealizedExchangeDifferencesRequestV1>(httpContext, cancellationToken)
+                    is not { } request)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+
+                var result = await service.CompleteAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("CompleteFinanceRealizedExchangeDifferencesV1")
+            .WithTags("Finance")
+            .RequireAuthorization(ErpPermissions.FinanceAllocationWrite)
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CompleteRealizedExchangeDifferencesRequestV1>("application/json")
+            .Produces<RealizedExchangeCompletionResultV1>(StatusCodes.Status200OK)
+            .Produces<RealizedExchangeCompletionResultV1>(StatusCodes.Status409Conflict)
+            .Produces<RealizedExchangeCompletionResultV1>(StatusCodes.Status422UnprocessableEntity)
             .ProducesErpAuthenticatedProblems()
             .ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody()
@@ -3141,8 +3446,10 @@ public static partial class FinanceEndpoints
     /// <c>opening_period_unavailable</c>. The proposer's own decision is 403 <c>finance_approver_is_proposer</c>; a stale
     /// version is 409 <c>version_conflict</c>; a second live opening for the same target and currency is 422
     /// <c>opening_balance_exists</c>; a party account and currency already held by a P2-e open item opening (a live batch
-    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on propose and approve. An approved
-    /// opening moves no money (FNS-D23 limits).
+    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on approve. A new party account target
+    /// proposal is 422 <c>opening_balance_party_target_closed</c> on <c>targetKind</c> and records nothing (SINAN-CEVAP
+    /// 7560779188, YOL-D52: party openings are entered only as open item openings). An approved opening moves no money
+    /// (FNS-D23 limits).
     /// </summary>
     // FIN-SC47 (FNS-D87, FNS-D88, FNS-D93, FNS-D94): the credit account with its imported bank repayment plan.
     // The screen, the FNS-D95 limit warning and the FNS-D97 voucher proposal are W6.

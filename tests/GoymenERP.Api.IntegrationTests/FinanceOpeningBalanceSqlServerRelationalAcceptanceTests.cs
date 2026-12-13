@@ -39,17 +39,16 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
     private static readonly DateOnly AsOf = new(2026, 10, 31);
 
     [SqlServerFact]
-    public async Task A_specialists_party_opening_is_approved_by_another_manager_in_one_save_each_with_its_attempt_and_audit()
+    public async Task A_party_opening_proposed_before_the_closing_is_approved_by_another_manager_in_one_save_with_its_attempt_and_audit()
     {
         await using var run = await Run.StartAsync();
 
+        // SINAN-CEVAP 7560779188: a party opening is no longer proposed; one proposed before the decision is seeded as the
+        // row the propose path wrote, and its decision keeps the same rules.
         OpeningBalanceView proposed;
         await using (var specialist = run.Open(CompanyA, Specialist))
         {
-            var result = await specialist.Openings.ProposeAsync(specialist.Context, Key("p-1"), Request("125000.40"),
-                CancellationToken.None);
-            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
-            proposed = result.Resource!;
+            proposed = await ExistingPartyProposalAsync(run, specialist, "125000.40");
             Assert.Equal((OpeningBalanceStatus.Proposed, "1", "125000.40", PeriodVersion),
                 (proposed.Status, proposed.Version, proposed.Amount, proposed.OpeningPeriodVersion));
 
@@ -70,11 +69,15 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
             "SELECT [Status] FROM finance.OpeningBalances WHERE Id = @id", ("@id", proposed.Id)));
         Assert.Equal(Manager, await run.ScalarAsync<string>(
             "SELECT [DecidedBy] FROM finance.OpeningBalances WHERE Id = @id", ("@id", proposed.Id)));
-        Assert.Equal(2, await run.ScalarAsync<int>(
+        // The approval is one save: its attempt and its audit (the proposer's own refused decision records neither).
+        Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.OpeningBalanceCommands WHERE OpeningBalanceId = @id", ("@id", proposed.Id)));
-        Assert.Equal(2, await run.ScalarAsync<int>(
+        Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = N'Finance.OpeningBalance' AND EntityId = @id",
             ("@id", proposed.Id.ToString("D"))));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpeningBalanceMovements WHERE OpeningBalanceId = @id AND Kind = 1",
+            ("@id", proposed.Id)));
     }
 
     [SqlServerFact]
@@ -84,8 +87,7 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         OpeningBalanceView proposed;
         await using (var specialist = run.Open(CompanyA, Specialist))
         {
-            proposed = (await specialist.Openings.ProposeAsync(specialist.Context, Key("p-1"), Request("10"),
-                CancellationToken.None)).Resource!;
+            proposed = await ExistingPartyProposalAsync(run, specialist, "10");
         }
 
         // The service's save guard is bypassed on purpose: the database checks are the authority.
@@ -135,8 +137,7 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
                 """, ("@company", CompanyA), ("@cash", cash), ("@currency", Currency), ("@amount", amount), ("@period", PeriodVersion));
         await using (var specialist = run.Open(CompanyA, Specialist))
         {
-            Assert.Equal(CommandOutcome.Succeeded, (await specialist.Openings.ProposeAsync(specialist.Context, Key("p-party"),
-                Request("30"), CancellationToken.None)).Outcome);
+            await ExistingPartyProposalAsync(run, specialist, "30");
             var page = (await specialist.Openings.ListAsync(specialist.Context, CancellationToken.None)).Resource!;
             Assert.Equal(3, page.Items.Count);
             // UX-04: one name per listed cash target (two rows, one entry); the unlisted cash account and the party target
@@ -158,8 +159,7 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         OpeningBalanceView proposed;
         await using (var specialist = run.Open(CompanyA, Specialist))
         {
-            proposed = (await specialist.Openings.ProposeAsync(specialist.Context, Key("p-1"), Request("10"),
-                CancellationToken.None)).Resource!;
+            proposed = await ExistingPartyProposalAsync(run, specialist, "10");
         }
 
         await using (var other = run.Open(CompanyB, Manager))
@@ -187,8 +187,7 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         OpeningBalanceView proposed;
         await using (var specialist = run.Open(CompanyA, Specialist))
         {
-            proposed = (await specialist.Openings.ProposeAsync(specialist.Context, Key("p-1"), Request("10"),
-                CancellationToken.None)).Resource!;
+            proposed = await ExistingPartyProposalAsync(run, specialist, "10");
         }
 
         // Forward fix: the rollback stops while an opening balance would be lost and deletes nothing.
@@ -202,6 +201,84 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         new(OpeningBalanceTargetKind.PartyAccount, Account, Party, Currency, OpeningBalanceDirection.Debit, amount, AsOf);
 
     private static CommandMetadata Key(string key) => new CommandMetadata(key);
+
+    /// <summary>
+    /// SINAN-CEVAP 7560779188 (YOL-D52): a party opening is no longer proposed through the service. A party proposal made
+    /// before the decision is seeded here as the row the propose path wrote for <see cref="Request"/> (Debit, the open
+    /// period's version, the specialist as proposer), so its approval, rejection, reversal and checks keep their proof.
+    /// </summary>
+    private static async Task<Guid> SeedPartyProposalAsync(Run run, string amount, Guid? targetId = null)
+    {
+        var id = Guid.NewGuid();
+        await run.ExecuteAsync("""
+            INSERT INTO finance.OpeningBalances (Id, CompanyId, TargetKind, TargetId, PartyId, CurrencyId, Direction, AmountText,
+                AsOfDate, Status, OpeningPeriodVersion, ProposedBy, ProposedAtUtc, DecidedBy, DecidedAtUtc, RejectionReason,
+                Version, UpdatedAtUtc)
+            VALUES (@id, @company, 3, @account, @party, @currency, 1, @amount, '2026-10-31', 1, @period, @specialist,
+                SYSDATETIMEOFFSET(), NULL, NULL, NULL, 1, SYSDATETIMEOFFSET());
+            """, ("@id", id), ("@company", CompanyA), ("@account", targetId ?? Account), ("@party", Party), ("@currency", Currency),
+            ("@amount", amount), ("@period", PeriodVersion), ("@specialist", Specialist));
+        return id;
+    }
+
+    private static async Task<OpeningBalanceView> ExistingPartyProposalAsync(Run run, Scope specialist, string amount)
+    {
+        var id = await SeedPartyProposalAsync(run, amount);
+        var page = (await specialist.Openings.ListAsync(specialist.Context, CancellationToken.None)).Resource!;
+        return Assert.Single(page.Items, item => item.Id == id);
+    }
+
+    [SqlServerFact]
+    public async Task A_new_party_opening_proposal_is_refused_as_closed_and_writes_nothing_while_a_cash_proposal_is_one_save()
+    {
+        await using var run = await Run.StartAsync();
+        var cash = Guid.Parse("9b3f4e5d-6c7b-4809-9b2c-3d4e5f6a7c21");
+        await run.ExecuteAsync("""
+            INSERT INTO finance.CashAccounts (Id, CompanyId, CurrencyId, DisplayName, Status, Version, ProposedBy, ProposedAtUtc,
+                DecidedBy, DecidedAtUtc, UpdatedAtUtc)
+            VALUES (@id, @company, @currency, N'SENTETIK açılış kasası', 2, 2, N'SENTETIK-kasa-hazirlayan', SYSDATETIMEOFFSET(),
+                N'SENTETIK-kasa-onaylayan', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+            """, ("@id", cash), ("@company", CompanyA), ("@currency", Currency));
+
+        await using (var specialist = run.Open(CompanyA, Specialist))
+        {
+            // SINAN-CEVAP 7560779188 (YOL-D52, P2-e): the single-amount party opening is closed for new proposals.
+            var party = await specialist.Openings.ProposeAsync(specialist.Context, Key("p-party"), Request("10"),
+                CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, false), (party.Outcome, party.IsReplay));
+            Assert.Null(party.Resource);
+            var issue = Assert.Single(party.Issues);
+            Assert.Equal(("targetKind", "opening_balance_party_target_closed"), (issue.Field, issue.Code));
+
+            // Not recorded: the same key is refused afresh, never replayed.
+            var again = await specialist.Openings.ProposeAsync(specialist.Context, Key("p-party"), Request("10"),
+                CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, false), (again.Outcome, again.IsReplay));
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalances"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalanceCommands"));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = N'Finance.OpeningBalance'"));
+
+        // A cash opening is unchanged: one save with its row, its attempt and its audit.
+        OpeningBalanceView proposed;
+        await using (var specialist = run.Open(CompanyA, Specialist))
+        {
+            var result = await specialist.Openings.ProposeAsync(specialist.Context, Key("p-cash"),
+                new OpeningBalanceProposeRequest(OpeningBalanceTargetKind.CashAccount, cash, null, Currency, null, "10", AsOf),
+                CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+            proposed = result.Resource!;
+        }
+
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalances"));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OpeningBalanceCommands WHERE OpeningBalanceId = @id", ("@id", proposed.Id)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = N'Finance.OpeningBalance' AND EntityId = @id",
+            ("@id", proposed.Id.ToString("D"))));
+    }
 
     [SqlServerFact]
     public async Task An_approved_opening_writes_one_movement_and_its_approved_reversal_writes_the_reverse_and_frees_the_slot()
@@ -248,14 +325,20 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         Assert.Equal(Manager, await run.ScalarAsync<string>(
             "SELECT [DecidedBy] FROM finance.OpeningBalanceReversals WHERE OpeningBalanceId = @id", ("@id", opening.Id)));
 
-        // FNS-D85: the correction is a new proposal; the reversed opening no longer holds the live slot.
+        // FNS-D85: the reversed opening no longer holds the live slot. SINAN-CEVAP 7560779188: a party correction is no
+        // longer a new single-amount proposal (it is refused as closed and stores nothing; parties open with open items),
+        // so the freed slot is proven by the database's live index accepting a new proposed row for the same target.
         await using (var specialist = run.Open(CompanyA, Specialist))
         {
             var corrected = await specialist.Openings.ProposeAsync(specialist.Context, Key("p-2"), Request("12"),
                 CancellationToken.None);
-            Assert.Equal(CommandOutcome.Succeeded, corrected.Outcome);
+            Assert.Equal(CommandOutcome.ValidationFailed, corrected.Outcome);
+            var issue = Assert.Single(corrected.Issues);
+            Assert.Equal(("targetKind", FinanceOpeningBalanceService.PartyTargetClosed), (issue.Field, issue.Code));
         }
 
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalances"));
+        await SeedPartyProposalAsync(run, "12");
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpeningBalances"));
     }
 
@@ -311,11 +394,7 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
         var guard = Assert.IsType<SqlOperation>(new AddOpeningBalanceReversalsAndMovements().DownOperations[0]).Sql;
 
         await run.ExecuteAsync(guard);
-        await using (var specialist = run.Open(CompanyA, Specialist))
-        {
-            Assert.Equal(CommandOutcome.Succeeded, (await specialist.Openings.ProposeAsync(specialist.Context,
-                Key("p-1"), Request("10"), CancellationToken.None)).Outcome);
-        }
+        await SeedPartyProposalAsync(run, "10");
 
         // A pending opening has no movement yet: this migration's tables hold nothing to lose.
         await run.ExecuteAsync(guard);
@@ -331,13 +410,7 @@ public sealed partial class FinanceOpeningBalanceSqlServerRelationalAcceptanceTe
 
     private static async Task<OpeningBalanceView> ApprovedAsync(Run run)
     {
-        await using (var specialist = run.Open(CompanyA, Specialist))
-        {
-            var proposed = await specialist.Openings.ProposeAsync(specialist.Context, Key("p-1"), Request("10"),
-                CancellationToken.None);
-            Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
-        }
-
+        await SeedPartyProposalAsync(run, "10");
         await ApproveOnlyAsync(run);
         await using var reader = run.Open(CompanyA, Specialist);
         var list = await reader.Openings.ListAsync(reader.Context, CancellationToken.None);

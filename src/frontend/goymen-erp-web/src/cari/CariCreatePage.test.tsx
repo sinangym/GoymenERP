@@ -60,7 +60,7 @@ async function openCreate(): Promise<void> {
 }
 
 function kindSelect(): HTMLSelectElement {
-  return screen.getByLabelText('Taraf türü') as HTMLSelectElement
+  return screen.getByLabelText('Cari türü') as HTMLSelectElement
 }
 function legalNameInput(): HTMLInputElement {
   return screen.getByLabelText('Hukuki ad') as HTMLInputElement
@@ -143,7 +143,7 @@ describe('C-02 client validation (G-002 check 4; UX-AC-001)', () => {
     // Two, not three: the classification is optional since the 10 September decision,
     // so an untouched picker is no longer listed as something the user left out.
     expect(within(summary).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Taraf türü seçin.',
+      'Cari türünü seçin.',
       'Hukuki ad zorunludur.',
     ])
     expect(legalNameInput().closest('form')?.getAttribute('aria-describedby')).toBe('cari-create-summary')
@@ -152,12 +152,15 @@ describe('C-02 client validation (G-002 check 4; UX-AC-001)', () => {
     // Each field error stays linked to its own control, with the text the summary lists.
     expect(kindSelect().getAttribute('aria-invalid')).toBe('true')
     expect(kindSelect().getAttribute('aria-describedby')).toBe('cari-create-kind-error')
-    expect(query('#cari-create-kind-error').textContent).toBe('Taraf türü seçin.')
+    expect(query('#cari-create-kind-error').textContent).toBe('Cari türünü seçin.')
     expect(legalNameInput().getAttribute('aria-invalid')).toBe('true')
     expect(legalNameInput().getAttribute('aria-describedby')).toBe('cari-create-legal-name-error')
     expect(query('#cari-create-legal-name-error').textContent).toBe('Hukuki ad zorunludur.')
     expect(tradeNameInput().getAttribute('aria-invalid')).toBeNull()
     expect(tradeNameInput().getAttribute('aria-describedby')).toBe('cari-create-trade-name-hint')
+    // Screen review B: the length hints are words, not "1–250" / "≤200".
+    expect(query('#cari-create-legal-name-hint').textContent).toBe('En çok 250 karakter')
+    expect(query('#cari-create-trade-name-hint').textContent).toBe('En çok 200 karakter')
     // The classification picker is NOT marked invalid and carries no error: leaving
     // it untouched is a complete answer, so flagging it would accuse the user of an
     // omission that is not one.
@@ -795,7 +798,7 @@ describe('C-02 the write gate in the real form (spec §4.2, §4.5)', () => {
     const user = userEvent.setup()
     installFetch({ create: () => jsonWithoutAck(mutationView(), 201) })
     renderAt('/cari/yeni')
-    await screen.findByLabelText('Taraf türü')
+    await screen.findByLabelText('Cari türü')
     await fillValid(user)
     await user.click(submitButton())
 
@@ -812,7 +815,7 @@ describe('C-02 an unknown attempt is re-validated before it is re-sent (spec §4
   async function unknownAttempt(user: ReturnType<typeof userEvent.setup>, config = {}) {
     const fetchLog = installFetch({ create: () => jsonWithoutAck(mutationView(), 201), ...config })
     renderAt('/cari/yeni')
-    await screen.findByLabelText('Taraf türü')
+    await screen.findByLabelText('Cari türü')
     await fillValid(user)
     await user.click(submitButton())
     await screen.findByText(/Sunucu bu işlemi onaylamadı/)
@@ -869,7 +872,7 @@ describe('C-02 an unknown attempt is re-validated before it is re-sent (spec §4
       },
     })
     renderAt('/cari/yeni')
-    await screen.findByLabelText('Taraf türü')
+    await screen.findByLabelText('Cari türü')
     await fillValid(user)
     await user.click(submitButton())
     await screen.findByText(/Sunucu bu işlemi onaylamadı/)
@@ -905,7 +908,7 @@ describe('C-02 a pending retry check loses to the user (spec §4.5)', () => {
       },
     })
     renderAt('/cari/yeni')
-    await screen.findByLabelText('Taraf türü')
+    await screen.findByLabelText('Cari türü')
     await fillValid(user)
     await user.click(submitButton())
     await screen.findByText(/Sunucu bu işlemi onaylamadı/)
@@ -935,7 +938,7 @@ describe('C-02 a pending retry check loses to the user (spec §4.5)', () => {
       },
     })
     renderAt('/cari/yeni')
-    await screen.findByLabelText('Taraf türü')
+    await screen.findByLabelText('Cari türü')
     await fillValid(user)
     await user.click(submitButton())
     await screen.findByText(/Sunucu bu işlemi onaylamadı/)
@@ -969,7 +972,7 @@ describe('C-02 the compatibility warning names only what is on screen (ca19 P2)'
       },
     })
     renderAt('/cari/yeni')
-    await screen.findByLabelText('Taraf türü')
+    await screen.findByLabelText('Cari türü')
     await fillValid(user)
     await user.click(submitButton())
     await screen.findByText(/Sunucu bu işlemi onaylamadı/)

@@ -34,7 +34,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks() })
 describe('party balance transfer unknown attempt (K3 P2-1)', () => {
   it('leaves an unknown transfer only through an explicit same-key final check that gets a decided answer', async () => {
     vi.mocked(fetchBalanceTransferPreview).mockResolvedValue({ type: 'ok-single', data: {
-      companyId: COMPANY_A, snapshotVersion: '7', openItemCount: 0, receiptCount: 0, paymentCount: 0, canRecord: true,
+      companyId: COMPANY_A, snapshotVersion: '7', openItemCount: 0, receiptCount: 0, paymentCount: 0, canRecord: true, endorsementCount: 0,
       currencies: [{ currencyId: currency, side: 'Debit', amount: '10.00', openReceivable: '10.00', openPayable: '0.00' }],
       ownerProof: { companyId: COMPANY_A, predecessorPartyId: oldParty, predecessorAccountId: oldAccount, successorPartyId: newParty,
         successorAccountId: newAccount, predecessorPartyVersion: '1', predecessorAccountVersion: '1', predecessorCode: 'ESKI',

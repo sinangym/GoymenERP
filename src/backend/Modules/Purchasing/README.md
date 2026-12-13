@@ -612,3 +612,40 @@ NOPO commercial review source: immutable actual invoice/physical-receipt facts, 
 `20261128200729_AddUnorderedInvoiceReceiptBindings` creates only the native company-scoped invoice/real receipt claim table and indexes (pure DDL Up). It preserves the existing ordered-receipt binding ledger. Down first runs one locked `UPDLOCK, HOLDLOCK` history guard and refuses with `THROW 52373` if any claim remains; retained history requires a forward fix. No existing history is rewritten. Unit migration/model parity and genuine occurrence → physical receipt → commercial review → invoice match/finalization SQL guard test sources are present; actual SQL and train acceptance remain pending.
 
 - `20261128215848_AddPurchaseUnorderedServiceAndMaterialShares`: immutable service controls and exact invoice quantity-share bindings. Generated from the combined model; no data rewrite. Down first refuses protected history with locked THROW 52376 (forward fix). SQL execution and train pins/CI/K3 remain pending.
+
+## B2c-2a — service (HZM) purchase lines without goods receipt
+
+SINAN-CEVAP 2026-12-09 on Issue #1189 (comment 7560369948 item 4 "Hizmet alışı: Mal kabul atlansın"; KIM-D67, KIM-D108,
+KIM-D125) and SINAN-CEVAP 7568477609 ("Hizmette de kg olsun"):
+
+- The Product owner answers an HZM card as purchasable by its code group without the family policy; its purchase unit is one of
+  kg, sefer, saat, adet (`ProductPurchaseSnapshotV1.IsService`). The unordered acceptance surface refuses an HZM card
+  (`service_not_receivable`).
+- A request/order line of an HZM card is verified in its service unit (`PurchaseUnitVerifier.VerifyAsync(..., service: true)`):
+  kg stays kilograms, saat is a service measure (`QuantityUnit.Measure`, `UnitIsMeasure`), sefer and adet are whole counts.
+- The order line carries `IsService`. It takes no goods receipt (domain `purchasing_service_line_not_receivable`; the acceptance
+  participant answers its existing `purchasing_acceptance_order_state_conflict`), no technical breakdown, no theoretical kg and
+  is not future supply (open-line, future-supply, schedule and Sales-linked supply reads skip it). No stock movement is created.
+- The incoming invoice matches a `purpose=service` product line directly to the approved order line (`serviceLines` in the match
+  request). The owner reads the order price (same calculator as goods), the ordered quantity and the quantity other invoices
+  already bound; Σ invoiced ≤ ordered. A price/quantity difference waits for the existing variance approval (maker/checker), then
+  the existing finalization; Finance receives a `service` line (no goods cost source). The binding is append-only
+  (`InvoiceServiceLineBindings`).
+- Fail-closed (open policy, not guessed): a foreign-currency invoice with a service-line share is refused
+  (`purchasing_invoice_service_line_rate_day_pending`) — the control-rate day of a service line is not decided. Only an Approved
+  order is matched; what a cancelled or closed order means for a service line is not decided.
+
+Migration `20261209225330_AddPurchaseServiceProductLines`: `UnitIsMeasure` on request/order lines, `IsService` on order lines, three
+checks and the binding table (pure DDL Up). Down first refuses with `THROW 52554` while any service line, saat line or binding
+exists (forward fix); an empty store rolls back.
+
+Partly invoiced service line (SINAN-CEVAP 7581557712, #1189 "Evet, faturasız kalan kapansın"): a line closure or an order cancel
+moves only the uninvoiced remainder (`PurchaseOrderLine.UninvoicedRemainder` = `RemainingQuantity` − the invoiced quantity the store
+binds under the order's line locks); 6 of 10 saat invoiced → 4 closed/cancelled. The invoiced part stays, so the invoice cap
+(ordered − cancelled − closed) equals it and no further invoice binds; a fully invoiced line has nothing to close/cancel. A
+service line has no acceptance, so its `RemainingQuantity` stays at the invoiced part after such a closure: a screen that shows what
+is still open on a service line reads `UninvoicedRemainder` (the cancel-impact preview does), not `RemainingQuantity`. Each closure
+and cancel stores what it held back (`PurchaseOrderLineClosureEvents.InvoicedServiceQuantity`,
+`PurchaseOrderCancellationHistory.InvoicedServiceLinesJson`) and the rebuild replays exactly that, never the current bindings.
+Migration `20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel` adds the two nullable columns and their checks (pure
+DDL Up); Down first refuses with `THROW 52555` while any held-back quantity is stored (forward fix).

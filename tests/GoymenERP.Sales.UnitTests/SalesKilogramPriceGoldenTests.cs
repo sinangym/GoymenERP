@@ -46,6 +46,14 @@ public sealed class SalesKilogramPriceGoldenTests
     }
 
     [Fact]
+    public void SINAN_CEVAP_7578572430_a_kg_service_line_enters_the_document_kg_price_sum_over_sum()
+    {
+        // Issue #1189 SINAN-CEVAP 7578572430 item 3 ("Hepsi birlikte"; not yet a row of ADET_KG_FORMUL_GOLDEN_V1): 1000 kg goods at
+        // 100 TL/kg plus 1000 kg painting service at 10 TL/kg → (100 000 + 10 000) / 2000 = 55,00 TL/kg.
+        Assert.Equal(55.00m, SalesKilogramPriceCalculator.Document([new(100000m, 1000m), new(10000m, 1000m)]).Value);
+    }
+
+    [Fact]
     public void SAT_D436_golden_K13_to_K15_and_K17_fail_closed()
     {
         Assert.Equal(SalesKilogramPriceState.TheoreticalKgUnavailable,

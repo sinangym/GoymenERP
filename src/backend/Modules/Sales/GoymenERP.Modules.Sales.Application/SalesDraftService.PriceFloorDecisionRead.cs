@@ -26,7 +26,7 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
             if (source.Lines is null) return new(SalesPriceFloorDecisionReadStateV1.Unavailable, null);
             source = source with { Lines = Array.AsReadOnly(source.Lines.ToArray()) };
             if (!ValidPriceFloorSource(source, scope.CompanyId, draftId)) return new(SalesPriceFloorDecisionReadStateV1.Unavailable, null);
-            var pending = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial)
+            var pending = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)
                 && x.Commercial.FloorException?.ApprovedAtUtc is null).ToArray();
             // SAT-D1: every native requester participates in SoD, not just the draft's creator or first line.
             if (pending.Any(x => x.Commercial.FloorException!.RequestedBy == scope.ActorId))
@@ -79,7 +79,7 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
     /// <summary>The existing selected-owner projection, also used for exact source/receipt binding; no IO or grant.</summary>
     public static SalesPriceFloorDecisionDetailV1 ProjectPriceFloorDecision(SalesPriceFloorDecisionSourceV1 source, SalesPriceDisclosure disclosure)
     {
-        var below = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial)).ToArray();
+        var below = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)).ToArray();
         var detail = new SalesPriceFloorDecisionDetailV1(source.CompanyId, source.DraftId, source.DocumentNo,
             source.Version.ToString(CultureInfo.InvariantCulture), source.Revision, source.State, source.ApprovalState,
             source.PartyId, source.CompanyAccountId, source.CurrencyId, source.BusinessDate,
@@ -116,7 +116,7 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
             && !string.IsNullOrWhiteSpace(x.ProductVersion) && !string.IsNullOrWhiteSpace(x.ProductCode)
             && !string.IsNullOrWhiteSpace(x.ProductName) && !string.IsNullOrWhiteSpace(x.Quantity)
             && x.OrderUnitId != Guid.Empty && x.Commercial is not null
-            && SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(x.Commercial))
+            && SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(x.Commercial, x.IsServiceLine))
         && source.Lines.Select(x => x.LineId).Distinct().Count() == source.Lines.Count
         && source.Lines.Select(x => x.LineNo).Distinct().Count() == source.Lines.Count;
 }

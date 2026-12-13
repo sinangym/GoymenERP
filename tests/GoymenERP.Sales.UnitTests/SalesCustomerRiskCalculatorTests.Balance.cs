@@ -114,6 +114,73 @@ public sealed partial class SalesCustomerRiskCalculatorBalanceTests
     }
 
     [Fact]
+    public void Golden_8_an_opening_or_endorsed_cheque_is_only_added_never_taken_out_of_the_balance()
+    {
+        // P2-f3 (SINAN-CEVAP 7545199574 §1, 7555933914 items 2 and 5): the receivable of an opening or endorsed cheque is
+        // already closed, so the cheque is added after the floor but not taken out of the balance. Opening cheque 40, no open
+        // receivable, supplier debt 80: balance 0 − 80 → 0, risk 0 + 40 = 40.
+        var evaluation = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl());
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (evaluation.Outcome, evaluation.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Mixed: a normal uncollected cheque 30 (covers an open receivable of 30) and an opening cheque 40, receivable 100, no
+        // deduction: balance 100 − 30 = 70, plus all cheques 70 → 140.
+        Assert.Equal(140m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(70m), documentaryRiskCovering: Tl(30m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // Null covering keeps the pre-P2-f meaning (all of it covers an open receivable): golden 6 unchanged, 40.
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+    }
+
+    [Fact]
+    public void Golden_10_an_endorsed_cheque_as_Finance_answers_it_closes_the_receivable_and_stays_in_the_risk()
+    {
+        // P2-f1a (SINAN-CEVAP 7555933914 items 1 and 2), in the shape Finance's port answers: the invoice installment of 40
+        // is still an open item (gross receivable 40), the endorsement closed it as customer credit (a deduction of 40 like
+        // an unallocated collection), the endorsed cheque is documentary risk 40 and covers nothing (covering 0). With the
+        // supplier debt 80: balance 40 − 40 − 80 → 0, risk 0 + 40 = 40.
+        var evaluation = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(40m, 80m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl());
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (evaluation.Outcome, evaluation.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Without supplier debt it is still 40 (counted once), never 80: balance 40 − 40 = 0, plus 40.
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(40m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl()).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // The endorsed cheque came back unpaid: the credit is gone, the cheque covers the re-opened receivable — 40 − 40 → 0,
+        // plus 40 → 40 (golden 7's shape).
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl(40m)).InLimitCurrency!.GrossRisk!.Value.Amount);
+    }
+
+    [Fact]
+    public void Golden_11_supplier_debt_closed_by_a_given_or_endorsed_cheque_is_not_deducted_in_a_dual_role_party()
+    {
+        // SINAN-CEVAP 7568133617 item 3 (SAT-D492 deducts only OPEN supplier debt), in the shape Finance's port answers.
+        // Dual-role account: receivable 40, supplier invoice 80. Before the decision the 80 was deducted: 40 − 80 → 0.
+        Assert.Equal(0m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(80m), documentaryRisk: Tl(), documentaryRiskCovering: Tl()).InLimitCurrency!.GrossRisk!.Value.Amount);
+        // An own cheque of 80 given to that supplier closed the debt: Finance deducts 0 → risk 40.
+        var given = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(0m), documentaryRisk: Tl(), documentaryRiskCovering: Tl());
+        Assert.Equal((SalesRiskOutcome.Within, 40m), (given.Outcome, given.InLimitCurrency!.GrossRisk!.Value.Amount));
+        // Endorsement variant: another customer's cheque of 80 endorsed to this account closed the supplier debt the same way;
+        // the endorsed cheque is that OTHER customer's documentary risk, not this one's → risk 40.
+        Assert.Equal(40m, SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(40m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(0m), documentaryRisk: Tl(), documentaryRiskCovering: Tl()).InLimitCurrency!.GrossRisk!.Value.Amount);
+    }
+
+    [Fact]
+    public void Golden_9_a_covering_part_larger_than_the_documentary_risk_or_unanswered_makes_the_check_unavailable()
+    {
+        var tooLarge = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(40m), documentaryRiskCovering: Tl(41m));
+        Assert.Equal(SalesRiskOutcome.Unavailable, tooLarge.Outcome);
+        Assert.Contains(new SalesRiskReason(SalesRiskComponents.DocumentaryRisk, SalesRiskReasonCodes.AmountInvalid), tooLarge.Reasons);
+        var unanswered = SalesCustomerRiskCalculator.Evaluate(Local, Local, Tl(100m), Tl(), Tl(), Tl(), Limit(1000m),
+            balanceDeductions: Tl(), documentaryRisk: Tl(40m),
+            documentaryRiskCovering: SalesRiskInput.Unavailable("finance_open_item_unreadable"));
+        Assert.Equal(SalesRiskOutcome.Unavailable, unanswered.Outcome);
+    }
+
+    [Fact]
     public void Golden_5_a_foreign_limit_never_rounds_the_intermediate_TL_values()
     {
         // Review A P1-1 (SAT-D206): USD limit at 40, EUR at 40.0199. 10 EUR = 400.199 TL exactly → 10.004975 USD → 10.00 USD,

@@ -26,11 +26,21 @@ import type {
   ReverseRequest,
 } from './contract'
 import type {
+  CreateCustomerInstrumentAllocationRequest,
+  CustomerInstrumentBulkSettleRequest,
   CustomerInstrumentCollectRequest,
+  CustomerInstrumentEndorseRequest,
+  CustomerInstrumentOverdueEndorsementRequest,
+  ReleaseCustomerInstrumentAllocationRequest,
   CustomerInstrumentReceiveRequest,
   CustomerInstrumentRiskRequest,
   CustomerInstrumentStatusChangeRequest,
 } from './customerInstrumentContract'
+import type {
+  GivenInstrumentIssueRequest,
+  GivenInstrumentPayRequest,
+  GivenInstrumentStatusChangeRequest,
+} from './givenInstrumentContract'
 import type { DraftContextRequest } from './draftContext'
 import type {
   ApprovePaymentReversalRequest,
@@ -109,6 +119,63 @@ export interface FinanceReceiptPort {
     scope: FinanceScope,
     idempotencyKey: string,
     request: CustomerInstrumentCollectRequest,
+  ): Promise<PortReply>
+  /**
+   * P2-f1a: endorse to a supplier — the customer's receivable and the supplier's debt close, no bank movement →
+   * `CustomerInstrumentCommandResult`.
+   */
+  endorseCustomerInstrument(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CustomerInstrumentEndorseRequest,
+  ): Promise<PortReply>
+  /**
+   * P2-f1c: `GET /finance/customer-instruments/overdue-endorsements?asOf=` →
+   * `ReadResult<CustomerInstrumentOverdueEndorsementPage>` (endorsed, not settled, due before the day).
+   */
+  overdueEndorsements(
+    scope: FinanceScope,
+    request: CustomerInstrumentOverdueEndorsementRequest,
+    signal: AbortSignal,
+  ): Promise<PortReply>
+  /** P2-f1c: `POST …/endorsement-settlements` → `CustomerInstrumentBulkSettleResult` (one command per item). */
+  settleEndorsements(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CustomerInstrumentBulkSettleRequest,
+  ): Promise<PortReply>
+  /** P2-f1c: `GET …/{id}/allocations` → `ReadResult<CustomerInstrumentAllocationPage>`. */
+  customerInstrumentAllocations(scope: FinanceScope, instrumentId: string, signal: AbortSignal): Promise<PortReply>
+  /** P2-f1c: `POST …/{id}/allocations` → `CustomerInstrumentAllocationCommandResult` (F-03, no money event). */
+  allocateCustomerInstrument(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CreateCustomerInstrumentAllocationRequest,
+  ): Promise<PortReply>
+  /** P2-f1c: `POST …/allocations/{allocationId}/release` → `CustomerInstrumentAllocationCommandResult`. */
+  releaseCustomerInstrumentAllocation(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: ReleaseCustomerInstrumentAllocationRequest,
+  ): Promise<PortReply>
+
+  /** P2-f1b: `GET /finance/given-instruments?cursor=` → `ReadResult<GivenInstrumentPage>`. */
+  listGivenInstruments(
+    scope: FinanceScope,
+    request: { readonly cursor: string | null },
+    signal: AbortSignal,
+  ): Promise<PortReply>
+  /** P2-f1b: `GET /finance/given-instruments/{id}` → `ReadResult<GivenInstrumentDetail>`. */
+  givenInstrumentDetail(scope: FinanceScope, instrumentId: string, signal: AbortSignal): Promise<PortReply>
+  /** P2-f1b: give an own cheque / note to a supplier (its debt closes) → `GivenInstrumentCommandResult`. */
+  issueGivenInstrument(scope: FinanceScope, idempotencyKey: string, request: GivenInstrumentIssueRequest): Promise<PortReply>
+  /** P2-f1b: the payment at maturity — the ONE bank outflow → `GivenInstrumentCommandResult`. */
+  payGivenInstrument(scope: FinanceScope, idempotencyKey: string, request: GivenInstrumentPayRequest): Promise<PortReply>
+  /** P2-f1b: return / cancel (the supplier's debt reopens) → `GivenInstrumentCommandResult`. */
+  changeGivenInstrumentStatus(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: GivenInstrumentStatusChangeRequest,
   ): Promise<PortReply>
 
   /**

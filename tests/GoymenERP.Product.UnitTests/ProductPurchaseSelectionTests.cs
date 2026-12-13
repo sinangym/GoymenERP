@@ -10,7 +10,7 @@ using static GoymenERP.Product.UnitTests.ProductSalesEligibilityServiceTests;
 
 namespace GoymenERP.Product.UnitTests;
 
-public sealed class ProductPurchaseSelectionTests
+public sealed partial class ProductPurchaseSelectionTests
 {
     private const string Version = ProductSalesEligibilityServiceTests.Version;
     private static readonly Guid PurchaseUnit = Guid.Parse("7a1d3b8e-2b7c-4c55-9d61-0a6f2f3b1c03");

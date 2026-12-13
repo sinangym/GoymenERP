@@ -315,14 +315,19 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
                 AcceptanceId = match.AcceptanceId, OrderId = match.OrderId, OrderLineId = match.OrderLineId, Quantity = match.Quantity,
             });
         }
-        var orders = invoice.Matches.Where(item => item.ServiceTypeId is null).DistinctBy(item => (item.InvoiceLineId, item.OrderLineId)).Select(match => new PurchaseInvoiceOrderBindingRow
+        var serviceLines = await PrepareServiceLineInvoiceBindingsAsync(invoice, lockedOrders, token);
+        var orders = invoice.Matches.Where(item => item.ServiceTypeId is null)
+            .Select(match => (match.InvoiceLineId, match.OrderId, match.OrderLineId, match.OrderVersion))
+            .Concat(invoice.ServiceLineMatches.Select(match => (match.InvoiceLineId, match.OrderId, match.OrderLineId, match.OrderVersion)))
+            .DistinctBy(item => (item.InvoiceLineId, item.OrderLineId)).Select(match => new PurchaseInvoiceOrderBindingRow
             {
                 CompanyId = invoice.CompanyId, InvoiceId = invoice.Id, InvoiceLineId = match.InvoiceLineId,
                 OrderId = match.OrderId, OrderLineId = match.OrderLineId, OrderVersion = match.OrderVersion,
                 SupplierPartyId = invoice.SupplierPartyId, RecordedAtUtc = timeProvider.GetUtcNow(),
             }).ToArray();
         return () => { dbContext.InvoiceReceiptBindings.AddRange(receipts); dbContext.InvoiceOrderBindings.AddRange(orders);
-            dbContext.ServiceInvoiceBindings.AddRange(services); dbContext.AdditionalCostInvoiceBindings.AddRange(expenses); };
+            dbContext.ServiceInvoiceBindings.AddRange(services); dbContext.AdditionalCostInvoiceBindings.AddRange(expenses);
+            dbContext.InvoiceServiceLineBindings.AddRange(serviceLines); };
     }
 
     private void AddInvoiceRevision(PurchaseIncomingInvoiceSnapshot snapshot, string json, DateTimeOffset now) => dbContext.IncomingInvoiceRevisions.Add(new()
@@ -394,7 +399,8 @@ internal static class PurchaseInvoiceVarianceOrderProof
         PurchaseIncomingInvoice invoice, CancellationToken token)
     {
         var shares = invoice.Matches.Select(x => (Id: x.OrderId, Version: x.OrderVersion))
-            .Concat(invoice.AdditionalCosts.Select(x => (Id: x.OrderId, Version: x.SourceOrderVersion))).Distinct().ToArray();
+            .Concat(invoice.AdditionalCosts.Select(x => (Id: x.OrderId, Version: x.SourceOrderVersion)))
+            .Concat(invoice.ServiceLineMatches.Select(x => (Id: x.OrderId, Version: x.OrderVersion))).Distinct().ToArray();
         var ids = shares.Select(x => x.Id).Distinct().ToArray();
         if (invoice.CompanyId != company || ids.Length == 0 || shares.Any(x => x.Id == Guid.Empty || x.Version < 1)) return null;
         var rows = await database.Orders.AsNoTracking().Where(x => x.CompanyId == company && ids.Contains(x.Id)).ToArrayAsync(token);

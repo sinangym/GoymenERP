@@ -16,6 +16,21 @@ public sealed partial class FinanceDbContext
     internal const string PartyBalanceTransferEvidenceCheck = "ISJSON([OwnerProofJson]) = 1 AND ISJSON([EvidenceJson]) = 1 AND ISJSON([CurrenciesJson]) = 1 "
         + "AND ISJSON([AssignmentSnapshotJson]) = 1 AND LEN([SnapshotVersion]) = 64 AND LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0";
 
+    /// <summary>A beneficiary account of an allocation: both ids or neither, never the empty id.</summary>
+    internal const string AllocationBeneficiaryCheck = "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR "
+        + "([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL "
+        + "AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')";
+
+    /// <summary>P2-f1d (SINAN-CEVAP 7578572430 item 2): kind 4 is an endorsed customer instrument's unallocated credit.</summary>
+    internal const string PartyBalanceAssignmentIdentityCheck = "[Kind] IN (1,2,3,4) AND [Version] >= 1 "
+        + "AND [SourceId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [OriginalPartyId] <> '00000000-0000-0000-0000-000000000000' AND [OriginalAccountId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [CurrentPartyId] <> '00000000-0000-0000-0000-000000000000' AND [CurrentAccountId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [CurrentAccountId] <> [OriginalAccountId] AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([AvailableAmountText]) > 0 AND [AvailableAmountText] NOT LIKE '%[^0-9.]%' "
+        + "AND [AvailableAmountText] NOT LIKE '%.%.%' AND [AvailableAmountText] NOT LIKE '.%' AND [AvailableAmountText] NOT LIKE '%.'";
+
     private void ConfigurePartyBalanceTransfers(ModelBuilder model)
     {
         var transfer = model.Entity<FinancePartyBalanceTransferRow>();
@@ -39,13 +54,7 @@ public sealed partial class FinanceDbContext
 
         var assignment = model.Entity<FinancePartyBalanceAssignmentRow>();
         assignment.ToTable("PartyBalanceAssignments", Schema, table =>
-            table.HasCheckConstraint("CK_PartyBalanceAssignments_Identity", "[Kind] IN (1,2,3) AND [Version] >= 1 "
-                + "AND [SourceId] <> '00000000-0000-0000-0000-000000000000' "
-                + "AND [OriginalPartyId] <> '00000000-0000-0000-0000-000000000000' AND [OriginalAccountId] <> '00000000-0000-0000-0000-000000000000' "
-                + "AND [CurrentPartyId] <> '00000000-0000-0000-0000-000000000000' AND [CurrentAccountId] <> '00000000-0000-0000-0000-000000000000' "
-                + "AND [CurrentAccountId] <> [OriginalAccountId] AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
-                + "AND LEN([AvailableAmountText]) > 0 AND [AvailableAmountText] NOT LIKE '%[^0-9.]%' "
-                + "AND [AvailableAmountText] NOT LIKE '%.%.%' AND [AvailableAmountText] NOT LIKE '.%' AND [AvailableAmountText] NOT LIKE '%.'"));
+            table.HasCheckConstraint("CK_PartyBalanceAssignments_Identity", PartyBalanceAssignmentIdentityCheck));
         assignment.HasKey(x => new { x.CompanyId, x.Kind, x.SourceId, x.CurrentAccountId });
         assignment.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
         assignment.Property(x => x.Version).IsConcurrencyToken();
@@ -54,10 +63,7 @@ public sealed partial class FinanceDbContext
         assignment.HasOne<FinancePartyBalanceTransferRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LastTransferId })
             .OnDelete(DeleteBehavior.Restrict);
 
-        const string allocationPair = "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR "
-            + "([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL "
-            + "AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' "
-            + "AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')";
+        const string allocationPair = AllocationBeneficiaryCheck;
         model.Entity<FinanceAllocationRow>().ToTable("Allocations", Schema,
             table => table.HasCheckConstraint("CK_Allocations_Beneficiary", allocationPair));
         model.Entity<FinancePaymentAllocationRow>().ToTable("PaymentAllocations", Schema,

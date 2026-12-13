@@ -40,7 +40,7 @@ const LABEL = 'SYNR21-COUNT-1'
 const COUNT_REASON = 'SENTETIK AT-037 sayım farkı'
 const DECISION_NOTE = 'SENTETIK AT-037 ikinci kişi onayı'
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const PANEL_HEADING = 'Sayım ve fark (ST-05)'
+const PANEL_HEADING = 'Sayım ve fark'
 
 interface StockCountView {
   readonly countId: string

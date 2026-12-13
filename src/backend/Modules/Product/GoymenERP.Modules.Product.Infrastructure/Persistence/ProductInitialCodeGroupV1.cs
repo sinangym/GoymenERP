@@ -23,7 +23,8 @@ public static class ProductInitialCodeGroupV1
     public static readonly Guid InsGroupId = Guid.Parse("7ced2162-4fec-51f4-ad79-1b86b0591adb");
     public static readonly Guid HadGroupId = Guid.Parse("c24b6c61-c6e6-55b6-a9e9-fe856080916f");
     public static readonly Guid HrdGroupId = Guid.Parse("f8d0e107-caca-552b-ac23-8117f4d80f4a");
-    public static readonly Guid HzmGroupId = Guid.Parse("06c8b876-2a0c-5abd-a210-bcb78c66c1fa");
+    /// <summary>HZM; its card rules (no stock unit, no family) live in <c>ProductServiceCodeGroupV1</c>.</summary>
+    public static readonly Guid HzmGroupId = Application.ProductServiceCodeGroupV1.HzmGroupId;
 
     public static ProductCodeGroupRow Sac() => ProductCodeGroupRow.Define(SacGroupId, "Sac", "SAC");
     public static ProductCodeGroupRow Brp() => ProductCodeGroupRow.Define(BrpGroupId, "Boru ve profil", "BRP");
@@ -35,6 +36,15 @@ public static class ProductInitialCodeGroupV1
 
     /// <summary>The five groups released by <c>ReleaseOpeningProductCodeGroups</c>, in migration order.</summary>
     public static IReadOnlyList<ProductCodeGroupRow> OpeningGroups() => [Brp(), Ins(), Had(), Hrd(), Hzm()];
+
+    /// <summary>
+    /// The stockable groups whose cards cannot be activated while they have no family (SINAN-CEVAP 2026-12-09 on
+    /// Issue #1189, "Aile gelmeden aktif olmasın": SAC, BRP, INS, HAD; KIM-D108, DEC-PRD-010). Such a card is still
+    /// created (and imported) as a draft and waits there until its family is assigned. HRD and HZM are not listed:
+    /// the decision names only the four stockable groups.
+    /// </summary>
+    public static IReadOnlySet<Guid> FamilyRequiredForActivationGroupIds { get; } =
+        new HashSet<Guid> { SacGroupId, BrpGroupId, InsGroupId, HadGroupId };
 
     /// <summary>Every released group after the latest code-group migration: SAC plus the opening groups.</summary>
     public static IReadOnlyList<ProductCodeGroupRow> Released() => [Sac(), .. OpeningGroups()];

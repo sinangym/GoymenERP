@@ -93,14 +93,19 @@ public sealed partial class SalesStore
                 var line = stored.Visible.Lines.SingleOrDefault(x => x.LineNo == old.LineNo);
                 if (next is null || line is null || line.LineId == Guid.Empty || old.LineNo < 1) return null;
                 var prior = old.Commercial(); var current = next.Commercial();
-                if (!SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(prior)
-                    || !SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(current)
+                // #1293 B P1-1: the binding's WithServiceFact rule (below the floor, no request, unchanged) marks the service line.
+                var service = SalesOrderDraft.IsBelowPriceFloor(prior) && prior.FloorException is null && current == prior;
+                if (!SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(prior, service)
+                    || !SalesPriceFloorDecisionDigestsV1.MatchesCommercialSnapshot(current, service)
                     || line.UnitPrice != current.UnitPrice || line.PriceUnitId != current.PriceUnitId
                     || line.DiscountPercent != current.DiscountPercent
                     || old.NetUnitPrice != SalesLinePriceCalculator.NetUnitPriceText(prior)
                     || next.NetUnitPrice != SalesLinePriceCalculator.NetUnitPriceText(current)
                     || !FloorJsonEquals(old.Tax.GetRawText(), next.Tax.GetRawText())) return null;
-                if (SalesOrderDraft.IsBelowPriceFloor(prior))
+                // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no floor control. It never carries an exception
+                // request and the decision does not name it; the domain refuses a goods line below the floor without one, so an
+                // unrequested, unchanged below-floor line in a recorded decision can only be such a line (the binding marks it the same way).
+                if (SalesOrderDraft.IsBelowPriceFloor(prior) && !service)
                 {
                     if (prior.FloorException is not { IsApproved: false } f || f.RequestedBy == attempt.ActorId
                         || string.IsNullOrWhiteSpace(f.RequestedBy) || current.FloorException is not { IsApproved: true } decided

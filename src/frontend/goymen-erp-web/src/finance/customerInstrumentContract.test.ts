@@ -14,6 +14,8 @@ import {
   INSTRUMENT_COMPANY,
   INSTRUMENT_CURRENCY,
   INSTRUMENT_SOURCE,
+  SUPPLIER_ACCOUNT,
+  SUPPLIER_PARTY,
   instrumentBody,
 } from './customerInstrumentFixtures'
 
@@ -59,9 +61,32 @@ describe('customer instrument decoders', () => {
     }
     const decoded = decodeCustomerInstrumentDetail(detail, INSTRUMENT_COMPANY)
     expect(decoded.ok && decoded.value.availableActions).toEqual(['DepositForCollection', 'Collect'])
-    expect(decodeCustomerInstrumentDetail({ ...detail, availableActions: ['Endorse'] }, INSTRUMENT_COMPANY).ok).toBe(false)
+    expect(decodeCustomerInstrumentDetail({ ...detail, availableActions: ['Endorse', 'SettleEndorsement'] },
+      INSTRUMENT_COMPANY).ok).toBe(true)
+    expect(decodeCustomerInstrumentDetail({ ...detail, availableActions: ['Collateral'] }, INSTRUMENT_COMPANY).ok).toBe(false)
     expect(decodeCustomerInstrumentPage({ companyId: INSTRUMENT_COMPANY, items: [instrumentBody()], nextCursor: null },
       INSTRUMENT_COMPANY).ok).toBe(true)
+  })
+
+  it('P2-f1a: an endorsed instrument names its supplier account, and only an endorsed one may', () => {
+    const endorsee = { endorseePartyId: SUPPLIER_PARTY, endorseeCompanyAccountId: SUPPLIER_ACCOUNT }
+    for (const status of ['Endorsed', 'EndorsementSettled', 'Bounced', 'ReturnedToCustomer']) {
+      const decoded = decodeCustomerInstrument(instrumentBody({ status, ...endorsee }), INSTRUMENT_COMPANY)
+      expect(decoded.ok && decoded.value.endorseeCompanyAccountId).toBe(SUPPLIER_ACCOUNT)
+    }
+    const refused = [
+      instrumentBody({ status: 'EndorsementSettled' }),
+      instrumentBody({ status: 'Endorsed', endorseePartyId: SUPPLIER_PARTY }),
+      instrumentBody({ status: 'Endorsed', endorseeCompanyAccountId: SUPPLIER_ACCOUNT }),
+      instrumentBody({ status: 'Endorsed', endorseePartyId: SUPPLIER_PARTY,
+        endorseeCompanyAccountId: 'c6000000-0000-4000-8000-000000000006' }),
+      instrumentBody({ status: 'InPortfolio', ...endorsee }),
+      instrumentBody({ status: 'AtBankForCollection', treasuryAccountId: INSTRUMENT_BANK, ...endorsee }),
+      instrumentBody({ status: 'Endorsed', endorseePartyId: 'not-a-uuid', endorseeCompanyAccountId: SUPPLIER_ACCOUNT }),
+      instrumentBody({ status: 'Endorsed', treasuryAccountId: INSTRUMENT_BANK, ...endorsee }),
+      (({ endorseePartyId: _omitted, ...rest }) => rest)(instrumentBody()),
+    ]
+    for (const body of refused) expect(decodeCustomerInstrument(body, INSTRUMENT_COMPANY).ok).toBe(false)
   })
 
   it('a command result carries a resource only when it succeeded', () => {

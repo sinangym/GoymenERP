@@ -8,13 +8,16 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// controlled dictionaries) comes from the Product-owned registry through
 /// <see cref="IProductFamilyDefinitionSourceV2"/> (PRD-FAM-1). An
 /// implementation must never report "no errors" for a
-/// family it holds no accepted rule set for, and must not infer requiredness, scale or
+/// family it holds no accepted rule set for (it answers the field error instead), and must not infer requiredness, scale or
 /// tracking from completeness labels, examples or the U-09 candidate table.
 /// </summary>
 public interface IProductFamilyRequirementPolicyV1
 {
-    /// <returns>Empty only when an accepted rule set covers the card's family and passes.</returns>
-    /// <exception cref="ProductOperationException">503 when no accepted rule set applies.</exception>
+    /// <returns>Empty only when an accepted rule set covers the card's family and passes. A card with no
+    /// family is <c>familyId</c> <c>required</c>; a family no accepted rule set covers is <c>familyId</c>
+    /// <c>family_rule_set_unavailable</c> (<see cref="ProductFamilyPolicyCodesV1"/>).</returns>
+    /// <exception cref="ProductOperationException">503 when no released definition (or no policy) is available
+    /// at all, or the release is malformed.</exception>
     Task<IReadOnlyList<ProductFieldError>> ValidateAsync(ProductCardView card, CancellationToken cancellationToken);
 }
 

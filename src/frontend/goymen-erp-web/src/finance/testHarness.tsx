@@ -42,10 +42,19 @@ import type {
   RejectPaymentReversalRequest,
 } from './paymentReversalContract'
 import type {
+  CreateCustomerInstrumentAllocationRequest,
+  CustomerInstrumentBulkSettleRequest,
   CustomerInstrumentCollectRequest,
+  CustomerInstrumentEndorseRequest,
   CustomerInstrumentReceiveRequest,
+  ReleaseCustomerInstrumentAllocationRequest,
   CustomerInstrumentStatusChangeRequest,
 } from './customerInstrumentContract'
+import type {
+  GivenInstrumentIssueRequest,
+  GivenInstrumentPayRequest,
+  GivenInstrumentStatusChangeRequest,
+} from './givenInstrumentContract'
 import { clearAttemptStore } from './receiptCommand'
 import { clearBankAttemptStore } from './bankAccountCommand'
 import { DRAFT_CONTEXT_EXAMPLE, EXAMPLE_BANK, EXAMPLE_COMPANY, EXAMPLE_CURRENCY, NEGATIVE_EXAMPLE, NORMAL_EXAMPLE } from './contractExamples'
@@ -91,6 +100,13 @@ type CommandName =
   | 'receiveCustomerInstrument'
   | 'changeCustomerInstrumentStatus'
   | 'collectCustomerInstrument'
+  | 'endorseCustomerInstrument'
+  | 'settleEndorsements'
+  | 'allocateCustomerInstrument'
+  | 'releaseCustomerInstrumentAllocation'
+  | 'issueGivenInstrument'
+  | 'payGivenInstrument'
+  | 'changeGivenInstrumentStatus'
 type ReadName =
   | 'listBankAccounts'
   | 'listSources'
@@ -107,6 +123,10 @@ type ReadName =
   | 'listCustomerInstruments'
   | 'customerInstrumentDetail'
   | 'customerInstrumentRisk'
+  | 'overdueEndorsements'
+  | 'customerInstrumentAllocations'
+  | 'listGivenInstruments'
+  | 'givenInstrumentDetail'
   | 'partyLedger'
   | 'partyBalance'
 
@@ -132,6 +152,13 @@ export interface CommandCall {
     | CustomerInstrumentReceiveRequest
     | CustomerInstrumentStatusChangeRequest
     | CustomerInstrumentCollectRequest
+    | CustomerInstrumentEndorseRequest
+    | CustomerInstrumentBulkSettleRequest
+    | CreateCustomerInstrumentAllocationRequest
+    | ReleaseCustomerInstrumentAllocationRequest
+    | GivenInstrumentIssueRequest
+    | GivenInstrumentPayRequest
+    | GivenInstrumentStatusChangeRequest
     | ApprovalCall
   resolve(reply: PortReply): Promise<void>
   reject(): Promise<void>
@@ -213,6 +240,17 @@ export function recordingPort(respond: ReadResponder) {
     receiveCustomerInstrument: command('receiveCustomerInstrument'),
     changeCustomerInstrumentStatus: command('changeCustomerInstrumentStatus'),
     collectCustomerInstrument: command('collectCustomerInstrument'),
+    endorseCustomerInstrument: command('endorseCustomerInstrument'),
+    overdueEndorsements: read('overdueEndorsements') as FinanceReceiptPort['overdueEndorsements'],
+    settleEndorsements: command('settleEndorsements'),
+    customerInstrumentAllocations: read('customerInstrumentAllocations') as FinanceReceiptPort['customerInstrumentAllocations'],
+    allocateCustomerInstrument: command('allocateCustomerInstrument'),
+    releaseCustomerInstrumentAllocation: command('releaseCustomerInstrumentAllocation'),
+    listGivenInstruments: read('listGivenInstruments') as FinanceReceiptPort['listGivenInstruments'],
+    givenInstrumentDetail: read('givenInstrumentDetail') as FinanceReceiptPort['givenInstrumentDetail'],
+    issueGivenInstrument: command('issueGivenInstrument'),
+    payGivenInstrument: command('payGivenInstrument'),
+    changeGivenInstrumentStatus: command('changeGivenInstrumentStatus'),
     listBankAccounts: read('listBankAccounts') as FinanceReceiptPort['listBankAccounts'],
     listSources: read('listSources') as FinanceReceiptPort['listSources'],
     sourceDetail: read('sourceDetail') as FinanceReceiptPort['sourceDetail'],

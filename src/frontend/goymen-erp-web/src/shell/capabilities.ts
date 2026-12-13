@@ -233,6 +233,8 @@ export const CAPABILITY = {
   /** F-02 one draft. Route `/finans/tahsilatlar/:sourceId`. A SEPARATE grant from the list. */
   financeReceiptsDetail: 'finance.receipts.detail',
   financeCustomerInstrumentsList: 'finance.customer-instruments.list',
+  /** P2-f1b given (own) cheque / note register. Route `/finans/verilen-cek-senetleri`, owner the Finance lane. */
+  financeGivenInstrumentsList: 'finance.given-instruments.list',
   financeOfficialInvoiceImportUpload: 'finance.official-invoice-import.upload',
   financeOfficialInvoiceImportApprove: 'finance.official-invoice-import.approve',
   financeAllocationsList: 'finance.allocations.list',
@@ -609,6 +611,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeReceiptsDraft]: '/finans/tahsilatlar/yeni',
   [CAPABILITY.financeReceiptsDetail]: '/finans/tahsilatlar/:sourceId',
   [CAPABILITY.financeCustomerInstrumentsList]: '/finans/musteri-cek-senetleri',
+  [CAPABILITY.financeGivenInstrumentsList]: '/finans/verilen-cek-senetleri',
   [CAPABILITY.financeOfficialInvoiceImportUpload]: '/finans/onayli-fatura-taksit-kaynagi-yukle',
   [CAPABILITY.financeOfficialInvoiceImportApprove]: '/finans/resmi-fatura-aktarim-onaylari',
   [CAPABILITY.financeAllocationsList]: '/finans/dagitimlar',

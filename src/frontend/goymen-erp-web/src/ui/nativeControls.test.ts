@@ -13,6 +13,7 @@ const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const css = stripComments(read('src/ui/nativeControls.module.css'))
 const tokens = new Set([...stripComments(read('src/ui/tokens.css')).matchAll(/(--goy-ds-[-\w]+)\s*:/g)].map((m) => m[1]))
 const shell = read('src/shell/AppShell.tsx')
+const tokenCss = stripComments(read('src/ui/tokens.css'))
 
 /** Splits on commas that are not inside parentheses. */
 function splitTopLevel(text: string): string[] {
@@ -100,6 +101,21 @@ describe('UX-03 native control base', () => {
     const buttonRule = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1]).find((s) => s.includes('button,'))
     expect(buttonRule).toContain('button')
     expect(buttonRule).toContain("input[type='submit']")
+  })
+
+  it('gives class-less links the accent colour, visited included, and class-less headings descending sizes', () => {
+    const rule = (selector: string) => {
+      const match = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => m[1].replace(/\s+/g, ' ').trim() === selector)
+      expect(match, selector).toBeDefined()
+      return match![2]
+    }
+    expect(rule('.nativeBase :where(a[href]):where(:not([class]))')).toContain('var(--goy-ds-color-accent-text)')
+    expect(rule('.nativeBase :where(a[href]):where(:not([class]):visited)')).toContain('var(--goy-ds-color-accent-text)')
+    const size = (level: string) => rule(`.nativeBase :where(${level}):where(:not([class]))`).match(/font-size:\s*var\((--[-\w]+)\)/)![1]
+    expect([size('h1'), size('h2'), size('h3')]).toEqual(['--goy-ds-font-size-h1', '--goy-ds-font-size-h2', '--goy-ds-font-size-h3'])
+    const rem = (name: string) => Number(tokenCss.match(new RegExp(`${name}:\\s*([\\d.]+)rem`))![1])
+    expect(rem('--goy-ds-font-size-h1')).toBeGreaterThan(rem('--goy-ds-font-size-h2'))
+    expect(rem('--goy-ds-font-size-h2')).toBeGreaterThan(rem('--goy-ds-font-size-h3'))
   })
 
   it('the shell puts it on the main content area', () => {

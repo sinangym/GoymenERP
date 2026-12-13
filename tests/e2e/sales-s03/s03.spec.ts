@@ -69,7 +69,7 @@ function watchDrafts(page: Page): DraftTraffic {
 }
 
 async function expectEmptyList(page: Page, traffic: DraftTraffic): Promise<void> {
-  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişi taslakları' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Satış siparişleri' })).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-state="empty-no-data"]')).toBeVisible()
   await expect(page.getByRole('table')).toHaveCount(0)
   expect(traffic.reads, 'the empty list is the real API answer, not a local default').toBeGreaterThan(0)
@@ -107,10 +107,16 @@ test('S03-V2A-02 the granted actor\'s create attempt is refused honestly by the 
   if (await form.count()) {
     // Only reachable once the owners publish currency and product lists (v2b): then the save itself
     // must be refused by the owners today, never stored.
-    const customer = page.getByLabel('Cari ve şirket hesabı')
+    // Screen review C4: the customer is one search-and-choose box; its first listed account is chosen.
+    const customer = page.getByRole('combobox', { name: 'Cari ve şirket hesabı' })
+    await customer.click()
+    await customer.press('ArrowDown')
+    const firstAccount = page.getByRole('listbox', { name: 'Cari hesaplar' }).getByRole('option').first()
+    if (await firstAccount.count()) await firstAccount.click()
+    else await customer.press('Escape')
     const currency = page.getByLabel('Para birimi')
     const product = page.getByLabel('Ürün').first()
-    for (const control of [customer, currency, product]) {
+    for (const control of [currency, product]) {
       const offered = await control.locator('option:not([value=""])').count()
       if (offered > 0) await control.selectOption({ index: 1 })
     }
