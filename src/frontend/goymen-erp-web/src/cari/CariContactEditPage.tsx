@@ -76,7 +76,7 @@ import {
   type RowIntent,
   type RowProblem,
 } from './contactEditModel'
-import { CARI_CONTACT_TEXT as TEXT } from './cariCommandText'
+import { CARI_CONTACT_TEXT as TEXT, CARI_CONTRACT_REFUSAL_TEXT } from './cariCommandText'
 import { CommandAttemptNotice } from './CommandAttemptNotice'
 import { useCommandAttempt } from './useCommandAttempt'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
@@ -804,9 +804,9 @@ function ContactEditor({ namespace }: { readonly namespace: string | null }) {
         <BackLinks partyId={partyId} />
         <div role="alert" data-state="client-contract">
           <p>
-            <strong>Uyumlu istemci gerekli</strong>
+            <strong>{CARI_CONTRACT_REFUSAL_TEXT.title}</strong>
           </p>
-          <p>Bu cari işlemi desteklenen istemci sözleşmesi ile yeniden açılmalıdır. Sayfayı yenileyin.</p>
+          <p>{CARI_CONTRACT_REFUSAL_TEXT.reloadOnly}</p>
         </div>
       </section>
     )
