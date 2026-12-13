@@ -1,4 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,renderHook,screen,waitFor,within} from '@testing-library/react'
 import {WorkSourceVoucherFacts} from './WorkSourceVoucherFacts'
 import {SOURCE_VOUCHER_WORK_KIND as kind,SOURCE_VOUCHER_WORK_CAPABILITY as cap,SOURCE_VOUCHER_WORK_TEXT as T,isSourceVoucherDecisionRequest} from './workSourceVoucherDecision'
@@ -23,7 +24,7 @@ describe('staged source voucher human facts and existing frozen command protocol
   const region=screen.getByRole('region',{name:T.title}),table=within(region).getByRole('table',{name:T.lines})
   expect(table.querySelectorAll('thead th')).toHaveLength(9);expect(table.querySelectorAll('tbody tr')).toHaveLength(137)
   expect(table.querySelectorAll('tbody tr')[136]?.textContent).toContain('SENTETIK full account 136')
-  for(const raw of [h.voucher.finalizedVersion,h.voucher.mappingVersion,h.createdAtUtc,'1.0000','0001-01-02','9999-12-31','SENTETIK-57'])expect(region.textContent).toContain(raw)
+  for(const raw of [h.voucher.finalizedVersion,h.voucher.mappingVersion,h.createdAtUtc,'1.0000','0001-01-02','9999-12-31','SENTETIK-57'])expectFactShown(region,raw)
   expect(within(region).getByText(N.statuses.AwaitingApproval)).toBeTruthy();expect(within(region).queryByRole('button')).toBeNull()
   expect(within(region).queryByRole('textbox')).toBeNull();expect(within(region).queryByRole('combobox')).toBeNull()
   for(const privateKey of ['sourceFactsDigest','previewDigest','approvalReceipt','sourceVoucherProof'])expect(region.textContent).not.toContain(privateKey)
@@ -38,7 +39,7 @@ describe('staged source voucher human facts and existing frozen command protocol
   const region=screen.getByRole('region',{name:T.title}),reversal=screen.getByRole('heading',{name:T.reversal})
   expect(reversal.nextElementSibling?.querySelectorAll('dt')).toHaveLength(16)
   expect(region.textContent).toContain(h.voucher.cancellationReason);expect(region.textContent).toContain('SENTETIK retained reversal reason')
-  expect(region.textContent).toContain('2147483647');expect(region.textContent).toContain(h.voucher.reversalProposal!.proposedAtUtc)
+  expect(region.textContent).toContain('2147483647');expectFactShown(region,h.voucher.reversalProposal!.proposedAtUtc)
   expect(region.textContent).toContain(N.statuses[h.voucher.status]);expect(screen.queryByRole('button')).toBeNull()
  })
  it('uses the existing journal to restore only the original four-field body/key after current Posted2/cancelled facts',async()=>{
