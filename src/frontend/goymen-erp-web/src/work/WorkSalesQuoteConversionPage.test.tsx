@@ -1,5 +1,5 @@
 import {useEffect} from 'react'
-import {formatFactValue} from './workText'
+import {expectFactShown} from './factInstantTesting'
 import {afterEach,describe,it,expect,vi} from 'vitest'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
@@ -52,7 +52,7 @@ describe('Selected quote full human facts and generic Work lifecycle',()=>{
   const lines=Array.from({length:13},(_,i)=>({...first,lineId:`d4d4d4d4-0000-4000-8000-${String(i+1).padStart(12,'0')}`,lineNo:i+1,productName:`SENTETIK quote product ${i+1}`}))
   render(<WorkSalesQuoteConversionFacts human={{...h,quote:{...h.quote,quote:{...h.quote.quote,lineCount:lines.length},lines}}}/> )
   const region=screen.getByRole('region',{name:T.title});expect(region.querySelectorAll('dt')).toHaveLength(21+17+13*15+4+6+3)
-  for(const value of [h.quote.quote.version,first.productVersion,first.quantity,h.quote.note!,first.note!,h.request.note!,h.request.requestedAtUtc,h.quote.expiryApprovals[0]!.approvedBy,'SENTETIK quote product 13','00042.5000'])expect(region.textContent).toContain(formatFactValue(String(value)))
+  for(const value of [h.quote.quote.version,first.productVersion,first.quantity,h.quote.note!,first.note!,h.request.note!,h.request.requestedAtUtc,h.quote.expiryApprovals[0]!.approvedBy,'SENTETIK quote product 13','00042.5000'])expectFactShown(region,String(value))
   for(const key of ['sourceFactsDigest','previewDigest','salesQuoteConversionProof','originalDecisionReceipt'])expect(region.textContent).not.toContain(key)
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
  })

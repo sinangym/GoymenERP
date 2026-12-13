@@ -1,5 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
-import {formatFactValue} from './workText'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
@@ -25,7 +25,7 @@ function result(approve=true,replayed=false){return json({companyId:COMPANY_A,ki
 describe('price-free risk exception Work human and frozen native decisions',()=>{
  it('displays all native exception/current-order facts in separate readonly sections without price or private proof',()=>{
   const h=human(COMPANY_A),r=h.exception;render(<WorkSalesRiskExceptionFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
-  for(const value of [h.companyId,h.exceptionId,h.orderDocumentNo,h.orderVersion,r.orderId,String(r.exceptionNo),r.loadingInstructionId,r.version,r.reason,r.requestedBy,r.requestedAtUtc])expect(region.textContent).toContain(formatFactValue(String(value)))
+  for(const value of [h.companyId,h.exceptionId,h.orderDocumentNo,h.orderVersion,r.orderId,String(r.exceptionNo),r.loadingInstructionId,r.version,r.reason,r.requestedBy,r.requestedAtUtc])expectFactShown(region,String(value))
   // G7: the instant reads as a date and time, never as the raw ISO text the server sent.
   expect(region.textContent).not.toContain(r.requestedAtUtc)
   for(const title of [T.exception,T.order])expect(within(region).getByRole('heading',{name:title})).toBeTruthy()
