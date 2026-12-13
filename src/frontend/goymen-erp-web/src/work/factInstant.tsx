@@ -29,3 +29,11 @@ export function FactInstantText({ value }: { readonly value: FactInstant }) {
 export function instantNode(value: string | null) {
   return value === null ? null : <FactInstantText value={{ instant: value }} />
 }
+
+/**
+ * A field the server contract names as an instant (`…AtUtc`). For panels that render a record by its field names:
+ * the name, not the text of the value, decides that it is shown as a date and time.
+ */
+export function isInstantField(key: string): boolean {
+  return key.endsWith('AtUtc')
+}
