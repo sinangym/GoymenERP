@@ -921,7 +921,8 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 VERIFIER.shard_executions("A")
 
     def test_broad_parts_split_each_group_evenly_and_partition_the_broad_inventory(self) -> None:
-        # 1 December 2026: nine broad jobs, A/B/C groups and the regression gate unchanged.
+        # 1 December 2026: nine broad jobs; 13 December 2026: group A in three parts, ten broad jobs.
+        # The A/B/C groups and the regression gate are unchanged.
         self.assertEqual({"A": 3, "B": 4, "C": 3}, VERIFIER.BROAD_SHARD_PARTS)
         self.assertEqual(("A1", "A2", "A3", "B1", "B2", "B3", "B4", "C1", "C2", "C3"), tuple(VERIFIER.BROAD_SHARDS))
         covered: dict[str, int] = {}
