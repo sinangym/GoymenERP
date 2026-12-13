@@ -145,12 +145,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # #1293 B review 3 P1-1 (held-back invoiced service quantities, +1 migration): helper measured 2093 risky inputs, 445 migrations.
 # tren-8 combined tree on main 9e245a6: helper measured 2105 risky inputs, 449 migrations.
 # tren-9 combined tree (tren-8 head 1bea338 + tren-9 work PRs): helper measured 2124 risky inputs, 454 migrations.
+# tren-10 combined tree (#1345 home charts and receivable-aging summary; same file set): helper measured 2124 risky inputs, 454 migrations.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2124
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '66f29ae83c6373df491f13c9df4716226e2651225741f1c895391d790d274dbb'
+    'b06b1772ed32f3d5b649cfd7cb4d683b970fee88124341b08c9323bc40b74ee9'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1939,7 +1940,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs": "40bdfe7ecdd7a4ed4494c1052e591ad451a72fd2e5a8ea97b96933947a2ea002",
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': 'c30b9be9eb5ca319a735e3fa645c1807b7ea724bfb495c654050154d6349f2d9',
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs': '4b62d88a20f11546370dbac314c1fb68a65b91b7778023a71582a1097e4b7968',
-    'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': '3ef459768bc89291d6d27cd17f2ca1b4147e0d81b0372dae15938fc0db7df9dc',
+    'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': '4b7aa9b2d7c9b7115a3be57e3ac2b3a02c51d3a2d8144de1c61bb71c641cc924',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs': 'cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "06bef4da873a08660efce9501e2c1b195d2a809afdd5e64632042a19485d5ee2",
