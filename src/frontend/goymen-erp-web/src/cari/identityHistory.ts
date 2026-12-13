@@ -447,7 +447,7 @@ export const IDENTITY_HISTORY_TEXT = {
   legalBasisRequired: 'Hukuki dayanak boş bırakılamaz.',
   legalBasisTooLong: `Hukuki dayanak en fazla ${LEGAL_BASIS_MAX} karakter olabilir.`,
   effectiveOnRequired: 'Geçerli bir geçerlilik tarihi girin.',
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an açılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',
