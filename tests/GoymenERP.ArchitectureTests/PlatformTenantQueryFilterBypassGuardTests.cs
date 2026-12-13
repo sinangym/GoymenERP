@@ -246,10 +246,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     // Measured representative-only diagnosis: no full receipt or downstream acceptance; K3 pending.
     // 1 December 2026 ("Shard sayısını artır", budget unchanged): run 46323558374 hit the global deadline in all
-    // three broad shards, so each A/B/C group's broad run is dealt into BROAD_SHARD_PARTS (A2/B4/C3, nine jobs)
-    // module by module; the groups, the regression gate, exact discovery, skip0 and proof gates are unchanged.
+    // three broad shards, so each A/B/C group's broad run is dealt into BROAD_SHARD_PARTS module by module;
+    // the groups, the regression gate, exact discovery, skip0 and proof gates are unchanged.
+    // 13 December 2026 (same decision, budget unchanged): A2 hit the global deadline on #1347, so group A is dealt
+    // into three parts (A3/B4/C3, ten jobs); only BROAD_SHARD_PARTS changes (cdfd323a -> c14ef048).
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "cdfd323a55c77b89abed00ebf7d88233478363ed3e979cf6fe9979407a33dbe5";
+        "c14ef048ecf84f9a40ddfab854a29f7325727efb071ec98d543fad2b125209d3";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -270,7 +272,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
         // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
         // Broad parts: shard fixtures use A1/B1/C1, the old group names are refused and every module splits evenly.
-        "b738b1225a4158859773161c72e7f7a480228e8cbcd4f6486c76b98ea609bd92";
+        // 13 December 2026: expects A:3 and ten broad shards; the invalid-name sample A3 becomes A4 (b738b122 -> 091befde).
+        "091befdef181a4957265a5126f5caddef656fab25e04293843bfad6ee22a0b8e";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -839,7 +842,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // W8: production deferred cases are empty; explicit synthetic source/identity negative gates remain.
         // W8: complete >2 MiB proof and producer/consumer inclusive byte boundaries, including post-stat growth.
         // Train-2 source measured; independent K3 acceptance pending.
-        // 1 December 2026: the SQL proof fixture uses the nine broad part names (A1..C3); verifier unchanged.
+        // 1 December 2026: the SQL proof fixture uses the broad part names (A1..C3, ten parts since 13 December); verifier unchanged.
         // P1-6: + the unlisted-project fail-closed test with the exact exclusion list (b7307ca4… -> b8b7b46c…).
         "b8b7b46c8e5bff65643d74d1d3a1cf21daf0b98336d0748c4df99cf1013ad6b7";
     // Re-reviewed with the existing recovery proof intact and the release-manifest proof bound to the exact head:
@@ -857,7 +860,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // 3b3b restored full prior-failure regression after the seven representative probes; workflow unchanged here. K3 pending.
         // 1 December 2026: only the broad relational matrix changes, [A, B, C] -> nine parts; regression stays A/B/C.
         // 7 December 2026: the governance job also runs tests/initial_reference_roles (fixture CSV only).
-        "131c2469dc3bc297cca97ad52f258b93a4fcece93a93803e106c4b8667be787c";
+        // 13 December 2026: the broad relational matrix adds A3 only; every other job unchanged (131c2469 -> 7f387aac).
+        "7f387aaca32727d641aad7638422817b5b509ffe851c79f5ca484a65021bb431";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
@@ -12498,7 +12502,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             || !shardLines.Contains("name: SQL Server relational shard (${{ matrix.shard }})",
                 StringComparer.Ordinal)
             || !shardLines.Contains("fail-fast: false", StringComparer.Ordinal)
-            || !shardLines.Contains("shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]", StringComparer.Ordinal)
+            || !shardLines.Contains("shard: [A1, A2, A3, B1, B2, B3, B4, C1, C2, C3]", StringComparer.Ordinal)
             || !rcsiLines.Contains("name: Exact RCSI relational acceptance", StringComparer.Ordinal)
             || !aggregateLines.Contains("name: SQL Server relational acceptance", StringComparer.Ordinal)
             || !aggregateLines.Contains("needs: [relational-shard, relational-rcsi]",

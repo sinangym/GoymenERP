@@ -921,9 +921,10 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 VERIFIER.shard_executions("A")
 
     def test_broad_parts_split_each_group_evenly_and_partition_the_broad_inventory(self) -> None:
-        # 1 December 2026: nine broad jobs, A/B/C groups and the regression gate unchanged.
-        self.assertEqual({"A": 2, "B": 4, "C": 3}, VERIFIER.BROAD_SHARD_PARTS)
-        self.assertEqual(("A1", "A2", "B1", "B2", "B3", "B4", "C1", "C2", "C3"), tuple(VERIFIER.BROAD_SHARDS))
+        # 1 December 2026: nine broad jobs; 13 December 2026: group A in three parts, ten broad jobs.
+        # The A/B/C groups and the regression gate are unchanged.
+        self.assertEqual({"A": 3, "B": 4, "C": 3}, VERIFIER.BROAD_SHARD_PARTS)
+        self.assertEqual(("A1", "A2", "A3", "B1", "B2", "B3", "B4", "C1", "C2", "C3"), tuple(VERIFIER.BROAD_SHARDS))
         covered: dict[str, int] = {}
         for group in VERIFIER.SHARD_MODULES:
             parts = [VERIFIER.broad_shard_executions(name) for name, (owner, _, _) in VERIFIER.BROAD_SHARDS.items()
@@ -941,7 +942,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 self.assertLessEqual(max(sizes) - min(sizes), 1, module)
             covered.update(joined)
         self.assertEqual(VERIFIER.BROAD_EXECUTIONS, covered)
-        for name in ("A", "A3", "D1", "A0", ""):
+        for name in ("A", "A4", "D1", "A0", ""):
             with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "Unknown relational broad shard"):
                 VERIFIER.broad_shard_executions(name)
         for invalid in ({"A": 2, "B": 4}, {"A": 2, "B": 4, "C": 0}, {"A": 2, "B": 4, "C": 10},
