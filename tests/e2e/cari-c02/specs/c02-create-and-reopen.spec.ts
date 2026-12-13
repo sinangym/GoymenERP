@@ -72,7 +72,7 @@ test('C02-01 a creator reaches C-02 THROUGH THE LIST and the record is persisted
   // authorised "Yeni". K5 (Sinan, 20 Eylül 2026) puts creation inside the relevant list, so a
   // direct goto to /cari/yeni would pass while proving nothing about the path a user has.
   const nav = page.getByRole('navigation', { name: 'Modül navigasyonu' })
-  const listEntry = nav.getByRole('link', { name: 'Cari Kartlar' })
+  const listEntry = nav.getByRole('link', { name: 'Cari kartlar' })
   await expect(listEntry).toBeVisible()
 
   // And the OTHER half of K5, which only a browser can show: the sidebar must NOT also offer a

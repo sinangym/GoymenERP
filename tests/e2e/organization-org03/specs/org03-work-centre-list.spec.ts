@@ -39,7 +39,9 @@ const { testedCommit, apiBaseUrl } = readEnvironment()
 
 const WORK_CENTRE_LIST_ROUTE = '/ayarlar/organizasyon/is-merkezleri'
 const LOCATION_LIST_ROUTE = '/ayarlar/organizasyon'
-const NAV_LABEL = 'İş Merkezleri'
+const NAV_LABEL = 'İş merkezleri'
+/** The page heading keeps its own title; only the menu entry is in sentence case (UX-07). */
+const PAGE_TITLE = 'İş Merkezleri'
 const DEVELOPMENT_USER_HEADER = 'X-Development-User'
 // The built-in GDC organization operator. The disposable editor creates master data, while this
 // existing public persona holds the separately authorized location lifecycle command.
@@ -123,7 +125,7 @@ test('ORG03-01 a work-centre-only reader reaches the screen FROM THE SIDEBAR, an
   await expect(entry).toHaveAttribute('href', WORK_CENTRE_LIST_ROUTE)
   await entry.click()
 
-  await expect(page.getByRole('heading', { level: 1, name: NAV_LABEL })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1, name: PAGE_TITLE })).toBeVisible({ timeout: 30_000 })
   const table = page.getByRole('table')
   await expect(table).toBeVisible()
   for (const code of SEEDED_WORK_CENTRE_CODES) {

@@ -171,10 +171,10 @@ export const ORGANIZATION_ROUTE: Record<string, string> = {
 export const ORGANIZATION_NAV_LABEL: Record<string, string> = {
   [ORGANIZATION_CAPABILITY.settingsList]: 'Organizasyon',
   [ORGANIZATION_CAPABILITY.locationDetail]: '',
-  [ORGANIZATION_CAPABILITY.workCentersList]: 'İş Merkezleri',
+  [ORGANIZATION_CAPABILITY.workCentersList]: 'İş merkezleri',
   [ORGANIZATION_CAPABILITY.workCenterDetail]: '',
   // ORG-05 gets its own entry: it stands on the context read, not on ORG-01's locations read, so no list links to it.
-  [ORGANIZATION_CAPABILITY.companyTaxId]: 'Şirket Vergi Numarası',
+  [ORGANIZATION_CAPABILITY.companyTaxId]: 'Şirket vergi numarası',
   [ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision]: '',
 }
 
