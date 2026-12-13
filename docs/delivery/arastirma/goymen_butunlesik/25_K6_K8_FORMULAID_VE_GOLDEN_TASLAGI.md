@@ -93,7 +93,12 @@ Dönem aksi yazılmadıkça `2027-01-01 … 2027-01-31` (31 takvim günü), `asO
   görünen 0,01 TL'lik satır tutarları toplanır. Öneri (a). Satır yüzdelerinin basit ortalaması kullanılmaz (G-K6-1).
 - **Seçim S-G5 (NetSatış ≤ 0 satır):** tutarı olan ama yüzdesi olmayan satır (`NetSaleNotPositive`), (a) pay ve paydaya
   girer; (b) dışlanır, `partial`. Öneri (a).
-- **Seçim S-G6 (izin):** (a) mevcut `sales.orders.margin.read`; (b) yeni rapor izni. Yeni izin ve grant insan kapısıdır.
+- **Seçim S-G6 (izin):** (a) mevcut `sales.orders.margin.read` (öneri); (b) yeni rapor izni. Yeni izin ve grant insan
+  kapısıdır.
+- **Seçim S-G7 (hizmet satırı):** hesaplayıcı hizmet (HZM) satırını her zaman `Unavailable(ServiceLine)` döner [D:
+  `SalesLineMargin.cs`]. (a) hizmet satırı mal brüt marjının kapsamı dışında sayılır: pay ve paydaya girmez, grubu
+  `partial` yapmaz, rapor hizmet satırı sayısını ayrıca yazar (öneri; aksi halde hizmet satırı olan her müşteri hep
+  `partial` görünür); (b) `partial` sayılır.
 
 Girdi (Şirket-1, TL satırlar maliyet TL): L1 Müşteri-1/A net 10 000,00, 1 000 kg × 7,50 = 7 500,00 → marj 2 500,00 ·
 L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 Müşteri-2/A net 6 000,00, 600 kg × 7,75 =
@@ -105,7 +110,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-K6-1 | L1–L4 | Şirket: marj **9 150,00**, net 55 500,00 → **16,49 %** · Müşteri-1: 2 300,00 / 14 000,00 → **16,43 %** · Müşteri-2: 6 850,00 / 41 500,00 → **16,51 %** · A: 3 850,00 / 16 000,00 → **24,06 %** · B: −200,00 → **−5,00 %** · C: 5 500,00 / 35 500,00 → **15,49 %** · satır yüzdelerinin basit ortalaması 14,50 % olurdu; **kullanılmaz** |
 | G-K6-2 | G-K6-1 + L5 Müşteri-1/C net 2 000,00, maliyet `CostNoSource` | Değerler değişmez; Şirket, Müşteri-1 ve C **`partial`**, dışlanan 1 satır (`CostNoSource`) |
 | G-K6-3 | G-K6-1 + L6 EUR satır, dondurulmuş kur yok | L6 dışlanır (`CurrencyConversionUndecided`), **`partial`**; bugünkü kurla çevrilmez |
-| G-K6-4 | G-K6-1 + L7 Müşteri-1/A net 0,00 (numune), maliyet 50,00 | S-G5 (a): Şirket marj **9 100,00**, net 55 500,00 → **16,40 %** · (b): **16,49 %**, `partial` |
+| G-K6-4 | G-K6-1 + L7 Müşteri-1/A net 0,00 (numune), maliyet 50,00 | S-G5 (a): Şirket marj **9 100,00**, net 55 500,00 → **16,40 %** · Müşteri-1: 2 250,00 / 14 000,00 → **16,07 %** · A: 3 800,00 / 16 000,00 → **23,75 %** · (b): G-K6-1 değerleri, Şirket, Müşteri-1 ve A `partial` |
 | G-K6-5 | Üç satır, her biri net 10,00, 1 × 4,995 (golden G05) | S-G4 (a): Σ kesin 15,015 → **15,02 TL**, **50,05 %** · (b): 3 × 5,01 = **15,03 TL**, **50,10 %** |
 | G-K6-6 | Grupta yalnız L7 | Tutar **−50,00 TL**, yüzde `null` |
 | G-K6-7 | G-K6-1 + Şirket-2'de A için 9 999,00 TL marjlı satır | Şirket-1 sonucu değişmez |
@@ -117,8 +122,14 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   kalemler dahil, henüz kabul edilmemişler hariç). Açık kalem **KDV dahil, tevkif edilen KDV düşülmüş** tutardır
   (`FinanceInvoiceOpenItemAdmissionV1.cs`). Okuma teknik sınırı aşarsa (`WindowFull`) sonuç `unavailable` olur.
 - **Payda:** dönemde kabul edilen alacak faturalarının ilk tutarı, aynı açık kalem defterinden. Bu toplam için port
-  **yoktur**; Finance'ta yeni bir dönem toplamı okuması gerekir. Açılış kalemleri (Mikro'dan gelen açılış alacağı)
-  paydaya girmez, paya girer. [Ön]
+  **yoktur**; Finance'ta yeni bir dönem toplamı okuması gerekir.
+- **Seçim S-W8 (açılış kalemleri):** Mikro'dan gelen açılış alacağı dönem faturası değildir. (a) paya girer, paydaya
+  girmez (bakiye tam; ilk aylarda DSO açılış bakiyesi kadar yüksek görünür, rapor bunu yazar); (b) paydan da çıkarılır
+  (yalnız GöymenERP'de kesilen faturaların DSO'su); (c) ilk dönemler için DSO hiç verilmez. Öneri (b) ilk üç ay,
+  sonra (a). Finance'ın açılış kalemini dönem toplamında ayırt edebildiği bu taslakta doğrulanmadı.
+- **Seçim S-W9 (iade, alacak dekontu, avans):** müşteri iadesi ve alacak dekontu (a) paydadan düşülür (net fatura;
+  öneri), (b) düşülmez. Avans ve eşleşmemiş tahsilat (a) paydan düşülmez, yaşlandırma ile aynı taban (öneri), (b)
+  düşülür.
 - **Seçim S-W1 (KDV tabanı):** (a) payda da KDV dahil fatura tutarı (pay ile aynı taban; öneri); (b) KDV hariç net satış
   (Sales'ten; taban farkı DSO'yu yaklaşık KDV oranı kadar şişirir, rapor bunu yazmalıdır).
 - **Seçim S-W2 (yöntem):** (a) dönem sonu bakiye ÷ dönem satışı × gün (öneri); (b) ortalama bakiye
@@ -126,7 +137,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 - **Seçim S-W3 (gün):** (a) dönemin takvim günü (Ocak 31; öneri); (b) sabit 30/360.
 - **Seçim S-W4 (para birimi):** (a) para birimi başına ayrı DSO (öneri); (b) tek DSO, çevrim kuru seçilerek (kur
   politikası kararı ister).
-- Kural [Ön]: avans ve eşleşmemiş tahsilat paydan düşülmez (yaşlandırma ile aynı taban); payda 0 ise `null`.
+- Kural [Ön]: payda 0 ise `null`.
   Sonuç iki ondalık gün; dönem gününden büyük olabilir, kırpılmaz.
 
 | # | Girdi (Şirket-1) | Beklenen |
@@ -136,7 +147,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-DSO-3 | TRY açık alacak 300 000,00 · Ocak faturaları 240 000,00 · Aralık 200 000,00 (31 gün) | S-W2 (a): **38,75 gün** · (c): 31 + 60 000 ÷ 200 000 × 31 = **40,30 gün** |
 | G-DSO-4 | G-DSO-1 + EUR açık 12 000,00, EUR Ocak faturaları 9 000,00 | TRY **24,03** · EUR **41,33 gün**; TRY ile EUR toplanmaz |
 | G-DSO-5 | Ocak'ta alacak faturası yok | `null` |
-| G-DSO-6 | Açılış kalemi 50 000,00 (Mikro 31.12) hâlâ açık | Paya girer, paydaya girmez |
+| G-DSO-6 | G-DSO-1 + açılış kalemi 50 000,00 (Mikro 31.12) hâlâ açık | S-W8 (a): 236 000 ÷ 240 000 × 31 = **30,48 gün** · (b): **24,03 gün** · (c): `null` |
 | G-DSO-7 | Finance `WindowFull` veya cevap yok | `null`, `unavailable` |
 | G-DSO-8 | Şirket-2'de 999 999,00 açık alacak | Şirket-1 sonucu değişmez |
 
@@ -163,8 +174,9 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   (`IInventoryStockAgingReadPortV1`, değer içermez) ve sevk başına TL maliyet damgası (`IInventoryShipmentCostReadPortV1`,
   "Accounting/SMM tetiklemez") vardır. **Dönem sonu toplam stok değeri ve dönem SMM toplamı için kaynak yoktur; port
   gerekir.** Değerleme yöntemi OPEN-008 ile ertelenmiştir; DIO bu yöntem seçilmeden kesinleşemez.
-- **Seçim S-W7 (kaynak):** (a) Inventory operasyonel: Σ miktar × şirket geneli ortalama maliyet ve Σ sevk maliyet
-  damgası (K-6 ile aynı maliyet tabanı; öneri); (b) mizan stok ve SMM hesapları, K-8 yönetim eşlemesiyle (GöymenERP
+- **Seçim S-W7 (kaynak):** (a) Inventory operasyonel: Σ miktar × şirket geneli ortalama maliyet
+  (`IInventoryCompanyWideAverageCostReadPortV1` [D]; kalem/depo bazındaki `IInventoryAverageCostReadPortV1` değil) ve
+  Σ sevk maliyet damgası (K-6 ile aynı maliyet tabanı; öneri); (b) mizan stok ve SMM hesapları, K-8 yönetim eşlemesiyle (GöymenERP
   defterinin ilk yıl Mikro ile mutabakatına bağlı, DEC-FIN-001).
 - Maliyeti olmayan kalem (üretilen kalem, kaynak yok) stok değerine girmez, sonuç `partial` olur; tahmin edilmez.
 
@@ -182,23 +194,31 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   içerik özeti vardır. Rapor merkezi bu kaynağa denetçi paketi için zaten bağlıdır (YOL-D13). Hesap → yönetim satırı
   eşlemesi **yoktur**.
 - **Formül:** her yönetim satırı `Y` için `Y = Σ işaret(Y) × (alacak − borç)`, `Y`'ye eşlenen hesaplar üzerinden.
+  İşaret **satır başınadır**, hesap başına değil: gelir ve net satırlarında `+1`, gider satırlarında `−1` (gider pozitif
+  gösterilir). Bir hesabın satırı artırıp azaltması (ör. satış iadesi 610 net satışı azaltır) `alacak − borç` farkından
+  kendiliğinden gelir; hesaba ayrıca işaret verilmez.
   Ara toplamlar (brüt kâr, faaliyet kârı, dönem sonucu) eşlemede tanımlanan satır toplamlarıdır. Rapor eşleme sürümünü ve
   mizan `SourceVersion`'ını taşır.
 - **Eşleme = mali müşavir kararı.** Hesap → satır eşlemesi Ayarlar'da şirket bazında, sürümlü ve yapılandırılabilir
   tutulur; kodda hesap kodu yoktur. Yeni bir `OPEN-*` kimliğiyle işaretlenir [Ön; numarayı sicil sahibi verir].
   Mali müşavir teyidi (K-20) gelmeden rapor etkinleşmez.
 - **Seçim S-Y1 (eşleme biçimi):** (a) hesap bazında açık eşleme; eşlenmemiş hesap "Eşlenmemiş" satırına düşer ve sonuç
-  `partial` olur (öneri: yeni hesap sessizce bir satıra kaymaz); (b) hesap kodu öneki kuralı.
+  `partial` olur (öneri: yeni hesap sessizce bir satıra kaymaz); (b) hesap kodu öneki kuralı. Mizan satırı yalnız `AccountId` taşır,
+  hesap kodu taşımaz; (b) hesap planından kod okuması ister.
 - **Seçim S-Y2 (para birimi):** (a) yalnız fonksiyonel para birimi (TL) satırları toplanır; başka para birimi satırı
   ayrı listelenir ve sonuç `partial` olur (öneri); (b) çevrim kuru politikası seçilir.
-- **Seçim S-Y3 (kapanış fişleri):** dönem sonu kapanış/yansıtma fişleri gelir-gider hesaplarını sıfırlar. (a) kapanış
-  fişleri dışlanır (ayırt edici alan gerekir; bugün mizan okumasında yoktur); (b) rapor yalnız kapanış öncesi
-  dönemler için verilir.
+- **Seçim S-Y3 (kapanış fişleri):** dönem sonu kapanış fişleri gelir-gider hesaplarını dönem kâr/zarar hesabına
+  (690/692 benzeri) aktarıp sıfırlar. Yalnız bu **kapanış** kayıtları dışlanır. 7/A'daki **yansıtma** kayıtları
+  (7xx → 62x/63x) dışlanmaz: maliyet ve gider hesaplarını onlar doldurur; dışlanırsa SMM ve faaliyet giderleri eksik
+  çıkar. (a) kapanış fişleri ayırt edici bir alanla dışlanır (öneri; alan bugün mizan okumasında yoktur, eklenmesi
+  gerekir); (b) rapor yalnız kapanış öncesi dönemler için verilir. Hesap planının 7/A mı 7/B mi olduğu mali müşavir
+  teyidindedir.
 - **Seçim S-Y4 (defter tabanı):** resmî defter Mikro'dadır (DEC-FIN-001). (a) GöymenERP'nin kendi mizanı, Mikro
   mutabakatı yapılmış dönemler için; (b) Mikro mizanının içe alımı (OPEN-016, entegrasyon yok). Öneri (a), etiketle.
 
 Örnek eşleme (yalnız sentetik golden içindir, **politika değildir**; TDHP benzeri önekler örnek olarak kullanıldı):
-Net satış = 600 (+) ve 610 (−) · SMM = 620 · Faaliyet giderleri = 631, 632 · Finansman net = 642 (+), 660 (−).
+Net satış (`+1`) = 600, 610 · SMM (`−1`) = 620 · Faaliyet giderleri (`−1`) = 631, 632 · Finansman net (`+1`) = 642, 660.
+Brüt kâr = Net satış − SMM; faaliyet kârı = brüt kâr − faaliyet giderleri; dönem sonucu = faaliyet kârı + finansman net.
 
 | # | Girdi (Şirket-1, Ocak, TL; dönem hareketi) | Beklenen |
 |---|---|---|
@@ -236,9 +256,12 @@ Net satış = 600 (+) ve 610 (−) · SMM = 620 · Faaliyet giderleri = 631, 632
 | S-G3 | İadeler marja yansısın mı | v1'de hayır, raporda yazılı |
 | S-G4 / S-G5 | Toplama yöntemi; net satışı 0 olan satır | Kesin toplam, bir kez yuvarla; dahil et |
 | S-G6 | Rapor izni | Mevcut `sales.orders.margin.read` |
+| S-G7 | Hizmet satırı | Mal brüt marjı dışında, `partial` yapmaz, sayısı yazılır |
 | S-W1…S-W4 | DSO taban, yöntem, gün, para birimi | KDV dahil fatura; dönem sonu bakiye; takvim günü; para birimi başına |
+| S-W8 | Açılış alacağı DSO'ya nasıl girsin | İlk üç ay paydan da çıkar, sonra paya girer |
+| S-W9 | İade/alacak dekontu ve avans | Paydadan iade düşülür; avans paydan düşülmez |
 | S-W5 / S-W6 | DPO paydası ve kapsamı | Borç faturaları KDV dahil; kapsam için cevap |
 | S-W7 | DIO kaynağı | Inventory operasyonel (OPEN-008 sonrası) |
-| S-Y1…S-Y4 | Gelir tablosu eşleme biçimi, para birimi, kapanış fişleri, defter tabanı | Hesap bazında eşleme; yalnız TL; kapanış hariç; GöymenERP mizanı + Mikro mutabakatı |
+| S-Y1…S-Y4 | Gelir tablosu eşleme biçimi, para birimi, kapanış fişleri, defter tabanı | Hesap bazında eşleme; yalnız TL; yalnız kapanış kayıtları hariç (yansıtma dahil); GöymenERP mizanı + Mikro mutabakatı |
 
 Bu cevaplar ve golden onayı gelene kadar FormulaId'ler **taslak** kalır. Etkinleştirme ayrı bir insan kararıdır.
