@@ -268,17 +268,6 @@ export function formatInstant(value: string): string {
     : parsed.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-/** An ISO-8601 instant as the server sends it: date, time, optional fraction, and Z or an offset. */
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
-
-/**
- * Screen review G7: a decision fact that is an instant reads as the rest of Onaylarım does ("28 Kas 2026 12:00"),
- * never as the raw "2026-11-28T09:00:00.0000001Z". Any other value (a date, a version, a reason) is shown unchanged.
- */
-export function formatFactValue(value: string): string {
-  return ISO_INSTANT.test(value) ? formatInstant(value) : value
-}
-
 /**
  * A stock-count difference as the label screen says it: the producer's exact signed kilograms in Turkish digits, with
  * the sign kept visible both ways (a shortage "-3", a surplus "+3"). Nothing is rounded or recomputed.
