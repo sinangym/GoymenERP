@@ -22,7 +22,7 @@ import { useAuthBoundary } from './useAuthBoundary'
 import { StateBlock } from './StateBlock'
 import { classifyOutcome, type RemoteViewState } from './uiState'
 import { HOME_CHARTS_TEXT as T } from './homeChartsText'
-import { EChart, type EChartOption } from '../ui/charts/EChart'
+import { EChart } from '../ui/charts/EChart'
 import { fetchWorkInbox } from '../work/workInboxApi'
 import { INBOX_MAX_ITEMS_PER_SOURCE, INBOX_SOURCE_READY, INBOX_SOURCE_UNAVAILABLE } from '../work/workInboxContract'
 import { WORK_INBOX_CAPABILITIES } from '../work/workInboxKinds'
@@ -42,7 +42,7 @@ import { RISK_LABEL } from '../finance/customerInstrumentText'
 import { amountShown, amountText } from '../finance/sourceView'
 import { formatDecimalTextTr } from '../finance/decimalText'
 import { istanbulToday } from '../sales/orderDraftForm'
-import { AGING_BUCKETS, RECEIVABLE_AGING_REPORT_ID, barLength, countInbox } from './homeChartsData'
+import { AGING_BUCKETS, RECEIVABLE_AGING_REPORT_ID, barLength, barOption, countInbox } from './homeChartsData'
 import styles from './ShellHome.module.css'
 const AGING_PAGE_SIZE = 500
 /** The risk states drawn as bars; the open exposure overlaps them, so it is printed beside the chart, not drawn. */
@@ -51,18 +51,6 @@ const RISK_BAR_BUCKETS = RISK_BUCKETS.filter((name) => name !== 'openExposure')
 const financePort = createHttpFinancePort()
 
 const decimalShown = (wire: string | null): string => (wire === null ? '—' : formatDecimalTextTr(wire) ?? wire)
-
-function barOption(categories: readonly string[], series: readonly { readonly name: string; readonly data: readonly number[] }[],
-  stacked: boolean): EChartOption {
-  return {
-    grid: { left: 8, right: 8, top: series.length > 1 ? 32 : 8, bottom: 8, containLabel: true },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    ...(series.length > 1 ? { legend: { top: 0 } } : {}),
-    xAxis: { type: 'value' },
-    yAxis: { type: 'category', data: [...categories], inverse: true },
-    series: series.map((entry) => ({ type: 'bar', name: entry.name, data: [...entry.data], ...(stacked ? { stack: 'total' } : {}) })),
-  }
-}
 
 export function HomeCharts() {
   const shell = useShellState()
@@ -135,7 +123,7 @@ function PendingApprovalsCard() {
     { name: T.approvals.overdue, data: counts.map((entry) => entry.overdue) },
     { name: T.approvals.notOverdue, data: counts.map((entry) => entry.notOverdue) },
     { name: T.approvals.unknown, data: counts.map((entry) => entry.unknown) },
-  ], true), [counts])
+  ], { stacked: true, counts: true }), [counts])
 
   if (query.data?.type === 'http' && query.data.status === 403) return null
   if (inbox === null) {
@@ -223,10 +211,15 @@ function AgingBody({ table, asOf, codes }: { readonly table: ReportTable; readon
   const shown = currencyShown(currency, codes)
   const cells = AGING_BUCKETS.map((name) => selected[at(name)])
   const cellKey = JSON.stringify(cells)
-  const option = useMemo(() => barOption(AGING_BUCKETS.map((name) => T.aging.buckets[name]),
-    [{ name: shown, data: (JSON.parse(cellKey) as (string | null)[]).map(barLength) }], false), [cellKey, shown])
+  // SINAN-CEVAP 7662078536 "yığılmış çubuk": one bar for the chosen currency, each aging bucket a segment of it.
+  const option = useMemo(() => {
+    const lengths = (JSON.parse(cellKey) as (string | null)[]).map(barLength)
+    return barOption([shown], AGING_BUCKETS.map((name, index) => ({ name: T.aging.buckets[name], data: [lengths[index]] })),
+      { stacked: true, counts: false })
+  }, [cellKey, shown])
   return <>
     <CurrencyPicker id="home-chart-aging-currency" currencies={currencies} value={currency} onChange={setChosen} codes={codes} />
+    <p data-testid="home-chart-aging-total">{T.aging.totalLine(shown, decimalShown(selected[at('total')]), decimalShown(selected[at('dishonouredAmount')]))}</p>
     <EChart option={option} description={T.aging.description(shown, asOf)} testId="home-chart-aging-chart">
       <p>{T.aging.description(shown, asOf)}</p>
       <table>
@@ -284,7 +277,7 @@ function RiskBody({ totals, codes }: { readonly totals: readonly CustomerInstrum
   }
   const lengthKey = JSON.stringify(RISK_BAR_BUCKETS.map(value))
   const option = useMemo(() => barOption(RISK_BAR_BUCKETS.map((name) => RISK_LABEL[name]),
-    [{ name: shown, data: JSON.parse(lengthKey) as number[] }], false), [lengthKey, shown])
+    [{ name: shown, data: JSON.parse(lengthKey) as number[] }], { stacked: false, counts: !byAmount }), [lengthKey, shown, byAmount])
   const description = T.risk.description(shown, byAmount ? T.risk.byAmount : T.risk.byCount)
   const exposure = selected.figures.openExposure
   return <>

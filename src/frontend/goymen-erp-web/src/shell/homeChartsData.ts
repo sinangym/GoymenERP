@@ -3,6 +3,7 @@
  * the server's decimal text drawn as a length (never printed, never summed).
  */
 import { DURATION_DEFINED, type WorkInbox } from '../work/workInboxContract'
+import type { EChartOption } from '../ui/charts/EChart'
 
 export const RECEIVABLE_AGING_REPORT_ID = 'receivable-aging-summary'
 export const AGING_BUCKETS = ['notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown'] as const
@@ -24,3 +25,35 @@ export function countInbox(inbox: WorkInbox): readonly KindCounts[] {
 
 /** A bar's drawn length only: the server's invariant decimal text as a number (null draws nothing). */
 export const barLength = (wire: string | null): number => (wire === null ? 0 : Number(wire))
+
+const TR_NUMBER = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 })
+
+/**
+ * An axis tick or tooltip value in Turkish digits (1.234.567,5). ECharts' own formatter writes "1,234,567.5", which a Turkish
+ * reader takes for another number (#1345 review B P2). The exact figures stay the server's text in the card's table.
+ */
+export function chartNumberTr(value: unknown): string {
+  const number = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(number) ? TR_NUMBER.format(number) : '—'
+}
+
+export interface BarShape {
+  /** Series share one bar per category, each series a segment. */
+  readonly stacked: boolean
+  /** Whole-number axis (item counts); amounts keep ECharts' own steps. */
+  readonly counts: boolean
+}
+
+// Legend sits under the plot and scrolls on narrow phones, so it never overlaps the category labels (UX 360 px finding).
+export function barOption(categories: readonly string[], series: readonly { readonly name: string; readonly data: readonly number[] }[],
+  shape: BarShape): EChartOption {
+  const legend = series.length > 1
+  return {
+    grid: { left: 8, right: 8, top: 8, bottom: legend ? 40 : 8, containLabel: true },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: unknown) => chartNumberTr(value) },
+    ...(legend ? { legend: { type: 'scroll', bottom: 0 } } : {}),
+    xAxis: { type: 'value', axisLabel: { formatter: (value: number) => chartNumberTr(value) }, ...(shape.counts ? { minInterval: 1 } : {}) },
+    yAxis: { type: 'category', data: [...categories], inverse: true },
+    series: series.map((entry) => ({ type: 'bar', name: entry.name, data: [...entry.data], ...(shape.stacked ? { stack: 'total' } : {}) })),
+  }
+}

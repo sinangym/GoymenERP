@@ -73,6 +73,7 @@ async function expectState(testId: string, state: string) {
 }
 const optionOf = (testId: string) => JSON.parse(screen.getByTestId(testId).getAttribute('data-option')!) as {
   yAxis: { data: string[] }; series: { name: string; data: number[]; stack?: string }[]
+  xAxis: { minInterval?: number }; legend?: unknown
 }
 
 // ---- Work inbox fixtures -------------------------------------------------------------------------------------------
@@ -141,6 +142,8 @@ describe('Home charts', () => {
       expect(option.yAxis.data).toEqual([inboxKindText(KIND_A), inboxKindText(KIND_B)])
       expect(option.series.map((series) => [series.name, series.data, series.stack])).toEqual([
         [T.approvals.overdue, [2, 0], 'total'], [T.approvals.notOverdue, [1, 1], 'total'], [T.approvals.unknown, [0, 1], 'total']])
+      expect(option.xAxis.minInterval).toBe(1)
+      expect(option.legend).toEqual({ type: 'scroll', bottom: 0 })
       const table = within(chart).getByRole('table', { name: T.approvals.tableCaption })
       expect(within(table).getAllByRole('row')[1].textContent).toBe(`${inboxKindText(KIND_A)}210`)
       expect(chart.getAttribute('data-description')).toBe(T.approvals.description(5, 2))
@@ -199,16 +202,22 @@ describe('Home charts', () => {
       const chart = await screen.findByTestId('home-chart-aging-chart')
       expect(fakes.runReport).toHaveBeenCalledWith(COMPANY, 'receivable-aging-summary', AGING_REPORT.columns, { asOf: istanbulToday() }, 1, 500,
         expect.anything())
-      expect(optionOf('home-chart-aging-chart').series).toEqual([{ type: 'bar', name: expect.any(String), data: [100.5, 10, 60, 30, 5, 1] }])
+      expect(optionOf('home-chart-aging-chart').yAxis.data).toHaveLength(1)
+      expect(optionOf('home-chart-aging-chart').series.map((series) => [series.data, series.stack])).toEqual([
+        [[100.5], 'total'], [[10], 'total'], [[60], 'total'], [[30], 'total'], [[5], 'total'], [[1], 'total']])
       const rows = within(chart).getAllByRole('row')
       expect(rows).toHaveLength(3)
       expect(rows[1].querySelector('[data-total]')?.textContent).toBe('999,25')
       expect(rows[2].querySelector('[data-total]')?.textContent).toBe('7')
       // YOL-D115: the dishonoured part is the server's figure, shown apart (it is already inside the buckets).
       expect(rows[1].querySelector('[data-dishonoured]')?.textContent).toBe('40')
+      // The total and its dishonoured part are visible on the card, as the server's text (the table is for screen readers).
+      const totalLine = screen.getByTestId('home-chart-aging-total').textContent ?? ''
+      expect(totalLine).toContain('999,25')
+      expect(totalLine).toContain(' 40 ')
       // Another currency replaces the bars; it is never added to the first.
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
-      expect(optionOf('home-chart-aging-chart').series).toEqual([{ type: 'bar', name: expect.any(String), data: [0, 0, 7, 0, 0, 0] }])
+      expect(optionOf('home-chart-aging-chart').series.map((series) => series.data)).toEqual([[0], [0], [7], [0], [0], [0]])
       expect(screen.getByText(T.aging.asOf(istanbulToday()))).toBeTruthy()
     })
 
@@ -289,12 +298,13 @@ describe('Home charts', () => {
     })
   })
 
-  it('lays the three cards out in one column on a phone and three from the shell breakpoint, keeping the touch-size rule', () => {
+  it('lays the cards out in one column on a phone and side by side from the shell breakpoint (no card under 20rem), keeping the touch-size rules', () => {
     const fs = (globalThis as unknown as { process: { getBuiltinModule: (name: string) => unknown } }).process
       .getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
     const css = fs.readFileSync('src/shell/ShellHome.module.css', 'utf8')
     expect(css).toMatch(/@media \(max-width: 767px\) \{\s*\.page a \{\s*display: inline-flex;/)
     expect(css).toMatch(/\.chartGrid \{[^}]*grid-template-columns: minmax\(0, 1fr\);/)
-    expect(css).toMatch(/@media \(min-width: 768px\) \{\s*\.chartGrid \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
+    expect(css).toMatch(/\.charts select \{\s*min-height: 44px;/)
+    expect(css).toMatch(/@media \(min-width: 768px\) \{\s*\.chartGrid \{\s*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 20rem\), 1fr\)\);/)
   })
 })

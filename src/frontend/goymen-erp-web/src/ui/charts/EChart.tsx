@@ -22,11 +22,33 @@ echarts.use([BarChart, GridComponent, TooltipComponent, LegendComponent, AriaCom
 
 export type EChartOption = Parameters<echarts.ECharts['setOption']>[0]
 
+type Axis = Record<string, unknown>
+
+// Axis labels and lines take the theme's secondary text and border tokens (ECharts' defaults are fixed greys).
+function axisColours(option: EChartOption, colors: ChartColors): EChartOption {
+  const paint = (axis: unknown): unknown => {
+    if (axis === null || typeof axis !== 'object' || Array.isArray(axis)) return axis
+    const given = axis as Axis
+    return {
+      ...given,
+      axisLabel: { ...(colors.secondaryText ? { color: colors.secondaryText } : {}), ...(given.axisLabel as Axis | undefined) },
+      axisLine: { lineStyle: { ...(colors.line ? { color: colors.line } : {}) }, ...(given.axisLine as Axis | undefined) },
+      splitLine: { lineStyle: { ...(colors.line ? { color: colors.line } : {}) }, ...(given.splitLine as Axis | undefined) },
+    }
+  }
+  const source = option as Record<string, unknown>
+  return {
+    ...('xAxis' in source ? { xAxis: paint(source.xAxis) } : {}),
+    ...('yAxis' in source ? { yAxis: paint(source.yAxis) } : {}),
+  } as EChartOption
+}
+
 function themed(option: EChartOption, colors: ChartColors, description: string): EChartOption {
   return {
     ...(colors.series.length > 0 ? { color: [...colors.series] } : {}),
     ...(colors.text ? { textStyle: { color: colors.text } } : {}),
     ...option,
+    ...axisColours(option, colors),
     aria: { enabled: true, label: { enabled: true, description } },
   }
 }

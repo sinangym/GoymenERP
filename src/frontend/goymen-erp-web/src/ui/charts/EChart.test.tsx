@@ -84,4 +84,14 @@ describe('EChart wrapper', () => {
     view.unmount()
     expect(fakes.instance.dispose).toHaveBeenCalledTimes(1)
   })
+
+  it('paints axis labels and lines with the theme\u2019s secondary text and border tokens, keeping an axis\u2019 own settings', () => {
+    document.documentElement.style.setProperty('--goy-ds-color-text-secondary', '#222222')
+    document.documentElement.style.setProperty('--goy-ds-color-border', '#333333')
+    render(<EChart option={{ ...OPTION, xAxis: { type: 'value', axisLabel: { fontSize: 11 } } }} description="SENTETIK">{null}</EChart>)
+    const option = fakes.instance.setOption.mock.calls[0][0]
+    expect(option.xAxis.axisLabel).toEqual({ color: '#222222', fontSize: 11 })
+    expect(option.yAxis.axisLine).toEqual({ lineStyle: { color: '#333333' } })
+    expect(option.yAxis.data).toEqual(['SENTETIK-a'])
+  })
 })
