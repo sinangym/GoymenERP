@@ -1,6 +1,6 @@
-# Rol–Yetki Taslağı v1.4.5 (bütün modüller)
+# Rol–Yetki Taslağı v1.4.6 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.5 (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.6 (v1.4.6: Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1 yansıtıldı) (v1.4.5: ROL-D41, ROL-D43–ROL-D47 yansıtıldı) (v1.4.4: ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -10,6 +10,23 @@
   kişi listesiyle Sinan'a yeniden sunulur (ROL kararları "Sınırlar").
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
+
+## v1.4.6 değişiklik özeti (12 Aralık 2026)
+
+Dayanak: Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1 (karar dosyası EK5 olarak ayrıca hazırlanır).
+Hücreler yine **rol taslağı**dır; hiçbir rol, seed veya grant değişmez. Grant insan kapısıdır ve Sinan'ın ilk atama
+paketine ayrıca açık onayını ister (ROL-D30).
+
+- **7657376509 md.8** (FX-F1/FX-F3 cari mahsup ve ters kaydı): `finance.party-offsets.propose` FIN = `+`;
+  `finance.party-offsets.approve` FINM = `K`, GM = `K` (GM onaylarda üst yedektir, ROL-D35). Hazırlayan ile onaylayan
+  aynı kişi olamaz; bunu servis zorlar (kod değişmedi).
+- **7657448424 md.1** (mevcut müşteri çeki düzeni): `finance.customer-instrument.endorse` ile
+  `finance.given-instrument.issue`, `.pay`, `.status.change` FIN ve FINM = `+`; `finance.given-instrument.read` ve
+  `.amount.read` FIN, FINM, GM ve MUHM = `+`.
+- Sekiz satırın durumu `YOK` → `KARARLI`; §2.2'deki tren-8 envanter satırı kaldırıldı (liste 28 → 20). Critical
+  sınıfı değişmedi (bu sekiz izin Critical değildir).
+- **Sayılar** (CSV'den sayıldı): IK 16 · KARARLI 111 · KISMEN 13 · YOK 3 · ÖNERİ 184; GM 205 / 48 `K`, FIN 68,
+  FINM 58 / 10 `K`, MUHM 100.
 
 ## v1.4.5 değişiklik özeti (6 Aralık 2026)
 
@@ -180,7 +197,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 327 izinden **299**'u en az bir role önerildi (`+` veya `K`); **28**'i hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır; 8'i tren-8'de rol önerisiz eklenen envanter satırıdır). Durum dağılımı: IK 16 · KARARLI 103 · KISMEN 13 · YOK 11 · ÖNERİ 184. Atama yapılmadı.
+**Özet sayılar (CSV'den sayıldı; tren-8 envanter satırları dahil):** 327 izinden **307**'si en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 111 · KISMEN 13 · YOK 3 · ÖNERİ 184. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -215,7 +232,7 @@ bazında** atanır (§4).
 
 | Rol | Önerilen izin | Bunların koşullu (`K`) olanı |
 |---|---|---|
-| GM | 202 (+3 `IK` adayı) | 47 |
+| GM | 205 (+3 `IK` adayı) | 48 |
 | SAT | 55 | 3 |
 | SATM | 77 | 10 |
 | ALM | 28 | 0 |
@@ -226,15 +243,15 @@ bazında** atanır (§4).
 | UPL | 42 | 0 |
 | UOP | 27 | 0 |
 | KAL | 17 | 0 |
-| FIN | 61 (+4 `IK` adayı) | 0 |
-| FINM | 51 (+6 `IK` adayı) | 9 |
+| FIN | 68 (+4 `IK` adayı) | 0 |
+| FINM | 58 (+6 `IK` adayı) | 10 |
 | MUH | 66 | 1 |
-| MUHM | 98 (+1 `IK` adayı) | 9 |
+| MUHM | 100 (+1 `IK` adayı) | 9 |
 | SYS | 35 (+5 `IK` adayı) | 0 |
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
-### 2.2 Hiçbir role önerilmeyen izinler (28)
+### 2.2 Hiçbir role önerilmeyen izinler (20)
 
 | İzin | Neden / insan kapısı adayı |
 |---|---|
@@ -248,13 +265,12 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 | `counterparty.parties.tax-identity.approve` | Critical. Muhasebe Müdürü, yedeği GM; hazırlayandan farklı kişi. ROL-D44: rol paketine girer. |
 | `ai.email.send` | AI-D55/D56: kayda bağlı somut gönderimin insan onayı; hiçbir role öneri yok (29 Kasım C7 eki). |
 | `purchasing.unordered-service-control.decide` | ALS-D133: gerçek yetkili insan tarafından atanır; otomatik öneri yok (29 Kasım hizmet kabul eki). |
-| `finance.customer-instrument.endorse`, `finance.given-instrument.*` (5 ad), `finance.party-offsets.propose` / `.approve` | tren-8 envanter satırları (P2-f1a #1285, P2-f1b #1266, FX-F1 #1295): kayıtlı izinler eşlik tablosuna rol önerisiz eklendi; rol önerisi gerekirse NEEDS-SINAN, grant insan kapısıdır. |
 
 Kayıtta Critical olmayıp yalnız Sistem Yöneticisi'ne önerilen 5 ad: `settings.policies.publish-critical` (ROL-D22),
 `settings.login-rate-limit.manage`, `settings.segregation-of-duties.manage`, `settings.notification-retention.manage`,
 `identity.users.manage`.
 
-### 2.3 Matrisin tamamı (v1.4.5, CSV eşliği)
+### 2.3 Matrisin tamamı (v1.4.6, CSV eşliği)
 
 Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kapısında adaydır.
 
@@ -669,18 +685,18 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 
 ### Finans — tren-8 envanter kayıtları (8 izin)
 
-Kayıtlı izinlerin eşlik tablosuna eklenmesidir; rol önerisi veya grant değildir. Kayıtlı izin sayısı 327, Critical 17 değişmez.
+Kayıtlı izinlerin eşlik tablosuna eklenmesidir. v1.4.6'da sekiz satırın rol taslağı Sinan'ın kararından işlendi (Issue #1189 SINAN-CEVAP 7657376509 md.8 ve 7657448424 md.1); bu grant değildir, grant insan kapısıdır. Kayıtlı izin sayısı 327, Critical 17 değişmez.
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `finance.customer-instrument.endorse` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1a (#1285)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.given-instrument.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.given-instrument.amount.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.given-instrument.issue` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.given-instrument.pay` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.given-instrument.status.change` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (P2-f1b (#1266)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
-| `finance.party-offsets.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | Envanter kaydı (FX-F1 (#1295)); hiçbir role önerilmez, atanmaz. Rol önerisi gerekirse NEEDS-SINAN; grant insan kapısıdır. |
+| `finance.customer-instrument.endorse` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.given-instrument.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | + | · | KARARLI | SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü; görme yetkisi GM ve Muhasebe Müdürüne de verilir. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.given-instrument.amount.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | · | + | · | KARARLI | SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü; tutar görme yetkisi GM ve Muhasebe Müdürüne de verilir. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.given-instrument.issue` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.given-instrument.pay` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.given-instrument.status.change` | · | · | · | · | · | · | · | · | · | · | · | + | + | · | · | · | KARARLI | SINAN-CEVAP 7657448424 md.1 (Issue #1189, 12 Aralık 2026; mevcut müşteri çeki düzeni): Finans ve Finans Müdürü. Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.party-offsets.propose` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | KARARLI | SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans personeli önerir; hazırlayan ile onaylayan aynı kişi olamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
+| `finance.party-offsets.approve` | K | · | · | · | · | · | · | · | · | · | · | · | K | · | · | · | KARARLI | SINAN-CEVAP 7657376509 md.8 (Issue #1189, 12 Aralık 2026; FX-F1/FX-F3): Finans Müdürü onaylar, GM onaylarda üst yedektir (ROL-D35); hazırlayan onaylayamaz (servis zorlar). Rol taslağı kararıdır; grant insan kapısıdır ve Sinan'ın ilk atama paketine ayrıca açık onayını ister. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 

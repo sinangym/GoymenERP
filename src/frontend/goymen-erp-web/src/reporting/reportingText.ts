@@ -1,4 +1,8 @@
 /** WP14 report centre texts (Turkish). Wire ids stay in the contract; every label lives here. */
+import { CUSTOMER_RETURN_STATE_TEXT, CUSTOMER_RETURN_TEXT } from '../sales/customerReturnText'
+
+const RETURN = CUSTOMER_RETURN_TEXT.common
+
 export const REPORTING_TEXT = {
   heading: 'Rapor merkezi',
   subject: 'raporlar',
@@ -49,6 +53,11 @@ export const REPORTING_TEXT = {
     recall: 'Geri çağırma / izlenebilirlik',
     intercompany: 'Grup içi işlem dökümü',
     'party-aging': 'Alacak / borç yaşlandırma',
+    'customer-returns': 'Müşteri iadeleri',
+  } as Record<string, string>,
+  /** A report's one-line note under its title (where the decision gives one). */
+  descriptions: {
+    'customer-returns': 'Salt okunur: tüm müşteri iadeleri görüntülenir ve dışa aktarılır. Yeni iade yalnız ilgili satış faturasının içinden başlatılır.',
   } as Record<string, string>,
   parameterLabels: {
     asOf: 'Ölçüm tarihi', productId: 'Ürün kimliği',
@@ -65,11 +74,18 @@ export const REPORTING_TEXT = {
     shippedByPromisedDate: 'Termine kadar sevk', shippedQuantity: 'Sevk miktarı', inFullDate: 'Tam sevk tarihi', otif: 'Zamanında ve tam', step: 'Adım',
     entryInherited: 'Giriş tarihi devralındı', partyId: 'Cari', companyAccountId: 'Cari hesap', currencyId: 'Para birimi', notDue: 'Vadesi gelmemiş',
     overdue0To30: '0-30 gün', overdue31To60: '31-60 gün', overdue61To90: '61-90 gün', overdue90Plus: '90+ gün', dueUnknown: 'Vadesi bilinmeyen',
-    total: 'Toplam açık', itemCount: 'Açık kalem',
+    total: 'Toplam açık', itemCount: 'Açık kalem', dishonouredInstrument: 'Karşılıksız evrak',
     occurredAt: 'Zaman', quantityKg: 'Miktar kg', partyRole: 'Taraf rolü', partyCode: 'Cari kodu', partyName: 'Cari unvanı', sourceKind: 'Kaynak türü',
     sourceId: 'Kaynak', documentDate: 'Belge tarihi', documentKind: 'Belge türü', documentNumber: 'Belge no',
     counterpartyCompanyId: 'Karşı grup şirketi', initialAmount: 'İlk tutar', outstandingAmount: 'Açık tutar', status: 'Durum',
+    customerDocumentNo: RETURN.customerDocumentNo, customerDocumentDate: RETURN.customerDocumentDate, originalDocumentNo: RETURN.originalInvoice,
+    state: RETURN.state, lineTotalAmount: RETURN.lineTotal, isShipmentLinked: RETURN.shipmentLinked, needsReview: RETURN.needsReview,
+    lineCount: RETURN.lineCount, createdAt: RETURN.createdAt, customerReturnId: 'İade kimliği',
   } as Record<string, string>,
+  /** Display texts of a report's wire enum cells (report id → column id → wire value → text); unknown values show as sent. */
+  cellValueLabels: {
+    'customer-returns': { state: CUSTOMER_RETURN_STATE_TEXT as Record<string, string> },
+  } as Record<string, Record<string, Record<string, string>>>,
   summaryLabels: {
     pageTotalKg: 'Sayfa toplamı kg', unknownAgeKg: 'Yaşı bilinmeyen kg', pageLines: 'Sayfadaki satır', groups: 'Cari hesap / para birimi grubu', unmeasuredLines: 'Miktarı belirlenemeyen satır', otifLines: 'Zamanında ve tam satır', otifPercent: 'OTIF oranı (%)', events: 'Hareket', labels: 'Etiket',
     customers: 'Müşteri', pageRows: 'Sayfadaki satır', windowFull: 'İz sınırı doldu', productionStatus: 'Üretim bilgisi',

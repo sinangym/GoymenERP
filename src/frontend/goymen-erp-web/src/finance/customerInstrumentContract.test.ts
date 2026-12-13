@@ -18,6 +18,7 @@ import {
   SUPPLIER_PARTY,
   instrumentBody,
 } from './customerInstrumentFixtures'
+import { STATUS_LABEL } from './customerInstrumentText'
 
 describe('customer instrument decoders', () => {
   it('decodes the server shape and binds it to the verified company', () => {
@@ -34,13 +35,16 @@ describe('customer instrument decoders', () => {
       instrumentBody({ amount: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_BANK } } }),
       { ...instrumentBody(), extra: true },
       instrumentBody({ bankName: null }),
-      instrumentBody({ status: 'Collected', treasuryAccountId: INSTRUMENT_BANK }),
+      instrumentBody({ status: 'Collected' }),
       instrumentBody({ status: 'AtBankForCollection' }),
       instrumentBody({ collectionSourceId: INSTRUMENT_SOURCE }),
       instrumentBody({ status: 'Endorsed' }),
       instrumentBody({ dueOn: '2026-02-30' }),
     ]
     for (const body of refused) expect(decodeCustomerInstrument(body, INSTRUMENT_COMPANY).ok).toBe(false)
+    // P2-f2: an instrument whose receivable the opening closed is collected as a bank inflow, without a collection source.
+    expect(decodeCustomerInstrument(instrumentBody({ status: 'Collected', treasuryAccountId: INSTRUMENT_BANK }),
+      INSTRUMENT_COMPANY).ok).toBe(true)
     expect(decodeCustomerInstrument(instrumentBody({
       kind: 'PromissoryNote', bankName: null, status: 'Protested',
     }), INSTRUMENT_COMPANY).ok).toBe(true)
@@ -66,6 +70,16 @@ describe('customer instrument decoders', () => {
     expect(decodeCustomerInstrumentDetail({ ...detail, availableActions: ['Collateral'] }, INSTRUMENT_COMPANY).ok).toBe(false)
     expect(decodeCustomerInstrumentPage({ companyId: INSTRUMENT_COMPANY, items: [instrumentBody()], nextCursor: null },
       INSTRUMENT_COMPANY).ok).toBe(true)
+  })
+
+  it('P2-e3: a settled dishonoured opening instrument decodes with its label and refuses a bank or an endorsee', () => {
+    const settled = decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled' }), INSTRUMENT_COMPANY)
+    expect(settled.ok && settled.value.status).toBe('DishonouredSettled')
+    expect(STATUS_LABEL.DishonouredSettled).toBe('Karşılıksız evrak alacağı tahsil edildi (riskten çıktı)')
+    expect(decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', treasuryAccountId: INSTRUMENT_BANK }),
+      INSTRUMENT_COMPANY).ok).toBe(false)
+    expect(decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', endorseePartyId: SUPPLIER_PARTY,
+      endorseeCompanyAccountId: SUPPLIER_ACCOUNT }), INSTRUMENT_COMPANY).ok).toBe(false)
   })
 
   it('P2-f1a: an endorsed instrument names its supplier account, and only an endorsed one may', () => {

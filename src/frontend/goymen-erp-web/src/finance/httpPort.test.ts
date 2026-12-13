@@ -215,6 +215,7 @@ describe('bank-account master (FIN-UI-1a)', () => {
       branchCode: null,
       iban: null,
       accountNumber: null,
+      code: null,
     }
 
     const reply = await createHttpFinancePort().proposeBankAccount(SCOPE, 'key-p', proposal)

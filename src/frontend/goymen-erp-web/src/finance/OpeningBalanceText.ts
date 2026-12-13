@@ -33,7 +33,6 @@ export const OPENING_BALANCE_TEXT = {
   column: {
     reference: 'Kayıt',
     target: 'Hedef',
-    targetId: 'Hedef kimliği',
     party: 'Cari',
     direction: 'Yön',
     amount: 'Tutar',
@@ -46,6 +45,10 @@ export const OPENING_BALANCE_TEXT = {
     action: 'İşlem',
   },
   none: '—',
+  /** The Cari owner does not show this party to the caller (it is absent from the page's party list). */
+  partyHidden: 'Cari bu yetkiyle gösterilmiyor',
+  /** A cash or bank target whose name the page did not carry. */
+  targetNameMissing: 'Hesap adı okunamadı',
   ownProposal: 'Sizin öneriniz; başka bir yetkili karar verir.',
   proposeHeading: 'Açılış bakiyesi öner',
   proposeSubmit: 'Öneriyi gönder',

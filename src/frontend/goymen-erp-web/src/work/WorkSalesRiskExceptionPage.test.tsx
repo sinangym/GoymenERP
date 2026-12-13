@@ -1,4 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
@@ -24,11 +25,19 @@ function result(approve=true,replayed=false){return json({companyId:COMPANY_A,ki
 describe('price-free risk exception Work human and frozen native decisions',()=>{
  it('displays all native exception/current-order facts in separate readonly sections without price or private proof',()=>{
   const h=human(COMPANY_A),r=h.exception;render(<WorkSalesRiskExceptionFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
-  for(const value of [h.companyId,h.exceptionId,h.orderDocumentNo,h.orderVersion,r.orderId,String(r.exceptionNo),r.loadingInstructionId,r.version,r.reason,r.requestedBy,r.requestedAtUtc])expect(region.textContent).toContain(value)
+  for(const value of [h.companyId,h.exceptionId,h.orderDocumentNo,h.orderVersion,r.orderId,String(r.exceptionNo),r.loadingInstructionId,r.version,r.reason,r.requestedBy,r.requestedAtUtc])expectFactShown(region,String(value))
+  // G7: the instant reads as a date and time, never as the raw ISO text the server sent.
+  expect(region.textContent).not.toContain(r.requestedAtUtc)
   for(const title of [T.exception,T.order])expect(within(region).getByRole('heading',{name:title})).toBeTruthy()
   for(const label of Object.values(T.fields))expect(within(region).getByText(label,{exact:true})).toBeTruthy()
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
   for(const field of ['sourceFactsDigest','previewDigest','originalDecisionReceipt','payloadHash','unitPrice','exposure','limitAmount','salesRiskExceptionProof'])expect(region.textContent).not.toContain(field)
+ })
+ it('carries the K-4 phone layout hooks on the decision form and the way back',async()=>{
+  installFetch({capabilities:[cap],respond:url=>url.includes(ownerPath)?json(fixture(COMPANY_A)):undefined});mount();await screen.findByRole('region',{name:T.title})
+  const form=screen.getByRole('button',{name:W.approve}).closest('fieldset')
+  // K-4: the phone rules of Work.module.css stack this form and size its controls only through these hooks.
+  expect(form?.className).toMatch(/decisionForm/);expect(screen.getByRole('link',{name:W.back}).className).toMatch(/decisionBack/)
  })
  it.each([true,false])('uses exact purpose only and freezes EXCEPTION version rather than current order version approve=%s',async approve=>{
   const calls=installFetch({capabilities:[cap],respond:(url,init)=>url.includes(ownerPath)?init?.method==='POST'?result(approve):json(fixture(COMPANY_A)):undefined})

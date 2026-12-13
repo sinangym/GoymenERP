@@ -172,6 +172,23 @@ public sealed class FinancePartyCollateralFiguresTests
     }
 
     [Fact]
+    public void A_linked_dishonoured_instrument_counts_only_its_uncollected_part_and_a_settled_one_leaves_the_risk()
+    {
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): what is collected on the linked KarsiliksizEvrak item comes off the instrument.
+        var figure = FinancePartyCollateralFigures.DocumentaryRisk(
+        [
+            Instrument(CustomerInstrumentStatus.Bounced, Lira, "900.00") with { Collected = "300.00" },
+            Instrument(CustomerInstrumentStatus.Protested, Dollar, "50") with { Collected = "80" },
+            Instrument(CustomerInstrumentStatus.DishonouredSettled, Lira, "1000"),
+            Instrument(CustomerInstrumentStatus.Bounced, Lira, "10"),
+        ]);
+        Assert.True(figure.IsAvailable);
+        Assert.Equal([(Lira, "610"), (Dollar, "0")], figure.Amounts.Select(amount => (amount.CurrencyId, amount.Amount)));
+        Assert.False(FinancePartyCollateralFigures.DocumentaryRisk(
+            [Instrument(CustomerInstrumentStatus.Bounced, Lira, "900") with { Collected = "x" }]).IsAvailable);
+    }
+
+    [Fact]
     public void An_unknown_instrument_status_or_an_unreadable_amount_cannot_be_calculated()
     {
         var unknown = FinancePartyCollateralFigures.DocumentaryRisk(

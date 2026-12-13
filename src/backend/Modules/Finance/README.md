@@ -43,7 +43,7 @@ SINAN-CEVAP 7578572430 items 1 and 2 (P2-f1c below is the base).
 - **Frontend:** the allocation form offers the customer's open items in any currency and asks the amount's currency for a
   cross pair; the table shows the server's item side and rate as given. The overdue panel clears its bulk result when the
   as-of day changes (#1292 review A P3). The beneficiary allocation has no screen yet (API only).
-- Migration `20261210094911_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
+- Migration `20261210103102_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
   allocation checks, the widened source-kind and assignment-kind checks). Down guard **THROW 52574** while a cross-currency
   or beneficiary endorsement allocation, a source-kind-5 fact or a kind-4 assignment exists (forward fix).
 
@@ -722,6 +722,8 @@ outstanding by the offset amount in one save with the receipts and the audit eve
 | Ledger | No ledger rows: the party's net balance per currency does not change (the receivable and payable item rows are already there) |
 | Persistence | `PartyOffsets` (both legs on one row; status Proposed/Approved/Rejected; only the decision columns are ever updated; never deleted) and `PartyOffsetCommands` (immutable receipts, key per command name) |
 | Migration `20261209235741_AddPartyOffsets` | Two tables, checks and indexes. `Down` refuses with `THROW 52584` while any offset or receipt is stored (forward fix) |
+| Reversal (FX-F3) | `POST …/{offsetId}/reversals` (`ProposeFinancePartyOffsetReversalV1`: reversal id, the offset's expected version, occurred-on day, reason), `POST …/{offsetId}/reversals/{reversalId}/approval` / `rejection`, `GET …/reversals/pending`; `GET …/{offsetId}` also lists the offset's reversals. Maker-checker under the same two names (**ASSUMPTION, reversible**: no separate reversal permission; NEEDS-SINAN). Only an approved offset; at most one proposed or approved reversal per offset (`UX_PartyOffsetReversals_Live`); dated on or after the offset and in an open period. Approval restores both items' stored outstanding by the offset amount (`Open`, one version step each) and reverses each foreign leg's exchange-difference fact on the reversal day (append-only, the completing fact when one exists); the offset row never changes; no money event. The dated read restores the amount from the reversal day; the settlement proof no longer counts a reversed offset. The transfer and invoice cancellation still refuse an item with any non-rejected offset, reversed or not (conservative) |
+| Migration `20261212131622_AddPartyOffsetReversals` | `PartyOffsetReversals` (decision checks shared with `PartyOffsets`, FK to the offset, live-reversal index). `Down` refuses with `THROW 52586` while any reversal is stored (forward fix) |
 
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 
@@ -1247,3 +1249,144 @@ kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Sett
 `ExchangeRateText`/`FunctionalAmountText` alanlarına yazar (`CK_OpenItems_Exchange`). Down, kur taşıyan parti satırı
 varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
 boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.
+
+### P2-e3 karşılıksız evrak açık kalemi (`KarsiliksizEvrak`, YOL-D115)
+
+SINAN-CEVAP 7654029844: açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı açık alacak dosyasına (`receivables`)
+`kalemTuru = KarsiliksizEvrak` ile girer: `documentNumber` çek/senet numarasıdır, `dueOn` zorunludur ve karşılıksız/protesto
+günüdür; para birimi, kur ve TL karşılığı kuralları faturayla aynıdır. Kalem türü yalnız alacak dosyasındadır (borç dosyasında
+`item_kind_not_in_template`). Onay `opening.dishonoured-instrument-receivable.v1` türlü, yönü alacak bir açık kalem yazar; tahsilat
+bu kaleme dağıtılabilir, cari ekstresi açık kalemi diğer açılış alacakları gibi bir kez okur. Açılıştaki karşılıksız/protestolu evrak
+satırı cari satırı yazmaz (yalnız evraklı risk); risk portunda bu kalem açık alacaktır, evrak ise evraklı riskte ve karşılanan
+kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez sayılır.
+
+SINAN-CEVAP 7655514554:
+- **Madde 1 (tahsilatla risk düşer):** dosya çözümlenirken satır, aynı cari hesabın aynı numaralı, aynı para birimli ve tutarı satırın
+  belge tutarına (`originalAmount`) eşit tek açılış Bounced/Protested evrakına bir kez bağlanır
+  (`OpenItemOpeningBatchLines.LinkedInstrumentId`, canlı satırda evrak başına tek bağ — `UX_OpenItemOpeningBatchLines_LinkedInstrument`);
+  sonradan numara ile yeniden eşleştirme yapılmaz. SINAN-CEVAP 7657376509 kart 1 madde 1: canlı öncesi kısmen ödenmiş evrak da
+  bağlanır (karşılaştırma açık tutarla değil belge tutarıyla). Bağlı evrakın evraklı riski (ve karşılanan kısmı) tutarından tahsil
+  edilen kadar düşer — canlı öncesi ödenen kısım (belge tutarı − kalemin yüklemedeki tutarı) ve kalemde sonradan tahsil edilen
+  (kalemin ilk tutarı − açık tutarı), yani riskte yalnız kalemin açık tutarı durur; sıfırın altına inmez
+  (`FinanceDishonouredInstrumentLink`; risk portu ve kredi paneli aynı hesabı kullanır).
+  Kalemin açık tutarı sıfıra inince evrak, aynı kayıtta, bir sonraki sürümüne kayıtlı bir adımla `DishonouredSettled` (10)
+  durumuna geçer ve riskten çıkar; dağıtım geri alınıp tutar yeniden açılınca açılış durumuna (4/5) geri döner. Adımı kullanıcı
+  komutu değil, kalemin açık tutarını değiştiren her yazım (dağıtım, geri alma, mahsup, mahsup ters kaydı) `FinanceDbContext`
+  kayıt adımında yapar; sürüm çitleri (kalem + evrak, `CustomerInstrumentMovements` sürüm tekilliği) yarışı belirler, aynı
+  durumdaki evrak için adım yazılmaz (idempotent). Hareketin `CorrelationId`'si kalemin kimliği ve sürümüdür
+  (`open-item:<id>:v<n>`), tarihi kaydın İstanbul iş günüdür. Bağsız (eşleşmeyen) satırda evrak bütün riskiyle kalır.
+  Adım, kayıt adımında isteğin denetim toplayıcısına (`FinanceDbContext`'in kapsamlı `IAuditEventCollector`'ı) kendi denetim olayını
+  ekler (`finance.customer-instrument.dishonoured-settled.v1` / `-reopened.v1`, aktör `System`
+  `finance.dishonoured-instrument-link`, tetikleyen kullanıcı ve kalem sürümü onay bağlamında); hareketin ve olayın
+  `CorrelationId`'si aynı kayıttaki komut/olgu satırlarının (ör. dağıtımın komut kaydı) taşıdığı tetikleyen isteğin kimliğidir —
+  yoksa ya da birden çoksa kalemin kimliği ve sürümü (`open-item:<id>:v<n>`). Write guard 4/5 ↔ 10 adımını yalnız bu kayıt adımı
+  kalemin açık tutarını okuyup yetkilendirdiyse kabul eder; bağlı evrak aynı kayıtta başka bir yoldan da değişiyorsa kayıt
+  reddedilir (sessizce atlanmaz). Senkron `SaveChanges` adımı async'i bekleyerek çalıştırır (host'ta senkronizasyon bağlamı yok).
+  DEC-FIN-016 çek/senet risk görünümü (`RiskAuthorizedAsync`) bağlı evrakı görünümün gününde tahsil edilmemiş tutarıyla gösterir:
+  her dağıtım / mahsup ekonomik tarihinden (tarihsiz eski dağıtım kayıt iş gününden), geri alma ve ters kayıt kendi tarihinden
+  itibaren sayılır; canlı öncesi ödenen kısmın kendi dağıtımı olmadığından evrakın açılış gününden itibaren sayılır; tarihsiz
+  dağıtım/mahsup toplamı kalemin ilk tutarı − açık tutarına eşit değilse görünüm `Unavailable` döner. O gün tamamen
+  tahsil edilmiş ya da `DishonouredSettled` evrak "Tahsil edildi" kovasında, açık riskin dışında görünür.
+  **Yükleme sırası (SINAN-CEVAP 7657376509 kart 1 madde 3):** önce çek/senet (`Cek_Senet`), sonra açık alacak (`Acik_Alacak`)
+  dosyası yüklenir. Bağ yalnız açık alacak dosyası çözümlenirken kurulur; sonradan bağlama kodu yazılmaz. Ters sırada yüklenen
+  satır `opening_instrument_not_found` uyarısı verir ve bağsız kalır (evrak bütün riskiyle). Aynı nedenle açılış evrakı yanlış
+  yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı kalır, aynı
+  belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf, #1325 review B P3-1).
+  **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
+- **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
+  (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
+  Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
+  olabilir (ayrıntı `src/backend/Modules/Reporting/README.md`).
+- **Madde 3:** cari için aynı numarada açılış karşılıksız/protestolu evrakı yoksa `opening_instrument_not_found`, varsa ama tutarı
+  satırın belge tutarından / para birimi farklıysa (ya da birden çok eşleşme varsa) `opening_instrument_mismatch` uyarısı verilir;
+  satır yüklenir, bağlanmaz. Mutabakat raporu provada bu araçla çıkarılır, uygulama içi ekran canlı sonrasına kalır
+  (SINAN-CEVAP 7657376509 kart 1 madde 2).
+  İki kod sözleşmede (`contracts/migration/opening-templates-v1.json`, `reconciliationExceptions`) açılış mutabakat raporunun
+  listelediği istisnalardır: `tools/migration/reconcile_opening_totals.py --exceptions` bu satırları rapordaki `exceptions`
+  listesine yazar (çıkış kodunu değiştirmez).
+
+`20261212163346_AddDishonouredInstrumentOpeningItems` `CK_OpenItemOpeningBatchLines_Facts`, `CK_OpenItems_Direction`,
+`CK_CustomerInstruments_State` (10) ve `CK_CustomerInstrumentMovements_Status` (yalnız 4/5 → 10 ve 10 → 4/5) kısıtlarını genişletir,
+`LinkedInstrumentId` kolonunu, filtreli tekil indeksini ve FK'sını ekler; Down, böyle bir satır, açık kalem, bağ, `DishonouredSettled`
+evrak veya bu duruma giren/çıkan hareket varken ilk adımda `THROW 52576` ile durur (forward fix).
+
+### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
+
+`20261212152526_AddInstrumentOpeningBatches`, `InstrumentOpeningBatches`, `InstrumentOpeningBatchLines` ve
+`InstrumentOpeningBatchCommands` tablolarını, müşteri çekine `OpeningOn`/`OpeningStatus`, verilen çeke `OpeningOn` kolonlarını
+ve `OpeningReversed` durumlarını (müşteri 9, verilen 5) ekler. Down, saklanmış parti veya açılış çek/senedi varken ilk adımda
+`THROW 52575` ile durur (forward fix). Dosya 20 kolondur (`FinanceInstrumentOpeningBatchFormatV1.Columns`); yol
+`/api/v1/finance/instrument-opening-batches`, P2-e ile aynı biçimde önizle → gönder → onayla/reddet → engelli satırı çıkar,
+ayrıca ters kayıt (`/reversals`). Yetkiler `finance.opening-balances.propose` / `.approve` (yeni yetki yok); hazırlayan onaylayamaz
+ve ters kayıt yapamaz, Settings açılış dönemi açık olmalıdır.
+
+Kural (SINAN-CEVAP 7555933914 madde 4–8, 7545199574 madde 1): açılış cari bakiyeyi Mikro'ya göre değiştirmez. Portföydeki veya
+bankadaki müşteri çeki cari defterine `OpeningInstrumentReceivable` (borç) ve `OpeningInstrumentClosure` (alacak) çifti yazar;
+tahsili yalnız banka girişidir (tahsil kaynağı ve para olayı yok), karşılıksız/iade `OpeningInstrumentReopened` ile alacağı yeniden
+açar. SINAN-CEVAP 7591553851 madde 2: aynı adım (portföy/bankadan karşılıksız, protesto veya iade; açılışta ya da sonradan ciro
+edilmişse cirodan karşılıksız/protesto) yeniden açılan alacağı bir açık kalem olarak da yazar
+(`opening.instrument-reopened-receivable.v1`, yön alacak; `CK_OpenItems_Direction` genişler): başlangıç ve açık tutar evrakın
+tutarı, ekonomik tarih ve vade adımın (karşılıksız/iade) tarihidir (SINAN-CEVAP 7652346901: yaşlandırma çekin döndüğü günden
+başlar). Normal (açılış dışı) karşılıksız çek yeni açık kalem yazmaz — müşterinin faturası kendi vadesiyle açık kalır — bu yüzden
+uyulacak ayrı bir vade kuralı yoktur. Dövizli evrakta açılış satırının kuru ve ERP TL karşılığı açık kaleme yazılır. Kalemin makbuzu ve kimliği hareketten
+türetilir, adım tekrarında ikinci kalem yazılmaz; açılış dönemi kapalıysa adım reddedilir. Tahsilat bu kaleme dağıtılır, geçmiş
+tarihli okuma ve yaşlandırma onu karşılıksız tarihinden görür, satış riski açık tutarını bir kez sayar (ayrı ekleme kaldırıldı).
+Cari defter bu açık kalemi okumaz: borç satırı hareketin kendi satırıdır, aynı tutar ikinci kez yazılmaz. Açılıştan sonraki ciro yalnız tedarikçi borcunu yazar; bu çekle ciro dağıtımı
+reddedilir (`finance_allocation_source_opening_instrument`). Ciro edilmiş açılış evrakı satır yazmaz (takip ve evraklı risk),
+karşılıksız/protestolu açılış evrakı da satır yazmaz (alacak P2-e açık kalemiyle taşınır, evraklı risk sayılır). Verilen açılış
+çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Alınan çekte çekin bankası ve şubesi (`bankName`, `branchName`) ile tahsile
+verildiği kendi banka hesabımız (`collectionBankAccountCode`, yalnız AtBank) ayrı ayrı saklanır (SINAN-CEVAP 7591553851 madde 5);
+banka hesabı kolonları (`collectionBankAccountCode`, `ownBankAccountCode`) hesabın kısa **kodudur**, adı değil (YOL-D118, aşağıda);
+verilen evrakta banka adı ve şube boş kalır (dolu satır `field_not_allowed`). Bir dosyada tek kesim tarihi vardır: ilk satırın `asOfDate`'inden farklı tarihli
+satır `as_of_date_mismatch` ile durur. Seri anahtarı yaygın farklarda veritabanının kimlik indeksleri gibi karşılaştırılır (büyük/küçük harf ve
+sondaki boşluk farkı yok sayılır), böylece "AKBANK"/"Akbank " çakışması önizlemede yakalanır. Yalnız collation'ın bildiği eşitlikler
+(ß/SS, bağlı harfler, genişlik ya da üretimde Turkish_CI_AS gibi başka bir collation) önizlemede değil, evrak yazılırken kimlik indeksinde
+yakalanır (`serial_in_use`, onay `apply_refused` döner; kapalı kalır, yalnız daha geç).
+
+Bilinen ve temkinli asimetri (#1307 review B P3): açılış verilen çeki iade/iptal olunca yeniden açılan tedarikçi borcu açık kalem
+değildir, yalnız cari defter satırıdır (`GivenInstrumentReversal`); çift rollü firmanın müşteri riskinden düşülmez (risk olduğundan
+fazla görünür). Cari devri: karşılıksız devirden önceyse yeniden açılan alacak açık kalem olarak devirle halefe geçer; devirden
+sonraysa alacak açılışta eski hesapta kapandığı için eski hesapta açılır (SINAN-CEVAP 7587202918 madde 3'teki tahsilat kuralı). Devir ile açılış çekinin karşılıksızı aynı anda
+işlenirse işlem sırasına göre biri önce gelir ve sonuç yukarıdaki iki sıradan biridir; tutar yine bir kez sayılır. Bilinen takip
+(#1307 review B P3-4, bu dilimden önce de böyle): kısmen tahsil edilmiş karşılıksız açılış alacağında risk karşılığı ("covering")
+evrakın tam tutarını kullanır, kalan açık tutarı değil. Kapanmış tedarikçi borcu, dağıtılmamış ciro
+kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
+silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
+(alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.
+
+### YOL-D118 banka hesabı kodu
+
+SINAN-CEVAP #1189 7657376509 madde 4: açılış çek/senet dosyasındaki `collectionBankAccountCode` ve `ownBankAccountCode`
+kolonlarına banka hesabının sistemdeki kısa kodu yazılır; eski görünen ad eşleşmesinin yerine geçer.
+`20261212183211_AddBankAccountCode`, `BankAccounts` tablosuna boş geçilebilir `Code` (`varchar(32)`) kolonunu,
+şirket içinde tekil filtreli indeksi (`UX_BankAccounts_CompanyId_Code`, `[Code] IS NOT NULL`; önerilmiş ve onaylı bütün hesaplar)
+ve `CK_BankAccounts_Code` kontrolünü (boş/boşluklu kod yok) ekler. Eski satırlar NULL kalır, kod uydurulmaz. Down, kodu dolu bir hesap
+varken ilk adımda `THROW 52577` ile durur (forward fix); kodsuz depo geri alınır.
+
+Kod kuralı (`FinanceBankAccountCode`, Settings indirim grubu kodu kuralıyla aynı): kırpılır ve büyük harfe çevrilir (invariant),
+sonra 1–32 karakter A–Z, 0–9, `_` veya `-`, harf ya da rakamla başlar. Kod öneri anında (`BankAccountProposeRequest.code`,
+isteğe bağlı) verilir; geçersizse `bank_account_code_invalid`, şirkette başka hesapta varsa `bank_account_code_taken` döner,
+yarışta indeks reddeder (`concurrent_change`). Kod verilmeyen öneri eski idempotency özetiyle aynı kalır (null özete girmez).
+Kart (`BankAccountCard.code`) ve F-04 listesi kodu gösterir. Açılış dosyasında kod aynı biçimde normalize edilip onaylı hesabın
+koduyla karşılaştırılır (büyük/küçük harf farkı yok); bulunamazsa `bank_account_unknown`. Onay öncesi yeniden denetim hesabı
+satırda saklanan kimlikle okur.
+
+**Sonradan kod verme / değiştirme (SINAN-CEVAP #1189 7660186861 madde 3, "Tek adımda"; NEEDS-SINAN 7658138992'nin cevabı):**
+`POST /api/v1/finance/bank-accounts/{accountId}/code` (`SetFinanceBankAccountCodeV1`, gövde `{ expectedVersion, code }`,
+`Idempotency-Key` zorunlu). Banka hesabı önerme yetkisi (`finance.bank-account.propose`, `FinanceAction.SetBankAccountCode`)
+olan kişi kodsuz hesaba kod verir ya da mevcut kodu değiştirir; Ö4 (öneren ≠ onaylayan) adımı yoktur, yeni yetki adı yoktur.
+Komut adı `finance.bank-account.code.set`; idempotency kaydı öneri ve IBAN değişikliğinden ayrıdır, aynı anahtar ve gövde
+ilk cevabı ilk korelasyonla tekrar eder. Sıra: yetki → anahtar → kimlik/sürüm metni → kod (boş: `bank_account_code_required`,
+kural dışı: `bank_account_code_invalid`; ikisi de hiçbir okuma yapılmadan) → replay → hesap (yoksa veya başka şirketinse
+`bank_account_not_found`, kalıcı kayıtlı ret) → beklenen sürüm (`version_conflict`, kalıcı kayıtlı ret) → aynı kod
+(`bank_account_code_unchanged`) → tekillik (`bank_account_code_taken`; okumayı geçen yarışta indeks reddeder ve
+`concurrent_change` döner) → hesap, komut kaydı ve audit tek kayıtta. Audit olayı `finance.bank-account.code-set.v1`,
+önceki ve sonraki kod `BeforeJson`/`AfterJson` içinde, izin adı `finance.bank-account.propose`.
+
+Komut **önerilmiş ve onaylı** hesapların ikisinde de çalışır. Kod, açılış dosyasının hesabı bulduğu addır; Ö4'ün onayladığı
+bir banka verisi değildir ve üzerinde para hareket etmez. Bu yüzden onaysız kartta atlanan bir onaylı değer yoktur; YOL-D118
+öncesindeki bütün hesaplar da (onaylı ya da değil) kodsuzdur. Onay durumu, IBAN, bekleyen IBAN değişikliği ve para hareketi
+beyanı değişmez. Sürüm bir artar; eski sürümle hazırlanmış bir onay `version_conflict` alır ve yeniden okunur. Açılış
+dosyasında hazırlanmış satırlar hesabı kimlikle sakladığı için kod değişikliğinden etkilenmez. Kodu **kaldırmak** kararın
+kapsamında değildir ("kod verme veya değiştirme") ve sunulmaz. F-04 listesinde öneren yetkisi olan kişiye her satırda
+"Kodu ver/değiştir" kontrolü gösterilir; sunucunun kod retleri alanın yanında gösterilir.

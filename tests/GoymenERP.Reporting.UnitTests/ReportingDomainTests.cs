@@ -17,7 +17,8 @@ public sealed class ReportingDomainTests
         Assert.All(ReportingPermissionManifestV1.Names, name => Assert.True(ErpPermissions.IsKnown(name)));
         Assert.All(ReportingCatalogV1.Reports.SelectMany(report => report.RequiredPermissions),
             permission => Assert.True(ErpPermissions.IsKnown(permission)));
-        Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging" }, ReportingCatalogV1.Reports.Select(report => report.Id).ToArray());
+        Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging", "customer-returns" },
+            ReportingCatalogV1.Reports.Select(report => report.Id).ToArray());
         // ROL-D15: the separate intercompany permission, plus Finance's own reads (the dump shows sub-ledger money).
         Assert.Equal(new[] { ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead },
             ReportingCatalogV1.Find(ReportingCatalogV1.Intercompany)!.RequiredPermissions.ToArray());
@@ -38,6 +39,33 @@ public sealed class ReportingDomainTests
         Assert.Equal(new[] { "asOf", "productId", "locationId" }, aging.Parameters.Select(parameter => parameter.Id).ToArray());
         var missing = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(aging, new Dictionary<string, string?>()));
         Assert.Equal((422, ReportingProblemCodesV1.ParameterRequired, "asOf"), (missing.StatusCode, missing.Code, missing.Field));
+    }
+
+    [Fact]
+    public void The_customer_return_report_is_gated_as_the_sales_return_list_and_carries_the_list_summary_columns()
+    {
+        // KLN-D126: no new permission; the company-wide Sales return list's own gate (the return read and the price read).
+        var report = ReportingCatalogV1.Find(ReportingCatalogV1.CustomerReturns)!;
+        Assert.Equal("sales", report.OwnerModule);
+        Assert.Equal(new[] { ErpPermissions.SalesReturnsRead, ErpPermissions.SalesOrdersPriceRead }, report.RequiredPermissions.ToArray());
+        Assert.Equal(new[] { "from", "to" }, report.Parameters.Select(parameter => parameter.Id).ToArray());
+        Assert.All(report.Parameters, parameter => Assert.Equal((ReportingParameterKindV1.Date, true), (parameter.Kind, parameter.Required)));
+        Assert.Equal(new[]
+        {
+            ("customerDocumentNo", ReportingColumnKindV1.Text), ("customerDocumentDate", ReportingColumnKindV1.Date),
+            ("originalDocumentNo", ReportingColumnKindV1.Text), ("partyId", ReportingColumnKindV1.Identifier), ("state", ReportingColumnKindV1.Text),
+            ("currencyId", ReportingColumnKindV1.Identifier), ("lineTotalAmount", ReportingColumnKindV1.Number),
+            ("isShipmentLinked", ReportingColumnKindV1.Flag), ("needsReview", ReportingColumnKindV1.Flag), ("lineCount", ReportingColumnKindV1.Number),
+            ("createdAt", ReportingColumnKindV1.Instant), ("customerReturnId", ReportingColumnKindV1.Identifier),
+        }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
+        Assert.Equal(["customerReturnId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.CustomerReturns));
+        // The same period bound as OTIF: ordered and at most the technical period.
+        var reversed = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["from"] = "2026-11-30", ["to"] = "2026-11-01" }));
+        Assert.Equal((422, ReportingProblemCodesV1.ParameterInvalid, "to"), (reversed.StatusCode, reversed.Code, reversed.Field));
+        var missing = Assert.Throws<ReportingException>(() => ReportingParameterSetV1.Parse(report,
+            new Dictionary<string, string?> { ["from"] = "2026-11-01" }));
+        Assert.Equal((422, ReportingProblemCodesV1.ParameterRequired, "to"), (missing.StatusCode, missing.Code, missing.Field));
     }
 
     [Theory]

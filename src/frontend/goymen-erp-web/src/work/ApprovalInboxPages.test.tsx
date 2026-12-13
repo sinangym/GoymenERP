@@ -853,6 +853,31 @@ describe('/onaylarim — Inventory stock-count and stock-scrap sources (#667)', 
     expect(work().every((call) => call.method === 'GET')).toBe(true)
   })
 
+  it('names every cell by its column for the phone cards (K-4), in each of the four sources', async () => {
+    installFetch([APPROVE, SALES_CAPABILITY.ordersApprove, COUNT_APPROVE, SCRAP_APPROVE, LABEL_SCREEN], {
+      list: byKind({
+        finance: () => page([item]), sales: () => page([salesItem]), count: () => page([countItem]), scrap: () => page([scrapItem]),
+      }),
+    })
+    await renderAt('/onaylarim')
+    const nav = await screen.findByRole('navigation', { name: APPROVALS_TEXT.sources })
+    const user = userEvent.setup()
+    const kinds: Record<string, string> = {
+      Finans: 'finance.official-invoice-import.v1', 'Satış': 'sales.order-draft.v1',
+      'Stok sayım farkı': 'inventory.stock-count.v1', 'Stok hurda çıkışı': 'inventory.stock-scrap.v1',
+    }
+    for (const [label, kind] of Object.entries(kinds)) {
+      await user.click(within(nav).getByRole('link', { name: label }))
+      await waitFor(() => expect(table().getAttribute('data-kind')).toBe(kind))
+      const headers = [...table().querySelectorAll('thead th')].map((th) => th.textContent)
+      const [row] = bodyRows()
+      const cells = [...row.querySelectorAll('td')]
+      expect(cells).toHaveLength(headers.length)
+      // A phone card shows each value under its column's own name; a missing or drifted label would mislabel it.
+      expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual(headers)
+    }
+  })
+
   it('a source the actor does not hold cannot be selected by the address, and is never read', async () => {
     const { work } = installFetch([COUNT_APPROVE, LABEL_SCREEN], { list: byKind({ count: () => page([countItem]), scrap: () => page([scrapItem]) }) })
     await renderAt('/onaylarim?kaynak=stok-hurda')

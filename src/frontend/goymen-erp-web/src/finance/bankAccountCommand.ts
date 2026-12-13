@@ -22,6 +22,7 @@
 import {
   decodeBankAccountCommandResult,
   type BankAccountApprovalBody,
+  type BankAccountCodeBody,
   type BankAccountIbanChangeBody,
   type BankAccountProposeRequest,
 } from './bankAccountContract'
@@ -35,6 +36,8 @@ export type BankAccountOperation =
   // D4 (#66 5749046401): the IBAN change's own Ö4 pair, on the EXISTING propose/approve permissions.
   | 'bank-account-iban-change'
   | 'bank-account-iban-change-approve'
+  // YOL-D118 (SINAN-CEVAP 7660186861 md.3): give or change the short code in one step, on the propose permission.
+  | 'bank-account-code'
 
 export type BankAccountRequest =
   | { readonly operation: 'bank-account-propose'; readonly body: BankAccountProposeRequest }
@@ -49,6 +52,7 @@ export type BankAccountRequest =
       readonly accountId: string
       readonly body: BankAccountApprovalBody
     }
+  | { readonly operation: 'bank-account-code'; readonly accountId: string; readonly body: BankAccountCodeBody }
 
 export interface BankAccountSnapshot {
   readonly key: string
@@ -91,6 +95,8 @@ export function accountAnswers(request: BankAccountRequest, account: BankAccount
     // would be asserting something the answer does not contain. The list is re-read after settling.
     case 'bank-account-iban-change':
     case 'bank-account-iban-change-approve':
+    // YOL-D118: the code is a card member and the view does not carry it, so identity is all this can check.
+    case 'bank-account-code':
       return account.id === request.accountId
   }
 }

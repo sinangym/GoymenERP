@@ -588,9 +588,10 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         }
 
         /// <summary>P2-f1d: the party balance transfer over the same database, with SENTETIK owner / evidence / period answers.</summary>
-        public Scope<IFinancePartyBalanceTransferServiceV1> Transfers(Guid company, FinancePartyBalanceTransferOwnerProofV1 owner)
+        public Scope<IFinancePartyBalanceTransferServiceV1> Transfers(Guid company, FinancePartyBalanceTransferOwnerProofV1 owner,
+            IInterceptor? probe = null)
         {
-            var (dbContext, companyContext, collector) = Tracked(company);
+            var (dbContext, companyContext, collector) = Tracked(company, probe);
             var user = new FixedCurrentUser(Actor, company);
             var permissions = new SyntheticPermissions();
             var service = new FinancePartyBalanceTransferServiceV1(dbContext, companyContext, user, permissions,
@@ -718,7 +719,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
-            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext), companyContext, collector);
+            // As the host's DI does (P2-e3): the context gets the request's collector for the steps it takes on its own.
+            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext, collector), companyContext, collector);
         }
 
         private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector,

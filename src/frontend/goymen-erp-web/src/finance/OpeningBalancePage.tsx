@@ -13,6 +13,7 @@
  *   by an approver (`canApprove`) other than the reversal's proposer; its approval frees the target for a new proposal.
  * - P2-e: while the period is Open, the open receivables/payables opening file (`OpenItemOpeningBatchPanel`) is offered
  *   under the same propose/approve answers.
+ * - P2-f2: the cheque / note opening file (`InstrumentOpeningBatchPanel`) follows it under the same answers.
  * - The capabilities are the route owner's answer; the server checks every command on its own.
  *
  * Cash accounts, bank accounts and company accounts are named by identity as typed. A company, actor or session change
@@ -33,9 +34,11 @@ import { formatDecimalTextTr, parseAmountInput } from './decimalText'
 import type {
   OpeningBalanceCommandResult,
   OpeningBalanceCurrencyCandidates,
+  OpeningBalanceListPage,
   OpeningBalanceTargetKind,
   OpeningBalanceView,
 } from './OpeningBalanceContract'
+import { financePartyLabel } from './partyLabel'
 import {
   PROPOSAL_TARGET,
   useOpeningBalanceAttempt,
@@ -43,6 +46,7 @@ import {
   type OpeningBalanceAttemptBinding,
 } from './OpeningBalanceCommand'
 import { OPEN_ITEM_OPENING_PANEL_ID, OpenItemOpeningBatchPanel } from './OpenItemOpeningBatchPanel'
+import { InstrumentOpeningBatchPanel } from './InstrumentOpeningBatchPanel'
 import {
   fetchOpeningBalanceCurrencyCandidates,
   fetchOpeningBalances,
@@ -109,6 +113,8 @@ function Instant({ value }: { readonly value: string }) {
 }
 
 type Names = ReadonlyMap<string, string>
+
+const targetNameKey = (kind: OpeningBalanceTargetKind, id: string) => `${kind}:${id}`
 
 function useQueryScope(namespace: string | null, generation: number) {
   return [namespace ?? 'no-context', generation, 'finance-opening-balances'] as const
@@ -201,6 +207,9 @@ function OpeningBalanceScreen({ canPropose, canApprove }: OpeningBalancePageProp
     {namespace === null ? null
       : <OpenItemOpeningBatchPanel companyId={attemptBinding.companyId} namespace={namespace} canPrepare={canPropose}
           canApprove={canApprove} sessionBinding={attemptBinding.sessionBinding} actorId={attemptBinding.actorId} />}
+    {namespace === null ? null
+      : <InstrumentOpeningBatchPanel companyId={attemptBinding.companyId} namespace={namespace} canPrepare={canPropose}
+          canApprove={canApprove} sessionBinding={attemptBinding.sessionBinding} actorId={attemptBinding.actorId} />}
   </>)
 }
 
@@ -225,7 +234,7 @@ function rowActions(item: OpeningBalanceView, canPropose: boolean, canApprove: b
 }
 
 function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canApprove, onRetry }: {
-  readonly outcome: ViewOutcome<{ readonly items: readonly OpeningBalanceView[] }> | undefined
+  readonly outcome: ViewOutcome<OpeningBalanceListPage> | undefined
   readonly currencyNames: Names
   readonly binding: OpeningBalanceAttemptBinding
   readonly scope: QueryScope
@@ -242,6 +251,11 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
   if (page.items.length === 0) return <p className={styles.hint}>{T.listEmpty}</p>
   const target = reasonForm === null ? null : page.items.find((item) => item.id === reasonForm.id) ?? null
   const acting = canPropose || canApprove
+  const parties: Names = new Map(page.partyDisplays.map((party) =>
+    [party.partyId, financePartyLabel(party)]))
+  // Keyed by kind and id, as the page decoder keys its uniqueness: a cash and a bank account never share a name.
+  const targets: Names = new Map(page.targetDisplays.map((display) =>
+    [targetNameKey(display.targetKind, display.targetId), display.displayName]))
   const toggle = (id: string, operation: ReasonOperation) =>
     setReasonForm(reasonForm?.id === id && reasonForm.operation === operation ? null : { id, operation })
   const expanded = (id: string, operation: ReasonOperation) =>
@@ -257,7 +271,6 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
       <thead><tr>
         <th scope="col">{T.column.reference}</th>
         <th scope="col">{T.column.target}</th>
-        <th scope="col">{T.column.targetId}</th>
         <th scope="col">{T.column.party}</th>
         <th scope="col">{T.column.direction}</th>
         <th scope="col">{T.column.amount}</th>
@@ -271,14 +284,19 @@ function OpeningList({ outcome, currencyNames, binding, scope, canPropose, canAp
       </tr></thead>
       <tbody>
         {page.items.map((item) => {
+          const partyShown = item.partyId === null ? null : parties.get(item.partyId)
           const actions = rowActions(item, canPropose, canApprove)
           const reversal = item.reversal
           return <tr key={item.id} data-opening={item.id} data-status={item.status}
             data-reversal={reversal?.status ?? 'none'}>
             <td>{shortOpeningReference(item.id)}</td>
-            <td>{OPENING_BALANCE_TARGET[item.targetKind]}</td>
-            <td>{shortOpeningReference(item.targetId)}</td>
-            <td>{item.partyId === null ? T.none : shortOpeningReference(item.partyId)}</td>
+            <td>
+              {OPENING_BALANCE_TARGET[item.targetKind]}
+              {item.targetKind === 'PartyAccount'
+                ? null
+                : <span className={styles.hint}>{` · ${targets.get(targetNameKey(item.targetKind, item.targetId)) ?? T.targetNameMissing}`}</span>}
+            </td>
+            <td>{item.partyId === null ? T.none : partyShown === undefined ? T.partyHidden : partyShown}</td>
             <td>{item.direction === null ? T.none : OPENING_BALANCE_DIRECTION[item.direction]}</td>
             <td>{`${formatDecimalTextTr(item.amount) ?? item.amount} ${currencyNames.get(item.currencyId) ??
               shortOpeningReference(item.currencyId)}`}</td>

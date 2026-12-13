@@ -253,6 +253,27 @@ describe('decodeOrderStatus', () => {
     expect(decodeOrderStatus(policy, detail)?.realization.lines.map((line) => line.state)).toEqual(['PolicyUnavailable', 'NotStarted'])
   })
 
+  it('reads a service line judged by its invoiced quantity beside a stock line without a tolerance (Issue #1189)', () => {
+    // A partly shipped stock line needs the tolerance (none: PolicyUnavailable); the service line needs none and keeps its state.
+    const mixed = (service: Record<string, unknown>): Body => {
+      const body = status()
+      Object.assign(body.realization, { state: 'PolicyUnavailable', warning: false, tolerance: null })
+      Object.assign(body.realization.lines[0], { state: 'PolicyUnavailable', direction: null, deviation: null, band: null, warning: false })
+      Object.assign(body.realization.lines[1], { shipped: '0', delivered: '0', band: null, warning: false, ...service })
+      return body
+    }
+    expect(decodeOrderStatus(mixed({ state: 'Partial', direction: 'Under', deviation: '10.5' }), detail)?.realization.lines
+      .map((line) => line.state)).toEqual(['PolicyUnavailable', 'Partial'])
+    expect(decodeOrderStatus(mixed({ state: 'Completed', direction: 'None', deviation: '0' }), detail)?.realization.lines
+      .map((line) => line.state)).toEqual(['PolicyUnavailable', 'Completed'])
+    // Anything a tolerance would have judged is still refused there.
+    expect(decodeOrderStatus(mixed({ state: 'Completed', direction: 'None', deviation: '0', band: 'Within' }), detail)).toBeNull()
+    expect(decodeOrderStatus(mixed({ state: 'Completed', direction: 'Under', deviation: '0.5' }), detail)).toBeNull()
+    expect(decodeOrderStatus(mixed({ state: 'Partial', direction: 'Over', deviation: '1' }), detail)).toBeNull()
+    expect(decodeOrderStatus(mixed({ state: 'OutsideTolerance', direction: 'Over', deviation: '1' }), detail)).toBeNull()
+    expect(decodeOrderStatus(mixed({ state: 'Completed', direction: 'None', deviation: '0', warning: true }), detail)).toBeNull()
+  })
+
   it.each<[string, (body: Body) => unknown]>([
     ['a non-object body', () => null],
     ['an array body', () => []],

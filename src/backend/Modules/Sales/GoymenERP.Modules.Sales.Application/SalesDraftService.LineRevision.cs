@@ -196,6 +196,9 @@ public sealed partial class SalesDraftService
         // SAT-D219 (EK38): the open linked purchase / production orders, read afresh from every supply kind (an unreadable kind is 503).
         var linked = await ReadLinkedSupplyBlockedLinesAsync(scope, permission, draft, [.. removed.Select(removal => removal.LineId)],
             cancellationToken);
+        // B2c-3: a service (HZM) line active invoices hold is not removed (sales_revision_below_invoiced).
+        var invoiced = await ReadRemovedServiceLinesInvoicedAsync(scope, permission, draft, removed, cancellationToken)
+            ?? throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.RevisionImpactUnavailable);
         var errors = new List<SalesDraftFieldError>();
         for (var index = 0; index < removed.Count; index++)
         {
@@ -211,12 +214,45 @@ public sealed partial class SalesDraftService
             {
                 errors.Add(new($"{fieldPrefix}[{index}].lineId", SalesRuleCodes.LineRevisionLineLinked));
             }
+            else if (invoiced.GetValueOrDefault(lineId) > 0m)
+            {
+                errors.Add(new($"{fieldPrefix}[{index}].lineId", SalesRuleCodes.RevisionBelowInvoiced));
+            }
         }
 
         if (errors.Count > 0)
         {
             throw new SalesDraftServiceException(422, "validation_failed", errors);
         }
+    }
+
+    /// <summary>
+    /// B2c-3: what active invoices hold of each removed (or to-be-removed) SERVICE line of the order, read from this module's own
+    /// invoices; no removed service line asks nothing. A store that cannot answer is null (unreadable).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, decimal>?> ReadRemovedServiceLinesInvoicedAsync(Scope scope, string? permission,
+        SalesOrderDraft draft, IReadOnlyList<SalesDraftLineRemovalV1> removed, CancellationToken cancellationToken)
+    {
+        var ids = removed.Select(removal => removal.LineId).ToHashSet();
+        var serviceLineIds = draft.AllLines.Where(line => line.IsServiceLine && ids.Contains(line.Id)).Select(line => line.Id).ToArray();
+        if (serviceLineIds.Length == 0)
+        {
+            return new Dictionary<Guid, decimal>();
+        }
+
+        IReadOnlyDictionary<Guid, decimal> held;
+        try
+        {
+            held = await store.FindActiveServiceInvoicedQuantitiesAsync(serviceLineIds, cancellationToken);
+        }
+        catch (SalesDraftStoreException)
+        {
+            await RequireStillAsync(scope, permission, cancellationToken);
+            return null;
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return held;
     }
 
     /// <summary>

@@ -90,6 +90,7 @@ import {
 import { SALES_CAPABILITY, SALES_PRICE_WRITE_CAPABILITY, SALES_ROUTE, salesDetailPath } from './capabilities'
 import { contactLabel, formatBusinessDate } from './format'
 import { ORDER_CREATE_LAYOUT_TEXT as PAGE, ORDER_DRAFT_TEXT as T, createFieldErrorText } from './salesText'
+import { useAccountCurrencyDefault } from './accountDefaultCurrency'
 import type { DraftCreateRequest, DraftMutation } from './contract'
 import { useShellDispatch, useShellState } from '../shell/shellContext'
 import { hasCapability } from '../shell/shellState'
@@ -263,6 +264,15 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
     [source, currencyState],
   )
   const currenciesListed = source.status === 'ready' || currencyState?.status === 'ready'
+  // #1189 7657376509 item 7: the chosen customer's currency (else the company's) preselected until the person picks one.
+  const currencyDefault = useAccountCurrencyDefault({
+    companyId,
+    partyId: values.partyId,
+    companyAccountId: values.companyAccountId,
+    currencyId: values.currencyId,
+    offered: currencyOptions,
+    apply: (currencyId) => setValues((v) => ({ ...v, currencyId })),
+  })
   const deliveryOptions: DeliveryReferenceOptions | null =
     delivery.status === 'ready' ? { addresses: delivery.data.addresses, contacts: delivery.data.contacts } : null
 
@@ -616,8 +626,16 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                 return true
               }} />
               </div>
+              {accountsOffer !== null && accountsOffer.searchFailed != null ? (
+                <p className={styles.readStatus} role="alert" data-testid="sales-customer-search-failed">
+                  {T.references.accountsSearchFailed(accountsOffer.searchFailed)}{' '}
+                  <Button type="button" size="sm" variant="ghost" onClick={accountsOffer.retrySearch}>
+                    {T.references.accountsSearchRetry}
+                  </Button>
+                </p>
+              ) : null}
               {/* While a new term is read the old page has no continuation; "end of list" would be wrong then. */}
-              {accountsOffer !== null && accountsOffer.searching !== true ? (
+              {accountsOffer !== null && accountsOffer.searching !== true && accountsOffer.searchFailed == null ? (
                 <p className={styles.readStatus} data-testid="sales-customer-more-status">
                   {accountsOffer.nextCursor !== null ? (
                     <Button
@@ -661,7 +679,10 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                         data-testid="sales-currency-select"
                         value={values.currencyId}
                         disabled={!currenciesListed}
-                        onChange={(event) => setValues((v) => ({ ...v, currencyId: event.target.value }))}
+                        onChange={(event) => {
+                          currencyDefault.markManual()
+                          setValues((v) => ({ ...v, currencyId: event.target.value }))
+                        }}
                       >
                         <option value="">{T.choose}</option>
                         {currencyOptions.map((c) => (
@@ -672,6 +693,13 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                       </select>
                     )}
                   </Field>
+                  {currencyDefault.source === null ? null : (
+                    <p className={styles.readStatus} data-testid="sales-currency-default-hint">
+                      {currencyDefault.source === 'CustomerCreditLimit'
+                        ? T.references.currencyFromCustomer
+                        : T.references.currencyFromCompany}
+                    </p>
+                  )}
                   {currencyState === null ? null : (
                     <ReadStatus
                       testId="sales-currency-status"

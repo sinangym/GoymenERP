@@ -124,6 +124,7 @@ public static partial class FinanceEndpoints
         MapOfficialInvoiceCandidates(endpoints);
         endpoints.MapFinanceCreditLimitOpeningBatchEndpoints();
         endpoints.MapFinanceOpenItemOpeningBatchEndpoints();
+        endpoints.MapFinanceInstrumentOpeningBatchEndpoints();
         return endpoints;
     }
 
@@ -2552,6 +2553,52 @@ public static partial class FinanceEndpoints
             .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
                 StatusCodes.Status422UnprocessableEntity)
             .Accepts<BankAccountApprovalBody>("application/json")
+            .Produces<BankAccountCommandResult>(StatusCodes.Status200OK)
+            .Produces<BankAccountCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<BankAccountCommandResult>(StatusCodes.Status409Conflict)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3, "Tek adımda"): give or change an account's short code in
+        // one step on the EXISTING propose name; no approval route, because the decision chose no Ö4 for it.
+        endpoints.MapPost(BankAccountsPath + "/{accountId:guid}/code", async (
+                Guid accountId,
+                HttpContext httpContext,
+                IFinanceBankAccountMaster master,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (await ReadBodyAsync<BankAccountCodeBody>(httpContext, cancellationToken) is not { } body)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                var result = await master.SetCodeAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), new BankAccountCodeSetRequest(accountId, body.ExpectedVersion, body.Code),
+                    cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("SetFinanceBankAccountCodeV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<BankAccountCodeBody>("application/json")
             .Produces<BankAccountCommandResult>(StatusCodes.Status200OK)
             .Produces<BankAccountCommandResult>(StatusCodes.Status422UnprocessableEntity)
             .Produces<BankAccountCommandResult>(StatusCodes.Status409Conflict)

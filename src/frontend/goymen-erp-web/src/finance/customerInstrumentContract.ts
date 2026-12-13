@@ -22,6 +22,10 @@ export type CustomerInstrumentStatus =
   | 'ReturnedToCustomer'
   | 'Endorsed'
   | 'EndorsementSettled'
+  | 'OpeningReversed'
+  // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument whose KarsiliksizEvrak receivable is
+  // fully collected; reached and left by Finance only.
+  | 'DishonouredSettled'
 export type CustomerInstrumentTransition =
   | 'DepositForCollection'
   | 'WithdrawFromBank'
@@ -33,7 +37,7 @@ export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect' 
 const KINDS: readonly string[] = ['Cheque', 'PromissoryNote']
 const STATUSES: readonly string[] = [
   'InPortfolio', 'AtBankForCollection', 'Collected', 'Bounced', 'Protested', 'ReturnedToCustomer', 'Endorsed',
-  'EndorsementSettled',
+  'EndorsementSettled', 'OpeningReversed', 'DishonouredSettled',
 ]
 const ACTIONS: readonly string[] = [
   'DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'SettleEndorsement', 'Collect', 'Endorse',
@@ -215,8 +219,11 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   }
   // The status and its bank / collection facts agree (the database's CK_CustomerInstruments_State, read back).
   const collected = v.status === 'Collected'
-  if (collected !== (v.collectionSourceId !== null)) return FAIL
-  if ((v.status === 'AtBankForCollection' || collected) !== (v.treasuryAccountId !== null)) return FAIL
+  // P2-f2: an opening instrument whose receivable the opening closed is collected as a bank inflow only (no collection
+  // source); an opening reversal may keep the bank it was at. The collection source is never on another status.
+  if (!collected && v.collectionSourceId !== null) return FAIL
+  if (v.status !== 'OpeningReversed'
+    && (v.status === 'AtBankForCollection' || collected) !== (v.treasuryAccountId !== null)) return FAIL
   if (!isText(v.receivedBy) || !isInstant(v.receivedAtUtc)) return FAIL
   // P2-f1a: the endorsee is both ids or neither, never the instrument's own account; an endorsed or settled instrument
   // names it, and one in the portfolio, at the bank or collected never does (there is no way back from Endorsed).
@@ -227,6 +234,8 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   }
   if ((v.status === 'Endorsed' || v.status === 'EndorsementSettled') && !endorsee) return FAIL
   if ((v.status === 'InPortfolio' || v.status === 'AtBankForCollection' || collected) && endorsee) return FAIL
+  // P2-e3: a settled dishonoured opening instrument holds no bank, collection or endorsee (CK_CustomerInstruments_State).
+  if (v.status === 'DishonouredSettled' && endorsee) return FAIL
   const amount = decodeAmount(v.amount, v.currencyId)
   if (amount === null) return FAIL
   return ok({

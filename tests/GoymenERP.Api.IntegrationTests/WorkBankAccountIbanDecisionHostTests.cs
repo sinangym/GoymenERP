@@ -150,6 +150,7 @@ public sealed class WorkBankAccountIbanDecisionHostTests
         public Task<BankAccountCommandResult> ApproveAsync(FinanceContext c, CommandMetadata m, BankAccountApproveRequest r, CancellationToken t) => throw new InvalidOperationException("Not bank-card approval.");
         public Task<BankAccountCommandResult> ProposeAsync(FinanceContext c, CommandMetadata m, BankAccountProposeRequest r, CancellationToken t) => throw new NotSupportedException();
         public Task<BankAccountCommandResult> ProposeIbanChangeAsync(FinanceContext c, CommandMetadata m, BankAccountIbanChangeProposeRequest r, CancellationToken t) => throw new NotSupportedException();
+        public Task<BankAccountCommandResult> SetCodeAsync(FinanceContext c, CommandMetadata m, BankAccountCodeSetRequest r, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<BankAccountMasterPage>> ListMasterAsync(FinanceContext c, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<BankAccountCurrencyCandidates>> CurrencyCandidatesAsync(FinanceContext c, CancellationToken t) => throw new NotSupportedException();
     }

@@ -228,7 +228,16 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             // An opening receivable invoice (P2-e, Mikro 120 at 31.12, gross like the official invoice) is open exposure.
             if (row.CurrencyId == Guid.Empty
                 || row.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
-                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice)
+                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice
+                    // P2-f2 (SINAN-CEVAP 7591553851 item 2): the receivable an opening instrument re-opened on its dishonour
+                    // or return is an open item like the invoice a normal dishonoured cheque leaves open — counted once, here,
+                    // at its outstanding amount (a collection allocated to it reduces it).
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                    // P2-e3 (YOL-D115): the receivable of a cheque dishonoured / note protested before the opening, from the
+                    // open receivables file — counted once, here. Its opening Bounced / Protested instrument is documentary risk
+                    // and (being a receivable still open) also in the covering part, exactly like a dishonour in the ERP, so
+                    // Sales takes it out of the balance and adds it back after the floor: the amount is not counted twice.
+                    or FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
                 || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
                     itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
@@ -367,14 +376,17 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         const int paid = (int)GivenInstrumentStatus.Paid;
         const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
         const int settled = (int)CustomerInstrumentStatus.EndorsementSettled;
+        // P2-f2: an opening given instrument, or one endorsed to it before the opening, closed a debt Mikro had already closed
+        // (the payables opening file does not carry it), so it is not taken off the open supplier invoices again.
         var given = await dbContext.GivenInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
-                && (row.Status == issued || row.Status == paid))
+                && (row.Status == issued || row.Status == paid) && row.OpeningOn == null)
             .Select(row => new { row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
         var endorsedToIt = await dbContext.CustomerInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.EndorseePartyId == partyId
-                && row.EndorseeCompanyAccountId == companyAccountId && (row.Status == endorsed || row.Status == settled))
+                && row.EndorseeCompanyAccountId == companyAccountId && (row.Status == endorsed || row.Status == settled)
+                && (row.OpeningStatus == null || row.OpeningStatus != endorsed))
             .Select(row => new { row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
@@ -398,8 +410,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// supplier debt). SINAN-CEVAP 7551598203: a bounced or protested instrument is counted the same way — its debt is an open
     /// receivable, but it is never netted with supplier debt or advances. A collected one (its money is a payment) or one returned
     /// to the customer (its debt is an ordinary open receivable) is not counted. A row
-    /// Finance cannot read → Unavailable. P2-f's opening instruments (whose opening receivable the instrument closes, Mikro's way)
-    /// must NOT be counted here when they arrive: their receivable is not open, so nothing is to be taken out of the balance.
+    /// Finance cannot read → Unavailable. P2-f2's opening instruments in the portfolio or at the bank (whose opening receivable the
+    /// instrument closed, Mikro's way) are NOT in the covering part: their receivable is not open, so nothing is taken out of the balance.
     /// <para>
     /// P2-f1a (SINAN-CEVAP 7555933914 item 2): an instrument ENDORSED to a supplier (and not yet settled) stays in the
     /// documentary risk until it is paid, but its receivable closed at the endorsement — so it is in the documentary risk and
@@ -422,20 +434,35 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                 && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
                     || row.Status == endorsed))
-            .Select(row => new { row.Status, row.CurrencyId, row.AmountText })
+            .Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus })
             .ToListAsync(cancellationToken);
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument linked to a KarsiliksizEvrak item
+        // counts only what is not yet collected on that item (a DishonouredSettled one is not read at all).
+        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
+            .Select(row => row.Id).ToList();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken) is not { } collected)
+        {
+            var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
+            return (unreadable, unreadable);
+        }
+
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         var covering = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
-            if (row.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(row.AmountText, out var amount))
+            if (row.CurrencyId == Guid.Empty
+                || !FinanceDishonouredInstrumentLink.TryRemaining(row.AmountText, collected.GetValueOrDefault(row.Id), out var amount))
             {
                 var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
                 return (unreadable, unreadable);
             }
 
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(amount) : amount;
-            if (row.Status != endorsed)
+            // P2-f2: an opening instrument in the portfolio or at the bank whose receivable the opening closed (Mikro's way)
+            // has no open receivable to take out of the balance; it is documentary risk only, like an endorsed one. Once
+            // dishonoured, its re-opened receivable is counted on the receivable side and covered here like any other.
+            var closedByOpening = row.Status is inPortfolio or atBank && CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus);
+            if (row.Status != endorsed && !closedByOpening)
             {
                 covering[row.CurrencyId] = covering.TryGetValue(row.CurrencyId, out var open) ? open.Add(amount) : amount;
             }
@@ -562,8 +589,14 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         const int endorsedStatus = (int)CustomerInstrumentStatus.Endorsed;
         const int settledStatus = (int)CustomerInstrumentStatus.EndorsementSettled;
         const int endorsementAssignment = FinanceBalanceAssignmentKinds.Endorsement;
+        // P2-f2: an opening instrument whose customer was credited before the ERP (closed at the opening, or endorsed in
+        // Mikro) carries no endorsement credit here.
+        const int openingInPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+        const int openingAtBank = (int)CustomerInstrumentStatus.AtBankForCollection;
         var endorsedInstruments = await dbContext.CustomerInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && (row.Status == endorsedStatus || row.Status == settledStatus)
+                && (row.OpeningStatus == null || (row.OpeningStatus != openingInPortfolio && row.OpeningStatus != openingAtBank
+                    && row.OpeningStatus != endorsedStatus))
                 && (row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                     || dbContext.PartyBalanceAssignments.Any(a => a.CompanyId == companyId && a.Kind == endorsementAssignment
                         && a.SourceId == row.Id && a.CurrentPartyId == partyId && a.CurrentAccountId == companyAccountId)))

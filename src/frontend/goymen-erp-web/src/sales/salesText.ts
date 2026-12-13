@@ -80,10 +80,16 @@ export const ORDER_DRAFT_TEXT = {
     accountsMoreLoading: 'Yükleniyor…',
     accountsMoreFailed: (reason: string) => `Sonraki cariler okunamadı (${reason}); listelenenler yerinde kaldı.`,
     accountsEnd: 'Aramaya uyan tüm cariler listelendi.',
+    /** #1294 review N3: the new term's read failed; the last list read stays and can be searched again. */
+    accountsSearchFailed: (reason: string) => `Aranan cariler okunamadı (${reason}); son okunan liste gösteriliyor.`,
+    accountsSearchRetry: 'Aramayı yeniden dene',
     currencyIdle: 'Para birimleri sipariş tarihine göre listelenir; önce sipariş tarihini girin.',
     currencyLoading: 'Para birimleri okunuyor…',
     currencyEmpty: 'Bu sipariş tarihinde onaylı para birimi yok.',
     currencyUnavailable: (reason: string) => `Para birimleri okunamadı (${reason}).`,
+    /** #1189 7657376509 item 7: why the currency was preselected; the person may change it. */
+    currencyFromCustomer: 'Carinin para biriminden geldi; değiştirebilirsiniz.',
+    currencyFromCompany: 'Şirket para biriminden geldi; değiştirebilirsiniz.',
     productSearch: 'Ürün ara',
     productSearchHint: 'Ürün kodu ya da adına göre; eşleştirmeyi ürün servisi yapar.',
     productSearchSubmit: 'Ürünleri getir',
@@ -488,6 +494,8 @@ export const ORDER_DETAIL_TEXT = {
     belowShipped: 'Bir satırın sipariş miktarı Lojistik\'te sevk edilmiş miktarın altında; miktar sevk edilenin altına inemez.',
     belowLoaded:
       'Bir satırın sipariş miktarı Lojistik\'te yüklenmiş miktarın altında; önce miktar revize edilmeli ya da yükleme düzeltilmelidir.',
+    /** B2c-3: a service line below (or a removed one holding) its active invoiced quantity. */
+    belowInvoiced: 'Bir hizmet satırının sipariş miktarı faturalanmış miktarın altında ya da faturalı hizmet satırı çıkarılmış; faturalanmış miktarın altına inilmez.',
     /** SAT-D123 (EK18): the approval refuses an order without due terms. */
     dueTermsRequired: 'Siparişin vadesi girilmemiş; vade girilmeden sipariş onaylanamaz. Vadeyi "Başlığı revize et" ile girin.',
     /** SAT-D201 (EK31). */
@@ -603,6 +611,9 @@ export const ORDER_DETAIL_TEXT = {
       `${lineNo === null ? 'Bir' : `${lineNo}.`} satırda yeni miktar sevk edilmiş miktarın altında; sevk edilmiş miktarın altına inilmez.`,
     belowLoaded: (lineNo: number | null) =>
       `${lineNo === null ? 'Bir' : `${lineNo}.`} satırda yeni miktar yüklenmiş miktarın altında; önce Lojistik ekranında yükleme düzeltilmelidir.`,
+    /** B2c-3: a service line is never revised below what active invoices hold of it. */
+    belowInvoiced: (lineNo: number | null) =>
+      `${lineNo === null ? 'Bir' : `${lineNo}.`} hizmet satırında yeni miktar faturalanmış miktarın altında; faturalanmış miktarın altına inilmez.`,
     blockedSource: (source: string) =>
       source === 'inventory.active-allocations' ? 'Aktif stok tahsisi var.'
         : source === 'logistics.loading-without-dispatch-note' ? 'Yükleme talimatı satırı var.'
@@ -673,6 +684,8 @@ export const ORDER_DETAIL_TEXT = {
     /** The server's rule codes on `added[i]…` / `removed[i]…`, named for their row. */
     ruleCode: {
       sales_line_revision_line_shipped: 'Satırın stok tahsisi ya da yükleme talimatı var (sevki başladı); çıkarılamaz, ürünü değiştirilemez.',
+      // B2c-3: a service line an active invoice holds.
+      sales_revision_below_invoiced: 'Hizmet satırının faturalanmış miktarı var; faturası iptal edilmeden ya da reddedilmeden çıkarılamaz.',
       // SAT-D219 (EK38): an open linked purchase order or production order, as the owner answers it (Sales does not interpret it).
       sales_line_revision_line_linked:
         'Satıra açık bir satın alma siparişi ya da üretim emri bağlı; çıkarılamaz, ürünü değiştirilemez. Önce satın alma/üretim tarafında kapatılsın ya da bağı çözülsün.',

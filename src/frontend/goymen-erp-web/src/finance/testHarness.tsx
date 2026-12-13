@@ -91,6 +91,7 @@ type CommandName =
   | 'approveBankAccount'
   | 'proposeBankAccountIbanChange'
   | 'approveBankAccountIbanChange'
+  | 'setBankAccountCode'
   | 'saveManualBankPaymentDraft'
   | 'approveManualBankPayment'
   | 'recordManualBankPayment'
@@ -271,6 +272,7 @@ export function recordingPort(respond: ReadResponder) {
       command('proposeBankAccountIbanChange')(scope, key, { accountId, body }),
     approveBankAccountIbanChange: (scope, key, accountId, body) =>
       command('approveBankAccountIbanChange')(scope, key, { accountId, body }),
+    setBankAccountCode: (scope, key, accountId, body) => command('setBankAccountCode')(scope, key, { accountId, body }),
   }
   return { port, commands, reads }
 }
@@ -384,6 +386,7 @@ export function bankAccountCard(overrides: Json = {}): Json {
     accountNumber: null,
     moneyEligibility: 'Eligible',
     pendingIbanChange: null,
+    code: null,
     ...overrides,
   }
 }

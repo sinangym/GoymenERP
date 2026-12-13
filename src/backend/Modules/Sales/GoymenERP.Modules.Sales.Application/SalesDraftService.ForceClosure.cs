@@ -232,6 +232,21 @@ public sealed partial class SalesDraftService
         var allocationsByLine = await ReadAllocationsAsync(scope, permission, draft, cancellationToken);
         var loadingImpact = await ReadLoadingImpactAsync(scope, permission, draft, cancellationToken);
         var loadingByLine = loadingImpact?.Lines;
+        if (loadingByLine is not null && draft.ServiceLines.Count > 0)
+        {
+            // B2c-3 (SINAN-CEVAP #1189 7592231410 item 4): a service line never ships; its "shipped" part at the closure is what active
+            // invoices hold, so only the uninvoiced rest is closed. Unreadable → the whole loading source is unreadable (fail-closed).
+            var invoiced = await ReadInvoicedServiceLinesAsync(scope, permission, draft, cancellationToken);
+            loadingByLine = invoiced is null ? null : new Dictionary<Guid, LineLoading>(loadingByLine);
+            if (loadingByLine is not null)
+            {
+                foreach (var line in draft.ServiceLines)
+                {
+                    var held = invoiced!.FirstOrDefault(item => item.LineId == line.Id)?.Quantity ?? 0m;
+                    loadingByLine[line.Id] = new LineLoading(0, 0m, 0m, held, 0m);
+                }
+            }
+        }
 
         var allocationStatus = allocationsByLine is null
             ? SalesCancellationImpactStatusesV1.Unreadable

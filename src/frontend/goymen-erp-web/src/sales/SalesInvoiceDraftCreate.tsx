@@ -4,6 +4,9 @@
  * account and the chosen shipments only — every amount, the rate, the due date and the tax are the server's, and a share set
  * that cannot be invoiced now comes back as the server's reasons, listed verbatim (the screen evaluates none of them).
  *
+ * B2c-3: the service (HZM) lines chosen in the account's service-line section (`serviceLines`) join this draft, each with its
+ * chosen quantity; whether they fit the group's SAT-D101 key is the server's answer (`invoice_not_ready` reasons).
+ *
  * One Idempotency-Key per submitted selection: an unknown outcome keeps the key and freezes the selection (it survives the
  * screen, ./pendingPoolAttempts.ts) until the same request is retried or left. 401/403 go to the auth boundary.
  */
@@ -16,9 +19,11 @@ import {
   invoiceDraftCreateScope,
   invoiceShareLabel,
   useInvoiceDraftCreate,
+  type ServiceLineLabel,
 } from './invoiceDraft'
 import { INVOICE_DRAFT_CREATE_TEXT as CT } from './invoiceDraftText'
 import type { SalesInvoiceDetail } from './invoiceFinalizationContract'
+import type { ServiceLineSelection } from './invoiceServiceLines'
 import { INVOICE_FINALIZATION_TEXT as T } from './invoiceText'
 import { orderAttemptBinding } from './orderAttempt'
 import { recallPoolAttempt } from './pendingPoolAttempts'
@@ -36,6 +41,8 @@ export function SalesInvoiceDraftCreate({
   index,
   onCreated,
   onConflict,
+  serviceLines = { ok: true, choices: [] },
+  serviceLabel = () => null,
 }: {
   readonly group: InvoiceCandidateGroup
   /** The server's group key as one string: the attempt is held per group. */
@@ -44,6 +51,9 @@ export function SalesInvoiceDraftCreate({
   readonly onCreated: (detail: SalesInvoiceDetail) => void
   /** A conflict other than `invoice_not_ready`: the candidates are read again. */
   readonly onConflict: () => void
+  /** B2c-3: the service lines chosen for the group's customer (none by default). */
+  readonly serviceLines?: ServiceLineSelection
+  readonly serviceLabel?: ServiceLineLabel
 }) {
   const shell = useShellState()
   const headingId = useId()
@@ -65,7 +75,8 @@ export function SalesInvoiceDraftCreate({
     const share = group.shares.find((candidate) => candidate.shipmentId.toLowerCase() === shipmentId.toLowerCase())
     return share === undefined ? null : invoiceShareLabel(share)
   }
-  const notice = invoiceDraftCreateNotice(attempt.state, attempt.blockedChange, labelOf)
+  const notice = invoiceDraftCreateNotice(attempt.state, attempt.blockedChange, labelOf, serviceLabel)
+  const serviceCount = serviceLines.ok ? serviceLines.choices.length : 0
   const locked = attempt.frozen || attempt.state.phase === 'completed'
 
   function toggle(shipmentId: string, checked: boolean) {
@@ -79,11 +90,15 @@ export function SalesInvoiceDraftCreate({
   }
 
   function create() {
+    if (!serviceLines.ok) {
+      setLocalError(CT.serviceLinesInvalid)
+      return
+    }
     if (selected.length === 0) {
       setLocalError(CT.noneSelected)
       return
     }
-    if (selected.length > MAX_INVOICE_DRAFT_SHARES) {
+    if (selected.length + serviceLines.choices.length > MAX_INVOICE_DRAFT_SHARES) {
       setLocalError(CT.tooMany(MAX_INVOICE_DRAFT_SHARES))
       return
     }
@@ -93,6 +108,7 @@ export function SalesInvoiceDraftCreate({
     attempt.submit(SALES_INVOICES_PATH, {
       companyAccountId: group.key.companyAccountId,
       shipmentIds: shareIds.filter((id) => selected.includes(id)),
+      ...(serviceLines.choices.length > 0 ? { serviceLines: serviceLines.choices } : {}),
     })
   }
 
@@ -126,6 +142,9 @@ export function SalesInvoiceDraftCreate({
           ))}
         </ul>
       </fieldset>
+      {serviceCount > 0 ? (
+        <p className={styles.muted} data-testid={`sales-invoice-group-${index}-draft-service-lines`}>{CT.withServiceLines(serviceCount)}</p>
+      ) : null}
       {localError === null ? null : (
         <p role="alert" className={styles.notice} data-testid={`sales-invoice-group-${index}-draft-error`}>{localError}</p>
       )}

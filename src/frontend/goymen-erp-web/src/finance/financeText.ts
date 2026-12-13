@@ -244,6 +244,11 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   draft_not_found: 'Bu taslak bu şirkette bulunamadı.',
   version_conflict: 'Kayıt başka bir işlemle değişti; güncel sürümü okuyun.',
   display_name_invalid: 'Hesap adı boş olamaz ve başında/sonunda boşluk olamaz.',
+  // YOL-D118 (bank account code)
+  bank_account_code_invalid: 'Hesap kodu en fazla 32 karakter olabilir; yalnız harf (A-Z), rakam, alt çizgi veya tire içerir ve harf ya da rakamla başlar.',
+  bank_account_code_taken: 'Bu hesap kodu bu şirkette başka bir banka hesabında kullanılıyor.',
+  bank_account_code_required: 'Hesap kodu verilmedi; bir hesabın kodu bu işlemle kaldırılamaz.',
+  bank_account_code_unchanged: 'Hesabın kodu zaten bu; değişiklik yok.',
   finance_value_does_not_fit: 'Bir alan izin verilen uzunluğu aşıyor.',
   currency_not_a_candidate: 'Seçilen para birimi bu şirketin para birimleri arasında değil.',
   bank_account_not_found: 'Bu banka hesabı bu şirkette bulunamadı.',

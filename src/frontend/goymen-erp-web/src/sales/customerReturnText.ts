@@ -61,6 +61,7 @@ export const CUSTOMER_RETURN_TEXT = {
     caption: 'Seçili şirkette kaydedilen müşteri iade faturaları',
     intro: 'Müşterinin düzenleyip gönderdiği iade faturaları burada kaydedilir; sistem iade faturası düzenlemez.',
     create: 'Yeni müşteri iade faturası',
+    startFromInvoice: 'Yeni iade ilgili satış faturasının içinden başlatılır.',
     filteredBy: (invoiceId: string) => `Yalnız ${invoiceId} faturasına ait iadeler gösteriliyor.`,
     clearFilter: 'Tüm iadeleri göster',
     shipmentColumn: 'Sevkiyat bağı',

@@ -124,6 +124,26 @@ public static class FinanceModuleExtensions
                 provider.GetRequiredService<ICorrelationContext>(),
                 provider.GetRequiredService<TimeProvider>());
         });
+        // P2-f2: the cheque / note opening batches (the Cek_Senet sheet); the same opening period gate, the Settings money
+        // currencies and the Settings money profile of the opening date.
+        services.AddScoped<IFinanceInstrumentOpeningBatchServiceV1>(provider =>
+        {
+            var companyContext = provider.GetRequiredService<ICompanyContext>();
+            var currentUser = provider.GetRequiredService<ICurrentUser>();
+            return new FinanceInstrumentOpeningBatchService(
+                provider.GetRequiredService<FinanceDbContext>(),
+                provider.GetRequiredService<IFinanceOpeningPartyCodePortV1>(),
+                provider.GetService<ISettingsMoneyCandidateReader>()
+                    ?? new UnavailableSettingsPrerequisiteProvider(companyContext, currentUser),
+                provider.GetRequiredService<ISettingsPrerequisiteProvider>(),
+                provider.GetRequiredService<IFinanceOpeningPeriodReader>(),
+                companyContext,
+                currentUser,
+                provider.GetRequiredService<IErpAuthorityRevalidationService>(),
+                provider.GetRequiredService<IAuditEventCollector>(),
+                provider.GetRequiredService<ICorrelationContext>(),
+                provider.GetRequiredService<TimeProvider>());
+        });
         // API-85b (F018 §L2; FNS-D57/D31/D58): the customer collateral master, one step. The type and its rate are
         // Settings' (FNS-D31); until a Settings adapter registers its catalog the default answers Unavailable, so a
         // record and the weighted collateral fail closed.

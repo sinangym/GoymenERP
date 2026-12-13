@@ -74,6 +74,14 @@ internal sealed class FinanceOpenItemOpeningBatchLineRow : IFinanceTenantRow
     public string Warnings { get; set; } = string.Empty;
     public Guid OpenItemId { get; set; }
 
+    /// <summary>
+    /// P2-e3 (SINAN-CEVAP 7655514554 item 1): on a <c>KarsiliksizEvrak</c> line, the opening bounced / protested customer
+    /// instrument of the same Cari account with this serial number, currency and amount, resolved once when the file is
+    /// analysed; null when none matched exactly (a warning). Collections allocated to the line's open item reduce that
+    /// instrument's documentary risk, and the full collection settles it (<see cref="FinanceDishonouredInstrumentLink"/>).
+    /// </summary>
+    public Guid? LinkedInstrumentId { get; set; }
+
     /// <summary>Set by a rejection or a YOL-D55 exclusion: the line no longer holds its source record or document.</summary>
     public bool Released { get; set; }
 }
@@ -107,7 +115,12 @@ public sealed partial class FinanceDbContext
         "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
         + "AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' "
         + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' "
-        + "AND [ItemKind] IN ('Fatura', 'Avans', 'FazlaOdeme') AND LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 "
+        + "AND [ItemKind] IN ('Fatura', 'Avans', 'FazlaOdeme', 'KarsiliksizEvrak') AND LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 "
+        // P2-e3 (YOL-D115): a dishonoured cheque / protested note is a receivable with its dishonour / protest day as due date.
+        + "AND ([ItemKind] <> 'KarsiliksizEvrak' OR ([DueOn] IS NOT NULL "
+        + "AND [OpenItemSourceKind] = 'opening.dishonoured-instrument-receivable.v1')) "
+        // P2-e3: only a dishonoured instrument line links an instrument.
+        + "AND ([LinkedInstrumentId] IS NULL OR [ItemKind] = 'KarsiliksizEvrak') "
         + "AND LEN([PartyCodeAsWritten]) > 0 AND LEN([PartyCode]) > 0 AND LEN([LegalName]) > 0 AND LEN([OpenItemSourceKind]) > 0 "
         + "AND LEN([DocumentNumber]) > 0 AND LEN([CurrencyCode]) > 0 "
         + "AND LEN([OriginalAmountText]) > 0 AND [OriginalAmountText] NOT LIKE '%[^0-9.]%' AND [OriginalAmountText] LIKE '%[1-9]%' "
@@ -183,6 +196,12 @@ public sealed partial class FinanceDbContext
         line.HasIndex(x => new { x.CompanyId, x.CompanyAccountId, x.OpenItemSourceKind, x.DocumentNumber }).IsUnique()
             .HasFilter("[Released] = 0").HasDatabaseName("UX_OpenItemOpeningBatchLines_ActiveDocument");
         line.HasIndex(x => new { x.CompanyId, x.OpenItemId }).IsUnique();
+        // P2-e3: an instrument is linked to at most one live line.
+        line.HasIndex(x => new { x.CompanyId, x.LinkedInstrumentId }).IsUnique()
+            .HasFilter("[LinkedInstrumentId] IS NOT NULL AND [Released] = 0")
+            .HasDatabaseName("UX_OpenItemOpeningBatchLines_LinkedInstrument");
+        line.HasOne<CustomerInstrumentRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LinkedInstrumentId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         line.HasOne<FinanceOpenItemOpeningBatchRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.BatchId })
             .OnDelete(DeleteBehavior.Restrict);
         line.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
