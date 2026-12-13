@@ -8,4 +8,48 @@
     align-items: center;
     min-height: 44px;
   }
+
+  .charts select {
+    min-height: 44px;
+  }
+}
+
+/*
+ * Home charts (#1189 7660186861 md.1): one column on a phone; from the shell's 768px breakpoint side by side, each card at
+ * least 20rem wide (three on a wide screen, two then one as it narrows; UX measured ~230px cards at 768px).
+ * The phone rule above (touch-sized links) applies to the chart cards' links too, on purpose.
+ */
+.charts {
+  margin-top: var(--goy-ds-space-6);
+}
+
+.chartGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--goy-ds-space-4);
+}
+
+.chartCard {
+  position: relative;
+  min-width: 0;
+  padding: var(--goy-ds-space-4);
+  border: 1px solid var(--goy-ds-color-border);
+  border-radius: var(--goy-ds-radius-md);
+  background: var(--goy-ds-color-surface);
+}
+
+.chartCard h3 {
+  margin-top: 0;
+}
+
+.chartPicker {
+  display: inline-flex;
+  gap: var(--goy-ds-space-2);
+  align-items: center;
+}
+
+@media (min-width: 768px) {
+  .chartGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  }
 }

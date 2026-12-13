@@ -5,6 +5,9 @@
  *
  * D-05: the "Onaylarım" entry appears only for an actor the server grants the native Finance approve capability; it
  * shows no count or KPI, only the way to the read-only inbox of the Finance pilot.
+ *
+ * #1189 7660186861 md.1: below the entries, `HomeCharts` draws three charts from real server reads only (no mock KPI),
+ * each for an actor who already holds that read.
  */
 
 import { capabilityFailClosed } from './shellState'
@@ -14,6 +17,7 @@ import { ExceptionHome } from '../work/ExceptionHome'
 import { ApprovalsHomeEntry } from '../work/ApprovalsHomeEntry'
 import { NotificationsHomeEntry } from '../work/NotificationsPage'
 import { MyTasksHomeEntry } from '../work/MyTasksPage'
+import { HomeCharts } from './HomeCharts'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
 import { SHELL_HOME_TEXT as T } from './shellHomeText'
@@ -41,6 +45,7 @@ export function ShellHome() {
       <NotificationsHomeEntry />
       <MyTasksHomeEntry />
       <p><Link to="/hesap/iki-asamali-dogrulama">{TWO_FACTOR_TEXT.title}</Link></p>
+      <HomeCharts />
     </section>
   )
 }

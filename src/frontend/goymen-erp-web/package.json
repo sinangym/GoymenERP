@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "5.102.8",
+    "echarts": "6.1.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "8.5.3"
