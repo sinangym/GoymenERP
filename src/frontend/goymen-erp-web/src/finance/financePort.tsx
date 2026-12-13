@@ -623,6 +623,8 @@ function sendBank(port: FinanceReceiptPort, snapshot: BankAccountSnapshot): Prom
       return port.proposeBankAccountIbanChange(scope, key, request.accountId, request.body)
     case 'bank-account-iban-change-approve':
       return port.approveBankAccountIbanChange(scope, key, request.accountId, request.body)
+    case 'bank-account-code':
+      return port.setBankAccountCode(scope, key, request.accountId, request.body)
   }
 }
 

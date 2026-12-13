@@ -23,7 +23,7 @@ import { Link } from 'react-router'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellDispatch } from '../shell/shellContext'
 import { decodeCurrencyCandidates } from './bankAccountContract'
-import { isBankFrozen } from './bankAccountCommand'
+import { isBankFrozen, type BankAttemptState } from './bankAccountCommand'
 import {
   BACK_TO_LIST,
   PROPOSED_NOTICE,
@@ -67,6 +67,23 @@ type Errors = {
   bankName?: FieldError
   accountType?: FieldError
   iban?: FieldError
+}
+
+/**
+ * YOL-D118: the code's rule and its uniqueness are the server's (`bank_account_code_invalid`,
+ * `bank_account_code_taken` on the `code` member). A refusal is shown at the field it is about, and
+ * only while the field still holds the code that was refused — editing it clears the message.
+ */
+const SERVER_CODE_ERROR: Readonly<Record<string, FieldError>> = {
+  bank_account_code_invalid: 'codeInvalid',
+  bank_account_code_taken: 'codeTaken',
+}
+
+function serverCodeError(state: BankAttemptState, code: string | null): FieldError | undefined {
+  if (state.phase !== 'refused' || state.snapshot.request.operation !== 'bank-account-propose') return undefined
+  if (state.snapshot.request.body.code !== code) return undefined
+  const issue = state.issues.find((candidate) => candidate.field === 'code' && Object.hasOwn(SERVER_CODE_ERROR, candidate.code))
+  return issue === undefined ? undefined : SERVER_CODE_ERROR[issue.code]
 }
 
 interface Draft {
@@ -228,7 +245,11 @@ export function BankAccountProposePage() {
             ) : null}
           </div>
           {text('finance-bank-bank', PROPOSE_BANK, bankName, setBankName, { error: errors.bankName })}
-          {text('finance-bank-code', PROPOSE_CODE, code, setCode, { hint: PROPOSE_CODE_HINT, optional: true })}
+          {text('finance-bank-code', PROPOSE_CODE, code, setCode, {
+            hint: PROPOSE_CODE_HINT,
+            error: serverCodeError(command.state, held(code)),
+            optional: true,
+          })}
           {text('finance-bank-type', PROPOSE_TYPE, accountType, setAccountType, {
             hint: PROPOSE_TYPE_HINT,
             error: errors.accountType,
