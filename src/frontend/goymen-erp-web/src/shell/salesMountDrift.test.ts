@@ -93,7 +93,7 @@ describe('shell ↔ Sales lane capability ids', () => {
   })
 
   it('keeps one Sales work-list nav entry while create stays mounted behind the list action', () => {
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesDraftsList]).toBe('Satış Siparişleri')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesDraftsList]).toBe('Satış siparişleri')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesDraftsCreate]).toBe('')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesDraftsDetail]).toBe('')
     expect(NAV_CAPABILITIES).toContain(CAPABILITY.salesDraftsList)
@@ -101,8 +101,8 @@ describe('shell ↔ Sales lane capability ids', () => {
   })
 
   it('names S-07 and S-08 under the Sales menu, each drawn only where its own capability is granted', () => {
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesDispatchesList]).toBe('Sevkiyat / İrsaliyeler')
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesInvoiceCandidatesList]).toBe('Faturaya Hazır')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesDispatchesList]).toBe('Sevkiyat / irsaliyeler')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesInvoiceCandidatesList]).toBe('Faturaya hazır')
     expect(NAV_CAPABILITIES).toContain(CAPABILITY.salesDispatchesList)
     expect(NAV_CAPABILITIES).toContain(CAPABILITY.salesInvoiceCandidatesList)
     // Neither static route is ever read as a draft id.
