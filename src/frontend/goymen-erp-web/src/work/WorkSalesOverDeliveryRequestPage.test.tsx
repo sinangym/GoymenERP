@@ -1,5 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
-import {formatFactValue} from './workText'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
@@ -25,7 +25,7 @@ function result(approve=true,replayed=false){return json({companyId:COMPANY_A,ki
 describe('quantity-only numbered over-delivery Work human and frozen native decisions',()=>{
  it('displays all native request/order/line facts in separate readonly sections without price or private proof',()=>{
   const h=human();render(<WorkSalesOverDeliveryRequestFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
-  for(const value of [h.requestId,h.request.subjectId,h.request.requestNo.toString(),h.request.subjectRevision,h.request.version,h.request.lineId!,h.request.ordered!,h.request.quantity!,h.request.requestedTotal!,h.request.loadingInstructionId!,h.request.shipmentId!,h.request.requestedBy,h.request.requestedAtUtc,h.order.documentNo,h.order.version,h.order.partyId,h.order.companyAccountId,h.order.currencyId,h.order.businessDate,h.order.line!.lineNo.toString(),h.order.line!.productId,h.order.line!.productCode,h.order.line!.productName,h.order.line!.orderUnitId,h.order.line!.orderUnitCode,h.order.line!.currentQuantity])expect(region.textContent).toContain(formatFactValue(String(value)))
+  for(const value of [h.requestId,h.request.subjectId,h.request.requestNo.toString(),h.request.subjectRevision,h.request.version,h.request.lineId!,h.request.ordered!,h.request.quantity!,h.request.requestedTotal!,h.request.loadingInstructionId!,h.request.shipmentId!,h.request.requestedBy,h.request.requestedAtUtc,h.order.documentNo,h.order.version,h.order.partyId,h.order.companyAccountId,h.order.currencyId,h.order.businessDate,h.order.line!.lineNo.toString(),h.order.line!.productId,h.order.line!.productCode,h.order.line!.productName,h.order.line!.orderUnitId,h.order.line!.orderUnitCode,h.order.line!.currentQuantity])expectFactShown(region,String(value))
   for(const title of [T.request,T.order,T.line])expect(within(region).getByRole('heading',{name:title})).toBeTruthy()
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
   for(const field of ['sourceFactsDigest','previewDigest','originalOverDeliveryReceipt','payloadHash','unitPrice','salesOverDeliveryRequestProof'])expect(region.textContent).not.toContain(field)

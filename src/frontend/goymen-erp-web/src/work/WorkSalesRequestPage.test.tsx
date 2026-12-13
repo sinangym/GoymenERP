@@ -1,4 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
@@ -25,7 +26,7 @@ describe('Sales request full human facts and generic Work lifecycle',()=>{
   const lines=Array.from({length:13},(_,i)=>({...first,lineId:`d4d4d4d4-0000-4000-8000-${String(i+1).padStart(12,'0')}`,lineNo:i+1,productName:`SENTETIK product ${i+1}`}))
   render(<WorkSalesRequestFacts human={{...h,detail:{...h.detail,request:{...h.detail.request,lineCount:lines.length},lines}}}/> )
   const region=screen.getByRole('region',{name:T.title});expect(region.querySelectorAll('dt')).toHaveLength(12+13*11+3)
-  for(const value of [h.detail.request.version,first.productVersion,first.quantity,h.detail.note!,first.note!,h.detail.decision!.decidedBy,h.detail.decision!.decidedAtUtc,'SENTETIK product 13'])expect(region.textContent).toContain(value)
+  for(const value of [h.detail.request.version,first.productVersion,first.quantity,h.detail.note!,first.note!,h.detail.decision!.decidedBy,h.detail.decision!.decidedAtUtc,'SENTETIK product 13'])expectFactShown(region,value)
   for(const key of ['unitPrice','sourceFactsDigest','previewDigest','salesRequestProof','originalDecisionReceipt'])expect(region.textContent).not.toContain(key)
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
  })
