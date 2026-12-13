@@ -216,7 +216,7 @@ export const CARI_OPENING_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   counterparty_opening_batch_lines_required: 'Çıkarmak için en az bir satır seçin.',
   counterparty_opening_batch_lines_invalid: 'Seçilen satırlardan bazıları artık bekleyen durumda değil; listeyi yenileyin.',
   client_contract_required: 'Ekran sürümü sunucuya bildirilmedi; sayfayı yenileyin.',
-  client_contract_unsupported: 'Bu ekran sürümü artık desteklenmiyor; sayfayı yenileyin.',
+  client_contract_unsupported: 'Bu ekran sürümü desteklenmiyor; sayfayı yenileyin.',
   validation_failed: 'İstek biçimi geçersiz.',
 }
 

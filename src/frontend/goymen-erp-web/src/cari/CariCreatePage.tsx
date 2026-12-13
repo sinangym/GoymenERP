@@ -420,7 +420,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
           offline browser or a body we could not read, and it says so. The form stays
           closed either way, because compatibility is unproven in both cases. */}
       {probeFailed ? (
-        <StateBlock state={probeState} subject="cari yazma uyumluluğu" onRetry={() => void probe.refetch()} />
+        <StateBlock state={probeState} subject={TEXT.versionCheckSubject} onRetry={() => void probe.refetch()} />
       ) : null}
 
       {incompatibleServer ? (
