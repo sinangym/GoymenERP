@@ -11,6 +11,9 @@
  *   settled answer the list is re-read, the command is never re-sent.
  * - A currency code is shown only from Settings' candidates, which only a proposer may read; anyone
  *   else sees the currency's identity, never a guessed code.
+ * - YOL-D118 (SINAN-CEVAP #1189 7660186861 md.3, "Tek adımda"): a proposer gives any account (pending or approved) a
+ *   short code or changes it in one step — no Ö4 control follows it. The code's rule and uniqueness are the
+ *   server's; its refusals are shown at the code field.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -24,7 +27,7 @@ import {
   type BankAccountCard,
   type BankAccountMasterItem,
 } from './bankAccountContract'
-import { isBankFrozen } from './bankAccountCommand'
+import { isBankFrozen, type BankAttemptState } from './bankAccountCommand'
 import {
   APPROVE,
   APPROVED_NOTICE,
@@ -34,6 +37,7 @@ import {
   APPROVE_CONFIRM_TEXT,
   APPROVE_CONFIRM_TITLE,
   BANK_CARD,
+  BANK_CODE_SET_LINK,
   BANK_COLUMN,
   BANK_ELIGIBILITY,
   BANK_IBAN_CHANGE_APPROVE,
@@ -52,6 +56,14 @@ import {
   BANK_PROPOSE_LINK,
   BANK_STATE_APPROVED,
   BANK_STATE_PENDING,
+  CODE_SET_CURRENT,
+  CODE_SET_DONE,
+  CODE_SET_ERROR,
+  CODE_SET_NEW,
+  CODE_SET_NOTICE,
+  CODE_SET_REPLAYED,
+  CODE_SET_SUBMIT,
+  CODE_SET_TITLE,
   currencyFallback,
   IBAN_CHANGE_APPROVED,
   IBAN_CHANGE_ERROR,
@@ -198,6 +210,15 @@ function AccountTable({
                 ) : null}
                 {account.isActive && !card.pendingIbanChange && canPropose ? (
                   <IbanChangeProposeControl accountId={account.id} version={account.version} onSettled={onSettled} />
+                ) : null}
+                {canPropose ? (
+                  <CodeSetControl
+                    accountId={account.id}
+                    name={account.displayName}
+                    currentCode={card.code}
+                    version={account.version}
+                    onSettled={onSettled}
+                  />
                 ) : null}
               </td>
             </tr>
@@ -452,6 +473,135 @@ function IbanChangeApproveControl({
       >
         {BANK_IBAN_CHANGE_APPROVE}
       </button>
+      <CommandAttemptPanel command={command} />
+    </div>
+  )
+}
+
+type CodeSetError = keyof typeof CODE_SET_ERROR
+
+/** The server's refusals of the code (`code` member), by problem code. Anything else stays in the command panel. */
+const SERVER_CODE_ERROR: Readonly<Record<string, CodeSetError>> = {
+  bank_account_code_required: 'codeRequired',
+  bank_account_code_invalid: 'codeInvalid',
+  bank_account_code_taken: 'codeTaken',
+  bank_account_code_unchanged: 'codeUnchanged',
+}
+
+/** A refusal of the code is shown at the field only while the field still holds the code that was refused. */
+function serverCodeSetError(state: BankAttemptState, entered: string): CodeSetError | undefined {
+  if (state.phase !== 'refused' || state.snapshot.request.operation !== 'bank-account-code') return undefined
+  if (state.snapshot.request.body.code !== entered) return undefined
+  const issue = state.issues.find((candidate) => candidate.field === 'code' && Object.hasOwn(SERVER_CODE_ERROR, candidate.code))
+  return issue === undefined ? undefined : SERVER_CODE_ERROR[issue.code]
+}
+
+/**
+ * YOL-D118 (SINAN-CEVAP #1189 7660186861 md.3, "Tek adımda"): give the account a short code or change it. One
+ * command on the propose permission; there is no approval step after it, and the server writes the old and new
+ * code to the audit record. Only "something was entered" is checked here — the code's shape and its uniqueness
+ * are the server's, shown at the field when it refuses. A stale version re-reads the list, so the next attempt
+ * carries the account's current version.
+ */
+function CodeSetControl({
+  accountId,
+  name,
+  currentCode,
+  version,
+  onSettled,
+}: {
+  readonly accountId: string
+  readonly name: string
+  readonly currentCode: string | null
+  readonly version: string
+  readonly onSettled: () => void
+}) {
+  const command = useBankAccountCommand('bank-account-code', accountId)
+  const [open, setOpen] = useState(false)
+  const [code, setCode] = useState('')
+  const [localError, setLocalError] = useState<CodeSetError | null>(null)
+  const reread = useRef<string | null>(null)
+  const { state } = command
+
+  useEffect(() => {
+    const settledKey =
+      state.phase === 'succeeded' || (state.phase === 'refused' && state.reason === 'version-conflict')
+        ? state.snapshot.key
+        : null
+    if (settledKey !== null && reread.current !== settledKey) {
+      reread.current = settledKey
+      onSettled()
+    }
+  }, [state, onSettled])
+
+  if (state.phase === 'succeeded') {
+    return <p role="status">{state.replayed ? CODE_SET_REPLAYED : CODE_SET_DONE}</p>
+  }
+
+  const frozen = isBankFrozen(state)
+  if (!open || frozen) {
+    return (
+      <div>
+        <button
+          type="button"
+          disabled={frozen || !command.available}
+          aria-label={`${BANK_CODE_SET_LINK}: ${name}`}
+          onClick={() => setOpen(true)}
+        >
+          {BANK_CODE_SET_LINK}
+        </button>
+        <CommandAttemptPanel command={command} />
+      </div>
+    )
+  }
+
+  const inputId = `finance-code-set-value-${accountId}`
+  const error = localError ?? serverCodeSetError(state, code.trim())
+  return (
+    <div role="group" aria-labelledby={`finance-code-set-${accountId}`}>
+      <p id={`finance-code-set-${accountId}`} className={styles.attemptTitle}>
+        {CODE_SET_TITLE}
+      </p>
+      <p>{CODE_SET_NOTICE}</p>
+      <p>{CODE_SET_CURRENT(currentCode)}</p>
+      <div className={styles.field}>
+        <label htmlFor={inputId}>{CODE_SET_NEW}</label>
+        <input
+          id={inputId}
+          value={code}
+          aria-invalid={error !== undefined}
+          aria-describedby={error !== undefined ? `${inputId}-error` : undefined}
+          onChange={(event) => {
+            setCode(event.target.value)
+            setLocalError(null)
+          }}
+        />
+        {error !== undefined ? (
+          <p id={`${inputId}-error`} className={styles.error}>
+            {CODE_SET_ERROR[error]}
+          </p>
+        ) : null}
+      </div>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          disabled={!command.available}
+          onClick={() => {
+            const entered = code.trim()
+            if (entered.length === 0) {
+              setLocalError('codeRequired')
+              return
+            }
+            setLocalError(null)
+            command.submit({ operation: 'bank-account-code', accountId, body: { expectedVersion: version, code: entered } })
+          }}
+        >
+          {CODE_SET_SUBMIT}
+        </button>
+        <button type="button" onClick={() => setOpen(false)}>
+          {APPROVE_CANCEL}
+        </button>
+      </div>
       <CommandAttemptPanel command={command} />
     </div>
   )

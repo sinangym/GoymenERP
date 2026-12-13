@@ -71,6 +71,15 @@ public sealed record BankAccountIbanChangeProposeRequest(Guid AccountId, string 
 /// <summary>D4: approve the waiting IBAN. Ö4 — never the actor who proposed the change.</summary>
 public sealed record BankAccountIbanChangeApproveRequest(Guid AccountId, string ExpectedVersion);
 
+/// <summary>
+/// YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3, "Tek adımda"): give an existing account a short code, or change
+/// the one it has, in one step by a person who may propose bank accounts. No Ö4: the code is a name the opening
+/// file uses to find the account, not a bank datum money moves on, and the decision chose one step over the dual
+/// control offered. The change is audited (before/after). <paramref name="Code"/> is required: the decision is
+/// about giving or changing a code, so clearing one is not a reading of it.
+/// </summary>
+public sealed record BankAccountCodeSetRequest(Guid AccountId, string ExpectedVersion, string Code);
+
 public sealed record BankAccountCommandResult(CommandOutcome Outcome, BankAccountView? Resource,
     bool IsReplay, string OriginalCorrelationId, IReadOnlyList<ValidationIssue> Issues,
     [property: JsonIgnore] BankAccountApprovalReceiptV1? ApprovalReceipt = null,
@@ -91,6 +100,9 @@ public sealed record BankAccountApprovalBody(string ExpectedVersion);
 
 /// <summary>D4 HTTP: proposing the change. The account is the route's; the new IBAN and its reason travel.</summary>
 public sealed record BankAccountIbanChangeBody(string ExpectedVersion, string Iban, string Reason);
+
+/// <summary>YOL-D118 HTTP: setting the code. The account is the route's; the expected version and the code travel.</summary>
+public sealed record BankAccountCodeBody(string ExpectedVersion, string Code);
 
 /// <summary>
 /// K2's card fields, carried ONLY on the master (F-04). They are deliberately NOT on
@@ -178,6 +190,10 @@ public interface IFinanceBankAccountMaster
 
     Task<BankAccountCommandResult> ApproveIbanChangeAsync(FinanceContext context, CommandMetadata metadata,
         BankAccountIbanChangeApproveRequest request, CancellationToken cancellationToken);
+
+    // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): give or change the short code in one step, on the propose name.
+    Task<BankAccountCommandResult> SetCodeAsync(FinanceContext context, CommandMetadata metadata,
+        BankAccountCodeSetRequest request, CancellationToken cancellationToken);
 
     // Under the read authority: the company's accounts for F-04, proposals included.
     Task<ReadResult<BankAccountMasterPage>> ListMasterAsync(FinanceContext context, CancellationToken cancellationToken);
