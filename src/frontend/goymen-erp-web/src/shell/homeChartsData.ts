@@ -29,7 +29,8 @@ export function countInbox(inbox: WorkInbox): readonly KindCounts[] {
 export const barLength = (wire: string | null): number => (wire === null ? 0 : Number(wire))
 
 const TR_NUMBER = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 })
-const TR_COMPACT = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 })
+// Two significant digits: neighbouring ticks of a small total never print alike (0,05 / 0,1), large ones stay short.
+const TR_COMPACT = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumSignificantDigits: 2 })
 
 /**
  * An axis tick or tooltip value in Turkish digits (1.234.567,5). ECharts' own formatter writes "1,234,567.5", which a Turkish
@@ -56,16 +57,27 @@ export interface BarShape {
   readonly counts: boolean
 }
 
+/** Category labels never take more than this from the plot; a longer one is cut and read whole in the tooltip. */
+export const CATEGORY_LABEL_WIDTH = 112
+
 // Legend sits under the plot and scrolls on narrow phones, so it never overlaps the category labels (UX 360 px finding).
+// Category labels are cut at CATEGORY_LABEL_WIDTH, and single (unstacked) bars print their value at the bar's end, so a
+// small bucket next to a large one still reads (UX phone finding on the risk card). The tooltip is confined to the chart:
+// its host clips overflow, and a tall tooltip would otherwise lose its top on a phone.
 export function barOption(categories: readonly string[], series: readonly { readonly name: string; readonly data: readonly number[] }[],
   shape: BarShape): EChartOption {
   const legend = series.length > 1
   return {
-    grid: { left: 8, right: 8, top: 8, bottom: legend ? 40 : 8, containLabel: true },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: unknown) => chartNumberTr(value) },
+    grid: { left: 8, right: shape.stacked ? 8 : 48, top: 8, bottom: legend ? 40 : 8, containLabel: true },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, confine: true, valueFormatter: (value: unknown) => chartNumberTr(value) },
     ...(legend ? { legend: { type: 'scroll', bottom: 0 } } : {}),
     xAxis: { type: 'value', axisLabel: { formatter: (value: number) => chartAxisTr(value), hideOverlap: true }, ...(shape.counts ? { minInterval: 1 } : {}) },
-    yAxis: { type: 'category', data: [...categories], inverse: true },
-    series: series.map((entry) => ({ type: 'bar', name: entry.name, data: [...entry.data], ...(shape.stacked ? { stack: 'total' } : {}) })),
+    yAxis: { type: 'category', data: [...categories], inverse: true, axisLabel: { width: CATEGORY_LABEL_WIDTH, overflow: 'truncate' } },
+    series: series.map((entry) => ({
+      type: 'bar', name: entry.name, data: [...entry.data],
+      ...(shape.stacked
+        ? { stack: 'total' }
+        : { label: { show: true, position: 'right', formatter: (params: { readonly value: unknown }) => chartAxisTr(params.value) } }),
+    })),
   }
 }
