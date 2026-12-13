@@ -171,6 +171,8 @@ public static class ReportingCatalogV1
             Col("overdue61To90", ReportingColumnKindV1.Number), Col("overdue90Plus", ReportingColumnKindV1.Number),
             Col("dueUnknown", ReportingColumnKindV1.Number), Col("total", ReportingColumnKindV1.Number),
             Col("itemCount", ReportingColumnKindV1.Number),
+            // YOL-D115: the dishonoured cheque / protested note part of the currency's total, shown apart (already inside the buckets).
+            Col("dishonouredAmount", ReportingColumnKindV1.Number),
         ]),
     ];
 

@@ -305,8 +305,19 @@ public sealed class ReportingServiceV1(
     private async Task<ReportingTableV1> ReceivableAgingSummaryAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
         int page, int pageSize, CancellationToken cancellationToken)
     {
-        var groups = await AgingGroupsAsync(actor, set.Date("asOf"), receivable: true, item => item.CurrencyId, cancellationToken);
-        var rows = groups.Select(group => (IReadOnlyList<string?>)[group.Key.ToString("D"), .. AgingCells(group.Sums, group.Count)]).ToArray();
+        var groups = await AgingGroupsAsync(actor, set.Date("asOf"), receivable: true,
+            item => (item.CurrencyId, item.DishonouredInstrument), cancellationToken);
+        // YOL-D115: within one currency the dishonoured instruments' part is also given apart; currencies are never mixed.
+        var rows = groups.GroupBy(group => group.Key.CurrencyId).OrderBy(currency => currency.Key).Select(currency =>
+        {
+            var sums = ReportingPartyAgingCalculatorV1.Columns.ToDictionary(column => column,
+                column => currency.Sum(group => group.Sums[column]), StringComparer.Ordinal);
+            var dishonoured = currency.Where(group => group.Key.DishonouredInstrument).Sum(group => group.Sums.Values.Sum());
+            return (IReadOnlyList<string?>)
+            [
+                currency.Key.ToString("D"), .. AgingCells(sums, currency.Sum(group => group.Count)), Number(dishonoured),
+            ];
+        }).ToArray();
         var skip = (long)(page - 1) * pageSize;
         var slice = rows.Skip((int)Math.Min(skip, int.MaxValue)).Take(pageSize).ToArray();
         return Table(actor, report, set, slice, page, pageSize, skip + slice.Length < rows.Length,

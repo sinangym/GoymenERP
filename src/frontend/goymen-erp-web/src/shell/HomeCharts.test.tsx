@@ -96,7 +96,8 @@ const inbox = (items: WorkInboxItem[], sources: WorkInboxSource[]): WorkInbox =>
 
 // ---- Report fixtures -----------------------------------------------------------------------------------------------
 
-const AGING_COLUMNS = ['currencyId', 'notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown', 'total', 'itemCount']
+const AGING_COLUMNS = ['currencyId', 'notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown', 'total', 'itemCount',
+  'dishonouredAmount']
 const AGING_REPORT = { id: 'receivable-aging-summary', ownerModule: 'finance', canExport: false,
   parameters: [{ id: 'asOf', kind: 'date', required: true, choices: [], minimum: null, maximum: null }],
   columns: AGING_COLUMNS.map((id) => ({ id, kind: id === 'currencyId' ? 'identifier' : 'number' })) }
@@ -191,8 +192,8 @@ describe('Home charts', () => {
       withAgingReport()
       // The total is the server's text; the screen prints it as given (deliberately not the sum of the shown buckets).
       fakes.runReport.mockResolvedValue(agingTable([
-        [TRY, '100.5', '10', '60', '30', '5', '1', '999.25', '7'],
-        [USD, '0', '0', '7', '0', '0', '0', '7', '1'],
+        [TRY, '100.5', '10', '60', '30', '5', '1', '999.25', '7', '40'],
+        [USD, '0', '0', '7', '0', '0', '0', '7', '1', '0'],
       ]))
       renderHome()
       const chart = await screen.findByTestId('home-chart-aging-chart')
@@ -203,6 +204,8 @@ describe('Home charts', () => {
       expect(rows).toHaveLength(3)
       expect(rows[1].querySelector('[data-total]')?.textContent).toBe('999,25')
       expect(rows[2].querySelector('[data-total]')?.textContent).toBe('7')
+      // YOL-D115: the dishonoured part is the server's figure, shown apart (it is already inside the buckets).
+      expect(rows[1].querySelector('[data-dishonoured]')?.textContent).toBe('40')
       // Another currency replaces the bars; it is never added to the first.
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
       expect(optionOf('home-chart-aging-chart').series).toEqual([{ type: 'bar', name: expect.any(String), data: [0, 0, 7, 0, 0, 0] }])

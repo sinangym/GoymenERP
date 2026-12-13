@@ -37,6 +37,7 @@ export const HOME_CHARTS_TEXT = {
     } as Readonly<Record<string, string>>,
     total: 'Toplam açık',
     itemCount: 'Açık kalem',
+    dishonoured: 'Karşılıksız çek/protestolu senet (toplamın içinde)',
     windowFull: 'Açık kalem sayısı okuma sınırını aştığı için yaşlandırma eksik gösterilmez. Raporlar sayfasından daha dar bir okuma yapın.',
     notConnected: 'Alacak bilgisi şu anda bağlı değil.',
     more: 'Tüm para birimleri bu grafiğe sığmadı; tam liste Raporlar sayfasında.',

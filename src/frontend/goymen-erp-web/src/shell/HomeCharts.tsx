@@ -235,11 +235,13 @@ function AgingBody({ table, asOf, codes }: { readonly table: ReportTable; readon
           <th scope="col">{T.currency}</th>
           {AGING_BUCKETS.map((name) => <th key={name} scope="col">{T.aging.buckets[name]}</th>)}
           <th scope="col">{T.aging.total}</th><th scope="col">{T.aging.itemCount}</th>
+          <th scope="col">{T.aging.dishonoured}</th>
         </tr></thead>
         <tbody>{rows.map((row) => <tr key={row[at('currencyId')]} data-currency={row[at('currencyId')]}>
           <th scope="row">{currencyShown(row[at('currencyId')] ?? '', codes)}</th>
           {AGING_BUCKETS.map((name) => <td key={name}>{decimalShown(row[at(name)])}</td>)}
           <td data-total="">{decimalShown(row[at('total')])}</td><td>{row[at('itemCount')]}</td>
+          <td data-dishonoured="">{decimalShown(row[at('dishonouredAmount')])}</td>
         </tr>)}</tbody>
       </table>
     </EChart>

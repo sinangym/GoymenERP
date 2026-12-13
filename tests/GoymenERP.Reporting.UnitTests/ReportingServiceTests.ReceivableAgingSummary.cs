@@ -47,7 +47,7 @@ public sealed partial class ReportingServiceTests
             ("currencyId", ReportingColumnKindV1.Identifier), ("notDue", ReportingColumnKindV1.Number), ("overdue0To30", ReportingColumnKindV1.Number),
             ("overdue31To60", ReportingColumnKindV1.Number), ("overdue61To90", ReportingColumnKindV1.Number),
             ("overdue90Plus", ReportingColumnKindV1.Number), ("dueUnknown", ReportingColumnKindV1.Number), ("total", ReportingColumnKindV1.Number),
-            ("itemCount", ReportingColumnKindV1.Number),
+            ("itemCount", ReportingColumnKindV1.Number), ("dishonouredAmount", ReportingColumnKindV1.Number),
         }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
         Assert.Equal(["currencyId"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.ReceivableAgingSummary));
         Assert.All(report.Columns, column => Assert.NotEqual(column.Id, ReportingTextsTrV1.Header(column.Id)));
@@ -63,9 +63,9 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(ReportingCatalogV1.Find("receivable-aging-summary")!.Columns.Select(column => column.Id), table.Columns);
         Assert.Equal(2, table.Rows.Count);
         // TRY: 100.5 not due; 10 due today (0-30); 20 + 40 (dishonoured, 38 days) in 31-60; 30 (82 days) in 61-90; 5 in 90+; 1 unknown.
-        Assert.Equal(new string?[] { SummaryTry.ToString("D"), "100.5", "10", "60", "30", "5", "1", "206.5", "7" }, table.Rows[0].ToArray());
+        Assert.Equal(new string?[] { SummaryTry.ToString("D"), "100.5", "10", "60", "30", "5", "1", "206.5", "7", "40" }, table.Rows[0].ToArray());
         // USD stays its own row: 7 is never converted or added to TRY, and the payable 999 is never read.
-        Assert.Equal(new string?[] { SummaryUsd.ToString("D"), "0", "0", "7", "0", "0", "0", "7", "1" }, table.Rows[1].ToArray());
+        Assert.Equal(new string?[] { SummaryUsd.ToString("D"), "0", "0", "7", "0", "0", "0", "7", "1", "0" }, table.Rows[1].ToArray());
         Assert.Equal(new ReportingSummaryItemV1("currencies", "2"), Assert.Single(table.Summary));
         Assert.False(table.HasMore);
     }
