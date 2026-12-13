@@ -85,7 +85,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
 # P2-e: +1 durable store (finance.open-item-opening-batch-commands); K3 pending.
 # P2-f1b (#1266, tren-5): +1 durable store (finance.given-instrument-commands); re-derived on the B2c-1 branch; K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 77
+EXPECTED_DURABLE_STORE_COUNT = 78
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -264,6 +264,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('finance', 'CustomerReturnCredits'),
     ('finance', 'ExpensePaymentCommands'),
     ('finance', 'GivenInstrumentCommands'),
+    ('finance', 'InstrumentOpeningBatchCommands'),
     ('finance', 'InvoiceCancellations'),
     ('finance', 'OfficialInvoiceImportCommands'),
     ('finance', 'OfficialSalesInvoiceCommands'),
@@ -937,6 +938,22 @@ DURABLE_STORE_SPECS = (
                       "dbContext.CustomerInstrumentBulkSettlements.Add(new CustomerInstrumentBulkSettlementRow", live_code=True),
         ),
     ),
+    # P2-f2 (#1307, tren-9): the instrument opening batch's own command records (ADR-011 replay of submit, decision,
+    # exclusion and reversal); classified on the tren-9 combined tree.
+    DurableStoreSpec(
+        "finance.instrument-opening-batch-commands", "Finance", "idempotency", "FinanceDbContext",
+        "FinanceInstrumentOpeningBatchCommandRow", "finance", "InstrumentOpeningBatchCommands", (),
+        (
+            _evidence(FINANCE_CONTEXT, 'Schema = "finance"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.InstrumentOpeningBatches.cs",
+                      "model.Entity<FinanceInstrumentOpeningBatchCommandRow>()", 'command.ToTable("InstrumentOpeningBatchCommands", Schema',
+                      "IdempotencyKeyHash", "command.HasKey(x => new { x.CompanyId, x.CommandName, x.IdempotencyKeyHash })"),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212152526_AddInstrumentOpeningBatches.cs",
+                      'name: "InstrumentOpeningBatchCommands"'),
+            _evidence("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs",
+                      "dbContext.InstrumentOpeningBatchCommands.Add(new FinanceInstrumentOpeningBatchCommandRow", live_code=True),
+        ),
+    ),
     _store(
         "finance.party-credit-limit-commands", "Finance", "idempotency", "FinanceDbContext",
         "PartyCreditLimitCommandRow", "finance", "PartyCreditLimitCommands", FINANCE_CONTEXT,
@@ -1467,6 +1484,10 @@ WRITER_METHOD_SCOPES = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
     ): "BulkRecordAsync",
     (
+        "finance.instrument-opening-batch-commands",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs",
+    ): "AddCommand",
+    (
         "idempotency.group-shared-command-terminals",
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
     ): "FlushAsync",
@@ -1871,6 +1892,11 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs",
         "BulkRecordAsync",
     ): "f08b2317e70e02ff81c80ca59d11c02b35a59d1b884c5093e6d4117bfe60c81f",
+    # P2-f2 (#1307): the instrument opening batch command writer; value from the generator's method fingerprint on the tren-9 combined tree.
+    (
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs",
+        "AddCommand",
+    ): "b287cfd13a0a53cf2b8106667ea09495ee0a46ebd953faab064f07e648c2e74e",
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs",
         "AddAttempt",
@@ -1984,6 +2010,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '7a7a7ca5be5c8db2d9b131050ed155a1cce02a86aee4766af39720be8e12ae01',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs": '75c571d6b47d36c316d590aded239854f1c8813314ab42f1ec9fe7376fbc98a7',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",
