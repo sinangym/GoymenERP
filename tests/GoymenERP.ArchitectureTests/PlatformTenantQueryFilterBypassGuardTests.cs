@@ -2843,6 +2843,30 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         {
                             ["Microsoft.Data.SqlClient"] = 1
                         }),
+                // YOL-D53 (#1307, tren-9): the instrument opening batch store references SqlException only to classify a 2601/2627
+                // unique race after SaveChanges (a same-key winner, or an instrument recorded meanwhile that took the serial,
+                // UX_CustomerInstruments_Identity / UX_GivenInstruments_LiveSerial); no connection, command, raw SQL or
+                // query-filter bypass. Registered on tren-9 after the combined-tree guard measured it; K3 review pending.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs"] =
+                    new(
+                        "75c571d6b47d36c316d590aded239854f1c8813314ab42f1ec9fe7376fbc98a7",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            ["Microsoft.Data.SqlClient"] = 1
+                        }),
+                // SINAN-CEVAP 7655514554 item 1 (#1325, tren-9): the dishonoured-instrument link, run by FinanceDbContext before a save,
+                // looks up a linked customer instrument in CustomerInstruments.Local (the save's already-tracked rows) before the
+                // filtered query; either result is skipped unless its CompanyId equals the changed open item's. One read, no
+                // query-filter bypass, no cross-company row, no raw SQL. Registered on tren-9; K3 review pending.
+                ["src/backend/Modules/Finance/"
+                 + "GoymenERP.Modules.Finance.Infrastructure/FinanceDishonouredInstrumentLink.cs"] =
+                    new(
+                        "968ddd41683890ced249dd33d25416bd884a99c99f69a150e9bfc899f4da18be",
+                        new Dictionary<string, int>(StringComparer.Ordinal)
+                        {
+                            [".Local"] = 1
+                        }),
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs"] =
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
@@ -7231,6 +7255,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // reversal exists (forward fix).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212131622_AddPartyOffsetReversals.cs"] =
                     new("9e2885e5feaceb21d6e63e2c1810b476a0389c638b6d04e904e161c56a9fba36", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // #1326 (tren-9): nullable company-unique bank account code; the Down refuses (52577, used by no other migration) while
+                // a bank account carries a code (forward fix). Up is pure DDL; one SQL call, no data rewrite. K3 review pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212183211_AddBankAccountCode.cs"] =
+                    new("565c0c76ef0a6fe8b0fe72c4498a9b54faf459c1736ffe2bd76d06349ada07da", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =
