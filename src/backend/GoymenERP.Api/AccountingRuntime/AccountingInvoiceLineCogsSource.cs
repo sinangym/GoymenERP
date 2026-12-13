@@ -69,6 +69,9 @@ public sealed class AccountingInvoiceLineCogsSource(ISalesInvoiceStore invoices,
     }
     private static FinalizedInvoiceLineSourceV1? Build(SalesInvoice invoice, SalesInvoiceLine line)
     {
+        // B2c-3: a service (HZM) line moved no goods; it has no shipment and no cost of goods sold to correct.
+        if (line.Share.ShipmentId is not { } shipmentId || line.Share.DispatchNoteId is not { } dispatchNoteId
+            || line.Share.NoteLineNo is not { } noteLineNo) return null;
         if (invoice.Finalization is not { } finalized || finalized.FinalizedVersion < 1
             || finalized.AdmissionId == Guid.Empty || invoice.Match is not { } match
             || !match.HasCompleteSourceProof(invoice.CompanyId) || !Guid.TryParseExact(match.Ettn, "D", out var ettn) || ettn == Guid.Empty) return null;
@@ -78,7 +81,7 @@ public sealed class AccountingInvoiceLineCogsSource(ISalesInvoiceStore invoices,
             line.WithholdingShare, line.Amounts, line.Functional }, Json);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proof)));
         return new(invoice.CompanyId, invoice.Id, line.Id, finalized.AdmissionId, finalized.FinalizedVersion,
-            line.Share.ProductId, line.Share.ShipmentId, line.Share.DispatchNoteId, line.Share.NoteLineNo, line.LineNo,
+            line.Share.ProductId, shipmentId, dispatchNoteId, noteLineNo, line.LineNo,
             match.InvoiceDate!.Value, match.OfficialNo, ettn, proof, fingerprint);
     }
     private bool Current(Guid id) => id != Guid.Empty && company.IsResolved && company.CompanyId == id

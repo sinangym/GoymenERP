@@ -11,6 +11,8 @@ public sealed record UnitBindingSnapshot(Guid CompanyId, Guid UnitId, Guid Profi
 /// What the Product owner answered for one selection (#257 CONTRACT_V1 "persist owner snapshot …
 /// all StockUnit/SalesUnit/OrderUnit bindings"): retained with the line inside the same
 /// consistency boundary. It authorizes nothing and is never rebuilt from Draft/Sellable/Complete.
+/// <see cref="StockUnit"/> is null exactly for a service (HZM) product, which has no stock unit (SINAN-CEVAP 2026-12-09
+/// on Issue #1189, comment 7560369948; KIM-D108): such a line moves no stock.
 /// </summary>
 public sealed record ProductSnapshot(
     Guid ProductId,
@@ -18,7 +20,7 @@ public sealed record ProductSnapshot(
     string Code,
     string Name,
     DateOnly EffectiveOn,
-    UnitBindingSnapshot StockUnit,
+    UnitBindingSnapshot? StockUnit,
     UnitBindingSnapshot SalesUnit,
     UnitBindingSnapshot OrderUnit);
 
@@ -266,7 +268,14 @@ public sealed record DeliveryScheduleSnapshot(
 /// cancelled (the impact the user saw) is kept by the store beside it; the domain decides only the transition.
 /// </summary>
 public sealed record CancellationFacts(
-    int Revision, string CancelledBy, DateTimeOffset CancelledAtUtc, string Reason, CancellationImpactSnapshot Impact);
+    int Revision, string CancelledBy, DateTimeOffset CancelledAtUtc, string Reason, CancellationImpactSnapshot Impact,
+    IReadOnlyList<ServiceLineInvoicedQuantity>? InvoicedServiceLines = null);
+
+/// <summary>
+/// B2c-3 (SINAN-CEVAP #1189 7592231410 item 4): the quantity of one service (HZM) line that was on active invoices when the order was
+/// cancelled — only that part stays invoiceable, the uninvoiced rest is cancelled. Exact, in the line's order unit.
+/// </summary>
+public sealed record ServiceLineInvoicedQuantity(Guid LineId, decimal Quantity);
 
 /// <summary>
 /// DEC-SAL-005: the impact preview the cancellation was decided on, as the caller computed it from the owners' answers —

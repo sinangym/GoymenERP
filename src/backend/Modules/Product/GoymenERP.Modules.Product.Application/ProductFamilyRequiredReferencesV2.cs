@@ -14,13 +14,17 @@ internal static class ProductFamilyRequiredReferencesV2
         var definition = await source.GetAsync(cancellationToken);
         ProductFamilyDefinitionRulesV2.RequireWellFormed(definition);
 
-        var family = card.Product.FamilyId is Guid familyId
-            ? definition.Families.SingleOrDefault(candidate => candidate.Id == familyId)
-            : null;
-        if (family is null || family.RuleSet == ProductFamilyRuleSetsV2.StockableNonSteel)
+        // A card with no family, or of a family no accepted operational rule set covers, is refused as THIS
+        // card's field error (fail-closed, never "no errors"); only a missing or malformed release is 503.
+        var family = ProductFamilyDefinitionRulesV2.FamilyOf(definition, card.Product.FamilyId, out var familyError);
+        if (familyError is not null)
         {
-            // No accepted rule set covers this card's family.
-            throw new ProductOperationException(UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode, 503);
+            return [familyError];
+        }
+
+        if (family!.RuleSet == ProductFamilyRuleSetsV2.StockableNonSteel)
+        {
+            return [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RuleSetUnavailable)];
         }
 
         var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition, family.Id)

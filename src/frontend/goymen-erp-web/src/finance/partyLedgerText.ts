@@ -58,6 +58,20 @@ export const KIND_LABEL: Readonly<Record<PartyLedgerEntryKind, string>> = {
   OpeningBalanceCreditReversal: 'Açılış bakiyesi ters kaydı (alacak açılışının)',
   BalanceTransferDebit: 'Cari bakiye devir fişi (borç)',
   BalanceTransferCredit: 'Cari bakiye devir fişi (alacak)',
+  GivenInstrumentIssue: 'Verilen çek/senet (tedarikçi borcu kapandı)',
+  GivenInstrumentReversal: 'Verilen çek/senet iadesi / iptali (ters kayıt)',
+  CurrencyConversionDebit: 'Farklı para birimiyle kapama (borç)',
+  CurrencyConversionCredit: 'Farklı para birimiyle kapama (alacak)',
+  CurrencyConversionReversalDebit: 'Farklı para birimiyle kapama ters kaydı (borç)',
+  CurrencyConversionReversalCredit: 'Farklı para birimiyle kapama ters kaydı (alacak)',
+  CustomerInstrumentEndorsement: 'Müşteri çeki/senedi ciro edildi (alacak kapandı)',
+  EndorsedInstrumentToSupplier: 'Müşteri çeki/senedi tedarikçiye ciro edildi (borç kapandı)',
+  CustomerInstrumentEndorsementReversal: 'Ciro edilen evrak karşılıksız döndü (alacak yeniden açıldı)',
+  EndorsedInstrumentToSupplierReversal: 'Ciro edilen evrak karşılıksız döndü (borç yeniden açıldı)',
+  OpeningInstrumentReceivable: 'Açılış çeki/senedi — açılış alacağı',
+  OpeningInstrumentClosure: 'Açılış çeki/senedi — alacağı kapattı',
+  OpeningInstrumentReopened: 'Açılış çeki/senedi karşılıksız / iade (alacak yeniden açıldı)',
+  OpeningGivenInstrumentDebt: 'Açılış verilen çeki/senedi — açılış borcu',
 }
 
 /** Borçlu / alacaklı from the company's view of the party's account. */
@@ -73,6 +87,7 @@ export const OPEN_RECEIPT = 'Tahsilatı aç'
 export const OPEN_REVERSAL = 'Ters kaydı aç'
 export const OPEN_ORIGINAL = 'Ters kaydedilen tahsilatı aç'
 export const OPEN_INSTRUMENT = 'Çek/senedi aç'
+export const OPEN_GIVEN_INSTRUMENT = 'Verilen çek/senedi aç'
 export const OPEN_COLLECTION_RECEIPT = 'Tahsilat kaydını aç'
 export const OPEN_PAYMENT = 'Ödemeyi aç'
 export const OPEN_REVERSED_PAYMENT = 'Ters kaydedilen ödemeyi aç'
@@ -110,7 +125,7 @@ export const BALANCE_TOO_MANY =
 export const WORKSPACE_TITLE_ACCOUNTING = 'Cari Hesaplar'
 export const WORKSPACE_TITLE_CARI = 'Cari Hesap Takibi'
 export const WORKSPACE_PICK_HINT =
-  'Bir cari hesap seçin: ekstre ve bakiye özeti Finans açık kalem alt defterinden okunur; yeni kayıt açılmaz.'
+  'Ekstresini ve bakiyesini görmek için bir cari hesap seçin.'
 export const WORKSPACE_PICK_LABEL = 'Cari hesabı'
 export const WORKSPACE_PICK = 'Seçiniz'
 export const WORKSPACE_ACCOUNTS_LOADING = 'Cari hesapları yükleniyor...'

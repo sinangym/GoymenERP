@@ -101,11 +101,42 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 else return null;
             }
 
+            // P2-f2: an opening instrument whose receivable the opening closed is collected as a bank inflow only — no money
+            // event exists for it; its collection movement (to Collected, without a collection source) is the inflow.
+            var openingCollections = await (
+                    from movement in dbContext.CustomerInstrumentMovements.AsNoTracking()
+                    join instrument in dbContext.CustomerInstruments.AsNoTracking() on movement.InstrumentId equals instrument.Id
+                    where movement.CompanyId == companyId && movement.TreasuryAccountId == accountId
+                        && movement.ToStatus == (int)CustomerInstrumentStatus.Collected && movement.CollectionSourceId == null
+                        // #1307 review B P3 (defence in depth beside CK_CustomerInstruments_State): only an opening
+                        // instrument whose receivable the opening closed is collected without a source.
+                        && (instrument.OpeningStatus == (int)CustomerInstrumentStatus.InPortfolio
+                            || instrument.OpeningStatus == (int)CustomerInstrumentStatus.AtBankForCollection)
+                        && (!throughDate.HasValue || movement.OccurredOn <= throughDate.Value)
+                    select new { instrument.CurrencyId, instrument.AmountText })
+                .ToListAsync(cancellationToken);
+            foreach (var row in openingCollections)
+            {
+                if (row.CurrencyId != currencyId) return null;
+                incoming.Add(row.AmountText);
+            }
+
             var payments = await dbContext.OutgoingMoneyEvents.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
                 .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
             foreach (var row in payments)
+            {
+                if (row.CurrencyId != currencyId) return null;
+                outgoing.Add(row.AmountText);
+            }
+            // P2-f1b: a given instrument's payment at maturity is the bank's one outflow for it (its movement row).
+            var givenInstrumentPayments = await dbContext.GivenInstrumentMovements.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && row.BankAccountId == accountId
+                    && row.ToStatus == (int)GivenInstrumentStatus.Paid
+                    && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
+                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+            foreach (var row in givenInstrumentPayments)
             {
                 if (row.CurrencyId != currencyId) return null;
                 outgoing.Add(row.AmountText);

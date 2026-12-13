@@ -14,7 +14,7 @@ export const PORTFOLIO_TITLE = 'Çek / senet portföyü'
 export const PORTFOLIO_SUBJECT = 'çek/senet portföyü'
 export const PORTFOLIO_NOTICE =
   'Müşteriden alınan çek ve senetler. Portföye almak para etkisi yaratmaz; müşterinin borcu çek/senet tahsil '
-  + 'edildiğinde nominal tutarla bir kez kapanır.'
+  + 'edildiğinde ya da tedarikçiye ciro edildiğinde nominal tutarla bir kez kapanır.'
 export const PORTFOLIO_UNAVAILABLE = 'Çek/senet portföyü şu anda kullanılamıyor.'
 export const PORTFOLIO_EMPTY = 'Portföyde çek veya senet yok.'
 export const INSTRUMENT_SUBJECT = 'çek/senet'
@@ -33,6 +33,10 @@ export const STATUS_LABEL: Readonly<Record<CustomerInstrumentStatus, string>> = 
   Bounced: 'Karşılıksız',
   Protested: 'Protestolu',
   ReturnedToCustomer: 'Müşteriye iade edildi',
+  Endorsed: 'Tedarikçiye ciro edildi',
+  EndorsementSettled: 'Ciro edildi — ödendi',
+  OpeningReversed: 'Açılış ters kaydı',
+  DishonouredSettled: 'Karşılıksız evrak alacağı tahsil edildi (riskten çıktı)',
 }
 
 export function actionLabel(action: CustomerInstrumentAction, kind: CustomerInstrumentKind): string {
@@ -47,6 +51,10 @@ export function actionLabel(action: CustomerInstrumentAction, kind: CustomerInst
       return 'Müşteriye iade et'
     case 'Collect':
       return 'Tahsil edildi olarak kaydet'
+    case 'Endorse':
+      return 'Tedarikçiye ciro et'
+    case 'SettleEndorsement':
+      return 'Ciro edilen evrakı ödendi olarak kaydet'
   }
 }
 
@@ -75,6 +83,7 @@ export const FACT = {
   treasury: 'Banka hesabı',
   description: 'Açıklama',
   collectionSource: 'Tahsilat kaydı',
+  endorsee: 'Ciro edilen tedarikçi',
 } as const
 
 export const NONE = 'Yok'
@@ -85,9 +94,31 @@ export const COLLECTED_NOTICE =
   'Tahsil edildi: tek para olayı oluştu ve müşteri nominal tutarla bir kez alacaklandı. Tahsilat kaydı diğer '
   + 'tahsilatlar gibi açık kalemlere dağıtılır.'
 
+/** P2-f1a (SINAN-CEVAP 7555933914 maddeler 1 ve 2): the endorsement's effect, in the user's words. */
+export const ENDORSED_NOTICE =
+  'Tedarikçiye ciro edildi: müşterinin alacağı ve tedarikçinin borcu ciro tarihinde nominal tutarla bir kez kapandı; '
+  + 'banka hareketi yoktur. Evrak vadesi geçip ödenene kadar müşterinin evraklı riskinde kalır. Karşılıksız dönerse '
+  + 'alacak müşteriye, borç tedarikçiye ters kayıtla yeniden açılır.'
+export const ENDORSED_BOUNCED_NOTICE =
+  'Ciro edilen evrak karşılıksız döndü: müşterinin alacağı ve tedarikçinin borcu ters kayıtla yeniden açıldı.'
+
+export const ENDORSE_FORM = {
+  supplier: 'Tedarikçi cari hesabı',
+  supplierPlaceholder: 'Tedarikçi seçin',
+  suppliersLoading: 'Tedarikçiler yükleniyor',
+  suppliersEmpty: 'Ciro edilebilecek aktif tedarikçi cari hesabı yok.',
+  suppliersUnavailable: 'Tedarikçi listesi şu anda alınamıyor.',
+  suppliersForbidden: 'Tedarikçi listesini görme yetkiniz yok.',
+  suppliersPartial: 'Liste ilk 100 tedarikçiyi gösteriyor; aramayı daraltın.',
+  search: 'Tedarikçi ara (kod veya unvan)',
+  date: 'Ciro tarihi',
+  currency: 'Ciro, evrakın kendi para biriminde ve nominal tutarıyla yapılır; kur çevrimi yoktur.',
+  retry: 'Yeniden dene',
+  openSupplier: 'Tedarikçinin cari ekstresini aç',
+} as const
+
 /** The parts of DEC-FIN-016 this release does not do, each with the blocker that holds it. */
 export const NOT_YET = [
-  'Ciro (tedarikçiye) — müşteri alacağının hangi anda kapanacağı ve tedarikçi tarafı kararı bekleniyor.',
   'Bankaya teminat — teminat/risk politikası bekleniyor.',
   'Tahsil sonrası ters akış (tahsil edilmiş çekin iadesi) — karar bekleniyor; tahsilat kaydı ters kayda kapalıdır.',
   'Muhasebe fişi — hesap planı ve fiş onayı kararları bekleniyor.',
@@ -96,7 +127,8 @@ export const NOT_YET_TITLE = 'Bu sürümde yok'
 
 export const FORM = {
   title: 'Çek / senet ile tahsilat (portföye al)',
-  notice: 'Portföye almak para etkisi yaratmaz. Müşteri borcu çek/senet tahsil edildiğinde kapanır.',
+  notice: 'Portföye almak para etkisi yaratmaz. Müşteri borcu çek/senet tahsil edildiğinde veya tedarikçiye ciro '
+    + 'edildiğinde kapanır.',
   kind: 'Tür',
   serial: 'Seri / belge no',
   drawer: 'Keşideci / borçlu',
@@ -150,13 +182,38 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
   settings_decimal_scale_exceeded: 'Tutarın ondalık hanesi izin verilenden fazla.',
   settings_money_profile_not_found: 'Bu para birimi için onaylı para profili yok.',
   party_account_ineligible: 'Cari hesap uygun değil.',
+  party_account_unavailable: 'Cari hesap şu anda doğrulanamıyor.',
+  instrument_endorsee_not_supplier: 'Seçilen cari hesap tedarikçi değil; ciro yalnız tedarikçiye yapılır.',
+  instrument_endorsee_same_account: 'Evrak kendi müşterisinin cari hesabına ciro edilemez.',
+  instrument_endorsement_not_due: 'Ciro edilen evrak vadesi gelmeden ödendi olarak kaydedilemez.',
+  identity_required: 'Zorunlu bir kimlik alanı eksik; seçimleri kontrol edin.',
+  instrument_identity_invalid: 'Çek/senet kimliği veya sürümü geçersiz; kaydı yeniden açıp tekrar deneyin.',
+  instrument_endorsed_on_required: 'Ciro tarihi zorunludur.',
+  instrument_date_before_allocation: 'Karşılıksız tarihi, ciro dağıtımının tarihinden önce olamaz.',
+  instrument_settlement_items_invalid: 'Toplu ödeme için 1 ile 100 arasında farklı evrak seçin.',
+  version_conflict: 'Kayıt başka bir işlemle değişti; listeyi yenileyip tekrar deneyin.',
+  finance_allocation_exceeds_source: 'Tutar, cironun dağıtılmamış kısmını aşıyor.',
+  finance_allocation_exceeds_open_item: 'Tutar, fatura satırının açık tutarını aşıyor.',
+  finance_allocation_exceeds_transferred_amount: 'Tutar, bu carinin fatura satırında ulaşabildiği açık tutarı aşıyor.',
+  finance_allocation_amount_invalid: 'Tutar geçersiz (ondalık hanesi kaynaktan fazla olamaz).',
+  finance_allocation_source_not_endorsed: 'Yalnız ciro edilmiş (karşılıksız dönmemiş) evrak faturaya dağıtılabilir.',
+  finance_allocation_reference_invalid: 'Fatura satırı bu evrakın müşteri cari hesabına ait ve açık olmalı.',
+  finance_allocation_reference_not_found: 'Evrak veya fatura satırı bulunamadı.',
+  finance_allocation_direction_mismatch: 'Ciro yalnız müşteri alacağı (satış faturası) satırına dağıtılır.',
+  finance_allocation_cross_currency_unsupported: 'İki farklı döviz arasında dağıtım yapılmaz; taraflardan biri TL olmalı.',
+  finance_allocation_amount_currency_invalid: 'Farklı para birimli dağıtımda tutar dövizli tarafın para biriminde girilir.',
+  finance_allocation_rate_unavailable: 'Ciro gününün TCMB döviz satış kuru bulunamadı; kur kaydedilince tekrar deneyin.',
+  finance_allocation_economic_date_invalid: 'Dağıtım tarihi ciro tarihinden önce olamaz.',
+  finance_allocation_state_invalid: 'Dağıtım bu durumdayken değiştirilemez.',
+  finance_allocation_id_in_use: 'Bu dağıtım kimliği başka bir dağıtımda kullanılmış; formu yeniden açıp tekrar deneyin.',
 }
 
 // Risk view (user decision 2026-09-27): facts only, no limit or warning (OPEN-010).
 export const RISK_TITLE = 'Çek/senet riski'
 export const RISK_NOTICE =
-  'Müşteri borcu çek/senet tahsil edildiğinde kapanır; risk durumu ayrıca izlenir. Tablo seçilen günün resmidir: o güne '
-  + 'kadar alınmış çek/senetler, o gün geçerli durumlarıyla. Yalnız olgular gösterilir: limit veya uyarı eşiği yoktur.'
+  'Müşteri borcu çek/senet tahsil edildiğinde veya tedarikçiye ciro edildiğinde kapanır; risk durumu ayrıca izlenir. '
+  + 'Ciro edilen evrak ödenene kadar açık riskte kalır. Tablo seçilen günün resmidir: o güne kadar alınmış '
+  + 'çek/senetler, o gün geçerli durumlarıyla. Yalnız olgular gösterilir: limit veya uyarı eşiği yoktur.'
 export const RISK_AS_OF = 'Tarih itibarıyla'
 export const RISK_EMPTY = 'Çek/senet riski yok.'
 export const RISK_UNAVAILABLE = 'Çek/senet riski şu anda alınamıyor.'
@@ -169,5 +226,78 @@ export const RISK_LABEL: Readonly<Record<CustomerInstrumentRiskBucketName, strin
   dishonoured: 'Karşılıksız / protestolu',
   returnedToCustomer: 'Müşteriye iade edildi',
   collected: 'Tahsil edildi',
-  openExposure: 'Açık risk (tahsil ve iade edilmemiş)',
+  endorsed: 'Tedarikçiye ciro edildi — ödenmesi bekleniyor',
+  endorsementSettled: 'Ciro edildi — ödendi',
+  openExposure: 'Açık risk (tahsil, iade veya ciro ödemesi tamamlanmamış)',
+}
+
+/** P2-f1c (SINAN-CEVAP 7568133617 madde 1): vadesi geçmiş cirolu evraklar listesi ve toplu "ödendi" işareti. */
+export const OVERDUE = {
+  title: 'Vadesi geçmiş cirolu evraklar',
+  notice: 'Tedarikçiye ciro edilmiş, vadesi seçilen günden önce olan ve henüz ödendi işaretlenmemiş evraklar. '
+    + 'Ödendi işareti her evrak için ayrı bir kayıttır; biri reddedilirse diğerleri etkilenmez.',
+  subject: 'vadesi geçmiş cirolu evrak listesi',
+  asOf: 'Vade şu günden önce',
+  occurredOn: 'Ödeme tarihi',
+  note: 'Not (opsiyonel)',
+  empty: 'Vadesi geçmiş, ödenmesi beklenen cirolu evrak yok.',
+  windowFull: 'Liste ilk 200 evrakı gösteriyor; işaretledikten sonra yenileyin.',
+  select: 'Seç',
+  selectAll: 'Tümünü seç',
+  submit: 'Seçilenleri ödendi olarak kaydet',
+  submitting: 'Kaydediliyor',
+  nothingSelected: 'Önce en az bir evrak seçin.',
+  resultTitle: 'Toplu ödeme sonucu',
+  succeeded: 'ödendi olarak kaydedildi',
+  replayed: 'daha önce kaydedilmişti (aynı istek)',
+  caption: 'Vadesi geçmiş cirolu evraklar',
+} as const
+
+/** P2-f1c (madde 2): ciro, tahsilat gibi faturaya dağıtılır; karşılıksız dönerse dağıtım ters kayıtla geri alınır. */
+export const ALLOCATION = {
+  title: 'Faturaya dağıtım',
+  subject: 'ciro dağıtımları',
+  notice: 'Ciro, tahsilat gibi müşterinin açık fatura satırlarına dağıtılır ve onları kapatır. Evrak karşılıksız '
+    + 'dönerse dağıtımlar ters kayıtla geri alınır; kayıt silinmez. Farklı para birimli fatura satırına dağıtım, '
+    + 'dövizli tahsilat gibi ciro gününün TCMB döviz satış kuruyla yapılır; kur farkı ayrıca kaydedilir.',
+  original: 'Nominal tutar',
+  unallocated: 'Dağıtılmamış tutar',
+  empty: 'Bu ciro henüz faturaya dağıtılmadı.',
+  caption: 'Ciro dağıtımları',
+  columnOpenItem: 'Fatura satırı',
+  columnDate: 'Dağıtım tarihi',
+  columnAmount: 'Tutar',
+  columnStatus: 'Durum',
+  columnAction: 'İşlem',
+  active: 'Etkin',
+  release: 'Dağıtımı geri al',
+  releaseReason: 'Geri alma gerekçesi',
+  releaseDate: 'Geri alma tarihi',
+  openItem: 'Açık fatura satırı',
+  openItemPlaceholder: 'Fatura satırı seçin',
+  openItemsLoading: 'Açık fatura satırları yükleniyor',
+  openItemsEmpty: 'Bu sayfada müşterinin açık fatura satırı yok.',
+  openItemsUnavailable: 'Açık fatura satırları şu anda alınamıyor.',
+  openItemsMore: 'Sonraki fatura satırları',
+  amount: 'Dağıtılacak tutar',
+  amountCurrency: 'Tutarın para birimi',
+  amountCurrencyHint: 'Farklı para birimli satırda tutar dövizli tarafın para biriminde girilir; TL karşılığı ciro gününün '
+    + 'kuruyla sunucuda hesaplanır.',
+  columnItemSide: 'Fatura tarafı',
+  rate: (rate: string, day: string) => `kur ${rate} (${day})`,
+  date: 'Dağıtım tarihi',
+  reason: 'Gerekçe',
+  submit: 'Faturaya dağıt',
+  done: 'Dağıtım kaydedildi.',
+  released: 'Dağıtım geri alındı.',
+} as const
+
+export function openItemChoiceLabel(dueOn: string | null, outstanding: string): string {
+  return `Vade ${dueOn ?? '—'} · açık ${outstanding}`
+}
+
+export const RELEASE_KIND_LABEL: Readonly<Record<'Command' | 'Dishonour' | 'InvoiceCancellation', string>> = {
+  Command: 'Geri alındı',
+  Dishonour: 'Karşılıksız — ters kayıtla geri alındı',
+  InvoiceCancellation: 'Fatura iptaliyle geri alındı',
 }

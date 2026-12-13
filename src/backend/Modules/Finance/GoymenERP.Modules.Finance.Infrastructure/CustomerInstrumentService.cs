@@ -13,11 +13,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
-/// <summary>The ADR-009 envelopes of the three portfolio commands, each with the roles of its own permission.</summary>
+/// <summary>
+/// The ADR-009 envelopes of the portfolio commands, each with the roles of its own permission. P2-f1a: without an
+/// <see cref="Endorse"/> envelope the endorsement is unavailable (never audited under another command's name).
+/// </summary>
 public sealed record CustomerInstrumentAuditEnvelopes(
     FinanceAuditEnvelope Receive,
     FinanceAuditEnvelope StatusChange,
-    FinanceAuditEnvelope Collect);
+    FinanceAuditEnvelope Collect,
+    FinanceAuditEnvelope? Endorse = null);
 
 /// <summary>
 /// DEC-FIN-016 first release: the customer cheque / promissory note portfolio.
@@ -34,6 +38,14 @@ public sealed record CustomerInstrumentAuditEnvelopes(
 /// retry or a race never credits the customer twice. The owners are read again (bank account approved, usable and of
 /// the instrument's currency; party account active; the Settings profile in effect, the face value within its scale),
 /// and the period follows the collection date (K1, the host's occurredOn rule).</item>
+/// <item><b>Endorse</b> (P2-f1a, SINAN-CEVAP 7555933914 item 1): an instrument in the portfolio is endorsed to an active
+/// company account carrying the Supplier role (not the instrument's own account). In ONE save the instrument turns
+/// <c>Endorsed</c> and ONE movement names the endorsee: the party ledgers read that one movement as the customer's
+/// credit (the receivable closes as if collected) and the supplier's debit (the debt closes, like an own cheque
+/// given). No bank movement, no money event, no receipt source. The period of the endorsement date must be open.</item>
+/// <item>The <b>dishonour of an endorsed</b> instrument (the status change's Dishonour from <c>Endorsed</c>) is the
+/// reverse party fact: the one movement re-opens the receivable and the supplier's debt; its period must be open.
+/// <b>SettleEndorsement</b> (on or after the due date) only takes the instrument out of the documentary risk.</item>
 /// </list>
 /// Authority, idempotency and disclosure follow <see cref="ReceiptDraftService"/>: each command's narrow action is
 /// measured before anything is read, after every owner read and right before the save, replay included; the same key,
@@ -57,13 +69,23 @@ public sealed class CustomerInstrumentService(
     TimeProvider timeProvider,
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : ICustomerInstrumentService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    IFinancePartyAccountPortV2? supplierParties = null) : ICustomerInstrumentService
 {
     public const string ReceiveCommand = "finance.customer-instrument.receive";
     public const string StatusChangeCommand = "finance.customer-instrument.status-change";
     public const string CollectCommand = "finance.customer-instrument.collect";
+    public const string EndorseCommand = "finance.customer-instrument.endorse";
+
+    /// <summary>#1292 review A P3-1 / B P3-1: the bulk settlement's own names (its items' key space and its request record).</summary>
+    public const string BulkSettleItemCommand = "finance.customer-instrument.bulk-settle.item";
+    public const string BulkSettleCommand = "finance.customer-instrument.bulk-settle";
 
     private const string EntityType = "Finance.CustomerInstrument";
+
+    /// <summary>P2-f1c: the reason a dishonour's reverse entry carries on each released endorsement allocation.</summary>
+    internal const string DishonourReleaseReason =
+        "Ciro edilen çek/senet karşılıksız döndü; faturaya dağıtımı ters kayıtla geri alındı";
     private const string ReceiptEntityType = "Finance.ReceiptDraft";
     private const int IdentityMaximumLength = 128;
     internal const int ListPageSize = 50;
@@ -185,8 +207,16 @@ public sealed class CustomerInstrumentService(
         return Disclose(result, amountDecision);
     }
 
-    public async Task<CustomerInstrumentCommandResult> ChangeStatusAsync(FinanceContext context, CommandMetadata metadata,
-        CustomerInstrumentStatusChangeRequest request, CancellationToken cancellationToken)
+    public Task<CustomerInstrumentCommandResult> ChangeStatusAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentStatusChangeRequest request, CancellationToken cancellationToken) =>
+        ChangeStatusCoreAsync(context, metadata, request, StatusChangeCommand, cancellationToken);
+
+    /// <summary>
+    /// One status change under a command name: the single command's, or (#1292 review A P3-1) the bulk settlement's item
+    /// name, so an item's derived key never shares a key space with a single status change.
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult> ChangeStatusCoreAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentStatusChangeRequest request, string commandName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -198,9 +228,9 @@ public sealed class CustomerInstrumentService(
             return refused;
         }
 
-        var payloadHash = PayloadHash(StatusChangeCommand, request);
+        var payloadHash = PayloadHash(commandName, request);
         var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
-        if (await PriorAsync(context, StatusChangeCommand, action, keyHash, payloadHash, cancellationToken) is { } prior)
+        if (await PriorAsync(context, commandName, action, keyHash, payloadHash, cancellationToken) is { } prior)
         {
             return prior;
         }
@@ -226,14 +256,14 @@ public sealed class CustomerInstrumentService(
             cancellationToken);
         if (row is null)
         {
-            return await TerminalAsync(context, StatusChangeCommand, action, keyHash, payloadHash, null,
+            return await TerminalAsync(context, commandName, action, keyHash, payloadHash, null,
                 Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", CustomerInstrumentRules.NotFound)),
                 cancellationToken);
         }
 
         if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
         {
-            return await TerminalAsync(context, StatusChangeCommand, action, keyHash, payloadHash, row.Id,
+            return await TerminalAsync(context, commandName, action, keyHash, payloadHash, row.Id,
                 Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
                 cancellationToken);
         }
@@ -250,6 +280,31 @@ public sealed class CustomerInstrumentService(
         {
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("occurredOn", CustomerInstrumentRules.DateBeforePrevious));
+        }
+
+        // P2-f1a (item 2): an endorsed instrument stays in the documentary risk until it has matured and is paid, so it
+        // is never settled before its due date.
+        if (to == CustomerInstrumentStatus.EndorsementSettled && request.OccurredOn < row.DueOn)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("occurredOn", CustomerInstrumentRules.EndorsementNotDue));
+        }
+
+        // P2-f1a (item 1): the dishonour of an endorsed instrument re-opens the receivable and the supplier's debt — a
+        // party fact of its own date, so that date's period must be open (like the endorsement's).
+        var partyStep = CustomerInstrumentRules.IsEndorsementPartyStep(from, to);
+        if (partyStep && (row.EndorseePartyId is null || row.EndorseeCompanyAccountId is null))
+        {
+            throw new InvalidOperationException("Ciro edilmiş çek/senedin ciro edildiği cari okunamadı.");
+        }
+
+        // P2-f2 (SINAN-CEVAP 7591553851 item 2): an instrument whose receivable the opening closed re-opens it when it is
+        // dishonoured or returned — a party fact of its own date (its period must be open) and one open item.
+        var reopensOpening = ReopensOpeningReceivable(row.OpeningStatus, from, to);
+        if ((partyStep || reopensOpening) && await PeriodAsync(context, action, row.Id, request.OccurredOn, "occurredOn",
+                timeProvider.GetUtcNow(), cancellationToken) is { } periodRefusal)
+        {
+            return periodRefusal;
         }
 
         Guid? bankAfter = null;
@@ -275,6 +330,16 @@ public sealed class CustomerInstrumentService(
         }
 
         var now = timeProvider.GetUtcNow();
+        // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsed instrument came back unpaid, so every active allocation of
+        // its endorsement is reversed in this same save (released with the dishonour's date; nothing is deleted).
+        var reversed = new List<(CustomerInstrumentAllocationRow Allocation, string Before)>();
+        if (partyStep && await ReverseEndorsementAllocationsAsync(context, action, row, request.OccurredOn, now, reversed,
+                cancellationToken) is { } reverseRefusal)
+        {
+            dbContext.ChangeTracker.Clear();
+            return reverseRefusal;
+        }
+
         var versionBefore = row.Version;
         var before = InstrumentAudit(row);
         // The movement keeps the bank the step concerns: the new one on a deposit, the one it leaves otherwise.
@@ -285,24 +350,41 @@ public sealed class CustomerInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.OccurredOn, movementBank, null,
-            request.Note, now));
+        var movement = Movement(context, row, from, request.OccurredOn, movementBank, null,
+            request.Note, now, partyStep ? row.EndorseePartyId : null, partyStep ? row.EndorseeCompanyAccountId : null);
+        dbContext.CustomerInstrumentMovements.Add(movement);
+        var reopenedItem = reopensOpening
+            ? await AddReopenedOpeningReceivableAsync(context, row, movement, request.OccurredOn, now, cancellationToken)
+            : null;
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
         var result = Succeeded(context, row);
-        AddCommand(context, StatusChangeCommand, keyHash, payloadHash, row.Id, result, now);
-        Audit(context, metadata, envelopes.StatusChange, EntityType, row.Id, "finance.customer-instrument.status-changed.v1",
-            request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
-            $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
-
+        AddCommand(context, commandName, keyHash, payloadHash, row.Id, result, now);
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
         {
             dbContext.ChangeTracker.Clear();
             return beforeSave;
         }
 
-        if (await SaveAsync(context, StatusChangeCommand, action, keyHash, payloadHash, cancellationToken) is { } lost)
+        // P2-f1c: the audit drafts are queued only after the last fence, so a refusal leaves none behind (a bulk
+        // settlement runs many status changes in one scope).
+        Audit(context, metadata, envelopes.StatusChange, EntityType, row.Id, "finance.customer-instrument.status-changed.v1",
+            request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
+            partyStep
+                ? $"Ciro edilmiş müşteri çeki/senedi karşılıksız döndü: {from} → {to} (müşteri alacağı ve tedarikçi borcu yeniden açıldı; banka etkisi yok)"
+                    + (reopenedItem is null ? string.Empty : $"; açılışta kapanan alacak açık kalem oldu ({reopenedItem.Id:D}, vade {reopenedItem.DueOn:yyyy-MM-dd})")
+                : reopenedItem is not null
+                    ? $"Açılış çeki/senedi {from} → {to}: açılışta kapanan müşteri alacağı yeniden açıldı, açık kalem {reopenedItem.Id:D} (vade {reopenedItem.DueOn:yyyy-MM-dd}; para etkisi yok)"
+                    : $"Müşteri çeki/senedi durum değişikliği: {from} → {to} (para etkisi yok)");
+        foreach (var (allocation, allocationBefore) in reversed)
+        {
+            Audit(context, metadata, envelopes.StatusChange, CustomerInstrumentAllocationService.EntityType, allocation.Id,
+                "finance.customer-instrument.allocation.released.v1", "Release", allocation.Version - 1, allocation.Version,
+                allocationBefore, CustomerInstrumentAllocationService.AuditView(allocation), DishonourReleaseReason);
+        }
+
+        if (await SaveAsync(context, commandName, action, keyHash, payloadHash, cancellationToken) is { } lost)
         {
             return lost;
         }
@@ -456,6 +538,15 @@ public sealed class CustomerInstrumentService(
             return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
                 Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
                     ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        if (CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus))
+        {
+            // P2-f2 (SINAN-CEVAP 7545199574 item 1 (2)): the opening already closed this instrument's receivable (Mikro's
+            // way), so its collection is the bank inflow only — no receipt source, no money event, no customer credit.
+            // The collection movement (to Collected, at the bank account) is the treasury's one inflow for it.
+            return await CollectOpeningAsync(context, metadata, action, keyHash, payloadHash, row, from, request, now,
+                cancellationToken);
+        }
+
         var source = new ReceiptDraftRow
         {
             Id = Guid.NewGuid(),
@@ -534,6 +625,456 @@ public sealed class CustomerInstrumentService(
 
         return Disclose(result, amountDecision);
     }
+
+    /// <summary>
+    /// P2-f2: the collection of an opening instrument whose receivable the opening closed — in ONE save the instrument turns
+    /// <c>Collected</c> at the bank account with its movement (no collection source: the schema allows it only for such an
+    /// instrument), the staged bank claim, the command record and the audit event. The treasury ledger reads the movement
+    /// as the bank inflow; the party ledger writes nothing (the customer was credited at the opening).
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult> CollectOpeningAsync(FinanceContext context, CommandMetadata metadata,
+        FinanceAction action, string keyHash, string payloadHash, CustomerInstrumentRow row, CustomerInstrumentStatus from,
+        CustomerInstrumentCollectRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var versionBefore = row.Version;
+        var before = InstrumentAudit(row);
+        row.Status = (int)CustomerInstrumentStatus.Collected;
+        row.TreasuryAccountId = request.TreasuryAccountId;
+        row.StatusChangedOn = request.CollectedOn;
+        row.UpdatedBy = context.ActorId;
+        row.UpdatedAtUtc = now;
+        row.Version = checked(row.Version + 1);
+        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.CollectedOn,
+            request.TreasuryAccountId, null, null, now));
+        var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
+            cancellationToken);
+        var result = Succeeded(context, row);
+        AddCommand(context, CollectCommand, keyHash, payloadHash, row.Id, result, now);
+        Audit(context, metadata, envelopes.Collect, EntityType, row.Id, "finance.customer-instrument.collected.v1",
+            "Collect", versionBefore, row.Version, before, InstrumentAudit(row),
+            "Açılış çeki/senedi tahsil edildi (yalnız banka girişi; müşteri alacağı açılışta çekle kapanmıştı)");
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
+        {
+            dbContext.ChangeTracker.Clear();
+            return beforeSave;
+        }
+
+        if (await SaveAsync(context, CollectCommand, action, keyHash, payloadHash, cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
+        return Disclose(result, amountDecision);
+    }
+
+    public async Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        const FinanceAction action = FinanceAction.EndorseCustomerInstrument;
+        if (await StartAsync(context, metadata, action, request.InstrumentId, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        var payloadHash = PayloadHash(EndorseCommand, request);
+        var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        if (await PriorAsync(context, EndorseCommand, action, keyHash, payloadHash, cancellationToken) is { } prior)
+        {
+            return prior;
+        }
+
+        if (request.InstrumentId == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedVersion))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", "instrument_identity_invalid"));
+        }
+
+        // #1285 review P3: a missing business date is the date field's own issue, not the instrument's identity.
+        if (request.EndorsedOn == default)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorsedOn", CustomerInstrumentRules.EndorsedOnRequired));
+        }
+
+        if (request.EndorseePartyId == Guid.Empty || request.EndorseeCompanyAccountId == Guid.Empty)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("endorseeCompanyAccountId", "identity_required"));
+        }
+
+        if (request.Note is { } note && (note.Length == 0 || !string.Equals(note, note.Trim(), StringComparison.Ordinal)
+                || note.Length > CustomerInstrumentRules.NoteMaximumLength))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("note", CustomerInstrumentRules.ValueDoesNotFit));
+        }
+
+        // Without its own audit envelope or the supplier-role read the endorsement cannot be recorded safely.
+        if (envelopes.Endorse is not { } envelope || supplierParties is null)
+        {
+            return Refused(context, CommandOutcome.Unavailable, Issue("endorseeCompanyAccountId", "party_account_unavailable"));
+        }
+
+        var row = await dbContext.CustomerInstruments.SingleOrDefaultAsync(candidate => candidate.Id == request.InstrumentId,
+            cancellationToken);
+        if (await FenceAsync(context, action, request.InstrumentId, cancellationToken) is { } afterRead)
+        {
+            return afterRead;
+        }
+
+        if (row is null)
+        {
+            return await TerminalAsync(context, EndorseCommand, action, keyHash, payloadHash, null,
+                Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", CustomerInstrumentRules.NotFound)),
+                cancellationToken);
+        }
+
+        if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
+        {
+            return await TerminalAsync(context, EndorseCommand, action, keyHash, payloadHash, row.Id,
+                Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
+                cancellationToken);
+        }
+
+        var from = (CustomerInstrumentStatus)row.Status;
+        if (!CustomerInstrumentRules.CanEndorse(from))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("instrumentId", CustomerInstrumentRules.TransitionNotAllowed));
+        }
+
+        if (request.EndorsedOn < row.StatusChangedOn)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorsedOn", CustomerInstrumentRules.DateBeforePrevious));
+        }
+
+        // Endorsing to the instrument's own account would close and open the same receivable: never a party fact.
+        if (request.EndorseeCompanyAccountId == row.CompanyAccountId)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorseeCompanyAccountId", CustomerInstrumentRules.EndorseeSameAccount));
+        }
+
+        // The customer's account must still be active (its receivable is closed by this fact), and the endorsee an
+        // active supplier account of an active party.
+        if (await PartyAsync(context, action, row.Id, row.PartyId, row.CompanyAccountId, cancellationToken)
+            is { Refusal: { } partyRefusal })
+        {
+            return partyRefusal;
+        }
+
+        if (await SupplierAsync(context, action, row.Id, request.EndorseePartyId, request.EndorseeCompanyAccountId,
+                cancellationToken) is { } supplierRefusal)
+        {
+            return supplierRefusal;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        if (await PeriodAsync(context, action, row.Id, request.EndorsedOn, "endorsedOn", now, cancellationToken)
+            is { } periodRefusal)
+        {
+            return periodRefusal;
+        }
+
+        var versionBefore = row.Version;
+        var before = InstrumentAudit(row);
+        row.Status = (int)CustomerInstrumentStatus.Endorsed;
+        row.EndorseePartyId = request.EndorseePartyId;
+        row.EndorseeCompanyAccountId = request.EndorseeCompanyAccountId;
+        row.StatusChangedOn = request.EndorsedOn;
+        row.UpdatedBy = context.ActorId;
+        row.UpdatedAtUtc = now;
+        row.Version = checked(row.Version + 1);
+        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.EndorsedOn, null, null,
+            request.Note, now, request.EndorseePartyId, request.EndorseeCompanyAccountId));
+
+        var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
+            cancellationToken);
+        var result = Succeeded(context, row);
+        AddCommand(context, EndorseCommand, keyHash, payloadHash, row.Id, result, now);
+        Audit(context, metadata, envelope, EntityType, row.Id, "finance.customer-instrument.endorsed.v1", "Endorse",
+            versionBefore, row.Version, before, InstrumentAudit(row),
+            "Müşteri çeki/senedi tedarikçiye ciro edildi (müşteri alacağı ve tedarikçi borcu kapandı; banka etkisi yok)");
+
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
+        {
+            dbContext.ChangeTracker.Clear();
+            return beforeSave;
+        }
+
+        if (await SaveAsync(context, EndorseCommand, action, keyHash, payloadHash, cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
+        return Disclose(result, amountDecision);
+    }
+
+    /// <summary>
+    /// P2-f1c (SINAN-CEVAP 7568133617 item 1): mark endorsed instruments paid in bulk. The request is only a carrier:
+    /// after the request's own checks (authority, key, 1 to <see cref="CustomerInstrumentRules.BulkSettleMaximumItems"/>
+    /// distinct instruments) each item is ONE <see cref="ChangeStatusAsync"/> SettleEndorsement step — its own fence,
+    /// expected version, command record, audit and save — under a key derived from the request's key and the instrument,
+    /// so a repeated request replays each item it already settled and a stale item is that item's own terminal refusal.
+    /// The outcomes are per item (ASSUMPTION: not all-or-nothing; one item's refusal does not undo another's settlement).
+    /// </summary>
+    public async Task<CustomerInstrumentBulkSettleResult> SettleEndorsementsAsync(FinanceContext context,
+        CommandMetadata metadata, CustomerInstrumentBulkSettleRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        const FinanceAction action = FinanceAction.ChangeCustomerInstrumentStatus;
+        if (await StartAsync(context, metadata, action, null, cancellationToken) is { } refused)
+        {
+            return BulkRefused(context, refused.Outcome, [.. refused.Issues]);
+        }
+
+        var items = request.Items;
+        if (items is null || items.Count == 0 || items.Count > CustomerInstrumentRules.BulkSettleMaximumItems
+            || items.Any(item => item is null || item.InstrumentId == Guid.Empty)
+            || items.Select(item => item.InstrumentId).Distinct().Count() != items.Count)
+        {
+            return BulkRefused(context, CommandOutcome.ValidationFailed,
+                Issue("items", CustomerInstrumentRules.SettlementItemsInvalid));
+        }
+
+        // #1292 review B P3-1 (ADR-011 "same key = same request"): the request is recorded once under its key with the hash
+        // of its whole content; the same key with another list, date or note (or another actor) is a request-level
+        // conflict and no item is attempted.
+        if (await BulkRecordAsync(context, metadata, request, cancellationToken) is { } conflict)
+        {
+            return conflict;
+        }
+
+        // One key per instrument: the request's key is hashed (it may be 128 characters) and the instrument appended.
+        var root = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(metadata.IdempotencyKey)))[..32];
+        var results = new List<CustomerInstrumentBulkSettleItemResult>(items.Count);
+        foreach (var item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            dbContext.ChangeTracker.Clear();
+            var answer = await ChangeStatusCoreAsync(context,
+                new CommandMetadata($"settle:{root}:{item.InstrumentId:N}"),
+                new CustomerInstrumentStatusChangeRequest(item.InstrumentId, item.ExpectedVersion,
+                    CustomerInstrumentTransition.SettleEndorsement, request.OccurredOn, null, request.Note),
+                BulkSettleItemCommand, cancellationToken);
+            results.Add(new CustomerInstrumentBulkSettleItemResult(item.InstrumentId, answer.Outcome, answer.Resource,
+                answer.IsReplay, answer.OriginalCorrelationId, answer.Issues));
+        }
+
+        dbContext.ChangeTracker.Clear();
+        var replay = results.All(result => result.IsReplay)
+            && results.Select(result => result.OriginalCorrelationId).Distinct(StringComparer.Ordinal).Count() == 1;
+        return new CustomerInstrumentBulkSettleResult(CommandOutcome.Succeeded, context.CompanyId, results, replay,
+            replay ? results[0].OriginalCorrelationId : context.CorrelationId, []);
+    }
+
+    /// <summary>
+    /// P2-f1c (item 1): the endorsed instruments that are not settled and whose due date is before the as-of day, oldest
+    /// due first, in a bounded window (<see cref="CustomerInstrumentRules.OverdueEndorsementWindow"/>), optionally of one
+    /// endorsee supplier account. Read-only under <c>ReadCustomerInstruments</c>, fenced before and after like the list;
+    /// every amount only with a fresh <c>ReadCustomerInstrumentAmount</c>.
+    /// </summary>
+    public async Task<ReadResult<CustomerInstrumentOverdueEndorsementPage>> OverdueEndorsementsAuthorizedAsync(
+        FinanceContext context, CustomerInstrumentOverdueEndorsementRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadOutcome.Denied, null);
+        }
+
+        var read = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (read != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadRefusal(read), null);
+        }
+
+        // One endorsee account names both ids; a half-named scope reads nothing.
+        if (request.EndorseePartyId is null != request.EndorseeCompanyAccountId is null
+            || request.EndorseePartyId == Guid.Empty || request.EndorseeCompanyAccountId == Guid.Empty)
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadOutcome.NotFound, null);
+        }
+
+        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        var asOf = request.AsOf;
+        var query = dbContext.CustomerInstruments.AsNoTracking().Where(row => row.Status == endorsed && row.DueOn < asOf);
+        if (request.EndorseePartyId is { } partyId && request.EndorseeCompanyAccountId is { } accountId)
+        {
+            query = query.Where(row => row.EndorseePartyId == partyId && row.EndorseeCompanyAccountId == accountId);
+        }
+
+        var rows = await query.OrderBy(row => row.DueOn).ThenBy(row => row.ReceivedAtUtc).ThenBy(row => row.Id)
+            .Take(CustomerInstrumentRules.OverdueEndorsementWindow + 1)
+            .ToListAsync(cancellationToken);
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
+        var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (again != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadRefusal(again), null);
+        }
+
+        return new ReadResult<CustomerInstrumentOverdueEndorsementPage>(ReadOutcome.Found,
+            new CustomerInstrumentOverdueEndorsementPage(context.CompanyId, asOf,
+                [.. rows.Take(CustomerInstrumentRules.OverdueEndorsementWindow).Select(row => View(row, Disclosure(amount)))],
+                rows.Count > CustomerInstrumentRules.OverdueEndorsementWindow));
+    }
+
+    /// <summary>
+    /// P2-f1c (item 2): the reverse entry of an endorsed instrument's dishonour, staged in the dishonour's own save: each
+    /// active allocation of the endorsement is released (kind Dishonour, the dishonour's date and a fixed reason), its
+    /// amount returns to the invoice item's outstanding amount, and the instrument's allocation state is touched once —
+    /// created when the endorsement was never allocated — so a concurrent allocation of the same endorsement loses the race
+    /// (the state's version, or its key). A dishonour dated before an active allocation is refused.
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult?> ReverseEndorsementAllocationsAsync(FinanceContext context,
+        FinanceAction action, CustomerInstrumentRow row, DateOnly occurredOn, DateTimeOffset now,
+        List<(CustomerInstrumentAllocationRow Allocation, string Before)> reversed, CancellationToken cancellationToken)
+    {
+        // #1292 review A P1-1: the state row (the race fence) is read and tracked FIRST, before the allocation list. An
+        // allocation committed after this read changes the state's version (or inserted its key), so this save loses with
+        // concurrent_change instead of leaving that allocation active on a dishonoured instrument.
+        var state = await dbContext.CustomerInstrumentAllocationStates
+            .SingleOrDefaultAsync(candidate => candidate.InstrumentId == row.Id, cancellationToken);
+        var allocations = await dbContext.CustomerInstrumentAllocations
+            .Where(allocation => allocation.InstrumentId == row.Id && allocation.Status == FinanceAllocationStatuses.Active)
+            .OrderBy(allocation => allocation.CreatedAtUtc).ThenBy(allocation => allocation.Id)
+            .ToListAsync(cancellationToken);
+        var itemIds = allocations.Select(allocation => allocation.OpenItemId).Distinct().ToList();
+        var items = itemIds.Count == 0
+            ? []
+            : await dbContext.OpenItems.Where(item => itemIds.Contains(item.Id)).ToListAsync(cancellationToken);
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } fenced)
+        {
+            return fenced;
+        }
+
+        if (allocations.Any(allocation => allocation.EconomicDate > occurredOn))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("occurredOn", CustomerInstrumentRules.DateBeforeAllocation));
+        }
+
+        if (state is null)
+        {
+            if (allocations.Count > 0)
+            {
+                // The first allocation committed between the state read and the list: it won the race (not recorded).
+                return Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change"));
+            }
+
+            dbContext.CustomerInstrumentAllocationStates.Add(new CustomerInstrumentAllocationStateRow
+            {
+                CompanyId = context.CompanyId,
+                InstrumentId = row.Id,
+                CurrencyId = row.CurrencyId,
+                OriginalAmountText = row.AmountText,
+                UnallocatedAmountText = row.AmountText,
+                Version = 1,
+                UpdatedBy = context.ActorId,
+                UpdatedAtUtc = now,
+            });
+            return null;
+        }
+
+        foreach (var allocation in allocations)
+        {
+            var item = items.Single(candidate => candidate.Id == allocation.OpenItemId);
+            var before = CustomerInstrumentAllocationService.AuditView(allocation);
+            FinanceAllocationMutation mutation;
+            try
+            {
+                mutation = FinanceAllocationPolicy.ReleaseEndorsement(allocation, item, state, null, occurredOn);
+            }
+            catch (FinanceAllocationPolicyException exception)
+            {
+                // A stored allocation Finance cannot reverse exactly: nothing is written, the dishonour is refused.
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("instrumentId", exception.Code));
+            }
+
+            // P2-f1d: the amounts return to the beneficiary that spent them (item 2) and the allocation's realized exchange
+            // difference is reversed in this same save (item 1), as a receipt release does.
+            await CustomerInstrumentAllocationService.RestoreBeneficiaryAsync(dbContext, allocation, row.CompanyAccountId,
+                item, true, cancellationToken);
+            CustomerInstrumentAllocationService.Release(allocation, item, state, mutation,
+                CustomerInstrumentAllocationReleaseKind.Dishonour, context.ActorId, now, DishonourReleaseReason, occurredOn,
+                null);
+            await CustomerInstrumentAllocationService.ReverseExchangeAsync(dbContext, allocation, occurredOn, context.ActorId,
+                now, cancellationToken);
+            reversed.Add((allocation, before));
+        }
+
+        // P2-f1d (item 2): the dishonour re-opened the customer's receivable, so the endorsement's unallocated credit is gone
+        // from every account a balance transfer moved it to (the positions are zeroed, never deleted).
+        await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Endorsement, row.Id,
+            cancellationToken);
+        state.Version = checked(state.Version + 1);
+        state.UpdatedBy = context.ActorId;
+        state.UpdatedAtUtc = now;
+        return null;
+    }
+
+    /// <summary>
+    /// The bulk request's record: absent → written (a lost insert race reads the winner's); present with the same content
+    /// and actor → the request is repeated and every item replays or is measured again; anything else → a conflict.
+    /// </summary>
+    private async Task<CustomerInstrumentBulkSettleResult?> BulkRecordAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentBulkSettleRequest request, CancellationToken cancellationToken)
+    {
+        const FinanceAction action = FinanceAction.ChangeCustomerInstrumentStatus;
+        var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
+        var payloadHash = PayloadHash(BulkSettleCommand, request);
+        var record = await dbContext.CustomerInstrumentBulkSettlements.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.IdempotencyKeyHash == keyHash, cancellationToken);
+        if (record is null)
+        {
+            if (await FenceAsync(context, action, null, cancellationToken) is { } fenced)
+            {
+                return BulkRefused(context, fenced.Outcome, [.. fenced.Issues]);
+            }
+
+            dbContext.CustomerInstrumentBulkSettlements.Add(new CustomerInstrumentBulkSettlementRow
+            {
+                CompanyId = context.CompanyId,
+                IdempotencyKeyHash = keyHash,
+                ActorId = context.ActorId,
+                PayloadHash = payloadHash,
+                ItemCount = request.Items.Count,
+                CorrelationId = context.CorrelationId,
+                RecordedAtUtc = timeProvider.GetUtcNow(),
+            });
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return null;
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                dbContext.ChangeTracker.Clear();
+                record = await dbContext.CustomerInstrumentBulkSettlements.AsNoTracking()
+                    .SingleOrDefaultAsync(row => row.IdempotencyKeyHash == keyHash, cancellationToken);
+                if (record is null)
+                {
+                    throw;
+                }
+            }
+        }
+
+        return record.PayloadHash == payloadHash && string.Equals(record.ActorId, context.ActorId, StringComparison.Ordinal)
+            ? null
+            : BulkRefused(context, CommandOutcome.IdempotencyConflict);
+    }
+
+    private static CustomerInstrumentBulkSettleResult BulkRefused(FinanceContext context, CommandOutcome outcome,
+        params ValidationIssue[] issues) =>
+        new CustomerInstrumentBulkSettleResult(outcome, context.CompanyId, [], false, context.CorrelationId, issues);
 
     public async Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
         CancellationToken cancellationToken)
@@ -616,6 +1157,8 @@ public sealed class CustomerInstrumentService(
             cancellationToken) == PermissionDecision.Allowed;
         var mayCollect = await permissions.CheckAsync(context, FinanceAction.CollectCustomerInstrument, instrumentId,
             cancellationToken) == PermissionDecision.Allowed;
+        var mayEndorse = await permissions.CheckAsync(context, FinanceAction.EndorseCustomerInstrument, instrumentId,
+            cancellationToken) == PermissionDecision.Allowed;
         var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, instrumentId,
             cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context))
@@ -630,7 +1173,12 @@ public sealed class CustomerInstrumentService(
 
         var actions = CustomerInstrumentRules.StateActions((CustomerInstrumentKind)row.Kind,
                 (CustomerInstrumentStatus)row.Status)
-            .Where(candidate => candidate == CustomerInstrumentAction.Collect ? mayCollect : mayChange)
+            .Where(candidate => candidate switch
+            {
+                CustomerInstrumentAction.Collect => mayCollect,
+                CustomerInstrumentAction.Endorse => mayEndorse,
+                _ => mayChange,
+            })
             .ToList();
         return new ReadResult<CustomerInstrumentDetail>(ReadOutcome.Found, new CustomerInstrumentDetail(
             View(row, Disclosure(amount)),
@@ -692,12 +1240,50 @@ public sealed class CustomerInstrumentService(
         var latest = movements.Where(movement => movement.OccurredOn <= asOf
             && !movements.Any(later => later.InstrumentId == movement.InstrumentId && later.OccurredOn <= asOf
                 && later.Version > movement.Version));
-        var facts = await (
+        var rows = await (
                 from instrument in instruments
                 join movement in latest on instrument.Id equals movement.InstrumentId
-                select new CustomerInstrumentRiskFact(instrument.PartyId, instrument.CompanyAccountId,
-                    instrument.CurrencyId, movement.ToStatus, instrument.DueOn, instrument.AmountText))
+                // P2-f2: an opening reversal never existed for the risk. P2-e3 (#1325 review B P3): a settled dishonoured
+                // instrument is a closed record whose money the paying cheques / receipts already show — left out the same way.
+                where movement.ToStatus != (int)CustomerInstrumentStatus.OpeningReversed
+                    && movement.ToStatus != (int)CustomerInstrumentStatus.DishonouredSettled
+                select new
+                {
+                    instrument.Id, instrument.OpeningStatus,
+                    Fact = new CustomerInstrumentRiskFact(instrument.PartyId, instrument.CompanyAccountId,
+                        instrument.CurrencyId, movement.ToStatus, instrument.DueOn, instrument.AmountText),
+                })
             .ToListAsync(cancellationToken);
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1, reviews A/B v2): a linked opening bounced / protested instrument shows what was
+        // not yet collected on its KarsiliksizEvrak item on the view's day (each collection by its economic date) — today the
+        // same figure as the Sales risk and the credit panel.
+        var linked = rows.Where(row => row.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+                && row.Fact.Status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested)
+            .Select(row => row.Id).ToList();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(dbContext, linked, asOf, cancellationToken) is not { } collected)
+        {
+            return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
+        }
+
+        var facts = new List<CustomerInstrumentRiskFact>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (collected.TryGetValue(row.Id, out var part))
+            {
+                if (!FinanceDishonouredInstrumentLink.TryRemaining(row.Fact.AmountText, part, out var remaining))
+                {
+                    return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
+                }
+
+                // Fully collected by the view's day: left out like a settled one (its settlement step is recorded on the day
+                // the last collection was saved, which may be later than that collection's economic date).
+                if (!remaining.IsZero) facts.Add(row.Fact with { AmountText = remaining.Text });
+            }
+            else
+            {
+                facts.Add(row.Fact);
+            }
+        }
         // Settings is an owner read; the fresh re-check below comes after it, before anything is answered.
         var scales = await ScalesAsync(context, facts, asOf, cancellationToken);
         var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
@@ -867,6 +1453,67 @@ public sealed class CustomerInstrumentService(
             : (null, profile);
     }
 
+    /// <summary>
+    /// P2-f1a: the endorsee is an active company account of an active party that carries the Supplier role (the V2
+    /// port's roles, as for a given instrument's payee); anything else is refused before any write.
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult?> SupplierAsync(FinanceContext context, FinanceAction action,
+        Guid instrumentId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
+    {
+        ReadResult<PartyAccountEligibilityV2> read;
+        try
+        {
+            read = await supplierParties!.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            read = new ReadResult<PartyAccountEligibilityV2>(ReadOutcome.Unavailable, null);
+        }
+
+        if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced)
+        {
+            return fenced;
+        }
+
+        return read.Outcome switch
+        {
+            ReadOutcome.Denied => Refused(context, CommandOutcome.Denied),
+            ReadOutcome.NotFound => Refused(context, CommandOutcome.ValidationFailed,
+                Issue("endorseeCompanyAccountId", "party_account_ineligible")),
+            ReadOutcome.Found when read.Resource is { } party =>
+                party.CompanyId != context.CompanyId || party.PartyId != partyId
+                || party.CompanyAccountId != companyAccountId || !party.IsActive || !party.IsPartyActive
+                    ? Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("endorseeCompanyAccountId", "party_account_ineligible"))
+                    : party.IsSupplier
+                        ? null
+                        : Refused(context, CommandOutcome.ValidationFailed,
+                            Issue("endorseeCompanyAccountId", CustomerInstrumentRules.EndorseeNotSupplier)),
+            _ => Refused(context, CommandOutcome.Unavailable,
+                Issue("endorseeCompanyAccountId", "party_account_unavailable")),
+        };
+    }
+
+    /// <summary>Ö5 / K1: an OPEN period for a party fact's business date, decided by the host's rule, before any write.</summary>
+    private async Task<CustomerInstrumentCommandResult?> PeriodAsync(FinanceContext context, FinanceAction action,
+        Guid instrumentId, DateOnly occurredOn, string field, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var period = await periodRule.CheckAsync(context, occurredOn, null, now, cancellationToken);
+        if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced)
+        {
+            return fenced;
+        }
+
+        return period.Outcome switch
+        {
+            RecordPeriodOutcome.Open => null,
+            RecordPeriodOutcome.NotOpen => Refused(context, CommandOutcome.ValidationFailed,
+                Issue(field, period.Code ?? RecordPeriodAnswer.PeriodNotOpenCode)),
+            _ => Refused(context, CommandOutcome.ValidationFailed,
+                Issue("period", period.Code ?? RecordPeriodAnswer.RuleUnavailableCode)),
+        };
+    }
+
     private async Task<CustomerInstrumentCommandResult?> PriorAsync(FinanceContext context, string commandName,
         FinanceAction action, string keyHash, string payloadHash, CancellationToken cancellationToken)
     {
@@ -961,9 +1608,77 @@ public sealed class CustomerInstrumentService(
         && companyContext.IsResolved && companyContext.CompanyId != Guid.Empty
         && companyContext.CompanyId == context.CompanyId && currentUser.CanAccessCompany(context.CompanyId);
 
+    /// <summary>The open item source kind written for a re-opened opening receivable (its receipt's kind).</summary>
+    internal const string ReopenedReceivableReceiptKind = "finance.customer-instrument.opening-reopen.v1";
+
+    private const string ReopenedReceivableSourceVersion = "v1";
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7591553851 item 2): the step re-opens a receivable the opening closed — the instrument closed it
+    /// before the opening (in the portfolio, at the bank or endorsed) and now goes from the portfolio or the bank to bounced,
+    /// protested or returned, or from endorsed to bounced or protested. The same steps the party ledger reads as the
+    /// re-opening row (<see cref="PartyLedgerService"/>), so the open item and that row come together, once.
+    /// </summary>
+    internal static bool ReopensOpeningReceivable(int? openingStatus, CustomerInstrumentStatus from, CustomerInstrumentStatus to) =>
+        CustomerInstrumentOpening.ClosedReceivable(openingStatus)
+        && (from is CustomerInstrumentStatus.InPortfolio or CustomerInstrumentStatus.AtBankForCollection
+            ? to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested or CustomerInstrumentStatus.ReturnedToCustomer
+            : from == CustomerInstrumentStatus.Endorsed && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested);
+
+    /// <summary>
+    /// P2-f2: the re-opened receivable as ONE open item, in the status change's own save: initial and outstanding amount the
+    /// face value, economic date and due date both the step's (dishonour / return) date — SINAN-CEVAP 7652346901: it ages
+    /// from the day the cheque came back. A normal dishonoured cheque writes no open item (its customer invoice simply stays
+    /// open with its own due date), so there is no other new-item due-date rule to follow. A foreign-currency item keeps the
+    /// opening line's rate and ERP TL value (YOL-D103/D105). Its receipt and id
+    /// derive from the movement, so the step writes it once. The party ledger does not read it (the movement's row is the
+    /// ledger fact); collections settle it, aging and the sales risk read it.
+    /// </summary>
+    private async Task<FinanceOpenItemRow> AddReopenedOpeningReceivableAsync(FinanceContext context, CustomerInstrumentRow row,
+        CustomerInstrumentMovementRow movement, DateOnly occurredOn, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var line = await dbContext.InstrumentOpeningBatchLines.AsNoTracking()
+            .Where(candidate => candidate.InstrumentId == row.Id)
+            .Select(candidate => new { candidate.ExchangeRateText, candidate.FunctionalAmountText })
+            .SingleOrDefaultAsync(cancellationToken);
+        var checksum = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
+            $"goymenerp.opening-instrument-reopen.v1|{row.Id:N}|{movement.Id:N}|{row.CurrencyId:N}|{row.AmountText}|{occurredOn:yyyy-MM-dd}"))));
+        var receipt = new FinanceOpenItemSourceBatchRow
+        {
+            Id = FinanceInstrumentOpeningBatchService.Derive(movement.Id, "reopen-receipt", 1), CompanyId = context.CompanyId,
+            SourceKind = ReopenedReceivableReceiptKind, SourceVersion = ReopenedReceivableSourceVersion, SourceChecksum = checksum,
+            IdempotencyKeyHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"goymenerp.opening-instrument-reopen.v1|receipt|{movement.Id:N}"))),
+            PayloadHash = checksum, ActorId = context.ActorId,
+            ResultJson = JsonSerializer.Serialize(new
+            {
+                rule = "SINAN-CEVAP 7591553851 item 2", instrumentId = row.Id, movementId = movement.Id,
+                fromStatus = movement.FromStatus, toStatus = movement.ToStatus, openingStatus = row.OpeningStatus,
+            }),
+            CorrelationId = context.CorrelationId.Trim(), CausationId = context.CausationId, AdmittedAtUtc = now,
+        };
+        dbContext.OpenItemSourceBatches.Add(receipt);
+        var item = new FinanceOpenItemRow
+        {
+            Id = FinanceInstrumentOpeningBatchService.Derive(movement.Id, "reopen-open-item", 1), CompanyId = context.CompanyId,
+            SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable,
+            Direction = FinanceOpenItemDirectionCodes.Receivable,
+            SourceId = row.Id, SourceLineId = movement.Id, SourceVersion = ReopenedReceivableSourceVersion,
+            SourceBatchId = receipt.Id, SourceBatchVersion = ReopenedReceivableSourceVersion, SourceBatchChecksum = checksum,
+            PartyId = row.PartyId, CompanyAccountId = row.CompanyAccountId, CurrencyId = row.CurrencyId,
+            OriginalAmountText = row.AmountText, OutstandingAmountText = row.AmountText,
+            ExchangeRateText = line?.ExchangeRateText, FunctionalAmountText = line?.FunctionalAmountText,
+            EconomicDate = occurredOn, DueOn = occurredOn, Status = FinanceOpenItemStatuses.Open, Version = 1,
+            CreatedBy = context.ActorId, CreatedAtUtc = now, UpdatedBy = context.ActorId, UpdatedAtUtc = now,
+        };
+        dbContext.OpenItems.Add(item);
+        return item;
+    }
+
     private static CustomerInstrumentMovementRow Movement(FinanceContext context, CustomerInstrumentRow row,
         CustomerInstrumentStatus? from, DateOnly occurredOn, Guid? treasuryAccountId, Guid? collectionSourceId,
-        string? note, DateTimeOffset now) => new CustomerInstrumentMovementRow
+        string? note, DateTimeOffset now, Guid? endorseePartyId = null, Guid? endorseeCompanyAccountId = null) =>
+        new CustomerInstrumentMovementRow
     {
         Id = Guid.NewGuid(),
         CompanyId = context.CompanyId,
@@ -974,6 +1689,8 @@ public sealed class CustomerInstrumentService(
         OccurredOn = occurredOn,
         TreasuryAccountId = treasuryAccountId,
         CollectionSourceId = collectionSourceId,
+        EndorseePartyId = endorseePartyId,
+        EndorseeCompanyAccountId = endorseeCompanyAccountId,
         Note = note,
         RecordedBy = context.ActorId,
         RecordedAtUtc = now,
@@ -992,7 +1709,7 @@ public sealed class CustomerInstrumentService(
             ? new AmountView(AmountDisclosure.Visible, new MoneyText(row.AmountText, row.CurrencyId))
             : new AmountView(disclosure, null),
         row.Description, row.TreasuryAccountId, row.StatusChangedOn, row.CollectionSourceId, row.ReceivedBy,
-        row.ReceivedAtUtc);
+        row.ReceivedAtUtc, row.EndorseePartyId, row.EndorseeCompanyAccountId);
 
     private static CustomerInstrumentMovementView MovementView(CustomerInstrumentMovementRow row) => new CustomerInstrumentMovementView(
         VersionText(row.Version), row.FromStatus is { } from ? (CustomerInstrumentStatus)from : null,
@@ -1069,6 +1786,8 @@ public sealed class CustomerInstrumentService(
         row.TreasuryAccountId,
         row.StatusChangedOn,
         row.CollectionSourceId,
+        row.EndorseePartyId,
+        row.EndorseeCompanyAccountId,
     }, AuditJson);
 
     /// <summary>The collection's receipt source, named with the instrument it came from; no amount.</summary>

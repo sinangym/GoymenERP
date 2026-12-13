@@ -12,6 +12,21 @@
   color: var(--goy-ds-color-text);
 }
 
+/* The heading, then the related screens as a wrapping row of links with a visible gap between them. */
+.header {
+  display: grid;
+  gap: var(--goy-ds-space-2);
+}
+
+.headerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--goy-ds-space-1) var(--goy-ds-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .header h1 {
   margin: 0;
   font-size: 1.25rem;

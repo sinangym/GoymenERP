@@ -14,7 +14,7 @@ async function openCreate(page: Page): Promise<void> {
 }
 
 async function fillValid(page: Page): Promise<void> {
-  await page.getByLabel('Taraf türü').selectOption('1')
+  await page.getByLabel('Cari türü').selectOption('1')
   await page.getByLabel('Hukuki ad').fill(LEGAL_NAME)
   await page.getByRole('checkbox', { name: 'Müşteri' }).check()
   await page.getByRole('checkbox', { name: 'Tedarikçi' }).check()

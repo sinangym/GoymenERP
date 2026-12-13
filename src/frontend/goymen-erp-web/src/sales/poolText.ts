@@ -207,13 +207,26 @@ export const POOL_TEXT = {
   },
   form: {
     customer: 'Cari',
-    customerPlaceholder: 'Cari seçin',
-    customerSearch: 'Cari ara',
+    /** Screen review C4: the one search-and-choose box for the customer (ui/SearchPicker), as on the order form. */
+    customerPicker: {
+      listLabel: 'Cari hesaplar',
+      empty: 'Aramaya uyan cari yok.',
+      loading: 'Cariler okunuyor…',
+      count: (count: number) => `${count} cari listelendi`,
+    },
+    customerPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
+    /** A customer already set on the form (a resumed pending attempt) that the current list page does not name. */
+    customerKept: 'Seçili cari hesap',
     customersMore: 'Daha fazla cari',
+    customersSearchFailed: (reason: string) => `Aranan cariler okunamadı (${reason}); son okunan liste gösteriliyor.`,
+    customersSearchRetry: 'Aramayı yeniden dene',
     businessDate: 'Tarih',
     currency: 'Para birimi',
     currencyPlaceholder: 'Para birimi seçin',
     currencyNeedsDate: 'Para birimleri tarih girildikten sonra okunur.',
+    /** #1189 7657376509 item 7: why the currency was preselected; the person may change it. */
+    currencyFromCustomer: 'Carinin para biriminden geldi; değiştirebilirsiniz.',
+    currencyFromCompany: 'Şirket para biriminden geldi; değiştirebilirsiniz.',
     currencyLoading: 'Para birimleri okunuyor…',
     validUntil: 'Geçerlilik tarihi (isteğe bağlı)',
     validitySuggestionLoading: 'Ayarlardaki varsayılan geçerlilik süresi okunuyor…',

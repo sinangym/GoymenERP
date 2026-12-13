@@ -35,6 +35,7 @@ import {
   type PoolFormValues,
 } from './poolForm'
 import { POOL_SUBJECT_TEXT, POOL_TEXT } from './poolText'
+import { useAccountCurrencyDefault } from './accountDefaultCurrency'
 import {
   QUOTE_FROM_REQUEST_PARAM,
   SALES_POOL_ROUTE,
@@ -53,7 +54,7 @@ import {
   PoolPartyCell
 } from './SalesPoolShared'
 import { cssId, serverFieldErrors } from './poolView'
-import { browserIds } from './orderDraftForm'
+import { browserIds, istanbulToday } from './orderDraftForm'
 import { orderAttemptBinding } from './orderAttempt'
 import { isDateOnly, isReferenceId } from './wirePrimitives'
 import { formatBusinessDate } from './format'
@@ -157,7 +158,9 @@ function CoveredRequests({
 }
 
 function initialValues(requests: readonly SalesRequestDetail[]): PoolFormValues {
-  const empty = emptyPoolForm(browserIds())
+  // Screen review C5: like the order (SAT-D493), the quote date starts as today (Europe/Istanbul), so the currency
+  // and the validity suggestion that hang on the date are offered at once. The user may change it.
+  const empty = { ...emptyPoolForm(browserIds()), businessDate: istanbulToday() }
   if (requests.length === 0) return empty
   const first = requests[0].request
   return {
@@ -166,6 +169,12 @@ function initialValues(requests: readonly SalesRequestDetail[]): PoolFormValues 
     companyAccountId: first.companyAccountId,
     lines: requests.flatMap((detail) => detail.lines.map((line) => lineFromRequest(browserIds(), line))),
   }
+}
+
+function sameExceptCurrency(a: PoolFormValues, b: PoolFormValues): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof PoolFormValues)[])
+  for (const k of keys) if (k !== 'currencyId' && a[k] !== b[k]) return false
+  return true
 }
 
 function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; readonly requests: readonly SalesRequestDetail[] }) {
@@ -187,6 +196,15 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
   const options = usePoolOptions(companyId, values.businessDate, accountSearch, productSearch)
   const currencies = usePoolCurrencies(companyId, values.businessDate)
   const fromRequests = requests.length > 0
+  // #1189 7657376509 item 7: the chosen customer's currency (else the company's) preselected until the person picks one.
+  const currencyDefault = useAccountCurrencyDefault({
+    companyId,
+    partyId: values.partyId,
+    companyAccountId: values.companyAccountId,
+    currencyId: values.currencyId,
+    offered: currencies.options,
+    apply: (currencyId) => setValues((current) => ({ ...current, currencyId })),
+  })
   const requestIds = requests.map((detail) => detail.request.id)
   // SAT-D39: the Settings default validity is a suggestion for an untouched, empty field — never a value the person did not see.
   const [validityTouched, setValidityTouched] = useState(false)
@@ -221,7 +239,10 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
     },
     { values },
   )
-  usePoolDirty(scope, attempt.frozen || (attempt.state.phase !== 'completed' && values !== initial))
+  // #1327 review P3-2: an applied currency suggestion alone is not a change of the person.
+  const changed = values !== initial
+    && !(currencyDefault.suggested && sameExceptCurrency(values, initial))
+  usePoolDirty(scope, attempt.frozen || (attempt.state.phase !== 'completed' && changed))
 
   useEffect(() => {
     if (summaryRequest > 0) document.getElementById('pool-error-summary')?.focus()
@@ -257,7 +278,11 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
         ? F.currencyLoading
         : currencies.state.status === 'unavailable'
           ? F.referencesUnavailable(currencies.state.reason)
-          : undefined
+          : currencyDefault.source === 'CustomerCreditLimit'
+            ? F.currencyFromCustomer
+            : currencyDefault.source === 'CompanyFunctionalCurrency'
+              ? F.currencyFromCompany
+              : undefined
 
   return (
     <section className={`${styles.page} ${styles.form}`} aria-labelledby="pool-quote-create-heading">
@@ -315,7 +340,6 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
               companyAccountId={values.companyAccountId}
               error={errors[POOL_FIELD.customer]}
               disabled={disabled}
-              search={accountSearch}
               onSearch={setAccountSearch}
               onChoose={(partyId, companyAccountId) => update({ partyId, companyAccountId })}
             />
@@ -329,7 +353,10 @@ function QuoteCreateForm({ companyId, requests }: { readonly companyId: string; 
           <Field id={cssId(POOL_FIELD.currency)} label={F.currency} error={errors[POOL_FIELD.currency]} help={currencyHelp}>
             {(control) => (
               <select {...control} className={styles.control} value={values.currencyId} disabled={disabled || currencies.state.status !== 'ready'}
-                onChange={(event) => update({ currencyId: event.target.value })}>
+                onChange={(event) => {
+                  currencyDefault.markManual()
+                  update({ currencyId: event.target.value })
+                }}>
                 <option value="">{F.currencyPlaceholder}</option>
                 {currencies.options.map((currency) => (
                   <option key={currency.currencyId} value={currency.currencyId}>{currency.label}</option>

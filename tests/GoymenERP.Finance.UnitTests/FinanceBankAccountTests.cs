@@ -151,8 +151,20 @@ public sealed class FinanceBankAccountTests
             "20261129220448_RetainAllocationEconomicDates",
             "20261129224042_RetainCancellationEconomicDates", "20261206192433_AddCreditLimitOpeningBatches",
             "20261206221031_AddOpenItemOpeningBatches", "20261209063140_AddOpenItemOpeningLineExchange",
-            "20261209144804_AddManualBankPaymentPurpose" },
-            migrations.TakeLast(15));
+            "20261209144804_AddManualBankPaymentPurpose",
+            "20261209154235_AddGivenInstruments",
+            "20261209171501_AddRealizedExchangeDifferences",
+                "20261209190237_AddCrossCurrencyAllocations",
+                "20261209193646_AddCustomerInstrumentEndorsement",
+                "20261209235741_AddPartyOffsets",
+                "20261210073544_WidenRealizedExchangeSourcesForOffsets",
+                "20261210073605_AddCustomerInstrumentAllocations",
+                "20261210103102_AddEndorsementAllocationFxAndTransfer",
+                "20261212131622_AddPartyOffsetReversals",
+                "20261212152526_AddInstrumentOpeningBatches",
+                "20261212163346_AddDishonouredInstrumentOpeningItems",
+                "20261212183211_AddBankAccountCode" },
+            migrations.TakeLast(27));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -189,6 +201,58 @@ public sealed class FinanceBankAccountTests
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
 
+    /// <summary>
+    /// YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): the write guard admits the code's own one-step transition and
+    /// nothing riding on it. A code is never cleared, and no other transition (approval, IBAN) may carry a code change.
+    /// The database is unreachable here, so an admitted save fails only at the connection, past the guard.
+    /// </summary>
+    [Theory]
+    [InlineData("give-code", true)]
+    [InlineData("change-code", true)]
+    [InlineData("clear-code", false)]
+    [InlineData("code-with-approval", false)]
+    [InlineData("code-with-iban", false)]
+    [InlineData("code-with-name", false)]
+    public void The_write_guard_admits_only_the_one_step_code_transition(string change, bool admitted)
+    {
+        using var context = Context();
+        var row = Account();
+        row.Code = change is "change-code" or "clear-code" ? "SNT-OLD" : null;
+        Attach(context, row);
+        switch (change)
+        {
+            case "give-code":
+            case "change-code":
+                row.Code = "SNT-NEW";
+                break;
+            case "clear-code":
+                row.Code = null;
+                break;
+            case "code-with-approval":
+                row.Code = "SNT-NEW";
+                row.Status = 2;
+                row.ApprovedBy = "SENTETIK-approver";
+                row.ApprovedAtUtc = At;
+                break;
+            case "code-with-iban":
+                row.Code = "SNT-NEW";
+                row.Iban = "TR330006100519786457841326";
+                break;
+            default:
+                row.Code = "SNT-NEW";
+                row.DisplayName = "SENTETIK başka ad";
+                break;
+        }
+
+        row.Version++;
+        var error = Assert.IsType<InvalidOperationException>(Record.Exception(() => context.SaveChanges()));
+        // The guards' own refusals name the bank account or the Finance row; the unreachable database (past the guards)
+        // surfaces as EF's transient-failure wrapper instead.
+        var guarded = error.Message.StartsWith("Banka hesabı", StringComparison.Ordinal)
+            || error.Message.StartsWith("Finans kaydının", StringComparison.Ordinal);
+        Assert.True(guarded != admitted, error.Message);
+    }
+
     [Fact]
     public void The_payload_hash_names_the_command_and_every_field()
     {
@@ -202,7 +266,63 @@ public sealed class FinanceBankAccountTests
         Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.ProposeCommand,
             propose with { CurrencyId = Guid.NewGuid() }));
         Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.ApproveCommand, propose));
+        // YOL-D118: the code takes part in the hash when it is given...
+        Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.ProposeCommand,
+            propose with { Code = "SENTETIK-1" }));
     }
+
+    [Fact]
+    public void A_proposal_without_a_code_hashes_as_it_did_before_the_code_existed()
+    {
+        // ...and stays out of it when absent, so a key recorded before YOL-D118 still replays (no "code" member at all).
+        var propose = new BankAccountProposeRequest("SENTETIK hesap", Currency, "SENTETIK Banka", "SENTETIK tür", false);
+        var legacy = new LegacyProposeRequest("SENTETIK hesap", Currency, "SENTETIK Banka", "SENTETIK tür", false);
+        Assert.Equal(FinanceBankAccountService.PayloadHash(FinanceBankAccountService.ProposeCommand, legacy),
+            FinanceBankAccountService.PayloadHash(FinanceBankAccountService.ProposeCommand, propose));
+    }
+
+    [Theory]
+    [InlineData("isbank-tl", "ISBANK-TL", true)]
+    [InlineData("  Garanti_USD ", "GARANTI_USD", true)]
+    [InlineData("01", "01", true)]
+    [InlineData("A.B", "A.B", false)]
+    [InlineData("_X", "_X", false)]
+    [InlineData("iş-tl", "IŞ-TL", false)]
+    [InlineData("   ", "", false)]
+    public void A_bank_account_code_is_normalised_then_judged(string written, string normalized, bool valid)
+    {
+        Assert.Equal(normalized, FinanceBankAccountCode.Normalize(written));
+        Assert.Equal(valid, FinanceBankAccountCode.IsValid(FinanceBankAccountCode.Normalize(written)));
+    }
+
+    [Fact]
+    public void The_bank_account_code_is_a_nullable_per_company_unique_column_whose_Down_refuses_while_a_code_exists()
+    {
+        using var context = Context();
+        var design = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(BankAccountRow))!;
+        var code = design.FindProperty(nameof(BankAccountRow.Code))!;
+        Assert.True(code.IsNullable);
+        Assert.Equal(FinanceBankAccountCode.MaximumLength, code.GetMaxLength());
+        Assert.False(code.IsUnicode());
+        var index = Assert.Single(design.GetIndexes(), candidate => candidate.GetDatabaseName() == "UX_BankAccounts_CompanyId_Code");
+        Assert.True(index.IsUnique);
+        Assert.Equal([nameof(BankAccountRow.CompanyId), nameof(BankAccountRow.Code)], index.Properties.Select(property => property.Name));
+        Assert.Equal("[Code] IS NOT NULL", index.GetFilter());
+        var check = Assert.Single(design.GetCheckConstraints(), candidate => candidate.Name == "CK_BankAccounts_Code");
+        Assert.Equal(FinanceDbContext.BankAccountCodeCheck, check.Sql);
+
+        var migration = new GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations.AddBankAccountCode();
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52577", guard, StringComparison.Ordinal);
+        Assert.Contains("[Code] IS NOT NULL", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+    }
+
+    /// <summary>The propose request's shape before YOL-D118, member for member.</summary>
+    private sealed record LegacyProposeRequest(string DisplayName, Guid CurrencyId, string BankName, string AccountType,
+        bool MoneyMovementEligible, string? BranchName = null, string? BranchCode = null, string? Iban = null,
+        string? AccountNumber = null);
 
     [Theory]
     [InlineData("other-actor", CommandOutcome.Denied, null)]
@@ -223,6 +343,11 @@ public sealed class FinanceBankAccountTests
     // says it is for payment or collection and carries no IBAN is refused; the very same card
     // declaring false is accepted, which is K2's IBAN-less special credit or term account.
     [InlineData("eligible-without-iban", CommandOutcome.ValidationFailed, "iban_required_for_money_movement")]
+    // YOL-D118: a code that IS given must be a code (ASCII letters, digits, '_' or '-', at most 32), judged before any read.
+    [InlineData("code-with-space", CommandOutcome.ValidationFailed, "bank_account_code_invalid")]
+    [InlineData("code-turkish-letter", CommandOutcome.ValidationFailed, "bank_account_code_invalid")]
+    [InlineData("code-too-long", CommandOutcome.ValidationFailed, "bank_account_code_invalid")]
+    [InlineData("code-leading-dash", CommandOutcome.ValidationFailed, "bank_account_code_invalid")]
     public async Task A_proposal_is_refused_before_anything_is_read(string fault, CommandOutcome outcome, string? code)
     {
         var permission = fault switch
@@ -246,7 +371,15 @@ public sealed class FinanceBankAccountTests
             MoneyMovementEligible: fault == "eligible-without-iban",
             // A structurally invalid IBAN: the published TR example with one character altered, so the
             // refusal is the checksum and not the length or the shape.
-            Iban: fault == "bad-iban" ? "TR330006100519786457841327" : null);
+            Iban: fault == "bad-iban" ? "TR330006100519786457841327" : null,
+            Code: fault switch
+            {
+                "code-with-space" => "IS TL",
+                "code-turkish-letter" => "İŞ-TL",
+                "code-too-long" => new string('A', FinanceBankAccountCode.MaximumLength + 1),
+                "code-leading-dash" => "-ISTL",
+                _ => null,
+            });
 
         // The context's database is unreachable: any read would throw, so a result proves nothing was read.
         var result = await service.ProposeAsync(finance, key, request, CancellationToken.None);
@@ -281,6 +414,93 @@ public sealed class FinanceBankAccountTests
 
         Assert.Equal(CommandOutcome.ValidationFailed, result.Outcome);
         Assert.Equal(field, Assert.Single(result.Issues).Field);
+    }
+
+    /// <summary>
+    /// YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3, "Tek adımda"): setting a code is judged — authority, key,
+    /// identity, version text, a code that is present and valid — before anything is read. The database here is
+    /// unreachable, so a result proves no read happened; the authority asked is the propose name's action.
+    /// </summary>
+    [Theory]
+    [InlineData("other-actor", CommandOutcome.Denied, null, null)]
+    [InlineData("other-company", CommandOutcome.Denied, null, null)]
+    [InlineData("permission-denied", CommandOutcome.Denied, null, null)]
+    [InlineData("permission-unavailable", CommandOutcome.Unavailable, "permission", "finance_permission_mapping_unavailable")]
+    [InlineData("key-with-space", CommandOutcome.ValidationFailed, "idempotencyKey", "idempotency_key_invalid")]
+    [InlineData("empty-account", CommandOutcome.ValidationFailed, "expectedVersion", "identity_required")]
+    [InlineData("padded-version", CommandOutcome.ValidationFailed, "expectedVersion", "identity_required")]
+    [InlineData("null-code", CommandOutcome.ValidationFailed, "code", "bank_account_code_required")]
+    [InlineData("blank-code", CommandOutcome.ValidationFailed, "code", "bank_account_code_required")]
+    [InlineData("code-with-space", CommandOutcome.ValidationFailed, "code", "bank_account_code_invalid")]
+    [InlineData("code-turkish-letter", CommandOutcome.ValidationFailed, "code", "bank_account_code_invalid")]
+    [InlineData("code-too-long", CommandOutcome.ValidationFailed, "code", "bank_account_code_invalid")]
+    [InlineData("code-leading-underscore", CommandOutcome.ValidationFailed, "code", "bank_account_code_invalid")]
+    public async Task Setting_a_code_is_refused_before_anything_is_read(string fault, CommandOutcome outcome, string? field,
+        string? code)
+    {
+        var decision = fault switch
+        {
+            "permission-denied" => PermissionDecision.Denied,
+            "permission-unavailable" => PermissionDecision.Unavailable,
+            _ => PermissionDecision.Allowed,
+        };
+        await using var context = Context();
+        var permissions = new RecordingPermission(decision);
+        var finance = new FinanceContext(fault == "other-company" ? CompanyB : CompanyA,
+            fault == "other-actor" ? "SENTETIK-someone-else" : Actor, "SENTETIK-correlation", null);
+        var request = new BankAccountCodeSetRequest(
+            fault == "empty-account" ? Guid.Empty : Guid.NewGuid(),
+            fault == "padded-version" ? " 1" : "1",
+            fault switch
+            {
+                "null-code" => null!,
+                "blank-code" => "   ",
+                "code-with-space" => "IS TL",
+                "code-turkish-letter" => "İŞ-TL",
+                "code-too-long" => new string('A', FinanceBankAccountCode.MaximumLength + 1),
+                "code-leading-underscore" => "_ISTL",
+                _ => "SNT-BNK-01",
+            });
+
+        var result = await Service(context, permissions).SetCodeAsync(finance,
+            new CommandMetadata(fault == "key-with-space" ? " k-1" : "k-1"), request, CancellationToken.None);
+
+        Assert.Equal(outcome, result.Outcome);
+        Assert.Null(result.Resource);
+        Assert.False(result.IsReplay);
+        if (code is not null)
+        {
+            var issue = Assert.Single(result.Issues);
+            Assert.Equal(field, issue.Field);
+            Assert.Equal(code, issue.Code);
+        }
+
+        // Only the code command's own action was measured: no other name stands in for it.
+        Assert.All(permissions.Actions, action => Assert.Equal(FinanceAction.SetBankAccountCode, action));
+    }
+
+    [Fact]
+    public void Setting_a_code_runs_on_the_existing_propose_name_and_its_own_command_name()
+    {
+        // SINAN-CEVAP 7660186861 item 3: "banka hesabı önerme yetkisi olan kişi" — the existing name, no new grant.
+        Assert.Equal(ErpPermissions.FinanceBankAccountPropose, FinancePermissionPort.NameOf(FinanceAction.SetBankAccountCode));
+        Assert.Equal("finance.bank-account.code.set", FinanceBankAccountService.SetCodeCommand);
+        Assert.Equal(4, new[]
+        {
+            FinanceBankAccountService.ProposeCommand, FinanceBankAccountService.ProposeIbanChangeCommand,
+            FinanceBankAccountService.ApproveCommand, FinanceBankAccountService.SetCodeCommand,
+        }.Distinct(StringComparer.Ordinal).Count());
+
+        var request = new BankAccountCodeSetRequest(Guid.Parse("44444444-4444-4444-4444-444444444444"), "3", "SNT-BNK-01");
+        var hash = FinanceBankAccountService.PayloadHash(FinanceBankAccountService.SetCodeCommand, request);
+        Assert.Equal(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.SetCodeCommand, request with { }));
+        Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.SetCodeCommand,
+            request with { Code = "SNT-BNK-02" }));
+        Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.SetCodeCommand,
+            request with { ExpectedVersion = "4" }));
+        Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.SetCodeCommand,
+            request with { AccountId = Guid.NewGuid() }));
+        Assert.NotEqual(hash, FinanceBankAccountService.PayloadHash(FinanceBankAccountService.ProposeCommand, request));
     }
 
     [Theory]

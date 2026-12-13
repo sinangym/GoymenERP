@@ -124,6 +124,26 @@ public static class FinanceModuleExtensions
                 provider.GetRequiredService<ICorrelationContext>(),
                 provider.GetRequiredService<TimeProvider>());
         });
+        // P2-f2: the cheque / note opening batches (the Cek_Senet sheet); the same opening period gate, the Settings money
+        // currencies and the Settings money profile of the opening date.
+        services.AddScoped<IFinanceInstrumentOpeningBatchServiceV1>(provider =>
+        {
+            var companyContext = provider.GetRequiredService<ICompanyContext>();
+            var currentUser = provider.GetRequiredService<ICurrentUser>();
+            return new FinanceInstrumentOpeningBatchService(
+                provider.GetRequiredService<FinanceDbContext>(),
+                provider.GetRequiredService<IFinanceOpeningPartyCodePortV1>(),
+                provider.GetService<ISettingsMoneyCandidateReader>()
+                    ?? new UnavailableSettingsPrerequisiteProvider(companyContext, currentUser),
+                provider.GetRequiredService<ISettingsPrerequisiteProvider>(),
+                provider.GetRequiredService<IFinanceOpeningPeriodReader>(),
+                companyContext,
+                currentUser,
+                provider.GetRequiredService<IErpAuthorityRevalidationService>(),
+                provider.GetRequiredService<IAuditEventCollector>(),
+                provider.GetRequiredService<ICorrelationContext>(),
+                provider.GetRequiredService<TimeProvider>());
+        });
         // API-85b (F018 §L2; FNS-D57/D31/D58): the customer collateral master, one step. The type and its rate are
         // Settings' (FNS-D31); until a Settings adapter registers its catalog the default answers Unavailable, so a
         // record and the weighted collateral fail closed.
@@ -185,6 +205,7 @@ public static class FinanceModuleExtensions
         services.AddScoped<IFinanceAllocationReadService, FinanceAllocationReadService>();
         // F3a / API-20: a recorded payment applied to payable items, behind the same allocation permissions.
         services.AddScoped<IFinancePaymentAllocationService>(CreatePaymentAllocationService);
+        services.AddScoped<IFinanceRealizedExchangeCompletionServiceV1>(CreateRealizedExchangeCompletionService);
         services.AddScoped<IFinancePaymentAllocationReadService, FinancePaymentAllocationReadService>();
         services.AddScoped<IFinanceOpenItemReadServiceV1, FinanceOpenItemReadService>();
         services.AddScoped<IFinanceSalesInvoiceSettlementPortV1, FinanceSalesInvoiceSettlementReaderV1>();
@@ -202,12 +223,25 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceOfficialSalesInvoiceReadPortV1>()));
         // DEC-FIN-016 first release: the customer cheque / note portfolio, on the same owners and period rule.
         services.AddScoped<ICustomerInstrumentService>(CreateCustomerInstrumentService);
+        // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsement as an F-03 source, behind the allocation permissions.
+        services.AddScoped<ICustomerInstrumentAllocationService>(CreateCustomerInstrumentAllocationService);
+        // P2-f1b (FNS-D134): the given (own) cheque / note register; issue closes the supplier's debt, pay is the bank outflow.
+        services.AddScoped<IGivenInstrumentService>(CreateGivenInstrumentService);
         // The first-release party ledger (cari hesap ekstresi): a read over the recorded facts above, no writer.
         services.AddScoped<IPartyLedgerService>(CreatePartyLedgerService);
         // B-05 / M-03 (FNS-D14, KLN-D3): the party-account read port (Cari Hesaplar list, one account's summary and open
         // items) over the same sub-ledger and the same two ledger authorities; no writer, no new master.
         services.AddScoped<IPartyLedgerReadServiceV1>(CreatePartyLedgerReadService);
         services.AddScoped<IFinanceFxValuationServiceV1>(CreateFxValuationService);
+        // FX-E (FNS-D162): the realized exchange difference report and invoice candidates over the stored facts; read-only.
+        services.AddScoped<IFinanceRealizedExchangeDifferenceReportServiceV1>(provider =>
+            new FinanceRealizedExchangeDifferenceReportService(
+                provider.GetRequiredService<FinanceDbContext>(),
+                provider.GetRequiredService<ICompanyContext>(),
+                provider.GetRequiredService<ICurrentUser>(),
+                provider.GetRequiredService<FinancePermissionPort>()));
+        // FX-F (FNS-D157/D144): the approved party offset (cari mahsup); no money movement, maker-checker.
+        services.AddScoped<IFinancePartyOffsetServiceV1>(CreatePartyOffsetService);
         // FIN-T05: the Record's period gate. K1 (#66 5748258299) answered it — occurredOn decides — but the rule
         // that maps the date reads Accounting's period port, which this module cannot see. So the HOST registers
         // OccurredOnFinanceRecordPeriodRule before calling this method and the TryAdd below then does nothing;
@@ -461,6 +495,24 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IAuditTransactionWriterV1>());
     }
 
+    private static FinancePartyOffsetServiceV1 CreatePartyOffsetService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new FinancePartyOffsetServiceV1(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IFinanceRecordPeriodRule>(),
+            TryRateSource(provider),
+            provider.GetRequiredService<IAuditEventCollector>(),
+            new FinancePartyOffsetEnvelopes(
+                Envelope(provider, FinancePartyOffsetPermissionsV1.Propose, permissions, FinanceAction.ProposePartyOffset),
+                Envelope(provider, FinancePartyOffsetPermissionsV1.Approve, permissions, FinanceAction.ApprovePartyOffset)),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IAuditTransactionWriterV1>());
+    }
+
     private static PaymentReversalProposalService CreatePaymentReversalProposalService(IServiceProvider provider)
     {
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
@@ -567,6 +619,10 @@ public static class FinanceModuleExtensions
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
+    /// <summary>FX-A/FX-C: the Settings TCMB forex selling rate source, or null when the host composes no rate record.</summary>
+    private static SettingsFinanceTryRateSourceV1? TryRateSource(IServiceProvider provider) =>
+        provider.GetService<ISettingsExchangeRateResolverV1>() is { } rates ? new SettingsFinanceTryRateSourceV1(rates) : null;
+
     private static FinanceAllocationService CreateAllocationService(IServiceProvider provider)
     {
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
@@ -577,7 +633,22 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
+    }
+
+    private static FinanceRealizedExchangeCompletionService CreateRealizedExchangeCompletionService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new FinanceRealizedExchangeCompletionService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IAuditEventCollector>(),
+            Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
     }
 
     private static FinancePaymentAllocationService CreatePaymentAllocationService(IServiceProvider provider)
@@ -590,7 +661,8 @@ public static class FinanceModuleExtensions
             permissions,
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            TryRateSource(provider));
     }
 
     private static CustomerInstrumentService CreateCustomerInstrumentService(IServiceProvider provider)
@@ -614,11 +686,57 @@ public static class FinanceModuleExtensions
                 Envelope(provider, FinancePermissionNames.CustomerInstrumentStatusChange, permissions,
                     FinanceAction.ChangeCustomerInstrumentStatus),
                 Envelope(provider, FinancePermissionNames.CustomerInstrumentCollect, permissions,
-                    FinanceAction.CollectCustomerInstrument)),
+                    FinanceAction.CollectCustomerInstrument),
+                Envelope(provider, FinancePermissionNames.CustomerInstrumentEndorse, permissions,
+                    FinanceAction.EndorseCustomerInstrument)),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>(),
+            // P2-f1a: the endorsee must carry the Supplier role (the V2 port's roles); without it endorsing is unavailable.
+            supplierParties: provider.GetService<IFinancePartyAccountPortV2>());
+    }
+
+    private static CustomerInstrumentAllocationService CreateCustomerInstrumentAllocationService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new CustomerInstrumentAllocationService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IAuditEventCollector>(),
+            Envelope(provider, FinancePermissionNames.AllocationWrite, permissions, FinanceAction.WriteAllocation),
+            provider.GetRequiredService<TimeProvider>(),
+            // P2-f1d (SINAN-CEVAP 7578572430 item 1): the FX-D rate source of a cross-currency endorsement allocation.
+            TryRateSource(provider));
+    }
+
+    private static GivenInstrumentService CreateGivenInstrumentService(IServiceProvider provider)
+    {
+        var permissions = provider.GetRequiredService<FinancePermissionPort>();
+        return new GivenInstrumentService(
+            provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<ICompanyContext>(),
+            provider.GetRequiredService<ICurrentUser>(),
+            permissions,
+            provider.GetRequiredService<IFinancePartyAccountPortV2>(),
+            provider.GetRequiredService<ISettingsPrerequisiteProvider>(),
+            provider.GetRequiredService<IFinanceRecordPeriodRule>(),
+            provider.GetRequiredService<IAuditEventCollector>(),
+            // The instrument is paid from a bank account, so its face value is judged by the bank payment's profile.
+            new GivenInstrumentBinding(FinanceMoneyOperations.ManualBankPaymentV1),
+            new GivenInstrumentAuditEnvelopes(
+                Envelope(provider, FinancePermissionNames.GivenInstrumentIssue, permissions,
+                    FinanceAction.IssueGivenInstrument),
+                Envelope(provider, FinancePermissionNames.GivenInstrumentPay, permissions,
+                    FinanceAction.PayGivenInstrument),
+                Envelope(provider, FinancePermissionNames.GivenInstrumentStatusChange, permissions,
+                    FinanceAction.ChangeGivenInstrumentStatus)),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IFinanceTreasuryBalanceGuard>(),
+            provider.GetService<IAuditTransactionWriterV1>(),
             bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 

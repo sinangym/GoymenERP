@@ -380,3 +380,178 @@
   display: flex;
   gap: var(--goy-ds-space-2, 8px);
 }
+
+/*
+ * K-4 (SINAN-CEVAP #1189, 12 Dec 2026): Onaylarım fits a phone before go-live. Scoped to the inbox pages
+ * (`inboxPage`, `inboxTable`), so the other Work screens sharing this module keep their layout. On a phone each
+ * pending record is a card: every cell names its column (`data-label`), the table's own header is kept only for
+ * assistive technology, and the record links are touch-sized (WCAG 2.5.8 asks 24px; 44px is the comfortable size).
+ */
+.inboxPage,
+.inboxTableWrap,
+.inboxTable {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .inboxTableWrap {
+    overflow-x: visible;
+    border: 0;
+  }
+
+  .inboxTable,
+  .inboxTable tbody,
+  .inboxTable tr,
+  .inboxTable td {
+    display: block;
+    width: 100%;
+  }
+
+  .inboxTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .inboxTable tr {
+    box-sizing: border-box;
+    margin-block: 0 var(--goy-ds-space-2, 8px);
+    padding: 4px 12px;
+    border: 1px solid var(--goy-ds-color-border, #e1e4e9);
+    border-radius: var(--goy-ds-radius-md, 8px);
+  }
+
+  .inboxTable td {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 0.4fr) minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+    text-align: left !important;
+  }
+
+  .inboxTable td:last-child {
+    border-bottom: 0;
+  }
+
+  .inboxTable td::before {
+    content: attr(data-label);
+    color: var(--goy-ds-color-text-secondary, #48505d);
+    font-weight: var(--goy-ds-font-weight-medium, 500);
+  }
+
+  /* The record links: one per row, each a full-width touch target. */
+  .inboxTable td.actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .inboxTable td.actions::before {
+    margin-bottom: 4px;
+  }
+
+  .inboxTable .code {
+    min-width: 0;
+  }
+
+  .inboxPage a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .inboxPage button {
+    min-height: 44px;
+  }
+
+  .inboxPage .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * K-4, second slice: the İş kutusu (`queuePage`) and the decision form of a Work decision (`decisionForm`) on a
+ * phone. The queue is already a card list; only its touch targets grow. The decision form stacks: the reason box
+ * and selects take the row, a checkbox is a 44px row of its own, and Onayla/Reddet are 44px buttons (side by side
+ * from 360px, stacked below).
+ */
+@media (max-width: 767px) {
+  .queuePage > a,
+  .decisionBack,
+  .queuePage .card .actions a,
+  .queuePage .card .actions button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* Kept apart from the `:has()` rule below: a browser without `:has()` drops that whole rule, never this one. */
+  .queuePage .filterCheck {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  .decisionForm label:has(> input[type='checkbox']) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  /* The way back is as wide as its words, as the queue's own back link is. */
+  .decisionBack {
+    justify-self: start;
+  }
+
+  .queuePage .filterCheck input[type='checkbox'],
+  .decisionForm input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    flex: none;
+  }
+
+  .decisionForm {
+    min-width: 0;
+  }
+
+  .decisionForm label:not(:has(> input[type='checkbox'])) {
+    display: grid;
+    gap: 4px;
+    margin-block: 0 var(--goy-ds-space-2, 8px);
+  }
+
+  .decisionForm textarea,
+  .decisionForm select,
+  .decisionForm input:not([type='checkbox']) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .decisionForm .actions > * {
+    flex: 1 1 8rem;
+    min-height: 44px;
+  }
+
+  /* Every other button of the form (a delegation list's retry or "more") is a touch target too. */
+  .decisionForm button {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 359px) {
+  .inboxTable td {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

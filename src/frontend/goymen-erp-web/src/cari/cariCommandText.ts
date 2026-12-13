@@ -29,7 +29,7 @@ export const CARI_KIND_LABEL: Record<number, string> = {
 
 export const CARI_CREATE_TEXT = {
   atomicAbandoned: 'Önceki cari oluşturma işlemi tamamlanmış olabilir. Bilgiler ve işlem anahtarı korunur; yeni oluşturma başlatılmaz. Güncel yetki doğrulandıktan sonra önceki işlemi aynı anahtarla yeniden deneyin.',
-  taxIdentity: 'VKN / TCKN (isteğe bağlı)', taxNotice: 'Numara girerseniz şirket kapsamındaki mükerrer uyarısı okunur ve cariyle birlikte ilk kimlik bilgisi kaydedilir. Bu işlem ayrı değişiklik onayı değildir.',
+  taxIdentity: 'VKN / TCKN (isteğe bağlı)', taxNotice: 'Girerseniz bu şirkette aynı numaralı başka cari olup olmadığına bakılır.',
   taxChecking: 'Mükerrer ve işlem yetkisi kontrol ediliyor.', taxUnavailable: 'Mükerrer kontrolü veya bu işlem için yetki doğrulanamadı. Sayı sıfır kabul edilmez; yeniden kontrol edin veya numarayı boş bırakarak normal cari yolunu kullanın.',
   taxDuplicates: 'Bu şirkette aynı numarayı taşıyan cariler var. Bu bir uyarıdır; mevcut cariyle birleştirme yapılmaz.', taxConfirm: 'Uyarıya rağmen cari oluştur',
   title: 'Yeni Cari',
@@ -37,8 +37,10 @@ export const CARI_CREATE_TEXT = {
   formLegend: 'Cari bilgileri',
   activeCompany: 'Aktif şirket',
   activeCompanyUnknown: 'Şirket adı çözülüyor…',
-  kind: 'Taraf türü',
+  kind: 'Cari türü',
   kindPlaceholder: 'Seçin',
+  /** Field length hints, in words. */
+  maxLengthHint: (max: number) => `En çok ${max} karakter`,
   legalName: 'Hukuki ad',
   tradeName: 'Ticari ad',
   optional: 'isteğe bağlı',
@@ -47,7 +49,7 @@ export const CARI_CREATE_TEXT = {
   submitting: 'Gönderiliyor…',
   errorSummary: 'Form gönderilemedi; işaretli alanları düzeltin.',
   validation: {
-    kind: 'Taraf türü seçin.',
+    kind: 'Cari türünü seçin.',
     legalNameRequired: 'Hukuki ad zorunludur.',
     legalNameTooLong: 'Hukuki ad boşluklar kırpıldıktan sonra en çok 250 karakter olabilir.',
     tradeNameTooLong: 'Ticari ad boşluklar kırpıldıktan sonra en çok 200 karakter olabilir.',

@@ -68,6 +68,38 @@ public sealed record ReportingOtifSourcePageV1(
     bool HasMore,
     int UnmeasuredLines = 0);
 
+/// <summary>
+/// KLN-D126 (#1189 7657376509 item 6): the company's customer returns whose CUSTOMER document date is in [from, to], every state,
+/// as Sales lists them (customer document date, customer document number, id). Sales is the only source of these numbers: the
+/// line total is Sales' exact text, never recomputed here. The report is read-only (a return is started only from its invoice).
+/// </summary>
+public interface IReportingCustomerReturnSourceV1
+{
+    Task<ReportingCustomerReturnSourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
+        CancellationToken cancellationToken = default);
+}
+
+/// <param name="State">The Sales wire state name (e.g. <c>Draft</c>, <c>PendingApproval</c>, <c>Finalized</c>).</param>
+public sealed record ReportingCustomerReturnSourceRowV1(
+    Guid CustomerReturnId,
+    string CustomerDocumentNo,
+    DateOnly CustomerDocumentDate,
+    string OriginalDocumentNo,
+    Guid PartyId,
+    string State,
+    Guid CurrencyId,
+    string LineTotalAmount,
+    bool IsShipmentLinked,
+    bool NeedsReview,
+    int LineCount,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record ReportingCustomerReturnSourcePageV1(
+    ReportingSourceOutcomeV1 Outcome,
+    Guid CompanyId,
+    IReadOnlyList<ReportingCustomerReturnSourceRowV1> Rows,
+    bool HasMore);
+
 /// <summary>The label trace (recall / traceability) as the stock owner walks it.</summary>
 public interface IReportingRecallSourceV1
 {
@@ -142,7 +174,12 @@ public interface IReportingPartyAgingSourceV1
         Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 }
 
-public sealed record ReportingPartyAgingItemV1(Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly? DueOn, string OutstandingAmount);
+/// <summary>
+/// One open item's share. <paramref name="DishonouredInstrument"/> (P2-e3, YOL-D115): the item is the receivable of a cheque
+/// dishonoured / note protested (the owner names which kinds); the report keeps it apart from invoice receivables.
+/// </summary>
+public sealed record ReportingPartyAgingItemV1(Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly? DueOn, string OutstandingAmount,
+    bool DishonouredInstrument = false);
 
 public sealed record ReportingPartyAgingSourceV1(
     ReportingSourceOutcomeV1 Outcome,
@@ -167,7 +204,7 @@ public sealed record ReportingTrialBalanceSourceV1(
 
 /// <summary>Defaults registered by the module: a source the host has not replaced answers "not connected", never "nothing".</summary>
 public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV1, IReportingOtifSourceV1, IReportingRecallSourceV1,
-    IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1
+    IReportingIntercompanySourceV1, IReportingTrialBalanceSourceV1, IReportingPartyAgingSourceV1, IReportingCustomerReturnSourceV1
 {
     public Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
@@ -182,6 +219,10 @@ public sealed class ReportingNotConnectedSourcesV1 : IReportingStockAgingSourceV
 
     public Task<ReportingRecallSourceV1> ReadAsync(Guid companyId, Guid labelId, bool forward, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ReportingRecallSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false, []));
+
+    Task<ReportingCustomerReturnSourcePageV1> IReportingCustomerReturnSourceV1.ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page,
+        int pageSize, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReportingCustomerReturnSourcePageV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 
     Task<ReportingIntercompanySourcePageV1> IReportingIntercompanySourceV1.ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page,
         int pageSize, CancellationToken cancellationToken) =>

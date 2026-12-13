@@ -62,7 +62,9 @@ function MarginExplanationBody({ namespace, routeEntryGeneration, companyId, dra
       <p>{explanation.kind === 'Snapshot' ? T.kindSnapshot : T.kindPreview}</p>
       {explanation.margin.state === 'Unavailable' ? (
         <p data-testid={`sales-margin-explain-${lineNo}-reason`}>
-          {`${T.unavailable} ${PRICE_CONTROL_TEXT.margin.reason[explanation.margin.unavailableReason]}`}
+          {explanation.margin.unavailableReason === 'ServiceLine'
+            ? `${PRICE_CONTROL_TEXT.margin.notApplicable}: ${PRICE_CONTROL_TEXT.margin.reason.ServiceLine}`
+            : `${T.unavailable} ${PRICE_CONTROL_TEXT.margin.reason[explanation.margin.unavailableReason]}`}
         </p>
       ) : null}
       <ExplainTraceTable caption={T.caption(lineNo)} rows={explanation.steps.map(row)}

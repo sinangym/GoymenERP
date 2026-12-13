@@ -110,8 +110,20 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
             "20261129220448_RetainAllocationEconomicDates",
             "20261129224042_RetainCancellationEconomicDates", "20261206192433_AddCreditLimitOpeningBatches",
             "20261206221031_AddOpenItemOpeningBatches", "20261209063140_AddOpenItemOpeningLineExchange",
-            "20261209144804_AddManualBankPaymentPurpose" },
-            db.Database.GetMigrations().TakeLast(15));
+            "20261209144804_AddManualBankPaymentPurpose",
+            "20261209154235_AddGivenInstruments",
+            "20261209171501_AddRealizedExchangeDifferences",
+            "20261209190237_AddCrossCurrencyAllocations",
+            "20261209193646_AddCustomerInstrumentEndorsement",
+            "20261209235741_AddPartyOffsets",
+            "20261210073544_WidenRealizedExchangeSourcesForOffsets",
+            "20261210073605_AddCustomerInstrumentAllocations",
+            "20261210103102_AddEndorsementAllocationFxAndTransfer",
+            "20261212131622_AddPartyOffsetReversals",
+            "20261212152526_AddInstrumentOpeningBatches",
+            "20261212163346_AddDishonouredInstrumentOpeningItems",
+            "20261212183211_AddBankAccountCode" },
+            db.Database.GetMigrations().TakeLast(27));
         var legMigration = new ScopeBankStatementTransferMatchesToAccountLegs();
         Assert.Empty(legMigration.UpOperations.OfType<SqlOperation>());
         var legGuard = Assert.IsType<SqlOperation>(legMigration.DownOperations[0]).Sql;

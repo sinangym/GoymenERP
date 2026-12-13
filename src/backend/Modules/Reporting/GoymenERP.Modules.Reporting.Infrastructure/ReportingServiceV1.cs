@@ -32,6 +32,7 @@ public sealed class ReportingServiceV1(
     IReportingIntercompanySourceV1 intercompany,
     IReportingTrialBalanceSourceV1 trialBalance,
     IReportingPartyAgingSourceV1 partyAging,
+    IReportingCustomerReturnSourceV1 customerReturns,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
     TimeProvider time) : IReportingServiceV1
@@ -110,6 +111,7 @@ public sealed class ReportingServiceV1(
             ReportingCatalogV1.Recall => await RecallAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.Intercompany => await IntercompanyAsync(actor, report, set, page, pageSize, cancellationToken),
             ReportingCatalogV1.PartyAging => await PartyAgingAsync(actor, report, set, page, pageSize, cancellationToken),
+            ReportingCatalogV1.CustomerReturns => await CustomerReturnsAsync(actor, report, set, page, pageSize, cancellationToken),
             _ => throw new ReportingException(404, "not_found"),
         };
 
@@ -233,8 +235,44 @@ public sealed class ReportingServiceV1(
     }
 
     /// <summary>
+    /// KLN-D126: Sales' customer returns of the period, one row each, as Sales answers them. The amount is Sales' exact text (only
+    /// checked to be an invariant number, never recomputed or summed across currencies); a row outside the period, a duplicate id,
+    /// an empty id or an unordered page is a malformed owner answer (fail-closed). Read-only: nothing is started from here.
+    /// </summary>
+    private async Task<ReportingTableV1> CustomerReturnsAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set,
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var from = set.Date("from");
+        var to = set.Date("to");
+        var answer = await customerReturns.ReadAsync(actor.CompanyId, from, to, page, pageSize, cancellationToken);
+        RequireStill(actor);
+        RequireFound(answer.Outcome, answer.CompanyId, actor);
+        if (answer.Rows.Count > pageSize || answer.Rows.Select(row => row.CustomerReturnId).Distinct().Count() != answer.Rows.Count)
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        var rows = new List<IReadOnlyList<string?>>(answer.Rows.Count);
+        DateOnly? previous = null;
+        foreach (var row in answer.Rows)
+        {
+            if (row.CustomerReturnId == Guid.Empty || row.PartyId == Guid.Empty || row.CurrencyId == Guid.Empty
+                || row.CustomerDocumentDate < from || row.CustomerDocumentDate > to || row.CustomerDocumentDate < previous
+                || string.IsNullOrWhiteSpace(row.CustomerDocumentNo) || string.IsNullOrWhiteSpace(row.State) || row.LineCount < 0)
+                throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+            _ = OwnerNumber(row.LineTotalAmount);
+            previous = row.CustomerDocumentDate;
+            rows.Add([row.CustomerDocumentNo, DateText(row.CustomerDocumentDate), row.OriginalDocumentNo, row.PartyId.ToString("D"), row.State,
+                row.CurrencyId.ToString("D"), row.LineTotalAmount, Flag(row.IsShipmentLinked), Flag(row.NeedsReview),
+                row.LineCount.ToString(CultureInfo.InvariantCulture),
+                row.CreatedAtUtc.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture), row.CustomerReturnId.ToString("D")]);
+        }
+
+        return Table(actor, report, set, rows, page, pageSize, answer.HasMore,
+            [new ReportingSummaryItemV1("pageRows", rows.Count.ToString(CultureInfo.InvariantCulture))], []);
+    }
+
+    /// <summary>
     /// YOL-D30: one row per (party, party account, currency) of the chosen direction, the outstanding money of its open items in
-    /// the decided buckets. Currencies are never converted or added together; sums are within one currency only.
+    /// the decided buckets. Currencies are never converted or added together; sums are within one currency only. P2-e3 (YOL-D115):
+    /// a dishonoured cheque / protested note's receivable is a row of its own beside the same account's other items, flagged.
     /// </summary>
     private async Task<ReportingTableV1> PartyAgingAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set, int page,
         int pageSize, CancellationToken cancellationToken)
@@ -256,12 +294,12 @@ public sealed class ReportingServiceV1(
         // A cut list is never presented as the whole sub-ledger.
         if (answer.WindowFull || answer.Items.Count > IReportingPartyAgingSourceV1.MaximumItems)
             throw new ReportingException(503, ReportingProblemCodesV1.SourceWindowFull);
-        var groups = new SortedDictionary<(Guid Party, Guid Account, Guid Currency), (Dictionary<string, decimal> Sums, int Count)>();
+        var groups = new SortedDictionary<(Guid Party, Guid Account, Guid Currency, bool Dishonoured), (Dictionary<string, decimal> Sums, int Count)>();
         foreach (var item in answer.Items)
         {
             var amount = OwnerNumber(item.OutstandingAmount);
             if (amount <= 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
-            var key = (item.PartyId, item.CompanyAccountId, item.CurrencyId);
+            var key = (item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DishonouredInstrument);
             if (!groups.TryGetValue(key, out var group))
                 group = (ReportingPartyAgingCalculatorV1.Columns.ToDictionary(column => column, _ => 0m, StringComparer.Ordinal), 0);
             group.Sums[ReportingPartyAgingCalculatorV1.Bucket(item.DueOn, asOf)] += amount;
@@ -272,7 +310,7 @@ public sealed class ReportingServiceV1(
         [
             pair.Key.Party.ToString("D"), pair.Key.Account.ToString("D"), pair.Key.Currency.ToString("D"),
             .. ReportingPartyAgingCalculatorV1.Columns.Select(column => (string?)Number(pair.Value.Sums[column])),
-            Number(pair.Value.Sums.Values.Sum()), pair.Value.Count.ToString(CultureInfo.InvariantCulture),
+            Number(pair.Value.Sums.Values.Sum()), pair.Value.Count.ToString(CultureInfo.InvariantCulture), Flag(pair.Key.Dishonoured),
         ]).ToArray();
     }
 
@@ -351,7 +389,9 @@ public sealed class ReportingServiceV1(
         var columns = Columns(report, request.Columns, 400, ReportingProblemCodesV1.ParameterInvalid);
         var table = await BuildAsync(actor, report, set, page, size, cancellationToken);
         var indexes = columns.Select(column => table.Columns.ToList().IndexOf(column.Id)).ToArray();
-        var rows = table.Rows.Select(row => (IReadOnlyList<string?>)indexes.Select(index => row[index]).ToArray()).ToArray();
+        // A wire enum cell leaves in the file as the screen shows it (the run result keeps the wire value for the screen to map).
+        var rows = table.Rows.Select(row => (IReadOnlyList<string?>)indexes.Select((index, position) =>
+            ReportingTextsTrV1.CellValue(report.Id, columns[position].Id, row[index])).ToArray()).ToArray();
         var content = format == ReportingApiV1.FormatCsv
             ? ReportingFileWritersV1.Csv(columns, rows, table.SourceStatuses)
             : ReportingFileWritersV1.Xlsx(report.Id, columns, rows, table.SourceStatuses);
@@ -373,7 +413,9 @@ public sealed class ReportingServiceV1(
         if (requested is null || requested.Count == 0)
             return report.Columns.Select(column => new ReportingSheetColumnV1(column.Id, column.Kind)).ToArray();
         if (requested.Distinct(StringComparer.Ordinal).Count() != requested.Count) throw new ReportingException(status, code, "columns");
-        return requested.Select(id => report.Columns.FirstOrDefault(column => string.Equals(column.Id, id, StringComparison.Ordinal))
+        // A row-identifying column is never dropped (two rows would look alike); left out, it is appended.
+        var required = ReportingCatalogV1.RequiredColumns(report.Id).Where(id => !requested.Contains(id, StringComparer.Ordinal));
+        return requested.Concat(required).Select(id => report.Columns.FirstOrDefault(column => string.Equals(column.Id, id, StringComparison.Ordinal))
                 is { } column ? new ReportingSheetColumnV1(column.Id, column.Kind) : throw new ReportingException(status, code, "columns"))
             .ToArray();
     }

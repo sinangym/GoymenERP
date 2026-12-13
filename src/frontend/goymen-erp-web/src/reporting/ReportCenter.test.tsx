@@ -158,6 +158,62 @@ describe('report centre', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  it('KLN-D126: shows every customer return read-only with the Sales state text and the server amount, and offers no new return', async () => {
+    const RETURN_ID = '7e000000-0000-4000-8000-000000000001'
+    const PARTY = '9a000000-0000-4000-8000-000000000001'
+    const CURRENCY = '9c000000-0000-4000-8000-000000000001'
+    const returnsDefinition = {
+      id: 'customer-returns', ownerModule: 'sales', canExport: true,
+      parameters: [
+        { id: 'from', kind: 'date', required: true, choices: [], minimum: null, maximum: null },
+        { id: 'to', kind: 'date', required: true, choices: [], minimum: null, maximum: null },
+      ],
+      columns: [
+        { id: 'customerDocumentNo', kind: 'text' }, { id: 'customerDocumentDate', kind: 'date' }, { id: 'originalDocumentNo', kind: 'text' },
+        { id: 'partyId', kind: 'identifier' }, { id: 'state', kind: 'text' }, { id: 'currencyId', kind: 'identifier' },
+        { id: 'lineTotalAmount', kind: 'number' }, { id: 'isShipmentLinked', kind: 'flag' }, { id: 'needsReview', kind: 'flag' },
+        { id: 'lineCount', kind: 'number' }, { id: 'createdAt', kind: 'instant' }, { id: 'customerReturnId', kind: 'identifier' },
+      ],
+    }
+    const returnsTable = {
+      companyId: COMPANY_A, reportId: 'customer-returns', parameters: { from: '2026-11-01', to: '2026-11-30' },
+      columns: returnsDefinition.columns.map((column) => column.id),
+      rows: [['SENTETIK-MIF-1', '2026-11-07', 'SENTETIK-FTR-1', PARTY, 'PendingApproval', CURRENCY, '240.00', 'true', 'false', '1',
+        '2026-11-07T08:00:00Z', RETURN_ID]],
+      page: 1, pageSize: 50, hasMore: false, summary: [{ id: 'pageRows', value: '1' }], sourceStatuses: [], generatedAtUtc: '2026-11-22T09:00:00Z',
+    }
+    const calls = installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([returnsDefinition]))
+      if (url.includes('/reporting/saved-views?')) return json({ ...noViews, reportId: 'customer-returns' })
+      if (url.includes('/reporting/reports/customer-returns?')) return json(returnsTable)
+      return undefined
+    } })
+    mount('/raporlar')
+    expect(await screen.findByRole('link', { name: 'Müşteri iadeleri' })).toBeTruthy()
+    expect(screen.getByText(T.descriptions['customer-returns'])).toBeTruthy()
+    cleanup()
+
+    mount('/raporlar/customer-returns')
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { level: 1, name: 'Müşteri iadeleri' })
+    expect(screen.getByText(T.descriptions['customer-returns'])).toBeTruthy()
+    await user.type(screen.getByLabelText(/Başlangıç/), '2026-11-01')
+    await user.type(screen.getByLabelText(/Bitiş/), '2026-11-30')
+    await user.click(screen.getByRole('button', { name: T.run }))
+    expect(await screen.findByText('SENTETIK-MIF-1')).toBeTruthy()
+    expect(screen.getByText('Onay bekliyor')).toBeTruthy()
+    expect(screen.getByText('240.00')).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: T.columnLabels.customerDocumentNo })).toBeTruthy()
+    // The return id never leaves a selection (the server appends it too).
+    expect(screen.getByRole('checkbox', { name: T.columnLabels.customerReturnId })).toHaveProperty('disabled', true)
+    // Read-only: nothing on the screen starts a return and nothing is written but the read.
+    expect(screen.queryByRole('link', { name: /Yeni/ })).toBeNull()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    const run = calls.find((call) => call.url.includes('/reporting/reports/customer-returns?'))!
+    expect(run.url).toContain('from=2026-11-01')
+    expect(run.url).toContain('to=2026-11-30')
+  })
+
   it('keeps the same idempotency key when a saved-view outcome is unknown and drops it once applied', async () => {
     let attempts = 0
     const calls = installFetch({ capabilities: [], respond: (url, init) => {

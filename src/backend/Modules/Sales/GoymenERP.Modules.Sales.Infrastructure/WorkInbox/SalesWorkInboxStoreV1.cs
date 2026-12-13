@@ -12,7 +12,8 @@ internal sealed record SalesWorkInboxDraftLineV1(
     Guid ProductId,
     string ProductCode,
     string ProductName,
-    CommercialDraftFields Commercial);
+    CommercialDraftFields Commercial,
+    bool IsServiceLine = false);
 
 /// <summary>An order draft whose lines are open (internal approval Preparing or Rejected, not cancelled), with its current priced lines.</summary>
 internal sealed record SalesWorkInboxDraftV1(
@@ -82,6 +83,8 @@ internal sealed class SalesWorkInboxStoreV1(SalesDbContext dbContext) : ISalesWo
                     line.PriceUnitId,
                     line.DiscountPercent,
                     line.PricingJson,
+                    // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no stock unit and no floor/discount control.
+                    IsServiceLine = line.StockUnitId == null,
                 })
             .ToListAsync(cancellationToken);
 
@@ -95,7 +98,8 @@ internal sealed class SalesWorkInboxStoreV1(SalesDbContext dbContext) : ISalesWo
                         .OrderBy(row => row.LineNo)
                         .Select(row => new SalesWorkInboxDraftLineV1(row.LineId, row.LineNo, row.ProductId, row.ProductCode,
                             row.ProductName,
-                            SalesLinePricingJson.Restore(row.UnitPrice, row.PriceUnitId, row.DiscountPercent, row.PricingJson)))]);
+                            SalesLinePricingJson.Restore(row.UnitPrice, row.PriceUnitId, row.DiscountPercent, row.PricingJson),
+                            row.IsServiceLine))]);
             })];
     }
 

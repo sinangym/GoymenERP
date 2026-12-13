@@ -140,7 +140,18 @@ The approved profiles: `ApprovedUnitProfileCatalog.GdcKilogramV1`, and since SAT
 KLN-D119, `docs/decisions/SINAN_KARARLARI_2026-11-21_TREN_KAPANIS.md`) every company also has a piece profile
 (`GdcPieceV1`/`GspPieceV1`/`GinPieceV1`: identity `adet`/`count`, scale 0, from 2026-11-21, no end); metre and tonne stay
 identities without a profile. A company whose baseline was already transferred keeps its stored rows (URN-D5) and records
-the piece version itself. GDC's kg profile:
+the piece version itself. Since SINAN-CEVAP 2026-12-09 on Issue #1189 ("'Sefer' birimi: Evet, eklensin"; KIM-D67, KIM-D108,
+KIM-D125) the identity `sefer` (`SettingsUnitIdentitiesV1.Trip`, dimension `count`) exists and every company has a sefer
+profile (`GdcTripV1`/`GspTripV1`/`GinTripV1`: scale 0 = whole number, not kilogram, from 2026-12-09, no end); the
+physical-unit semantics give it no kilogram factor and Product never treats it as physical stock. Uygulama ayrıntısı (geri
+alınabilir): the dimension `count`, opening it for all three companies and the start date are the implementer's reading; a
+company whose baseline was already transferred records the sefer version itself, no migration writes company rows.
+Since SINAN-CEVAP 2026-12-09 on Issue #1189 (7564357876) every company also has a saat profile (`GdcHourV1`/`GspHourV1`/
+`GinHourV1`: identity `saat`/`time`, scale 2, not kilogram) from 2026-12-09 with no end; saat has no kilogram factor and is never
+physical stock. SINAN-CEVAP 7568477609 ("Hizmette de kg olsun") removed the B2c-1 ton profiles: ton is used on no card and stays
+an identity without a profile, as before #1279 (its kilogram factor 1000 in `ApprovedSettingsPhysicalUnitSemanticsV1` is unchanged).
+Uygulama ayrıntısı (geri alınabilir): the start date and no end, as for sefer.
+GDC's kg profile:
 
 | Field | Value | Source |
 |---|---|---|

@@ -232,6 +232,13 @@ internal sealed class BankAccountRow : IFinanceTenantRow
     public DateTimeOffset? PendingIbanProposedAtUtc { get; set; }
     public string? PendingIbanReason { get; set; }
 
+    /// <summary>
+    /// YOL-D118 (SINAN-CEVAP #1189 7657376509, item 4): the account's short code, stored normalised
+    /// (<see cref="Contracts.FinanceBankAccountCode"/>) and unique per company. NULL for a legacy account and for one
+    /// proposed without a code; nothing backfills or invents one.
+    /// </summary>
+    public string? Code { get; set; }
+
     public int Status { get; set; }
     public long Version { get; set; }
     public string ProposedBy { get; set; } = string.Empty;
@@ -471,6 +478,22 @@ internal sealed class CustomerInstrumentRow : IFinanceTenantRow
 
     /// <summary>The recorded receipt source its collection created; set exactly once, with <c>Collected</c>.</summary>
     public Guid? CollectionSourceId { get; set; }
+
+    /// <summary>P2-f1a: the supplier account it was endorsed to; set exactly once, with <c>Endorsed</c>, and kept after.</summary>
+    public Guid? EndorseePartyId { get; set; }
+    public Guid? EndorseeCompanyAccountId { get; set; }
+
+    /// <summary>
+    /// P2-f2: the opening date of an instrument recorded by the opening batch (its first movement's date); null for every
+    /// instrument received in the ERP. <see cref="ReceivedOn"/> keeps the original receipt date from the file.
+    /// </summary>
+    public DateOnly? OpeningOn { get; set; }
+
+    /// <summary>
+    /// P2-f2: the status the opening recorded (1, 2, 4, 5 or 7), never changed afterwards; it tells what the instrument
+    /// already did to its customer before the opening (<see cref="GoymenERP.Modules.Finance.Contracts.CustomerInstrumentOpening"/>).
+    /// </summary>
+    public int? OpeningStatus { get; set; }
     public string ReceivedBy { get; set; } = string.Empty;
     public DateTimeOffset ReceivedAtUtc { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
@@ -492,6 +515,13 @@ internal sealed class CustomerInstrumentMovementRow : IFinanceTenantRow
     public DateOnly OccurredOn { get; set; }
     public Guid? TreasuryAccountId { get; set; }
     public Guid? CollectionSourceId { get; set; }
+
+    /// <summary>
+    /// P2-f1a: the endorsee supplier account, only on a PARTY step — the endorsement (the customer's receivable and the
+    /// supplier's debt close) and the dishonour of an endorsed instrument (both re-open). The party ledgers read it.
+    /// </summary>
+    public Guid? EndorseePartyId { get; set; }
+    public Guid? EndorseeCompanyAccountId { get; set; }
     public string? Note { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }

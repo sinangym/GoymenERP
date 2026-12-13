@@ -65,13 +65,11 @@ public sealed class ProductManufacturingTechnicalSnapshotService(
         var definition = await FencedAsync(scope, () => definitions.GetAsync(cancellationToken), cancellationToken);
         ProductFamilyDefinitionRulesV2.RequireWellFormed(definition);
 
-        var family = card.Product.FamilyId is Guid familyId
-            ? definition.Families.SingleOrDefault(candidate => candidate.Id == familyId)
-            : null;
-        if (family is null)
-            throw new ProductOperationException(UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode, 503);
+        // A card with no family, or of a family outside the release, is this card's field error, not 503.
+        var family = ProductFamilyDefinitionRulesV2.FamilyOf(definition, card.Product.FamilyId, out var familyError);
+        if (familyError is not null) return new(null, [familyError]);
 
-        var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition, family.Id)
+        var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition, family!.Id)
             ?? throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
         if (IsSynthetic(family.SourceRef) || IsSynthetic(template.SourceRef))
             throw new ProductOperationException(UnavailableCode, 503);

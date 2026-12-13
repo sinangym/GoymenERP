@@ -20,14 +20,28 @@ export type CustomerInstrumentStatus =
   | 'Bounced'
   | 'Protested'
   | 'ReturnedToCustomer'
-export type CustomerInstrumentTransition = 'DepositForCollection' | 'WithdrawFromBank' | 'Dishonour' | 'ReturnToCustomer'
-export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect'
+  | 'Endorsed'
+  | 'EndorsementSettled'
+  | 'OpeningReversed'
+  // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument whose KarsiliksizEvrak receivable is
+  // fully collected; reached and left by Finance only.
+  | 'DishonouredSettled'
+export type CustomerInstrumentTransition =
+  | 'DepositForCollection'
+  | 'WithdrawFromBank'
+  | 'Dishonour'
+  | 'ReturnToCustomer'
+  | 'SettleEndorsement'
+export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect' | 'Endorse'
 
 const KINDS: readonly string[] = ['Cheque', 'PromissoryNote']
 const STATUSES: readonly string[] = [
-  'InPortfolio', 'AtBankForCollection', 'Collected', 'Bounced', 'Protested', 'ReturnedToCustomer',
+  'InPortfolio', 'AtBankForCollection', 'Collected', 'Bounced', 'Protested', 'ReturnedToCustomer', 'Endorsed',
+  'EndorsementSettled', 'OpeningReversed', 'DishonouredSettled',
 ]
-const ACTIONS: readonly string[] = ['DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'Collect']
+const ACTIONS: readonly string[] = [
+  'DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'SettleEndorsement', 'Collect', 'Endorse',
+]
 
 export interface CustomerInstrumentView {
   readonly id: string
@@ -51,6 +65,9 @@ export interface CustomerInstrumentView {
   readonly collectionSourceId: string | null
   readonly receivedBy: string
   readonly receivedAtUtc: string
+  /** P2-f1a: the supplier account it was endorsed to; null when never endorsed (kept after a dishonour / settlement). */
+  readonly endorseePartyId: string | null
+  readonly endorseeCompanyAccountId: string | null
 }
 
 export interface CustomerInstrumentMovementView {
@@ -116,6 +133,16 @@ export interface CustomerInstrumentStatusChangeRequest {
   readonly note: string | null
 }
 
+/** P2-f1a: endorse to a supplier's company account, at face value in the instrument's own currency. */
+export interface CustomerInstrumentEndorseRequest {
+  readonly instrumentId: string
+  readonly expectedVersion: string
+  readonly endorseePartyId: string
+  readonly endorseeCompanyAccountId: string
+  readonly endorsedOn: string
+  readonly note: string | null
+}
+
 export interface CustomerInstrumentCollectRequest {
   readonly instrumentId: string
   readonly expectedVersion: string
@@ -171,7 +198,7 @@ function decodeAmount(value: unknown, currencyId: string): AmountView | null {
 const VIEW_KEYS = [
   'id', 'companyId', 'version', 'kind', 'status', 'partyId', 'companyAccountId', 'serialNumber', 'drawer', 'bankName',
   'branchName', 'dueOn', 'receivedOn', 'currencyId', 'amount', 'description', 'treasuryAccountId', 'statusChangedOn',
-  'collectionSourceId', 'receivedBy', 'receivedAtUtc',
+  'collectionSourceId', 'receivedBy', 'receivedAtUtc', 'endorseePartyId', 'endorseeCompanyAccountId',
 ] as const
 
 export function decodeCustomerInstrument(value: unknown, companyId: string): Decoded<CustomerInstrumentView> {
@@ -192,9 +219,23 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   }
   // The status and its bank / collection facts agree (the database's CK_CustomerInstruments_State, read back).
   const collected = v.status === 'Collected'
-  if (collected !== (v.collectionSourceId !== null)) return FAIL
-  if ((v.status === 'AtBankForCollection' || collected) !== (v.treasuryAccountId !== null)) return FAIL
+  // P2-f2: an opening instrument whose receivable the opening closed is collected as a bank inflow only (no collection
+  // source); an opening reversal may keep the bank it was at. The collection source is never on another status.
+  if (!collected && v.collectionSourceId !== null) return FAIL
+  if (v.status !== 'OpeningReversed'
+    && (v.status === 'AtBankForCollection' || collected) !== (v.treasuryAccountId !== null)) return FAIL
   if (!isText(v.receivedBy) || !isInstant(v.receivedAtUtc)) return FAIL
+  // P2-f1a: the endorsee is both ids or neither, never the instrument's own account; an endorsed or settled instrument
+  // names it, and one in the portfolio, at the bank or collected never does (there is no way back from Endorsed).
+  if (!isNullableUuid(v.endorseePartyId) || !isNullableUuid(v.endorseeCompanyAccountId)) return FAIL
+  const endorsee = v.endorseePartyId !== null
+  if (endorsee !== (v.endorseeCompanyAccountId !== null) || (endorsee && v.endorseeCompanyAccountId === v.companyAccountId)) {
+    return FAIL
+  }
+  if ((v.status === 'Endorsed' || v.status === 'EndorsementSettled') && !endorsee) return FAIL
+  if ((v.status === 'InPortfolio' || v.status === 'AtBankForCollection' || collected) && endorsee) return FAIL
+  // P2-e3: a settled dishonoured opening instrument holds no bank, collection or endorsee (CK_CustomerInstruments_State).
+  if (v.status === 'DishonouredSettled' && endorsee) return FAIL
   const amount = decodeAmount(v.amount, v.currencyId)
   if (amount === null) return FAIL
   return ok({
@@ -219,6 +260,8 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
     collectionSourceId: v.collectionSourceId,
     receivedBy: v.receivedBy,
     receivedAtUtc: v.receivedAtUtc,
+    endorseePartyId: v.endorseePartyId,
+    endorseeCompanyAccountId: v.endorseeCompanyAccountId,
   })
 }
 
@@ -314,7 +357,8 @@ export function decodeCustomerInstrumentCommandResult(
 }
 
 // ---------------------------------------------------------------------------------
-// Risk view (user decision 2026-09-27): the debt closes at collection; the risk is tracked separately, facts only.
+// Risk view (user decision 2026-09-27): the debt closes at collection or endorsement (P2-f1a); the risk is tracked
+// separately, facts only — an endorsed instrument stays open exposure until it is settled.
 // ---------------------------------------------------------------------------------
 
 export interface CustomerInstrumentRiskBucket {
@@ -324,7 +368,7 @@ export interface CustomerInstrumentRiskBucket {
 
 export const RISK_BUCKETS = [
   'inPortfolioNotDue', 'inPortfolioOverdue', 'atBankForCollection', 'dishonoured', 'returnedToCustomer', 'collected',
-  'openExposure',
+  'endorsed', 'endorsementSettled', 'openExposure',
 ] as const
 export type CustomerInstrumentRiskBucketName = (typeof RISK_BUCKETS)[number]
 export type CustomerInstrumentRiskFigures = Readonly<Record<CustomerInstrumentRiskBucketName, CustomerInstrumentRiskBucket>>
@@ -422,5 +466,365 @@ export function decodeCustomerInstrumentRisk(value: unknown, companyId: string):
     companyAccountId: value.companyAccountId,
     customers,
     totals,
+  })
+}
+
+// ---------------------------------------------------------------------------------
+// P2-f1c (SINAN-CEVAP 7568133617 maddeler 1 ve 2): the overdue endorsed list with its per-item bulk settlement, and the
+// endorsement as an allocatable source (`CustomerInstrumentEndorsementV1.cs`).
+// ---------------------------------------------------------------------------------
+
+export interface CustomerInstrumentOverdueEndorsementPage {
+  readonly companyId: string
+  readonly asOf: string
+  readonly items: readonly CustomerInstrumentView[]
+  readonly windowFull: boolean
+}
+
+export interface CustomerInstrumentOverdueEndorsementRequest {
+  readonly asOf: string
+}
+
+export interface CustomerInstrumentSettlementItem {
+  readonly instrumentId: string
+  readonly expectedVersion: string
+}
+
+export interface CustomerInstrumentBulkSettleRequest {
+  readonly occurredOn: string
+  readonly items: readonly CustomerInstrumentSettlementItem[]
+  readonly note: string | null
+}
+
+export interface CustomerInstrumentBulkSettleItemResult {
+  readonly instrumentId: string
+  readonly outcome: CustomerInstrumentCommandResult['outcome']
+  /** The settled instrument (EndorsementSettled) on success; null otherwise. */
+  readonly resource: CustomerInstrumentView | null
+  readonly isReplay: boolean
+  readonly originalCorrelationId: string
+  readonly issues: readonly ValidationIssue[]
+}
+
+export interface CustomerInstrumentBulkSettleResult {
+  readonly outcome: CustomerInstrumentCommandResult['outcome']
+  readonly companyId: string
+  readonly items: readonly CustomerInstrumentBulkSettleItemResult[]
+  readonly isReplay: boolean
+  readonly originalCorrelationId: string
+  readonly issues: readonly ValidationIssue[]
+}
+
+export type CustomerInstrumentAllocationStatus = 'Active' | 'Released'
+export type CustomerInstrumentAllocationReleaseKind = 'Command' | 'Dishonour' | 'InvoiceCancellation'
+
+export interface CustomerInstrumentAllocationView {
+  readonly id: string
+  readonly companyId: string
+  readonly instrumentId: string
+  readonly openItemId: string
+  readonly currencyId: string
+  /** #1292 review A P2-1: shown only with the instrument amount grant (`Redacted` / `Unavailable` otherwise). */
+  readonly amount: AmountView
+  readonly status: CustomerInstrumentAllocationStatus
+  readonly version: string
+  readonly reason: string
+  readonly economicDate: string
+  readonly createdBy: string
+  readonly createdAtUtc: string
+  readonly releaseKind: CustomerInstrumentAllocationReleaseKind | null
+  readonly releasedBy: string | null
+  readonly releasedAtUtc: string | null
+  readonly releaseReason: string | null
+  readonly releaseEconomicDate: string | null
+  /**
+   * P2-f1d (SINAN-CEVAP 7578572430 madde 1): a cross-currency allocation's open item side, its TCMB forex selling rate and
+   * the rate day (the endorsement day) — all four or none. The item side follows the same disclosure as `amount`.
+   */
+  readonly itemCurrencyId: string | null
+  readonly itemAmount: AmountView | null
+  readonly exchangeRate: string | null
+  readonly rateDay: string | null
+  /** P2-f1d (madde 2): the beneficiary account that allocated a credit a balance transfer moved to it (both or neither). */
+  readonly allocationPartyId: string | null
+  readonly allocationAccountId: string | null
+}
+
+export interface CustomerInstrumentAllocationPage {
+  readonly companyId: string
+  readonly instrumentId: string
+  readonly instrumentVersion: string
+  readonly instrumentStatus: CustomerInstrumentStatus
+  readonly currencyId: string
+  readonly originalAmount: AmountView
+  /** The server's figure; a visible zero when nothing is left (or the instrument is no longer endorsed). */
+  readonly unallocatedAmount: AmountView
+  readonly items: readonly CustomerInstrumentAllocationView[]
+}
+
+export type CustomerInstrumentAllocationCommandResult =
+  | {
+      readonly outcome: 'Succeeded'
+      readonly resource: CustomerInstrumentAllocationView
+      readonly isReplay: boolean
+      readonly originalCorrelationId: string
+      readonly issues: readonly ValidationIssue[]
+    }
+  | {
+      readonly outcome: Exclude<CustomerInstrumentCommandResult['outcome'], 'Succeeded'>
+      readonly resource: null
+      readonly isReplay: boolean
+      readonly originalCorrelationId: string
+      readonly issues: readonly ValidationIssue[]
+    }
+
+export interface CreateCustomerInstrumentAllocationRequest {
+  readonly allocationId: string
+  readonly instrumentId: string
+  readonly expectedInstrumentVersion: string
+  readonly openItemId: string
+  readonly expectedOpenItemVersion: string
+  readonly amount: string
+  readonly reason: string
+  readonly economicDate: string
+  /** P2-f1d: a cross-currency pair names the FOREIGN side's currency (the amount's); left out for the same currency. */
+  readonly amountCurrencyId?: string
+}
+
+export interface ReleaseCustomerInstrumentAllocationRequest {
+  readonly allocationId: string
+  readonly expectedAllocationVersion: string
+  readonly expectedOpenItemVersion: string
+  readonly reason: string
+  readonly economicDate: string
+}
+
+function decodeIssues(value: unknown): ValidationIssue[] | null {
+  if (!Array.isArray(value)) return null
+  const issues: ValidationIssue[] = []
+  for (const raw of value) {
+    if (!isRecord(raw) || !hasExactKeys(raw, ['field', 'code']) || typeof raw.field !== 'string' || !isText(raw.code)) {
+      return null
+    }
+    issues.push({ field: raw.field, code: raw.code })
+  }
+  return issues
+}
+
+export function decodeCustomerInstrumentOverdueEndorsementPage(
+  value: unknown,
+  companyId: string,
+  asOf: string,
+): Decoded<CustomerInstrumentOverdueEndorsementPage> {
+  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'asOf', 'items', 'windowFull'])) return FAIL
+  if (value.companyId !== companyId || value.asOf !== asOf || !Array.isArray(value.items)
+    || typeof value.windowFull !== 'boolean') {
+    return FAIL
+  }
+  const items: CustomerInstrumentView[] = []
+  for (const raw of value.items) {
+    const item = decodeCustomerInstrument(raw, companyId)
+    // Only an endorsed, not settled instrument due before the as-of day belongs in this list.
+    if (!item.ok || item.value.status !== 'Endorsed' || !(item.value.dueOn < asOf)) return FAIL
+    items.push(item.value)
+  }
+  return ok({ companyId, asOf, items, windowFull: value.windowFull })
+}
+
+export function decodeCustomerInstrumentBulkSettleResult(
+  value: unknown,
+  companyId: string,
+  requested: readonly string[],
+): Decoded<CustomerInstrumentBulkSettleResult> {
+  const keys = ['outcome', 'companyId', 'items', 'isReplay', 'originalCorrelationId', 'issues']
+  if (!isRecord(value) || !hasExactKeys(value, keys)) return FAIL
+  if (typeof value.outcome !== 'string' || !COMMAND_OUTCOMES.includes(value.outcome) || value.companyId !== companyId
+    || !Array.isArray(value.items) || typeof value.isReplay !== 'boolean' || typeof value.originalCorrelationId !== 'string') {
+    return FAIL
+  }
+  const issues = decodeIssues(value.issues)
+  if (issues === null) return FAIL
+  const items: CustomerInstrumentBulkSettleItemResult[] = []
+  for (const raw of value.items) {
+    const itemKeys = ['instrumentId', 'outcome', 'resource', 'isReplay', 'originalCorrelationId', 'issues']
+    if (!isRecord(raw) || !hasExactKeys(raw, itemKeys) || !isBoundUuid(raw.instrumentId)) return FAIL
+    if (typeof raw.outcome !== 'string' || !COMMAND_OUTCOMES.includes(raw.outcome) || typeof raw.isReplay !== 'boolean'
+      || typeof raw.originalCorrelationId !== 'string' || (raw.isReplay && raw.originalCorrelationId.length === 0)) {
+      return FAIL
+    }
+    const itemIssues = decodeIssues(raw.issues)
+    if (itemIssues === null) return FAIL
+    let resource: CustomerInstrumentView | null = null
+    if (raw.outcome === 'Succeeded') {
+      const decoded = decodeCustomerInstrument(raw.resource, companyId)
+      if (!decoded.ok || decoded.value.id !== raw.instrumentId || decoded.value.status !== 'EndorsementSettled') return FAIL
+      resource = decoded.value
+    } else if (raw.resource !== null) {
+      return FAIL
+    }
+    items.push({
+      instrumentId: raw.instrumentId,
+      outcome: raw.outcome as CustomerInstrumentCommandResult['outcome'],
+      resource,
+      isReplay: raw.isReplay,
+      originalCorrelationId: raw.originalCorrelationId,
+      issues: itemIssues,
+    })
+  }
+  // A processed request answers every requested instrument once, in order; a refused one answers none.
+  if (value.outcome === 'Succeeded'
+    ? items.length !== requested.length || items.some((item, index) => item.instrumentId !== requested[index])
+    : items.length !== 0) {
+    return FAIL
+  }
+  return ok({
+    outcome: value.outcome as CustomerInstrumentCommandResult['outcome'],
+    companyId,
+    items,
+    isReplay: value.isReplay,
+    originalCorrelationId: value.originalCorrelationId,
+    issues,
+  })
+}
+
+const ALLOCATION_KEYS = [
+  'id', 'companyId', 'instrumentId', 'openItemId', 'currencyId', 'amount', 'status', 'version', 'reason', 'economicDate',
+  'createdBy', 'createdAtUtc', 'releaseKind', 'releasedBy', 'releasedAtUtc', 'releaseReason', 'releaseEconomicDate',
+  'itemCurrencyId', 'itemAmount', 'exchangeRate', 'rateDay', 'allocationPartyId', 'allocationAccountId',
+] as const
+const RELEASE_KINDS: readonly string[] = ['Command', 'Dishonour', 'InvoiceCancellation']
+
+export function decodeCustomerInstrumentAllocation(
+  value: unknown,
+  companyId: string,
+): Decoded<CustomerInstrumentAllocationView> {
+  if (!isRecord(value) || !hasExactKeys(value, ALLOCATION_KEYS)) return FAIL
+  const v = value
+  if (!isBoundUuid(v.id) || v.companyId !== companyId || !isBoundUuid(v.instrumentId) || !isBoundUuid(v.openItemId)
+    || !isBoundUuid(v.currencyId) || !isOpaqueVersion(v.version)
+    || !isText(v.reason) || !isDate(v.economicDate) || !isText(v.createdBy) || !isInstant(v.createdAtUtc)) {
+    return FAIL
+  }
+  const amount = decodeAmount(v.amount, v.currencyId)
+  if (amount === null) return FAIL
+  // The database's CK_CustomerInstrumentAllocations_Status / _Release, read back.
+  if (v.status === 'Active') {
+    if (v.releaseKind !== null || v.releasedBy !== null || v.releasedAtUtc !== null || v.releaseReason !== null
+      || v.releaseEconomicDate !== null) {
+      return FAIL
+    }
+  } else if (v.status === 'Released') {
+    if (typeof v.releaseKind !== 'string' || !RELEASE_KINDS.includes(v.releaseKind) || !isText(v.releasedBy)
+      || !isInstant(v.releasedAtUtc) || !isText(v.releaseReason) || !isDate(v.releaseEconomicDate)
+      || v.releaseEconomicDate < v.economicDate) {
+      return FAIL
+    }
+  } else {
+    return FAIL
+  }
+  // P2-f1d: the database's CK_CustomerInstrumentAllocations_CrossCurrency / _Beneficiary, read back.
+  let itemAmount: AmountView | null = null
+  if (v.itemCurrencyId === null) {
+    if (v.itemAmount !== null || v.exchangeRate !== null || v.rateDay !== null) return FAIL
+  } else {
+    if (!isBoundUuid(v.itemCurrencyId) || v.itemCurrencyId === v.currencyId || typeof v.exchangeRate !== 'string'
+      || !isPositiveDecimalText(v.exchangeRate) || !isDate(v.rateDay)) {
+      return FAIL
+    }
+    itemAmount = decodeAmount(v.itemAmount, v.itemCurrencyId)
+    if (itemAmount === null || itemAmount.disclosure !== amount.disclosure) return FAIL
+  }
+  if (v.allocationPartyId === null ? v.allocationAccountId !== null
+    : !isBoundUuid(v.allocationPartyId) || !isBoundUuid(v.allocationAccountId)) {
+    return FAIL
+  }
+  return ok({
+    id: v.id,
+    companyId,
+    instrumentId: v.instrumentId,
+    openItemId: v.openItemId,
+    currencyId: v.currencyId,
+    amount,
+    status: v.status as CustomerInstrumentAllocationStatus,
+    version: v.version,
+    reason: v.reason,
+    economicDate: v.economicDate,
+    createdBy: v.createdBy,
+    createdAtUtc: v.createdAtUtc,
+    releaseKind: v.releaseKind as CustomerInstrumentAllocationReleaseKind | null,
+    releasedBy: v.releasedBy as string | null,
+    releasedAtUtc: v.releasedAtUtc as string | null,
+    releaseReason: v.releaseReason as string | null,
+    releaseEconomicDate: v.releaseEconomicDate as string | null,
+    itemCurrencyId: v.itemCurrencyId as string | null,
+    itemAmount,
+    exchangeRate: v.exchangeRate as string | null,
+    rateDay: v.rateDay as string | null,
+    allocationPartyId: v.allocationPartyId as string | null,
+    allocationAccountId: v.allocationAccountId as string | null,
+  })
+}
+
+export function decodeCustomerInstrumentAllocationPage(
+  value: unknown,
+  companyId: string,
+  instrumentId: string,
+): Decoded<CustomerInstrumentAllocationPage> {
+  const keys = ['companyId', 'instrumentId', 'instrumentVersion', 'instrumentStatus', 'currencyId', 'originalAmount',
+    'unallocatedAmount', 'items']
+  if (!isRecord(value) || !hasExactKeys(value, keys)) return FAIL
+  const v = value
+  if (v.companyId !== companyId || v.instrumentId !== instrumentId || !isOpaqueVersion(v.instrumentVersion)
+    || typeof v.instrumentStatus !== 'string' || !STATUSES.includes(v.instrumentStatus) || !isBoundUuid(v.currencyId)
+    || !Array.isArray(v.items)) {
+    return FAIL
+  }
+  const originalAmount = decodeAmount(v.originalAmount, v.currencyId)
+  // Zero is a real figure for what is left (non-negative), never a placeholder; both follow one disclosure decision.
+  const unallocatedAmount = decodeRiskAmount(v.unallocatedAmount, v.currencyId)
+  if (originalAmount === null || unallocatedAmount === null || originalAmount.disclosure !== unallocatedAmount.disclosure) {
+    return FAIL
+  }
+  const items: CustomerInstrumentAllocationView[] = []
+  for (const raw of v.items) {
+    const item = decodeCustomerInstrumentAllocation(raw, companyId)
+    if (!item.ok || item.value.instrumentId !== instrumentId || item.value.currencyId !== v.currencyId) return FAIL
+    items.push(item.value)
+  }
+  return ok({
+    companyId,
+    instrumentId,
+    instrumentVersion: v.instrumentVersion,
+    instrumentStatus: v.instrumentStatus as CustomerInstrumentStatus,
+    currencyId: v.currencyId,
+    originalAmount,
+    unallocatedAmount,
+    items,
+  })
+}
+
+export function decodeCustomerInstrumentAllocationCommandResult(
+  value: unknown,
+  companyId: string,
+): Decoded<CustomerInstrumentAllocationCommandResult> {
+  if (!isRecord(value) || !hasExactKeys(value, ['outcome', 'resource', 'isReplay', 'originalCorrelationId', 'issues'])) {
+    return FAIL
+  }
+  if (typeof value.outcome !== 'string' || !COMMAND_OUTCOMES.includes(value.outcome) || typeof value.isReplay !== 'boolean'
+    || typeof value.originalCorrelationId !== 'string' || (value.isReplay && value.originalCorrelationId.length === 0)) {
+    return FAIL
+  }
+  const issues = decodeIssues(value.issues)
+  if (issues === null) return FAIL
+  const common = { isReplay: value.isReplay, originalCorrelationId: value.originalCorrelationId, issues }
+  if (value.outcome === 'Succeeded') {
+    const resource = decodeCustomerInstrumentAllocation(value.resource, companyId)
+    return resource.ok ? ok({ outcome: 'Succeeded', resource: resource.value, ...common }) : FAIL
+  }
+  if (value.resource !== null) return FAIL
+  return ok({
+    outcome: value.outcome as Exclude<CustomerInstrumentCommandResult['outcome'], 'Succeeded'>,
+    resource: null,
+    ...common,
   })
 }

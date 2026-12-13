@@ -24,6 +24,13 @@ host adaptörüyle (`GoymenERP.Api/ReportingRuntime`) bağlanır; hesap (yaş, y
   iş günüdür; başka birimdeki pay çevrilmez (503).
 - **Alacak/borç yaşlandırma (YOL-D30):** gecikme vadeden; 0-30 / 31-60 / 61-90 / 90+; vadesi gelmemişler ve vadesi
   bilinmeyenler ayrı sütun; cari × cari hesap × para birimi; para birimleri çevrilmez, toplanmaz; 10 000 kalem üstü 503.
+  **Düzen değişikliği (P2-e3, YOL-D115/YOL-D116, SINAN-CEVAP 7654029844 ve 7655514554 madde 2):** `party-aging` ekranı, dışa
+  aktarımı ve denetçi paketinin `receivables-aging.csv` / `payables-aging.csv` bölümleri sonda tek bir yeni kolon taşır:
+  `dishonouredInstrument` (Bayrak, başlık "Karşılıksız evrak"). Açılış dosyasının karşılıksız evrak alacağı
+  (`opening.dishonoured-instrument-receivable.v1`) ve açılış evrakının yeniden açılan alacağı
+  (`opening.instrument-reopened-receivable.v1`) kendi satırında `Evet` ile durur; bu yüzden aynı cari × cari hesap × para birimi
+  artık **iki satırda** görünebilir (bayrağa göre ayrılır). Bayrak kolonu seçimden çıkarılamaz: onu dışarıda bırakan kayıtlı
+  görünüm veya dışa aktarım isteğine sona eklenir (`ReportingCatalogV1.RequiredColumns`), ekranda kutusu kapalıdır.
 - **Grup şirketi (YOL-D31):** cari kartındaki cari ↔ şirket bağlantısı (`Party.GroupCompanyId`; Cari ekranında "Grup şirketi
   bağlantısı" paneli, izin `counterparty.parties.group-company-link.update`, kimseye verilmedi). VKN eşleşmesi grup şirketi
   saymaz. Döküm: bağlantılı carilerin (aktif şirketin kendisi hariç) Finance alt defter kalemleri, dönemde kabul edilenler.

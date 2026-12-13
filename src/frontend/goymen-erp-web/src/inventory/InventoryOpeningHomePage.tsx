@@ -13,8 +13,8 @@ export function InventoryOpeningHomePage() {
   }
   const last = recallLastOpeningCount(lastOpeningCountKey(shell.sessionEpoch, actorId, companyId))
   return <main className={styles.page}>
-    <header className={styles.header}><div><p className={styles.eyebrow}>ST-05-OPENING</p><h1>İlk stok / açılış sayımı</h1></div></header>
-    <p>Bir lokasyondaki fiziksel parçaları gerçek ürün, stok birimi ve etiket kimliğiyle tek atomik sayımda kaydedin.</p>
+    <header className={styles.header}><div><h1>İlk stok / açılış sayımı</h1></div></header>
+    <p>Bir lokasyondaki parçaları ürünü, stok birimi ve etiketiyle tek seferde sayıp kaydedin.</p>
     <div className={styles.actions}>
       <Link className={styles.primaryLink} to={INVENTORY_OPENING_ROUTE.create}>Yeni açılış sayımı</Link>
       <Link to={INVENTORY_OPENING_ROUTE.batch}>Dosyadan toplu açılış</Link>

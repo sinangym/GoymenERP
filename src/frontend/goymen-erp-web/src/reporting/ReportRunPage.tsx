@@ -10,7 +10,7 @@ import { Button } from '../ui/Button'
 import { useReportCatalog } from './useReportCatalog'
 import { useReportDownloadScope } from './useReportDownloadScope'
 import { createSavedView, exportReport, fetchSavedViews, passivateSavedView, runReport, updateSavedView } from './reportingApi'
-import { REPORTING_ROUTE, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
+import { REPORTING_ROUTE, requiredColumns, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
 import { namedProblem, refusalText } from './reportingProblems'
 import { REPORTING_TEXT as T } from './reportingText'
 import styles from './Reporting.module.css'
@@ -75,6 +75,7 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
   return <section className={styles.page} aria-labelledby="report-heading">
     <Link to={REPORTING_ROUTE.center}>{T.back}</Link>
     <h1 id="report-heading">{title}</h1>
+    {T.descriptions[definition.id] === undefined ? null : <p className={styles.note}>{T.descriptions[definition.id]}</p>}
     <form className={styles.form} aria-label={T.parameters} onSubmit={(event) => { event.preventDefault(); setPage(1); setSubmitted({ ...draft }) }}>
       {definition.parameters.map((parameter) => <label key={parameter.id}>
         <span>{T.parameterLabels[parameter.id] ?? parameter.id}{parameter.required ? ` (${T.required})` : ''}</span>
@@ -91,14 +92,15 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
     <fieldset className={styles.columns}>
       <legend>{T.columns}</legend>
       {definition.columns.map((column) => <label key={column.id}>
-        <input type="checkbox" checked={selected.includes(column.id)} onChange={(event) => setSelected(event.target.checked
+        <input type="checkbox" checked={selected.includes(column.id)} disabled={requiredColumns(definition.id).includes(column.id)}
+          onChange={(event) => setSelected(event.target.checked
           ? definition.columns.map((item) => item.id).filter((id) => id === column.id || selected.includes(id))
           : selected.filter((id) => id !== column.id || selected.length === 1))} />
         {T.columnLabels[column.id] ?? column.id}
       </label>)}
     </fieldset>
     <SavedViews company={company} definition={definition} parameters={draft} columns={selected}
-      onApply={(view) => { setDraft({ ...view.parameters }); setSelected(view.columns) }} />
+      onApply={(view) => { setDraft({ ...view.parameters }); setSelected(withRequiredColumns(definition, view.columns)) }} />
     {submitted === null ? null
       : problem !== null ? <p role="alert" className={styles.problem}>{problem}</p>
         : table === null
@@ -110,9 +112,16 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
   </section>
 }
 
-function Cell({ column, value }: { readonly column: ReportColumn; readonly value: string | null }) {
+function withRequiredColumns(definition: ReportDefinition, columns: readonly string[]): readonly string[] {
+  const required = requiredColumns(definition.id).filter((id) => !columns.includes(id))
+  return definition.columns.map((column) => column.id).filter((id) => columns.includes(id) || required.includes(id))
+}
+
+function Cell({ reportId, column, value }: { readonly reportId: string; readonly column: ReportColumn; readonly value: string | null }) {
   if (value === null) return <td className={styles.note}>{T.unknownCell}</td>
   if (column.kind === 'flag') return <td>{value === 'true' ? T.flagTrue : T.flagFalse}</td>
+  const label = T.cellValueLabels[reportId]?.[column.id]?.[value]
+  if (label !== undefined) return <td>{label}</td>
   if (column.kind === 'instant') return <td><time dateTime={value}>{value}</time></td>
   return <td className={column.kind === 'number' ? styles.number : undefined}>{value}</td>
 }
@@ -133,7 +142,7 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
         <table className={styles.table}>
           <caption>{title} — {T.page} {table.page}</caption>
           <thead><tr>{shown.map(({ column }) => <th key={column.id} scope="col">{T.columnLabels[column.id] ?? column.id}</th>)}</tr></thead>
-          <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{shown.map(({ column, index }) => <Cell key={column.id} column={column} value={row[index]} />)}</tr>)}</tbody>
+          <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{shown.map(({ column, index }) => <Cell key={column.id} reportId={definition.id} column={column} value={row[index]} />)}</tr>)}</tbody>
         </table>
       </div>}
     <div className={styles.actions}>

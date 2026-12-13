@@ -549,7 +549,16 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         "([Outcome] = 1 AND [RefusalJson] IS NULL) OR ([Outcome] = 2 AND [RefusalJson] IS NOT NULL AND ISJSON([RefusalJson]) = 1)";
 
     /// <summary>UX_InvoiceLines_ActiveShipment (AT-055, SAT-D94): a shipment is on at most one active invoice line.</summary>
-    internal const string ActiveInvoiceShipmentFilter = "[ReleasedAtUtc] IS NULL";
+    internal const string ActiveInvoiceShipmentFilter = "[ReleasedAtUtc] IS NULL AND [ShipmentId] IS NOT NULL";
+
+    /// <summary>
+    /// B2c-3: an invoice line has exactly one source — a shipment share (all four dispatch facts, no service unit flag) or a service
+    /// (HZM) order line (no dispatch fact, no kg information, the service unit flag set).
+    /// </summary>
+    internal const string InvoiceLineSourceConstraint =
+        "([ShipmentId] IS NOT NULL AND [DispatchNoteId] IS NOT NULL AND [DispatchNoteNumber] IS NOT NULL AND [NoteLineNo] IS NOT NULL "
+        + "AND [ServiceUnitIsKilogram] IS NULL) OR ([ShipmentId] IS NULL AND [DispatchNoteId] IS NULL AND [DispatchNoteNumber] IS NULL "
+        + "AND [NoteLineNo] IS NULL AND [TheoreticalKg] IS NULL AND [ActualKg] IS NULL AND [ServiceUnitIsKilogram] IS NOT NULL)";
 
     /// <summary>CK_Invoices_Rate (SAT-D172): a TL invoice carries no rate; a foreign-currency invoice all five rate facts.</summary>
     internal const string InvoiceRateConstraint =
@@ -949,6 +958,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.ToTable("DraftLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_DraftLines_LineNo", "[LineNo] >= 1");
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
+            table.HasCheckConstraint("CK_DraftLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_DraftLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [OrderUnitId] <> '00000000-0000-0000-0000-000000000000' AND [OrderUnitProfileId] <> '00000000-0000-0000-0000-000000000000'");
@@ -980,7 +991,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.Property(x => x.ProductCode).HasMaxLength(128).IsRequired();
         entity.Property(x => x.ProductName).HasMaxLength(256).IsRequired();
         entity.Property(x => x.ProductEffectiveOn).HasColumnType("date");
-        entity.Property(x => x.StockUnitProfileVersion).HasMaxLength(128).IsRequired();
+        entity.Property(x => x.StockUnitProfileVersion).HasMaxLength(128);
         entity.Property(x => x.SalesUnitProfileVersion).HasMaxLength(128).IsRequired();
         entity.Property(x => x.OrderUnitBindingProfileVersion).HasMaxLength(128).IsRequired();
         entity.Property(x => x.OrderUnitCode).HasMaxLength(64).IsRequired();
@@ -1124,6 +1135,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.ToTable("QuoteLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_QuoteLines_LineNo", "[LineNo] >= 1");
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
+            table.HasCheckConstraint("CK_QuoteLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_QuoteLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [OrderUnitId] <> '00000000-0000-0000-0000-000000000000' AND [OrderUnitProfileId] <> '00000000-0000-0000-0000-000000000000'");
@@ -1141,7 +1154,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.Property(x => x.ProductCode).HasMaxLength(128).IsRequired();
         line.Property(x => x.ProductName).HasMaxLength(256).IsRequired();
         line.Property(x => x.ProductEffectiveOn).HasColumnType("date");
-        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128).IsRequired();
+        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128);
         line.Property(x => x.SalesUnitProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitBindingProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitCode).HasMaxLength(64).IsRequired();
@@ -1286,6 +1299,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.ToTable("RequestLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_RequestLines_LineNo", "[LineNo] >= 1");
+            // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
+            table.HasCheckConstraint("CK_RequestLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_RequestLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [OrderUnitId] <> '00000000-0000-0000-0000-000000000000' AND [OrderUnitProfileId] <> '00000000-0000-0000-0000-000000000000'");
@@ -1301,7 +1316,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.Property(x => x.ProductCode).HasMaxLength(128).IsRequired();
         line.Property(x => x.ProductName).HasMaxLength(256).IsRequired();
         line.Property(x => x.ProductEffectiveOn).HasColumnType("date");
-        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128).IsRequired();
+        line.Property(x => x.StockUnitProfileVersion).HasMaxLength(128);
         line.Property(x => x.SalesUnitProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitBindingProfileVersion).HasMaxLength(128).IsRequired();
         line.Property(x => x.OrderUnitCode).HasMaxLength(64).IsRequired();
@@ -1417,13 +1432,16 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                 "ISJSON([TaxJson]) = 1 AND ([PricingJson] IS NULL OR ISJSON([PricingJson]) = 1)");
             // SAT-D434 (AK-4): a piece line's kg information is both values or neither, each positive.
             table.HasCheckConstraint("CK_InvoiceLines_KilogramInformation", InvoiceLineKilogramInformationConstraint);
+            table.HasCheckConstraint("CK_InvoiceLines_Source", InvoiceLineSourceConstraint);
             table.HasTrigger(InvoiceLineGuardTrigger);
         });
         line.HasKey(x => new { x.CompanyId, x.InvoiceId, x.LineNo });
         line.HasIndex(x => new { x.CompanyId, x.LineId }).IsUnique().HasDatabaseName("UX_InvoiceLines_LineId");
         line.HasIndex(x => new { x.CompanyId, x.ShipmentId }).IsUnique().HasDatabaseName("UX_InvoiceLines_ActiveShipment")
             .HasFilter(ActiveInvoiceShipmentFilter);
-        line.Property(x => x.DispatchNoteNumber).HasMaxLength(SalesInvoice.MaximumDispatchNumberLength).IsRequired();
+        // B2c-3: the cap sum of a service line's active invoiced quantity reads by order line.
+        line.HasIndex(x => new { x.CompanyId, x.SalesOrderLineId }).HasDatabaseName("IX_InvoiceLines_CompanyId_SalesOrderLineId");
+        line.Property(x => x.DispatchNoteNumber).HasMaxLength(SalesInvoice.MaximumDispatchNumberLength);
         line.Property(x => x.ShipmentDate).HasColumnType("date");
         line.Property(x => x.Quantity).HasPrecision(18, 3);
         line.Property(x => x.QuantityText).HasMaxLength(128).IsRequired();
@@ -1670,12 +1688,15 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                 + "AND [Revision] >= 0 AND [DraftVersion] >= 5 AND LEN([CancelledBy]) > 0 AND LEN([Reason]) > 0 "
                 + "AND LEN([ImpactToken]) > 0 AND LEN([CorrelationId]) > 0");
             table.HasCheckConstraint("CK_DraftCancellations_Impact", "ISJSON([ImpactJson]) = 1");
+            table.HasCheckConstraint("CK_DraftCancellations_InvoicedServiceLines",
+                "[InvoicedServiceLinesJson] IS NULL OR ISJSON([InvoicedServiceLinesJson]) = 1");
         });
         cancellation.HasKey(x => new { x.CompanyId, x.DraftId });
         cancellation.Property(x => x.CancelledBy).HasMaxLength(SalesOrderDraft.MaximumActorLength).IsRequired();
         cancellation.Property(x => x.Reason).HasMaxLength(SalesOrderDraft.MaximumCancellationReasonLength).IsRequired();
         cancellation.Property(x => x.ImpactToken).HasMaxLength(128).IsRequired();
         cancellation.Property(x => x.ImpactJson).HasColumnType("nvarchar(max)").IsRequired();
+        cancellation.Property(x => x.InvoicedServiceLinesJson).HasColumnType("nvarchar(max)");
         cancellation.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         cancellation.HasOne<DraftRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.DraftId })

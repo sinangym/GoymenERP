@@ -60,6 +60,9 @@ public sealed class FinancePermissionPort(
         // approve the other. A new name here would be a grant nobody decided.
         FinanceAction.ProposeBankAccountIbanChange => ErpPermissions.FinanceBankAccountPropose,
         FinanceAction.ApproveBankAccountIbanChange => ErpPermissions.FinanceBankAccountApprove,
+        // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): whoever may propose a bank account gives or changes its
+        // code directly, without Ö4. The existing name, deliberately; a new one would be a grant nobody decided.
+        FinanceAction.SetBankAccountCode => ErpPermissions.FinanceBankAccountPropose,
         FinanceAction.SaveManualBankPaymentDraft => FinancePermissionNames.ManualBankPaymentDraftSave,
         FinanceAction.ReadManualBankPayments => FinancePermissionNames.ManualBankPaymentDraftRead,
         FinanceAction.ApproveManualBankPayment => FinancePermissionNames.ManualBankPaymentApprove,
@@ -81,6 +84,13 @@ public sealed class FinancePermissionPort(
         FinanceAction.ReceiveCustomerInstrument => FinancePermissionNames.CustomerInstrumentReceive,
         FinanceAction.ChangeCustomerInstrumentStatus => FinancePermissionNames.CustomerInstrumentStatusChange,
         FinanceAction.CollectCustomerInstrument => FinancePermissionNames.CustomerInstrumentCollect,
+        FinanceAction.EndorseCustomerInstrument => FinancePermissionNames.CustomerInstrumentEndorse,
+        // P2-f1b: the given instrument register's own names, registered centrally (company-wide; not Critical; no grant).
+        FinanceAction.ReadGivenInstruments => FinancePermissionNames.GivenInstrumentRead,
+        FinanceAction.ReadGivenInstrumentAmount => FinancePermissionNames.GivenInstrumentAmountRead,
+        FinanceAction.IssueGivenInstrument => FinancePermissionNames.GivenInstrumentIssue,
+        FinanceAction.PayGivenInstrument => FinancePermissionNames.GivenInstrumentPay,
+        FinanceAction.ChangeGivenInstrumentStatus => FinancePermissionNames.GivenInstrumentStatusChange,
         // The party ledger's own names; Unavailable (503) until the central registry knows them.
         FinanceAction.ReadPartyLedger => FinancePermissionNames.PartyLedgerRead,
         FinanceAction.ReadPartyLedgerAmount => FinancePermissionNames.PartyLedgerAmountRead,
@@ -108,6 +118,9 @@ public sealed class FinancePermissionPort(
         FinanceAction.ProposeCredit => ErpPermissions.FinanceCreditsPropose,
         FinanceAction.ApproveCredit => ErpPermissions.FinanceCreditsApprove,
         FinanceAction.RecordPartyBalanceTransfer => FinancePartyBalanceTransferPermissionsV1.Record,
+        // FX-F (FNS-D157/D144): the party offset's own names (company-wide; not Critical; no grant).
+        FinanceAction.ProposePartyOffset => FinancePartyOffsetPermissionsV1.Propose,
+        FinanceAction.ApprovePartyOffset => FinancePartyOffsetPermissionsV1.Approve,
         // WP12 (FNS-D13/D52): the statement import's own names, registered centrally (company-wide; not Critical; no grant).
         FinanceAction.ImportBankStatement => FinanceBankStatementPermissionsV1.Import,
         FinanceAction.ReadBankStatements => FinanceBankStatementPermissionsV1.Read,

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Reporting.Domain;
+using GoymenERP.Modules.Reporting.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Reporting.UnitTests;
@@ -330,15 +331,57 @@ public sealed class ReportingServiceTests
             new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null);
         Assert.Equal(new[] { (ReportingHarness.Company, true) }, harness.PartyAging.Asked.ToArray());
         Assert.Equal(2, table.Rows.Count);
-        Assert.Equal(new string?[] { party.ToString("D"), account.ToString("D"), tryCurrency.ToString("D"), "100.5", "10", "0", "0", "5", "1", "116.5", "4" },
+        Assert.Equal(new string?[] { party.ToString("D"), account.ToString("D"), tryCurrency.ToString("D"), "100.5", "10", "0", "0", "5", "1", "116.5", "4", "false" },
             table.Rows[0].ToArray());
-        Assert.Equal(new string?[] { "0", "0", "7", "0", "0", "0", "7", "1" }, table.Rows[1].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "0", "0", "7", "0", "0", "0", "7", "1", "false" }, table.Rows[1].Skip(3).ToArray());
 
         Assert.Equal(403, (await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead)
             .RunAsync("party-aging", new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "payable" }, null, null))).StatusCode);
         harness.PartyAging.WindowFull = true;
         Assert.Equal((503, ReportingProblemCodesV1.SourceWindowFull), await Code(() => harness.Service(Reader, permissions)
             .RunAsync("party-aging", new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null)));
+    }
+
+    [Fact]
+    public async Task Party_aging_keeps_a_dishonoured_instrument_receivable_in_its_own_flagged_row_beside_the_accounts_invoices()
+    {
+        // P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): shown apart from invoice receivables.
+        var harness = new ReportingHarness();
+        var party = Guid.Parse("e0000000-0000-4000-8000-000000000003");
+        var account = Guid.Parse("e1000000-0000-4000-8000-000000000003");
+        var tryCurrency = Guid.Parse("e2000000-0000-4000-8000-000000000001");
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 12, 1), "100"));
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 10, 1), "40", DishonouredInstrument: true));
+        var permissions = new[] { ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead };
+        var table = await harness.Service(Reader, permissions).RunAsync("party-aging",
+            new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null);
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal(new string?[] { "100", "0", "0", "0", "0", "0", "100", "1", "false" }, table.Rows[0].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "0", "0", "40", "0", "0", "0", "40", "1", "true" }, table.Rows[1].Skip(3).ToArray());
+        Assert.Equal("dishonouredInstrument", ReportingCatalogV1.Find(ReportingCatalogV1.PartyAging)!.Columns[^1].Id);
+        Assert.Equal("Karşılıksız evrak", ReportingTextsTrV1.Header("dishonouredInstrument"));
+    }
+
+    [Fact]
+    public async Task A_party_aging_export_or_saved_view_that_leaves_out_the_dishonoured_flag_keeps_it_so_rows_stay_distinct()
+    {
+        // P2-e3 review B: without the flag two rows of the same party, account and currency would look alike.
+        var harness = new ReportingHarness();
+        var party = Guid.Parse("e0000000-0000-4000-8000-000000000004");
+        var account = Guid.Parse("e1000000-0000-4000-8000-000000000004");
+        var tryCurrency = Guid.Parse("e2000000-0000-4000-8000-000000000001");
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 12, 1), "100"));
+        harness.PartyAging.Receivables.Add(new(party, account, tryCurrency, new DateOnly(2026, 10, 1), "40", DishonouredInstrument: true));
+        var parameters = new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" };
+        var file = await harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead,
+            ErpPermissions.ReportingExport).ExportAsync("party-aging", new ReportingExportRequestV1("csv", parameters, 1, 100, ["partyId", "total"]));
+        var text = Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
+        Assert.Equal($"Cari kimliği,Toplam açık,Karşılıksız evrak\r\n{party:D},100,Hayır\r\n{party:D},40,Evet\r\n", text);
+        var view = await harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead)
+            .CreateSavedViewAsync(new ReportingSavedViewRequestV1("party-aging", "SENTETIK", parameters, ["partyId", "total"], null), Meta("pa"));
+        Assert.Equal(["partyId", "total", "dishonouredInstrument"], view.View.Columns);
+        Assert.Equal(["dishonouredInstrument"], ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.PartyAging));
+        Assert.Empty(ReportingCatalogV1.RequiredColumns(ReportingCatalogV1.StockAging));
     }
 
     [Fact]
@@ -596,6 +639,138 @@ public sealed class ReportingServiceTests
     private static Dictionary<string, string?> SensitiveParameters(string reportId) => reportId == "party-aging"
         ? new() { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }
         : new() { ["from"] = "2026-01-01", ["to"] = "2026-11-22" };
+
+    private static readonly string[] ReturnRead = [ErpPermissions.SalesReturnsRead, ErpPermissions.SalesOrdersPriceRead];
+    private static readonly Guid ReturnParty = Guid.Parse("e0000000-0000-4000-8000-000000000101");
+    private static readonly Guid ReturnCurrency = Guid.Parse("e2000000-0000-4000-8000-000000000101");
+
+    private static Dictionary<string, string?> ReturnPeriod() => new() { ["from"] = "2026-11-01", ["to"] = "2026-11-30" };
+
+    private static ReportingCustomerReturnSourceRowV1 ReturnRow(int number, DateOnly date, string state = "PendingApproval",
+        string amount = "240.00") => new(Guid.Parse($"7e000000-0000-4000-8000-{number:D12}"), $"SENTETIK-MIF-{number}", date,
+        $"SENTETIK-FTR-{number}", ReturnParty, state, ReturnCurrency, amount, number % 2 == 1, false, 1,
+        new DateTimeOffset(2026, 11, 7, 8, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task The_customer_return_report_is_listed_only_for_the_sales_return_list_gate_and_runs_the_owner_rows_unchanged()
+    {
+        var harness = new ReportingHarness();
+        Assert.DoesNotContain((await harness.Service(Reader, ErpPermissions.SalesReturnsRead).ListReportsAsync()).Reports,
+            report => report.Id == ReportingCatalogV1.CustomerReturns);
+        Assert.DoesNotContain((await harness.Service(Reader, ErpPermissions.SalesOrdersPriceRead).ListReportsAsync()).Reports,
+            report => report.Id == ReportingCatalogV1.CustomerReturns);
+        var listed = Assert.Single((await harness.Service(Reader, ReturnRead).ListReportsAsync()).Reports);
+        Assert.Equal(("customer-returns", "sales", false), (listed.Id, listed.OwnerModule, listed.CanExport));
+        Assert.Equal(403, (await Assert.ThrowsAsync<ReportingException>(() =>
+            harness.Service(Reader, ErpPermissions.SalesReturnsRead).RunAsync("customer-returns", ReturnPeriod(), null, null))).StatusCode);
+        Assert.Empty(harness.CustomerReturns.Asked);
+
+        harness.CustomerReturns.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 1), "Finalized", "1180.40"));
+        harness.CustomerReturns.Rows.Add(ReturnRow(2, new DateOnly(2026, 11, 30), "Draft", "-0.005"));
+        harness.CustomerReturns.HasMore = true;
+        var table = await harness.Service(Reader, ReturnRead).RunAsync("customer-returns", ReturnPeriod(), 2, 2);
+        Assert.Equal((ReportingHarness.Company, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), 2, 2), Assert.Single(harness.CustomerReturns.Asked));
+        Assert.Equal(ReportingCatalogV1.Find("customer-returns")!.Columns.Select(column => column.Id), table.Columns);
+        // Sales' exact amount text passes unchanged (never re-rounded or recomputed); the state is Sales' wire name.
+        Assert.Equal(new string?[] { "SENTETIK-MIF-1", "2026-11-01", "SENTETIK-FTR-1", ReturnParty.ToString("D"), "Finalized",
+            ReturnCurrency.ToString("D"), "1180.40", "true", "false", "1", "2026-11-07T08:00:00Z", "7e000000-0000-4000-8000-000000000001" },
+            table.Rows[0].ToArray());
+        Assert.Equal(("Draft", "-0.005"), (table.Rows[1][4], table.Rows[1][6]));
+        Assert.Equal((2, 2, true), (table.Page, table.PageSize, table.HasMore));
+        Assert.Equal(new ReportingSummaryItemV1("pageRows", "2"), Assert.Single(table.Summary));
+    }
+
+    [Fact]
+    public async Task The_customer_return_report_without_a_connected_sales_source_or_with_a_malformed_owner_page_shows_no_rows()
+    {
+        var notConnected = new ReportingHarness();
+        Assert.Equal((503, ReportingProblemCodesV1.SourceNotConnected), await Code(() => new ReportingServiceV1(notConnected.Database(),
+            new FixedCompany(ReportingHarness.Company), new FakeUser(Reader, ReportingHarness.Company), new FakeAuthority(ReturnRead) { ActorId = Reader.ToString("D") },
+            notConnected.StockAging, notConnected.NotConnected, notConnected.Recall, notConnected.Intercompany, notConnected.TrialBalance,
+            notConnected.PartyAging, notConnected.NotConnected, notConnected.Audit, new FakeCorrelation(), new FixedTime())
+            .RunAsync("customer-returns", ReturnPeriod(), null, null)));
+
+        async Task<(int, string)> RunWith(Action<FakeCustomerReturns> arrange)
+        {
+            var harness = new ReportingHarness();
+            arrange(harness.CustomerReturns);
+            return await Code(() => harness.Service(Reader, ReturnRead).RunAsync("customer-returns", ReturnPeriod(), null, null));
+        }
+
+        var unavailable = (503, ReportingProblemCodesV1.SourceUnavailable);
+        Assert.Equal(unavailable, await RunWith(source => source.Rows.Add(ReturnRow(1, new DateOnly(2026, 10, 31)))));
+        Assert.Equal(unavailable, await RunWith(source => source.Rows.Add(ReturnRow(1, new DateOnly(2026, 12, 1)))));
+        Assert.Equal(unavailable, await RunWith(source =>
+        {
+            source.Rows.Add(ReturnRow(2, new DateOnly(2026, 11, 9)));
+            source.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 8)));
+        }));
+        Assert.Equal(unavailable, await RunWith(source =>
+        {
+            source.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 8)));
+            source.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 9)));
+        }));
+        Assert.Equal(unavailable, await RunWith(source => source.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 8), amount: "1,180.40"))));
+        Assert.Equal(unavailable, await RunWith(source => source.AnswerAs = ReportingHarness.OtherCompany));
+        Assert.Equal((403, "forbidden"), await RunWith(source => source.Outcome = ReportingSourceOutcomeV1.Denied));
+        Assert.Equal((503, ReportingProblemCodesV1.SourceNotConnected), await RunWith(source => source.Outcome = ReportingSourceOutcomeV1.NotConnected));
+    }
+
+    [Fact]
+    public async Task A_customer_return_export_needs_the_export_permission_and_keeps_the_return_id_column()
+    {
+        var harness = new ReportingHarness();
+        harness.CustomerReturns.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 7)));
+        var request = new ReportingExportRequestV1("csv", ReturnPeriod(), 1, 100, ["customerDocumentNo", "lineTotalAmount"]);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ReportingException>(() =>
+            harness.Service(Reader, ReturnRead).ExportAsync("customer-returns", request))).StatusCode);
+        var file = await harness.Service(Reader, [.. ReturnRead, ErpPermissions.ReportingExport]).ExportAsync("customer-returns", request);
+        var text = Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
+        Assert.Equal("Müşteri belge no,İade toplamı,İade kimliği\r\nSENTETIK-MIF-1,240.00,7e000000-0000-4000-8000-000000000001\r\n", text);
+        Assert.Equal(("reporting.report.exported.v1", 1), (Assert.Single(harness.Audit.Events).EventType, file.RowCount));
+    }
+
+    [Fact]
+    public async Task A_customer_return_export_writes_the_state_as_the_screen_shows_it_while_the_run_keeps_the_wire_value()
+    {
+        var harness = new ReportingHarness();
+        harness.CustomerReturns.Rows.Add(ReturnRow(1, new DateOnly(2026, 11, 7), "PendingApproval"));
+        harness.CustomerReturns.Rows.Add(ReturnRow(2, new DateOnly(2026, 11, 8), "Cancelled"));
+        harness.CustomerReturns.Rows.Add(ReturnRow(3, new DateOnly(2026, 11, 9), "SENTETIK-FutureState"));
+        var service = harness.Service(Reader, [.. ReturnRead, ErpPermissions.ReportingExport]);
+
+        // The run result is the owner's wire value; the screen maps it (reportingText.ts cellValueLabels).
+        var table = await service.RunAsync("customer-returns", ReturnPeriod(), null, null);
+        Assert.Equal(new string?[] { "PendingApproval", "Cancelled", "SENTETIK-FutureState" }, table.Rows.Select(row => row[4]).ToArray());
+
+        // The file has no screen: the state leaves as the screen's text; a state without a text is written as sent (as the screen shows it).
+        var csv = await service.ExportAsync("customer-returns", new ReportingExportRequestV1("csv", ReturnPeriod(), 1, 100,
+            ["customerDocumentNo", "state", "lineCount"]));
+        Assert.Equal("Müşteri belge no,Durum,Satır,İade kimliği\r\n"
+            + "SENTETIK-MIF-1,Onay bekliyor,1,7e000000-0000-4000-8000-000000000001\r\n"
+            + "SENTETIK-MIF-2,İptal edildi,1,7e000000-0000-4000-8000-000000000002\r\n"
+            + "SENTETIK-MIF-3,SENTETIK-FutureState,1,7e000000-0000-4000-8000-000000000003\r\n",
+            Encoding.UTF8.GetString(csv.Content, 3, csv.Content.Length - 3));
+
+        var xlsx = await service.ExportAsync("customer-returns", new ReportingExportRequestV1("xlsx", ReturnPeriod(), 1, 100, ["state"]));
+        using var archive = new ZipArchive(new MemoryStream(xlsx.Content));
+        var sheet = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
+        Assert.Contains("<t xml:space=\"preserve\">Onay bekliyor</t>", sheet, StringComparison.Ordinal);
+        Assert.Contains("<t xml:space=\"preserve\">İptal edildi</t>", sheet, StringComparison.Ordinal);
+        Assert.DoesNotContain(">PendingApproval<", sheet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_the_customer_return_state_has_export_value_texts_and_an_other_column_or_report_keeps_its_value()
+    {
+        Assert.Equal(new[] { "customer-returns" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        Assert.Equal(new[] { "state" }, ReportingTextsTrV1.CellValueLabels["customer-returns"].Keys.ToArray());
+        Assert.Equal("Kesinleşti", ReportingTextsTrV1.CellValue("customer-returns", "state", "Finalized"));
+        Assert.Equal("Finalized", ReportingTextsTrV1.CellValue("customer-returns", "customerDocumentNo", "Finalized"));
+        // The intercompany status has no screen text (reportingText.ts), so its file keeps the owner's value.
+        Assert.Equal("Finalized", ReportingTextsTrV1.CellValue("intercompany", "status", "Finalized"));
+        Assert.Null(ReportingTextsTrV1.CellValue("customer-returns", "state", null));
+    }
 
     private static async Task<(int, string)> Code(Func<Task> action)
     {

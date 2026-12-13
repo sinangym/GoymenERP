@@ -99,6 +99,12 @@ public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext databa
         if (snapshot is null) return Refused(CommandOutcome.Unavailable);
         if (snapshot.Preview.SnapshotVersion != request.ExpectedSnapshotVersion) return Refused(CommandOutcome.VersionConflict);
         if (!snapshot.Preview.CanRecord) return Refused(CommandOutcome.ValidationFailed, "finance_balance_transfer_empty");
+        // FX-F (review A/B P2): an open item an offset is proposed for or has partly closed is not transferred; its dated
+        // read could not prove an offset and a transfer together. The offset is decided (or later reversed) first.
+        var openItemIds = snapshot.Sources.Where(x => x.Kind == FinanceBalanceAssignmentKinds.OpenItem).Select(x => x.SourceId).ToArray();
+        if (await database.PartyOffsets.AsNoTracking().AnyAsync(x => x.Status != FinancePartyOffsetStatuses.Rejected
+                && (openItemIds.Contains(x.ReceivableOpenItemId) || openItemIds.Contains(x.PayableOpenItemId)), cancellationToken))
+            return Refused(CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.TransferHasOffset);
         var now = clock.GetUtcNow();
         var period = await periods.CheckAsync(context, request.OccurredOn, null, now, cancellationToken);
         if (period.Outcome != RecordPeriodOutcome.Open)
@@ -198,6 +204,30 @@ public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext databa
                 database.SourceAllocationStates.Add(new FinanceSourceAllocationStateRow() { CompanyId = context.CompanyId, SourceId = source.SourceId,
                     CurrencyId = source.CurrencyId, OriginalAmountText = source.OriginalAmount, UnallocatedAmountText = source.OriginalAmount,
                     Version = 1, UpdatedBy = context.ActorId, UpdatedAtUtc = now });
+            else
+            {
+                if (state.Version != source.AllocationVersion) throw new DbUpdateConcurrencyException();
+                state.Version = checked(state.Version + 1); state.UpdatedBy = context.ActorId; state.UpdatedAtUtc = now;
+            }
+        }
+        else if (source.Kind == FinanceBalanceAssignmentKinds.Endorsement)
+        {
+            // P2-f1d (item 2): the instrument's allocation state is its race fence (allocation, release, dishonour, transfer):
+            // a dishonour or allocation that read the state before this transfer loses on its version or key, and the
+            // transfer loses to one that committed first. The instrument itself is not changed.
+            var instrument = await database.CustomerInstruments.AsNoTracking()
+                .SingleAsync(x => x.Id == source.SourceId, cancellationToken);
+            if (instrument.Version != source.SourceVersion
+                || instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled))
+                throw new DbUpdateConcurrencyException();
+            var state = await database.CustomerInstrumentAllocationStates.SingleOrDefaultAsync(x => x.InstrumentId == source.SourceId, cancellationToken);
+            if (state is null)
+            {
+                if (source.AllocationVersion is not null) throw new DbUpdateConcurrencyException();
+                database.CustomerInstrumentAllocationStates.Add(new CustomerInstrumentAllocationStateRow() { CompanyId = context.CompanyId,
+                    InstrumentId = source.SourceId, CurrencyId = source.CurrencyId, OriginalAmountText = source.OriginalAmount,
+                    UnallocatedAmountText = source.OriginalAmount, Version = 1, UpdatedBy = context.ActorId, UpdatedAtUtc = now });
+            }
             else
             {
                 if (state.Version != source.AllocationVersion) throw new DbUpdateConcurrencyException();

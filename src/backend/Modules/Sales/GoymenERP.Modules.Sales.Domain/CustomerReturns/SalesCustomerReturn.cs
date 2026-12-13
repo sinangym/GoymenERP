@@ -380,7 +380,10 @@ public sealed class SalesCustomerReturn
         // Invoice lines take whole shipped shares (SAT-D94), so the line's shipped quantity is its invoiced quantity.
         SalesCustomerReturnBalance.RequireFits(isShipmentLinked, quantity, original.Share.Quantity, original.Share.Quantity, priors,
             original.Id);
-        return new SalesCustomerReturnLine(lineNo, original.Id, original.LineNo, original.Share.ShipmentId, original.Share.ProductId,
+        // B2c-3: a service (HZM) invoice line moved no goods; whether and how it is returned is not decided — refused, never guessed.
+        var shipment = original.Share.ShipmentId ?? throw new SalesRuleException(SalesRuleCodes.CustomerReturnLineNotOnInvoice,
+            "Hizmet satırı müşteri iadesine alınmaz.", original.Id);
+        return new SalesCustomerReturnLine(lineNo, original.Id, original.LineNo, shipment, original.Share.ProductId,
             original.Share.UnitId, result.Quantity, original.NetUnitPrice, original.VatPercent, original.WithholdingShare,
             result.IsLastReturn, result.Amounts, result.Functional, result.NeedsReview);
     }

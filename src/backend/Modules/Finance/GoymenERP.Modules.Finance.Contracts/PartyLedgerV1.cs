@@ -71,6 +71,71 @@ public enum PartyLedgerEntryKind
     /// <summary>KLN-D71: one side of the explicit full party-balance transfer; no bank or money event is copied.</summary>
     BalanceTransferDebit = 14,
     BalanceTransferCredit = 15,
+
+    /// <summary>
+    /// P2-f1b (SINAN-CEVAP 7555933914 item 3): an own cheque / note given to the supplier — the supplier's debt closes when
+    /// it is given, so it is a debit like a payment to the party. Its own row; the bank payment at maturity is not a
+    /// party row.
+    /// </summary>
+    GivenInstrumentIssue = 16,
+
+    /// <summary>P2-f1b: a given instrument returned or cancelled — its own row on the reverse side (credit).</summary>
+    GivenInstrumentReversal = 17,
+
+    /// <summary>
+    /// FX-D (FNS-D159, FNS-D6): one side of a cross-currency allocation, derived from the allocation (no money event).
+    /// A receipt applied to a foreign item is a debit in the receipt's currency and a credit in the item's; a payment is
+    /// the reverse. Each currency's balance then matches its open items. <c>EntryId</c> is the allocation.
+    /// </summary>
+    CurrencyConversionDebit = 18,
+
+    /// <summary>FX-D: the other side of a cross-currency allocation (see <see cref="CurrencyConversionDebit"/>) — credit.</summary>
+    CurrencyConversionCredit = 19,
+
+    /// <summary>FX-D: a released cross-currency allocation — its own row on the reverse side of a conversion credit (debit).</summary>
+    CurrencyConversionReversalDebit = 20,
+
+    /// <summary>FX-D: a released cross-currency allocation — its own row on the reverse side of a conversion debit (credit).</summary>
+    CurrencyConversionReversalCredit = 21,
+
+    /// <summary>
+    /// P2-f1a (SINAN-CEVAP 7555933914 item 1): the CUSTOMER's row of a cheque / note endorsed to a supplier — the
+    /// receivable closes as if collected (credit). Read from the one endorsement movement; no money event exists.
+    /// </summary>
+    CustomerInstrumentEndorsement = 22,
+
+    /// <summary>P2-f1a: the SUPPLIER's row of the same endorsement — the debt closes like an own cheque given (debit).</summary>
+    EndorsedInstrumentToSupplier = 23,
+
+    /// <summary>
+    /// P2-f1a: the endorsed instrument came back unpaid — the customer's receivable re-opens (debit), its own row.
+    /// </summary>
+    CustomerInstrumentEndorsementReversal = 24,
+
+    /// <summary>P2-f1a: the same dishonour on the supplier's side — the debt re-opens (credit), its own row.</summary>
+    EndorsedInstrumentToSupplierReversal = 25,
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7545199574 item 1): an opening received cheque / note in the portfolio or at the bank — the
+    /// customer's opening receivable written at its face value on the opening date (debit), closed at once by
+    /// <see cref="OpeningInstrumentClosure"/> (Mikro's way: the balance equals Mikro's).
+    /// </summary>
+    OpeningInstrumentReceivable = 26,
+
+    /// <summary>P2-f2: the same instrument closing that opening receivable (credit); its later collection credits nothing.</summary>
+    OpeningInstrumentClosure = 27,
+
+    /// <summary>
+    /// P2-f2 (7545199574 item 1 (4)): an instrument that closed its receivable at the opening was dishonoured or returned
+    /// to the customer — the receivable re-opens (debit), its own row.
+    /// </summary>
+    OpeningInstrumentReopened = 28,
+
+    /// <summary>
+    /// P2-f2 (SINAN-CEVAP 7555933914 item 4): an opening own given cheque / note — the supplier's opening debt written on the
+    /// opening date (credit), closed at once by the instrument's issue row (<see cref="GivenInstrumentIssue"/>).
+    /// </summary>
+    OpeningGivenInstrumentDebt = 29,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>

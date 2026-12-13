@@ -26,7 +26,7 @@ public sealed partial class SalesDraftService : ISalesDiscountDecisionReadV1
             if (source.Lines is null) return new(SalesDiscountDecisionReadStateV1.Unavailable, null);
             source = source with { Lines = Array.AsReadOnly(source.Lines.ToArray()) };
             if (!ValidDiscountSource(source, scope.CompanyId, draftId)) return new(SalesDiscountDecisionReadStateV1.Unavailable, null);
-            var pending = source.Lines.Where(x => SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial)
+            var pending = source.Lines.Where(x => SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial, x.IsServiceLine)
                 && x.Commercial.DiscountCheck?.ApprovedAtUtc is null).ToArray();
             if (pending.Any(x => x.Commercial.DiscountCheck is null)) return new(SalesDiscountDecisionReadStateV1.Unavailable, null);
             // SAT-D37/D45: every LISTED discount writer is excluded; unlisted self-approval remains native.
@@ -80,7 +80,7 @@ public sealed partial class SalesDraftService : ISalesDiscountDecisionReadV1
     /// <summary>The existing selected-owner projection, also used for exact source/receipt binding; no IO or grant.</summary>
     public static SalesDiscountDecisionDetailV1 ProjectDiscountDecision(SalesDiscountDecisionSourceV1 source, SalesPriceDisclosure disclosure)
     {
-        var below = source.Lines.Where(x => SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial)).ToArray();
+        var below = source.Lines.Where(x => SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial, x.IsServiceLine)).ToArray();
         var detail = new SalesDiscountDecisionDetailV1(source.CompanyId, source.DraftId, source.DocumentNo,
             source.Version.ToString(CultureInfo.InvariantCulture), source.Revision, source.State, source.ApprovalState,
             source.PartyId, source.CompanyAccountId, source.CurrencyId, source.BusinessDate, source.IsSubcontractService,
@@ -119,7 +119,7 @@ public sealed partial class SalesDraftService : ISalesDiscountDecisionReadV1
             && !string.IsNullOrWhiteSpace(x.ProductVersion) && !string.IsNullOrWhiteSpace(x.ProductCode)
             && !string.IsNullOrWhiteSpace(x.ProductName) && !string.IsNullOrWhiteSpace(x.Quantity)
             && x.OrderUnitId != Guid.Empty && x.Commercial is not null
-            && (!SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial) || x.Commercial.DiscountCheck is not null)
+            && (!SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial, x.IsServiceLine) || x.Commercial.DiscountCheck is not null)
             && SalesDiscountDecisionDigestsV1.MatchesCommercialSnapshot(x.Commercial))
         && source.Lines.Select(x => x.LineId).Distinct().Count() == source.Lines.Count
         && source.Lines.Select(x => x.LineNo).Distinct().Count() == source.Lines.Count;

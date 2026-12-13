@@ -41,6 +41,21 @@ public sealed class ReportingPartyAgingSourceTests
     }
 
     [Theory]
+    [InlineData(FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable, true)]
+    [InlineData(FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable, true)]
+    [InlineData(FinanceOpenItemSourceKinds.OpeningReceivableInvoice, false)]
+    [InlineData("sales.invoice", false)]
+    public async Task Dated_report_flags_both_dishonoured_instrument_receivable_kinds_for_their_own_row(string sourceKind, bool flagged)
+    {
+        // P2-e3 (YOL-D115; SINAN-CEVAP 7655514554 item 2, YOL-D116): the "Karşılıksız evrak" row of the party aging.
+        var item = Item() with { SourceKind = sourceKind };
+        var result = await Source(new PositionsOwner(item)).ReadAsOfAsync(Company, AsOf, true);
+        Assert.Equal(ReportingSourceOutcomeV1.Found, result.Outcome);
+        Assert.All(result.Items, value => Assert.Equal(flagged, value.DishonouredInstrument));
+        Assert.Equal(2, result.Items.Count);
+    }
+
+    [Theory]
     [InlineData("missing")][InlineData("duplicate")][InlineData("currency")][InlineData("identity")]
     public async Task Malformed_dated_positions_never_fall_back_to_the_source_aggregate(string fault)
     {

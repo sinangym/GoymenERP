@@ -1,5 +1,6 @@
 import type { WorkApprovedSourceCatalogPreview } from './workApprovedSourceCatalogDecision'
 import { WORK_CATALOG_TEXT as T } from './workApprovedSourceCatalogText'
+import {instantNode} from './factInstant'
 
 export function WorkApprovedSourceCatalogFacts({human}: { readonly human: WorkApprovedSourceCatalogPreview }) {
   const c = human.catalog
@@ -9,8 +10,8 @@ export function WorkApprovedSourceCatalogFacts({human}: { readonly human: WorkAp
     <dt>{T.catalogVersion}</dt><dd>{c.catalogVersion ?? T.absent}</dd><dt>{T.expectedActiveVersion}</dt><dd>{human.expectedActiveCatalogVersion}</dd>
     <dt>{T.template}</dt><dd>{c.templateVersion}</dd><dt>{T.plan}</dt><dd>{c.accountPlanSourceVersion}</dd>
     <dt>{T.accountsHash}</dt><dd>{c.accountsSourceSha256}</dd><dt>{T.mappingsHash}</dt><dd>{c.postingMappingsSourceSha256}</dd>
-    <dt>{T.preparedBy}</dt><dd>{c.preparedByUserId}</dd><dt>{T.preparedAt}</dt><dd>{c.preparedAtUtc}</dd>
-    <dt>{T.activatedBy}</dt><dd>{c.activatedByUserId ?? T.absent}</dd><dt>{T.activatedAt}</dt><dd>{c.activatedAtUtc ?? T.absent}</dd>
+    <dt>{T.preparedBy}</dt><dd>{c.preparedByUserId}</dd><dt>{T.preparedAt}</dt><dd>{instantNode(c.preparedAtUtc)}</dd>
+    <dt>{T.activatedBy}</dt><dd>{c.activatedByUserId ?? T.absent}</dd><dt>{T.activatedAt}</dt><dd>{instantNode(c.activatedAtUtc) ?? T.absent}</dd>
     <dt>{T.accountCount}</dt><dd>{c.accountCount}</dd><dt>{T.bindingCount}</dt><dd>{c.bindingCount}</dd>
   </dl><h4>{T.accounts}</h4><table aria-label={T.accounts}><thead><tr><th scope="col">{T.code}</th><th scope="col">{T.name}</th><th scope="col">{T.accountId}</th></tr></thead>
     <tbody>{human.package.accounts.map(a=><tr key={a.accountId}><td>{a.code}</td><td>{a.name}</td><td>{a.accountId}</td></tr>)}</tbody></table>

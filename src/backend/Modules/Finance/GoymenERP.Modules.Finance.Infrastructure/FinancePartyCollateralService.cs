@@ -545,12 +545,23 @@ public sealed partial class FinancePartyCollateralService(
     }
 
     /// <summary>FNS-D58: every customer instrument of the account (the documentary risk's input). Untracked.</summary>
-    internal static Task<List<FinancePartyCollateralFigures.PortfolioInstrument>> PortfolioAsync(
-        FinanceDbContext dbContext, Guid companyId, Guid companyAccountId, CancellationToken cancellationToken) =>
-        dbContext.CustomerInstruments.AsNoTracking()
+    internal static async Task<List<FinancePartyCollateralFigures.PortfolioInstrument>> PortfolioAsync(
+        FinanceDbContext dbContext, Guid companyId, Guid companyAccountId, CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.CustomerInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId)
-            .Select(row => new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId, row.AmountText))
+            .Select(row => new { row.Id, row.Status, row.OpeningStatus, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
+        // P2-e3: what is collected on a linked KarsiliksizEvrak item comes off its opening instrument; an unreadable link
+        // makes the instrument unreadable (its amount text is withheld), never a silent full amount.
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protested = (int)CustomerInstrumentStatus.Protested;
+        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
+            .Select(row => row.Id).ToList();
+        var collected = await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken);
+        return [.. rows.Select(row => new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId,
+            collected is null && linked.Contains(row.Id) ? string.Empty : row.AmountText, collected?.GetValueOrDefault(row.Id)))];
+    }
 
     private static PartyCollateralFigureView FigureView(FinancePartyCollateralFigures.Figure figure) =>
         figure.IsAvailable

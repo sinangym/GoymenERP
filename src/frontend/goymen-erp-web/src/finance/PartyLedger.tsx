@@ -16,6 +16,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { StateBlock } from '../shell/StateBlock'
 import {
+  givenInstrumentPath,
   manualBankPaymentDetailPath,
   portfolioInstrumentPath,
   receiptDetailPath,
@@ -72,6 +73,7 @@ import {
   LEDGER_TOO_MANY,
   LEDGER_UNAVAILABLE,
   OPEN_COLLECTION_RECEIPT,
+  OPEN_GIVEN_INSTRUMENT,
   OPEN_INSTRUMENT,
   OPEN_ITEM_NO_SCREEN,
   OPENING_BALANCE_SOURCE,
@@ -142,6 +144,23 @@ function SourceLinks({ entry }: { readonly entry: PartyLedgerEntry }) {
           )}
           <Link to={receiptDetailPath(entry.sourceId)}>{`${OPEN_COLLECTION_RECEIPT} · ${reference(entry.sourceId)}`}</Link>
         </>
+      )
+    case 'CustomerInstrumentEndorsement':
+    case 'EndorsedInstrumentToSupplier':
+    case 'CustomerInstrumentEndorsementReversal':
+    case 'EndorsedInstrumentToSupplierReversal':
+    case 'OpeningInstrumentReceivable':
+    case 'OpeningInstrumentClosure':
+    case 'OpeningInstrumentReopened':
+      // P2-f1a: both sides open the endorsed customer instrument in the portfolio (P2-f2: an opening one too).
+      return (
+        <Link to={portfolioInstrumentPath(entry.sourceId)}>{`${OPEN_INSTRUMENT} · ${reference(entry.sourceId)}`}</Link>
+      )
+    case 'GivenInstrumentIssue':
+    case 'GivenInstrumentReversal':
+    case 'OpeningGivenInstrumentDebt':
+      return (
+        <Link to={givenInstrumentPath(entry.sourceId)}>{`${OPEN_GIVEN_INSTRUMENT} · ${reference(entry.sourceId)}`}</Link>
       )
     case 'ManualBankPayment':
       return <Link to={manualBankPaymentDetailPath(entry.sourceId)}>{`${OPEN_PAYMENT} · ${reference(entry.sourceId)}`}</Link>

@@ -965,6 +965,17 @@ public sealed partial class PurchasingServiceTests
         public Task<StoredPurchaseOrder?> FindOrderAsync(Guid orderId, CancellationToken cancellationToken = default) =>
             Task.FromResult(_orders.SingleOrDefault(candidate => candidate.Order.Id == orderId));
 
+        /// <summary>SINAN-CEVAP 7581557712: the invoiced service quantities the cancel-impact read binds (empty by default).</summary>
+        public Dictionary<Guid, Quantity> InvoicedServiceQuantities { get; } = [];
+
+        public Task<StoredPurchaseOrder?> FindOrderForCancelImpactAsync(Guid orderId, CancellationToken cancellationToken = default)
+        {
+            var stored = _orders.SingleOrDefault(candidate => candidate.Order.Id == orderId);
+            stored?.Order.BindInvoicedServiceQuantities(InvoicedServiceQuantities
+                .Where(pair => stored.Order.Lines.Any(line => line.Id == pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value));
+            return Task.FromResult(stored);
+        }
+
         /// <summary>F-027: the recorded schedule revisions per (order, line), in recording order; a test may add or replace entries.</summary>
         public List<(Guid OrderId, Guid LineId, StoredScheduleRevision Revision)> ScheduleRevisions { get; } = [];
 

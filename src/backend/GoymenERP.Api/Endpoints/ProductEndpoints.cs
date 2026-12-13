@@ -131,7 +131,10 @@ public static class ProductEndpoints
             await ExecuteAsync(context, async () => Results.Ok(await service.ReactivateAsync(id, request,
                 ReadIdempotencyKey(context), cancellationToken))))
             .WithName("ReactivateProductV1").Produces<ProductMutationResponse>()
-            .WithProductRuntimeContract(mutation: true, notFound: true, primitiveBinding: true).WithIdempotencyContract(200);
+            // SINAN-CEVAP 2026-12-09 (#1189 7560369948): a family-less SAC/BRP/INS/HAD card is refused with the same 422
+            // as its first activation.
+            .WithProductRuntimeContract(mutation: true, notFound: true, primitiveBinding: true,
+                activationValidation: true).WithIdempotencyContract(200);
         return endpoints;
     }
 

@@ -9,6 +9,7 @@ using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -22,7 +23,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// FIN-T06 refusal of the collection source, and the 51051 rollback refusal. Owner ports, the open period and the
 /// permissions are SENTETIK test inputs (the real permission port is the HTTP case's); no journal is made.
 /// </summary>
-public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
 {
     private const string Operation = "SENTETIK-operation";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -388,7 +389,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                 CancellationToken.None);
             using var document = JsonDocument.Parse(Serialize(redacted.Resource!));
             var views = AmountViews(document.RootElement).ToList();
-            Assert.Equal(3 * 7, views.Count);
+            Assert.Equal(3 * 9, views.Count);
             Assert.All(views, view =>
             {
                 Assert.Equal("Redacted", view.GetProperty("disclosure").GetString());
@@ -519,19 +520,22 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
         }
 
         public Scope<ICustomerInstrumentService> Instruments(Guid company, Owners owners, string? actor = null,
-            string? correlation = null, IFinancePermissionPort? permissions = null)
+            string? correlation = null, IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null,
+            IInterceptor? probe = null)
         {
-            var (dbContext, companyContext, collector) = Tracked(company);
+            var (dbContext, companyContext, collector) = Tracked(company, probe);
             var user = new FixedCurrentUser(actor ?? Actor, company);
             var service = new CustomerInstrumentService(dbContext, companyContext, user,
                 permissions ?? new SyntheticPermissions(), new SyntheticBank(owners), new SyntheticParty(owners),
-                new SyntheticSettings(company), new SyntheticOpenPeriodRule(), collector,
+                new SyntheticSettings(company), period ?? new SyntheticOpenPeriodRule(), collector,
                 new FinanceReceiptDraftBinding(Operation),
                 new CustomerInstrumentAuditEnvelopes(
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentReceive, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentStatusChange, ["SENTETIK-FINANCE"], "Web"),
-                    new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentCollect, ["SENTETIK-FINANCE"], "Web")),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                    new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentCollect, ["SENTETIK-FINANCE"], "Web"),
+                    new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentEndorse, ["SENTETIK-FINANCE"], "Web")),
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                supplierParties: new SyntheticSupplier(owners));
             return new Scope<ICustomerInstrumentService>(dbContext, service,
                 new FinanceContext(company, actor ?? Actor, correlation ?? Correlation, null));
         }
@@ -569,6 +573,47 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                 TimeProvider.System);
             return new Scope<IFinanceAllocationService>(dbContext, service,
                 new FinanceContext(company, Actor, $"dec-fin-016-f03-{Guid.NewGuid():N}", null));
+        }
+
+        public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(Guid company, string? actor = null,
+            IInterceptor? probe = null, IFinanceTryRateSourceV1? rates = null)
+        {
+            var (dbContext, companyContext, collector) = Tracked(company, probe);
+            var service = new CustomerInstrumentAllocationService(dbContext, companyContext,
+                new FixedCurrentUser(actor ?? Actor, company), new SyntheticPermissions(), collector,
+                new FinanceAuditEnvelope(FinancePermissionNames.AllocationWrite, ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System, rates);
+            return new Scope<ICustomerInstrumentAllocationService>(dbContext, service,
+                new FinanceContext(company, actor ?? Actor, $"p2f1c-{Guid.NewGuid():N}", null));
+        }
+
+        /// <summary>P2-f1d: the party balance transfer over the same database, with SENTETIK owner / evidence / period answers.</summary>
+        public Scope<IFinancePartyBalanceTransferServiceV1> Transfers(Guid company, FinancePartyBalanceTransferOwnerProofV1 owner,
+            IInterceptor? probe = null)
+        {
+            var (dbContext, companyContext, collector) = Tracked(company, probe);
+            var user = new FixedCurrentUser(Actor, company);
+            var permissions = new SyntheticPermissions();
+            var service = new FinancePartyBalanceTransferServiceV1(dbContext, companyContext, user, permissions,
+                new SyntheticTransferOwner(owner), new SyntheticTransferEvidence(),
+                new PartyLedgerService(dbContext, companyContext, user, permissions), new SyntheticOpenPeriodRule(), collector,
+                new FinanceAuditEnvelope(FinancePartyBalanceTransferPermissionsV1.Record, ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return new Scope<IFinancePartyBalanceTransferServiceV1>(dbContext, service,
+                new FinanceContext(company, Actor, $"p2f1d-transfer-{Guid.NewGuid():N}", null));
+        }
+
+        public async Task<FinanceInvoiceOpenItemCancellationResultV1> CancelSalesInvoiceAsync(
+            FinanceInvoiceOpenItemCancellationV1 cancellation)
+        {
+            var (dbContext, companyContext, collector) = Tracked(CompanyA);
+            await using var owned = dbContext;
+            var service = new FinanceInvoiceOpenItemCancellationService(dbContext, companyContext,
+                new FixedCurrentUser(Actor, CompanyA), new SyntheticCancellationAuthority(), collector,
+                new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.cancel", ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return await service.CancelAsync(new FinanceContext(CompanyA, Actor, $"p2f1c-cancel-{Guid.NewGuid():N}", null),
+                Key($"cancel-{cancellation.CancellationId:N}"), cancellation, CancellationToken.None);
         }
 
         public Scope<IReversalProposalService> Reversals(Guid company)
@@ -668,15 +713,18 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
             await command.ExecuteNonQueryAsync();
         }
 
-        private (FinanceDbContext Context, CompanyContext Company, AuditEventCollector Collector) Tracked(Guid company)
+        private (FinanceDbContext Context, CompanyContext Company, AuditEventCollector Collector) Tracked(Guid company,
+            IInterceptor? probe = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
-            return (new FinanceDbContext(Options(companyContext, collector), companyContext), companyContext, collector);
+            // As the host's DI does (P2-e3): the context gets the request's collector for the steps it takes on its own.
+            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext, collector), companyContext, collector);
         }
 
-        private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector)
+        private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector,
+            IInterceptor? probe = null)
         {
             var builder = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
@@ -684,6 +732,11 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
             if (collector is not null)
             {
                 builder.AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext));
+            }
+
+            if (probe is not null)
+            {
+                builder.AddInterceptors(probe);
             }
 
             return builder.Options;
@@ -744,6 +797,13 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                 ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found,
                     new PartyAccountEligibility(owners.Party, owners.Account, owners.Company, true, IsPartyActive: partyActive))
                 : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
+    }
+
+    /// <summary>SENTETIK: the producer's cancellation authority, always allowed (a test input, not a grant).</summary>
+    private sealed class SyntheticCancellationAuthority : IFinanceInvoiceOpenItemCancellationAuthorityV1
+    {
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceInvoiceProducerV1 producer,
+            Guid invoiceId, CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }
 
     private sealed class SyntheticAdmissionAuthority : IFinanceInvoiceOpenItemAdmissionAuthorityV1

@@ -16,6 +16,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// instrument) — by its <c>OccurredOn</c>;</item>
 /// <item>every outgoing money event of a recorded payment to the account, by its <c>OccurredOn</c>, and API-23: every
 /// approved payment reversal counter-event (its own row, linked to the payment), by its <c>OccurredOn</c>;</item>
+/// <item>P2-f1b: every given (own) cheque / note issue of the account (debit: the supplier's debt closes) and its return
+/// or cancellation (credit, its own row), by the movement's <c>OccurredOn</c>; the payment at maturity is a bank
+/// outflow only and is not a party row;</item>
+/// <item>P2-f1a: every customer cheque / note endorsement step of the account — on the instrument's customer account the
+/// endorsement (credit: the receivable closes) and its dishonour (debit: it re-opens), on the endorsee supplier account
+/// the endorsement (debit: the debt closes) and its dishonour (credit) — by the movement's <c>OccurredOn</c>; each
+/// is the one movement that names the endorsee, read once per account;</item>
 /// <item>every admitted open item of the account, by the UTC day Finance admitted it (the source contract carries no
 /// document date yet), with its official document and due date;</item>
 /// <item>F2b: every invoice-cancellation reversal of one of those open items, by the UTC day of the cancellation.</item>
@@ -106,8 +113,19 @@ public sealed partial class PartyLedgerService(
             .Select(row => new PaymentReversalFact(row.Id, row.ProposalId, row.PaymentId, row.CurrencyId,
                 row.AmountText, row.OccurredOn, row.RecordedAtUtc))
             .ToListAsync(cancellationToken);
+        var givenInstruments = await GivenInstrumentFactsQuery(partyId, accountId)
+            .Where(row => row.OccurredOn >= from && row.OccurredOn <= to)
+            .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+        var endorsements = await EndorsementFactsQuery(partyId, accountId)
+            .Where(row => row.OccurredOn >= from && row.OccurredOn <= to)
+            .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
             .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.SourceKind != ReopenedOpeningReceivableKind
                 && row.CreatedAtUtc >= admittedFrom && row.CreatedAtUtc < admittedBefore)
             .OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.Id)
             .Take(take)
@@ -124,8 +142,9 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.OccurredOn).ThenBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
-        if (moneyEvents.Count + payments.Count + paymentReversals.Count + openItems.Count + cancellations.Count
-            + openings.Count > maximumEntries)
+        var instrumentOpenings = await InstrumentOpeningFactsAsync(partyId, accountId, from, to, take, cancellationToken);
+        if (moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count + endorsements.Count
+            + openItems.Count + cancellations.Count + openings.Count + instrumentOpenings.Count > maximumEntries)
         {
             return await AfterReadAsync(context, PartyLedgerOutcome.TooManyEntries, cancellationToken);
         }
@@ -147,6 +166,8 @@ public sealed partial class PartyLedgerService(
 
         var transfers = await FinancePartyBalanceTransferLedger.ReadAsync(dbContext, partyId, accountId, from, to, cancellationToken);
         if (transfers is null) return Refused(PartyLedgerOutcome.Unavailable);
+        var conversions = await FinancePartyLedgerConversions.ReadAsync(dbContext, partyId, accountId, from, to, cancellationToken);
+        if (conversions is null) return Refused(PartyLedgerOutcome.Unavailable);
 
         PeriodCarryOpening? carry = null;
         if (includePeriodCarry)
@@ -186,6 +207,26 @@ public sealed partial class PartyLedgerService(
         facts.AddRange(payments.Select(row => new PartyLedgerFact(PartyLedgerEntryKind.ManualBankPayment, row.Id,
             row.OccurredOn, row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.PaymentId, null, null, null, null)));
         facts.AddRange(paymentReversals.Select(PaymentReversalFactOf));
+        foreach (var row in givenInstruments)
+        {
+            if (GivenInstrumentFactOf(row) is not { } fact)
+            {
+                return Refused(PartyLedgerOutcome.Unavailable);
+            }
+
+            facts.AddRange(fact);
+        }
+
+        foreach (var row in endorsements)
+        {
+            if (EndorsementFactsOf(row, partyId, accountId) is not { } endorsementFacts)
+            {
+                return Refused(PartyLedgerOutcome.Unavailable);
+            }
+
+            facts.AddRange(endorsementFacts);
+        }
+
         foreach (var row in openItems)
         {
             if (OpenItemKind(row.Direction) is not { } kind)
@@ -217,7 +258,9 @@ public sealed partial class PartyLedgerService(
             facts.Add(fact);
         }
 
+        facts.AddRange(instrumentOpenings);
         facts.AddRange(transfers);
+        facts.AddRange(conversions);
         if (facts.Count > maximumEntries)
             return await AfterReadAsync(context, PartyLedgerOutcome.TooManyEntries, cancellationToken);
 
@@ -303,8 +346,17 @@ public sealed partial class PartyLedgerService(
             .Select(row => new PaymentReversalFact(row.Id, row.ProposalId, row.PaymentId, row.CurrencyId,
                 row.AmountText, row.OccurredOn, row.RecordedAtUtc))
             .ToListAsync(cancellationToken);
+        var givenInstruments = await GivenInstrumentFactsQuery(partyId, accountId)
+            .OrderBy(row => row.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+        var endorsements = await EndorsementFactsQuery(partyId, accountId)
+            .OrderBy(row => row.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
         var openItems = await dbContext.OpenItems.AsNoTracking()
-            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId)
+            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.SourceKind != ReopenedOpeningReceivableKind)
             .OrderBy(row => row.Id)
             .Take(take)
             .Select(row => new
@@ -321,8 +373,10 @@ public sealed partial class PartyLedgerService(
             .OrderBy(row => row.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
-        var tooMany = moneyEvents.Count + payments.Count + paymentReversals.Count + openItems.Count
-            + cancellations.Count + openings.Count > PartyBalanceRules.MaximumFacts;
+        var instrumentOpenings = await InstrumentOpeningFactsAsync(partyId, accountId, null, null, take, cancellationToken);
+        var tooMany = moneyEvents.Count + payments.Count + paymentReversals.Count + givenInstruments.Count
+            + endorsements.Count + openItems.Count + cancellations.Count + openings.Count + instrumentOpenings.Count
+            > PartyBalanceRules.MaximumFacts;
         var reversalSourceIds = tooMany
             ? []
             : moneyEvents.Where(row => row.Kind == MoneyEventKinds.ManualBankReceiptReversed)
@@ -336,6 +390,8 @@ public sealed partial class PartyLedgerService(
 
         var transfers = await FinancePartyBalanceTransferLedger.ReadAsync(dbContext, partyId, accountId, null, null, cancellationToken);
         if (transfers is null) return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
+        var conversions = await FinancePartyLedgerConversions.ReadAsync(dbContext, partyId, accountId, null, null, cancellationToken);
+        if (conversions is null) return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
         var currentOpenItems = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, accountId).AsNoTracking()
             .Where(row => row.Status == FinanceOpenItemStatuses.Open).OrderBy(row => row.Id).Take(take)
             .ToListAsync(cancellationToken);
@@ -378,6 +434,26 @@ public sealed partial class PartyLedgerService(
         facts.AddRange(payments.Select(row => new PartyLedgerFact(PartyLedgerEntryKind.ManualBankPayment, row.Id,
             row.OccurredOn, row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.Id, null, null, null, null)));
         facts.AddRange(paymentReversals.Select(PaymentReversalFactOf));
+        foreach (var row in givenInstruments)
+        {
+            if (GivenInstrumentFactOf(row) is not { } fact)
+            {
+                return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
+            }
+
+            facts.AddRange(fact);
+        }
+
+        foreach (var row in endorsements)
+        {
+            if (EndorsementFactsOf(row, partyId, accountId) is not { } endorsementFacts)
+            {
+                return new PartyBalanceResult(PartyBalanceOutcome.Unavailable, null);
+            }
+
+            facts.AddRange(endorsementFacts);
+        }
+
         var receivable = new Dictionary<Guid, FinanceExactDecimalText>();
         var payable = new Dictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in openItems)
@@ -413,7 +489,9 @@ public sealed partial class PartyLedgerService(
             facts.Add(fact);
         }
 
+        facts.AddRange(instrumentOpenings);
         facts.AddRange(transfers);
+        facts.AddRange(conversions);
         foreach (var position in currentPositions.Where(x => x.Balance.PartyId == partyId && x.Balance.CompanyAccountId == accountId))
         {
             var row = position.Source;
@@ -506,6 +584,140 @@ public sealed partial class PartyLedgerService(
     private static PartyLedgerFact PaymentReversalFactOf(PaymentReversalFact row) =>
         new PartyLedgerFact(PartyLedgerEntryKind.ManualBankPaymentReversal, row.Id, row.OccurredOn, row.RecordedAtUtc,
             row.CurrencyId, row.AmountText, row.ProposalId, row.PaymentId, null, null, null);
+
+    /// <summary>
+    /// P2-f1b (SINAN-CEVAP 7555933914 item 3): the account's given-instrument PARTY facts — the issue (the supplier's debt
+    /// closes) and a return / cancellation (it reopens). The payment movement is a bank outflow only and is not read here.
+    /// </summary>
+    private IQueryable<GivenInstrumentFact> GivenInstrumentFactsQuery(Guid partyId, Guid accountId) =>
+        dbContext.GivenInstrumentMovements.AsNoTracking()
+            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId
+                && row.ToStatus != (int)GivenInstrumentStatus.Paid)
+            .Select(row => new GivenInstrumentFact
+            {
+                Id = row.Id,
+                InstrumentId = row.InstrumentId,
+                FromStatus = row.FromStatus,
+                ToStatus = row.ToStatus,
+                CurrencyId = row.CurrencyId,
+                AmountText = row.AmountText,
+                OccurredOn = row.OccurredOn,
+                RecordedAtUtc = row.RecordedAtUtc,
+            });
+
+    private sealed class GivenInstrumentFact
+    {
+        public Guid Id { get; init; }
+        public Guid InstrumentId { get; init; }
+        public int? FromStatus { get; init; }
+        public int ToStatus { get; init; }
+        public Guid CurrencyId { get; init; }
+        public string AmountText { get; init; } = string.Empty;
+        public DateOnly OccurredOn { get; init; }
+        public DateTimeOffset RecordedAtUtc { get; init; }
+    }
+
+    /// <summary>
+    /// The issue is a debit, a return / cancellation of an issued instrument its reverse; P2-f2: an opening reversal writes
+    /// no row (the issue and the opening debt cancel out); anything else is broken (null).
+    /// </summary>
+    private static IReadOnlyList<PartyLedgerFact>? GivenInstrumentFactOf(GivenInstrumentFact row) => (row.FromStatus, row.ToStatus) switch
+    {
+        (null, (int)GivenInstrumentStatus.Issued) => [new PartyLedgerFact(PartyLedgerEntryKind.GivenInstrumentIssue, row.Id,
+            row.OccurredOn, row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.InstrumentId, null, row.InstrumentId,
+            null, null)],
+        ((int)GivenInstrumentStatus.Issued, (int)GivenInstrumentStatus.Returned or (int)GivenInstrumentStatus.Cancelled) =>
+            [new PartyLedgerFact(PartyLedgerEntryKind.GivenInstrumentReversal, row.Id, row.OccurredOn, row.RecordedAtUtc,
+                row.CurrencyId, row.AmountText, row.InstrumentId, row.InstrumentId, row.InstrumentId, null, null)],
+        ((int)GivenInstrumentStatus.Issued, (int)GivenInstrumentStatus.OpeningReversed) => [],
+        _ => null,
+    };
+
+    /// <summary>
+    /// P2-f1a (SINAN-CEVAP 7555933914 item 1): the endorsement PARTY steps that touch the account — the movements that
+    /// name an endorsee (the database admits that only on the endorsement and on the dishonour after it), where the
+    /// account is the instrument's customer account or the endorsee supplier account. Amount and currency are the
+    /// instrument's face value (they never change).
+    /// </summary>
+    private IQueryable<EndorsementFact> EndorsementFactsQuery(Guid partyId, Guid accountId) =>
+        from movement in dbContext.CustomerInstrumentMovements.AsNoTracking()
+        join instrument in dbContext.CustomerInstruments.AsNoTracking() on movement.InstrumentId equals instrument.Id
+        where movement.EndorseePartyId != null
+            && ((instrument.PartyId == partyId && instrument.CompanyAccountId == accountId)
+                || (movement.EndorseePartyId == partyId && movement.EndorseeCompanyAccountId == accountId))
+        select new EndorsementFact
+        {
+            Id = movement.Id,
+            InstrumentId = movement.InstrumentId,
+            FromStatus = movement.FromStatus,
+            ToStatus = movement.ToStatus,
+            CustomerPartyId = instrument.PartyId,
+            CustomerAccountId = instrument.CompanyAccountId,
+            EndorseePartyId = movement.EndorseePartyId,
+            EndorseeAccountId = movement.EndorseeCompanyAccountId,
+            CurrencyId = instrument.CurrencyId,
+            AmountText = instrument.AmountText,
+            OccurredOn = movement.OccurredOn,
+            RecordedAtUtc = movement.RecordedAtUtc,
+            OpeningStatus = instrument.OpeningStatus,
+        };
+
+    private sealed class EndorsementFact
+    {
+        public Guid Id { get; init; }
+        public Guid InstrumentId { get; init; }
+        public int? FromStatus { get; init; }
+        public int ToStatus { get; init; }
+        public Guid CustomerPartyId { get; init; }
+        public Guid CustomerAccountId { get; init; }
+        public Guid? EndorseePartyId { get; init; }
+        public Guid? EndorseeAccountId { get; init; }
+        public Guid CurrencyId { get; init; }
+        public string AmountText { get; init; } = string.Empty;
+        public DateOnly OccurredOn { get; init; }
+        public DateTimeOffset RecordedAtUtc { get; init; }
+        public int? OpeningStatus { get; init; }
+    }
+
+    /// <summary>
+    /// The account's rows of one endorsement step: the customer side and/or the supplier side (the endorsement refuses
+    /// the instrument's own account, so normally exactly one). Any other step, or a step touching neither side, is a
+    /// broken invariant (null: the read is unavailable, never a silent omission).
+    /// </summary>
+    private static IReadOnlyList<PartyLedgerFact>? EndorsementFactsOf(EndorsementFact row, Guid partyId, Guid accountId)
+    {
+        var endorsement = row.FromStatus == (int)CustomerInstrumentStatus.InPortfolio
+            && row.ToStatus == (int)CustomerInstrumentStatus.Endorsed;
+        var dishonour = row.FromStatus == (int)CustomerInstrumentStatus.Endorsed
+            && row.ToStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested;
+        if (!endorsement && !dishonour)
+        {
+            return null;
+        }
+
+        var facts = new List<PartyLedgerFact>(2);
+        // P2-f2: an opening instrument whose receivable the opening already closed (Mikro's way) is not credited to the
+        // customer again by a later endorsement; only the supplier's row is written. Its dishonour re-opens both.
+        var customerAlreadyCredited = endorsement && CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus);
+        var touchesCustomer = row.CustomerPartyId == partyId && row.CustomerAccountId == accountId;
+        if (touchesCustomer && !customerAlreadyCredited)
+        {
+            facts.Add(new PartyLedgerFact(endorsement ? PartyLedgerEntryKind.CustomerInstrumentEndorsement
+                    : PartyLedgerEntryKind.CustomerInstrumentEndorsementReversal, row.Id, row.OccurredOn,
+                row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.InstrumentId, endorsement ? null : row.InstrumentId,
+                row.InstrumentId, null, null));
+        }
+
+        if (row.EndorseePartyId == partyId && row.EndorseeAccountId == accountId)
+        {
+            facts.Add(new PartyLedgerFact(endorsement ? PartyLedgerEntryKind.EndorsedInstrumentToSupplier
+                    : PartyLedgerEntryKind.EndorsedInstrumentToSupplierReversal, row.Id, row.OccurredOn,
+                row.RecordedAtUtc, row.CurrencyId, row.AmountText, row.InstrumentId, endorsement ? null : row.InstrumentId,
+                row.InstrumentId, null, null));
+        }
+
+        return facts.Count == 0 && !(touchesCustomer && customerAlreadyCredited) ? null : facts;
+    }
 
     /// <summary>
     /// F2b: the account's invoice-cancellation reversals — one per cancelled open item, with the item's direction and the

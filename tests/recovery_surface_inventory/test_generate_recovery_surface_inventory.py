@@ -94,6 +94,13 @@ EXPECTED_STORES = {
     ("finance", "OpenItemOpeningBatchCommands"): (
         "FinanceOpenItemOpeningBatchCommandRow", "idempotency", "FinanceDbContext"
     ),
+    ("finance", "GivenInstrumentCommands"): ("GivenInstrumentCommandRow", "idempotency", "FinanceDbContext"),
+    ("finance", "CustomerInstrumentBulkSettlements"): (
+        "CustomerInstrumentBulkSettlementRow", "idempotency", "FinanceDbContext"
+    ),
+    ("finance", "InstrumentOpeningBatchCommands"): (
+        "FinanceInstrumentOpeningBatchCommandRow", "idempotency", "FinanceDbContext"
+    ),
     ("idempotency", "CommandExecutions"): (
         "CommandExecution", "idempotency", "CommandExecutionDbContext"
     ),
@@ -607,7 +614,7 @@ class SupplierConfirmationReplayDiscoveryTests(unittest.TestCase):
         self.assertEqual(expected, generator._discover_replay_enforcement_tables(self.snapshot, (mapping,)))
         self.assertNotIn(expected[0], generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
         self.assertNotIn("KeyHash", generator.IDEMPOTENCY_KEY_HASH_PROPERTIES)
-        self.assertEqual(75, len(generator.DURABLE_STORE_SPECS))
+        self.assertEqual(78, len(generator.DURABLE_STORE_SPECS))
         for evidence in spec.evidence:
             content = generator._read_csharp(self.snapshot, evidence.path)
             if evidence.live_code:
@@ -713,7 +720,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
 
     def test_current_source_inventory_is_exact_and_schema_valid(self) -> None:
         self.assertEqual(
-            {"dbContexts": 21, "migrations": 438, "durableStores": 75},
+            {"dbContexts": 21, "migrations": 454, "durableStores": 78},
             self.inventory["counts"],
         )
         actual = {
@@ -723,13 +730,13 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             for store in self.inventory["durableStores"]
         }
         self.assertEqual(EXPECTED_STORES, actual)
-        self.assertEqual(75, len(actual))
+        self.assertEqual(78, len(actual))
         self.assertEqual(self.inventory, generator.build_inventory(REPOSITORY_ROOT, SOURCE_COMMIT))
         generator.validate_inventory(REPOSITORY_ROOT, self.inventory)
 
     def test_store_evidence_binds_the_actual_company_setup_producers(self) -> None:
         specs_by_id = {spec.identifier: spec for spec in generator.DURABLE_STORE_SPECS}
-        self.assertEqual(75, len(specs_by_id))
+        self.assertEqual(78, len(specs_by_id))
         # W8 OpenAsync now actually enqueues the existing company-opened outbox in its owner transaction.
         # Every inventoried durable store must retain real operative writer evidence; none is inferred.
         self.assertEqual(
@@ -796,14 +803,16 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
         self.assertEqual(generator.EXPECTED_IDEMPOTENCY_KEY_TABLES, discovered)
         # The source-bound SupplierConfirmations ledger adds one replay store; Audit remains metadata only.
         # YOL-D76: +1 CreditLimitOpeningBatchCommands. P2-e: +1 OpenItemOpeningBatchCommands.
-        self.assertEqual(58, len(discovered))
+        # P2-f1b (#1266): +1 GivenInstrumentCommands. P2-f1c (#1292): +1 CustomerInstrumentBulkSettlements.
+        # P2-f2 (#1307): +1 InstrumentOpeningBatchCommands.
+        self.assertEqual(61, len(discovered))
         replay_tables = set(generator._discover_replay_enforcement_tables(self.snapshot))
         specified = {
             (spec.schema, spec.table)
             for spec in generator.DURABLE_STORE_SPECS
             if spec.kind == "idempotency"
         }
-        self.assertEqual(57, len(replay_tables))
+        self.assertEqual(60, len(replay_tables))
         self.assertEqual(specified, replay_tables)
         self.assertIn(("purchasing", "SupplierConfirmations"), replay_tables)
         self.assertEqual({("audit", "AuditEvents")}, set(discovered) - replay_tables)
@@ -2296,7 +2305,7 @@ internal {{declaration}} : IDocumentObjectStoreV1
         contexts = generator._discover_csharp_subclasses(self.snapshot, "DbContext")
         migrations = generator._discover_csharp_subclasses(self.snapshot, "Migration")
         self.assertEqual(21, len(contexts))
-        self.assertEqual(438, len(migrations))
+        self.assertEqual(454, len(migrations))
         accepted_main_migrations = {
             "20261014120000_AddManufacturingPlanCutLines.cs",
             "20261015110000_ReleaseHotRolledCutSheetPlateTechnicalDefinition.cs",

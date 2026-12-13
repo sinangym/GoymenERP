@@ -1,7 +1,7 @@
 namespace GoymenERP.Modules.Finance.Contracts;
 
 public enum FinanceBankDirectionV1 { Incoming = 1, Outgoing = 2 }
-public enum FinanceBankSourceV1 { CreditMovement = 1, ManualPayment = 2, ExpensePayment = 3, Receipt = 4, InstrumentCollection = 5, TreasuryTransfer = 6 }
+public enum FinanceBankSourceV1 { CreditMovement = 1, ManualPayment = 2, ExpensePayment = 3, Receipt = 4, InstrumentCollection = 5, TreasuryTransfer = 6, GivenInstrumentPayment = 7 }
 
 /// <summary>Native facts to verify. This is not a client-supplied bank reference or a payment instruction.</summary>
 public sealed record FinanceBankTransactionRequestV1(Guid CompanyId, Guid BankAccountId, Guid CurrencyId,

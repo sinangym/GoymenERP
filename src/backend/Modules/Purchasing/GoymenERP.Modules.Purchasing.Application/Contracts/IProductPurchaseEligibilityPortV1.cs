@@ -49,5 +49,8 @@ public enum ProductPurchaseEligibilityOutcomeV1
 /// <c>unitId</c> — <c>invalid_reference</c>, <c>unsupported_purchase_unit</c>. A <c>version_conflict</c> is the
 /// terminal refusal of ADR-011 §7.
 /// </summary>
+/// <para><see cref="IsService"/> (B2c-2; SINAN-CEVAP 2026-12-09 on Issue #1189, comment 7560369948 item 4): the Product owner
+/// answered a service (HZM) card — its line has no goods receipt and no stock entry and is closed by the invoice. Only an
+/// <see cref="ProductPurchaseEligibilityOutcomeV1.Eligible"/> answer may carry it.</para>
 public sealed record ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1 Outcome, string? ProductVersion,
-    IReadOnlyList<PurchasingFieldError> Errors);
+    IReadOnlyList<PurchasingFieldError> Errors, bool IsService = false);

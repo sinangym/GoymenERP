@@ -23,7 +23,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// </list>
 /// The audit sidecar is Audit's table, written in the same save and filtered the same way.
 /// </summary>
-public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> options, ICompanyContext companyContext)
+/// <param name="auditEvents">
+/// P2-e3 (review A v2): the request's audit collector (scoped, the same one the services and the audit interceptor use), so a
+/// step Finance takes on its own inside a save — the dishonoured instrument settlement — is audited with that save. Absent
+/// (design time, tools), the step is still recorded as its movement.
+/// </param>
+public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> options, ICompanyContext companyContext,
+    GoymenERP.Modules.Audit.Application.Contracts.IAuditEventCollector? auditEvents = null)
     : DbContext(options)
 {
     public const string Schema = "finance";
@@ -160,6 +166,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOutgoingMoneyEvents(modelBuilder);
         ConfigureCustomerInstruments(modelBuilder);
         ConfigureCustomerInstrumentMovements(modelBuilder);
+        ConfigureCustomerInstrumentAllocations(modelBuilder);
+        ConfigureGivenInstruments(modelBuilder);
         ConfigurePaymentAllocations(modelBuilder);
         ConfigurePaymentAllocationStates(modelBuilder);
         ConfigurePaymentReversalProposals(modelBuilder);
@@ -168,16 +176,19 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigurePartyCreditLimits(modelBuilder);
         ConfigureCreditLimitOpeningBatches(modelBuilder);
         ConfigureOpenItemOpeningBatches(modelBuilder);
+        ConfigureInstrumentOpeningBatches(modelBuilder);
         ConfigurePartyCollaterals(modelBuilder);
         ConfigureOpeningBalances(modelBuilder);
         ConfigureOfficialSalesInvoices(modelBuilder);
         ConfigureExpensePayments(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
+        ConfigureRealizedExchangeDifferences(modelBuilder);
         ConfigureCreditAccounts(modelBuilder);
         ConfigureCreditMovements(modelBuilder);
         ConfigureCreditLimits(modelBuilder);
         ConfigurePartyBalanceTransfers(modelBuilder);
+        ConfigurePartyOffsets(modelBuilder);
         ConfigurePeriodCarry(modelBuilder);
         ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
@@ -187,17 +198,38 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>
+    /// P2-e3 (review A v2 P3): the dishonoured instrument steps the save step authorised after reading the linked item's
+    /// outstanding (zero → settle, above zero → back). The write guard accepts a 4/5 ↔ 10 step only when it is here.
+    /// </summary>
+    private readonly HashSet<(Guid InstrumentId, long Version, int To)> authorizedDishonouredSteps = [];
+
+    /// <summary>The request's audit collector the host gave this context (null at design time and in tools).</summary>
+    internal GoymenERP.Modules.Audit.Application.Contracts.IAuditEventCollector? AuditEvents => auditEvents;
+
+    internal void AuthorizeDishonouredStep(Guid instrumentId, long version, int to) =>
+        authorizedDishonouredSteps.Add((instrumentId, version, to));
+
+    internal bool IsAuthorizedDishonouredStep(Guid instrumentId, long version, int to) =>
+        authorizedDishonouredSteps.Contains((instrumentId, version, to));
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        // P2-e3: Finance's writers save asynchronously; a synchronous save of a changed dishonoured instrument item still
+        // records its instrument's step (no synchronization context in the host).
+        FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, CancellationToken.None).GetAwaiter().GetResult();
         ApplyWriteGuards();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): whichever writer moved a KarsiliksizEvrak item's outstanding (an allocation, a
+        // release, an offset or its reversal), its linked opening instrument settles or re-opens in the same save.
+        await FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, cancellationToken);
         ApplyWriteGuards();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     private void ConfigureReceiptDrafts(ModelBuilder modelBuilder)
@@ -296,10 +328,21 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.ProposedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.Status });
+
+        // YOL-D118: the short code, unique per company over every account that has one (proposed or approved).
+        // ASCII by its rule, stored normalised; the check keeps an empty or untrimmed value out of the column.
+        entity.Property(x => x.Code).HasMaxLength(FinanceBankAccountCode.MaximumLength).IsUnicode(false);
+        entity.ToTable(table => table.HasCheckConstraint("CK_BankAccounts_Code", BankAccountCodeCheck));
+        entity.HasIndex(x => new { x.CompanyId, x.Code }, "UX_BankAccounts_CompanyId_Code").IsUnique()
+            .HasFilter("[Code] IS NOT NULL");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
+
+    /// <summary>YOL-D118: a stored bank account code is absent or a non-empty, trimmed value (the migration uses the same text).</summary>
+    internal const string BankAccountCodeCheck =
+        "[Code] IS NULL OR (LEN([Code]) > 0 AND DATALENGTH([Code]) = LEN([Code]) AND LEFT([Code], 1) <> ' ')";
 
     /// <summary>
     /// D4: a pending IBAN change is all four members or none of them (the migration that introduced it
@@ -622,6 +665,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 // P2-e (YOL-D52, YOL-D81): each opening kind carries its own fixed direction.
                 + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningReceivableInvoice + "', '"
                 + FinanceOpenItemSourceKinds.OpeningSupplierAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningSupplierOverpayment
+                // P2-f2: the receivable an opening instrument re-opens on its dishonour or return.
+                + "', '" + FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                // P2-e3 (YOL-D115): the receivable of an instrument dishonoured / protested before the opening.
+                + "', '" + FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable
                 + "') OR [Direction] = 1) AND "
                 + "([SourceKind] NOT IN ('" + FinanceOpenItemSourceKinds.OpeningPayableInvoice + "', '"
                 + FinanceOpenItemSourceKinds.OpeningCustomerAdvance + "', '" + FinanceOpenItemSourceKinds.OpeningCustomerOverpayment
@@ -814,7 +861,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_Allocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_Allocations_Status", AllocationStatusCheck);
             table.HasCheckConstraint("CK_Allocations_EconomicDates", AllocationEconomicDatesCheck);
+            table.HasCheckConstraint("CK_Allocations_CrossCurrency", AllocationCrossCurrencyCheck);
         });
+        ConfigureCrossCurrencyAllocation(entity);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -887,7 +936,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_PaymentAllocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_PaymentAllocations_Status", AllocationStatusCheck);
             table.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", AllocationEconomicDatesCheck);
+            table.HasCheckConstraint("CK_PaymentAllocations_CrossCurrency", AllocationCrossCurrencyCheck);
         });
+        ConfigureCrossCurrencyAllocation(entity);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -1483,12 +1534,105 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// only at the bank and after collection; only a collection names its receipt source; a cheque is dishonoured as
     /// Bounced (4), a note as Protested (5). The migration that introduced it uses the same text.
     /// </summary>
-    internal const string CustomerInstrumentStateCheck =
+    internal const string CustomerInstrumentLegacyStateCheck =
         "([Status] IN (1, 6) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NOT NULL) OR "
         + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
         + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL)";
+
+    /// <summary>
+    /// P2-f1a (AddCustomerInstrumentEndorsement): the DEC-FIN-016 rule plus the endorsement. An instrument in the
+    /// portfolio, at the bank or collected was never endorsed (there is no way back from Endorsed); Endorsed (7) and
+    /// EndorsementSettled (8) name the endorsee and hold no bank or collection; a dishonoured or returned instrument may
+    /// keep the endorsee it came back from.
+    /// </summary>
+    internal const string CustomerInstrumentEndorsementStateCheck =
+        "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NOT NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL)";
+
+    /// <summary>
+    /// P2-f2 (AddInstrumentOpeningBatches): the P2-f1a rule with the opening instruments. A collected instrument names its
+    /// receipt source exactly when its customer was not credited before: one whose receivable the opening closed (opening
+    /// status 1 or 2; SINAN-CEVAP 7545199574 item 1) is collected as a bank inflow only and names none, so the customer is
+    /// never credited twice. OpeningReversed (9) is reached only by an opening instrument and holds no collection.
+    /// </summary>
+    internal const string CustomerInstrumentOpeningStateCheck =
+        "([Status] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 6 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 2 AND [TreasuryAccountId] IS NOT NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NULL) OR "
+        + "([Status] = 3 AND [TreasuryAccountId] IS NOT NULL AND [EndorseePartyId] IS NULL AND ("
+        + "([CollectionSourceId] IS NOT NULL AND ([OpeningStatus] IS NULL OR [OpeningStatus] NOT IN (1, 2))) OR "
+        + "([CollectionSourceId] IS NULL AND ISNULL([OpeningStatus], 0) IN (1, 2)))) OR "
+        + "([Status] = 4 AND [Kind] = 1 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] = 5 AND [Kind] = 2 AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL) OR "
+        + "([Status] IN (7, 8) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL AND [EndorseePartyId] IS NOT NULL) OR "
+        + "([Status] = 9 AND [OpeningStatus] IS NOT NULL AND [CollectionSourceId] IS NULL)";
+
+    /// <summary>
+    /// P2-e3 (AddDishonouredInstrumentOpeningItems): the P2-f2 rule with the dishonoured settlement (10) — an opening bounced
+    /// cheque / protested note whose linked <c>KarsiliksizEvrak</c> receivable is fully collected.
+    /// </summary>
+    internal const string CustomerInstrumentStateCheck = CustomerInstrumentOpeningStateCheck + " OR "
+        + "([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL "
+        + "AND [EndorseePartyId] IS NULL)";
+
+    /// <summary>
+    /// P2-f2: an opening instrument names its opening date and opening status together (1, 2, 4, 5 or 7; a cheque bounces,
+    /// a note is protested), and was received on or before its opening date; every other instrument names neither.
+    /// </summary>
+    internal const string CustomerInstrumentOpeningCheck =
+        "([OpeningOn] IS NULL AND [OpeningStatus] IS NULL) OR ([OpeningOn] IS NOT NULL AND [ReceivedOn] <= [OpeningOn] "
+        + "AND (ISNULL([OpeningStatus], 0) IN (1, 2, 7) OR (ISNULL([OpeningStatus], 0) = 4 AND [Kind] = 1) OR (ISNULL([OpeningStatus], 0) = 5 AND [Kind] = 2)))";
+
+    /// <summary>
+    /// P2-f2: the instrument identity index covers every instrument but an opening reversal (its serial is free again).
+    /// </summary>
+    internal const string CustomerInstrumentIdentityFilter = "[Status] <> 9";
+
+    /// <summary>P2-f1a: the endorsee is both ids or neither, never empty, and never the instrument's own account.</summary>
+    internal const string CustomerInstrumentEndorseeCheck =
+        "([EndorseePartyId] IS NULL AND [EndorseeCompanyAccountId] IS NULL) OR "
+        + "([EndorseePartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [EndorseeCompanyAccountId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [EndorseeCompanyAccountId] <> [CompanyAccountId])";
+
+    /// <summary>DEC-FIN-016 movement statuses before P2-f1a (the AddCustomerInstruments text).</summary>
+    internal const string CustomerInstrumentMovementLegacyStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6))";
+
+    /// <summary>P2-f1a: the movement statuses, Endorsed (7) and EndorsementSettled (8) included.</summary>
+    internal const string CustomerInstrumentMovementEndorsementStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
+
+    /// <summary>P2-f2: the movement statuses, the opening reversal (9) included (never a step out of it).</summary>
+    internal const string CustomerInstrumentMovementOpeningStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8))";
+
+    /// <summary>
+    /// P2-e3: the movement statuses with the dishonoured settlement (10): reached only from a bounced / protested instrument
+    /// and left only back to it (an allocation released).
+    /// </summary>
+    internal const string CustomerInstrumentMovementStatusCheck =
+        "[ToStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6, 7, 8, 10)) "
+        + "AND ([ToStatus] <> 10 OR ISNULL([FromStatus], 0) IN (4, 5)) AND (ISNULL([FromStatus], 0) <> 10 OR [ToStatus] IN (4, 5))";
+
+    /// <summary>
+    /// P2-f1a: exactly the PARTY steps name the endorsee — the endorsement (1 → 7) and the dishonour of an endorsed
+    /// instrument (7 → 4 / 5) — and every other step names none, so the party ledgers read each fact once.
+    /// </summary>
+    internal const string CustomerInstrumentMovementEndorseeCheck =
+        "(((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) "
+        + "AND [EndorseePartyId] IS NOT NULL AND [EndorseeCompanyAccountId] IS NOT NULL "
+        + "AND [EndorseePartyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [EndorseeCompanyAccountId] <> '00000000-0000-0000-0000-000000000000') OR "
+        + "(NOT ((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) "
+        + "AND [EndorseePartyId] IS NULL AND [EndorseeCompanyAccountId] IS NULL)";
 
     /// <summary>DEC-FIN-016: a cheque names the bank it is drawn on; a note has none required.</summary>
     internal const string CustomerInstrumentBankCheck =
@@ -1511,6 +1655,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CustomerInstruments_Kind", "[Kind] IN (1, 2)");
             table.HasCheckConstraint("CK_CustomerInstruments_Bank", CustomerInstrumentBankCheck);
             table.HasCheckConstraint("CK_CustomerInstruments_State", CustomerInstrumentStateCheck);
+            table.HasCheckConstraint("CK_CustomerInstruments_Endorsee", CustomerInstrumentEndorseeCheck);
+            table.HasCheckConstraint("CK_CustomerInstruments_Opening", CustomerInstrumentOpeningCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1523,6 +1669,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.DueOn).HasColumnType("date");
         entity.Property(x => x.ReceivedOn).HasColumnType("date");
         entity.Property(x => x.StatusChangedOn).HasColumnType("date");
+        entity.Property(x => x.OpeningOn).HasColumnType("date");
         // No local digit limit: the shared ExactPositiveDecimalV1 contract sets none.
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileId).HasMaxLength(36).IsUnicode(false).IsRequired();
@@ -1535,8 +1682,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         // so a note is covered too. The filter is on the non-nullable CompanyId, i.e. true for every row: it exists only
         // because Finance's hand-written migrations carry no target model, and without an explicit filter EF's SQL
         // Server generator adds the legacy "[BankName] IS NOT NULL" filter, which would exempt every note (#501 SQL).
+        // P2-f2: the filter leaves out only an opening reversal (status 9; still true for every note otherwise).
         entity.HasIndex(x => new { x.CompanyId, x.Kind, x.SerialNumber, x.Drawer, x.BankName },
-            "UX_CustomerInstruments_Identity").IsUnique().HasFilter("[CompanyId] IS NOT NULL");
+            "UX_CustomerInstruments_Identity").IsUnique().HasFilter(CustomerInstrumentIdentityFilter);
         // Exactly once: a receipt source is the collection of at most one instrument.
         entity.HasIndex(x => new { x.CompanyId, x.CollectionSourceId }, "UX_CustomerInstruments_CollectionSource")
             .HasFilter("[CollectionSourceId] IS NOT NULL").IsUnique();
@@ -1560,8 +1708,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Identity",
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [InstrumentId] <> '00000000-0000-0000-0000-000000000000'");
-            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Status",
-                "[ToStatus] IN (1, 2, 3, 4, 5, 6) AND ([FromStatus] IS NULL OR [FromStatus] IN (1, 2, 3, 4, 5, 6))");
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", CustomerInstrumentMovementStatusCheck);
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Endorsee", CustomerInstrumentMovementEndorseeCheck);
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Text",
                 "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
@@ -1574,6 +1722,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         // One step per instrument version, whoever races.
         entity.HasIndex(x => new { x.CompanyId, x.InstrumentId, x.Version }).IsUnique();
+        // P2-f1a: each party step at most once per instrument — one endorsement, one dishonour after it.
+        entity.HasIndex(x => new { x.CompanyId, x.InstrumentId }, "UX_CustomerInstrumentMovements_Endorsement")
+            .IsUnique().HasFilter("[ToStatus] = 7");
+        entity.HasIndex(x => new { x.CompanyId, x.InstrumentId }, "UX_CustomerInstrumentMovements_EndorsedDishonour")
+            .IsUnique().HasFilter("[FromStatus] = 7 AND [ToStatus] IN (4, 5)");
+        // The endorsee's ledger reads its party steps by account.
+        entity.HasIndex(x => new { x.CompanyId, x.EndorseePartyId, x.EndorseeCompanyAccountId })
+            .HasFilter("[EndorseePartyId] IS NOT NULL");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<CustomerInstrumentRow>().WithMany()
@@ -2361,8 +2517,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     private void ApplyWriteGuards()
     {
         GuardCashExchangeBookValues();
+        GuardRealizedExchangeDifferences();
         GuardDocumentNumbers();
         GuardBankTransactionClaims();
+        GuardGivenInstrumentFacts();
+        GuardPartyOffsets();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -2465,7 +2624,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     && !IsAllowedBankAccountTransition(entry, bankAccount))
                 {
                     throw new InvalidOperationException(
-                        "Banka hesabı yalnız ilk onay veya bekleyen IBAN öneri/onay geçişiyle değişir.");
+                        "Banka hesabı yalnız ilk onay, bekleyen IBAN öneri/onay geçişi veya tek adımlı kod verme/değiştirmeyle değişir.");
                 }
 
                 if (entry.Entity is CashAccountRow cashAccount
@@ -2524,11 +2683,25 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         "Ödeme dağıtımı yalnız aktif durumdan sürümlü serbest bırakma ile değişir.");
                 }
 
+                if (entry.Entity is CustomerInstrumentAllocationRow instrumentAllocation
+                    && !IsAllowedCustomerInstrumentAllocationRelease(entry, instrumentAllocation))
+                {
+                    throw new InvalidOperationException(
+                        "Çek/senet ciro dağıtımı yalnız aktif durumdan sürümlü serbest bırakma ile değişir.");
+                }
+
                 if (entry.Entity is CustomerInstrumentRow instrument
                     && !IsAllowedCustomerInstrumentChange(entry, instrument))
                 {
                     throw new InvalidOperationException(
                         "Müşteri çeki/senedi yalnız izinli bir durum adımıyla, sürümü bir artarak değişir.");
+                }
+
+                if (entry.Entity is GivenInstrumentRow givenInstrument
+                    && !IsAllowedGivenInstrumentChange(entry, givenInstrument))
+                {
+                    throw new InvalidOperationException(
+                        "Verilen çek/senet yalnız karara bağlı bir durum adımıyla, sürümü bir artarak değişir.");
                 }
 
                 if (entry.Entity is FinanceOfficialSalesInvoiceRow officialSalesInvoice
@@ -2606,8 +2779,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ReceiptDraftRow.PosCommissionAmountText), nameof(ReceiptDraftRow.PosBankNetAmountText),
                         nameof(ReceiptDraftRow.PosCommissionBearer),
                     ],
-                    // Initial approval and D4's two-step IBAN transition; the state-aware guard above
-                    // prevents these columns from becoming general-purpose mutable fields.
+                    // Initial approval, D4's two-step IBAN transition and YOL-D118's one-step code; the state-aware
+                    // guard above prevents these columns from becoming general-purpose mutable fields.
                     BankAccountRow =>
                     [
                         nameof(BankAccountRow.Status), nameof(BankAccountRow.ApprovedBy),
@@ -2616,6 +2789,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(BankAccountRow.PendingIbanProposedBy),
                         nameof(BankAccountRow.PendingIbanProposedAtUtc),
                         nameof(BankAccountRow.PendingIbanReason),
+                        nameof(BankAccountRow.Code),
                     ],
                     // API-30: the opening decision or one step of a passivation/reactivation; the state-aware
                     // guard above admits only those transitions.
@@ -2657,6 +2831,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceOpenItemOpeningBatchRow.ReceiptId), nameof(FinanceOpenItemOpeningBatchRow.ApplyFailureCode),
                     ],
                     FinanceOpenItemOpeningBatchLineRow => [nameof(FinanceOpenItemOpeningBatchLineRow.Released)],
+                    // P2-f2: the instrument opening batch likewise (its one decision and its application outcome); a line
+                    // only by its release. A command record is append-only (no entry here).
+                    FinanceInstrumentOpeningBatchRow =>
+                    [
+                        nameof(FinanceInstrumentOpeningBatchRow.Status), nameof(FinanceInstrumentOpeningBatchRow.DecidedBy),
+                        nameof(FinanceInstrumentOpeningBatchRow.DecidedAtUtc),
+                        nameof(FinanceInstrumentOpeningBatchRow.DecisionReason),
+                        nameof(FinanceInstrumentOpeningBatchRow.ApplyFailureCode),
+                    ],
+                    FinanceInstrumentOpeningBatchLineRow => [nameof(FinanceInstrumentOpeningBatchLineRow.Released)],
                     // FIN-S9 (FNS-D23): only the one decision (and FNS-D85's reversed mark); the opening's values never
                     // change. A movement is append-only (no entry here).
                     OpeningBalanceRow =>
@@ -2776,7 +2960,41 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     [
                         nameof(CustomerInstrumentRow.Status), nameof(CustomerInstrumentRow.TreasuryAccountId),
                         nameof(CustomerInstrumentRow.CollectionSourceId), nameof(CustomerInstrumentRow.StatusChangedOn),
+                        nameof(CustomerInstrumentRow.EndorseePartyId), nameof(CustomerInstrumentRow.EndorseeCompanyAccountId),
                         nameof(CustomerInstrumentRow.UpdatedBy), nameof(CustomerInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // FX-F: an offset's facts never change; only its single decision (approve or reject) is written.
+                    FinancePartyOffsetRow =>
+                    [
+                        nameof(FinancePartyOffsetRow.Status), nameof(FinancePartyOffsetRow.DecidedBy),
+                        nameof(FinancePartyOffsetRow.DecidedAtUtc), nameof(FinancePartyOffsetRow.DecisionReason),
+                    ],
+                    // FX-F3: a reversal's facts never change; only its single decision is written.
+                    FinancePartyOffsetReversalRow =>
+                    [
+                        nameof(FinancePartyOffsetReversalRow.Status), nameof(FinancePartyOffsetReversalRow.DecidedBy),
+                        nameof(FinancePartyOffsetReversalRow.DecidedAtUtc), nameof(FinancePartyOffsetReversalRow.DecisionReason),
+                    ],
+                    // P2-f1c: an endorsement allocation is only released (the guard above admits one version step).
+                    CustomerInstrumentAllocationRow =>
+                    [
+                        nameof(CustomerInstrumentAllocationRow.Status), nameof(CustomerInstrumentAllocationRow.ReleaseKind),
+                        nameof(CustomerInstrumentAllocationRow.ReleasedBy), nameof(CustomerInstrumentAllocationRow.ReleasedAtUtc),
+                        nameof(CustomerInstrumentAllocationRow.ReleaseReason),
+                        nameof(CustomerInstrumentAllocationRow.ReleaseEconomicDate),
+                        nameof(CustomerInstrumentAllocationRow.ReleaseCancellationId),
+                    ],
+                    CustomerInstrumentAllocationStateRow =>
+                    [
+                        nameof(CustomerInstrumentAllocationStateRow.UnallocatedAmountText),
+                        nameof(CustomerInstrumentAllocationStateRow.UpdatedBy),
+                        nameof(CustomerInstrumentAllocationStateRow.UpdatedAtUtc),
+                    ],
+                    // P2-f1b: the facts never change; only the decided status step. Movements are append-only.
+                    GivenInstrumentRow =>
+                    [
+                        nameof(GivenInstrumentRow.Status), nameof(GivenInstrumentRow.StatusChangedOn),
+                        nameof(GivenInstrumentRow.UpdatedBy), nameof(GivenInstrumentRow.UpdatedAtUtc),
                     ],
                     _ => [],
                 };
@@ -2940,20 +3158,42 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// DEC-FIN-016: one allowed status step (<see cref="CustomerInstrumentRules"/>) per save, the version moving by
     /// exactly one; a collected instrument (its collection source set) never changes again.
     /// </summary>
-    private static bool IsAllowedCustomerInstrumentChange(
+    private bool IsAllowedCustomerInstrumentChange(
         Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IFinanceTenantRow> entry,
         CustomerInstrumentRow current)
     {
         var originalStatus = (int)entry.OriginalValues[nameof(CustomerInstrumentRow.Status)]!;
         var originalVersion = (long)entry.OriginalValues[nameof(CustomerInstrumentRow.Version)]!;
         var originalCollection = (Guid?)entry.OriginalValues[nameof(CustomerInstrumentRow.CollectionSourceId)];
+        var originalEndorsee = (Guid?)entry.OriginalValues[nameof(CustomerInstrumentRow.EndorseePartyId)];
+        var originalEndorseeAccount = (Guid?)entry.OriginalValues[nameof(CustomerInstrumentRow.EndorseeCompanyAccountId)];
         var kind = (CustomerInstrumentKind)current.Kind;
         var from = (CustomerInstrumentStatus)originalStatus;
         var to = (CustomerInstrumentStatus)current.Status;
+        // P2-f1a: the endorsee is written once, by the endorsement, and never changes or disappears afterwards.
+        var endorseeHolds = to == CustomerInstrumentStatus.Endorsed && from != CustomerInstrumentStatus.Endorsed
+            ? originalEndorsee is null && originalEndorseeAccount is null
+                && current.EndorseePartyId is not null && current.EndorseeCompanyAccountId is not null
+            : current.EndorseePartyId == originalEndorsee && current.EndorseeCompanyAccountId == originalEndorseeAccount;
+        // P2-f2: the opening facts never change; an opening instrument untouched since its opening (version 1, in its
+        // opening status) may be reversed once.
+        var openingHolds = Equals(entry.OriginalValues[nameof(CustomerInstrumentRow.OpeningOn)], current.OpeningOn)
+            && Equals(entry.OriginalValues[nameof(CustomerInstrumentRow.OpeningStatus)], current.OpeningStatus);
+        var openingReversal = to == CustomerInstrumentStatus.OpeningReversed && current.OpeningStatus is { } openingStatus
+            && originalVersion == 1 && originalStatus == openingStatus && current.CollectionSourceId is null;
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note settles when its linked
+        // dishonoured instrument receivable is fully collected, and returns to its opening status when that collection is
+        // released (FinanceDishonouredInstrumentLink); no user command reaches or leaves DishonouredSettled.
+        var dishonouredSettlement = current.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+            && ((originalStatus == current.OpeningStatus && to == CustomerInstrumentStatus.DishonouredSettled)
+                || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus))
+            && authorizedDishonouredSteps.Contains((current.Id, current.Version, current.Status));
         return originalCollection is null
+            && endorseeHolds
+            && openingHolds
             && current.Version == checked(originalVersion + 1)
             && Enum.IsDefined(kind) && Enum.IsDefined(from) && Enum.IsDefined(to)
-            && CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to);
+            && (openingReversal || dishonouredSettlement || CustomerInstrumentRules.IsAllowedStatusChange(kind, from, to));
     }
 
     private static bool IsAllowedAllocationRelease(
@@ -2972,7 +3212,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
-            && !string.IsNullOrWhiteSpace(current.ReleaseReason);
+            && !string.IsNullOrWhiteSpace(current.ReleaseReason)
+            && CrossCurrencySideUnchanged(entry);
     }
 
     private static bool IsAllowedPaymentAllocationRelease(
@@ -2991,7 +3232,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
-            && !string.IsNullOrWhiteSpace(current.ReleaseReason);
+            && !string.IsNullOrWhiteSpace(current.ReleaseReason)
+            && CrossCurrencySideUnchanged(entry);
     }
 
     /// <summary>API-85b: a collateral revision only leaves the effective state, superseded by the next revision.</summary>
@@ -3245,6 +3487,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         var originalPendingBy = (string?)entry.OriginalValues[nameof(BankAccountRow.PendingIbanProposedBy)];
         var originalPendingAt = (DateTimeOffset?)entry.OriginalValues[nameof(BankAccountRow.PendingIbanProposedAtUtc)];
         var originalPendingReason = (string?)entry.OriginalValues[nameof(BankAccountRow.PendingIbanReason)];
+        var originalCode = (string?)entry.OriginalValues[nameof(BankAccountRow.Code)];
+        // YOL-D118: the code moves only by its own one-step transition below; every other transition keeps it.
+        var codeKept = string.Equals(current.Code, originalCode, StringComparison.Ordinal);
 
         var originalPendingEmpty = originalPendingIban is null && originalPendingBy is null
             && originalPendingAt is null && originalPendingReason is null;
@@ -3288,6 +3533,19 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && string.Equals(current.ApprovedBy, originalApprovedBy, StringComparison.Ordinal)
             && current.ApprovedAtUtc == originalApprovedAt;
 
-        return initialApproval || proposesIban || replacesPendingIban || approvesIban;
+        // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3, "Tek adımda"): a code is given or changed in one step, on a
+        // proposed or an approved account alike. Nothing else of the card moves with it — status, approval, the IBAN and
+        // the pending IBAN change stay as they were — and a code is never cleared (the decision gives or changes one).
+        var setsCode = current.Status == originalStatus
+            && current.Code is not null && !codeKept
+            && string.Equals(current.Iban, originalIban, StringComparison.Ordinal)
+            && string.Equals(current.ApprovedBy, originalApprovedBy, StringComparison.Ordinal)
+            && current.ApprovedAtUtc == originalApprovedAt
+            && string.Equals(current.PendingIban, originalPendingIban, StringComparison.Ordinal)
+            && string.Equals(current.PendingIbanProposedBy, originalPendingBy, StringComparison.Ordinal)
+            && current.PendingIbanProposedAtUtc == originalPendingAt
+            && string.Equals(current.PendingIbanReason, originalPendingReason, StringComparison.Ordinal);
+
+        return ((initialApproval || proposesIban || replacesPendingIban || approvesIban) && codeKept) || setsCode;
     }
 }

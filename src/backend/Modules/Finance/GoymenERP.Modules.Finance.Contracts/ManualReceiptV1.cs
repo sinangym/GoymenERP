@@ -132,6 +132,17 @@ public enum FinanceAction
     ImportBankStatement, ReadBankStatements, MatchBankStatement,
     // AI-D43 (WP-A3c): the treasury account's ledger balance read; its own name, registration grants nothing.
     ReadTreasuryBalances,
+    // P2-f1b (FNS-D134; SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register; its own names, so
+    // reading, issuing, paying and changing the status stay separate grants.
+    ReadGivenInstruments, ReadGivenInstrumentAmount, IssueGivenInstrument, PayGivenInstrument,
+    ChangeGivenInstrumentStatus,
+    // P2-f1a (SINAN-CEVAP 7555933914 item 1): endorsing a customer instrument to a supplier; its own name.
+    EndorseCustomerInstrument,
+    // FX-F (FNS-D157/D144): the approved party offset (cari mahsup); proposal and decision are separate names.
+    ProposePartyOffset, ApprovePartyOffset,
+    // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): giving or changing a bank account's short code in one step.
+    // It maps onto the EXISTING finance.bank-account.propose name: "banka hesabı önerme yetkisi olan kişi" decides it.
+    SetBankAccountCode,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 

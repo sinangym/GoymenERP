@@ -47,7 +47,15 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
                 nameof(RequireParsedBankStatementEvidence), nameof(RetainInvoiceEconomicDates),
                 nameof(RetainAllocationEconomicDates), nameof(RetainCancellationEconomicDates),
                 nameof(AddCreditLimitOpeningBatches), nameof(AddOpenItemOpeningBatches), nameof(AddOpenItemOpeningLineExchange),
-                nameof(AddManualBankPaymentPurpose) },
-            db.Database.GetMigrations().TakeLast(10).Select(x => x.Split('_', 2)[1]));
+                nameof(AddManualBankPaymentPurpose),
+                nameof(AddGivenInstruments),
+                nameof(AddRealizedExchangeDifferences),
+                nameof(AddCrossCurrencyAllocations),
+                nameof(AddCustomerInstrumentEndorsement), nameof(AddPartyOffsets), nameof(WidenRealizedExchangeSourcesForOffsets),
+                nameof(AddCustomerInstrumentAllocations),
+                nameof(AddEndorsementAllocationFxAndTransfer), nameof(AddPartyOffsetReversals),
+                nameof(AddInstrumentOpeningBatches), nameof(AddDishonouredInstrumentOpeningItems),
+                nameof(AddBankAccountCode) },
+            db.Database.GetMigrations().TakeLast(22).Select(x => x.Split('_', 2)[1]));
     }
 }

@@ -91,7 +91,7 @@ public sealed class CustomerInstrumentRiskPolicyTests
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(
             new CustomerInstrumentRiskView(Guid.NewGuid(), AsOf, null, null, customers, totals), FinanceJson.CreateOptions()));
         var views = AmountViews(document.RootElement).ToList();
-        Assert.Equal(2 * 7, views.Count);
+        Assert.Equal(2 * 9, views.Count);
         Assert.All(views, view =>
         {
             Assert.Equal(disclosure.ToString(), view.GetProperty("disclosure").GetString());

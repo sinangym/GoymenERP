@@ -197,7 +197,7 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
     void send({ kind: 'decide', idempotencyKey: newId(), countId: item.countId, payload: { decision, reason: note } })
   }
 
-  const heading = <h2 id="stock-count-heading">Sayım ve fark (ST-05)</h2>
+  const heading = <h2 id="stock-count-heading">Sayım ve fark</h2>
   const data = counts.data?.type === 'ok-single' ? counts.data.data : null
 
   return <section aria-labelledby="stock-count-heading">

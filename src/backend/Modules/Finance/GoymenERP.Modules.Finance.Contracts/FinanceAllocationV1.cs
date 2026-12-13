@@ -5,6 +5,10 @@ namespace GoymenERP.Modules.Finance.Contracts;
 /// <summary>
 /// F-03 allocation command. Product/account/open-item facts are server-owned; the caller supplies
 /// identities, expected versions, the exact positive amount and an audit reason only.
+/// FX-D (FNS-D159): a TRY source may settle a foreign open item and a foreign source a TRY open item. Then
+/// <c>AmountCurrencyId</c> names the foreign side and <c>Amount</c> is in that currency; the TRY side is that amount at
+/// the source day's TCMB forex selling rate, rounded per figure to kuruş (FNS-D164). Omitted, the amount is in the source
+/// currency and both sides share it.
 /// </summary>
 public sealed record CreateFinanceAllocationRequest(
     Guid AllocationId,
@@ -16,7 +20,8 @@ public sealed record CreateFinanceAllocationRequest(
     string Reason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationPartyId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AmountCurrencyId = null);
 
 public sealed record ReleaseFinanceAllocationRequest(
     Guid AllocationId,
@@ -50,7 +55,11 @@ public sealed record FinanceAllocationView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationPartyId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReleaseEconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReleaseEconomicDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ItemCurrencyId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ItemAmount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExchangeRate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? RateDay = null);
 
 public sealed record FinanceAllocationCommandResult(
     CommandOutcome Outcome,

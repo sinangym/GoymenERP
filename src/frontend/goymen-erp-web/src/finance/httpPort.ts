@@ -14,6 +14,7 @@
  * | `approveBankAccount` | `POST /finance/bank-accounts/{accountId}/approval` with `Idempotency-Key` (FIN-UI-1a) |
  * | `proposeBankAccountIbanChange` | `POST …/{accountId}/iban-change` with `Idempotency-Key` (D4) |
  * | `approveBankAccountIbanChange` | `POST …/{accountId}/iban-change/approval` with `Idempotency-Key` (D4) |
+ * | `setBankAccountCode` | `POST …/{accountId}/code` with `Idempotency-Key` (YOL-D118, one step) |
  * | `listCustomerInstruments` / `customerInstrumentDetail` | `GET /finance/customer-instruments[/{id}]` (DEC-FIN-016) |
  * | `customerInstrumentRisk` | `GET /finance/customer-instruments/risk?asOf=[&partyId&companyAccountId]` (read-only) |
  * | `partyLedger` | `GET /finance/party-ledger?partyId&companyAccountId&from&to` (read-only; 400 / 422 as refusals) |
@@ -21,6 +22,16 @@
  * | `receiveCustomerInstrument` | `POST /finance/customer-instruments` with `Idempotency-Key` (DEC-FIN-016) |
  * | `changeCustomerInstrumentStatus` | `POST …/{id}/status-changes` with `Idempotency-Key` (DEC-FIN-016) |
  * | `collectCustomerInstrument` | `POST …/{id}/collection` with `Idempotency-Key` (DEC-FIN-016, the money effect) |
+ * | `endorseCustomerInstrument` | `POST …/{id}/endorse` with `Idempotency-Key` (P2-f1a, to a supplier) |
+ * | `overdueEndorsements` | `GET /finance/customer-instruments/overdue-endorsements?asOf=` (P2-f1c, read-only) |
+ * | `settleEndorsements` | `POST …/endorsement-settlements` with `Idempotency-Key` (P2-f1c, one command per item) |
+ * | `customerInstrumentAllocations` | `GET …/{id}/allocations` (P2-f1c) |
+ * | `allocateCustomerInstrument` | `POST …/{id}/allocations` with `Idempotency-Key` (P2-f1c, F-03) |
+ * | `releaseCustomerInstrumentAllocation` | `POST …/allocations/{allocationId}/release` with `Idempotency-Key` (P2-f1c) |
+ * | `listGivenInstruments` / `givenInstrumentDetail` | `GET /finance/given-instruments[/{id}]` (P2-f1b) |
+ * | `issueGivenInstrument` | `POST /finance/given-instruments` with `Idempotency-Key` (P2-f1b, supplier debt closes) |
+ * | `payGivenInstrument` | `POST …/{id}/payment` with `Idempotency-Key` (P2-f1b, the bank outflow) |
+ * | `changeGivenInstrumentStatus` | `POST …/{id}/status-changes` with `Idempotency-Key` (P2-f1b, return / cancel) |
  *
  * Reads: the Backend answers a found resource with 200 and platform problems otherwise, so the
  * adapter restates the status as the #258 `ReadResult` the screens decode — 403 Denied, 404
@@ -56,6 +67,8 @@ export const MANUAL_BANK_PAYMENTS_PATH = '/finance/manual-bank-payments'
 export const PAYMENT_REVERSAL_PROPOSALS_PATH = `${MANUAL_BANK_PAYMENTS_PATH}/reversal-proposals`
 /** DEC-FIN-016: the customer cheque / note portfolio (receive, status changes, collection, list, detail). */
 export const CUSTOMER_INSTRUMENTS_PATH = '/finance/customer-instruments'
+/** P2-f1b: the given (own) cheque / note register (issue, payment, return / cancel, list, detail). */
+export const GIVEN_INSTRUMENTS_PATH = '/finance/given-instruments'
 /** The first-release party ledger (cari hesap ekstresi), read-only. */
 export const PARTY_LEDGER_PATH = '/finance/party-ledger'
 export const PARTY_BALANCE_PATH = '/finance/party-balance'
@@ -315,6 +328,58 @@ export function createHttpFinancePort(): FinanceReceiptPort {
         idempotencyKey,
         request,
       ),
+    endorseCustomerInstrument: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/endorse`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    overdueEndorsements: (scope, request, signal) =>
+      read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/overdue-endorsements?${new URLSearchParams({ asOf: request.asOf }).toString()}`,
+        scope, signal),
+    settleEndorsements: (scope, idempotencyKey, request) =>
+      command(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/endorsement-settlements`, scope, idempotencyKey, request),
+    customerInstrumentAllocations: (scope, instrumentId, signal) =>
+      read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(instrumentId)}/allocations`, scope, signal),
+    allocateCustomerInstrument: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/allocations`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    releaseCustomerInstrumentAllocation: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/allocations/${encodeURIComponent(request.allocationId)}/release`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    listGivenInstruments: (scope, request, signal) => {
+      const params = new URLSearchParams()
+      if (request.cursor !== null) params.set('cursor', request.cursor)
+      const query = params.toString()
+      return read(`${API_BASE}${GIVEN_INSTRUMENTS_PATH}${query === '' ? '' : `?${query}`}`, scope, signal)
+    },
+    givenInstrumentDetail: (scope, instrumentId, signal) =>
+      read(`${API_BASE}${GIVEN_INSTRUMENTS_PATH}/${encodeURIComponent(instrumentId)}`, scope, signal),
+    issueGivenInstrument: (scope, idempotencyKey, request) =>
+      command(`${API_BASE}${GIVEN_INSTRUMENTS_PATH}`, scope, idempotencyKey, request),
+    payGivenInstrument: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${GIVEN_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/payment`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    changeGivenInstrumentStatus: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${GIVEN_INSTRUMENTS_PATH}/${encodeURIComponent(request.instrumentId)}/status-changes`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
 
     listBankAccounts: (scope, signal) => read(`${API_BASE}${BANK_ACCOUNTS_PATH}`, scope, signal),
 
@@ -381,5 +446,8 @@ export function createHttpFinancePort(): FinanceReceiptPort {
         idempotencyKey,
         body,
       ),
+
+    setBankAccountCode: (scope, idempotencyKey, accountId, body) =>
+      command(`${API_BASE}${BANK_ACCOUNTS_PATH}/${encodeURIComponent(accountId)}/code`, scope, idempotencyKey, body),
   }
 }

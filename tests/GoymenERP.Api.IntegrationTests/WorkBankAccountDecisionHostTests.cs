@@ -92,6 +92,7 @@ public sealed class WorkBankAccountDecisionHostTests
         public Task<BankAccountCommandResult> ApproveAsync(FinanceContext c,CommandMetadata m,BankAccountApproveRequest r,CancellationToken t){Captured=r;Key=m.IdempotencyKey;return Task.FromResult(Answer);}
         public Task<BankAccountCommandResult> ProposeAsync(FinanceContext c,CommandMetadata m,BankAccountProposeRequest r,CancellationToken t)=>throw new NotSupportedException();
         public Task<BankAccountCommandResult> ProposeIbanChangeAsync(FinanceContext c,CommandMetadata m,BankAccountIbanChangeProposeRequest r,CancellationToken t)=>throw new NotSupportedException();
+        public Task<BankAccountCommandResult> SetCodeAsync(FinanceContext c,CommandMetadata m,BankAccountCodeSetRequest r,CancellationToken t)=>throw new NotSupportedException();
         public Task<BankAccountCommandResult> ApproveIbanChangeAsync(FinanceContext c,CommandMetadata m,BankAccountIbanChangeApproveRequest r,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<BankAccountMasterPage>> ListMasterAsync(FinanceContext c,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<BankAccountCurrencyCandidates>> CurrencyCandidatesAsync(FinanceContext c,CancellationToken t)=>throw new NotSupportedException();

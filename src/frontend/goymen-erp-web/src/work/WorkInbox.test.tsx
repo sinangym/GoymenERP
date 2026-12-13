@@ -188,6 +188,8 @@ describe('/onaylarim/kuyruk — Benden karar bekleyen', () => {
     const shortened = within(cardOf(PAYMENT_KIND)).getByText(`…${PAYMENT_ID.slice(-8)}`)
     expect(shortened.getAttribute('title')).toBe(PAYMENT_ID)
 
+    // K-4: the phone rules of Work.module.css size this page's targets only through its `queuePage` hook.
+    expect(screen.getByTestId('work-queue').className).toMatch(/queuePage/)
     // Read only: no approve / reject control anywhere.
     expect(screen.queryByRole('button', { name: /onayla|reddet/i })).toBeNull()
     expect(api.inboxReads()).toEqual([{ url: '/api/v1/work/inbox?view=awaiting-my-decision', method: 'GET', companyId: COMPANY, body: null }])

@@ -780,6 +780,25 @@ public static class ErpPermissions
     public const string FinanceCustomerInstrumentCollect = "finance.customer-instrument.collect";
 
     /// <summary>
+    /// P2-f1a (SINAN-CEVAP 7555933914 items 1 and 2): endorsing a customer cheque / note to a supplier ("ciro") — the
+    /// Finance owner's name (FinancePermissionNames, same string). Registered, not granted: the real-user mapping stays
+    /// a human gate. Company-wide only. Not Critical: no source makes the endorsement a grant-time dual-control duty.
+    /// </summary>
+    public const string FinanceCustomerInstrumentEndorse = "finance.customer-instrument.endorse";
+
+    /// <summary>
+    /// P2-f1b given (own) cheque / promissory-note register (FNS-D134; SINAN-CEVAP 7555933914 item 3): the Finance
+    /// owner's names (FinancePermissionNames, same strings). Registered, not granted: the real-user mapping stays a
+    /// human gate. Company-wide only: the register belongs to the server-resolved company. Not Critical: no source
+    /// makes issuing, paying or a status change a grant-time dual-control duty.
+    /// </summary>
+    public const string FinanceGivenInstrumentRead = "finance.given-instrument.read";
+    public const string FinanceGivenInstrumentAmountRead = "finance.given-instrument.amount.read";
+    public const string FinanceGivenInstrumentIssue = "finance.given-instrument.issue";
+    public const string FinanceGivenInstrumentPay = "finance.given-instrument.pay";
+    public const string FinanceGivenInstrumentStatusChange = "finance.given-instrument.status.change";
+
+    /// <summary>
     /// Finance party ledger (cari hesap ekstresi): the Finance owner's names (FinancePermissionNames, same strings).
     /// Registration makes them measurable; it grants nothing — the user's decision of 2026-09-28 gives them only to
     /// the disposable fin01 browser actor, and the real-user mapping stays a human gate. Company-wide only: the
@@ -794,6 +813,14 @@ public static class ErpPermissions
     /// Registered, not granted. Company-wide only; no new Critical classification or seeded assignment.
     /// </summary>
     public const string FinancePartyBalanceTransfersRecord = "finance.party-balance-transfers.record";
+
+    /// <summary>
+    /// FX-F (FNS-D157, FNS-D156, FNS-D144): propose and decide an offset of a party's receivable open item against the same
+    /// party account's payable open item; no money movement. The preparer never approves (service rule). Registered,
+    /// not granted. Company-wide only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinancePartyOffsetsPropose = "finance.party-offsets.propose";
+    public const string FinancePartyOffsetsApprove = "finance.party-offsets.approve";
 
     /// <summary>
     /// WP12 (FNS-D13/D52): reserve a bank statement import for a Finance bank account and parse its uploaded file into
@@ -2131,9 +2158,17 @@ public static class ErpPermissions
         FinanceCustomerInstrumentReceive,
         FinanceCustomerInstrumentStatusChange,
         FinanceCustomerInstrumentCollect,
+        FinanceCustomerInstrumentEndorse,
+        FinanceGivenInstrumentRead,
+        FinanceGivenInstrumentAmountRead,
+        FinanceGivenInstrumentIssue,
+        FinanceGivenInstrumentPay,
+        FinanceGivenInstrumentStatusChange,
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinancePartyOffsetsPropose,
+        FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
@@ -2466,9 +2501,17 @@ public static class ErpPermissions
         FinanceCustomerInstrumentReceive,
         FinanceCustomerInstrumentStatusChange,
         FinanceCustomerInstrumentCollect,
+        FinanceCustomerInstrumentEndorse,
+        FinanceGivenInstrumentRead,
+        FinanceGivenInstrumentAmountRead,
+        FinanceGivenInstrumentIssue,
+        FinanceGivenInstrumentPay,
+        FinanceGivenInstrumentStatusChange,
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinancePartyOffsetsPropose,
+        FinancePartyOffsetsApprove,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,

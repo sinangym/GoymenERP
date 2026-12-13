@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
+  fetchAccountDefaultCurrency,
   fetchAccountOptions,
   fetchContactInformationOptions,
   fetchCurrencyOptions,
@@ -8,7 +9,7 @@ import {
   type ProductOffer,
   type ReferenceListOutcome,
 } from './api'
-import type { ContactInformationOptions, CurrencyOption } from './contract'
+import type { AccountDefaultCurrency, ContactInformationOptions, CurrencyOption } from './contract'
 import type { OrderDraftOptions } from './orderDraftForm'
 import { isDateOnly, isReferenceId } from './wirePrimitives'
 
@@ -47,6 +48,9 @@ export type ProductReadState = ReferenceReadState<ProductOffer>
 export type UseCurrencyOptions = (companyId: string, effectiveOn: string) => CurrencyReadState
 /** The chosen party account's active addresses and contacts; idle until an account is chosen. */
 export type UseContactInformation = (companyId: string, partyId: string, companyAccountId: string) => ContactInformationReadState
+export type AccountDefaultCurrencyReadState = ReferenceReadState<AccountDefaultCurrency>
+/** #1189 7657376509 item 7: the chosen account's suggested currency; idle until an account is chosen. */
+export type UseAccountDefaultCurrency = (companyId: string, partyId: string, companyAccountId: string) => AccountDefaultCurrencyReadState
 
 /**
  * The accounts offered so far for the current search: the pages read, the server's cursor for the next page (null =
@@ -58,7 +62,18 @@ export interface AccountsOffer {
   readonly loadingMore: boolean
   readonly moreFailed: string | null
   readonly loadMore: () => void
+  /** True while the page shown is the previous term's and the new term's page is being read. */
+  readonly searching?: boolean
+  /**
+   * #1294 review N3: the new term's read failed; the page shown is the last one read for this company (the form, the
+   * typed term and its focus stay). `retrySearch` reads the term again.
+   */
+  readonly searchFailed?: string | null
+  readonly retrySearch?: () => void
 }
+
+/** The longest customer search term the search-and-choose boxes accept (screen review C4; the order form's limit). */
+export const ACCOUNT_SEARCH_MAX_LENGTH = 200
 
 /** What the form can already show while the lines wait for the product list. */
 export interface HeaderOptions {
@@ -70,7 +85,13 @@ export interface HeaderOptions {
 
 export type ReferenceSourceState =
   | { readonly status: 'unavailable'; readonly missing?: readonly MissingReference[]; readonly header?: HeaderOptions }
-  | { readonly status: 'ready'; readonly options: OrderDraftOptions; readonly productOffer?: ProductOffer }
+  | {
+      readonly status: 'ready'
+      readonly options: OrderDraftOptions
+      readonly productOffer?: ProductOffer
+      /** The accounts offer (continuation, `searching`) behind `options.accounts`; absent from test sources. */
+      readonly accountsOffer?: AccountsOffer
+    }
 
 /** Search values are the servers' own `q` parameters ('' = no search); the source re-reads when either changes. */
 export type UseReferenceOptions = (
@@ -123,9 +144,14 @@ type AccountPages = { readonly items: readonly AccountOption[]; readonly nextCur
 function useHttpAccountOptions(companyId: string, accountSearch: string): ReferenceReadState<AccountsOffer> {
   const q = accountSearch.trim()
   const key = companyId === '' ? null : `${companyId}|${q}`
-  const [state, setState] = useState<Held<AccountPages> | null>(null)
+  // #1297 review P3-2: each answered first page gets its own generation, so a continuation of an earlier read of the
+  // SAME term (X → Y → X) is not appended to the newer first page.
+  const [state, setState] = useState<(Held<AccountPages> & { readonly generation: number }) | null>(null)
+  const generations = useRef(0)
+  // The last first page answered for a company: offered while another term is read, or after its read failed.
+  const [lastReady, setLastReady] = useState<{ readonly key: string; readonly items: readonly AccountOption[] } | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [more, setMore] = useState<{ readonly key: string; readonly loading: boolean; readonly failed: string | null }>({ key: '', loading: false, failed: null })
+  const [more, setMore] = useState<{ readonly generation: number; readonly key: string; readonly loading: boolean; readonly failed: string | null }>({ generation: -1, key: '', loading: false, failed: null })
   useEffect(() => {
     if (key === null) return
     const controller = new AbortController()
@@ -136,8 +162,11 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
         outcome.type === 'ready'
           ? { status: 'ready', data: { items: outcome.accounts, nextCursor: outcome.nextCursor } }
           : { status: 'unavailable', reason: failureReason(outcome) ?? 'malformed', retry }
-      setState({ key, value })
-      setMore({ key, loading: false, failed: null })
+      generations.current += 1
+      const generation = generations.current
+      setState({ key, value, generation })
+      if (outcome.type === 'ready') setLastReady({ key, items: outcome.accounts })
+      setMore({ generation, key, loading: false, failed: null })
     })
     return () => controller.abort()
   }, [companyId, q, key, attempt])
@@ -145,18 +174,51 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
     if (key === null || state === null || state.key !== key || state.value.status !== 'ready') return
     const cursor = state.value.data.nextCursor
     if (cursor === null || (more.key === key && more.loading)) return
-    setMore({ key, loading: true, failed: null })
-    const page = state.value.data
+    const generation = state.generation
+    setMore({ generation, key, loading: true, failed: null })
     fetchAccountOptions(companyId, undefined, { q, cursor }).then((outcome) => {
+      // #1294 review N2: a continuation that answers after another term was typed is dropped; it never writes its
+      // older key over the newer term's page.
       if (outcome.type === 'ready') {
-        setState({ key, value: { status: 'ready', data: { items: [...page.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } })
-        setMore({ key, loading: false, failed: null })
+        setState((current) =>
+          current === null || current.key !== key || current.generation !== generation || current.value.status !== 'ready'
+            ? current
+            : { key, generation, value: { status: 'ready', data: { items: [...current.value.data.items, ...outcome.accounts], nextCursor: outcome.nextCursor } } },
+        )
+        // #1318 review P3-1: the kept page grows with its continuation, so a later term does not shorten the list shown.
+        setLastReady((kept) => (kept !== null && kept.key === key && generations.current === generation ? { key, items: [...kept.items, ...outcome.accounts] } : kept))
+        setMore((current) => (current.generation === generation ? { generation, key, loading: false, failed: null } : current))
         return
       }
-      setMore({ key, loading: false, failed: failureReason(outcome) ?? 'malformed' })
+      const failed = failureReason(outcome) ?? 'malformed'
+      setMore((current) => (current.generation === generation ? { generation, key, loading: false, failed } : current))
     })
   }, [companyId, key, more.key, more.loading, q, state])
   if (key === null) return { status: 'idle' }
+  // Screen review C4 (#1294 P1): while a new term of the SAME company is read, the last answered page stays offered,
+  // so the form (and the search box with the typed term and its focus) is not torn down between keystrokes. Its
+  // continuation is not offered until the new page answers (`loadMore` refuses a page of another key).
+  const current = state !== null && state.key === key ? state : null
+  // #1318 review P2: the last page of THIS company is kept even when it is the very term being read again (back to the
+  // last good term after a failed one): the form stays, never "loading" over a page this company already answered.
+  const kept = lastReady !== null && lastReady.key.startsWith(`${companyId}|`) ? lastReady : null
+  if (kept !== null && current === null) {
+    return {
+      status: 'ready',
+      data: { items: kept.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: true },
+    }
+  }
+  // #1294 review N3: the new term's read failed, but an earlier page of this company was read: it stays offered with
+  // the reason and a retry, instead of the whole form turning into "the references cannot be read".
+  if (kept !== null && current !== null && current.value.status === 'unavailable') {
+    return {
+      status: 'ready',
+      data: {
+        items: kept.items, nextCursor: null, loadingMore: false, moreFailed: null, loadMore, searching: false,
+        searchFailed: current.value.reason, retrySearch: current.value.retry,
+      },
+    }
+  }
   if (state === null || state.key !== key) return { status: 'loading' }
   if (state.value.status !== 'ready') return state.value
   const pages = state.value.data
@@ -168,6 +230,8 @@ function useHttpAccountOptions(companyId: string, accountSearch: string): Refere
       loadingMore: more.key === key && more.loading,
       moreFailed: more.key === key ? more.failed : null,
       loadMore,
+      searching: false,
+      searchFailed: null,
     },
   }
 }
@@ -235,12 +299,34 @@ export const useHttpContactInformation: UseContactInformation = (companyId, part
   return state !== null && state.key === key ? state.value : { status: 'loading' }
 }
 
+/** #1189 7657376509 item 7: the suggested currency of the chosen account, re-read whenever the account changes. */
+export const useHttpAccountDefaultCurrency: UseAccountDefaultCurrency = (companyId, partyId, companyAccountId) => {
+  const key =
+    companyId !== '' && isReferenceId(partyId) && isReferenceId(companyAccountId)
+      ? `${companyId}|${partyId}|${companyAccountId}`
+      : null
+  const [state, setState] = useState<Held<AccountDefaultCurrency> | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (key === null) return
+    const controller = new AbortController()
+    fetchAccountDefaultCurrency(partyId, companyAccountId, companyId, controller.signal).then((outcome) => {
+      if (controller.signal.aborted) return
+      setState({ key, value: readState(outcome, () => setAttempt((n) => n + 1)) })
+    })
+    return () => controller.abort()
+  }, [key, companyId, partyId, companyAccountId, attempt])
+  if (key === null) return { status: 'idle' }
+  return state !== null && state.key === key ? state.value : { status: 'loading' }
+}
+
 /**
  * The running app binds the real sources by default; tests and isolated screens provide their own
  * through the contexts. A provided source always wins over the default.
  */
 export const SalesCurrencySourceContext = createContext<UseCurrencyOptions>(useHttpCurrencyOptions)
 export const SalesContactInformationSourceContext = createContext<UseContactInformation>(useHttpContactInformation)
+export const SalesAccountDefaultCurrencySourceContext = createContext<UseAccountDefaultCurrency>(useHttpAccountDefaultCurrency)
 
 /** Bound as an option list for the form: the code is the label; the id is the only identity sent back. */
 export const currencyOptionsOf = (currencies: readonly CurrencyOption[]): OrderDraftOptions['currencies'] =>
@@ -277,6 +363,7 @@ export const useHttpReferenceOptions: UseReferenceOptions = (
         products: products.data.items,
       },
       productOffer: products.data,
+      accountsOffer: accounts.data,
     }
   }
   return {

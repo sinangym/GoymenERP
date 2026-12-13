@@ -145,6 +145,10 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
                     return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
                 if (item.Status != FinanceOpenItemStatusV1.Open) continue;
                 if (money.CurrencyId != item.CurrencyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                // P2-e3 (YOL-D115): the opening file's dishonoured cheque / protested note receivable is shown apart, and so
+                // (SINAN-CEVAP 7655514554 item 2, YOL-D116) is the receivable an opening instrument re-opens on its dishonour.
+                var dishonoured = item.SourceKind is FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
                 if (asOf is not null)
                 {
                     if (item.HistoricalPositions is not { Count: > 0 } positions
@@ -158,10 +162,10 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
                             return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
                         if (items.Count >= IReportingPartyAgingSourceV1.MaximumItems)
                             return new(ReportingSourceOutcomeV1.Found, companyId, items, true);
-                        items.Add(new(position.PartyId, position.CompanyAccountId, item.CurrencyId, item.DueOn, value.Amount));
+                        items.Add(new(position.PartyId, position.CompanyAccountId, item.CurrencyId, item.DueOn, value.Amount, dishonoured));
                     }
                 }
-                else items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount));
+                else items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount, dishonoured));
             }
 
             cursor = page.NextCursor;
@@ -328,11 +332,47 @@ internal sealed class ReportingCounterpartyFinanceIntercompanySourceV1(ICounterp
     }
 }
 
+/// <summary>
+/// KLN-D126 (#1189 7657376509 item 6): the read-only customer return report through Sales' own return read port. The port answers
+/// the context company only; an answer for another company or an oversized page is fail-closed (the centre checks each row).
+/// A host without the Sales port answers NotConnected (never an empty report).
+/// </summary>
+internal sealed class ReportingSalesCustomerReturnSourceV1(IServiceProvider services, ICompanyContext company) : IReportingCustomerReturnSourceV1
+{
+    public async Task<ReportingCustomerReturnSourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (services.GetService(typeof(ISalesCustomerReturnReportReadPortV1)) is not ISalesCustomerReturnReportReadPortV1 owner)
+            return new(ReportingSourceOutcomeV1.NotConnected, companyId, [], false);
+        if (to < from || page is < 1 or > ISalesCustomerReturnReportReadPortV1.MaximumPage
+            || pageSize is < 1 or > ISalesCustomerReturnReportReadPortV1.MaximumPageSize)
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        SalesCustomerReturnReportPageV1 answer;
+        try
+        {
+            answer = await owner.ListByCustomerDocumentDateAsync(from, to, page, pageSize, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        }
+
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (answer.CompanyId != companyId || answer.Items.Count > pageSize)
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        return new(ReportingSourceOutcomeV1.Found, companyId, answer.Items.Select(item => new ReportingCustomerReturnSourceRowV1(item.Id,
+            item.CustomerDocumentNo, item.CustomerDocumentDate, item.OriginalDocumentNo, item.PartyId, item.State, item.CurrencyId,
+            item.LineTotalAmount, item.IsShipmentLinked, item.NeedsReview, item.LineCount, item.CreatedAtUtc)).ToArray(), answer.HasMore);
+    }
+}
+
 public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
-    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics) and the intercompany dump (Counterparty links Ã— Finance).
+    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance) and the
+    /// customer returns (Sales, KLN-D126).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
@@ -342,6 +382,7 @@ public static class ReportingRuntimeServiceCollectionExtensions
         services.AddScoped<IReportingPartyAgingSourceV1, ReportingFinancePartyAgingSourceV1>();
         services.AddScoped<IReportingOtifSourceV1, ReportingSalesLogisticsOtifSourceV1>();
         services.AddScoped<IReportingIntercompanySourceV1, ReportingCounterpartyFinanceIntercompanySourceV1>();
+        services.AddScoped<IReportingCustomerReturnSourceV1, ReportingSalesCustomerReturnSourceV1>();
         return services;
     }
 }

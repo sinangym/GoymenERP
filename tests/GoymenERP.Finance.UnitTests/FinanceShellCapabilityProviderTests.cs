@@ -17,7 +17,7 @@ public sealed class FinanceShellCapabilityProviderTests
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(69, declarations.Count);
+        Assert.Equal(70, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
             && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
@@ -62,7 +62,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.33", provider.ContractVersion);
+        Assert.Equal("1.34", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
@@ -144,6 +144,9 @@ public sealed class FinanceShellCapabilityProviderTests
             ("finance.customer-instruments.list", "finance.customer-instruments.list", "/finans/musteri-cek-senetleri",
                 "F-02-INSTRUMENTS", ShellCapabilityRoutePrecedence.Static,
                 [ErpPermissions.FinanceCustomerInstrumentRead]),
+            ("finance.given-instruments.list", "finance.given-instruments.list", "/finans/verilen-cek-senetleri",
+                "F-02-GIVEN-INSTRUMENTS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceGivenInstrumentRead]),
             ("finance.official-invoice-import.upload", "finance.official-invoice-import.upload",
                 "/finans/onayli-fatura-taksit-kaynagi-yukle", "F-02-OFFICIAL-INVOICE-UPLOAD",
                 ShellCapabilityRoutePrecedence.Static, [FinanceOfficialInvoiceImportPermissionNamesV1.Upload]),
@@ -405,7 +408,7 @@ public sealed class FinanceShellCapabilityProviderTests
 
         // The registry refuses a screen id shared by two routes (ValidateUnique on ScreenId).
         Assert.Equal(routes.Length, routes.Select(item => item.ScreenId).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(["C-04", "F-005-OFFICIAL", "F-005-OFFICIAL-APPROVAL", "F-02", "F-02-DETAIL", "F-02-INSTRUMENTS", "F-02-NEW",
+        Assert.Equal(["C-04", "F-005-OFFICIAL", "F-005-OFFICIAL-APPROVAL", "F-02", "F-02-DETAIL", "F-02-GIVEN-INSTRUMENTS", "F-02-INSTRUMENTS", "F-02-NEW",
                 "F-02-OFFICIAL-INVOICE-APPROVALS", "F-02-OFFICIAL-INVOICE-UPLOAD",
                 "F-02-PAYMENT-DETAIL", "F-02-PAYMENT-NEW",
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",

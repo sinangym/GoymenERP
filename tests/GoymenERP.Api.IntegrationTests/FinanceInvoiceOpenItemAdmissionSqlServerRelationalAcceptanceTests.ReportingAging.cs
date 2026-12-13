@@ -110,7 +110,7 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
             await using var reporting = ReportingDatabase(audit);
             var disconnected = new ReportingNotConnectedSourcesV1();
             var service = new ReportingServiceV1(reporting, company, user, new Wp14ExportPermission(reader),
-                disconnected, disconnected, disconnected, disconnected, disconnected, source, audit, correlation, TimeProvider.System);
+                disconnected, disconnected, disconnected, disconnected, disconnected, source, disconnected, audit, correlation, TimeProvider.System);
             var table = await service.RunAsync(ReportingCatalogV1.PartyAging, parameters, null, null);
             var row = Assert.Single(table.Rows);
             Assert.Equal(expected, row[table.Columns.ToList().IndexOf("overdue31To60")]);
@@ -118,7 +118,8 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
             var file = await service.ExportAsync(ReportingCatalogV1.PartyAging,
                 new("csv", parameters, 1, 100, ["overdue31To60", "total"]));
             Assert.Equal(1, file.RowCount);
-            Assert.EndsWith($"{expected},{expected}\r\n", Encoding.UTF8.GetString(file.Content));
+            // P2-e3 (review B): the dishonoured instrument flag is appended to every party aging selection; an invoice is "Hayır".
+            Assert.EndsWith($"{expected},{expected},Hayır\r\n", Encoding.UTF8.GetString(file.Content));
             Assert.Equal(file.ContentSha256, ReportingFileWritersV1.Sha256(file.Content));
             Assert.False(finance.ChangeTracker.HasChanges());
             return file;

@@ -20,7 +20,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// customer's open item, and refused by FIN-T06 reversal. Company fence, audit channel and amount redaction included.
 /// SENTETIK / NOT_ENV; not SQL or browser evidence (that is <c>FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests</c>).
 /// </summary>
-public sealed class CustomerInstrumentServiceTests
+public sealed partial class CustomerInstrumentServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");
@@ -450,7 +450,7 @@ public sealed class CustomerInstrumentServiceTests
                 CancellationToken.None)).Resource!;
             using var document = JsonDocument.Parse(JsonSerializer.Serialize(redacted, FinanceJson.CreateOptions()));
             var views = AmountViews(document.RootElement).ToList();
-            Assert.Equal(14, views.Count);
+            Assert.Equal(18, views.Count);
             Assert.All(views, amountView =>
             {
                 Assert.Equal("Redacted", amountView.GetProperty("disclosure").GetString());
@@ -580,7 +580,7 @@ public sealed class CustomerInstrumentServiceTests
         }
 
         public Scope<ICustomerInstrumentService> Instruments(string actor, Guid company,
-            IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null)
+            IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null, bool endorsable = true)
         {
             var (context, companyContext, collector) = Tracked(company);
             var service = new CustomerInstrumentService(context, companyContext, new User(actor, company),
@@ -588,8 +588,10 @@ public sealed class CustomerInstrumentServiceTests
                 period ?? new OpenPeriod(), collector, new FinanceReceiptDraftBinding(Operation),
                 new CustomerInstrumentAuditEnvelopes(Envelope(FinancePermissionNames.CustomerInstrumentReceive),
                     Envelope(FinancePermissionNames.CustomerInstrumentStatusChange),
-                    Envelope(FinancePermissionNames.CustomerInstrumentCollect)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                    Envelope(FinancePermissionNames.CustomerInstrumentCollect),
+                    endorsable ? Envelope(FinancePermissionNames.CustomerInstrumentEndorse) : null),
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                supplierParties: endorsable ? new SupplierPort() : null);
             return new Scope<ICustomerInstrumentService>(context, service, Finance(company, actor));
         }
 
@@ -618,6 +620,37 @@ public sealed class CustomerInstrumentServiceTests
             var service = new FinanceAllocationService(context, companyContext, new User(actor, Company), new AllowAll(),
                 collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System);
             return new Scope<IFinanceAllocationService>(context, service, Finance(Company, actor));
+        }
+
+        public Scope<ICustomerInstrumentAllocationService> EndorsementAllocations(string actor, Guid? company = null,
+            IFinancePermissionPort? permissions = null, IFinanceTryRateSourceV1? rates = null)
+        {
+            var (context, companyContext, collector) = Tracked(company ?? Company);
+            var service = new CustomerInstrumentAllocationService(context, companyContext, new User(actor, company ?? Company),
+                permissions ?? new AllowAll(), collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System,
+                rates);
+            return new Scope<ICustomerInstrumentAllocationService>(context, service, Finance(company ?? Company, actor));
+        }
+
+        /// <summary>P2-f1d: the FX-C completion command over the same store (pending endorsement facts included).</summary>
+        public Scope<IFinanceRealizedExchangeCompletionServiceV1> Completions(string actor, IFinanceTryRateSourceV1 rates)
+        {
+            var (context, companyContext, collector) = Tracked(Company);
+            var service = new FinanceRealizedExchangeCompletionService(context, companyContext, new User(actor, Company),
+                new AllowAll(), collector, Envelope(FinancePermissionNames.AllocationWrite), TimeProvider.System, rates);
+            return new Scope<IFinanceRealizedExchangeCompletionServiceV1>(context, service, Finance(Company, actor));
+        }
+
+        /// <summary>P2-f1d: the party balance transfer (KLN-D38) over the same store, with SENTETIK owner/evidence/period answers.</summary>
+        public Scope<IFinancePartyBalanceTransferServiceV1> Transfers(string actor, FinancePartyBalanceTransferOwnerProofV1 owner)
+        {
+            var (context, companyContext, collector) = Tracked(Company);
+            var user = new User(actor, Company);
+            var permissions = new AllowAll();
+            var service = new FinancePartyBalanceTransferServiceV1(context, companyContext, user, permissions,
+                new TransferOwnerPort(owner), new TransferEvidencePort(), new PartyLedgerService(context, companyContext, user, permissions),
+                new OpenPeriod(), collector, Envelope(FinancePartyBalanceTransferPermissionsV1.Record), TimeProvider.System);
+            return new Scope<IFinancePartyBalanceTransferServiceV1>(context, service, Finance(Company, actor));
         }
 
         public Scope<IReversalProposalService> Reversals(string actor)

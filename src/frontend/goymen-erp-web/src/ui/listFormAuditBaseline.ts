@@ -77,6 +77,9 @@ export const LIST_FORM_AUDIT_BASELINE: ListFormCounts = {
   'local-storage': {
     'src/accounting/normalJournalCreateAttempt.ts': 3,
     'src/sales/allocationAttempt.ts': 3,
+    // A-PG4 (SINAN-CEVAP #1189, 10 Dec 2026): the viewer's own display choice `goy.ui.glass` = off | soft. Not tied to
+    // the session on purpose: it is a per-browser look, holds no business or personal data, and unknown values read off.
+    'src/shell/glassPreference.ts': 2,
     'src/shell/useShellOrchestrator.ts': 2,
   },
 }

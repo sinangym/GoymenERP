@@ -63,7 +63,17 @@ public static class PurchaseUnitCodes
 public sealed class PurchaseUnitVerifier(ISettingsPrerequisiteProvider settings)
 {
     public async Task<PurchaseUnitVerification> VerifyAsync(Guid companyId, Guid unitId, decimal quantity,
-        DateOnly effectiveOn, CancellationToken cancellationToken = default)
+        DateOnly effectiveOn, CancellationToken cancellationToken = default) =>
+        await VerifyAsync(companyId, unitId, quantity, effectiveOn, service: false, cancellationToken);
+
+    /// <summary>
+    /// B2c-2 (SINAN-CEVAP 2026-12-09 on Issue #1189, comments 7560369948 item 4 and 7564357876; SINAN-CEVAP 7568477609 "Hizmette de
+    /// kg olsun"): a service (HZM) line is measured only in the Product owner's service trade units — kg, sefer (count), saat (time)
+    /// and adet (count); every other unit (ton included) is refused. Kg stays a kilogram quantity, saat becomes a service measure
+    /// (<see cref="QuantityUnit.Measure"/>), sefer and adet a whole count (<see cref="QuantityUnit.Piece"/>).
+    /// </summary>
+    public async Task<PurchaseUnitVerification> VerifyAsync(Guid companyId, Guid unitId, decimal quantity,
+        DateOnly effectiveOn, bool service, CancellationToken cancellationToken = default)
     {
         if (companyId == Guid.Empty || unitId == Guid.Empty)
         {
@@ -107,7 +117,12 @@ public sealed class PurchaseUnitVerifier(ISettingsPrerequisiteProvider settings)
             return PurchaseUnitVerification.Refused(PurchaseUnitCodes.UnitUnsupported);
         }
 
-        var unit = PieceUnitOf(profile);
+        var unit = service ? ServiceUnitOf(profile) : PieceUnitOf(profile);
+        if (service && unit is null)
+        {
+            return PurchaseUnitVerification.Refused(PurchaseUnitCodes.UnitUnsupported);
+        }
+
         if (!profile.IsKilogram && unit is null)
         {
             // AK-3 (SAT-D434/SAT-D435, KLN-D119): besides kilograms only the Settings standard piece identity with the count
@@ -133,6 +148,24 @@ public sealed class PurchaseUnitVerifier(ISettingsPrerequisiteProvider settings)
         && string.Equals(profile.DimensionCode, PieceDimensionCode, StringComparison.Ordinal)
             ? QuantityUnit.Piece
             : null;
+
+    /// <summary>B2c-2: the quantity unit of a service trade unit profile (kg, sefer, saat, adet); null for every other unit.</summary>
+    private static QuantityUnit? ServiceUnitOf(UnitProfileV1 profile)
+    {
+        if (profile.IsKilogram) return profile.UnitId == SettingsUnitIdentitiesV1.Kilogram ? QuantityUnit.Kilogram : null;
+        foreach (var (unitId, dimension, quantityUnit) in ServiceUnits)
+        {
+            if (profile.UnitId == unitId && string.Equals(profile.DimensionCode, dimension, StringComparison.Ordinal)) return quantityUnit;
+        }
+
+        return null;
+    }
+
+    private static readonly (Guid UnitId, string DimensionCode, QuantityUnit Unit)[] ServiceUnits =
+    [
+        (SettingsUnitIdentitiesV1.Trip, PieceDimensionCode, QuantityUnit.Piece),
+        (SettingsUnitIdentitiesV1.Hour, "time", QuantityUnit.Measure), (SettingsUnitIdentitiesV1.Piece, PieceDimensionCode, QuantityUnit.Piece),
+    ];
 
     /// <summary>The Settings dimension code of the standard piece identity (ApprovedUnitProfileCatalog, AK-1).</summary>
     public const string PieceDimensionCode = "count";

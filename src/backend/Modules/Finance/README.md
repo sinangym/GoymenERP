@@ -1,5 +1,185 @@
 # Finance module
 
+## P2-f1d: cross-currency endorsement allocation and the endorsement credit on a balance transfer
+
+SINAN-CEVAP 7578572430 items 1 and 2 (P2-f1c below is the base).
+
+- **Cross-currency endorsement (item 1, "Tahsilat gibi, ciro günü kuru"):** a TRY / foreign pair (a USD cheque to a TRY
+  invoice, and the reverse) is allocated like an FX-D cross-currency receipt (`FinanceCrossCurrencyAllocation.PlanAsync`,
+  unchanged): the caller names the FOREIGN side's amount and its currency (`amountCurrencyId`, left out of the idempotency
+  hash when null, so P2-f1c requests replay as before); the TRY side is that amount at the TCMB forex selling rate of the
+  **endorsement day** (the endorsement movement's date — never the allocation's date) rounded to kuruş; a foreign instrument
+  closing a TRY item within one hundredth of the currency closes it and the remainder is a rounding exchange difference
+  (FNS-D172). The allocation row stores both sides, the rate and the rate day (`ItemCurrencyId`, `ItemAmountText`,
+  `ExchangeRateText`, `RateDay`; the receipt allocation's `CK_..._CrossCurrency` and write guard). Two foreign currencies
+  stay refused (`finance_allocation_cross_currency_unsupported`).
+- **Realized exchange difference (FX-C, source kind 5 `EndorsementAllocation`; 3/4 are FX-F1b's offset legs):** a foreign
+  item closed by an endorsement (same currency or cross) records its TL measurement in the allocation's save with the
+  endorsement day as the settlement day; a missing settlement rate records a pending fact (`RateUnavailable`) that the
+  completion command completes once the rate is in the record (FNS-D170); the report and the invoice candidates name the
+  source `Endorsement`. **ASSUMPTION (conservative, reversible):** as for a receipt, a cross pair whose CONVERSION rate is
+  missing is refused (`finance_allocation_rate_unavailable`) — its TRY side cannot be known; only the measurement waits for a
+  rate (NEEDS-SINAN candidate).
+- **Reverse entries:** the explicit release, the dishonour of the endorsed instrument and an invoice cancellation each
+  reverse the allocation's exchange-difference fact in their own save (the completing fact when one exists), append-only.
+- **Endorsement credit on a balance transfer (item 2, "Tahsilat kredisi gibi aktarılsın"):** the endorsed instrument's
+  UNALLOCATED credit is a balance-assignment source (kind 4 `Endorsement`, `CK_PartyBalanceAssignments_Identity`): the
+  transfer snapshot lists the endorsed (or settled) instruments of the predecessor account, or whose credit an earlier
+  transfer moved to it, and moves the position like a receipt's (`EndorsementCount` in the preview). The instrument itself,
+  its documentary risk and its supplier-side effect stay with the account it names. The instrument's allocation state is
+  the race fence: the transfer steps it (or creates it), so a concurrent allocation, release or dishonour that read it first
+  loses with `concurrent_change`, and the transfer loses to one that committed first. FX-F1's rules are unchanged (a transfer
+  refuses an item with a proposed or approved offset).
+- **The beneficiary allocates it:** `allocationPartyId` / `allocationAccountId` (both or neither) select the positions of the
+  endorsement credit and of the item the allocating account holds (the receipt's `FinanceAllocationPositions` resolver); a
+  release returns each side to the account that spent it, never to a newer successor. The dishonour reverses every
+  allocation (each back to its beneficiary) and zeroes the endorsement's transferred credit positions (the receivable is
+  open again; nothing is deleted).
+- **Each amount once, on the right account:** the Sales risk port counts the endorsement's unallocated credit through the
+  same assignment path as a transferred receipt (`Share`), so the old account keeps only what was not moved; the owner
+  settlement port proves an endorsement-closed invoice on its item side and resolved beneficiary positions; the dated
+  open-item read replays the item side and the beneficiary of each endorsement allocation (version arithmetic unchanged:
+  one step per allocation, release and transfer).
+- **Frontend:** the allocation form offers the customer's open items in any currency and asks the amount's currency for a
+  cross pair; the table shows the server's item side and rate as given. The overdue panel clears its bulk result when the
+  as-of day changes (#1292 review A P3). The beneficiary allocation has no screen yet (API only).
+- Migration `20261210103102_AddEndorsementAllocationFxAndTransfer` (pure DDL Up: the six nullable columns, the two
+  allocation checks, the widened source-kind and assignment-kind checks). Down guard **THROW 52574** while a cross-currency
+  or beneficiary endorsement allocation, a source-kind-5 fact or a kind-4 assignment exists (forward fix).
+
+## P2-f1c: overdue endorsed instruments and the endorsement as an allocatable source
+
+SINAN-CEVAP 7568133617 items 1 and 2 (the P2-f1a slice below is the base).
+
+- **Overdue list** `GET /api/v1/finance/customer-instruments/overdue-endorsements?asOf=` (`ReadCustomerInstruments`,
+  amounts only with `ReadCustomerInstrumentAmount`): the Endorsed (not settled) instruments due before `asOf`, oldest due
+  first, optionally of one endorsee account (both ids or neither, a half-named scope is a 400), a bounded window of 200
+  with `windowFull`.
+- **Bulk "paid"** `POST …/endorsement-settlements` (`SettleFinanceCustomerInstrumentEndorsementsV1`, 1–100 distinct
+  instruments, one `occurredOn` and note): the request is only a carrier. Each item is ONE ordinary SettleEndorsement status
+  change (`ChangeStatusAsync`: its own fence, expected version, command record, audit and save) under the key
+  `settle:<sha256(request key)[..32]>:<instrument>`, so a repeated request replays each item it recorded and a stale item is
+  that item's own terminal 409 refusal. No bulk money event exists. **ASSUMPTION (technical, reversible):** outcomes are per
+  item, not all-or-nothing — one item's refusal never undoes another's settlement; the 200 answer lists every item's
+  outcome (`CustomerInstrumentBulkSettleResult`); `Idempotency-Replayed` is set only when every item replayed the same
+  original request. The status change now queues its audit drafts after the last fence (no stray draft in a bulk scope).
+- **Endorsement allocation** (`CustomerInstrumentAllocationService`, the F-03 skeleton of `FinanceAllocationService`, behind
+  the allocation permissions `finance.allocation.write` / `.read`): `POST …/{id}/allocations`,
+  `POST …/allocations/{allocationId}/release`, `GET …/{id}/allocations` (the allocations and the server's unallocated
+  figure). An Endorsed or EndorsementSettled instrument's face value is allocated to an open RECEIVABLE item of its own
+  customer account, same currency, dated on or after the endorsement, with the receipt allocation's arithmetic, scale rule
+  and codes (`FinanceAllocationPolicy.CreateEndorsement` / `ReleaseEndorsement`; P2-f1d above adds the cross-currency pair). Own tables
+  `CustomerInstrumentAllocations` and `CustomerInstrumentAllocationStates` (the receipt allocation's keys and foreign keys
+  keep their meaning, like the payment allocation's); no money event and no party ledger row — the endorsement stays the
+  customer's one credit (P2-f1a), the allocation only says which invoice it closed. A cross-currency pair is refused
+  (`finance_allocation_cross_currency_unsupported`): it would need the FX-D realized-exchange measurement with a source
+  kind of its own (not in this slice).
+- **Reverse entry on dishonour:** the dishonour of an endorsed instrument releases every active allocation of it in the
+  same save (Released, `ReleaseKind` Dishonour, the dishonour's date, a fixed reason; the item's outstanding amount returns;
+  nothing is deleted). A dishonour dated before an active allocation is refused (`instrument_date_before_allocation`). The
+  allocation state row is the race fence: every allocation, release and endorsed dishonour moves it (created by the
+  dishonour when the endorsement was never allocated), so a dishonour and a new allocation never both commit. An invoice
+  cancellation with `ReleaseActiveAllocations` releases them too (`ReleaseKind` InvoiceCancellation, its cancellation id).
+- **Each amount once:** the Sales risk port counts only the endorsement's UNALLOCATED part as customer credit (the allocated
+  part already reduced the invoice's outstanding amount); the owner settlement port proves an endorsement-closed invoice
+  Settled only while the endorsement stands and its whole aggregate reconciles; the dated open-item read replays endorsement
+  allocations and their releases on their own dates; the party ledger is unchanged by an allocation. On the endorsee side
+  nothing is allocated, so the closed supplier debt keeps the whole face value; it is read by the account the instrument
+  names (instruments are not balance-assignment sources, so the open supplier invoices' `OpenItemsOf` + `Share` path cannot
+  apply — pinned by a test).
+- **#1292 review fixes:** the allocation and the endorsed dishonour read (and track) the state row FIRST, before the instrument
+  / the allocation list, so whatever commits after that read changes the state's version or key and the later save loses
+  (`concurrent_change`; a dishonour that finds an allocation committed after its state read answers the same) — proven by
+  deterministic real-SQL probes that run the other command inside the read window, both orders. Every amount of the
+  allocation read and of the allocation command answers follows `ReadCustomerInstrumentAmount` (masked `AmountView`, decided
+  afresh on replay). The bulk settlement records its request (`CustomerInstrumentBulkSettlements`: key hash, actor, hash of
+  the whole request) so the same key with another list, date or note is a request-level `IdempotencyConflict`; its items run
+  under their own command name `finance.customer-instrument.bulk-settle.item`, never sharing a single status change's key
+  space; its request-level conflict is the declared 409 JSON `CustomerInstrumentBulkSettleResult`. An endorsement allocation id
+  already used by a receipt or payment allocation is refused (`finance_allocation_id_in_use`), and a receipt allocation id
+  already used by an endorsement allocation likewise (payment allocations close payable items only). A cross-table unique
+  index is not possible; the check-then-insert race on one item is closed by the open item's version token, which both
+  writers bump. An invoice cancellation writes its own date on a released endorsement allocation when it
+  is on or after the allocation's; otherwise (a legacy request without a date, or an earlier date) the allocation's own date,
+  because a release is never dated before its allocation (CHECK); the dated read refuses both shapes alike, as for receipts.
+- #1285 review P3: a missing endorsement date is `endorsedOn` / `instrument_endorsed_on_required`.
+- Migration `20261210073605_AddCustomerInstrumentAllocations` (three tables, pure DDL Up). Down guard **THROW 52573** while an
+  allocation, a state row or a bulk settlement record exists (forward fix).
+
+## P2-f1a: endorsing a customer instrument to a supplier ("ciro")
+
+SINAN-CEVAP 7555933914 items 1 and 2. `CustomerInstrumentService.EndorseAsync` behind
+`POST /api/v1/finance/customer-instruments/{id}/endorse` (`EndorseFinanceCustomerInstrumentV1`); the dishonour and the
+settlement after it use the existing `/{id}/status-changes`. New statuses Endorsed (7) and EndorsementSettled (8, final).
+
+- **Endorse** (InPortfolio only) writes the instrument Endorsed with its endorsee and ONE movement that names the endorsee:
+  the party ledgers read that movement as the customer's credit (`CustomerInstrumentEndorsement` 18 — the receivable
+  closes as if collected) and the supplier's debit (`EndorsedInstrumentToSupplier` 19 — the debt closes, like an own
+  cheque given, P2-f1b). No bank movement, no money event, no receipt source. The endorsee must be an active account of
+  an active party with the Supplier role (`IFinancePartyAccountPortV2`, `instrument_endorsee_not_supplier`), never the
+  instrument's own account (`instrument_endorsee_same_account`, also `CK_CustomerInstruments_Endorsee`); the customer's
+  account must still be active; the endorsement date's period must be open. The amount is the face value in the
+  instrument's own currency (a party account holds every currency; nothing is converted).
+- **Dishonour after an endorsement** (Endorsed → Bounced / Protested) writes the reverse party movement — customer debit
+  (`CustomerInstrumentEndorsementReversal` 20, the receivable re-opens) and supplier credit
+  (`EndorsedInstrumentToSupplierReversal` 21, the debt re-opens); nothing is deleted; its date's period must be open. The
+  instrument keeps its endorsee and continues the ordinary flow (return to the customer).
+- **SettleEndorsement** (Endorsed → EndorsementSettled, on or after the due date, `instrument_endorsement_not_due`): no
+  party or money effect; it only takes the instrument out of the documentary risk. **Decided (SINAN-CEVAP
+  7568133617 item 1):** Finance cannot know that the third party paid the endorsee, so an endorsed instrument stays in the
+  documentary risk until a user records the settlement (never automatically at the due date); a
+  list of overdue endorsed instruments for bulk marking comes in the next slice.
+- Exactly once: the movement is unique per instrument version, plus `UX_CustomerInstrumentMovements_Endorsement`
+  (`[ToStatus] = 7`) and `UX_CustomerInstrumentMovements_EndorsedDishonour`; `CK_CustomerInstrumentMovements_Endorsee`
+  admits the endorsee only on those two party steps.
+- **Sales risk port** (`FinanceSalesPartyRiskReadPortV1`): an Endorsed instrument is in `DocumentaryRisk` but not in the new
+  `DocumentaryRiskCovering` (only the instruments whose receivable is still open — in the portfolio, at the bank, bounced,
+  protested); its face value is customer credit in the balance deductions (like an unallocated collection), and stays so
+  after settlement; a dishonour removes the credit and the instrument covers the re-opened receivable again. Golden:
+  endorsed 40, invoice 40, supplier debt 80 → 0 + 40 = 40 (Sales golden 10). The credit panel's documentary risk keeps
+  an Endorsed instrument and drops a settled one; the portfolio risk view has the `endorsed` and `endorsementSettled`
+  buckets, Endorsed counting as open exposure.
+- **Dual-role party (SINAN-CEVAP 7568133617 item 3):** the supplier debt closed by an endorsement to the account (Endorsed
+  or EndorsementSettled) or by an own cheque / note given to it (P2-f1b, Issued or Paid) is not open any more, so the risk
+  port takes it off the open supplier invoices it deducts (per currency, down to zero — an excess is an advance, SAT-D494).
+  A dishonour after the endorsement, or a returned / cancelled own cheque, re-opens it. Golden: receivable 40, supplier
+  invoice 80, own cheque 80 to that supplier → the 80 is no longer deducted, risk 40 (endorsement variant the same).
+- **Next slice (SINAN-CEVAP 7568133617 items 1 and 2): done in P2-f1c** (see above). The journal is not here.
+- Permission (registered, not granted, company-wide, not Critical): `finance.customer-instrument.endorse`; the screen
+  offers the action only when the server lists it in `availableActions`.
+- Migration `20261209193646_AddCustomerInstrumentEndorsement` (endorsee columns, widened state / movement checks, the two
+  unique indexes). Down guard **THROW 52572** while an endorsed instrument or an endorsement step exists (forward fix).
+
+## P2-f1b: given (own) cheques and promissory notes
+
+FNS-D134 and SINAN-CEVAP 7555933914 (items 3 and 8), YOL-D53. `GivenInstrumentService` behind
+`/api/v1/finance/given-instruments` (issue, `/{id}/payment`, `/{id}/status-changes`, list, detail). Statuses Issued (1),
+Paid (2), Returned (3), Cancelled (4); Paid, Returned and Cancelled are final.
+
+- **Issue** writes the instrument and its version-1 movement: the supplier account's ONE debit (its debt closes). The
+  payee must be an active account of an active party with the Supplier role (`IFinancePartyAccountPortV2`,
+  `given_instrument_payee_not_supplier`); the own bank account approved, money-movement eligible, with an IBAN and of
+  the instrument's currency; the face value exact within the manual bank payment's Settings profile; the issue date's
+  period open; no live (issued or paid) instrument with the same bank account, kind and serial
+  (`UX_GivenInstruments_LiveSerial`, `given_instrument_serial_clash`). No money event, no bank movement.
+- **Pay** (SERIALIZABLE, `FinanceTreasuryTransaction`) writes the version-2 movement to Paid: the bank account's ONE
+  outflow, read by `FinanceTreasuryLedger`. FNS-D87 balance guard, the payment date's period and one verified bank
+  claim (`FinanceBankSourceV1.GivenInstrumentPayment` = 7). No party effect.
+- **Return / Cancel** write the version-2 movement to Returned / Cancelled: the reverse of the issue (party credit, the
+  supplier's debt reopens) and the serial is free again. Cancel reverses the debt exactly like Return and deletes
+  nothing (SINAN-CEVAP 7561807776, #1189: "İade gibi, borç geri açılsın").
+- The party ledger, its all-time summary (and so the balance transfer snapshot) and the period carry read the issue and
+  reversal movements (`PartyLedgerEntryKind.GivenInstrumentIssue` 16 debit, `GivenInstrumentReversal` 17 credit).
+- **Not here:** distributing a given instrument to supplier payable open items (F-03 payment allocation hangs off a
+  recorded manual bank payment), document numbering, a bounced own cheque, bank statement matching candidates, the
+  journal. (The sales-risk netting of a dual-role party: SINAN-CEVAP 7568133617 item 3, done in P2-f1a — an issued or paid
+  own cheque's closed supplier debt is not deducted from the customer risk.)
+- Permissions (registered, not granted, company-wide, not Critical): `finance.given-instrument.read`, `.amount.read`,
+  `.issue`, `.pay`, `.status.change`; shell route `finance.given-instruments.list` at `/finans/verilen-cek-senetleri`
+  (provider 1.34).
+- Migration `20261209154235_AddGivenInstruments` (pure DDL; widens `CK_BankTransactionClaims_Facts` with 7). Down
+  guard **THROW 52571** while an instrument, a command receipt or a claimed given-instrument payment exists (forward fix).
+
 ## W8 K6 collateral issuer proof
 
 `20261117220054_AddCollateralBankProof` is generated by EF: three nullable columns, one company/identity/source-bound
@@ -309,8 +489,8 @@ contract `GoymenERP.Modules.Finance.Contracts` (#258, #261). The contract's own 
   portfolio (company view with per-customer lines) and on the new-receipt page for the entered customer account
   ("Çek/senet riski"). The query is a company-filtered projection; the bucketing is `CustomerInstrumentRiskPolicy`.
 - **Not here, with the blocker that holds it:**
-  - "ciro" (endorsement to a supplier): the customer's credit is decided to come at collection (2026-09-27), so an
-    endorsed, never-collected instrument's credit moment and the supplier-side payment effect still need a decision;
+  - ~~"ciro"~~: decided by SINAN-CEVAP 7555933914 and implemented in P2-f1a (see "P2-f1a: endorsing a customer
+    instrument to a supplier" at the top);
   - "teminat" (to a bank as collateral): the risk/limit effect needs OPEN-010 (haircut / risk policy) and a credit
     facility master;
   - the reverse flow AFTER collection (a collected cheque coming back): FIN-T06 reverses only an original manual
@@ -510,7 +690,40 @@ because it sums the outstanding of open payables.
 | Migration `20261107154419_AddPaymentAllocations` | Pure DDL up (two tables). `Down` refuses with `THROW 51051` while any payment allocation or payment allocation state is stored (forward fix) |
 
 Not in this slice: the payment allocation screen (the receipt allocation UI is the model), a payment reversal (API-23,
-which must refuse while a payment allocation is active), advances (API-21) and cross-currency allocation (API-22).
+which must refuse while a payment allocation is active) and advances (API-21). Cross-currency allocation (API-22) is FX-D
+below; the "same currency as the item" rule above holds when `AmountCurrencyId` is not used.
+
+## FX-D: cross-currency receipt / payment allocation (FNS-D159, FNS-D160, FNS-D164)
+
+| Part | What |
+|---|---|
+| Request | `AmountCurrencyId` (optional) on both create requests names the foreign side of a TRY / foreign pair; `Amount` is in that currency. The TRY side is the amount at the source day's (`OccurredOn`) TCMB forex selling rate, kuruş, midpoint away from zero (`CrossCurrencySettlementCalculatorV1`); a foreign amount is never rounded |
+| Closing rule | SINAN-CEVAP Issue #1189: a foreign source closes a TRY item when the remainder after it is above zero and below 0.01 of the foreign currency at the rate; the remainder is a realized exchange difference row with `State = 4` (rounding) |
+| Refusals | `finance_allocation_rate_unavailable` (no rate for the day, or no Settings rate record composed), `finance_allocation_amount_currency_invalid` (the TRY side or nothing named), `finance_allocation_cross_currency_unsupported` (two foreign currencies), `finance_allocation_amount_invalid` (a TRY side finer than the stored balance, FNS-D16). Identity, version, direction and state refusals come first |
+| Persistence | `ItemCurrencyId`, `ItemAmountText`, `ExchangeRateText`, `RateDay` on `Allocations` and `PaymentAllocations` (set together, `CK_*_CrossCurrency`; `AmountText`/`CurrencyId` stay the source side); a release never rewrites them |
+| Readers | The item side is used by release, invoice cancellation, the dated open-item read, the balance transfer history, the detail reads, the sales invoice settlement proof and the official reversal proof; the realized exchange difference is measured on the item side |
+| Ledger | `CurrencyConversionDebit` / `CurrencyConversionCredit` rows derived from the allocation (and the `…Reversal…` pair on release) keep each currency's balance equal to its open items; no money event |
+| Migration `20261209190237_AddCrossCurrencyAllocations` | Columns, the two checks, and `CK_RealizedExchangeDifferences_Shape` widened with `State = 4`. `Down` refuses with `THROW 52583` while a cross-currency allocation or a rounding row exists (forward fix) |
+
+## FX-F: approved party offset (cari mahsup) — FNS-D157, FNS-D156, FNS-D144
+
+A party account's receivable open item is closed against the same account's payable open item by an offset that another
+authorised user approves. No money event, allocation or second movement is produced; approval lowers both items' stored
+outstanding by the offset amount in one save with the receipts and the audit events.
+
+| Part | What |
+|---|---|
+| HTTP | `POST /api/v1/finance/party-offsets` (`ProposeFinancePartyOffsetV1`), `POST …/{offsetId}/approval` (`ApproveFinancePartyOffsetV1`), `POST …/{offsetId}/rejection` (`RejectFinancePartyOffsetV1`), `GET …/pending`, `GET …/{offsetId}`. `Idempotency-Key` required; 200 / 403 / 409 (version, not pending, idempotency) / 422 (rule) / 503; replay headers |
+| Authority | New names `finance.party-offsets.propose` / `.approve` (registered, company-wide only, not Critical, **not granted** to any role or seed; grant is a human gate), plus `finance.party-ledger.read` and `.amount.read` because the offset shows amounts. No shell capability yet (the screen is FX-F2) |
+| Rules | One receivable and one payable item, both `Open`, same party and company account, same currency; the amount is positive and not above either outstanding; the offset day is not before either item's economic date and passes the period rule; expected item versions at proposal and the offset version at decision; one open proposal per item (`finance_party_offset_already_pending`, filtered unique indexes); an item with a balance-transfer position is refused (`finance_party_offset_item_transferred`); the approver is not the proposer (`finance_approver_is_proposer`, also `CK_PartyOffsets_Decision`); a rejection needs a reason and may come from the proposer (withdraw) |
+| Currency | FX-F1b (SINAN-CEVAP Issue #1189 7578712468, "Kur farkı kaydedilsin"): a foreign-currency offset records, per leg, the realized exchange difference between the item's invoice rate and the offset day's TCMB forex selling rate in the approval's save (`RealizedExchangeDifferences.SourceKind` 3 = receivable leg, 4 = payable leg, `AllocationId` = the offset id); kuruş rounding per item; it appears in the realized exchange report and invoice candidates as `OffsetReceivable` / `OffsetPayable`. A missing rate records a pending fact the completion command completes later (FNS-D170). A lira offset records none. Without a composed rate source nothing is offset (`finance_party_offset_rate_source_unavailable`) |
+| Migration `20261210073544_WidenRealizedExchangeSourcesForOffsets` | Widens `CK_RealizedExchangeDifferences_Shape` to `SourceKind IN (1, 2, 3, 4)`. `Down` refuses with `THROW 52585` while an offset leg fact exists (forward fix) |
+| Readers | The dated open-item read (aging, FX valuation, AI due items) and the sales invoice settlement proof count approved offsets dated by their own day; the stored-outstanding readers (party accounts, balance summary, risk) need no change. An invoice with a proposed or approved offset is not cancelled (`finance_open_item_has_party_offset`), and a balance transfer refuses an account whose open item has one (`finance_balance_transfer_item_has_party_offset`); the offset reversal is a later slice. Only Proposed → Approved / Rejected is ever written (write guard) |
+| Ledger | No ledger rows: the party's net balance per currency does not change (the receivable and payable item rows are already there) |
+| Persistence | `PartyOffsets` (both legs on one row; status Proposed/Approved/Rejected; only the decision columns are ever updated; never deleted) and `PartyOffsetCommands` (immutable receipts, key per command name) |
+| Migration `20261209235741_AddPartyOffsets` | Two tables, checks and indexes. `Down` refuses with `THROW 52584` while any offset or receipt is stored (forward fix) |
+| Reversal (FX-F3) | `POST …/{offsetId}/reversals` (`ProposeFinancePartyOffsetReversalV1`: reversal id, the offset's expected version, occurred-on day, reason), `POST …/{offsetId}/reversals/{reversalId}/approval` / `rejection`, `GET …/reversals/pending`; `GET …/{offsetId}` also lists the offset's reversals. Maker-checker under the same two names (**ASSUMPTION, reversible**: no separate reversal permission; NEEDS-SINAN). Only an approved offset; at most one proposed or approved reversal per offset (`UX_PartyOffsetReversals_Live`); dated on or after the offset and in an open period. Approval restores both items' stored outstanding by the offset amount (`Open`, one version step each) and reverses each foreign leg's exchange-difference fact on the reversal day (append-only, the completing fact when one exists); the offset row never changes; no money event. The dated read restores the amount from the reversal day; the settlement proof no longer counts a reversed offset. The transfer and invoice cancellation still refuse an item with any non-rejected offset, reversed or not (conservative) |
+| Migration `20261212131622_AddPartyOffsetReversals` | `PartyOffsetReversals` (decision checks shared with `PartyOffsets`, FK to the offset, live-reversal index). `Down` refuses with `THROW 52586` while any reversal is stored (forward fix) |
 
 ## API-23: manual bank payment reversal (maker-checker) — DEC-FIN-006, FNS-D14
 
@@ -749,7 +962,7 @@ file import name the same number / ETTN. The port answers approved D1 records on
 | Opening period (FNS-D23) | Owned by Settings. Finance reads it through `IFinanceOpeningPeriodReader`; the default `UnavailableFinanceOpeningPeriodReader` answers Unavailable, so until the Settings adapter (KIM-S19) is registered every proposal and decision refuses (`opening_period_unavailable`) and the list answers 503. A closed period refuses commands (`opening_period_closed`) and the screen shows only the notice. The period version is stored on the proposal (and on a reversal proposal) and written to every decision's audit. FNS-D86: a decision refuses with `opening_period_version_changed` when the current period version differs from the proposal's |
 | As-of date (FNS-D86) | A Europe/Istanbul business date (`FinanceBusinessDay`); a date after today's Istanbul business day refuses (`opening_as_of_date_in_future`, ASSUMPTION-FIN-S9-ASOF; today is accepted) |
 | Two people (FNS-D23) | A specialist proposes, a manager approves or rejects; never the proposer (`finance_approver_is_proposer`), checked in the service and in `CK_OpeningBalances_Decision` (BIN2 comparison). A reversal follows the same rule (`CK_OpeningBalanceReversals_Decision`) under the same propose / approve permissions (NEEDS-SINAN: a separate reversal authority) |
-| Record | `finance.OpeningBalances`: target kind CashAccount / BankAccount / PartyAccount, target id, party and direction only for a party opening, currency (the cash/bank account's own currency; a Settings money candidate for a party), exact positive decimal text amount, as-of date, status Proposed / Approved / Rejected / Reversed. At most one live (proposed or approved) opening per (target, currency) (`UX_OpeningBalances_Live`, filtered); a reversed opening frees the slot for the corrected proposal |
+| Record | `finance.OpeningBalances`: target kind CashAccount / BankAccount / PartyAccount (a NEW PartyAccount proposal is refused with 422 `opening_balance_party_target_closed` after the authority gate and replay lookup, SINAN-CEVAP 7560779188: a party opening is made only with open items, YOL-D52 / P2-e; a party proposal stored before the decision still replays and can be approved, rejected or reversed), target id, party and direction only for a party opening, currency (the cash/bank account's own currency; a Settings money candidate for a party), exact positive decimal text amount, as-of date, status Proposed / Approved / Rejected / Reversed. At most one live (proposed or approved) opening per (target, currency) (`UX_OpeningBalances_Live`, filtered); a reversed opening frees the slot for the corrected proposal |
 | Movement (FNS-D84) | The approval writes exactly one opening movement (`finance.OpeningBalanceMovements`, kind 1) in the same save; a rejection writes none. The opening's target, party, currency, direction, exact amount and as-of date are copied. (company, opening, kind) is unique (`UX_OpeningBalanceMovements_Kind`), so an approval or a replay never writes it twice. Append-only. It is not a treasury or open-item posting (NEEDS-SINAN) |
 | Correction (FNS-D85) | `finance.OpeningBalanceReversals`: one live (proposed or approved) reversal per opening (`UX_OpeningBalanceReversals_Live`). Its approval writes the reversal movement (kind 2) and marks the opening Reversed (the original decision is kept); a rejection names its reason, writes no movement and frees the slot. The correction is a new opening proposal. Codes: `opening_balance_not_approved`, `opening_balance_reversal_exists`, `opening_balance_reversal_not_proposed` |
 | Idempotency / audit | `finance.OpeningBalanceCommands` holds key hash, payload hash, actor and answer in the same save as the record and the audit event (`finance.opening-balance.proposed.v1` / `approved.v1` / `rejected.v1` / `reversal-proposed.v1` / `reversal-approved.v1` / `reversal-rejected.v1`, approval context `FNS-D23` / `FNS-D85`); the same key replays the first answer with its original correlation id; another payload is an `IdempotencyConflict`; a stale version is a recorded `VersionConflict` |
@@ -1012,7 +1225,8 @@ tarih belge tarihidir, vade korunur. Fatura belgenin yönünü taşır; avans ve
 borç, verilen avans 159 → alacak). Bir cari hesabın bir para birimindeki açılışı bir kez yazılır: ya tek tutarlı cari
 açılışı ya açık kalemler (FNS-D23, YOL-D52). Aynı cari ve para biriminde önerilmiş/onaylı tek tutarlı cari açılışı varken
 satır reddedilir (`party_opening_balance_exists`); ters yönde, canlı (serbest bırakılmamış) parti satırı veya kayıtlı açılış
-açık kalemi varken tek tutarlı cari açılışının önerisi ve onayı 422 `opening_open_items_exist` ile reddedilir. İki yol
+açık kalemi varken tek tutarlı cari açılışının onayı 422 `opening_open_items_exist` ile reddedilir (yeni öneri zaten
+`opening_balance_party_target_closed` ile kapalıdır, SINAN-CEVAP 7560779188; kural karar öncesi önerilerin onayında sürer). İki yol
 arasında kilit gerekmez: parti satırı gönderimden serbest bırakılana kadar, cari açılışı da onaydan önce (öneri olarak)
 kalıcıdır; son yazan taraf (onay SERIALIZABLE işlemde, satır kaydı kendi işleminde) öbürünün önceki kaydını görür.
 Satış riski açılış alacak faturalarını açık risk sayar; açılıştaki müşteri avansı/fazla ödemesi eşleşmemiş ödeme gibi
@@ -1035,3 +1249,144 @@ kaydedilir. Dövizli kalemde iki kolon zorunludur (`required`), TL kalemde (Sett
 `ExchangeRateText`/`FunctionalAmountText` alanlarına yazar (`CK_OpenItems_Exchange`). Down, kur taşıyan parti satırı
 varken ilk adımda `THROW 52551` ile durur (forward fix). Bu migration'dan önce gönderilmiş dövizli satırların kur alanları
 boştur. Kur türü ve dövizli faturanın KDV'si gibi sonraki FX dilimleri (FNS-D158/159/161/162) bu dilimde yoktur.
+
+### P2-e3 karşılıksız evrak açık kalemi (`KarsiliksizEvrak`, YOL-D115)
+
+SINAN-CEVAP 7654029844: açılışta elde bulunan karşılıksız çekin / protestolu senedin alacağı açık alacak dosyasına (`receivables`)
+`kalemTuru = KarsiliksizEvrak` ile girer: `documentNumber` çek/senet numarasıdır, `dueOn` zorunludur ve karşılıksız/protesto
+günüdür; para birimi, kur ve TL karşılığı kuralları faturayla aynıdır. Kalem türü yalnız alacak dosyasındadır (borç dosyasında
+`item_kind_not_in_template`). Onay `opening.dishonoured-instrument-receivable.v1` türlü, yönü alacak bir açık kalem yazar; tahsilat
+bu kaleme dağıtılabilir, cari ekstresi açık kalemi diğer açılış alacakları gibi bir kez okur. Açılıştaki karşılıksız/protestolu evrak
+satırı cari satırı yazmaz (yalnız evraklı risk); risk portunda bu kalem açık alacaktır, evrak ise evraklı riskte ve karşılanan
+kısımda durur — normal karşılıksız çekle aynı biçimde tutar bir kez sayılır.
+
+SINAN-CEVAP 7655514554:
+- **Madde 1 (tahsilatla risk düşer):** dosya çözümlenirken satır, aynı cari hesabın aynı numaralı, aynı para birimli ve tutarı satırın
+  belge tutarına (`originalAmount`) eşit tek açılış Bounced/Protested evrakına bir kez bağlanır
+  (`OpenItemOpeningBatchLines.LinkedInstrumentId`, canlı satırda evrak başına tek bağ — `UX_OpenItemOpeningBatchLines_LinkedInstrument`);
+  sonradan numara ile yeniden eşleştirme yapılmaz. SINAN-CEVAP 7657376509 kart 1 madde 1: canlı öncesi kısmen ödenmiş evrak da
+  bağlanır (karşılaştırma açık tutarla değil belge tutarıyla). Bağlı evrakın evraklı riski (ve karşılanan kısmı) tutarından tahsil
+  edilen kadar düşer — canlı öncesi ödenen kısım (belge tutarı − kalemin yüklemedeki tutarı) ve kalemde sonradan tahsil edilen
+  (kalemin ilk tutarı − açık tutarı), yani riskte yalnız kalemin açık tutarı durur; sıfırın altına inmez
+  (`FinanceDishonouredInstrumentLink`; risk portu ve kredi paneli aynı hesabı kullanır).
+  Kalemin açık tutarı sıfıra inince evrak, aynı kayıtta, bir sonraki sürümüne kayıtlı bir adımla `DishonouredSettled` (10)
+  durumuna geçer ve riskten çıkar; dağıtım geri alınıp tutar yeniden açılınca açılış durumuna (4/5) geri döner. Adımı kullanıcı
+  komutu değil, kalemin açık tutarını değiştiren her yazım (dağıtım, geri alma, mahsup, mahsup ters kaydı) `FinanceDbContext`
+  kayıt adımında yapar; sürüm çitleri (kalem + evrak, `CustomerInstrumentMovements` sürüm tekilliği) yarışı belirler, aynı
+  durumdaki evrak için adım yazılmaz (idempotent). Hareketin `CorrelationId`'si kalemin kimliği ve sürümüdür
+  (`open-item:<id>:v<n>`), tarihi kaydın İstanbul iş günüdür. Bağsız (eşleşmeyen) satırda evrak bütün riskiyle kalır.
+  Adım, kayıt adımında isteğin denetim toplayıcısına (`FinanceDbContext`'in kapsamlı `IAuditEventCollector`'ı) kendi denetim olayını
+  ekler (`finance.customer-instrument.dishonoured-settled.v1` / `-reopened.v1`, aktör `System`
+  `finance.dishonoured-instrument-link`, tetikleyen kullanıcı ve kalem sürümü onay bağlamında); hareketin ve olayın
+  `CorrelationId`'si aynı kayıttaki komut/olgu satırlarının (ör. dağıtımın komut kaydı) taşıdığı tetikleyen isteğin kimliğidir —
+  yoksa ya da birden çoksa kalemin kimliği ve sürümü (`open-item:<id>:v<n>`). Write guard 4/5 ↔ 10 adımını yalnız bu kayıt adımı
+  kalemin açık tutarını okuyup yetkilendirdiyse kabul eder; bağlı evrak aynı kayıtta başka bir yoldan da değişiyorsa kayıt
+  reddedilir (sessizce atlanmaz). Senkron `SaveChanges` adımı async'i bekleyerek çalıştırır (host'ta senkronizasyon bağlamı yok).
+  DEC-FIN-016 çek/senet risk görünümü (`RiskAuthorizedAsync`) bağlı evrakı görünümün gününde tahsil edilmemiş tutarıyla gösterir:
+  her dağıtım / mahsup ekonomik tarihinden (tarihsiz eski dağıtım kayıt iş gününden), geri alma ve ters kayıt kendi tarihinden
+  itibaren sayılır; canlı öncesi ödenen kısmın kendi dağıtımı olmadığından evrakın açılış gününden itibaren sayılır; tarihsiz
+  dağıtım/mahsup toplamı kalemin ilk tutarı − açık tutarına eşit değilse görünüm `Unavailable` döner. O gün tamamen
+  tahsil edilmiş ya da `DishonouredSettled` evrak "Tahsil edildi" kovasında, açık riskin dışında görünür.
+  **Yükleme sırası (SINAN-CEVAP 7657376509 kart 1 madde 3):** önce çek/senet (`Cek_Senet`), sonra açık alacak (`Acik_Alacak`)
+  dosyası yüklenir. Bağ yalnız açık alacak dosyası çözümlenirken kurulur; sonradan bağlama kodu yazılmaz. Ters sırada yüklenen
+  satır `opening_instrument_not_found` uyarısı verir ve bağsız kalır (evrak bütün riskiyle). Aynı nedenle açılış evrakı yanlış
+  yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı kalır, aynı
+  belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf, #1325 review B P3-1).
+  **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
+- **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
+  (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
+  Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
+  olabilir (ayrıntı `src/backend/Modules/Reporting/README.md`).
+- **Madde 3:** cari için aynı numarada açılış karşılıksız/protestolu evrakı yoksa `opening_instrument_not_found`, varsa ama tutarı
+  satırın belge tutarından / para birimi farklıysa (ya da birden çok eşleşme varsa) `opening_instrument_mismatch` uyarısı verilir;
+  satır yüklenir, bağlanmaz. Mutabakat raporu provada bu araçla çıkarılır, uygulama içi ekran canlı sonrasına kalır
+  (SINAN-CEVAP 7657376509 kart 1 madde 2).
+  İki kod sözleşmede (`contracts/migration/opening-templates-v1.json`, `reconciliationExceptions`) açılış mutabakat raporunun
+  listelediği istisnalardır: `tools/migration/reconcile_opening_totals.py --exceptions` bu satırları rapordaki `exceptions`
+  listesine yazar (çıkış kodunu değiştirmez).
+
+`20261212163346_AddDishonouredInstrumentOpeningItems` `CK_OpenItemOpeningBatchLines_Facts`, `CK_OpenItems_Direction`,
+`CK_CustomerInstruments_State` (10) ve `CK_CustomerInstrumentMovements_Status` (yalnız 4/5 → 10 ve 10 → 4/5) kısıtlarını genişletir,
+`LinkedInstrumentId` kolonunu, filtreli tekil indeksini ve FK'sını ekler; Down, böyle bir satır, açık kalem, bağ, `DishonouredSettled`
+evrak veya bu duruma giren/çıkan hareket varken ilk adımda `THROW 52576` ile durur (forward fix).
+
+### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
+
+`20261212152526_AddInstrumentOpeningBatches`, `InstrumentOpeningBatches`, `InstrumentOpeningBatchLines` ve
+`InstrumentOpeningBatchCommands` tablolarını, müşteri çekine `OpeningOn`/`OpeningStatus`, verilen çeke `OpeningOn` kolonlarını
+ve `OpeningReversed` durumlarını (müşteri 9, verilen 5) ekler. Down, saklanmış parti veya açılış çek/senedi varken ilk adımda
+`THROW 52575` ile durur (forward fix). Dosya 20 kolondur (`FinanceInstrumentOpeningBatchFormatV1.Columns`); yol
+`/api/v1/finance/instrument-opening-batches`, P2-e ile aynı biçimde önizle → gönder → onayla/reddet → engelli satırı çıkar,
+ayrıca ters kayıt (`/reversals`). Yetkiler `finance.opening-balances.propose` / `.approve` (yeni yetki yok); hazırlayan onaylayamaz
+ve ters kayıt yapamaz, Settings açılış dönemi açık olmalıdır.
+
+Kural (SINAN-CEVAP 7555933914 madde 4–8, 7545199574 madde 1): açılış cari bakiyeyi Mikro'ya göre değiştirmez. Portföydeki veya
+bankadaki müşteri çeki cari defterine `OpeningInstrumentReceivable` (borç) ve `OpeningInstrumentClosure` (alacak) çifti yazar;
+tahsili yalnız banka girişidir (tahsil kaynağı ve para olayı yok), karşılıksız/iade `OpeningInstrumentReopened` ile alacağı yeniden
+açar. SINAN-CEVAP 7591553851 madde 2: aynı adım (portföy/bankadan karşılıksız, protesto veya iade; açılışta ya da sonradan ciro
+edilmişse cirodan karşılıksız/protesto) yeniden açılan alacağı bir açık kalem olarak da yazar
+(`opening.instrument-reopened-receivable.v1`, yön alacak; `CK_OpenItems_Direction` genişler): başlangıç ve açık tutar evrakın
+tutarı, ekonomik tarih ve vade adımın (karşılıksız/iade) tarihidir (SINAN-CEVAP 7652346901: yaşlandırma çekin döndüğü günden
+başlar). Normal (açılış dışı) karşılıksız çek yeni açık kalem yazmaz — müşterinin faturası kendi vadesiyle açık kalır — bu yüzden
+uyulacak ayrı bir vade kuralı yoktur. Dövizli evrakta açılış satırının kuru ve ERP TL karşılığı açık kaleme yazılır. Kalemin makbuzu ve kimliği hareketten
+türetilir, adım tekrarında ikinci kalem yazılmaz; açılış dönemi kapalıysa adım reddedilir. Tahsilat bu kaleme dağıtılır, geçmiş
+tarihli okuma ve yaşlandırma onu karşılıksız tarihinden görür, satış riski açık tutarını bir kez sayar (ayrı ekleme kaldırıldı).
+Cari defter bu açık kalemi okumaz: borç satırı hareketin kendi satırıdır, aynı tutar ikinci kez yazılmaz. Açılıştan sonraki ciro yalnız tedarikçi borcunu yazar; bu çekle ciro dağıtımı
+reddedilir (`finance_allocation_source_opening_instrument`). Ciro edilmiş açılış evrakı satır yazmaz (takip ve evraklı risk),
+karşılıksız/protestolu açılış evrakı da satır yazmaz (alacak P2-e açık kalemiyle taşınır, evraklı risk sayılır). Verilen açılış
+çeki `GivenInstrumentIssue` (borç) ve `OpeningGivenInstrumentDebt` (alacak) yazar. Alınan çekte çekin bankası ve şubesi (`bankName`, `branchName`) ile tahsile
+verildiği kendi banka hesabımız (`collectionBankAccountCode`, yalnız AtBank) ayrı ayrı saklanır (SINAN-CEVAP 7591553851 madde 5);
+banka hesabı kolonları (`collectionBankAccountCode`, `ownBankAccountCode`) hesabın kısa **kodudur**, adı değil (YOL-D118, aşağıda);
+verilen evrakta banka adı ve şube boş kalır (dolu satır `field_not_allowed`). Bir dosyada tek kesim tarihi vardır: ilk satırın `asOfDate`'inden farklı tarihli
+satır `as_of_date_mismatch` ile durur. Seri anahtarı yaygın farklarda veritabanının kimlik indeksleri gibi karşılaştırılır (büyük/küçük harf ve
+sondaki boşluk farkı yok sayılır), böylece "AKBANK"/"Akbank " çakışması önizlemede yakalanır. Yalnız collation'ın bildiği eşitlikler
+(ß/SS, bağlı harfler, genişlik ya da üretimde Turkish_CI_AS gibi başka bir collation) önizlemede değil, evrak yazılırken kimlik indeksinde
+yakalanır (`serial_in_use`, onay `apply_refused` döner; kapalı kalır, yalnız daha geç).
+
+Bilinen ve temkinli asimetri (#1307 review B P3): açılış verilen çeki iade/iptal olunca yeniden açılan tedarikçi borcu açık kalem
+değildir, yalnız cari defter satırıdır (`GivenInstrumentReversal`); çift rollü firmanın müşteri riskinden düşülmez (risk olduğundan
+fazla görünür). Cari devri: karşılıksız devirden önceyse yeniden açılan alacak açık kalem olarak devirle halefe geçer; devirden
+sonraysa alacak açılışta eski hesapta kapandığı için eski hesapta açılır (SINAN-CEVAP 7587202918 madde 3'teki tahsilat kuralı). Devir ile açılış çekinin karşılıksızı aynı anda
+işlenirse işlem sırasına göre biri önce gelir ve sonuç yukarıdaki iki sıradan biridir; tutar yine bir kez sayılır. Bilinen takip
+(#1307 review B P3-4, bu dilimden önce de böyle): kısmen tahsil edilmiş karşılıksız açılış alacağında risk karşılığı ("covering")
+evrakın tam tutarını kullanır, kalan açık tutarı değil. Kapanmış tedarikçi borcu, dağıtılmamış ciro
+kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
+silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
+(alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.
+
+### YOL-D118 banka hesabı kodu
+
+SINAN-CEVAP #1189 7657376509 madde 4: açılış çek/senet dosyasındaki `collectionBankAccountCode` ve `ownBankAccountCode`
+kolonlarına banka hesabının sistemdeki kısa kodu yazılır; eski görünen ad eşleşmesinin yerine geçer.
+`20261212183211_AddBankAccountCode`, `BankAccounts` tablosuna boş geçilebilir `Code` (`varchar(32)`) kolonunu,
+şirket içinde tekil filtreli indeksi (`UX_BankAccounts_CompanyId_Code`, `[Code] IS NOT NULL`; önerilmiş ve onaylı bütün hesaplar)
+ve `CK_BankAccounts_Code` kontrolünü (boş/boşluklu kod yok) ekler. Eski satırlar NULL kalır, kod uydurulmaz. Down, kodu dolu bir hesap
+varken ilk adımda `THROW 52577` ile durur (forward fix); kodsuz depo geri alınır.
+
+Kod kuralı (`FinanceBankAccountCode`, Settings indirim grubu kodu kuralıyla aynı): kırpılır ve büyük harfe çevrilir (invariant),
+sonra 1–32 karakter A–Z, 0–9, `_` veya `-`, harf ya da rakamla başlar. Kod öneri anında (`BankAccountProposeRequest.code`,
+isteğe bağlı) verilir; geçersizse `bank_account_code_invalid`, şirkette başka hesapta varsa `bank_account_code_taken` döner,
+yarışta indeks reddeder (`concurrent_change`). Kod verilmeyen öneri eski idempotency özetiyle aynı kalır (null özete girmez).
+Kart (`BankAccountCard.code`) ve F-04 listesi kodu gösterir. Açılış dosyasında kod aynı biçimde normalize edilip onaylı hesabın
+koduyla karşılaştırılır (büyük/küçük harf farkı yok); bulunamazsa `bank_account_unknown`. Onay öncesi yeniden denetim hesabı
+satırda saklanan kimlikle okur.
+
+**Sonradan kod verme / değiştirme (SINAN-CEVAP #1189 7660186861 madde 3, "Tek adımda"; NEEDS-SINAN 7658138992'nin cevabı):**
+`POST /api/v1/finance/bank-accounts/{accountId}/code` (`SetFinanceBankAccountCodeV1`, gövde `{ expectedVersion, code }`,
+`Idempotency-Key` zorunlu). Banka hesabı önerme yetkisi (`finance.bank-account.propose`, `FinanceAction.SetBankAccountCode`)
+olan kişi kodsuz hesaba kod verir ya da mevcut kodu değiştirir; Ö4 (öneren ≠ onaylayan) adımı yoktur, yeni yetki adı yoktur.
+Komut adı `finance.bank-account.code.set`; idempotency kaydı öneri ve IBAN değişikliğinden ayrıdır, aynı anahtar ve gövde
+ilk cevabı ilk korelasyonla tekrar eder. Sıra: yetki → anahtar → kimlik/sürüm metni → kod (boş: `bank_account_code_required`,
+kural dışı: `bank_account_code_invalid`; ikisi de hiçbir okuma yapılmadan) → replay → hesap (yoksa veya başka şirketinse
+`bank_account_not_found`, kalıcı kayıtlı ret) → beklenen sürüm (`version_conflict`, kalıcı kayıtlı ret) → aynı kod
+(`bank_account_code_unchanged`) → tekillik (`bank_account_code_taken`; okumayı geçen yarışta indeks reddeder ve
+`concurrent_change` döner) → hesap, komut kaydı ve audit tek kayıtta. Audit olayı `finance.bank-account.code-set.v1`,
+önceki ve sonraki kod `BeforeJson`/`AfterJson` içinde, izin adı `finance.bank-account.propose`.
+
+Komut **önerilmiş ve onaylı** hesapların ikisinde de çalışır. Kod, açılış dosyasının hesabı bulduğu addır; Ö4'ün onayladığı
+bir banka verisi değildir ve üzerinde para hareket etmez. Bu yüzden onaysız kartta atlanan bir onaylı değer yoktur; YOL-D118
+öncesindeki bütün hesaplar da (onaylı ya da değil) kodsuzdur. Onay durumu, IBAN, bekleyen IBAN değişikliği ve para hareketi
+beyanı değişmez. Sürüm bir artar; eski sürümle hazırlanmış bir onay `version_conflict` alır ve yeniden okunur. Açılış
+dosyasında hazırlanmış satırlar hesabı kimlikle sakladığı için kod değişikliğinden etkilenmez. Kodu **kaldırmak** kararın
+kapsamında değildir ("kod verme veya değiştirme") ve sunulmaz. F-04 listesinde öneren yetkisi olan kişiye her satırda
+"Kodu ver/değiştir" kontrolü gösterilir; sunucunun kod retleri alanın yanında gösterilir.

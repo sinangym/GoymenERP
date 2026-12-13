@@ -1,4 +1,5 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import userEvent from '@testing-library/user-event'
@@ -24,7 +25,7 @@ describe('Identity access Work client-seen permission binding over synthetic HTT
  it('renders all native request metadata and current permission codes with no proof/token or controls in human region',()=>{
   const h=human();render(<WorkIdentityAccessGrantFacts human={h}/>);const region=screen.getByRole('region',{name:T.title})
   expect(region.querySelectorAll('dt')).toHaveLength(18)
-  for(const value of [h.request.requestId,h.request.requestedBy.userId,h.request.requestedBy.displayName,h.request.target.userId,h.request.target.displayName,h.request.roleId,h.request.roleName,h.request.roleCode,h.request.version,h.request.reason!,h.request.requestedAtUtc,h.request.validFromUtc!,h.request.validUntilUtc!,...h.currentPermissions])expect(region.textContent).toContain(value)
+  for(const value of [h.request.requestId,h.request.requestedBy.userId,h.request.requestedBy.displayName,h.request.target.userId,h.request.target.displayName,h.request.roleId,h.request.roleName,h.request.roleCode,h.request.version,h.request.reason!,h.request.requestedAtUtc,h.request.validFromUtc!,h.request.validUntilUtc!,...h.currentPermissions])expectFactShown(region,String(value))
   expect(region.textContent).toContain(T.readOnly);expect(region.textContent).not.toContain(token)
   for(const name of ['sourceFactsDigest','previewDigest','appliedImpactDigest','decisionReceipt','expectedImpactDigest'])expect(region.textContent).not.toContain(name)
   for(const role of ['button','textbox','checkbox','combobox'] as const)expect(within(region).queryByRole(role)).toBeNull()
