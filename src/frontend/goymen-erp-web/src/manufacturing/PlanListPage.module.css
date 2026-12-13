@@ -110,7 +110,7 @@
 }
 
 .badgeDraft {
-  background: var(--goy-ds-color-border);
+  background: var(--goy-ds-color-surface-pressed);
   color: var(--goy-ds-color-text-secondary);
 }
 

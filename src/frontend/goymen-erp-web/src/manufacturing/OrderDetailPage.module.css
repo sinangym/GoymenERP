@@ -192,7 +192,7 @@
 }
 .noticeWarn {
   background: var(--goy-ds-color-surface-muted);
-  border-color: var(--goy-ds-color-border);
+  border-color: var(--goy-ds-color-warning-dot);
 }
 .noticeError {
   background: var(--goy-ds-color-danger-soft);

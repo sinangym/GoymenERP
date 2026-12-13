@@ -14,7 +14,8 @@ const fs = nodeProcess.getBuiltinModule('node:fs') as {
 }
 const path = nodeProcess.getBuiltinModule('node:path') as { resolve(...segments: string[]): string }
 
-const tokens = fs.readFileSync(path.resolve(nodeProcess.cwd(), 'src/ui/tokens.css'), 'utf8')
+const tokens = fs.readFileSync(path.resolve(nodeProcess.cwd(), 'src/ui/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const NAMED_COLOUR = /:[^;{}]*\b(?:red|green|blue|white|black|orange|yellow|gr[ae]y|purple|pink|brown|navy|teal|silver|maroon|olive|lime|aqua|fuchsia|cyan|magenta|gold|beige|ivory|khaki|crimson|coral|salmon)\b/i
 const sheets = ['purchasing', 'manufacturing'].flatMap((module) => {
   const dir = path.resolve(nodeProcess.cwd(), 'src', module)
   return fs.readdirSync(dir).filter((name) => name.endsWith('.module.css'))
@@ -26,9 +27,10 @@ describe('Purchasing and Manufacturing use the shared tokens (UX-05)', () => {
     expect(sheets.length).toBeGreaterThanOrEqual(7)
   })
 
-  it.each(sheets)('%s has no colour literal, serif face or legacy token name', (_name, css) => {
+  it.each(sheets)('%s has no colour literal (hex, rgb/hsl or named), serif face or legacy token name', (_name, css) => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     expect(css).not.toMatch(/\brgba?\(|\bhsla?\(/)
+    expect(css).not.toMatch(NAMED_COLOUR)
     expect(css).not.toMatch(/Georgia|serif/)
     expect(css).not.toMatch(/var\(--(?:color|radius|space)-/)
   })
