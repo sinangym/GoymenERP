@@ -15940,8 +15940,11 @@
       "constant": "FinanceCustomerInstrumentEndorse",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "FIN": "+",
+        "FINM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 6,
@@ -15971,15 +15974,20 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657448424 md.1), not a grant."
     },
     {
       "permission": "finance.given-instrument.read",
       "constant": "FinanceGivenInstrumentRead",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "+",
+        "FIN": "+",
+        "FINM": "+",
+        "MUHM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 16,
@@ -16025,15 +16033,20 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657448424 md.1), not a grant."
     },
     {
       "permission": "finance.given-instrument.amount.read",
       "constant": "FinanceGivenInstrumentAmountRead",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "+",
+        "FIN": "+",
+        "FINM": "+",
+        "MUHM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -16061,15 +16074,18 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657448424 md.1), not a grant."
     },
     {
       "permission": "finance.given-instrument.issue",
       "constant": "FinanceGivenInstrumentIssue",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "FIN": "+",
+        "FINM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 5,
@@ -16098,15 +16114,18 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657448424 md.1), not a grant."
     },
     {
       "permission": "finance.given-instrument.pay",
       "constant": "FinanceGivenInstrumentPay",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "FIN": "+",
+        "FINM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 5,
@@ -16135,15 +16154,18 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657448424 md.1), not a grant."
     },
     {
       "permission": "finance.given-instrument.status.change",
       "constant": "FinanceGivenInstrumentStatusChange",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "FIN": "+",
+        "FINM": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 4,
@@ -16171,15 +16193,17 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657448424 md.1), not a grant."
     },
     {
       "permission": "finance.party-offsets.propose",
       "constant": "FinancePartyOffsetsPropose",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "FIN": "+"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 6,
@@ -16210,15 +16234,18 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657376509 md.8), not a grant."
     },
     {
       "permission": "finance.party-offsets.approve",
       "constant": "FinancePartyOffsetsApprove",
       "critical": false,
       "company_wide_only": true,
-      "role_proposals": {},
-      "proposal_status": "YOK",
+      "role_proposals": {
+        "GM": "K",
+        "FINM": "K"
+      },
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 5,
@@ -16248,8 +16275,8 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; no role proposal."
+      "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access. Inventory row added on the tren-8 combined tree; role proposal from Sinan's draft decision (Issue #1189 7657376509 md.8), not a grant."
     }
   ],
-  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows with no role proposal (327)."
+  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance. The tren-8 combined tree adds 8 Finance permissions (P2-f1a, P2-f1b, FX-F1) as inventory rows (327); their role proposals come from Sinan's draft decisions (Issue #1189 7657376509 md.8, 7657448424 md.1), still no grant."
 }
