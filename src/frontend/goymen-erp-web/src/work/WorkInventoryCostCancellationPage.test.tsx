@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {expectFactShown} from './factInstantTesting'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { inventoryCostCancellationFixture as fixture, cancellationWorkId as id } from './inventoryCostCancellationDecisionFixture'
 import { WorkInventoryCostCancellationFacts } from './WorkInventoryCostCancellationFacts'
@@ -25,7 +26,7 @@ describe('inventory cost cancellation human facts',()=>{
   for(const raw of ['SENTETIK kayıtlı maliyet paylarının iptal gerekçesi','SENTETIK üretim payı','SENTETIK sıfır alış payı','100.01','-0.01','9007199254740993','9223372036854775807']){expect(prepared.textContent).toContain(raw);expect(current.textContent).toContain(raw)}
   expect(prepared.textContent).toContain(W.inventoryCostFields.preparedRecordedAtUtc)
   expect(source.textContent).toContain(h.sourceCancellation.reason)
-  for(const [key,value] of Object.entries(h.sourceCancellation)){expect(source.textContent).toContain(T.sourceFields[key as keyof typeof T.sourceFields]);if(key!=='documentKind')expect(source.textContent).toContain(value)}
+  for(const [key,value] of Object.entries(h.sourceCancellation)){expect(source.textContent).toContain(T.sourceFields[key as keyof typeof T.sourceFields]);if(key!=='documentKind')expectFactShown(source,String(value))}
   expect(source.textContent).toContain(T.salesInvoice)
   expect(within(region).queryByRole('button')).toBeNull();expect(within(region).queryByRole('textbox')).toBeNull();expect(within(region).queryByRole('combobox')).toBeNull()
   for(const raw of ['sourceProofJson','physicalProofJson','sourceFactsDigest','previewDigest','fingerprint','economicKey','approvalReceipt'])expect(region.textContent).not.toContain(raw)
