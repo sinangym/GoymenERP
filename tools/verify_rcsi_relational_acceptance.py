@@ -83,7 +83,9 @@ SHARD_MODULES = {
 # module group's broad run is split into parts. The A/B/C groups and the regression gate stay as they
 # are; the group's FQNs are dealt to its parts in turn, module by module in the group's order over each
 # module's ordinal-sorted inventory, so every module spreads evenly and the parts partition the group.
-BROAD_SHARD_PARTS = {"A": 2, "B": 4, "C": 3}
+# 13 December 2026 (same "Shard sayısını artır" decision; budget 10800s unchanged): A2 hit the global
+# deadline on #1347 (run 49096345358, 3h05m; 2h59m on tren-8), so group A is dealt to three parts.
+BROAD_SHARD_PARTS = {"A": 3, "B": 4, "C": 3}
 BROAD_SHARDS = {
     f"{group}{part}": (group, part, BROAD_SHARD_PARTS[group])
     for group in SHARD_MODULES
