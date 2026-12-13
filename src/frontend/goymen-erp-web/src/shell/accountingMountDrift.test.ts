@@ -101,9 +101,9 @@ describe('shell ↔ Accounting lane capability ids', () => {
   })
 
   it('gives lists nav labels and the propose screen and detail none', () => {
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPeriodsList]).toBe('Muhasebe Dönemleri')
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingJournalsList]).toBe('Muhasebe Fişleri')
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPostingQueues]).toBe('Muhasebe Kontrol')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPeriodsList]).toBe('Muhasebe dönemleri')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingJournalsList]).toBe('Muhasebe fişleri')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPostingQueues]).toBe('Muhasebe kontrol')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingFiscalClassificationsManage]).toBe('Mali sınıflandırma')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingSourceVouchers]).toBe('Kaynak fişler')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPeriodsPropose]).toBe('')
