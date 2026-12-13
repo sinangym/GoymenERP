@@ -28,6 +28,8 @@ export const CARI_KIND_LABEL: Record<number, string> = {
 }
 
 export const CARI_CREATE_TEXT = {
+  /** Subject of the state block when the form's version check could not be read. */
+  versionCheckSubject: 'yeni cari formu',
   atomicAbandoned: 'Önceki cari oluşturma işlemi tamamlanmış olabilir. Bilgiler ve işlem anahtarı korunur; yeni oluşturma başlatılmaz. Güncel yetki doğrulandıktan sonra önceki işlemi aynı anahtarla yeniden deneyin.',
   taxIdentity: 'VKN / TCKN (isteğe bağlı)', taxNotice: 'Girerseniz bu şirkette aynı numaralı başka cari olup olmadığına bakılır.',
   taxChecking: 'Mükerrer ve işlem yetkisi kontrol ediliyor.', taxUnavailable: 'Mükerrer kontrolü veya bu işlem için yetki doğrulanamadı. Sayı sıfır kabul edilmez; yeniden kontrol edin veya numarayı boş bırakarak normal cari yolunu kullanın.',
@@ -362,7 +364,7 @@ export const CARI_ACCOUNT_STATUS_TEXT = {
     'bağlantı gelince yapılır; işlem ikinci kez gönderilmez.',
   readAgain: 'Kaydı yeniden oku',
   contractNotReady:
-    'Bu kayıt ekranın güncel sürümüyle henüz doğrulanmadı; durum işlemi açılmaz. Kaydı yeniden okuyun.',
+    'Bu kayıt için ekran sürümü sunucuyla doğrulanamadı; durum işlemi açılmaz. Kaydı yeniden okuyun.',
   refreshRecord: 'Kaydı yenile',
   refreshing: 'Kayıt yenileniyor…',
   refreshedNote:

@@ -289,7 +289,7 @@ export const E_DOCUMENT_TEXT = {
   readOnlyNote: 'e-Belge bilgisini değiştirme yetkiniz yok; yalnız görüntüleyebilirsiniz.',
   passiveAccountNote: 'Bu cari hesap pasif; e-Belge bilgisi yalnız görüntülenebilir.',
   saving: 'Kaydediliyor…',
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an açılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi, Ayarlar okunamadı veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',

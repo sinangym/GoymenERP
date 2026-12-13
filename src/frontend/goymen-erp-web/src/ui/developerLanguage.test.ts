@@ -18,14 +18,14 @@ const root = path.resolve(nodeProcess.cwd(), 'src')
 const sources = fs.readdirSync(root, { recursive: true })
   .filter((name) => /\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) && !/Testing\.tsx?$/.test(name))
 
-const DEVELOPER_TERMS = [/istemci sözleşme/i, /oturum bağlayıcı/i, /Uyumlu istemci/i]
+const DEVELOPER_TERMS = [/istemci sözleşme/i, /oturum bağlayıcı/i, /Uyumlu istemci/i, /uyumluluğu/i]
 
 describe('Screen text has no developer terms (G2)', () => {
   it('finds the screen sources', () => {
     expect(sources.length).toBeGreaterThan(100)
   })
 
-  it('no screen source names the client contract or the session binder', () => {
+  it('no screen source names the client contract, its compatibility or the session binder', () => {
     const offenders = sources.flatMap((name) => {
       const text = fs.readFileSync(path.resolve(root, name), 'utf8')
       return DEVELOPER_TERMS.filter((term) => term.test(text)).map((term) => `${name}: ${term.source}`)

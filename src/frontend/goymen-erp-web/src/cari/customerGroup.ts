@@ -213,7 +213,7 @@ export const CUSTOMER_GROUP_TEXT = {
   manageLink: 'Grupları yönet',
   // Shared answers
   saving: 'Kaydediliyor…',
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an açılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',
