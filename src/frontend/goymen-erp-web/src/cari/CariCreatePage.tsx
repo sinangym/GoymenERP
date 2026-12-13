@@ -36,6 +36,7 @@ import { CommandAttemptNotice } from './CommandAttemptNotice'
 import { CariBackLink } from './CariBackLink'
 import {
   CARI_COMMAND_TEXT as COMMAND_TEXT,
+  CARI_CONTRACT_REFUSAL_TEXT,
   CARI_CREATE_TEXT as TEXT,
   CARI_KIND_LABEL,
   CARI_ROLE_LABEL,
@@ -425,7 +426,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
       {incompatibleServer ? (
         <div role="alert" data-state="client-contract" className={styles.contractBlocked}>
           <p>
-            <strong>Uyumlu istemci gerekli</strong>
+            <strong>{CARI_CONTRACT_REFUSAL_TEXT.title}</strong>
           </p>
           {/*
             TWO DIFFERENT SITUATIONS, and one sentence cannot serve both.
@@ -447,10 +448,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
             something the user can actually do here.
           */}
           {!unresolvedAttempt ? (
-            <p>
-              Bu cari işlemi desteklenen istemci sözleşmesi ile yeniden açılmalıdır. Sayfayı
-              yenileyin; form kapalıdır ve hiçbir istek gönderilmedi.
-            </p>
+            <p>{CARI_CONTRACT_REFUSAL_TEXT.formClosed}</p>
           ) : retryOffered ? (
             <p>
               Daha önce gönderilen işlemin sonucu belirsiz kaldı ve bu ekranda korunuyor.

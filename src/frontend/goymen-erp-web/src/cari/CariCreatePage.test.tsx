@@ -754,7 +754,7 @@ describe('C-02 the write gate in the real form (spec §4.2, §4.5)', () => {
     const user = userEvent.setup()
     const fetchLog = silentServer()
     renderAt('/cari/yeni')
-    await screen.findByText('Uyumlu istemci gerekli')
+    await screen.findByText('Ekran güncel değil')
 
     await fillValid(user)
     expect(submitButton().disabled).toBe(true)
@@ -774,7 +774,7 @@ describe('C-02 the write gate in the real form (spec §4.2, §4.5)', () => {
     // Before this the probe's 403 was stored as a query result and the screen said
     // "incompatible client" while the old shell authority stayed standing.
     await findStateBlock('not-found')
-    expect(screen.queryByText('Uyumlu istemci gerekli')).toBeNull()
+    expect(screen.queryByText('Ekran güncel değil')).toBeNull()
   })
 
   it('a probe 503 shows the service failure, not a compatibility verdict', async () => {
@@ -782,7 +782,7 @@ describe('C-02 the write gate in the real form (spec §4.2, §4.5)', () => {
     renderAt('/cari/yeni')
 
     await findStateBlock('service-unavailable')
-    expect(screen.queryByText('Uyumlu istemci gerekli')).toBeNull()
+    expect(screen.queryByText('Ekran güncel değil')).toBeNull()
   })
 
   it('a probe 401 ends the session instead of blaming the client version', async () => {
@@ -791,7 +791,7 @@ describe('C-02 the write gate in the real form (spec §4.2, §4.5)', () => {
 
     // The central boundary owns this: the shell reports the ended session.
     await screen.findByText(/Oturum sonlandı/)
-    expect(screen.queryByText('Uyumlu istemci gerekli')).toBeNull()
+    expect(screen.queryByText('Ekran güncel değil')).toBeNull()
   })
 
   it('an unacknowledged 201 keeps the attempt in the screen — the recovery never says "reload"', async () => {
