@@ -60,7 +60,7 @@
 | `KPI-D01-SHIP-T` v1 | D-01 Rol Bazlı Ana Sayfa | Σ iş günündeki sayılan sevklerin net kg'ı ÷ 1000 | t | Logistics toplama portu (yeni) | Sevk/irsaliye kayıtları; toplama portu yok | Internal |
 | `KPI-D03-OPENORD-T` v1 | D-03 Yönetim Özeti | Σ API-41 satır `RemainingQuantity` (kg) ÷ 1000 | t | Sales toplama portu | API-41 open-orders raporu ("KPI No 124"), sayfalı [D: `SalesReportContractsV1.cs`] | Internal |
 | `KPI-D04-WB-EXC` v1 | D-04 Operasyon Nabzı | istisnalı tartım sayısı ÷ tüm tartım sayısı × 100 | % | Logistics toplama portu | WGT-002 kantar farkı, tartım farkı kaydı ve tolerans ayarı [D: `FORMUL_KATALOGU.csv`, `LogisticsWeighingDifferenceStore.cs`, `SettingsUnitConversionPoliciesV1.cs`] | Internal |
-| `KPI-PR01-EFF` v1 | PR-01 Üretim Ana Bakış | gerçek çıktı kg ÷ plan kg × 100 | % | Manufacturing toplama portu | `manufacturing.reports.read` | Internal |
+| `KPI-PR01-EFF` v1 | PR-01 Üretim Ana Bakış | gerçek çıktı kg ÷ plan kg × 100 | % | Manufacturing toplama portu | `manufacturing.reports.read`; plan/gerçek kg tanımı VAR-001 ile aynı [D: `FORMUL_KATALOGU.csv`] | Internal |
 | `KPI-PR01-MASSBAL` v1 | PR-01 | Mevcut BAL-003 farklarının ve fiilî girdilerinin dönem toplamı üzerinden URT-D6 yüzdesi (Σ FarkKg × 100 ÷ Σ GirdiKg) | % | Manufacturing toplama portu | `MassBalanceEngineV1` BAL-003 + URT-D6 [D]; tolerans Settings profilinde (URT-D6), KPI eşik uygulamaz | Internal |
 | `KPI-F01-OVERDUE` v1 | F-01 Finans Genel Bakış (SRC) | Σ açık kalem kalan tutarı, yaşlandırmada "vadesi geçmiş" kovalarındakiler, para birimi başına | para | Finance (party-aging ile aynı kaynak, toplu) | `ReportingPartyAgingCalculatorV1` [D] | **Confidential** |
 | `KPI-M01-PENDING` v1 | M-01 Muhasebe Kontrol Merkezi (SRC) | hatalı aktarım sayısı; bekleyen değerleme sayısı; toplam | adet | Accounting `GetPostingQueuesAsync` | `PostingQueuesV1(Exceptions, Pending)` [D: `AccountingApiV1.cs`] | Internal |
@@ -101,11 +101,18 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   açılır listede mi kalsın?
 - **Seçim S-3 (kg olmayan satır):** (a) satır hariç tutulur ve sonuç `partial` işaretlenir; (b) onaylı birim
   çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; öneri (a).
+- **Ölçülemeyen satır ve grup [Ön]:** API-41'in ölçmediği ve nedenini döndürdüğü satırlar (`PendingReapproval`,
+  `TolerancePolicyUnavailable`, `DeliveryAnswerInvalid`) ve `TooManyOrders` durumundaki gruplar (toplam yok) sonucu
+  `partial` yapar; onlar için tahmini miktar eklenmez. API-41 sayfalıdır; KPI bütün sayfaları okur. Kaynak cevap
+  vermez veya sayfalar tamamlanamazsa sonuç `unavailable` olur, kısmi toplam gösterilmez. [D: `SalesReportContractsV1.cs`]
 
 | # | Girdi (Şirket-1) | Beklenen |
 |---|---|---|
-| G-D03-1 | API-41 kalanları: L1 6 000 kg · L2 0 kg (fazla sevk) · L3 iptal edilmiş sipariş, listede yok · L5 kalan 0, kabul bekleyen 1 500 kg | 6 000 kg → **6,000 t**, `complete`; kabul bekleyen 1 500 kg tonaja girmez |
+| G-D03-1 | API-41 kalanları: L1 6 000 kg · L2 fazla sevk, açık ve kabul bekleyen miktarı yok, listede yok · L3 iptal edilmiş sipariş, listede yok · L5 kalan 0, kabul bekleyen 1 500 kg | 6 000 kg → **6,000 t**, `complete`; kabul bekleyen 1 500 kg tonaja girmez |
 | G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (a): **6,000 t**, `partial` |
+| G-D03-2b | G-D03-1 + L6 ölçülmedi (`TolerancePolicyUnavailable`) | **6,000 t**, `partial`; L6 için tahmin eklenmez |
+| G-D03-2c | G-D03-1 + ikinci grup `TooManyOrders` | **6,000 t**, `partial`; o grup için toplam yok |
+| G-D03-2d | Sales kaynağı ikinci sayfada cevap vermiyor | `value = null`, `unavailable` |
 | G-D03-3 | Açık satır yok | **0,000 t**, `complete` |
 | G-D03-4 | Şirket-2'de açık 7 000 kg | Şirket-1 sonucu değişmez |
 
@@ -153,7 +160,8 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   bugün bobin bazında sunar.
 - **Kapsam dışı:** BAL-004 fire %. "Fire"nin hangi kategorileri kapsadığı ayrı bir iş kararıdır; bu KPI onu seçmez.
 - **Eşik yok.** KPI yalnız oranı verir. Tolerans Settings'teki üretim tolerans profilindedir (URT-D6) ve emir kapanışında
-  uygulanır; uyarı ayrı bir karardır (YOL-D70; eşikler tahminle seçilmez).
+  uygulanır; uyarı ayrı bir karardır; eşikler tahminle seçilmez ve koda yazılmaz (YOL-D91 ilkesi: eşik değerleri depoya yazılmaz,
+  şirket bazında Ayarlar'a girilir).
 
 | # | Girdi (BAL-003 kategorileri, kg) | Beklenen |
 |---|---|---|
@@ -170,7 +178,7 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   Vadesi bugün olan kalem "vadesi geçmiş" sayılır. KPI farklı bir sınır kullanırsa ekran ile rapor ayrışır.
   **Seçim S-7:** (a) mevcut kural aynen (öneri); (b) vade günü dahil edilmez. (b) seçilirse yaşlandırma raporu da
   değişmelidir; bu da ayrı bir karardır.
-- **AI:** Confidential. `kpi.read.v1` bulut rotasında reddeder. No 128 gereği v1'de zamanlanmaz.
+- **AI:** Confidential. `kpi.read.v1` bulut rotasında reddetmelidir [Ön] (araç henüz yok, `18_…` §4). No 128 gereği v1'de zamanlanmaz.
 
 | # | Girdi (Şirket-1, asOf 2027-01-10) | Beklenen |
 |---|---|---|
@@ -215,7 +223,8 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 - Sayım oranları `ReportingOtifCalculatorV1.Percent` yardımcısını yeniden kullanır; kg oranları aynı yuvarlama kuralını
   decimal girdiyle uygular. Yuvarlama kuralı tek yerde kalır.
 - PR-01 kütle dengesi `MassBalanceEngineV1` sonuçlarını toplar; BAL-003/URT-D6 yeniden yazılmaz.
-- D-03, API-41'in `RemainingQuantity` değerini toplar; kalan miktar kuralı yeniden yazılmaz.
+- D-03, API-41'in `RemainingQuantity` değerini toplar; kalan miktar kuralı yeniden yazılmaz. API-41'in
+  ölçmediği satır ve `TooManyOrders` grubu `partial`, tamamlanamayan okuma `unavailable` olur (G-D03-2b/2c/2d).
 - KPI FormulaId'leri `docs/formulas/FORMUL_KATALOGU.csv`'ye eklenir, golden satırları `GOLDEN_TEST_SABLONU.csv`
   biçimine çevrilir (Onaylayan: ChatGPT formül şeridi + Sinan).
 - F-01 yaşlandırma kovasını `ReportingPartyAgingCalculatorV1.Bucket` ile alır; sınır kodu kopyalanmaz.

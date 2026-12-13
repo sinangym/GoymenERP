@@ -55,8 +55,8 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 | Stok `Sayim` | Evet (stok açılış biçimi v2) | `--hazirlik-haric` ile CSV'ye dönüştürülür (13 kolon). `productCode` ERP ürün kodudur (KIM-D90); `mikroStockCode` maliyet ve kg mutabakatı anahtarıdır, karta çözülmez. Emanet/fason stok sahip cari koduyla aynı sekmede ayrı satırdır (YOL-D82). |
 | Stok `Dis_Depo` | Hayır | Hazırlık sekmesi; sistem dış depo lokasyonunu henüz kabul etmez (`location_external`). Dış depo açılışı eklenince yüklenir. |
 | Stok `Maliyet` | Hayır | Açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b). |
-| Finans `Acik_Alacak`, `Acik_Borc` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (12 kolon, açık kalem açılışı; YOL-D52, YOL-D81). Dövizli satırda `faturaKuru` ve `tlKarsiligi` zorunlu, TL satırda boştur (YOL-D103, YOL-D105). TL karşılığını ERP hesaplar; dosyadaki değer yalnız karşılaştırmadır, tutmazsa uyarı verir (FNS-D164). |
-| Finans `Cek_Senet` | Hayır | Çek/senet açılış dosya türü yapılıyor (P2-f). Sekme hazırlık içindir. |
+| Finans `Acik_Alacak`, `Acik_Borc` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (12 kolon, açık kalem açılışı; YOL-D52, YOL-D81). Dövizli satırda `faturaKuru` ve `tlKarsiligi` zorunlu, TL satırda boştur (YOL-D103, YOL-D105). TL karşılığını ERP hesaplar; dosyadaki değer yalnız karşılaştırmadır, tutmazsa uyarı verir (FNS-D164). `KarsiliksizEvrak` kalem türü yalnız `Acik_Alacak`'tadır (`Acik_Borc`'ta sistem reddeder: `item_kind_not_in_template`): belge no çek/senet seri no, `dueOn` karşılıksız/protesto günüdür ve zorunludur (YOL-D115). |
+| Finans `Cek_Senet` | Evet (şablon v2, P2-f2) | `--hazirlik-haric` ile CSV'ye dönüştürülür (20 kolon, `FinanceInstrumentOpeningBatchFormatV1`). Alınan (müşteri) ve verilen (kendi) çek/senetler aynı sekmededir. Portföydeki ve bankadaki müşteri çeki/senedi ile verilen çek/senet cari bakiyeyi Mikro ile aynı bırakır (açılış kaydı yazılıp çekle kapanır; YOL-D107, YOL-D110). Ciro edilmiş evrak yalnız takip ve risk içindir; karşılıksız/protestolu evrakın alacağı `Acik_Alacak`'ta kalır (YOL-D111, YOL-D112, YOL-D115). Banka hesabı kolonlarına (`collectionBankAccountCode`, `ownBankAccountCode`) hesabın sistemdeki kısa kodu yazılır (YOL-D118, SINAN-CEVAP 7657376509; büyük/küçük harf fark etmez, en çok 32 karakter, yalnız A–Z, 0–9, `_` ve `-`). Hesap önce kodla tanımlanıp onaylanmış olmalıdır; kodsuz mevcut hesaba kodu banka hesabı önerme yetkisi olan kişi tek adımda verir (SINAN-CEVAP 7660186861 md.3). Açılış bakiyeleri ekranında Finans önizler ve gönderir, başka bir yetkili onaylar; yanlış yüklenen evrakı yükleyen dışında bir yetkili ters kaydeder (YOL-D117). Karşılıksız/protestolu evrakın alacağı `Acik_Alacak`'a `KarsiliksizEvrak` kalem türüyle yazılır (aşağıdaki yükleme sırası notu). |
 | Finans `Banka_Kasa_Hesaplari`, `Kasa_Banka_Bakiye`, `Krediler` | Hayır | Banka/kasa hesabı, bakiye ve kredi tek tek, onaylı girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. Cari açılış bakiyesi tek tutar olarak girilmez; cari açılışı yalnız açık kalemlerledir. |
 | Kredi limiti `Limitler` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (7 kolon; YOL-D76). `creditLimit = 0` limit tanımsız demektir. |
 
@@ -67,6 +67,23 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
   bulunamayan, belirsiz ya da pasif sahip cari ve müşteri/tedarikçi rolü olmayan sahip (`owner_party_unknown`, `owner_party_ambiguous`,
   `owner_party_inactive`, `owner_party_role_missing`) yüklemede reddedilir;
   Kontrol bunları göremez.
+- Finans `Cek_Senet` sekmesinde Kontrol sistemin satır kurallarını gösterir: durum yönle ve türle uyumlu olmalı
+  (verilende yalnız `Issued`; `Bounced` yalnız çekte, `Protested` yalnız senette); alınanda `drawer` ve alınan çekte
+  `bankName` zorunlu; `collectionBankAccountCode` yalnız `AtBank`, `endorseePartyCode` yalnız `Endorsed`,
+  `ownBankAccountCode` yalnız verilende yazılır; verilende `drawer`, `bankName`, `branchName` boştur; dövizli
+  evrakta `kur` ve `tlKarsiligi` zorunlu, TL'de boştur; `asOfDate` bütün satırlarda aynıdır; aynı evrak dosyada iki
+  kez yazılmaz; metin alanları sekme veya satır sonu içermez. Ciro edilen tedarikçinin müşteriyle aynı firma olması (iki rollü firmada kodlar farklıdır), cari ve banka hesabının sistemde bulunması, rolü ve evrakın sistemde daha önce kayıtlı olup
+  olmadığı yüklemede denetlenir; Kontrol bunları göremez.
+- **Yükleme sırası (SINAN-CEVAP 7657376509):** önce `Cek_Senet`, sonra `Acik_Alacak` yüklenir. Sistem her
+  `KarsiliksizEvrak` satırını aynı carinin açılışta yüklenmiş karşılıksız/protestolu alınan evrakına (aynı seri no, para
+  birimi ve tutar) bir kez bağlar; bağlı kaleme tahsilat dağıtıldıkça evrakın riski de düşer, kalem tamamen tahsil
+  edilince evrak riskten çıkar (SINAN-CEVAP 7655514554). Eşleşmeyen satır (evrak yok, tutar/para birimi farkı, birden çok
+  evrak) yine yüklenir, turuncu uyarı verir (`opening_instrument_not_found`, `opening_instrument_mismatch`) ve açılış
+  mutabakat raporunda listelenir (`python3 tools/migration/reconcile_opening_totals.py ... --exceptions`); evrak tam riskte
+  kalır. Ters sırada yüklenirse satır bağlanmaz; sonradan bağlama yoktur. Kontrol sütunu aynı dosyadaki `Cek_Senet`
+  sekmesine bakarak bu uyarıları önceden gösterir (cari kodunu metin olarak karşılaştırır; sistemin cari çözümlemesini
+  göremez). Tutar karşılaştırması satırın ilk tutarıyla (`originalAmount`) yapılır: canlı öncesi kısmen ödenmiş
+  evrak da bağlanır ve riskte yalnız açık kalan tutar durur (SINAN-CEVAP 7657376509 md.1).
 - `erpUrunKarti` hazırlık kolonudur (S-2 önerilen kart adı, ERP kodu belli olana kadar yardımcı) ve
   CSV'ye yazılmaz. Aynı Mikro kodu farklı ERP kartlarına düşebilir (KIM-D90); her satır kendi
   `productCode`'unu taşır.
@@ -77,12 +94,13 @@ python3 xlsx_to_csv.py <dolu_cari.xlsx> counterparties <cari.csv>
 python3 xlsx_to_csv.py <dolu_stok.xlsx> Sayim <sayim.csv> --hazirlik-haric
 python3 xlsx_to_csv.py <dolu_finans.xlsx> Acik_Alacak <alacak.csv> --hazirlik-haric
 python3 xlsx_to_csv.py <dolu_finans.xlsx> Acik_Borc <borc.csv> --hazirlik-haric
+python3 xlsx_to_csv.py <dolu_finans.xlsx> Cek_Senet <cek_senet.csv> --hazirlik-haric
 python3 xlsx_to_csv.py <dolu_limit.xlsx> Limitler <limit.csv> --hazirlik-haric
 ```
 
 Araç UTF-8 (BOM'suz), virgül ayraçlı CSV yazar; yalnız dolu satırları yazar, tarihleri
 YYYY-MM-DD, ondalıkları noktalı yazar. Yazılacak kolonda formül varsa durur. `counterparties`,
-`Sayim`, `Acik_Alacak`, `Acik_Borc` ve `Limitler` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
+`Sayim`, `Acik_Alacak`, `Acik_Borc`, `Cek_Senet` ve `Limitler` için başlığı sözleşmeyle (sıra dahil) birebir doğrular; uymazsa exit 1 verir.
 `Dis_Depo` ve `Banka_Kasa_Hesaplari` sekmelerini çevirmez (exit 1).
 
 ## Hazırlık biçimindeki alanlar
@@ -91,8 +109,7 @@ Bazı alanlar backend'de henüz yoktur; bu yüzden ilgili dosyalar veya kolonlar
 biçimindedir ve sistem kolonu sayılmaz:
 
 - Stok açılışında **dış depo** stoğu (`Dis_Depo` sekmesi).
-- **Finans** `Cek_Senet` sekmesi (çek/senet açılış dosya türü, P2-f) ile banka/kasa bakiyesi ve kredi
-  sekmeleri (tek tek, onaylı girilir).
+- **Finans** banka/kasa bakiyesi ve kredi sekmeleri (tek tek, onaylı girilir).
 - **Kredi limiti** dosyası (`Limitler`, YOL-D76) yüklenir; şablonun işaretlediği kurallar: `creditLimit = 0`
   limit tanımsız demektir (turuncu bilgi; kayıt yazılmaz, gerçek 0 limit desteklenmez); limiti tanımsız
   müşteride açık riskli sevk "limit tanımlı değil" (`CreditLimitNotSet`) üzerinden istisna onayına gider
