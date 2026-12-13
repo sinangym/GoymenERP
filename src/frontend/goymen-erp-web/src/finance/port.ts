@@ -16,7 +16,12 @@
  *    never put into a request body (company is server-bound, #258 README).
  */
 
-import type { BankAccountApprovalBody, BankAccountIbanChangeBody, BankAccountProposeRequest } from './bankAccountContract'
+import type {
+  BankAccountApprovalBody,
+  BankAccountCodeBody,
+  BankAccountIbanChangeBody,
+  BankAccountProposeRequest,
+} from './bankAccountContract'
 import type {
   ApproveReversalRequest,
   DraftSaveRequest,
@@ -237,5 +242,12 @@ export interface FinanceReceiptPort {
     idempotencyKey: string,
     accountId: string,
     body: BankAccountApprovalBody,
+  ): Promise<PortReply>
+  /** YOL-D118: `POST /finance/bank-accounts/{accountId}/code` → `BankAccountCommandResult`. One step, no Ö4. */
+  setBankAccountCode(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    accountId: string,
+    body: BankAccountCodeBody,
   ): Promise<PortReply>
 }

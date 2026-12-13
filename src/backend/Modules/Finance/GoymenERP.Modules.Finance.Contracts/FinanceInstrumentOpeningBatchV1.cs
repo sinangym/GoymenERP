@@ -185,7 +185,7 @@ public static class FinanceInstrumentOpeningBatchCodesV1
     /// <summary>The amount has more decimals than the Settings money profile allows (never rounded).</summary>
     public const string AmountScaleInvalid = "amount_scale_invalid";
 
-    /// <summary>No approved Finance bank account carries this name.</summary>
+    /// <summary>No approved Finance bank account carries this code (YOL-D118).</summary>
     public const string BankAccountUnknown = "bank_account_unknown";
 
     /// <summary>The bank account is not money-movement eligible, has no IBAN (a given instrument's) or is of another currency.</summary>
