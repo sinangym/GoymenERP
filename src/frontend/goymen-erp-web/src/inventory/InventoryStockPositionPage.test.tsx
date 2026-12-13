@@ -899,6 +899,8 @@ describe('ST-01 inside the real shell: capability route, auth boundary, no legac
   const OTHER = CAPABILITY.productItemsList
   const OTHER_LABEL = 'Ürünler'
   const ST01_LABEL = 'Stok / Malzeme Pozisyonu'
+  /** The menu entry (UX-07: sentence case); the page heading keeps its own title. */
+  const ST01_NAV_LABEL = 'Stok / malzeme pozisyonu'
   const USER = '11111111-1111-4111-8111-111111111111'
 
   interface Server {
@@ -1006,7 +1008,7 @@ describe('ST-01 inside the real shell: capability route, auth boundary, no legac
     expect(familyCalls).toHaveLength(1)
     expect(stockHeading()).not.toBeNull()
     expect(screen.getByRole('link', { name: 'ROLL-1' })).toBeTruthy()
-    expect(navLink(ST01_LABEL)).not.toBeNull()
+    expect(navLink(ST01_NAV_LABEL)).not.toBeNull()
     expect(notFound()).toBeNull()
   })
 
@@ -1016,7 +1018,7 @@ describe('ST-01 inside the real shell: capability route, auth boundary, no legac
 
     await waitFor(() => expect(notFound()).not.toBeNull())
     expect(stockHeading()).toBeNull()
-    expect(navLink(ST01_LABEL)).toBeNull()
+    expect(navLink(ST01_NAV_LABEL)).toBeNull()
     expect(navLink(OTHER_LABEL)).not.toBeNull()
     expect(positionCalls).toEqual([])
     expectNoLegacyRead()
@@ -1026,7 +1028,7 @@ describe('ST-01 inside the real shell: capability route, auth boundary, no legac
     const server = installServer({})
     const router = await mountShell()
     expect(await screen.findByRole('link', { name: 'ROLL-1' }, { timeout: 5000 })).toBeTruthy()
-    expect(navLink(ST01_LABEL)).not.toBeNull()
+    expect(navLink(ST01_NAV_LABEL)).not.toBeNull()
 
     server.capabilities = [OTHER]
     server.generation = 'gen-2'
@@ -1037,13 +1039,13 @@ describe('ST-01 inside the real shell: capability route, auth boundary, no legac
     expect(screen.queryByRole('link', { name: 'ROLL-1' })).toBeNull()
     expect(stockHeading()).toBeNull()
     // The revocation clears the whole snapshot: no entry is assumed to survive it.
-    expect(navLink(ST01_LABEL)).toBeNull()
+    expect(navLink(ST01_NAV_LABEL)).toBeNull()
     expect(navLink(OTHER_LABEL)).toBeNull()
 
     // The next route entry verifies a FRESH snapshot; only what it grants comes back.
     await act(async () => { await router.navigate('/urun') })
     await waitFor(() => expect(navLink(OTHER_LABEL)).not.toBeNull(), { timeout: 5000 })
-    expect(navLink(ST01_LABEL)).toBeNull()
+    expect(navLink(ST01_NAV_LABEL)).toBeNull()
     expect(positionCalls.length).toBe(2)
     expectNoLegacyRead()
   })
@@ -1091,7 +1093,7 @@ describe('ST-01 inside the real shell: capability route, auth boundary, no legac
     await waitFor(() => expect(document.querySelector('[data-state="service-unavailable"]')).not.toBeNull(), { timeout: 5000 })
     expect(stockHeading()).not.toBeNull()
     expect(notFound()).toBeNull()
-    expect(navLink(ST01_LABEL)).not.toBeNull()
+    expect(navLink(ST01_NAV_LABEL)).not.toBeNull()
     expectNoLegacyRead()
   })
 })
