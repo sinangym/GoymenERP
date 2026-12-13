@@ -95,8 +95,10 @@ Dönem aksi yazılmadıkça `2027-01-01 … 2027-01-31` (31 takvim günü), `asO
   girer; (b) dışlanır, `partial`. Öneri (a).
 - **Seçim S-G6 (izin):** (a) mevcut `sales.orders.margin.read` (öneri); (b) yeni rapor izni. Yeni izin ve grant insan
   kapısıdır.
-- **Seçim S-G7 (hizmet satırı):** hesaplayıcı hizmet (HZM) satırını her zaman `Unavailable(ServiceLine)` döner [D:
-  `SalesLineMargin.cs`]. (a) hizmet satırı mal brüt marjının kapsamı dışında sayılır: pay ve paydaya girmez, grubu
+- **Seçim S-G7 (hizmet satırı):** hizmet (HZM) satırı her zaman `Unavailable(ServiceLine)` olur. Bu sonucu
+  hesaplayıcı değil, onu çağıran `ResolveLineMarginAsync` verir; hesaplayıcı çağrılmadan döner [D:
+  `SalesDraftService.MarginCosts.cs`; neden kodu `SalesLineMargin.cs`]. DI-09 toplama portu aynı yolu kullanmalıdır,
+  yoksa hizmet satırını ayırt edemez. (a) hizmet satırı mal brüt marjının kapsamı dışında sayılır: pay ve paydaya girmez, grubu
   `partial` yapmaz, rapor hizmet satırı sayısını ayrıca yazar (öneri; aksi halde hizmet satırı olan her müşteri hep
   `partial` görünür); (b) `partial` sayılır.
 
@@ -115,6 +117,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-K6-6 | Grupta yalnız L7 | Tutar **−50,00 TL**, yüzde `null` |
 | G-K6-7 | G-K6-1 + Şirket-2'de A için 9 999,00 TL marjlı satır | Şirket-1 sonucu değişmez |
 | G-K6-8 | Sales kaynağı cevap vermiyor | `value = null`, `unavailable` |
+| G-K6-9 | G-K6-1 + L8 Müşteri-1 hizmet satırı, net 1 000,00 | S-G7 (a): G-K6-1 değerleri, `complete`, hizmet satırı sayısı 1 · (b): G-K6-1 değerleri, Şirket ve Müşteri-1 `partial` |
 
 ### 3.2 `KPI-K8-DSO` — alacak tahsil süresi
 
@@ -126,7 +129,10 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 - **Seçim S-W8 (açılış kalemleri):** Mikro'dan gelen açılış alacağı dönem faturası değildir. (a) paya girer, paydaya
   girmez (bakiye tam; ilk aylarda DSO açılış bakiyesi kadar yüksek görünür, rapor bunu yazar); (b) paydan da çıkarılır
   (yalnız GöymenERP'de kesilen faturaların DSO'su); (c) ilk dönemler için DSO hiç verilmez. Öneri (b) ilk üç ay,
-  sonra (a). Finance'ın açılış kalemini dönem toplamında ayırt edebildiği bu taslakta doğrulanmadı.
+  sonra (a); geçiş ayında seri kırılır ve rapor bunu etiketler. (b) payı da değiştirir: açılış kalemi tarihli açık
+  kalem okumasından da çıkarılmalıdır. Bugünkü yaşlandırma kalemi (`ReportingPartyAgingItemV1`) kaynak türü veya
+  açılış işareti taşımaz [D: `ReportingSourcesV1.cs`]; (b) için bu ayrım ve dönem toplamında açılış ayrımı yeni port
+  ister.
 - **Seçim S-W9 (iade, alacak dekontu, avans):** müşteri iadesi ve alacak dekontu (a) paydadan düşülür (net fatura;
   öneri), (b) düşülmez. Avans ve eşleşmemiş tahsilat (a) paydan düşülmez, yaşlandırma ile aynı taban (öneri), (b)
   düşülür.
@@ -150,6 +156,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-DSO-6 | G-DSO-1 + açılış kalemi 50 000,00 (Mikro 31.12) hâlâ açık | S-W8 (a): 236 000 ÷ 240 000 × 31 = **30,48 gün** · (b): **24,03 gün** · (c): `null` |
 | G-DSO-7 | Finance `WindowFull` veya cevap yok | `null`, `unavailable` |
 | G-DSO-8 | Şirket-2'de 999 999,00 açık alacak | Şirket-1 sonucu değişmez |
+| G-DSO-9 | G-DSO-1 + Ocak'ta iade/alacak dekontu 10 000,00 | S-W9 (a): 186 000 ÷ 230 000 × 31 = **25,07 gün** · (b): **24,03 gün** |
 
 ### 3.3 `KPI-K8-DPO` — borç ödeme süresi
 
@@ -159,7 +166,8 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   (KDV hariç ve DIO kaynağına bağlı); (c) Purchasing net alış tutarı (port yok).
 - **Seçim S-W6 (kapsam):** (a) bütün borç kalemleri (mal, hizmet, masraf); (b) yalnız ticari mal tedarikçisi. (b) için
   açık kalemde kaynak türü ayrımı gerekir; bu taslakta doğrulanmadı.
-- S-W2, S-W3, S-W4 DPO için de aynı cevabı alır. [Ön]
+- S-W2, S-W3, S-W4 DPO için de aynı cevabı alır. S-W8 ve S-W9'un borç karşılığı (açılış borcu, satınalma iadesi ve
+  borç dekontu, verilen avans) da aynı cevabı alır. [Ön]
 
 | # | Girdi (Şirket-1) | Beklenen |
 |---|---|---|
@@ -197,7 +205,9 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   İşaret **satır başınadır**, hesap başına değil: gelir ve net satırlarında `+1`, gider satırlarında `−1` (gider pozitif
   gösterilir). Bir hesabın satırı artırıp azaltması (ör. satış iadesi 610 net satışı azaltır) `alacak − borç` farkından
   kendiliğinden gelir; hesaba ayrıca işaret verilmez.
-  Ara toplamlar (brüt kâr, faaliyet kârı, dönem sonucu) eşlemede tanımlanan satır toplamlarıdır. Rapor eşleme sürümünü ve
+  Ara toplamlar (brüt kâr, faaliyet kârı, dönem sonucu) eşlemede tanımlanan satırların işaretli birleşimleridir.
+  "Eşlenmemiş" satırının işareti `+1`'dir (`alacak − borç` olduğu gibi); dönem sonucuna eklenmez, ayrı gösterilir ve
+  sonucu `partial` yapar. Rapor eşleme sürümünü ve
   mizan `SourceVersion`'ını taşır.
 - **Eşleme = mali müşavir kararı.** Hesap → satır eşlemesi Ayarlar'da şirket bazında, sürümlü ve yapılandırılabilir
   tutulur; kodda hesap kodu yoktur. Yeni bir `OPEN-*` kimliğiyle işaretlenir [Ön; numarayı sicil sahibi verir].
@@ -209,8 +219,9 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   ayrı listelenir ve sonuç `partial` olur (öneri); (b) çevrim kuru politikası seçilir.
 - **Seçim S-Y3 (kapanış fişleri):** dönem sonu kapanış fişleri gelir-gider hesaplarını dönem kâr/zarar hesabına
   (690/692 benzeri) aktarıp sıfırlar. Yalnız bu **kapanış** kayıtları dışlanır. 7/A'daki **yansıtma** kayıtları
-  (7xx → 62x/63x) dışlanmaz: maliyet ve gider hesaplarını onlar doldurur; dışlanırsa SMM ve faaliyet giderleri eksik
-  çıkar. (a) kapanış fişleri ayırt edici bir alanla dışlanır (öneri; alan bugün mizan okumasında yoktur, eklenmesi
+  dışlanmaz: faaliyet giderlerini (63x) ve finansman giderini (66x) onlar doldurur; üretim maliyetleri (710/720/730)
+  önce stoğa (15x), oradan stok çıkışıyla SMM'ye (62x) gider. Yansıtma dışlanırsa giderler eksik çıkar. Yansıtma yalnız
+  yıl sonunda yapılıyorsa aylık raporda 63x/66x boş görünür; yansıtma sıklığı mali müşavir teyidindedir. (a) kapanış fişleri ayırt edici bir alanla dışlanır (öneri; alan bugün mizan okumasında yoktur, eklenmesi
   gerekir); (b) rapor yalnız kapanış öncesi dönemler için verilir. Hesap planının 7/A mı 7/B mi olduğu mali müşavir
   teyidindedir.
 - **Seçim S-Y4 (defter tabanı):** resmî defter Mikro'dadır (DEC-FIN-001). (a) GöymenERP'nin kendi mizanı, Mikro
@@ -231,11 +242,11 @@ Brüt kâr = Net satış − SMM; faaliyet kârı = brüt kâr − faaliyet gide
 
 ## 4. Onaydan sonra Codex için kabul listesi [Ön]
 
-- **DI-09 (yeni, K-6):** Sales sahibi toplama portu, `SalesLineMarginCalculator` sonuçlarını (kesin marj, TL net satış,
+- **DI-09 (yeni, K-6):** Sales sahibi toplama portu, `ResolveLineMarginAsync` yolu üzerinden `SalesLineMarginCalculator` sonuçlarını (kesin marj, TL net satış,
   durum ve neden) satır başına verir; KPI bunları toplar. Marj formülü, maliyet okuması veya kur çevrimi yeniden
   yazılmaz; G-K6-* satırları birim testi olur. Satır marj golden'ı (SAT-S12) değişmez.
-- **DI-08 (mevcut paket, DSO/DPO/DIO):** Finance dönem fatura toplamı okuması (alacak/borç, para birimi başına, açılış
-  kalemi ayrı); pay için mevcut `ReadAsOfAsync`. DIO için Inventory dönem sonu değer ve SMM toplama portları; OPEN-008
+- **DI-08 (mevcut paket, DSO/DPO/DIO):** Finance dönem fatura toplamı okuması (alacak/borç, para birimi başına; açılış
+  kalemi, iade ve dekont ayrı); pay için mevcut `ReadAsOfAsync`, S-W8 (b) seçilirse açılış işaretiyle. DIO için Inventory dönem sonu değer ve SMM toplama portları; OPEN-008
   seçilmeden DIO `not-connected` kalır.
 - **DI-10 (yeni, K-8 gelir tablosu):** Ayarlar'da şirket bazlı, sürümlü hesap → yönetim satırı eşlemesi (seed yok, boş
   başlar); hesaplayıcı mevcut mizan servisini okur, eşleme ve mizan sürümünü sonuca yazar.
@@ -258,7 +269,7 @@ Brüt kâr = Net satış − SMM; faaliyet kârı = brüt kâr − faaliyet gide
 | S-G6 | Rapor izni | Mevcut `sales.orders.margin.read` |
 | S-G7 | Hizmet satırı | Mal brüt marjı dışında, `partial` yapmaz, sayısı yazılır |
 | S-W1…S-W4 | DSO taban, yöntem, gün, para birimi | KDV dahil fatura; dönem sonu bakiye; takvim günü; para birimi başına |
-| S-W8 | Açılış alacağı DSO'ya nasıl girsin | İlk üç ay paydan da çıkar, sonra paya girer |
+| S-W8 | Açılış alacağı DSO'ya nasıl girsin | İlk üç ay paydan da çıkar, sonra paya girer; geçiş etiketlenir |
 | S-W9 | İade/alacak dekontu ve avans | Paydadan iade düşülür; avans paydan düşülmez |
 | S-W5 / S-W6 | DPO paydası ve kapsamı | Borç faturaları KDV dahil; kapsam için cevap |
 | S-W7 | DIO kaynağı | Inventory operasyonel (OPEN-008 sonrası) |
