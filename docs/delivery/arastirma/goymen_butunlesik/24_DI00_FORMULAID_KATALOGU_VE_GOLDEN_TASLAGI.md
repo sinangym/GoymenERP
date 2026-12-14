@@ -108,8 +108,8 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; 10 Aralık önerisi (a).
   (c) tonaj yalnız kg'lı satırlardan hesaplanır, adetli satırlar ayrı bir adet değeri olarak gösterilir, birim çevrilmez.
   **Seçim (14 Aralık, yorum 7697199223 md.1): (c).** Adetli satır tonajı `partial` yapmaz, ayrı değerde görünür [Ön].
-  kg ve adet dışındaki birimler (ör. metre) yorumda geçmez; onlar için (a) davranışı mı, birim başına ayrı değer mi
-  olacağı açık sorudur (`NEEDS-SINAN` adayı) [Ön].
+  **Genişletme (14 Aralık, yorum 7697418724 md.1):** kg ve adet dışındaki birimler (metre, m², rulo vb.) de her biri
+  kendi toplamıyla ayrı değer olarak gösterilir; birim çevrilmez.
 - **Ölçülemeyen satır ve grup [Ön]:** API-41'in ölçmediği ve nedenini döndürdüğü satırlar (`PendingReapproval`,
   `TolerancePolicyUnavailable`, `DeliveryAnswerInvalid`) ve `TooManyOrders` durumundaki gruplar (toplam yok) sonucu
   `partial` yapar; onlar için tahmini miktar eklenmez. API-41 sayfalıdır; KPI bütün sayfaları okur. Kaynak cevap
@@ -188,9 +188,10 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   Vadesi bugün olan kalem "vadesi geçmiş" sayılır. KPI farklı bir sınır kullanırsa ekran ile rapor ayrışır.
   **Seçim S-7:** (a) mevcut kural aynen (10 Aralık önerisi); (b) vade günü dahil edilmez. (b) seçilirse yaşlandırma
   raporu da değişmelidir.
-  **Seçim (14 Aralık, yorum 7697199223 md.2):** "vadesi bugün" ayrı kova/değer olur; "vadesi geçmiş" yarından başlar.
+  **Seçim (14 Aralık, yorum 7697199223 md.2), (c) olarak anılır:** "vadesi bugün" ayrı kova/değer olur; "vadesi geçmiş" yarından başlar.
   Bu, ileride `ReportingPartyAgingCalculatorV1`'in kova sınırını değiştirecek bir kod işidir (K3, iki review); bu
-  belge kod eklemez. Bugün bu hesaplayıcıyı yaşlandırma raporu ve ana sayfa yaşlandırma grafiği kullanır [D:
+  belge kod eklemez. Bugün bu hesaplayıcıyı yaşlandırma raporu, ana sayfa yaşlandırma grafiği ve denetçi paketinin cari yaşlandırma
+  bölümleri (`BuildAuditorPackageAsync`) kullanır [D:
   `ReportingServiceV1.cs`]. Finance evrak riski ayrı kural kullanır (`CustomerInstrumentRisk.StateOf`, `dueOn < asOf`;
   vadesi bugün olan evrak zaten vadesi geçmiş sayılmaz) [D: `CustomerInstrumentV1.cs`]. Yorumda adı geçen etkilenen
   yerler (rapor, ana sayfa grafiği KLN-D139, risk) K3 işinde ayrı ayrı denetlenir; KLN-D139 henüz karar sicilinde yok.
@@ -200,7 +201,7 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 | # | Girdi (Şirket-1, asOf 2027-01-10) | Beklenen |
 |---|---|---|
 | G-F01-1 | TRY A 15 000,00 vade 2027-01-02 · TRY B 4 250,50 vade 2026-12-01 · TRY C 500,00 vade 2027-01-10 · TRY D 8 000,00 vade 2027-01-15 · EUR E 1 200,00 vade 2026-11-20 · TRY F 3 000,00 vade yok | S-7 (a), seçilmeyen eski kural: TRY **19 750,50** (A+B+C) · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** · D sayılmaz |
-| G-F01-2 | G-F01-1, S-7 seçilen kural | Vadesi geçmiş TRY **19 250,50** (A+B) · vadesi bugün TRY **500,00** (C) ayrı değer · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** |
+| G-F01-2 | G-F01-1'in girdileri (DI-01'de G-F01-1 silinse de girdiler bu satıra taşınır), S-7 (c) | Vadesi geçmiş TRY **19 250,50** (A+B) · vadesi bugün TRY **500,00** (C) ayrı değer · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** · D sayılmaz |
 | G-F01-3 | Kısmi tahsil: kalem 10 000,00, tahsil 2 500,00, vadesi geçmiş | Kalan **7 500,00** sayılır |
 | G-F01-4 | Para birimi dönüşümü | Yapılmaz; TRY ile EUR toplanmaz |
 
@@ -253,7 +254,7 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 |---|---|---|
 | S-0 | Tonaj ondalık sayısı | 3 ondalık |
 | S-1a/b/c | Sevk tonajında sayılan durum, kg kaynağı, gün | Onaylı irsaliye; kantar neti, yoksa belge; irsaliye tarihi |
-| S-3 / S-3a | kg olmayan açık satır; kabul bekleyen miktarın gösterimi | Tonaj kg'lı satırlardan + ayrı adet değeri (c; yorum 7697199223 md.1); ayrı ikinci değer |
+| S-3 / S-3a | kg olmayan açık satır; kabul bekleyen miktarın gösterimi | Tonaj kg'lı satırlardan; adet, metre, m², rulo vb. her birim ayrı değer (c; yorum 7697199223 md.1, 7697418724 md.1); ayrı ikinci değer |
 | S-4a/b | Kantar istisnası tanımı ve dönemi | Tolerans dışı fark kaydı; iş günü |
 | S-5a/b/c | Verimde plan tabanı, kapsam, çıktı | Emir plan miktarı; tamamlanan emirler; yalnız mamul |
 | S-6 / S-6b | Kütle dengesinde toplama yöntemi; ölçüm birimi ve dönem | Girdi ağırlıklı toplam; bobin, dönemde kapanan |
