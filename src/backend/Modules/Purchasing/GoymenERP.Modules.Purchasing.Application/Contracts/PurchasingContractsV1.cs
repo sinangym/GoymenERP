@@ -285,6 +285,33 @@ public sealed record PurchaseOrderSummaryView(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? PricePending { get; init; }
+
+    /// <summary>
+    /// hubvogal H-12: on a LIST item and on the order READ only, the order's quantities per Settings unit (never converted, S-3);
+    /// never written on a command answer.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PurchaseOrderQuantityTotalView>? QuantityTotals { get; init; }
+
+    /// <summary>hubvogal H-12: the receipt badge (<see cref="PurchaseOrderReceiptStatesV1"/>) on a LIST item and the order READ only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReceiptState { get; init; }
+}
+
+/// <summary>
+/// hubvogal H-12: one Settings unit's share of a purchase order — the general lines' ordered quantity, and the accepted and
+/// remaining shares of every line in that unit — as exact text. <paramref name="UnitKind"/> is "Kilogram", "Piece" or "Measure";
+/// no total is ever converted into another unit (S-3).
+/// </summary>
+public sealed record PurchaseOrderQuantityTotalView(Guid UnitId, string UnitKind, string Ordered, string Accepted, string Remaining);
+
+/// <summary>hubvogal H-12: the purchase order receipt badge values.</summary>
+public static class PurchaseOrderReceiptStatesV1
+{
+    public const string None = "None";
+    public const string Partial = "Partial";
+    public const string Complete = "Complete";
+    public const string ClosedShort = "ClosedShort";
 }
 
 /// <summary>
@@ -302,6 +329,17 @@ public sealed record PurchaseOrderReadSummaryViewV1(
     /// <summary>A2a-2: "fiyat bekliyor" on a list item (see <see cref="PurchaseOrderSummaryView.PricePending"/>); never written when null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? PricePending { get; init; }
+
+    /// <summary>
+    /// hubvogal H-12: on a LIST item and on the order READ only, the order's quantities per Settings unit (never converted, S-3);
+    /// never written on a command answer.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PurchaseOrderQuantityTotalView>? QuantityTotals { get; init; }
+
+    /// <summary>hubvogal H-12: the receipt badge (<see cref="PurchaseOrderReceiptStatesV1"/>) on a LIST item and the order READ only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReceiptState { get; init; }
 }
 
 /// <summary>

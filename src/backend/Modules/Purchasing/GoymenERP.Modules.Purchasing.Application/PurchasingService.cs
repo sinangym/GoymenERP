@@ -501,7 +501,9 @@ public sealed partial class PurchasingService(
 
         if (stored is null) throw new PurchasingServiceException(404, "not_found");
         var visible = string.Equals(disclosure, PurchasingPriceDisclosureV1.Visible, StringComparison.Ordinal);
-        return OrderDetail(await WithInvoiceSharesAsync(scope, stored, visible, cancellationToken), disclosure);
+        var detail = OrderDetail(await WithInvoiceSharesAsync(scope, stored, visible, cancellationToken), disclosure);
+        // hubvogal H-12: the order READ (never a command answer) carries the per-unit totals and the receipt badge.
+        return detail with { Order = WithReceipt(detail.Order, stored.Order) };
     }
 
     public async Task<PurchaseOrderListResponse> GetOrderListAsync(PurchaseOrderListQuery query, CancellationToken cancellationToken = default)
@@ -532,7 +534,7 @@ public sealed partial class PurchasingService(
         // A2a-2 (plan A2a-2 "listede fiyat bekliyor"; PRS-02): each item says whether a general line has no price, only to a holder of
         // the price read; otherwise the flag is not written.
         var visible = string.Equals(disclosure, PurchasingPriceDisclosureV1.Visible, StringComparison.Ordinal);
-        return new PurchaseOrderListResponse([.. page.Items.Select(stored => OrderSummary(stored) with
+        return new PurchaseOrderListResponse([.. page.Items.Select(stored => WithReceipt(OrderSummary(stored), stored.Order) with
         {
             PricePending = visible ? HasUnpricedGeneralLine(stored.Order) : null,
         })], page.NextCursor);
@@ -1074,6 +1076,13 @@ public sealed partial class PurchasingService(
     /// <summary>ALS-D18: "fiyat bekliyor" — a general line has no price (a technical line is never priced).</summary>
     private static bool HasUnpricedGeneralLine(PurchaseOrder order) =>
         order.Lines.Any(line => line.Kind == PurchaseOrderLineKind.General && line.Price is null);
+
+    /// <summary>hubvogal H-12: the order's per-unit quantity totals and receipt badge (list item and order READ only).</summary>
+    private static PurchaseOrderSummaryView WithReceipt(PurchaseOrderSummaryView summary, PurchaseOrder order) => summary with
+    {
+        QuantityTotals = PurchaseOrderReceiptViews.QuantityTotals(order),
+        ReceiptState = PurchaseOrderReceiptViews.ReceiptState(order),
+    };
 
     private static PurchaseOrderSummaryView OrderSummary(StoredPurchaseOrder stored)
     {

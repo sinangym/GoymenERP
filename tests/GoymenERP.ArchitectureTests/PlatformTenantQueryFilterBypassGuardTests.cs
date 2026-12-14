@@ -7274,6 +7274,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // a bank account carries a code (forward fix). Up is pure DDL; one SQL call, no data rewrite. K3 review pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212183211_AddBankAccountCode.cs"] =
                     new("565c0c76ef0a6fe8b0fe72c4498a9b54faf459c1736ffe2bd76d06349ada07da", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // #1365 (tren-11, P2-e3c): widens CK_CustomerInstruments_State so an opening-closed instrument (opening 1/2/7) may be
+                // DishonouredSettled (10); Up is pure DDL. The Down refuses (52578, used by no other migration) while such a settled
+                // instrument exists, then restores the previous check text (forward fix). One SQL call, no data rewrite.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214113014_AddReopenedReceivableInstrumentSettlement.cs"] =
+                    new("e5e2726135e9e4bda9d7a962f46abfb688fb5de0d59b8229878fefba860b29c5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // FX-F (FNS-D157): party offsets and their receipts; the Down refuses (52584, used by no other migration) while an
                 // offset or a receipt exists (forward fix). Up is pure DDL.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261209235741_AddPartyOffsets.cs"] =

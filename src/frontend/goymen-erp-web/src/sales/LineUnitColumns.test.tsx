@@ -42,10 +42,11 @@ describe('H-9 lines by unit', () => {
     expect(within(rows[0]).getAllByRole('cell')[0].textContent).toBe('SNT-1 — SENTETIK Ürün 1')
   })
 
-  it('adds nothing up: two lines in the same unit stay two values, and there is no total row', () => {
+  it('adds nothing up: without the server\'s totals two lines in the same unit stay two values and there is no total row', () => {
     render(<LineUnitColumns lines={[line(1, KG, '10'), line(2, KG, '5')]} unitCodes={CODES} />)
     const region = screen.getByTestId('sales-line-unit-columns')
     expect(within(region).getAllByRole('row')).toHaveLength(3)
+    expect(screen.queryByTestId('sales-line-unit-totals')).toBeNull()
     expect(region.textContent).not.toContain('15')
     expect(region.textContent).toContain(T.note)
   })
@@ -53,6 +54,24 @@ describe('H-9 lines by unit', () => {
   it('names a unit the order does not name by its stored id, never a guessed code', () => {
     render(<LineUnitColumns lines={[line(1, UNNAMED, '3')]} unitCodes={CODES} />)
     expect(within(screen.getByRole('table')).getAllByRole('columnheader')[2].textContent).toBe(UNNAMED)
+  })
+
+  it('draws the server\'s per-unit totals as a footer row, its text as sent — never a sum made here', () => {
+    // The server total deliberately differs from 10 + 5: the row shows the server's answer, not a client sum.
+    const totals = [
+      { unitId: KG, unitCode: 'KG', dimensionCode: 'MASS', isKilogram: true, quantity: '99.000' },
+      { unitId: PIECE, unitCode: 'ADET', dimensionCode: 'COUNT', isKilogram: false, quantity: '40' },
+    ]
+    render(<LineUnitColumns lines={[line(1, KG, '10'), line(2, KG, '5'), line(3, PIECE, '40')]} unitCodes={CODES} totals={totals} />)
+    const row = screen.getByTestId('sales-line-unit-totals')
+    expect(within(row).getByRole('rowheader').textContent).toBe(T.totalRow)
+    expect(within(row).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['99.000', '40'])
+  })
+
+  it('names a unit the order does not name by the server total\'s code when it has one', () => {
+    const totals = [{ unitId: UNNAMED, unitCode: 'MT', dimensionCode: 'LENGTH', isKilogram: false, quantity: '3' }]
+    render(<LineUnitColumns lines={[line(1, UNNAMED, '3')]} unitCodes={CODES} totals={totals} />)
+    expect(within(screen.getByRole('table')).getAllByRole('columnheader')[2].textContent).toBe('MT')
   })
 
   it('draws nothing for an order without lines', () => {

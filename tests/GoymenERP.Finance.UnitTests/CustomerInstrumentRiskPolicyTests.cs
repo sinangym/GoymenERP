@@ -89,7 +89,7 @@ public sealed class CustomerInstrumentRiskPolicyTests
             [Fact(PartyA, AccountA, Lira, CustomerInstrumentStatus.InPortfolio, "2026-10-15", "1000.00")], AsOf, disclosure,
             Scales);
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(
-            new CustomerInstrumentRiskView(Guid.NewGuid(), AsOf, null, null, customers, totals), FinanceJson.CreateOptions()));
+            new CustomerInstrumentRiskView(Guid.NewGuid(), AsOf, null, null, customers, totals, false), FinanceJson.CreateOptions()));
         var views = AmountViews(document.RootElement).ToList();
         Assert.Equal(2 * 9, views.Count);
         Assert.All(views, view =>

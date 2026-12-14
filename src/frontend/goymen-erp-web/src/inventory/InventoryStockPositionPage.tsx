@@ -180,7 +180,7 @@ function hasMeasureFilter(filters: StockPositionFilters, measure: StockMeasure):
   return value.exact !== null || value.min !== null || value.max !== null
 }
 
-/** How many filters the "Tüm filtreler" panel holds: Sınıf, Ürün ailesi, Kalınlık, En. */
+/** How many filters the "Tüm filtreler" panel holds: Sınıf, Ürün ailesi and each measure (Kalınlık, En, Boy). */
 function panelFilterCount(filters: StockPositionFilters): number {
   return (filters.classification !== null ? 1 : 0) + (filters.productFamilyId !== null ? 1 : 0)
     + STOCK_MEASURES.filter((measure) => hasMeasureFilter(filters, measure)).length
@@ -941,7 +941,7 @@ function InventoryStockPositionView({
       : null}
     {state.type === 'ready' && state.rows.length > 0
       ? <>
-        <p className={styles.placeLegend} aria-label={STOCK_TEXT.place.legend} data-testid="stock-place-legend">
+        <p className={styles.placeLegend} role="note" aria-label={STOCK_TEXT.place.legend} data-testid="stock-place-legend">
           <StatusIndicator tone="neutral">{STOCK_TEXT.place.internal}</StatusIndicator>
           <StatusIndicator tone="info">{STOCK_TEXT.place.external}</StatusIndicator>
           <span className={styles.sub}>{STOCK_TEXT.place.legendText}</span>

@@ -33,6 +33,22 @@ export interface PurchaseOrderReadSummary extends PurchaseOrderSummary {
   readonly supplierDisplay: PurchasingSupplierDisplay
   /** A2a-2: on a list item only, for a holder of the price read — true while a general line has no price ("fiyat bekliyor"). */
   readonly pricePending?: boolean
+  /** hubvogal H-12: on a list item and the order read only — the quantities per Settings unit, never converted (S-3). */
+  readonly quantityTotals?: readonly PurchaseOrderQuantityTotal[]
+  /** hubvogal H-12: the receipt badge, carried together with `quantityTotals`. */
+  readonly receiptState?: PurchaseOrderReceiptState
+}
+
+export type PurchaseOrderUnitKind = 'Kilogram' | 'Piece' | 'Measure'
+export type PurchaseOrderReceiptState = 'None' | 'Partial' | 'Complete' | 'ClosedShort'
+
+/** hubvogal H-12 (`PurchaseOrderQuantityTotalView`): one Settings unit's ordered, accepted and remaining share as exact text. */
+export interface PurchaseOrderQuantityTotal {
+  readonly unitId: string
+  readonly unitKind: PurchaseOrderUnitKind
+  readonly ordered: string
+  readonly accepted: string
+  readonly remaining: string
 }
 
 export interface PurchaseOrderLine {
@@ -551,16 +567,49 @@ export function supplierDisplayOf(order: PurchaseOrderSummary): PurchasingSuppli
  */
 function decodeReadSummary(value: unknown): PurchaseOrderReadSummary | null {
   const source = record(value)
-  const fields = source !== null && Object.hasOwn(source, 'documentNumber') ? [...SUMMARY_FIELDS, 'documentNumber'] : SUMMARY_FIELDS
-  const listed = source !== null && exact(source, [...fields, 'supplierDisplay', 'pricePending'])
-  if (source === null || (!listed && !exact(source, [...fields, 'supplierDisplay']))) return null
+  if (source === null) return null
+  const fields = Object.hasOwn(source, 'documentNumber') ? [...SUMMARY_FIELDS, 'documentNumber'] : [...SUMMARY_FIELDS]
+  const receipt = Object.hasOwn(source, 'quantityTotals') || Object.hasOwn(source, 'receiptState')
+  const base = receipt ? [...fields, 'supplierDisplay', 'quantityTotals', 'receiptState'] : [...fields, 'supplierDisplay']
+  const listed = exact(source, [...base, 'pricePending'])
+  if (!listed && !exact(source, base)) return null
   if (listed && typeof source.pricePending !== 'boolean') return null
-  const { supplierDisplay, pricePending, ...legacy } = source
+  const { supplierDisplay, pricePending, quantityTotals, receiptState, ...legacy } = source
   const summary = decodeSummary(legacy)
   if (summary === null) return null
   const display = decodeSupplierDisplay(supplierDisplay)
   if (display === null || display.partyId.toLowerCase() !== summary.supplierPartyId.toLowerCase()) return null
-  return listed ? { ...summary, supplierDisplay: display, pricePending: pricePending as boolean } : { ...summary, supplierDisplay: display }
+  let totals: readonly PurchaseOrderQuantityTotal[] | undefined
+  if (receipt) {
+    if (!Array.isArray(quantityTotals) || !RECEIPT_STATES.includes(receiptState as PurchaseOrderReceiptState)) return null
+    const decoded = quantityTotals.map(decodeQuantityTotal)
+    if (decoded.some((total) => total === null)) return null
+    totals = decoded as PurchaseOrderQuantityTotal[]
+    // One total per (unit, kind): a repeated pair would be shown twice.
+    const keys = new Set(totals.map((total) => `${total.unitId.toLowerCase()}|${total.unitKind}`))
+    if (keys.size !== totals.length) return null
+  }
+  return {
+    ...summary,
+    supplierDisplay: display,
+    ...(listed ? { pricePending: pricePending as boolean } : {}),
+    ...(totals !== undefined ? { quantityTotals: totals, receiptState: receiptState as PurchaseOrderReceiptState } : {}),
+  }
+}
+
+const RECEIPT_STATES: readonly PurchaseOrderReceiptState[] = ['None', 'Partial', 'Complete', 'ClosedShort']
+const UNIT_KINDS: readonly PurchaseOrderUnitKind[] = ['Kilogram', 'Piece', 'Measure']
+const QUANTITY_TOTAL_FIELDS = ['unitId', 'unitKind', 'ordered', 'accepted', 'remaining'] as const
+
+/** hubvogal H-12: exactly a unit, its kind and three non-negative exact quantities; anything else fails the whole summary. */
+function decodeQuantityTotal(value: unknown): PurchaseOrderQuantityTotal | null {
+  const source = record(value)
+  if (
+    source === null || !exact(source, QUANTITY_TOTAL_FIELDS) || !guid(source.unitId) ||
+    !UNIT_KINDS.includes(source.unitKind as PurchaseOrderUnitKind) ||
+    [source.ordered, source.accepted, source.remaining].some((quantity) => !text(quantity) || !DECIMAL.test(quantity as string))
+  ) return null
+  return source as unknown as PurchaseOrderQuantityTotal
 }
 
 /** The legacy `PurchaseOrderSummaryView`: what create/approve command responses still carry. */
