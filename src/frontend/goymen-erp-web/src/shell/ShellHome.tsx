@@ -8,6 +8,8 @@
  *
  * #1189 7660186861 md.1: below the entries, `HomeCharts` draws three charts from real server reads only (no mock KPI),
  * each for an actor who already holds that read.
+ *
+ * H-11 (hubvogal): above them, today's approved USD/EUR rates (`TodayRatesCard`), for an actor who may read rates.
  */
 
 import { capabilityFailClosed } from './shellState'
@@ -18,6 +20,7 @@ import { ApprovalsHomeEntry } from '../work/ApprovalsHomeEntry'
 import { NotificationsHomeEntry } from '../work/NotificationsPage'
 import { MyTasksHomeEntry } from '../work/MyTasksPage'
 import { HomeCharts } from './HomeCharts'
+import { TodayRatesCard } from './TodayRates'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
 import { SHELL_HOME_TEXT as T } from './shellHomeText'
@@ -45,6 +48,7 @@ export function ShellHome() {
       <NotificationsHomeEntry />
       <MyTasksHomeEntry />
       <p><Link to="/hesap/iki-asamali-dogrulama">{TWO_FACTOR_TEXT.title}</Link></p>
+      <TodayRatesCard />
       <HomeCharts />
     </section>
   )
