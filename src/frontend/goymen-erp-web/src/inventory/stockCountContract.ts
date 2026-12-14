@@ -289,7 +289,7 @@ export const STOCK_COUNT_DEFINITE_UNAVAILABLE_CODES: ReadonlySet<string> = new S
 
 const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   validation_failed: 'İstek geçersiz: sayılan kg (en fazla 3 ondalık, negatif olamaz) veya gerekçe kurallara uymuyor.',
-  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; ikinci kez kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
+  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
   inventory_label_not_found: 'Etiket bu şirkette bulunamadı.',
   inventory_stock_count_not_found: 'Sayım bu şirkette bulunamadı.',
   inventory_label_version_conflict: 'Etiket siz sayımı girerken değişti; defter miktarı artık farklı olabilir. Etiketi yeniden açıp tekrar sayın.',

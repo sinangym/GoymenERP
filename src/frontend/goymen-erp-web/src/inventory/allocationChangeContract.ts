@@ -288,7 +288,7 @@ export function describesRelease(view: LabelAllocation, allocationId: string, co
 
 const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   validation_failed: 'İstek geçersiz: miktar (pozitif, en fazla 3 ondalık), hedef etiket veya gerekçe kurallara uymuyor.',
-  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; ikinci kez kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
+  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
   inventory_allocation_invalid_reference:
     'Tahsis bu işlem için kullanılamıyor: sipariş satırı artık onaylı değil (iptal edilmiş olabilir), hedef etiket aynı ürünün değil veya tahsis bu satıra ait değil. Gerekirse tahsisi serbest bırakın.',
   inventory_label_version_conflict: 'Hedef etiket siz bakarken değişti. Etiketi yeniden açıp tekrar deneyin.',

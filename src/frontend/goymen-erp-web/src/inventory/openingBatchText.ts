@@ -54,6 +54,7 @@ export const OPENING_BATCH_TEXT = {
   approvedResult: (recorded: number) => `Parti onaylandı; ${recorded} parça açılış stoku olarak kaydedildi.`,
   rejectedResult: 'Parti reddedildi; stoka hiçbir şey yazılmadı.',
   decisionReplay: 'Bu karar daha önce kaydedilmişti; ikinci kez kaydedilmedi.',
+  previewUnknown: 'Dosya denetlenemedi (bağlantı veya sunucu yanıtı). Bu adımda kayıt oluşmaz; “Önizle” düğmesiyle yeniden deneyin.',
   unknownOutcome: 'Sonuç belirsiz (bağlantı veya sunucu yanıtı). Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   appliedLabel: 'Kaydedilen parça',
   applyFailureLabel: 'Uygulama durdu',
@@ -164,7 +165,7 @@ export const OPENING_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_batch_lines_invalid: 'Seçilen satırlardan bazıları artık kaydedilmemiş durumda değil; listeyi yenileyin.',
   inventory_opening_batch_apply_refused: 'Parti onaylandı ancak stoka kaydedilirken bir lokasyonda engel çıktı; engel giderilince uygulamayı sürdürün.',
   source_already_loaded: 'Dosyadaki bir kaynak kaydı bu arada yüklendi; yeniden önizleyin.',
-  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; ikinci kez kaydedilmedi. Formu yenileyin.',
+  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yenileyin.',
   validation_failed: 'İstek biçimi geçersiz.',
 }
 

@@ -249,7 +249,7 @@ export const STOCK_SCRAP_DEFINITE_UNAVAILABLE_CODES: ReadonlySet<string> = new S
 
 const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   validation_failed: 'İstek geçersiz: hurda kg (sıfırdan büyük, en fazla 3 ondalık) veya gerekçe kurallara uymuyor.',
-  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; ikinci kez kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
+  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
   inventory_label_not_found: 'Etiket bu şirkette bulunamadı.',
   inventory_stock_scrap_not_found: 'Hurda kaydı bu şirkette bulunamadı.',
   inventory_label_version_conflict: 'Etiket siz hurdayı girerken değişti; defter miktarı artık farklı olabilir. Etiketi yeniden açıp tekrar deneyin.',
