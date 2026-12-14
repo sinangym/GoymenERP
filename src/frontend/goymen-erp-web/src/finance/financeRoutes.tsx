@@ -11,7 +11,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams, type RouteObject } from 'react-router'
 import { CapabilityRoute } from '../shell/CapabilityRoute'
-import type { CapabilityId } from '../shell/capabilities'
+import { CAPABILITY, type CapabilityId } from '../shell/capabilities'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellState } from '../shell/shellContext'
 import { hasCapability } from '../shell/shellState'
@@ -51,6 +51,7 @@ import { CreditAccountsPage } from './CreditAccountsPage'
 import { OfficialSalesInvoicesPage } from './OfficialSalesInvoicesPage'
 import { CollateralPage } from './CollateralPage'
 import { OpeningBalancePage } from './OpeningBalancePage'
+import { CashAccountsPage } from './CashAccountsPage'
 import { EXPENSE_PAYMENT_TEXT } from './expensePaymentText'
 import { CashTransferPage } from './CashTransferPage'
 import { CashExchangeBookValuePage } from './CashExchangeBookValuePage'
@@ -155,6 +156,21 @@ function OpeningBalanceRoute() {
   return <OpeningBalancePage
     canPropose={hasCapability(shell, FINANCE_CAPABILITY.openingBalancesPropose)}
     canApprove={hasCapability(shell, FINANCE_CAPABILITY.openingBalancesApprove)} />
+}
+
+/**
+ * E-18 (API-30): the cash account master. The three proposals are controls; the decisions stay in the Work inbox, whose
+ * link is offered only where its decision capability would open it. The server checks every command anyway.
+ */
+function CashAccountsRoute() {
+  const shell = useShellState()
+  return <CashAccountsPage
+    canPropose={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPropose)}
+    canProposePassivation={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPassivationPropose)}
+    canProposeReactivation={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsReactivationPropose)}
+    canDecideOpening={hasCapability(shell, CAPABILITY.financeCashAccountWorkDecision)}
+    canDecidePassivation={hasCapability(shell, CAPABILITY.financeCashAccountPassivationWorkDecision)}
+    canDecideReactivation={hasCapability(shell, CAPABILITY.financeCashAccountReactivationWorkDecision)} />
 }
 
 function ManualBankPaymentListRoute() {
@@ -331,6 +347,10 @@ export const financeRoutes: RouteObject[] = [
   {
     path: FINANCE_ROUTE.openingBalancesList.slice(1),
     element: gate(FINANCE_CAPABILITY.openingBalancesList, <OpeningBalanceRoute />),
+  },
+  {
+    path: FINANCE_ROUTE.cashAccountsList.slice(1),
+    element: gate(FINANCE_CAPABILITY.cashAccountsList, <CashAccountsRoute />),
   },
   { path: FINANCE_ROUTE.openItemsList.slice(1), element: gate(FINANCE_CAPABILITY.openItemsList, <OpenItemListPage />) },
   {

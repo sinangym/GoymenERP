@@ -101,6 +101,14 @@ export const FINANCE_CAPABILITY = {
   openingBalancesPropose: 'finance.opening-balances.propose',
   /** FNS-D23: a manager approves or rejects a proposal, never their own (control of the list). */
   openingBalancesApprove: 'finance.opening-balances.approve',
+  /** E-18 (API-30) Kasa Hesapları — the cash account master, under `finance.cash-account.read`. */
+  cashAccountsList: 'finance.cash-accounts.list',
+  /** E-18: propose a new cash account (control of the list; another actor decides it in the Work inbox). */
+  cashAccountsPropose: 'finance.cash-accounts.propose',
+  /** E-18: propose an account's passivation (control of the list; the server refuses a non-zero balance). */
+  cashAccountsPassivationPropose: 'finance.cash-accounts.passivation.propose',
+  /** E-18: propose a passive account's reactivation (control of the list). */
+  cashAccountsReactivationPropose: 'finance.cash-accounts.reactivation.propose',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -137,6 +145,7 @@ export const FINANCE_ROUTE = {
   creditLimitsList: '/finans/kredi-limitleri',
   collateralsList: '/finans/teminatlar',
   openingBalancesList: '/finans/acilis-bakiyeleri',
+  cashAccountsList: '/finans/kasa-hesaplari',
 } as const
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`

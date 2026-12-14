@@ -286,6 +286,11 @@ export const CAPABILITY = {
    * FIN-S9 (FNS-D23) Açılış Bakiyeleri. Its propose and approve are CONTROLS of this list, never routes.
    */
   financeOpeningBalancesList: 'finance.opening-balances.list',
+  /**
+   * E-18 (API-30) Kasa Hesapları. Its three proposals (new account, passivation, reactivation) are CONTROLS of this
+   * list, never routes; the decisions are the Work inbox routes below.
+   */
+  financeCashAccountsList: 'finance.cash-accounts.list',
   financeManualBankPaymentWorkDecision: 'finance.manual-bank-payment.work-decision',
   productPriceListWorkDecision: 'price-lists.price-list-version.work-decision',
   productPackageStandardWorkDecision: 'price-lists.package-standard-version.work-decision',
@@ -632,6 +637,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeCreditLimitsList]: '/finans/kredi-limitleri',
   [CAPABILITY.financeCollateralsList]: '/finans/teminatlar',
   [CAPABILITY.financeOpeningBalancesList]: '/finans/acilis-bakiyeleri',
+  [CAPABILITY.financeCashAccountsList]: '/finans/kasa-hesaplari',
   [CAPABILITY.financeManualBankPaymentWorkDecision]: '/onaylarim/finance.manual-bank-payment.v1/:approvalId',
   [CAPABILITY.productPriceListWorkDecision]: '/onaylarim/product.price-list-version.v1/:approvalId',
   [CAPABILITY.productPackageStandardWorkDecision]: '/onaylarim/product.package-standard-version.v1/:approvalId',
