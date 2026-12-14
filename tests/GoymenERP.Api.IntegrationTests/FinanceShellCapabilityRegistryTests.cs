@@ -102,6 +102,11 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.cash-account-passivation.work-decision", "W-FIN-CASH-ACCOUNT-PASSIVATION-01", null),
                 ("finance.cash-account-reactivation.work-decision", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", null),
                 ("finance.cash-account.work-decision", "W-FIN-CASH-ACCOUNT-01", null),
+                // E-18 (Finance 1.35, API-30): the cash account master; its three proposals are controls of the list.
+                ("finance.cash-accounts.list", "F-30-CASH-ACCOUNTS", null),
+                ("finance.cash-accounts.passivation.propose", "F-30-CASH-ACCOUNTS", "finance.cash-accounts.list"),
+                ("finance.cash-accounts.propose", "F-30-CASH-ACCOUNTS", "finance.cash-accounts.list"),
+                ("finance.cash-accounts.reactivation.propose", "F-30-CASH-ACCOUNTS", "finance.cash-accounts.list"),
                 ("finance.cash-exchange-book-value.work-decision", "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", null),
                 ("finance.cash-exchange-book-values.approve", "F-32-EXCHANGE-BOOK-APPROVE", null),
                 ("finance.cash-exchange-book-values.prepare", "F-32-EXCHANGE-BOOK-PREPARE", null),
@@ -187,7 +192,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(70, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(74, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]
