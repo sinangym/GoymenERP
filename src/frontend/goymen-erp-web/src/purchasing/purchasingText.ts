@@ -350,6 +350,40 @@ export const ORDER_CANCELLATION_PROBLEM_TEXT: Readonly<Record<string, string>> =
   purchasing_line_has_allocations: 'Siparişte etkin gelecek tedarik ayırması var; kalanı ayırmalarla birlikte iptal edin.',
 }
 
+/**
+ * KLN-D130 (Sinan #1189 7698644929): the LAST rejection of a Draft order returned to its preparer and the preparer's explicit
+ * "Yeniden gönder". Any change of the order also sends it back to approval; the full history stays in the audit log.
+ */
+export const ORDER_REJECTION_TEXT = {
+  heading: 'Sipariş reddedildi',
+  status: 'Reddedildi',
+  note: 'Onaycı bu siparişi reddetti ve hazırlayana geri gönderdi. Siparişi düzelttiğinizde kendiliğinden yeniden onaya gider; değiştirmeden yeniden onaya göndermek için "Yeniden gönder"i kullanın. Yalnız son ret gösterilir; tüm geçmiş denetim kaydındadır.',
+  rejectedBy: 'Reddeden',
+  rejectedAt: 'Ret zamanı (UTC)',
+  reason: 'Ret gerekçesi',
+  resubmit: 'Yeniden gönder',
+  resubmitting: 'Yeniden gönderiliyor…',
+  resubmitHint: 'Siparişi yalnız hazırlayan kişi yeniden onaya gönderebilir; sunucu her gönderimde bunu yeniden doğrular.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar ve sürümle yeniden gönderin.',
+  retry: 'Aynı gönderimi yeniden dene',
+  resubmitted: 'Sipariş yeniden onaya gönderildi ve kayıt yeniden okundu.',
+  replayed: 'Önceki yeniden gönderim yanıtı yeniden gösterildi.',
+  failed: 'Sipariş yeniden onaya gönderilmedi',
+  reread: 'Kayıt yeniden okundu.',
+} as const
+
+/** KLN-D130: known resubmission refusal codes in user words; an unknown code is shown as-is beside the generic text. */
+export const ORDER_RESUBMISSION_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  version_conflict: 'Sipariş bu sırada değişti; güncel sürüm yeniden okundu.',
+  purchasing_order_state: 'Yalnız taslak sipariş yeniden onaya gönderilir.',
+  purchasing_order_not_rejected: 'Sipariş reddedilmiş değil; yeniden onaya gönderilecek bir ret yok.',
+  purchasing_order_not_preparer: 'Reddedilen siparişi yalnız hazırlayan kişi yeniden onaya gönderebilir.',
+  purchasing_order_maker_unknown: 'Siparişi hazırlayan bilinmiyor; sipariş yeniden onaya gönderilemez.',
+  concurrent_change: 'Sipariş aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',
+  same_key_payload_mismatch: 'Aynı işlem anahtarı başka bir içerikle kullanıldı.',
+  forbidden: 'Bu siparişi yeniden onaya gönderme yetkiniz yok.',
+}
+
 /** Known withdrawal refusal codes in user words; an unknown code is shown as-is beside the generic text. */
 export const REQUEST_WITHDRAWAL_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   version_conflict: 'Talep bu sırada değişti; güncel sürüm yeniden okundu.',

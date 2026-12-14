@@ -71,10 +71,11 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # #1293 on the B2c-2 head after the tren-6/tren-7 merges (FX-D, FX-E): helper measured 444 migrations.
 # #1293 B review 3 P1-1 RecordInvoicedServiceQuantitiesOnClosureAndCancel (Down THROW 52555): helper measured 445 migrations.
 # tren-8 combined tree on main 9e245a6 (tren-4..tren-8, #1292/#1293/#1295/#1296/#1306): helper measured 449 migrations.
-# #97 AddCustomerReturnDocumentDateIndex (pure DDL, no Down guard): helper measured 455 migrations.
-EXPECTED_MIGRATION_COUNT = 455
+# #97 AddCustomerReturnDocumentDateIndex + #86 AddPurchaseOrderRejection on tren-11 3a2d1b52: helper measured 456 migrations.
+# #86 on tren-11 e97cbdbd (+#1365 migration): helper measured 457 migrations.
+EXPECTED_MIGRATION_COUNT = 457
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '3313a14f90058b82103c640d94ae68709c18649546cc0d5cc738c849eb3d881e'
+    'fecdb184b9544ddf3c00c0ef4c4332d19429f4bf8d5e5146f436e060097866e7'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -147,14 +148,14 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # tren-8 combined tree on main 9e245a6: helper measured 2105 risky inputs, 449 migrations.
 # tren-9 combined tree (tren-8 head 1bea338 + tren-9 work PRs): helper measured 2124 risky inputs, 454 migrations.
 # tren-10 combined tree (#1345 home charts and receivable-aging summary; same file set): helper measured 2124 risky inputs, 454 migrations.
-# #97 (tren-11): sales customer return document date index migration + designer; helper measured 2126 risky inputs, 455 migrations.
-# #97 on tren-11 0303639e (#1362 product work-inbox source): helper measured 2126 risky inputs, 455 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2126
+# #86 purchase order rejection on tren-11 3a2d1b52 (#97, #1362, #1368): helper measured 2129 risky inputs, 456 migrations.
+# #86 on tren-11 e97cbdbd: helper measured 2131 risky inputs, 457 migrations.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2131
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'b228f72b707d6bce3f9e2d77ae74f75a85d0d241e121a05e30fe9ad0d66e11b0'
+    'a2634735e7e75c249310d8e4343181630e21cb40c04ff28568f3cf2cd6929b69'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1693,7 +1694,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs",
         "MutateOrderCoreAsync",
-    ): 'e88985e8d8b112e5479fe379c27e8f27d978d163c21ec3f1deb777c661665498',
+    ): '9f400c705440d2321563c9e795fa050c3a1911c0c514d88a1f16d4d731484a47',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs",
         "StoreContractAsync",
@@ -1996,7 +1997,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPriceListStore.cs": 'ab9f608a13670d953aab3d2f10ebb683a2049294ce8d6750a0ae3985e98e39b1',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs": "3f7ba4e6a381dfc4d6c94655c866e027153f6a7e669a4ffc20bde33d7829d6bd",
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": '1158c9ed371775c078448529fc9a3e674951c0564ba3c54455443b211185608f',
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": '35c4b6edecf912ee3b40b2342dd43e213146985792e37788c88076a8adecc4dd',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": 'd7332619bb0b3c8b8e6c05997994cc9e7dfd375620a4a0b1f07ba61aa1ecd64e',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": '9cb711a81d78db6dc60219f399deee670e55b480a048f131cf09ce06fe5ac1c6',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": 'c7a49addb71fd16d8ac9a8509f35992283e16a40987f70692fd9b8bdbd4e29a8',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": '1019c0782edb4333666d05a9a3aea1e035796c80dd6134de33d0a11091b8a42a',

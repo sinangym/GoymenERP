@@ -105,6 +105,19 @@ public sealed record ApprovePurchaseOrderRequest(string ExpectedVersion)
 }
 
 /// <summary>
+/// KLN-D130 (Sinan #1189 7698644929): POST …/orders/{id}/rejection — the approver returns a Draft order to its preparer at the
+/// expected version with the reason (required, at most 4000 characters, never cut), under the order approve permission; the order
+/// stays a Draft with a rejection mark and leaves the approval inbox. No stock, posting or accounting effect.
+/// </summary>
+public sealed record RejectPurchaseOrderRequest(string ExpectedVersion, string Reason);
+
+/// <summary>
+/// KLN-D130: POST …/orders/{id}/resubmission — the preparer sends a rejected Draft back to the approval inbox unchanged at the
+/// expected version, under the order create permission; any other change of the order clears the mark as well.
+/// </summary>
+public sealed record ResubmitPurchaseOrderRequest(string ExpectedVersion);
+
+/// <summary>
 /// A1-3 (plan API-10; No.161 §2): POST …/orders/{id}/cancellation — Approved → Cancelled at the expected version: the WHOLE
 /// not-yet-accepted remainder of every line is cancelled (even after a partial acceptance; no line- or quantity-level partial
 /// cancel), with the reason (required, at most 4000 characters, never cut). Nothing physical or financial is recorded.
@@ -518,6 +531,9 @@ public static class PurchasingPriceDisclosureV1
 /// <summary>A1-3 (No.161 §2): the recorded cancellation of an order's unaccepted remainder — who, when and why.</summary>
 public sealed record PurchaseOrderCancellationView(string CancelledBy, DateTimeOffset CancelledAtUtc, string Reason);
 
+/// <summary>KLN-D130: the order's current rejection mark (the last rejection only) — who rejected it, when and why.</summary>
+public sealed record PurchaseOrderRejectionView(string RejectedBy, DateTimeOffset RejectedAtUtc, string Reason);
+
 /// <summary>API-11 (ALS-D10/D12): the recorded closure of a general line's unaccepted remainder — who, when and why.</summary>
 public sealed record PurchaseOrderLineClosureView(string ClosedBy, DateTimeOffset ClosedAtUtc, string Reason);
 
@@ -568,6 +584,10 @@ public sealed record PurchaseOrderDetailView(PurchaseOrderSummaryView Order, IRe
     /// <summary>A1-3 (No.161 §2): the recorded cancellation, null unless the order is Cancelled.</summary>
     public PurchaseOrderCancellationView? Cancellation { get; init; }
 
+    /// <summary>KLN-D130: the rejection mark of a Draft returned to its preparer; never written while the order carries none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseOrderRejectionView? Rejection { get; init; }
+
     /// <summary>A2a-1 (PRS-02): <c>Visible</c> | <c>Withheld</c> (see <see cref="PurchasingPriceDisclosureV1"/>); fail-closed default.</summary>
     public string PriceDisclosure { get; init; } = PurchasingPriceDisclosureV1.Withheld;
 
@@ -599,6 +619,10 @@ public sealed record PurchaseOrderReadDetailViewV1(
 
     /// <summary>A1-3 (No.161 §2): the recorded cancellation, null unless the order is Cancelled.</summary>
     public PurchaseOrderCancellationView? Cancellation { get; init; }
+
+    /// <summary>KLN-D130: the rejection mark of a Draft returned to its preparer; never written while the order carries none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseOrderRejectionView? Rejection { get; init; }
 
     /// <summary>A2a-1 (PRS-02): <c>Visible</c> | <c>Withheld</c> (see <see cref="PurchasingPriceDisclosureV1"/>); fail-closed default.</summary>
     public string PriceDisclosure { get; init; } = PurchasingPriceDisclosureV1.Withheld;
@@ -770,6 +794,24 @@ public static class PurchasingProblemCodesV1
 
     /// <summary>422 (A1-1b): the withdrawal reason is longer than 4000 characters (refused, never cut).</summary>
     public const string RequestWithdrawalReasonTooLong = "purchasing_request_withdrawal_reason_too_long";
+
+    /// <summary>
+    /// 409, terminal (§7; KLN-D130): the order carries a rejection mark and went back to its preparer; it is not approved or rejected
+    /// again until the preparer changes or resubmits it (field <c>status</c>).
+    /// </summary>
+    public const string OrderRejected = "purchasing_order_rejected";
+
+    /// <summary>409, terminal (§7; KLN-D130): the order carries no rejection mark, so there is nothing to resubmit (field <c>status</c>).</summary>
+    public const string OrderNotRejected = "purchasing_order_not_rejected";
+
+    /// <summary>409, terminal (§7; KLN-D130, the ALS-D47 maker rule): only the order's recorded preparer resubmits it (field <c>actor</c>).</summary>
+    public const string OrderNotPreparer = "purchasing_order_not_preparer";
+
+    /// <summary>422 (KLN-D130): the order rejection reason is missing or blank.</summary>
+    public const string OrderRejectionReasonRequired = "purchasing_order_rejection_reason_required";
+
+    /// <summary>422 (KLN-D130): the order rejection reason is longer than 4000 characters (refused, never cut).</summary>
+    public const string OrderRejectionReasonTooLong = "purchasing_order_rejection_reason_too_long";
 
     /// <summary>409, terminal (§7): the expected version is stale.</summary>
     public const string VersionConflict = "version_conflict";
@@ -945,6 +987,8 @@ public static class PurchasingApiV1
     public const string OrdersPath = "/api/v1/purchasing/orders";
     public const string OrderDetailPath = "/api/v1/purchasing/orders/{id}";
     public const string OrderApprovalPath = "/api/v1/purchasing/orders/{id}/approval";
+    public const string OrderRejectionPath = "/api/v1/purchasing/orders/{id}/rejection";
+    public const string OrderResubmissionPath = "/api/v1/purchasing/orders/{id}/resubmission";
     public const string OrderCancelImpactPath = "/api/v1/purchasing/orders/{id}/cancel-impact";
     public const string OrderTotalsPath = "/api/v1/purchasing/orders/{id}/totals";
     public const string OrderCancellationPath = "/api/v1/purchasing/orders/{id}/cancellation";
@@ -1131,6 +1175,28 @@ public static class PurchasingJson
     public static ApprovePurchaseOrderRequest ReadApprove(string json)
     {
         var request = JsonSerializer.Deserialize<ApprovePurchaseOrderRequest>(json, Options)
+            ?? throw new JsonException("Request body is required.");
+        RequireVersionShape(request.ExpectedVersion);
+        return request;
+    }
+
+    /// <summary>KLN-D130: the reason is a required string (shape); whether it is blank or too long is the domain's 422.</summary>
+    public static RejectPurchaseOrderRequest ReadRejectOrder(string json)
+    {
+        var request = JsonSerializer.Deserialize<RejectPurchaseOrderRequest>(json, Options)
+            ?? throw new JsonException("Request body is required.");
+        RequireVersionShape(request.ExpectedVersion);
+        if (request.Reason is null)
+        {
+            throw new JsonException("Invalid reason.");
+        }
+
+        return request;
+    }
+
+    public static ResubmitPurchaseOrderRequest ReadResubmitOrder(string json)
+    {
+        var request = JsonSerializer.Deserialize<ResubmitPurchaseOrderRequest>(json, Options)
             ?? throw new JsonException("Request body is required.");
         RequireVersionShape(request.ExpectedVersion);
         return request;

@@ -375,8 +375,9 @@ public sealed class PurchasingPersistenceModelTests
                 "20261128215848_AddPurchaseUnorderedServiceAndMaterialShares",
                 "20261130014746_RetainPurchaseSupplierConfirmations",
                 "20261209225330_AddPurchaseServiceProductLines",
-                "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel"],
-            context.Database.GetMigrations().TakeLast(35));
+                "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
+                "20261214125451_AddPurchaseOrderRejection"],
+            context.Database.GetMigrations().TakeLast(36));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var requests = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseRequestRow))!;

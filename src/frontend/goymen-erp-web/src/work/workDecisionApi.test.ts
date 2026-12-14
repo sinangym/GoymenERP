@@ -152,16 +152,16 @@ it.each([true,false])('accepts only reachable current SalesOrder states for reco
 })
 
 
-it('requires the purchase order approve-only preview flag without weakening other owner previews', () => {
+it('requires the purchase order rejection-supported preview flag (KLN-D130) without weakening other owner previews', () => {
  const kind='purchasing.order.v1'
- const value={...preview,kind,rejectionSupported:false}
+ const value={...preview,kind,rejectionSupported:true}
  expect(decodeWorkDecisionPreview(value,company,kind,id)).not.toBeNull()
- for(const delta of [{rejectionSupported:undefined},{rejectionSupported:true},{rejectionSupported:null},{companyId:id},{itemId:company},{sourceVersion:'0'},{extra:true}])
+ for(const delta of [{rejectionSupported:undefined},{rejectionSupported:false},{rejectionSupported:null},{companyId:id},{itemId:company},{sourceVersion:'0'},{extra:true}])
   expect(decodeWorkDecisionPreview({...value,...delta},company,kind,id)).toBeNull()
  expect(decodeWorkDecisionPreview({...preview,rejectionSupported:false},company,preview.kind,id)).toBeNull()
 })
 
-it.each(['Approved','Draft','Cancelled'])('accepts purchase order approval %s only within the native receipt contract and never accepts a rejection', async state => {
+it.each(['Approved','Draft','Cancelled'])('accepts purchase order approval %s only within the native receipt contract', async state => {
  const kind='purchasing.order.v1'
  const body={companyId:company,kind,itemId:id,state,replayed:true,originalCorrelationId:'original'}
  const headers={'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'original'}
@@ -183,8 +183,32 @@ it.each(['Approved','Draft','Cancelled'])('accepts purchase order approval %s on
  for(const rejectedState of ['Approved','Rejected','Draft','Cancelled']) {
   for(const replayed of [true,false]) {
    fetch.mockImplementation(async()=>new Response(JSON.stringify({...body,state:rejectedState,replayed}),{status:200,headers:replayed?headers:{}}))
-   expect((await sendWorkDecision(company,kind,id,{...request,approve:false,reason:'Ret'},'original-key')).type).toBe('unknown')
+   // KLN-D130: the rejection returns the Draft; a replay reads the order as it is now (approved or cancelled later).
+   const lawful=rejectedState==='Draft'||replayed&&(rejectedState==='Approved'||rejectedState==='Cancelled')
+   expect((await sendWorkDecision(company,kind,id,{...request,approve:false,reason:'Ret'},'original-key')).type).toBe(lawful?'applied':'unknown')
   }
+ }
+})
+
+it('accepts a fresh purchase order rejection only as the Draft returned to its preparer, and a replay at its current state (KLN-D130)', async () => {
+ const kind='purchasing.order.v1'
+ const reject={expectedVersion:'7',approve:false,reason:'SENTETIK ret gerekçesi',delegationId:null}
+ const fresh={companyId:company,kind,itemId:id,state:'Draft',replayed:false,originalCorrelationId:'SENTETIK'}
+ const fetch=vi.fn(async()=>new Response(JSON.stringify(fresh),{status:200}))
+ vi.stubGlobal('fetch',fetch)
+ expect((await sendWorkDecision(company,kind,id,reject,'reject-key')).type).toBe('applied')
+ for(const state of ['Rejected','Approved','Cancelled','Submitted','Unknown']) {
+  fetch.mockImplementation(async()=>new Response(JSON.stringify({...fresh,state}),{status:200}))
+  expect((await sendWorkDecision(company,kind,id,reject,'reject-key')).type).toBe('unknown')
+ }
+ const headers={'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'original'}
+ for(const state of ['Draft','Approved','Cancelled']) {
+  fetch.mockImplementation(async()=>new Response(JSON.stringify({...fresh,state,replayed:true,originalCorrelationId:'original'}),{status:200,headers}))
+  expect((await sendWorkDecision(company,kind,id,reject,'reject-key')).type).toBe('applied')
+ }
+ for(const delta of [{companyId:id},{itemId:company},{kind:'purchasing.request.v1'},{extra:true},{state:'Rejected'}]) {
+  fetch.mockImplementation(async()=>new Response(JSON.stringify({...fresh,replayed:true,originalCorrelationId:'original',...delta}),{status:200,headers}))
+  expect((await sendWorkDecision(company,kind,id,reject,'reject-key')).type).toBe('unknown')
  }
 })
 
