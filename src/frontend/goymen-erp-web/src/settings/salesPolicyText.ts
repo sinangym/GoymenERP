@@ -39,7 +39,7 @@ export const POLICY_TEXT = {
   saved: 'Değişiklik kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. "Aynı işlemi yeniden dene" aynı işlem anahtarıyla gönderir ve iki kez uygulanmaz.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
 
   // Delivery tolerance (SAT-D5)
@@ -96,7 +96,7 @@ export function refusalText(status: number, code: string | null): string {
     case SALES_POLICY_PROBLEM.commandMetadataInvalid:
       return 'İstek bilgileri eksik ya da geçersiz; sayfayı yenileyip tekrar deneyin.'
     case SALES_POLICY_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açıp tekrar deneyin.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açıp tekrar deneyin.'
     case SALES_POLICY_PROBLEM.versionConflict:
       return POLICY_TEXT.staleReloaded
     case SALES_POLICY_PROBLEM.effectiveFromPast:

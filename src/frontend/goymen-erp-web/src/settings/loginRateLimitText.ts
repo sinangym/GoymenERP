@@ -63,7 +63,7 @@ export const LOGIN_RATE_LIMIT_TEXT = {
   saved: 'Değişiklik kaydedildi. Giriş tarafı yeni değeri bir sonraki yenilemesinde uygular.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. "Aynı işlemi yeniden dene" aynı işlem anahtarıyla gönderir ve iki kez uygulanmaz.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
 } as const
 
@@ -93,7 +93,7 @@ export function loginRateLimitRefusalText(status: number, code: string | null): 
     case LOGIN_RATE_LIMIT_PROBLEM.commandMetadataInvalid:
       return 'İstek bilgileri eksik ya da geçersiz; sayfayı yenileyip tekrar deneyin.'
     case LOGIN_RATE_LIMIT_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açıp tekrar deneyin.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açıp tekrar deneyin.'
     case LOGIN_RATE_LIMIT_PROBLEM.versionConflict:
       return LOGIN_RATE_LIMIT_TEXT.staleReloaded
     case LOGIN_RATE_LIMIT_PROBLEM.providerUnavailable:

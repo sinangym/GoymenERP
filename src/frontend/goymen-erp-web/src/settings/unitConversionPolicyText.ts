@@ -75,7 +75,7 @@ export const UNIT_CONVERSION_TEXT = {
   saved: 'Yeni sürüm kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. "Aynı işlemi yeniden dene" aynı işlem anahtarıyla gönderir ve iki kez uygulanmaz.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
   reasonLabel: 'Gerekçe',
   reasonHelp: `Zorunlu; en çok ${UNIT_CONVERSION_POLICY_INPUT.reasonMaximumLength} karakter. Değişiklik gerekçesiyle birlikte denetim kaydına geçer.`,
@@ -128,7 +128,7 @@ export function unitConversionRefusalText(status: number, code: string | null): 
     case UNIT_CONVERSION_POLICY_PROBLEM.commandMetadataInvalid:
       return 'İstek bilgileri eksik ya da geçersiz; sayfayı yenileyip tekrar deneyin.'
     case UNIT_CONVERSION_POLICY_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açıp tekrar deneyin.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açıp tekrar deneyin.'
     case UNIT_CONVERSION_POLICY_PROBLEM.versionConflict:
       return UNIT_CONVERSION_TEXT.staleReloaded
     case UNIT_CONVERSION_POLICY_PROBLEM.effectiveFromPast:
