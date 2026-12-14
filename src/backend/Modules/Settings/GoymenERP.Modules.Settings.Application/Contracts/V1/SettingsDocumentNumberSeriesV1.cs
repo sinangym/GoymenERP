@@ -2,10 +2,11 @@ using System.Data;
 
 namespace GoymenERP.Modules.Settings.Application.Contracts.V1;
 
-public enum SettingsDocumentSeriesV1 { SalesOrder = 1, SalesInvoice = 2, DispatchNote = 3, PurchaseOrder = 4, FinanceReceipt = 5, FinanceVoucher = 6 }
+/// <summary>FNS-D209 (E-35): cash receipts (7) and cash payments (8) have their own series, apart from the bank ones (5, 6).</summary>
+public enum SettingsDocumentSeriesV1 { SalesOrder = 1, SalesInvoice = 2, DispatchNote = 3, PurchaseOrder = 4, FinanceReceipt = 5, FinanceVoucher = 6, FinanceCashReceipt = 7, FinanceCashVoucher = 8 }
 /// <summary>Closed technical callers of the existing Finance record permissions. Drafts, approvals,
 /// portfolio receipt and credit financing are not number-producing operations (KIM-D53 / Q7).</summary>
-public enum SettingsFinanceDocumentPurposeV1 { ManualReceiptRecord = 1, CustomerInstrumentCollect = 2, ManualBankPaymentRecord = 3, ExpensePaymentRecord = 4, CashTransferCommit = 5 }
+public enum SettingsFinanceDocumentPurposeV1 { ManualReceiptRecord = 1, CustomerInstrumentCollect = 2, ManualBankPaymentRecord = 3, ExpensePaymentRecord = 4, CashTransferCommit = 5, CashReceiptRecord = 6, CashPaymentRecord = 7 }
 public static class SettingsDocumentNumberSeriesPermissionsV1
 {
     public const string Manage = "settings.document-number-series.manage"; // Registration only; no grants or Critical classification.
