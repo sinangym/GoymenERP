@@ -57,7 +57,8 @@ interface Call {
 type Answer = (call: Call) => Response | Promise<Response>
 
 /** Reads answer from `reads` by path; every POST goes to `command`. */
-function serve(reads: { list?: Answer; account?: Answer; history?: Answer; candidates?: Answer }, command?: Answer) {
+function serve(reads: { list?: Answer; account?: Answer; history?: Answer; candidates?: Answer; counterparties?: Answer },
+  command?: Answer) {
   const calls: Call[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const headers = (init.headers ?? {}) as Record<string, string>
@@ -70,6 +71,7 @@ function serve(reads: { list?: Answer; account?: Answer; history?: Answer; candi
     }
     calls.push(call)
     if (call.method === 'POST') return command === undefined ? new Response(null, { status: 503 }) : command(call)
+    if (url.includes('/counterparties')) return (reads.counterparties ?? (() => jsonResponse(counterpartyPage([]))))(call)
     if (url.endsWith('/currency-candidates')) return (reads.candidates ?? (() => jsonResponse(candidates())))(call)
     if (url.endsWith('/history')) return (reads.history ?? (() => jsonResponse(historyPage([approvedSet()]))))(call)
     if (url.includes('/accounts/')) return (reads.account ?? (() => jsonResponse(account())))(call)
@@ -79,6 +81,12 @@ function serve(reads: { list?: Answer; account?: Answer; history?: Answer; candi
 }
 
 const posts = (calls: readonly Call[]) => calls.filter((call) => call.method === 'POST')
+
+const counterpartyPage = (items: unknown[]) => ({ items, nextCursor: null, hasMore: false, totalCount: null, countScope: null })
+const counterpartyRow = (id: string, account: string, code: string, legalName: string) => ({
+  id, code, kind: 1, legalName, tradeName: null, isActive: true, version: 1,
+  companyAccounts: [{ id: account, companyId: CL_COMPANY, roles: 1, isActive: true, version: 1 }],
+})
 
 function signIn(companyId: string | null = CL_COMPANY, sessionBinding: string | null = SESSION) {
   shell.state = {
@@ -406,21 +414,27 @@ describe('CreditLimitPage proposer', () => {
       expectedRevision: '1' })
   })
 
-  it('proposes a limit for a new account at revision "0" and refuses an invalid identity', async () => {
+  it('proposes a limit for a new account chosen in the Cari search box at revision "0", and asks for a choice first', async () => {
     const user = userEvent.setup()
     const NEW_PARTY = 'dddddddd-0000-4000-8000-000000000010'
     const NEW_ACCOUNT = 'eeeeeeee-0000-4000-8000-000000000011'
-    const calls = serve({}, () => jsonResponse(succeeded(proposedSet({ partyId: NEW_PARTY, companyAccountId: NEW_ACCOUNT }))))
+    const calls = serve({
+      counterparties: (call) => jsonResponse(counterpartyPage(call.url.includes('q=Yeni')
+        ? [counterpartyRow(NEW_PARTY, NEW_ACCOUNT, 'C-900', 'SENTETIK Yeni')] : [])),
+    }, () => jsonResponse(succeeded(proposedSet({ partyId: NEW_PARTY, companyAccountId: NEW_ACCOUNT }))))
     renderPage({ canPropose: true })
     await user.click(await screen.findByRole('button', { name: T.newHeading }))
     const section = screen.getByTestId('finance-credit-limit-new')
-    await user.type(within(section).getByLabelText(T.partyId), 'not-an-id')
-    await user.type(within(section).getByLabelText(T.companyAccountId), NEW_ACCOUNT)
+    // No identity is typed: the box searches Cari's list.
+    expect(within(section).queryByRole('textbox')).toBeNull()
     await user.click(within(section).getByRole('button', { name: T.open }))
-    expect(within(section).getByText(T.identityInvalid)).not.toBeNull()
+    expect(within(section).getByText(T.partyRequired)).not.toBeNull()
 
-    await user.clear(within(section).getByLabelText(T.partyId))
-    await user.type(within(section).getByLabelText(T.partyId), ` ${NEW_PARTY.toUpperCase()} `)
+    const box = within(section).getByRole('combobox', { name: T.party })
+    await user.type(box, 'Yeni{Enter}')
+    await waitFor(() => expect(calls.some((call) => call.url.includes('/counterparties') && call.url.includes('q=Yeni')
+      && call.company === CL_COMPANY)).toBe(true))
+    await user.click(await within(section).findByRole('option', { name: 'C-900 - SENTETIK Yeni' }))
     await user.click(within(section).getByRole('button', { name: T.open }))
     const form = section.querySelector('form[data-form="propose"]') as HTMLFormElement
     expect(form).not.toBeNull()
