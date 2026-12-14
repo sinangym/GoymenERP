@@ -507,11 +507,34 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                     || row.Status == endorsed));
         if (partyId is { } party) query = query.Where(row => row.PartyId == party);
         var rows = await query
-            .Select(row => new
-            {
-                row.Id, row.PartyId, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn,
-            })
+            .Select(row => new DocumentaryRow(row.Id, row.PartyId, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus,
+                row.DueOn, row.StatusChangedOn))
             .ToListAsync(cancellationToken);
+        return await DocumentaryInstrumentsAsync(dbContext, companyId, companyAccountId, rows, cancellationToken);
+    }
+
+    /// <summary>One customer instrument as the documentary-risk rule reads it.</summary>
+    internal sealed record DocumentaryRow(Guid Id, Guid PartyId, int Status, Guid CurrencyId, string AmountText, int? OpeningStatus,
+        DateOnly DueOn, DateOnly StatusChangedOn)
+    {
+        /// <summary>In the documentary risk: in the portfolio, at the bank, bounced, protested or endorsed.</summary>
+        internal bool InRisk => Status is (int)CustomerInstrumentStatus.InPortfolio or (int)CustomerInstrumentStatus.AtBankForCollection
+            or (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested or (int)CustomerInstrumentStatus.Endorsed;
+    }
+
+    /// <summary>
+    /// The rule over instruments already read (the account's, of one party or all; only <see cref="DocumentaryRow.InRisk"/> ones
+    /// are counted), so a caller that reads the account's instruments for its own figure reads them once
+    /// (<see cref="FinancePartyCollateralService.PortfolioAsync"/>).
+    /// </summary>
+    internal static async Task<List<DocumentaryInstrument>?> DocumentaryInstrumentsAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid companyAccountId, IReadOnlyList<DocumentaryRow> instruments, CancellationToken cancellationToken)
+    {
+        const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+        const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protested = (int)CustomerInstrumentStatus.Protested;
+        var rows = instruments.Where(row => row.InRisk).ToList();
         // P2-e3 (SINAN-CEVAP 7655514554 item 1) and P2-e3c (7696971544 item 1): a dishonoured instrument linked to an open item
         // (KarsiliksizEvrak line, or its re-opened opening receivable) counts only what is not yet collected on that item (a
         // DishonouredSettled one is not read at all).
@@ -537,6 +560,22 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                     is not { } pool)
             {
                 return null;
+            }
+
+            // SINAN-CEVAP 7704604342 item 1 (extends 7699654748): the receivable a live cheque / note of the same customer in the
+            // portfolio or at the bank (not yet collected) already covers is not there for a dishonoured one too. These are the
+            // covering part's portfolio / bank instruments (an endorsed one, or one whose receivable the opening closed, covers
+            // nothing): their face values come off the pool, per currency, down to zero — before the oldest-first share-out.
+            // Sales deducts the covering part once from the balance (SAT-D492): risk = max(0, balance − covering) + documentary;
+            // a dishonoured cheque's capped amount is in both, so it never exceeds the receivable the other cheques leave.
+            foreach (var row in rows.Where(row => row.PartyId == parties[0] && row.Status is inPortfolio or atBank
+                         && !CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus)))
+            {
+                if (!FinanceExactDecimalText.TryParsePositive(row.AmountText, out var face)) return null;
+                if (pool.TryGetValue(row.CurrencyId, out var open))
+                {
+                    pool[row.CurrencyId] = open.CompareTo(face) > 0 ? open.Subtract(face) : open.Subtract(open);
+                }
             }
 
             // The dishonour day: a bounced / protested instrument's status date is the day of the step that made it so (no user

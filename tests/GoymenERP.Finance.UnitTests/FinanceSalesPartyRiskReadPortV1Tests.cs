@@ -707,6 +707,71 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
             new SalesPartyRiskAmountV1(Try, 0m));
     }
 
+    /// <summary>
+    /// SINAN-CEVAP 7704604342 item 1 (extends 7699654748): the receivable a same-customer, same-currency cheque in the portfolio
+    /// or at the bank (the covering part's portfolio / bank instruments) already covers comes off the live bounced cheque's
+    /// pool before the oldest-first share-out. Sales: risk = max(0, balance − covering) + documentary — counted once.
+    /// </summary>
+    [Theory]
+    [InlineData("100.00", "0", "100")]
+    [InlineData("60.00", "40", "100")]
+    public async Task A_covering_portfolio_cheque_takes_its_receivable_out_of_the_live_bounced_cheques_pool(string portfolio,
+        string bouncedCounts, string documentary)
+    {
+        // Golden: invoice 100, bounced 100, portfolio 100 -> 100 (it was 200).
+        var bounced = Dishonoured("100.00", new DateOnly(2026, 11, 20));
+        var inPortfolio = Dishonoured(portfolio, new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.InPortfolio);
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00")], payments: [], instruments: [bounced, inPortfolio]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        var expected = decimal.Parse(documentary, System.Globalization.CultureInfo.InvariantCulture);
+        AssertAmounts(answer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 100m));
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, expected));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, expected));
+        Assert.Equal([(bounced.Id, bouncedCounts)], await PerChequeAsync(run, bounced.Id));
+        // The Sales formula with these figures: max(0, 100 − 100) + 100 = 100; the portfolio cheque is deducted once.
+        Assert.Equal(100m, Math.Max(0m, 100m - expected) + expected);
+    }
+
+    [Fact]
+    public async Task Only_a_same_currency_live_portfolio_or_bank_cheque_takes_its_receivable_out_of_the_pool()
+    {
+        // A USD portfolio cheque, an endorsed one (its receivable closed at the endorsement) and an opening portfolio cheque whose
+        // receivable the opening closed cover nothing of the TRY invoice: the bounced cheque keeps its 100.
+        var bounced = Dishonoured("100.00", new DateOnly(2026, 11, 20));
+        var usd = Dishonoured("100.00", new DateOnly(2026, 11, 1), currency: Usd, status: CustomerInstrumentStatus.InPortfolio);
+        var endorsedCheque = Dishonoured("100.00", new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.Endorsed);
+        endorsedCheque.EndorseePartyId = Guid.NewGuid();
+        endorsedCheque.EndorseeCompanyAccountId = Guid.NewGuid();
+        var openingClosed = Dishonoured("100.00", new DateOnly(2026, 9, 1), openingStatus: (int)CustomerInstrumentStatus.InPortfolio,
+            status: CustomerInstrumentStatus.InPortfolio);
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00")], payments: [],
+            instruments: [bounced, usd, endorsedCheque, openingClosed]);
+
+        Assert.Equal([(bounced.Id, "100")], await PerChequeAsync(run, bounced.Id));
+        // At the bank (not yet collected) covers like the portfolio.
+        var atBank = Dishonoured("30.00", new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.AtBankForCollection);
+        atBank.TreasuryAccountId = Guid.NewGuid();
+        var second = Dishonoured("100.00", new DateOnly(2026, 11, 20));
+        await using var bank = await Run.CreateAsync([Row("100.00", "100.00")], payments: [], instruments: [second, atBank]);
+        Assert.Equal([(second.Id, "70")], await PerChequeAsync(bank, second.Id));
+    }
+
+    [Fact]
+    public async Task Two_live_bounced_cheques_share_what_the_covering_cheques_leave_oldest_first()
+    {
+        // Invoice 150, portfolio 50 -> pool 100; older bounced 60 takes 60, newer 70 takes 40.
+        var older = Dishonoured("60.00", new DateOnly(2026, 11, 10));
+        var newer = Dishonoured("70.00", new DateOnly(2026, 11, 20));
+        var inPortfolio = Dishonoured("50.00", new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.InPortfolio);
+        await using var run = await Run.CreateAsync([Row("150.00", "150.00")], payments: [], instruments: [newer, inPortfolio, older]);
+
+        Assert.Equal([(older.Id, "60"), (newer.Id, "40")], await PerChequeAsync(run, older.Id, newer.Id));
+        AssertAmounts((await run.Port(Company).ReadPartyRiskAsync(Party, Account)).DocumentaryRisk!,
+            new SalesPartyRiskAmountV1(Try, 150m));
+    }
+
     [Fact]
     public async Task A_receivable_item_held_by_a_linked_instrument_never_backs_an_unlinked_dishonoured_cheque()
     {
