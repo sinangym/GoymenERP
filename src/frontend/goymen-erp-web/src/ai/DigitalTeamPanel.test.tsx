@@ -63,25 +63,33 @@ afterEach(() => {
 })
 
 describe('AI-D82 Dijital Ekip', () => {
-  it('lists the agents with their state; a card the user does not hold is information only', async () => {
+  it('lists only the agents the user holds, with their state (S14 / AI-D87)', async () => {
     const fetchMock = installFetch(() => json({ contractVersion: 'ai-agents.v1', aiOn: true, agents: [
       agent(),
       agent({ agentId: 'purchasing-assistant', displayName: 'Satınalma Asistanı', status: 'security_tests_missing', heldByCurrentUser: false }),
     ] }))
     const panel = await openTeam()
-    const sales = await within(panel).findByRole('listitem', { name: 'Satış Sipariş Asistanı' })
+    const list = await within(panel).findByRole('list', { name: T.heading })
+    const sales = within(list).getByRole('listitem', { name: 'Satış Sipariş Asistanı' })
     expect(within(sales).getByText(DIGITAL_TEAM_STATUS_LABEL.agent_off)).toBeTruthy()
-    expect(within(sales).getByText(T.held)).toBeTruthy()
     expect(within(sales).getByText('sales.drafts.create')).toBeTruthy()
-    const purchasing = within(panel).getByRole('listitem', { name: 'Satınalma Asistanı' })
-    expect(within(purchasing).getByText(DIGITAL_TEAM_STATUS_LABEL.security_tests_missing)).toBeTruthy()
-    expect(within(purchasing).getByText(T.notHeld)).toBeTruthy()
+    // An agent the user does not hold is not shown at all.
+    expect(within(panel).queryByText('Satınalma Asistanı')).toBeNull()
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
     expect(within(panel).queryByText(T.aiOff)).toBeNull()
     expect(within(panel).getByText(T.notRecordedYet)).toBeTruthy()
     // Read-only: no control turns an agent on.
     expect(within(sales).queryAllByRole('button')).toHaveLength(0)
     const read = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/ai/agents'))
-    expect((read?.[1]?.headers as Record<string, string>)['X-Company-Id']).toBe(A_ID)
+    expect(read).toBeDefined()
+    expect((read![1]!.headers as Record<string, string>)['X-Company-Id']).toBe(A_ID)
+  })
+
+  it('says so when no agent is open to the user', async () => {
+    installFetch(() => json({ contractVersion: 'ai-agents.v1', aiOn: true, agents: [agent({ heldByCurrentUser: false })] }))
+    const panel = await openTeam()
+    expect(await within(panel).findByText(T.empty)).toBeTruthy()
+    expect(within(panel).queryByRole('listitem')).toBeNull()
   })
 
   it('says AI is off when it is', async () => {
@@ -93,14 +101,16 @@ describe('AI-D82 Dijital Ekip', () => {
   it('a malformed answer shows the malformed state, not cards', async () => {
     installFetch(() => json({ contractVersion: 'ai-agents.v1', aiOn: true, agents: [agent({ autonomy: [] })] }))
     const panel = await openTeam()
-    expect(await within(panel).findByRole('button', { name: 'Tekrar dene' })).toBeTruthy()
+    expect(await within(panel).findByText(/Beklenmeyen yanıt/)).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: 'Tekrar dene' })).toBeTruthy()
     expect(within(panel).queryByRole('listitem')).toBeNull()
   })
 
   it('a server error offers a retry and draws no cards', async () => {
     installFetch(() => json({ status: 503 }, 503))
     const panel = await openTeam()
-    expect(await within(panel).findByRole('button', { name: 'Tekrar dene' })).toBeTruthy()
+    expect(await within(panel).findByText(/Servis geçici olarak kullanılamıyor/)).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: 'Tekrar dene' })).toBeTruthy()
     expect(within(panel).queryByRole('listitem')).toBeNull()
   })
 })

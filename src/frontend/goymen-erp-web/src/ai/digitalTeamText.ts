@@ -9,10 +9,8 @@ export const DIGITAL_TEAM_TEXT = {
     'Ajanlar yalnız taslak, öneri, görev ve bildirim hazırlar; kaydı siz yaparsınız, onayı yetkili kişi verir. ' +
     'Kapalı bir ajanın işi, ekranların normal formuyla sürer.',
   aiOff: 'AI şu an kapalı. Bütün ekranlar normal formla çalışır.',
-  empty: 'Tanımlı ajan yok.',
+  empty: 'Size açılmış ajan yok. Ajanlar kendi biriminin rollerine açılır.',
   notRecordedYet: 'Kuyruk, son işler ve kabul oranı henüz kaydedilmiyor; bu ekranda gösterilmez.',
-  held: 'Bu ajanın işlerini kullanabilirsiniz.',
-  notHeld: 'Bu ajanın sorumlu yetkisi sizde yok; kart yalnız bilgi içindir.',
   responsible: 'Sorumlu yetki',
   triggers: 'Tetikleyiciler',
   autonomy: 'Hazırladığı işler',
