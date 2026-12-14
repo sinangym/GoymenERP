@@ -33,7 +33,8 @@ Kurallar:
   hemen yazılır. Sessizce kaydırılmaz, yarım iş açık anahtarla canlıya alınmaz.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
   aktivasyonu, `OPEN-*` kapatma, `.claude/settings.json`. Rol dağılımı ROL-D60'tadır (temsilci kendi kayıtları,
-  müdür/muhasebe/GM/admin tümü; fiyat ticari ve finans rollerde). İzin adlarını kod önerir; grant insan kapısıdır.
+  müdür/muhasebe/GM/admin tümü; fiyat ticari ve finans rollerde). İzin adlarını kod önerir; izin adı ve rol ataması
+  Sinan'ın onayıyla etkinleşir (grant kartında sorulur).
 - Bu listede AI işi yoktur. AI'nin canlıdaki durumu ayrı karar dosyalarındadır; açık PR #1382 (AI-D78 … AI-D85) bunu
   değiştirmeyi öneriyor. Bu liste o karara bağlı değildir.
 
@@ -244,7 +245,7 @@ Sıra: önce ortak parçalar (O-1, O-4, O-6, O-8, E-43 sunucu süzgeci), sonra e
   ölçülür ve Sinan'a yazılır.
 - **Provada denenmeyen kod.** 24 Aralık'tan sonra giren kod prova-2'de denenmez; bu yüzden kesim kaydırılmaz.
 - **Sinan'a bağlı olanlar.** İP-09 (ortam), İP-17 (Mikro örnek dosyası), İP-18 (aile taslağı), İP-20 (Q-PEOPLE),
-  E-43 grant'ı (rol dağılımı ROL-D60'ta karara bağlandı; grant insan kapısı), E-55 golden onayları (GOV-D25).
+  E-43 izin adları ve grant'ı (rol dağılımı ROL-D60'ta karara bağlandı; izin adları ve grant Sinan'ın onayıyla), E-55 golden onayları (GOV-D25).
 - **Çakışma.** E-43 ve E-44 bütün liste uçlarına dokunur; diğer şeritlerin liste işleriyle aynı dosyaları değiştirir.
   Bu yüzden platform parçası önce gelir, ekranlar sonra bağlanır.
 - **Açık eski PR'lar.** #1099 (transfer sevki), #1102, #1109 (kasa ana kaydı), #1150, #1155, #1093/#1097 ve #760

@@ -109,7 +109,7 @@ yazılmaz.
 | FNS-D203 | Banka bakiyesi (S-19) | Banka hesabında kayıtlı hareketlerin bakiyesi ile son işlenmiş ekstre bakiyesi yan yana gösterilir; fark varsa uyarı çıkar. İki rakam da backend'den gelir. | Banka hesabı ekranı |
 | FNS-D204 | Kasa hareketi (S-25) | Kasa tahsilat/tediye hareketi, kasa bakiyesi ve günlük kasa raporu canlıdan önce yapılır. Hazırlayan ile onaylayan farklı kişidir. Silme yoktur; düzeltme ters kayıtla yapılır. K3. | Kasa (H-2, H-3) |
 | FNS-D205 | Ekstrede TL karşılığı (H-7) | FNS-D189'daki bilgi amaçlı TL karşılığı ve para birimi bazında alt özet canlıdan önce yapılır. | Cari ekstre |
-| ROL-D60 | Veri kapsamı ve fiyat görme (S-6, T6, T7) | "Kendi kayıtlarım / tüm kayıtlar" veri kapsamı ve "fiyat görme" izni canlıdan önce, sunucu tarafında yapılır; ekran gizlemesi tek güvenlik değildir. Rol dağılımı (T6, T7; rol–yetki taslağına yazılır): satış ve satın alma temsilcisi yalnız kendi hazırladığı veya sorumlu olduğu kayıtları görür; müdür, muhasebe, GM ve admin tüm kayıtları görür. Fiyat görme izni satış, satın alma, muhasebe, finans, müdür, GM ve admin rollerindedir; depo, sevkiyat, üretim ve kalite rollerinde yoktur. Kod rol adı içermez; izin adlarını K3 dilimi önerir ve taslağa yazar. Grant ve etkinleştirme insan kapısıdır (S-6: "rol ataması Sinan'ın onayıyla"). | Satış, satın alma ve finans listeleri ve okumaları |
+| ROL-D60 | Veri kapsamı ve fiyat görme (S-6, T6, T7) | "Kendi kayıtlarım / tüm kayıtlar" veri kapsamı ve "fiyat görme" izni canlıdan önce, sunucu tarafında yapılır; ekran gizlemesi tek güvenlik değildir. Rol dağılımı (T6, T7; rol–yetki taslağına yazılır): satış ve satın alma temsilcisi yalnız kendi hazırladığı veya sorumlu olduğu kayıtları görür; müdür, muhasebe, GM ve admin tüm kayıtları görür. Fiyat görme izni satış, satın alma, muhasebe, finans, müdür, GM ve admin rollerindedir; depo, sevkiyat, üretim ve kalite rollerinde yoktur. Burada adı geçmeyen roller (ör. finans, depo, sevkiyat, üretim) için kapsam taslakta öneri olarak yazılır ve grant kartında sorulur. Kod rol adı içermez; izin adlarını K3 dilimi önerir ve taslağa yazar. S-6'ya göre izin adları ve rol ataması Sinan'ın onayıyla etkinleşir; grant insan kapısıdır. | Satış, satın alma ve finans listeleri ve okumaları |
 | ALS-D150 | Talepten sipariş (S-23) | Talep satırı birden çok satın alma siparişine bölünebilir; kalan miktar sunucuda izlenir. | Satın alma talebi, siparişi |
 | ALS-D151 | Sipariş detayında ret (S-24) | Satın alma siparişi detayında onaylayana "Onaylarım'da karar ver" bağlantısı gösterilir. Ret Onaylarım'da kalır (KLN-D142, ALS-D144 sürer). | Satın alma siparişi detayı |
 | ALS-D152 | Mal kabul alanları (S-27) | Mal kabulde tedarikçi irsaliye no ve tarihi, menşe ve kalite alanları tutulur. Menşe ve kalite değerleri Ayarlar listesinden seçilir. Şema değişikliğidir; K3. | Mal kabul |
@@ -123,8 +123,10 @@ yazılmaz.
 
 ## Sınırlar
 
-- Bu dosyada açık `NEEDS-SINAN` kalmadı (T6–T8 ile cevaplandı). ROL-D60 izin adları K3 diliminde önerilir;
-  grant ve etkinleştirme insan kapısıdır.
+- Rol dağılımı T6–T8 ile cevaplandı. ROL-D60'ın yeni izin adları ise henüz onaylanmadı: K3 dilimi adları önerir;
+  S-6'ya göre izin adları ve rol ataması Sinan'ın onayıyla etkinleşir. Bu onay grant kartında birlikte sorulur
+  (`NEEDS-SINAN`, grant insan kapısı). LOJ-D31'deki maskesiz okuma için kullanılacak mevcut hassas veri izni K3
+  diliminde adıyla yazılır; `platform.export.sensitive` yalnız dışa aktarım iznidir.
 - Bu dosya hiçbir `OPEN-*`'ı kapatmaz. OPEN-010 (DBS/teminat oranları) ve OPEN-012 açık kalır.
 - Para, stok, yetki, şema ve modüller arası sözleşme değiştiren kararlar (SAT-D520, SAT-D523, SAT-D524, FNS-D201,
   FNS-D204, FNS-D205, ROL-D60, ALS-D150, ALS-D152, URT-D120, URT-D121, KLN-D150, KLN-D152, KLN-D153,
