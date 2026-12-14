@@ -18,7 +18,7 @@ adı, ekran görüntüsü ve verisi yazılmaz; "mevcut sistem" denir (YOL-D141).
 | 15–18 Aralık | Prova-1 öncesi son kod treni (ana oturumun planı) |
 | 19–20 Aralık | Prova-1. Merge yok (GOV-D21). |
 | 21–24 Aralık | Provalar arası. **24 Aralık: bütün yeni kod tren dalında yeşil** (YOL-D140). |
-| 26–27 Aralık | Prova-2. Merge dondurması seçilmedi (`NEEDS-SINAN`); öneri: dondurma. |
+| 26–27 Aralık | Prova-2. Merge yok (YOL-D140, `DELEGE-2026-12-14-02`). |
 | 28–30 Aralık | Yalnız prova-2 bulgularının düzeltmesi; yeni iş yok. Prova-2 başarısız olursa YOL-D94'e göre ya açılış ertelenir ya da 28–29 Aralık'ta düzeltilmiş prova-3 yapılır. |
 | 1 Ocak 2027 | Canlı. Kullanım 4 Ocak'tan itibaren. |
 
@@ -191,7 +191,7 @@ Sütunlar: **K** = review sınıfı · **B** = boyut (S/M/L) · **Kd** = kademe 
 | E-36 | Cari mahsup ekranı (backend hazır) | Finans | K3 | M | HDF | FNS-D157, FNS-D180 |
 | E-37 | Bildirim zili, okundu işareti, olay aboneliği | Platform | K3 | M | HDF | KLN-D153 |
 | E-38 | Mal kabulde tedarikçi irsaliye no/tarihi, menşe, kalite | Satın alma/Stok | K3 (şema) | M | HDF | ALS-D152 |
-| E-39 | Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı ve telefonu (maskeli); TC kimlik no saklama kararına kadar kapalı | Lojistik | K3 (şema) | M | HDF | LOJ-D31 |
+| E-39 | Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı, telefon ve TC kimlik no (maskeli, 10 yıl saklama) | Lojistik | K3 (şema) | M | HDF | LOJ-D31 |
 | E-40 | Ürün sözlük/aile değer yönetimi: ürün yöneticisi, sürümlü, ikinci kişi onaylı | Ürün | K3 | M–L | HDF | KIM-D147, KIM-D148 |
 | E-41 | DBS limit/boşluk takibi (müşteri ve tedarikçi yönü) | Finans | K3 | L | Z | FNS-D201, FNS-D3 |
 | E-42 | Şirket kredi kartı takibi | Finans | K3 | M–L | Z | FNS-D201 |
@@ -244,8 +244,7 @@ Sıra: önce ortak parçalar (O-1, O-4, O-6, O-8, E-43 sunucu süzgeci), sonra e
   ölçülür ve Sinan'a yazılır.
 - **Provada denenmeyen kod.** 24 Aralık'tan sonra giren kod prova-2'de denenmez; bu yüzden kesim kaydırılmaz.
 - **Sinan'a bağlı olanlar.** İP-09 (ortam), İP-17 (Mikro örnek dosyası), İP-18 (aile taslağı), İP-20 (Q-PEOPLE),
-  E-43 izin adları ve rol ataması (ROL-D60), E-39 TC kimlik no saklama süresi (LOJ-D31), E-44 fatura dışa
-  aktarım izni (KLN-D152), E-55 golden onayları (GOV-D25), prova-2 merge dondurması (YOL-D140).
+  E-43 izin adları ve rol ataması (ROL-D60), E-55 golden onayları (GOV-D25).
 - **Çakışma.** E-43 ve E-44 bütün liste uçlarına dokunur; diğer şeritlerin liste işleriyle aynı dosyaları değiştirir.
   Bu yüzden platform parçası önce gelir, ekranlar sonra bağlanır.
 - **Açık eski PR'lar.** #1099 (transfer sevki), #1102, #1109 (kasa ana kaydı), #1150, #1155, #1093/#1097 ve #760

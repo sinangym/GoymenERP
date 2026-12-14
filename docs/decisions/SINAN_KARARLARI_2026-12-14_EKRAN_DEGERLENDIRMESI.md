@@ -8,8 +8,8 @@ Değiştirilen veya daraltılan önceki hükümler yalnız şunlardır; her biri
 başlayan bir cümleyle de yazılıdır:
 
 - **SAT-D276** (`sales.invoices.export` yalnız muhasebe, muhasebe müdürü, genel müdür ve admin rollerinde): KLN-D152
-  liste dışa aktarımını listeyi okuyabilen herkese açar. SAT-D276'nın fatura dışa aktarımındaki rol kısıtının da
-  genişlemesi `NEEDS-SINAN` 4 ile teyit edilir; teyide kadar mevcut izin kontrolü kodda kalır.
+  liste dışa aktarımını, satış faturası listesi dahil, listeyi okuyabilen herkese açar (T5). Rol–yetki taslağının
+  güncellenmesi ve grant insan kapısıdır.
 - **KLN-D145** (açık PR #1380; satın alma sipariş listesine tutar sütunu eklenmez): KLN-D150 bu listeye fiyat görme
   iznine bağlı tutar sütununu ekler.
 - **KLN-D143** (açık PR #1380; ön sipariş/bağlantı için yeni modül veya sayfa açılmaz, karşılığı talep → teklif →
@@ -25,7 +25,7 @@ GOV-D25.
 **Bağımlılık:** Bu dosya açık PR #1380'deki (EK6) kararlara atıf yapar: KLN-D140–KLN-D146, ALS-D144, FNS-D185–FNS-D190,
 SAT-D509–SAT-D513, YOL-D129 ve GOV-D25. Bu dosya #1380 merge edilmeden merge edilmez.
 
-**Kaynak:** Sinan, 14 Aralık 2026, Claude oturumu `session_015Usc2qJqNNq6jssQU5j5zM` (Birleşik prompt oturumu),
+**Kaynak:** Sinan, 14 Aralık 2026 (T3–T5 aynı gün ikinci turda), Claude oturumu `session_015Usc2qJqNNq6jssQU5j5zM` (Birleşik prompt oturumu),
 AskUserQuestion kartları. Sorular, eski ERP'nin (bundan sonra "mevcut sistem") ekranlarının GöymenERP ekranlarıyla
 karşılaştırılmasından çıktı. Toplu kabul kartında (29 sorunun hepsi) Sinan "Hepsini kabul" yerine "Tek tek
 soralım" dedi; bu yüzden aşağıda yalnız tek tek sorulup cevaplanan konular karardır. Aynı oturumda bu karttan önce
@@ -74,12 +74,15 @@ yazılmaz.
 | S-29 | Yeni kalınlık/kalite/kaplama değerini ve ürün ailesi tanımını kim, nasıl ekleyecek? (Bugün yalnız yazılım sürümüyle geliyor.) | Ürün yöneticisi, onaylı (Önerilen) | Ayarlar'da sözlük/aile ekranı; değişiklik sürümlü, ikinci kişi onaylar. (Seçilmeyenler: "Ürün yöneticisi, onaysız": ; "Yazılım sürümüyle kalsın": Canlı sonrası değerlendirilir.) |
 | S-29b | Mevcut sistemdeki toplu "slot tamamla" karşılığı olarak stokta toplu "satışa hazır" işareti gerekli mi? | Hayır, sınıflandırma yeter (Önerilen) | Mevcut etiket sınıfı (Standart/2. kalite/Hurda) ve blokaj kullanılır; toplu seçim ortak liste kitiyle gelir. (Seçilmeyenler: "Evet, toplu 'satışa hazır' bayrağı": Yeni durum alanı (K3, migration).) |
 | H-7 | Cari ekstrede bilgi amaçlı TL karşılığı sütunu ve alt özet kartı canlıdan önce olsun mu? | Evet (Önerilen) | TCMB kuru ve tarih kuralı backend'de; yalnız bilgi, defter çevrilmez (FNS-D6 korunur). (Seçilmeyenler: "Canlı sonrası": .) |
+| T3 | (İkinci tur) Satış irsaliyesinde şoförün TC kimlik no ve telefonu ne kadar saklansın? (Alış tarafında ALS-D39: TC dahil hepsi, 10 yıl.) | 10 yıl, alış gibi (Önerilen) | Ticari belgelerle aynı süre; ekranda maskeli (son 4 hane), dışa aktarımda maskeli. (Seçilmeyenler: "Daha kısa süre": örn. 2 yıl; sonra kimlik no ve telefon silinir/anonimleşir, plaka ve firma kalır; "TC tutulmasın": plaka, dorse, firma, şoför adı ve telefon tutulur; TC kimlik no tutulmaz.) |
+| T4 | (İkinci tur) Prova-2 günlerinde (26–27 Aralık) merge dondurulsun mu? | Serbest metin: "Hangisi hızlı ve mantıklı ise" | Seçimi koordinatöre bıraktı; uygulama YOL-D140'tadır. (Seçenekler: "Evet, dondurulsun (Önerilen)": prova-2 sabit kodla koşar; bulunan hatalar 28–30 Aralık'ta düzeltilir; "Hayır, merge açık": acil düzeltmeler prova sırasında da girebilir; prova sonucu karışabilir.) |
+| T5 | (İkinci tur) "Excel'e aktarma tüm listelerde serbest" cevabı, satış faturası dışa aktarımını yalnız muhasebe ve yöneticilere veren SAT-D276'yı da değiştirsin mi? | Evet, o da serbest (Önerilen) | Fatura listesini görebilen satış kullanıcısı da aktarabilir; her aktarım denetim kaydına yazılır, fiyat izni yoksa fiyat sütunu olmaz. (Seçilmeyen: "Hayır, fatura ayrı kalsın": diğer listeler serbest; satış faturası dışa aktarımı yalnız muhasebe, muhasebe müdürü, GM ve admin.) |
 
 ## Kararlar
 
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
-| YOL-D140 | Kod kesim takvimi (T1) | Canlı öncesi yeni kod 24 Aralık 2026'ya kadar tren dalında yeşil olur; prova-2'de denenir. 28–30 Aralık yalnız prova-2 bulgularının düzeltmesine ayrılır. 19–20 Aralık merge dondurması GOV-D21'e göre sürer; 26–27 Aralık (prova-2) için dondurma bu kararla seçilmez (`NEEDS-SINAN`). K3'te iki bağımsız exact-head review ve insan kapıları aynen sürer; kesim tarihi bir kapıyı atlatma gerekçesi değildir. 24 Aralık'a yetişmeyen ve canlıdan önce zorunlu olmayan iş birleşik listede "canlı sonrası" olarak işaretlenir ve Sinan'a yazılır. Canlıdan önce zorunlu bir iş yetişmezse YOL-D94'teki durdurma kuralları ve `NEEDS-SINAN` uygulanır; sessizce kaydırılmaz. | Bütün şeritler, tren takvimi |
+| YOL-D140 | Kod kesim takvimi (T1, T4) | Canlı öncesi yeni kod 24 Aralık 2026'ya kadar tren dalında yeşil olur; prova-2'de denenir. 28–30 Aralık yalnız prova-2 bulgularının düzeltmesine ayrılır. 19–20 Aralık merge dondurması GOV-D21'e göre sürer. 26–27 Aralık (prova-2) günlerinde de merge dondurulur (T4; Sinan seçimi koordinatöre bıraktı, `DELEGE-2026-12-14-02`, geri alınabilir: prova-2 sabit kodla koşar, bulgular 28–30 Aralık'ta düzeltilir). K3'te iki bağımsız exact-head review ve insan kapıları aynen sürer; kesim tarihi bir kapıyı atlatma gerekçesi değildir. 24 Aralık'a yetişmeyen ve canlıdan önce zorunlu olmayan iş birleşik listede "canlı sonrası" olarak işaretlenir ve Sinan'a yazılır. Canlıdan önce zorunlu bir iş yetişmezse YOL-D94'teki durdurma kuralları ve `NEEDS-SINAN` uygulanır; sessizce kaydırılmaz. | Bütün şeritler, tren takvimi |
 | YOL-D141 | Birleşik iş listesi (T2) | Canlı öncesi birleşik iş listesi `docs/delivery/CANLI_ONCESI_BIRLESIK_IS_LISTESI_v1.md` dosyasında tutulur. Eski ERP'nin adı, ekran görüntüsü ve verisi listeye yazılmaz; "mevcut sistem" denir. | `docs/delivery/` |
 | SAT-D520 | Satırda fiyat (S-11) | Birim fiyat fiyat listesinden otomatik gelir; kullanıcı değiştirebilir; listeden sapma rozetle gösterilir. Fiyat ve sapma backend hesaplayıcısından gelir, ekranda hesaplanmaz. Fiyat değiştirme ve onay kuralları değişmez. | Satış teklifi ve siparişi satır girişi |
 | SAT-D521 | Ürün aramada stok (S-12) | Satış satırındaki ürün bulucu kullanılabilir miktarı gösterir. Lokasyon ve etiket ayrıntısı mevcut stok okuma yetkisiyle görünür. Rakam mevcut stok okuma portundan gelir. | Ürün bulucu (satış) |
@@ -93,7 +96,7 @@ yazılmaz.
 | KIM-D148 | Toplu "satışa hazır" bayrağı (S-29b) | Yeni bayrak açılmaz; mevcut etiket sınıfı ve blokaj yeter. | Stok, ürün |
 | KLN-D150 | Sipariş listelerinde tutar sütunu (S-16) | Satış ve satın alma sipariş listelerinde tutar sütunu ve para birimine göre alt toplam, fiyat görme izni (ROL-D60) olana görünür; olmayana "Gizli" yazar. Toplam sunucuda hesaplanır; farklı para birimleri çevrilip toplanmaz. Bu karar KLN-D145'i (satın alma sipariş listesine tutar sütunu eklenmez; aynı gün daha önceki kart) günceller: S-16 aynı listeyi doğrudan sordu ve sonra cevaplandı. KLN-D145'teki toplam kg ve durum rozetleri sürer. | Satış ve satın alma sipariş listeleri |
 | KLN-D151 | Stok ürün toplamı (S-17) | Stok listesindeki ürün toplamı sunucuda, filtrenin bütün sonucu üzerinden hesaplanır. | Stok listesi |
-| KLN-D152 | Dışa aktarım (S-8, S-8b) | Bütün listelerde "Excel'e aktar" olur. Listeyi okuyabilen kullanıcı dışa aktarabilir; ayrı dışa aktarım izni aranmaz. Her dışa aktarım denetim kaydına yazılır. Fiyat görme izni olmayanın dosyasında fiyat ve tutar sütunu olmaz. Bu karar SAT-D276'daki `sales.invoices.export` rol kısıtını genişletir; bu genişleme `NEEDS-SINAN` 4 ile teyit edilir ve teyide kadar mevcut izin kontrolü kodda kalır. Yeni listelerde dışa aktarım, listenin okuma izniyle açılır; yeni izin adı ve grant gerekmez. Maskesiz hassas alanın (21 Ekim EK-44/SY-08) dışa aktarımı için `platform.export.sensitive` izni aynen sürer. Uygulama ayrıntısı (geri alınabilir): dosya sunucuda üretilir; denetim kaydı kimi, hangi listeyi, hangi filtreyi, kaç satırı ve zamanı yazar. | Bütün listeler, denetim kaydı |
+| KLN-D152 | Dışa aktarım (S-8, S-8b, T5) | Bütün listelerde "Excel'e aktar" olur. Listeyi okuyabilen kullanıcı dışa aktarabilir; ayrı dışa aktarım izni aranmaz. Her dışa aktarım denetim kaydına yazılır. Fiyat görme izni olmayanın dosyasında fiyat ve tutar sütunu olmaz. Bu karar SAT-D276'daki `sales.invoices.export` rol kısıtını genişletir (T5): satış faturası listesini okuyabilen kullanıcı da aktarabilir. İzin kontrolünün kodda değişmesi ve rol–yetki taslağının güncellenmesi bu kararla yapılır; grant insan kapısıdır. Yeni listelerde dışa aktarım, listenin okuma izniyle açılır. Maskesiz hassas alanın (21 Ekim EK-44/SY-08) dışa aktarımı için `platform.export.sensitive` izni aynen sürer. Uygulama ayrıntısı (geri alınabilir): dosya sunucuda üretilir; denetim kaydı kimi, hangi listeyi, hangi filtreyi, kaç satırı ve zamanı yazar. | Bütün listeler, denetim kaydı |
 | KLN-D153 | Bildirim zili (S-26) | Onay bekleyen iş onaylayıcıya, reddedilen iş hazırlayana bildirim olarak gider. Üst sorumluya kopya kullanıcı ayarıyla isteğe bağlıdır. Bildirimde okundu işareti vardır. Bildirim yalnız alıcının okuma yetkisi olan belgeyi gösterir. | Üst bar, Onaylarım |
 | FNS-D200 | Mikro'ya aktarım (S-3) | Mikro'ya aktarım İP-17'deki gibi dosya ile yapılır ve fiş numarası geri yazılır. Mevcut kararlar (FNS-D136, FNS-D138–FNS-D141) teyit edilir. | İP-17 |
 | FNS-D201 | DBS ve şirket kredi kartı (S-5) | DBS limit/boşluk takibi ve şirket kredi kartı takibi canlıdan önce yapılır. DEC-FIN-008 ve FNS-D3 kuralları değişmez; banka ödemesi gelmeden DBS nakit sayılmaz. Kredi kartı takibinin kapsamı FNS-D9'daki tam takiptir (kart, limit, harcama, ekstre, ekstre ödemesi); bu karar yalnız zamanını canlı öncesine alır. Limit değerleri ve OPEN-010 oranları bu kararla seçilmez. K3. | Finans, cari risk |
@@ -108,7 +111,7 @@ yazılmaz.
 | URT-D120 | Üretim emri numarası (S-20) | Üretim emrinin okunur numarası şirket ve yıl bazında seri olarak verilir. Kimlik değişmez; numara ayrı alandır. | Üretim emri listesi ve detayı |
 | URT-D121 | Plan–satış bağı (S-21) | Siparişten açılan üretim planı satış satırına bağlanır. Stoka üretimde bağ zorunlu değildir. | Üretim planı, satış siparişi |
 | LOJ-D30 | İrsaliye birleştirme (S-9) | Kural şimdi seçilmez; canlıdaki kullanım ölçülür. | Sevkiyat |
-| LOJ-D31 | Şoför ve araç bilgisi (S-28) | Sinan: "Hepsi tutulsun". Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı, şoför telefonu ve şoför TC kimlik no tutulur. Ekranda ve dışa aktarımda TC kimlik no son 4 hane hariç, telefon 21 Ekim EK-44/SY-08 maskeleme kuralıyla gösterilir. Emsal: ALS-D39 alış sevk bildiriminde şoför bilgisini "TC dahil hepsi" ve saklamayı 10 yıl (ticari defter süresi) olarak seçti. Satış irsaliyesinde saklama süresi seçilmedi (`NEEDS-SINAN`; öneri ALS-D39 emsali); saklama politikası tahminle etkinleştirilmez. Bu yüzden TC kimlik no alanı saklama süresi kararlaşana kadar kodda kapalı kalır; diğer alanlar yazılır. Şema değişikliğidir; K3. | Satış irsaliyesi, lojistik |
+| LOJ-D31 | Şoför ve araç bilgisi (S-28, T3) | Sinan: "Hepsi tutulsun". Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı, şoför telefonu ve şoför TC kimlik no tutulur. Ekranda ve dışa aktarımda TC kimlik no son 4 hane hariç, telefon 21 Ekim EK-44/SY-08 maskeleme kuralıyla gösterilir. Saklama süresi ALS-D39 gibi 10 yıldır (ticari defter süresi, T3); bu süre irsaliyenin saklama süresiyle aynıdır. Şema değişikliğidir; K3. | Satış irsaliyesi, lojistik |
 | YOL-D142 | e-Belge canlıda (S-4) | Canlıda e-Fatura ve e-İrsaliye entegratör portalından kesilir; ETTN sistemde belgeyle eşlenir. İçeriden kesim İP-23 ile sonraki fazdır. Entegratör seçimi ve dış servis aktivasyonu insan kapısıdır. | Satış faturası, irsaliye |
 | YOL-D143 | Dört rapor (S-22) | Canlıdan önce dört rapor yapılır: sevkiyat raporu, para birimi bazında cari bakiye listesi, irsaliye satış/alış/fark raporu ve hazır stok raporu. Hepsi Raporlar menüsünde (KLN-D140), salt okunur, backend hesaplı, Excel'e aktarılabilir (KLN-D152). | Rapor merkezi |
 | YOL-D144 | Hazır stok raporu (S-18) | Kartlar: fiziksel, tahsisli, kullanılabilir, bloklu; birimi olan ailelerde adet/metre. Tahsisli vurgulu; sipariş bağlantısı ve Excel. Biten etiketler KLN-D146'ya göre listelenmez. | Rapor merkezi, stok |
@@ -116,12 +119,10 @@ yazılmaz.
 ## Sınırlar
 
 - `NEEDS-SINAN` (Issue #1189'a yazılır):
-  1. LOJ-D31: satış irsaliyesinde şoför TC kimlik no ve telefonunun saklama süresi (öneri: ALS-D39 emsali 10 yıl);
-     kimlik no için ayrı okuma yetkisi gerekip gerekmediği.
-  2. ROL-D60: yeni izin adları ve hangi rolün "tüm kayıtlar" kapsamını ve "fiyat görme" iznini alacağı.
-  3. YOL-D140: prova-2 günlerinde (26–27 Aralık) merge dondurması olsun mu?
-  4. KLN-D152: SAT-D276'nın satış rollerini dışlayan fatura dışa aktarım hükmü de genişlesin mi (satış faturası
-     listesini okuyan satış kullanıcısı da aktarabilsin mi)? Cevaba kadar `sales.invoices.export` kontrolü kodda kalır.
+  1. ROL-D60: yeni izin adları ve hangi rolün "tüm kayıtlar" kapsamını ve "fiyat görme" iznini alacağı (rol–yetki
+     taslağıyla birlikte sorulur).
+  2. LOJ-D31: şoför TC kimlik numarasını maskesiz okumak için ayrı izin gerekip gerekmediği; cevaba kadar maskesiz
+     okuma `platform.export.sensitive` ve mevcut hassas veri kuralıyla sınırlıdır.
 - Bu dosya hiçbir `OPEN-*`'ı kapatmaz. OPEN-010 (DBS/teminat oranları) ve OPEN-012 açık kalır.
 - Para, stok, yetki, şema ve modüller arası sözleşme değiştiren kararlar (SAT-D520, SAT-D523, SAT-D524, FNS-D201,
   FNS-D204, FNS-D205, ROL-D60, ALS-D150, ALS-D152, URT-D120, URT-D121, KLN-D150, KLN-D152, KLN-D153,
@@ -132,6 +133,7 @@ yazılmaz.
 - Ekran karşılaştırma raporlarındaki "alınmasın" önerileri karar değildir. Bu dosyada karara bağlanan "alınmayanlar"
   yalnız SAT-D525 (teklifte rezerv), LOJ-D30 (irsaliye birleştirme şimdilik yok), FNS-D202 (ikincil kur) ve KIM-D148
   (toplu "satışa hazır" bayrağı) satırlarıdır.
-- AI ile ilgili hiçbir karar içermez; AI canlıda kapalı başlar kuralı bu dosyayla değişmez.
+- AI ile ilgili hiçbir karar içermez. Aynı ikinci turda Sinan, bu oturumun AI backend şeridini almamasını seçti
+  ("Bu oturum almasın (Önerilen)"); bu bir görev dağılımıdır, karar değildir.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
   aktivasyonu, `OPEN-*` kapatma ve `.claude/settings.json`.
