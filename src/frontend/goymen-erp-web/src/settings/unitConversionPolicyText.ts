@@ -75,7 +75,7 @@ export const UNIT_CONVERSION_TEXT = {
   saved: 'Yeni sürüm kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
   reasonLabel: 'Gerekçe',
   reasonHelp: `Zorunlu; en çok ${UNIT_CONVERSION_POLICY_INPUT.reasonMaximumLength} karakter. Değişiklik gerekçesiyle birlikte denetim kaydına geçer.`,
