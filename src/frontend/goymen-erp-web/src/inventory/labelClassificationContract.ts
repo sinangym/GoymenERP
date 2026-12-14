@@ -62,7 +62,7 @@ export function describesLabelClassification(
 
 const REFUSALS: Readonly<Record<string, string>> = {
   inventory_label_classification_validation_failed: 'Sınıflandırma isteği geçersiz.',
-  inventory_label_classification_idempotency_conflict: 'Bu gönderim anahtarı başka bir sınıflandırma için kullanılmış.',
+  inventory_label_classification_idempotency_conflict: 'Bu işlem daha önce başka bir sınıflandırma için gönderilmiş; ikinci kez kaydedilmedi.',
   inventory_label_classification_label_not_found: 'Etiket bu şirkette bulunamadı.',
   inventory_label_classification_label_version_conflict: 'Etiket değişti; güncel kaydı açıp tekrar deneyin.',
   inventory_label_classification_unchanged: 'Etiket zaten bu sınıfta.',
