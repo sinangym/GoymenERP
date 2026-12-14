@@ -71,9 +71,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # #1293 on the B2c-2 head after the tren-6/tren-7 merges (FX-D, FX-E): helper measured 444 migrations.
 # #1293 B review 3 P1-1 RecordInvoicedServiceQuantitiesOnClosureAndCancel (Down THROW 52555): helper measured 445 migrations.
 # tren-8 combined tree on main 9e245a6 (tren-4..tren-8, #1292/#1293/#1295/#1296/#1306): helper measured 449 migrations.
-EXPECTED_MIGRATION_COUNT = 454
+# #97 AddCustomerReturnDocumentDateIndex (pure DDL, no Down guard): helper measured 455 migrations.
+EXPECTED_MIGRATION_COUNT = 455
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '4555ff8abd9a4c0596f400aa1afb67fbae625766f385ad3b5868cedadab0f17d'
+    '3313a14f90058b82103c640d94ae68709c18649546cc0d5cc738c849eb3d881e'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -146,12 +147,14 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # tren-8 combined tree on main 9e245a6: helper measured 2105 risky inputs, 449 migrations.
 # tren-9 combined tree (tren-8 head 1bea338 + tren-9 work PRs): helper measured 2124 risky inputs, 454 migrations.
 # tren-10 combined tree (#1345 home charts and receivable-aging summary; same file set): helper measured 2124 risky inputs, 454 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2124
+# #97 (tren-11): sales customer return document date index migration + designer; helper measured 2126 risky inputs, 455 migrations.
+# #97 on tren-11 0303639e (#1362 product work-inbox source): helper measured 2126 risky inputs, 455 migrations.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2126
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '7c6d050eceec232242cf81541c082eb3c31c3d5fc9f5d59ca7fea678cf6778bf'
+    '721d3d863236d31a1a4f67b445c6a5faefea9ebf4108dbed073ad70e9218ba74'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
