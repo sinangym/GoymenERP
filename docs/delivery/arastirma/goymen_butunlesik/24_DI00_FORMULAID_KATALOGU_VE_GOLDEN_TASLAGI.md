@@ -108,6 +108,8 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; 10 Aralık önerisi (a).
   (c) tonaj yalnız kg'lı satırlardan hesaplanır, adetli satırlar ayrı bir adet değeri olarak gösterilir, birim çevrilmez.
   **Seçim (14 Aralık, yorum 7697199223 md.1): (c).** Adetli satır tonajı `partial` yapmaz, ayrı değerde görünür [Ön].
+  kg ve adet dışındaki birimler (ör. metre) yorumda geçmez; onlar için (a) davranışı mı, birim başına ayrı değer mi
+  olacağı açık sorudur (`NEEDS-SINAN` adayı) [Ön].
 - **Ölçülemeyen satır ve grup [Ön]:** API-41'in ölçmediği ve nedenini döndürdüğü satırlar (`PendingReapproval`,
   `TolerancePolicyUnavailable`, `DeliveryAnswerInvalid`) ve `TooManyOrders` durumundaki gruplar (toplam yok) sonucu
   `partial` yapar; onlar için tahmini miktar eklenmez. API-41 sayfalıdır; KPI bütün sayfaları okur. Kaynak cevap
@@ -116,7 +118,7 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 | # | Girdi (Şirket-1) | Beklenen |
 |---|---|---|
 | G-D03-1 | API-41 kalanları: L1 6 000 kg · L2 fazla sevk, açık ve kabul bekleyen miktarı yok, listede yok · L3 iptal edilmiş sipariş, listede yok · L5 kalan 0, kabul bekleyen 1 500 kg | 6 000 kg → **6,000 t**, `complete`; kabul bekleyen 1 500 kg tonaja girmez |
-| G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (c, seçilen): **6,000 t**, `complete`; ayrı adet değeri **50 adet** · (a): **6,000 t**, `partial` |
+| G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (c, seçilen): **6,000 t**, `complete`; ayrı adet değeri **50 adet** · (a), seçilmeyen: **6,000 t**, `partial` |
 | G-D03-2b | G-D03-1 + L6 ölçülmedi (`TolerancePolicyUnavailable`) | **6,000 t**, `partial`; L6 için tahmin eklenmez |
 | G-D03-2c | G-D03-1 + ikinci grup `TooManyOrders` | **6,000 t**, `partial`; o grup için toplam yok |
 | G-D03-2d | Sales kaynağı ikinci sayfada cevap vermiyor | `value = null`, `unavailable` |
@@ -180,14 +182,19 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 
 - **Formül:** açık alacak kalemlerinin kalan tutarları, mevcut `ReportingPartyAgingCalculatorV1.Bucket` sonucu
   `overdue0To30`, `overdue31To60`, `overdue61To90` veya `overdue90Plus` olanlar, para birimi başına toplanır.
-  `notDue` sayılmaz. `dueUnknown` ayrı bir değer olarak döner; toplama katılmaz, tahmin edilmez.
+  `notDue` sayılmaz. `dueUnknown` ayrı bir değer olarak döner; toplama katılmaz, tahmin edilmez. Seçilen S-7 ile
+  vadesi bugün olan kalemler de toplama katılmaz, ayrı "vadesi bugün" değeri olarak döner (G-F01-2).
 - **Mevcut kuralla tutarlılık [D]:** yaşlandırma hesaplayıcısında `asOf − vade = 0` gün `overdue0To30` kovasına düşer.
   Vadesi bugün olan kalem "vadesi geçmiş" sayılır. KPI farklı bir sınır kullanırsa ekran ile rapor ayrışır.
   **Seçim S-7:** (a) mevcut kural aynen (10 Aralık önerisi); (b) vade günü dahil edilmez. (b) seçilirse yaşlandırma
   raporu da değişmelidir.
   **Seçim (14 Aralık, yorum 7697199223 md.2):** "vadesi bugün" ayrı kova/değer olur; "vadesi geçmiş" yarından başlar.
-  Bu, mevcut yaşlandırma hesaplayıcısının kova sınırını değiştirir: kod işidir (K3, iki review). Rapor, ana sayfa
-  yaşlandırma grafiği (KLN-D139) ve risk aynı hesaplayıcıyı kullanır; KPI ayrı sınır uygulamaz.
+  Bu, ileride `ReportingPartyAgingCalculatorV1`'in kova sınırını değiştirecek bir kod işidir (K3, iki review); bu
+  belge kod eklemez. Bugün bu hesaplayıcıyı yaşlandırma raporu ve ana sayfa yaşlandırma grafiği kullanır [D:
+  `ReportingServiceV1.cs`]. Finance evrak riski ayrı kural kullanır (`CustomerInstrumentRisk.StateOf`, `dueOn < asOf`;
+  vadesi bugün olan evrak zaten vadesi geçmiş sayılmaz) [D: `CustomerInstrumentV1.cs`]. Yorumda adı geçen etkilenen
+  yerler (rapor, ana sayfa grafiği KLN-D139, risk) K3 işinde ayrı ayrı denetlenir; KLN-D139 henüz karar sicilinde yok.
+  KPI ayrı sınır uygulamaz, hesaplayıcının sonucunu kullanır [Ön].
 - **AI:** Confidential. `kpi.read.v1` bulut rotasında reddetmelidir [Ön] (araç henüz yok, `18_…` §4). No 128 gereği v1'de zamanlanmaz.
 
 | # | Girdi (Şirket-1, asOf 2027-01-10) | Beklenen |
