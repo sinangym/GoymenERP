@@ -96,6 +96,8 @@ describe('H-11 today rates', () => {
     expect(fakes.resolve.mock.calls.map((call) => [call[0], call[1], call[2]]))
       .toEqual([[COMPANY, todayInIstanbul(), 'USD'], [COMPANY, todayInIstanbul(), 'EUR']])
     expect(chip.getAttribute('href')).toBe('/ayarlar/kurlar')
+    // The bulletin day is written beside the rates (H-11).
+    expect(within(chip).getByTestId('today-rates-chip-day').textContent).toBe('13.12')
     expect(within(chip).getByText('34,5678')).toBeTruthy()
     expect(within(chip).getByText('1.036,1234')).toBeTruthy()
     expect(chip.getAttribute('aria-label')).toBe(`${T.chipLabel}: USD/TRY 34,5678, EUR/TRY 1.036,1234`)
@@ -115,7 +117,8 @@ describe('H-11 today rates', () => {
     expect((chip.querySelector('[data-currency="EUR"]') as HTMLElement).textContent).toBe(`EUR${T.unavailable}`)
     const eur = screen.getByTestId('today-rates-card').querySelector('[data-currency="EUR"]') as HTMLElement
     expect(eur.textContent).toContain(T.unavailable)
-    expect(eur.textContent).toContain(T.noRate)
+    expect(eur.textContent).toContain(T.none)
+    expect(eur.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('names the half-day rule when the server applied it', async () => {
@@ -137,13 +140,25 @@ describe('H-11 today rates', () => {
     expect(screen.queryByTestId('today-rates-card')).toBeNull()
   })
 
-  it('shows the card\'s error state (with retry) when a read fails; the chip stays without numbers it does not have', async () => {
+  it('a read that fails shows a quiet "Kur yok" for that currency, no error box; the other currency still shows', async () => {
     fakes.capabilities.add(CAPABILITY.settingsExchangeRates)
     answer({ USD: { type: 'http', status: 503 }, EUR: resolvedRate('EUR', '36.1234') })
     renderBoth()
-    const card = await screen.findByTestId('today-rates-card')
-    await waitFor(() => expect(card.querySelector('[data-state]')?.getAttribute('data-state')).toBe('service-unavailable'))
-    const chip = screen.getByTestId('today-rates-chip')
+    const chip = await screen.findByTestId('today-rates-chip')
     expect((chip.querySelector('[data-currency="USD"]') as HTMLElement).textContent).toBe(`USD${T.unavailable}`)
+    expect((chip.querySelector('[data-currency="EUR"]') as HTMLElement).textContent).toBe('EUR36,1234')
+    const card = screen.getByTestId('today-rates-card')
+    expect((card.querySelector('[data-currency="USD"]') as HTMLElement).textContent).toContain(T.none)
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+    expect(card.querySelector('[data-state]')).toBeNull()
+  })
+
+  it('a query that throws shows the card\'s quiet "Kur yok" and no chip', async () => {
+    fakes.capabilities.add(CAPABILITY.settingsExchangeRates)
+    fakes.resolve.mockRejectedValue(new Error('SENTETIK network down'))
+    renderBoth()
+    expect((await screen.findByTestId('today-rates-none')).textContent).toBe(T.none)
+    expect(screen.queryByTestId('today-rates-chip')).toBeNull()
+    expect(screen.getByTestId('today-rates-card').querySelector('[role="alert"]')).toBeNull()
   })
 })

@@ -26,6 +26,10 @@
   color: var(--goy-ds-color-text-tertiary);
 }
 
+.chipDay {
+  color: var(--goy-ds-color-text-tertiary);
+}
+
 .chipCode {
   color: var(--goy-ds-color-text-secondary);
   margin-right: 4px;
@@ -61,6 +65,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rateNote,
 .rate .rateNote {
   color: var(--goy-ds-color-text-tertiary);
   font-size: 0.8125rem;

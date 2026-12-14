@@ -5,7 +5,7 @@
  */
 import { Link } from 'react-router'
 import { StateBlock } from './StateBlock'
-import { classifyOutcome, type RemoteViewState, type ViewOutcome } from './uiState'
+import type { ViewOutcome } from './uiState'
 import { TODAY_RATE_CURRENCIES, useTodayRates } from './useTodayRates'
 import { TODAY_RATES_TEXT as T } from './todayRatesText'
 import { CAPABILITY, CAPABILITY_ROUTE } from './capabilities'
@@ -27,6 +27,11 @@ function rateText(answer: Resolved | null): string {
   return answer === null ? T.unavailable : formatDecimalTextTr(answer.sellingRate) ?? answer.sellingRate
 }
 
+/** The bulletin day the server resolved today's rates to (the first resolved currency's). */
+function bulletinDay(outcomes: readonly ViewOutcome<ExchangeRateResolution>[]): string | null {
+  return outcomes.map(resolved).find((answer) => answer !== null)?.bulletinDate ?? null
+}
+
 function refused(outcomes: readonly ViewOutcome<ExchangeRateResolution>[] | undefined): boolean {
   return outcomes?.some((outcome) => outcome.type === 'http' && outcome.status === 403) ?? false
 }
@@ -40,6 +45,8 @@ export function TodayRatesChip() {
     <Link to={RATES_ROUTE} className={styles.chip} title={T.chipTitle(formatDate(rateDay))}
       aria-label={`${T.chipLabel}: ${TODAY_RATE_CURRENCIES.map((code, index) => `${T.rateLabel(code)} ${rateText(resolved(outcomes[index]))}`).join(', ')}`}
       data-testid="today-rates-chip">
+      {bulletinDay(outcomes) === null ? null
+        : <span className={styles.chipDay} data-testid="today-rates-chip-day">{T.chipDay(formatDate(bulletinDay(outcomes) as string))}</span>}
       {TODAY_RATE_CURRENCIES.map((code, index) => (
         <span key={code} className={styles.chipRate} data-currency={code}>
           <span className={styles.chipCode}>{code}</span>{rateText(resolved(outcomes[index]))}
@@ -57,19 +64,16 @@ export function TodayRatesCard() {
   if (query.data === undefined) {
     return <section className={styles.card} aria-labelledby="today-rates-heading" data-testid="today-rates-card">
       {heading}
-      <StateBlock state={query.isError ? { kind: 'network-error' } : { kind: 'initial-loading' }} subject={T.cardSubject}
-        onRetry={() => void query.refetch()} />
+      {query.isError ? <p className={styles.rateNote} data-testid="today-rates-none">{T.none}</p>
+        : <StateBlock state={{ kind: 'initial-loading' }} subject={T.cardSubject} />}
     </section>
   }
   const { rateDay, outcomes } = query.data
-  const failed = outcomes.find((outcome) => outcome.type !== 'ok-single')
   return (
     <section className={styles.card} aria-labelledby="today-rates-heading" data-testid="today-rates-card">
       {heading}
       <p>{T.cardIntro(formatDate(rateDay))}</p>
-      {failed !== undefined
-        ? <StateBlock state={classifyOutcome(failed) as RemoteViewState<unknown>} subject={T.cardSubject} onRetry={() => void query.refetch()} />
-        : <dl className={styles.rates}>
+      <dl className={styles.rates}>
           {TODAY_RATE_CURRENCIES.map((code, index) => {
             const answer = resolved(outcomes[index])
             return (
@@ -77,13 +81,13 @@ export function TodayRatesCard() {
                 <dt>{T.rateLabel(code)}</dt>
                 <dd>{rateText(answer)}</dd>
                 <dd className={styles.rateNote}>
-                  {answer === null ? T.noRate : T.bulletinOf(formatDate(answer.bulletinDate))}
+                  {answer === null ? T.none : T.bulletinOf(formatDate(answer.bulletinDate))}
                   {answer?.halfDayRuleApplied ? <> · {T.halfDay}</> : null}
                 </dd>
               </div>
             )
           })}
-        </dl>}
+      </dl>
       <p><Link to={RATES_ROUTE}>{T.openRates}</Link></p>
     </section>
   )
