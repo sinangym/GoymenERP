@@ -1302,7 +1302,18 @@ SINAN-CEVAP 7655514554:
   sayılır: havuz, açık alacak toplamından bağlı evrakların kalemleri düşülerek bulunur ve en eski karşılıksızdan (karşılıksız günü,
   vade, kimlik) başlayarak min(evrak, kalan havuz) dağıtılır; evraklı risk ile karşılığı aynı tutardır, durum adımı yoktur.
   Bağlanmamış açılış karşılıksız evrakı yukarıdaki kuralla bütün riskiyle kalır (sınır uygulanmaz).
-  Geçmiş tarihli risk görünümü ve kredi paneli bu sınırı uygulamaz (açık nokta).
+  **SINAN-CEVAP 7699654748:** kredi paneli (ve teminat hesabı görünümü) evraklı riski satış riskiyle aynı kuralla
+  (`FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync`, tek yer) gösterir; iki rakam aynıdır. Geçmiş tarihli
+  çek/senet risk görünümü (`GET /api/v1/finance/customer-instruments/risk`) bağsız canlı karşılıksız evrakı tam tutarıyla
+  gösterir ve böyle bir evrak gösterildiğinde yanıtta `uncappedDishonoured = true` döner; ekran (Çek/senet riski bloğu ve
+  ana sayfa risk kartı) "geçmiş tarihte sınır uygulanmaz" notunu yalnız o zaman gösterir. Bugünkü satış riskinde sınır sürer.
+  **Geri alınabilir uygulama ayrıntıları** (karar değil, değiştirilebilir): "en eski" sırası karşılıksız günü (`StatusChangedOn`),
+  sonra vade, sonra kimliktir; bağlanmamış açılış 4/5 evrakı sınırsız ve tam tutarıyla kalır; havuz yalnız açık alacak
+  kalemlerinden oluşur (dağıtılmamış tahsilat dağıtılana kadar düşmez); bakiye devriyle bu hesaba gelen ve evrakı başka hesapta
+  duran bağlı kalem bu hesabın havuzunda sayılır; müşteriye iade edilmiş (`ReturnedToCustomer`) açılış evrakının hâlâ açık
+  yeniden açılan kalemi bir evrakı karşılamadığı için havuzda kalır (bağlı sayılan kalemler yalnız 4/5'teki evrakınkilerdir).
+  Tarihli risk görünümünde "bugün" kuralı: istenen gün şirket iş günü bugün veya sonrasıysa sınır uygulanır, öncesiyse
+  uygulanmaz (iş günü okunamazsa uygulanmaz ve not çıkar).
 - **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
   (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
   Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda

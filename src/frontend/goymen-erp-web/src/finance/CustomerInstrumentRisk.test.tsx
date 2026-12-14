@@ -8,7 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { CustomerInstrumentRiskBlock } from './CustomerInstrumentRisk'
 import { decodeCustomerInstrumentRisk } from './customerInstrumentContract'
 import { INSTRUMENT_COMPANY, riskBody, riskFigures } from './customerInstrumentFixtures'
-import { RISK_EMPTY, RISK_TITLE } from './customerInstrumentText'
+import { RISK_EMPTY, RISK_TITLE, RISK_UNCAPPED_NOTE } from './customerInstrumentText'
 import { AMOUNT_REDACTED } from './financeText'
 import { body, found, recordingPort, renderFinance } from './testHarness'
 
@@ -41,6 +41,18 @@ describe('customer instrument risk decoder', () => {
     const redactedWithDigits = riskFigures({ collected: { count: 1, amount: null } })
     ;(redactedWithDigits.openExposure as Record<string, unknown>).amount = { disclosure: 'Redacted', money: { amount: '1', currencyId: 'x' } }
     expect(decodeCustomerInstrumentRisk(riskBody(redactedWithDigits), INSTRUMENT_COMPANY).ok).toBe(false)
+  })
+
+  it('carries the uncapped-dishonoured flag and refuses a body without it or with a non-boolean', () => {
+    const flagged = decodeCustomerInstrumentRisk({ ...riskBody(FIGURES), uncappedDishonoured: true }, INSTRUMENT_COMPANY)
+    expect(flagged.ok && flagged.value.uncappedDishonoured).toBe(true)
+    const plain = decodeCustomerInstrumentRisk(riskBody(FIGURES), INSTRUMENT_COMPANY)
+    expect(plain.ok && plain.value.uncappedDishonoured).toBe(false)
+    const missing: Record<string, unknown> = { ...riskBody(FIGURES) }
+    delete missing.uncappedDishonoured
+    expect(decodeCustomerInstrumentRisk(missing, INSTRUMENT_COMPANY).ok).toBe(false)
+    expect(decodeCustomerInstrumentRisk({ ...riskBody(FIGURES), uncappedDishonoured: 'true' }, INSTRUMENT_COMPANY).ok)
+      .toBe(false)
   })
 })
 
@@ -94,6 +106,20 @@ describe('CustomerInstrumentRiskBlock', () => {
       .toEqual(['1', AMOUNT_REDACTED])
     expect(within(total).getAllByText(AMOUNT_REDACTED)).toHaveLength(9)
     expect(view.container.querySelectorAll('[data-amount-kind="visible"]')).toHaveLength(0)
+  })
+
+  it('notes that the dated view does not cap a live dishonoured cheque only when the server says one is shown', async () => {
+    const flagged = recordingPort(() => found({ ...riskBody(FIGURES), uncappedDishonoured: true }))
+    const first = renderFinance(<CustomerInstrumentRiskBlock party={null} />, { port: flagged.port })
+    const block = await screen.findByRole('region', { name: RISK_TITLE })
+    expect((await within(block).findByRole('note')).textContent).toBe(RISK_UNCAPPED_NOTE)
+    first.unmount()
+
+    const plain = recordingPort(() => found(riskBody(FIGURES)))
+    renderFinance(<CustomerInstrumentRiskBlock party={null} />, { port: plain.port })
+    const again = await screen.findByRole('region', { name: RISK_TITLE })
+    await within(again).findByText(/^Şirket toplamı/)
+    expect(within(again).queryByText(RISK_UNCAPPED_NOTE)).toBeNull()
   })
 
   it('is hidden without the read grant and says when there is nothing', async () => {

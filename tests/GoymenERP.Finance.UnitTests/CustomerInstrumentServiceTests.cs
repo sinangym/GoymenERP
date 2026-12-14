@@ -386,6 +386,7 @@ public sealed partial class CustomerInstrumentServiceTests
         var empty = await RiskAsync(customer);
         Assert.Empty(empty.Customers);
         Assert.Empty(empty.Totals);
+        Assert.False(empty.UncappedDishonoured);
 
         var first = await run.ReceiveAsync(Receive());
         var second = await run.ReceiveAsync(Receive() with { SerialNumber = "SENTETIK-CEK-0002", Money = new MoneyText("700.00", Currency) });
@@ -402,6 +403,9 @@ public sealed partial class CustomerInstrumentServiceTests
         }
 
         var view = await RiskAsync(customer);
+        // SINAN-CEVAP 7699654748 (#1365 review B P2-2): on a day before today the live bounced cheque (no item of its own) is
+        // shown at its whole face value — the open-receivable cap is not applied to a past day — and the view says so.
+        Assert.True(view.UncappedDishonoured);
         var after = Assert.Single(view.Customers).Figures;
         // P3-1: an empty bucket is a zero at the currency scale.
         Assert.Equal((0, "0.00"), (after.InPortfolioNotDue.Count, after.InPortfolioNotDue.Amount.Money!.Amount));
@@ -410,12 +414,24 @@ public sealed partial class CustomerInstrumentServiceTests
         Assert.Equal((1, "700.00"), (after.OpenExposure.Count, after.OpenExposure.Amount.Money!.Amount));
         Assert.Equal(after, Assert.Single(view.Totals).Figures);
 
-        // A later date after the last step changes nothing.
-        Assert.Equal(after, (await RiskAsync(customer with { AsOf = new DateOnly(2027, 1, 1) })).Customers.Single().Figures);
+        // A later past date after the last step changes nothing.
+        Assert.Equal(after, (await RiskAsync(customer with { AsOf = new DateOnly(2026, 12, 10) })).Customers.Single().Figures);
+        // Today or later (here a far day, always after the system clock's business day): the Sales risk's cap applies. No
+        // open receivable is seeded, so the bounced 700 counts 0 — out of the dishonoured bucket and the exposure — and no
+        // note is due.
+        var capped = await RiskAsync(customer with { AsOf = new DateOnly(2099, 12, 31) });
+        Assert.False(capped.UncappedDishonoured);
+        var cappedFigures = Assert.Single(capped.Customers).Figures;
+        Assert.Equal((0, "0.00"), (cappedFigures.Dishonoured.Count, cappedFigures.Dishonoured.Amount.Money!.Amount));
+        Assert.Equal((0, "0.00"), (cappedFigures.OpenExposure.Count, cappedFigures.OpenExposure.Amount.Money!.Amount));
+        Assert.Equal((1, "1000.00"), (cappedFigures.Collected.Count, cappedFigures.Collected.Amount.Money!.Amount));
 
         // POINT IN TIME (K3 5332370492 P2-1): the picture ON the day, from the dated history.
         Assert.Empty((await RiskAsync(customer with { AsOf = new DateOnly(2026, 9, 19) })).Customers);
-        var onReceipt = (await RiskAsync(customer with { AsOf = new DateOnly(2026, 9, 22) })).Customers.Single().Figures;
+        var receiptDay = await RiskAsync(customer with { AsOf = new DateOnly(2026, 9, 22) });
+        // Before its dishonour no instrument is shown uncapped: no note.
+        Assert.False(receiptDay.UncappedDishonoured);
+        var onReceipt = receiptDay.Customers.Single().Figures;
         Assert.Equal((2, "1700.00"), (onReceipt.InPortfolioNotDue.Count, onReceipt.InPortfolioNotDue.Amount.Money!.Amount));
         Assert.Equal((0, "0.00"), (onReceipt.Dishonoured.Count, onReceipt.Dishonoured.Amount.Money!.Amount));
         // Collected on 2026-10-16: on 2026-10-01 it was still in the portfolio, not yet due — and open exposure.
@@ -429,7 +445,9 @@ public sealed partial class CustomerInstrumentServiceTests
 
         // Company total (no scope) = this company's instruments only; another company sees none.
         Assert.Equal(after, Assert.Single((await RiskAsync(new CustomerInstrumentRiskRequest(asOf, null, null))).Totals).Figures);
-        Assert.Empty((await RiskAsync(new CustomerInstrumentRiskRequest(asOf, null, null), OtherCompany)).Customers);
+        var other = await RiskAsync(new CustomerInstrumentRiskRequest(asOf, null, null), OtherCompany);
+        Assert.Empty(other.Customers);
+        Assert.False(other.UncappedDishonoured);
 
         await using (var reader = run.Instruments("reader", Company))
         {

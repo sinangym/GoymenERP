@@ -687,11 +687,19 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
 
         AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 80m));
         AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 80m));
-        // The newer one alone would take 50: the order decides, not the face values.
-        await using var swapped = await Run.CreateAsync([Row("80.00", "80.00")], payments: [],
-            instruments: [Dishonoured("60.00", new DateOnly(2026, 11, 20)), Dishonoured("50.00", new DateOnly(2026, 11, 10))]);
-        AssertAmounts((await swapped.Port(Company).ReadPartyRiskAsync(Party, Account)).DocumentaryRisk!,
-            new SalesPartyRiskAmountV1(Try, 80m));
+        // #1365 review B P3-3: the order is per cheque (the totals cannot show it) — the older takes its whole 60, the newer
+        // what is left (20); with the days swapped the older 50 takes 50 and the newer 60 only 30.
+        Assert.Equal([(older.Id, "60"), (newer.Id, "20")], await PerChequeAsync(run, older.Id, newer.Id));
+        var olderSmall = Dishonoured("50.00", new DateOnly(2026, 11, 10));
+        var newerLarge = Dishonoured("60.00", new DateOnly(2026, 11, 20));
+        await using var swapped = await Run.CreateAsync([Row("80.00", "80.00")], payments: [], instruments: [newerLarge, olderSmall]);
+        Assert.Equal([(olderSmall.Id, "50"), (newerLarge.Id, "30")], await PerChequeAsync(swapped, olderSmall.Id, newerLarge.Id));
+        // Same dishonour day: the earlier due date goes first.
+        var dueFirst = Dishonoured("60.00", new DateOnly(2026, 11, 10));
+        dueFirst.DueOn = new DateOnly(2026, 10, 1);
+        var dueLater = Dishonoured("50.00", new DateOnly(2026, 11, 10));
+        await using var byDue = await Run.CreateAsync([Row("80.00", "80.00")], payments: [], instruments: [dueLater, dueFirst]);
+        Assert.Equal([(dueFirst.Id, "60"), (dueLater.Id, "20")], await PerChequeAsync(byDue, dueFirst.Id, dueLater.Id));
         // Without a TRY receivable the TRY cheque counts 0 even though the account owes in USD.
         await using var otherCurrency = await Run.CreateAsync([Row("500.00", "500.00", currency: Usd)], payments: [],
             instruments: [Dishonoured("60.00", new DateOnly(2026, 11, 10))]);
@@ -775,6 +783,17 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         AssertAmounts(answer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 60m));
         AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 60m));
         AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 60m));
+    }
+
+    /// <summary>The amount each named cheque counts, from the one shared rule (in the order the ids are given).</summary>
+    private static async Task<List<(Guid, string)>> PerChequeAsync(Run run, params Guid[] ids)
+    {
+        await using var db = run.Context(Seeded());
+        var counted = await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(db, Company, Party, Account,
+            CancellationToken.None);
+        Assert.NotNull(counted);
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return [.. ids.Select(id => (id, decimal.Parse(counted!.Single(row => row.Id == id).Amount.Text, culture).ToString("0.##", culture)))];
     }
 
     private static CompanyContext Seeded()

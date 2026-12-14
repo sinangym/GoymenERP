@@ -205,7 +205,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     internal async Task<SalesPartyRiskFigureV1> OpenReceivablesAsync(Guid companyId, Guid partyId, Guid companyAccountId,
         CancellationToken cancellationToken, bool netPayments = true)
     {
-        if (await ReceivableItemSumsAsync(companyId, partyId, companyAccountId, null, cancellationToken) is not { } sums)
+        if (await ReceivableItemSumsAsync(dbContext, companyId, partyId, companyAccountId, null, cancellationToken) is not { } sums)
         {
             return Unavailable();
         }
@@ -249,8 +249,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// <see cref="OpenReceivablesAsync"/> counts), less the items in <paramref name="excludedItemIds"/>; null when a row cannot be
     /// read (no partial sum).
     /// </summary>
-    private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReceivableItemSumsAsync(Guid companyId, Guid partyId,
-        Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken)
+    private static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReceivableItemSumsAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid partyId, Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken)
     {
         var open = FinanceOpenItemStatuses.Open;
         // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
@@ -262,7 +262,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == receivable)
             .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.SourceKind, row.OutstandingAmountText })
             .ToListAsync(cancellationToken);
-        var itemAssignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
+        var itemAssignments = await AssignmentsAsync(dbContext, companyId, FinanceBalanceAssignmentKinds.OpenItem,
             rows.Select(row => row.Id).ToList(), cancellationToken);
 
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
@@ -454,70 +454,18 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     {
         const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
         const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
-        const int bounced = (int)CustomerInstrumentStatus.Bounced;
-        const int protested = (int)CustomerInstrumentStatus.Protested;
         const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
-        var rows = await dbContext.CustomerInstruments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
-                && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
-                    || row.Status == endorsed))
-            .Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn })
-            .ToListAsync(cancellationToken);
-        // P2-e3 (SINAN-CEVAP 7655514554 item 1) and P2-e3c (7696971544 item 1): a dishonoured instrument linked to an open item
-        // (KarsiliksizEvrak line, or its re-opened opening receivable) counts only what is not yet collected on that item (a
-        // DishonouredSettled one is not read at all).
-        var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Status))
-            .Select(row => row.Id).ToList();
-        var claimed = new HashSet<Guid>();
-        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimed) is not { } collected)
+        if (await DocumentaryInstrumentsAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken) is not { } rows)
         {
             var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
             return (unreadable, unreadable);
-        }
-
-        // SINAN-CEVAP 7697199223 item 3: a live dishonoured instrument (no opening status, so no item of its own) is capped by the
-        // open receivable pool, oldest first. An opening instrument left unlinked keeps its whole face value (README P2-e3,
-        // #1325 review B P3-1: the cautious side), and so does one whose re-opened item cannot be found.
-        var unlinked = rows.Where(row => row.Status is bounced or protested && row.OpeningStatus is null
-            && !collected.ContainsKey(row.Id)).ToList();
-        var capped = new Dictionary<Guid, FinanceExactDecimalText>();
-        if (unlinked.Count > 0)
-        {
-            if (await ReceivableItemSumsAsync(companyId, partyId, companyAccountId, claimed, cancellationToken) is not { } pool)
-            {
-                var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
-                return (unreadable, unreadable);
-            }
-
-            // The dishonour day: a bounced / protested instrument's status date is the day of the step that made it so (no user
-            // step leaves 4 / 5 for another dishonoured status), the same date its dishonour movement carries.
-            foreach (var row in unlinked.OrderBy(row => row.StatusChangedOn).ThenBy(row => row.DueOn).ThenBy(row => row.Id))
-            {
-                if (!FinanceDishonouredInstrumentLink.TryCapped(row.AmountText, pool.GetValueOrDefault(row.CurrencyId), out var amount,
-                        out var left))
-                {
-                    var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
-                    return (unreadable, unreadable);
-                }
-
-                capped[row.Id] = amount;
-                pool[row.CurrencyId] = left;
-            }
         }
 
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         var covering = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
-            if (row.CurrencyId == Guid.Empty
-                || !FinanceDishonouredInstrumentLink.TryRemaining(row.AmountText, collected.GetValueOrDefault(row.Id), out var amount))
-            {
-                var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
-                return (unreadable, unreadable);
-            }
-
-            if (capped.TryGetValue(row.Id, out var cap)) amount = cap;
-
+            var amount = row.Amount;
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(amount) : amount;
             // P2-f2: an opening instrument in the portfolio or at the bank whose receivable the opening closed (Mikro's way)
             // has no open receivable to take out of the balance; it is documentary risk only, like an endorsed one. Once
@@ -530,6 +478,96 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         }
 
         return (Figure(sums, DocumentaryRiskSource, OpenItemUnreadable), Figure(covering, DocumentaryRiskSource, OpenItemUnreadable));
+    }
+
+    /// <summary>One instrument in the documentary risk and the amount it counts there (its face value, less what a linked item
+    /// collected, or capped by the open receivable pool).</summary>
+    internal sealed record DocumentaryInstrument(Guid Id, int Status, int? OpeningStatus, Guid CurrencyId, string AmountText,
+        FinanceExactDecimalText Amount);
+
+    /// <summary>
+    /// The ONE documentary-risk amount rule, read by the Sales risk (<see cref="DocumentaryRiskAsync"/>) and the Finance credit
+    /// panel / collateral view (<see cref="FinancePartyCollateralService.PortfolioAsync"/>) so both show the same figure: every
+    /// instrument of the account in the portfolio, at the bank, bounced, protested or endorsed, with the amount it counts
+    /// (P2-e3 / P2-e3c linked items, SINAN-CEVAP 7697199223 item 3 cap — see <see cref="DocumentaryRiskAsync"/>). A null
+    /// <paramref name="partyId"/> reads the account's instruments whatever their party (the collateral view); the cap's pool is
+    /// then the one party the live dishonoured instruments name (two parties → null). Null when anything cannot be read.
+    /// </summary>
+    internal static async Task<List<DocumentaryInstrument>?> DocumentaryInstrumentsAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid? partyId, Guid companyAccountId, CancellationToken cancellationToken)
+    {
+        const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+        const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protested = (int)CustomerInstrumentStatus.Protested;
+        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        var query = dbContext.CustomerInstruments.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId
+                && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
+                    || row.Status == endorsed));
+        if (partyId is { } party) query = query.Where(row => row.PartyId == party);
+        var rows = await query
+            .Select(row => new
+            {
+                row.Id, row.PartyId, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn,
+            })
+            .ToListAsync(cancellationToken);
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1) and P2-e3c (7696971544 item 1): a dishonoured instrument linked to an open item
+        // (KarsiliksizEvrak line, or its re-opened opening receivable) counts only what is not yet collected on that item (a
+        // DishonouredSettled one is not read at all).
+        var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Status))
+            .Select(row => row.Id).ToList();
+        var claimed = new HashSet<Guid>();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimed) is not { } collected)
+        {
+            return null;
+        }
+
+        // SINAN-CEVAP 7697199223 item 3: a live dishonoured instrument (no opening status, so no item of its own) is capped by the
+        // open receivable pool, oldest first. An opening instrument left unlinked keeps its whole face value (README P2-e3,
+        // #1325 review B P3-1: the cautious side), and so does one whose re-opened item cannot be found.
+        var unlinked = rows.Where(row => row.Status is bounced or protested && row.OpeningStatus is null
+            && !collected.ContainsKey(row.Id)).ToList();
+        var capped = new Dictionary<Guid, FinanceExactDecimalText>();
+        if (unlinked.Count > 0)
+        {
+            var parties = unlinked.Select(row => row.PartyId).Distinct().ToList();
+            if (parties.Count != 1
+                || await ReceivableItemSumsAsync(dbContext, companyId, parties[0], companyAccountId, claimed, cancellationToken)
+                    is not { } pool)
+            {
+                return null;
+            }
+
+            // The dishonour day: a bounced / protested instrument's status date is the day of the step that made it so (no user
+            // step leaves 4 / 5 for another dishonoured status), the same date its dishonour movement carries.
+            foreach (var row in unlinked.OrderBy(row => row.StatusChangedOn).ThenBy(row => row.DueOn).ThenBy(row => row.Id))
+            {
+                if (!FinanceDishonouredInstrumentLink.TryCapped(row.AmountText, pool.GetValueOrDefault(row.CurrencyId), out var amount,
+                        out var left))
+                {
+                    return null;
+                }
+
+                capped[row.Id] = amount;
+                pool[row.CurrencyId] = left;
+            }
+        }
+
+        var result = new List<DocumentaryInstrument>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (row.CurrencyId == Guid.Empty
+                || !FinanceDishonouredInstrumentLink.TryRemaining(row.AmountText, collected.GetValueOrDefault(row.Id), out var amount))
+            {
+                return null;
+            }
+
+            result.Add(new DocumentaryInstrument(row.Id, row.Status, row.OpeningStatus, row.CurrencyId, row.AmountText,
+                capped.TryGetValue(row.Id, out var cap) ? cap : amount));
+        }
+
+        return result;
     }
 
     /// <summary>Exact per-currency sums as an available figure (taxes included), or Unavailable when one does not fit a decimal.</summary>
@@ -799,8 +837,12 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         return sums;
     }
 
-    private async Task<ILookup<Guid, FinancePartyBalanceAssignmentRow>> AssignmentsAsync(Guid companyId, int kind,
-        IReadOnlyList<Guid> sourceIds, CancellationToken cancellationToken) => sourceIds.Count == 0
+    private Task<ILookup<Guid, FinancePartyBalanceAssignmentRow>> AssignmentsAsync(Guid companyId, int kind,
+        IReadOnlyList<Guid> sourceIds, CancellationToken cancellationToken) =>
+        AssignmentsAsync(dbContext, companyId, kind, sourceIds, cancellationToken);
+
+    private static async Task<ILookup<Guid, FinancePartyBalanceAssignmentRow>> AssignmentsAsync(FinanceDbContext dbContext,
+        Guid companyId, int kind, IReadOnlyList<Guid> sourceIds, CancellationToken cancellationToken) => sourceIds.Count == 0
         ? Array.Empty<FinancePartyBalanceAssignmentRow>().ToLookup(row => row.SourceId)
         : (await dbContext.PartyBalanceAssignments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.Kind == kind && sourceIds.Contains(row.SourceId))

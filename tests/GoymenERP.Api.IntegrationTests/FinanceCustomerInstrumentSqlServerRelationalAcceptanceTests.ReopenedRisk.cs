@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
@@ -157,6 +158,171 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         await AssertRiskAsync(run, owners, receivable: 70m, documentary: 70m);
         // No status step: the bounced cheque stays bounced, whatever its capped amount.
         Assert.Equal("4|2", await InstrumentAsync(run, bounced.Id));
+    }
+
+    [SqlServerFact]
+    public async Task The_credit_panel_shows_the_same_capped_documentary_risk_as_the_sales_risk_as_the_customer_pays()
+    {
+        // SINAN-CEVAP 7699654748: one rule for both — invoice 100 + live bounced cheque 100 -> 100 and 100; pay 30 -> 70 and 70.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var invoice = await SeedOpeningInvoiceAsync(run, owners, "100.00");
+        var bounced = await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-PANEL-KARSILIKSIZ-1", Money = new MoneyText("100.00", Currency),
+        });
+        await DishonourAsync(run, owners, bounced.Id, new DateOnly(2026, 12, 2), "panel-bounce");
+        Assert.Equal((100m, 100m), await PanelAndSalesDocumentaryAsync(run, owners));
+
+        var payment = await CollectAsync(run, owners, "SENTETIK-PANEL-TAHSIL-1", "30.00", "panel-pay");
+        Assert.Equal(CommandOutcome.Succeeded,
+            (await AllocateAsync(run, payment, invoice, "1", "30.00", "panel-pay", new DateOnly(2026, 12, 6))).Outcome);
+
+        Assert.Equal((70m, 70m), await PanelAndSalesDocumentaryAsync(run, owners));
+    }
+
+    [SqlServerFact]
+    public async Task The_dated_risk_view_keeps_a_live_bounced_cheques_face_value_and_flags_it_only_while_one_is_shown()
+    {
+        // SINAN-CEVAP 7699654748 (#1365 review B P2-2): a view of a day before today applies no open-receivable cap and says so
+        // only when such a cheque is shown; a view of today or later caps it like the Sales risk and needs no note.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        await SeedOpeningInvoiceAsync(run, owners, "30.00");
+        var bounced = await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-NOT-KARSILIKSIZ-1", Money = new MoneyText("100.00", Currency),
+        });
+        Assert.False(await UncappedAsync(run, owners, new DateOnly(2026, 12, 10)));
+        await DishonourAsync(run, owners, bounced.Id, new DateOnly(2026, 12, 2), "note-bounce");
+
+        // The Sales risk caps it at the open receivable (30); a past day's view shows 100 and the flag.
+        await AssertRiskAsync(run, owners, receivable: 30m, documentary: 30m);
+        Assert.Equal("100.00", (await RiskViewAsync(run, owners, new DateOnly(2026, 12, 10))).Dishonoured.Amount.Money!.Amount);
+        Assert.True(await UncappedAsync(run, owners, new DateOnly(2026, 12, 10)));
+        // Today or later (a far day, always after the business day of the clock): 30, as in the Sales risk, and no note.
+        Assert.Equal("30.00", (await RiskViewAsync(run, owners, new DateOnly(2099, 12, 31))).Dishonoured.Amount.Money!.Amount);
+        Assert.False(await UncappedAsync(run, owners, new DateOnly(2099, 12, 31)));
+        // Before the dishonour day the cheque was in the portfolio: no note.
+        Assert.False(await UncappedAsync(run, owners, new DateOnly(2026, 12, 1)));
+
+        // An opening cheque dishonoured live is linked to its own re-opened item: shown, but never flagged.
+        var linked = Owners.For(CompanyA);
+        var opening = await SeedOpeningChequeAsync(run, linked, "SENTETIK-NOT-ACILIS-1", "100.00");
+        await DishonourAsync(run, linked, opening, new DateOnly(2026, 12, 1), "note-opening-bounce");
+        Assert.Equal("100.00", (await RiskViewAsync(run, linked, new DateOnly(2026, 12, 10))).Dishonoured.Amount.Money!.Amount);
+        Assert.False(await UncappedAsync(run, linked, new DateOnly(2026, 12, 10)));
+    }
+
+    [SqlServerFact]
+    public async Task An_opening_endorsed_cheque_bounced_live_settles_keeping_its_endorsee_and_a_release_steps_it_back()
+    {
+        // #1365 review A P3-3 / review B P1-1: opening status 7 (endorsed in Mikro), dishonoured live (7 -> 4, the endorsee
+        // kept, ONE re-opened item); its full collection steps it to 10 with the endorsee (CK_CustomerInstruments_State admits
+        // it), a release steps it back to 4. SINAN-CEVAP 7696971544 item 1.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var supplier = (Party: Guid.NewGuid(), Account: Guid.NewGuid());
+        var cheque = await SeedOpeningEndorsedChequeAsync(run, owners, supplier, "SENTETIK-ACILIS-CIRO-1", "100.00");
+        await using (var clerk = run.Instruments(CompanyA, owners))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("opening-endorsed-bounce"),
+                new CustomerInstrumentStatusChangeRequest(cheque, "1", CustomerInstrumentTransition.Dishonour,
+                    new DateOnly(2026, 12, 1), null, null), CancellationToken.None)).Outcome);
+        }
+
+        Assert.Equal($"4|2|{supplier.Account:D}", await EndorsedInstrumentAsync(run, cheque));
+        var itemId = await run.ScalarAsync<Guid>("SELECT Id FROM finance.OpenItems WHERE SourceId = @i AND SourceKind = @k",
+            ("@i", cheque), ("@k", FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable));
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+
+        var receipt = await CollectAsync(run, owners, "SENTETIK-CIRO-TAHSIL-1", "100.00", "opening-endorsed-pay");
+        var full = await AllocateAsync(run, receipt, itemId, "1", "100.00", "opening-endorsed-pay", new DateOnly(2026, 12, 6));
+        Assert.Equal(CommandOutcome.Succeeded, full.Outcome);
+        Assert.Equal($"10|3|{supplier.Account:D}", await EndorsedInstrumentAsync(run, cheque));
+        Assert.Equal("7>4|2;4>10|3", await MovementsAsync(run, cheque));
+        await AssertRiskAsync(run, owners, receivable: null, documentary: null);
+
+        await using (var allocation = run.Allocations(CompanyA))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await allocation.Service.ReleaseAsync(allocation.Context,
+                Key("opening-endorsed-release"), new ReleaseFinanceAllocationRequest(full.Resource!.Id, "1", "2",
+                    "SENTETIK yanlış dağıtım", new DateOnly(2026, 12, 8)), CancellationToken.None)).Outcome);
+        }
+
+        Assert.Equal($"4|4|{supplier.Account:D}", await EndorsedInstrumentAsync(run, cheque));
+        Assert.Equal("7>4|2;4>10|3;10>4|4", await MovementsAsync(run, cheque));
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+    }
+
+    private static Task<string> EndorsedInstrumentAsync(Run run, Guid instrument) => run.ScalarAsync<string>(
+        "SELECT CONCAT([Status], '|', Version, '|', LOWER(CONVERT(char(36), EndorseeCompanyAccountId))) "
+        + "FROM finance.CustomerInstruments WHERE Id = @i", ("@i", instrument));
+
+    /// <summary>A SENTETIK opening cheque endorsed in Mikro before the opening (opening status 7, its endorsee named).</summary>
+    private static async Task<Guid> SeedOpeningEndorsedChequeAsync(Run run, Owners owners, (Guid Party, Guid Account) supplier,
+        string serial, string amount)
+    {
+        await using var db = run.Context(owners.Company);
+        var now = DateTimeOffset.UtcNow;
+        var openingDay = new DateOnly(2026, 9, 1);
+        var row = new CustomerInstrumentRow
+        {
+            Id = Guid.NewGuid(), CompanyId = owners.Company, Version = 1, Kind = (int)CustomerInstrumentKind.Cheque,
+            Status = (int)CustomerInstrumentStatus.Endorsed, PartyId = owners.Party, CompanyAccountId = owners.Account,
+            SerialNumber = serial, Drawer = "SENTETIK Keşideci", BankName = "SENTETIK Banka", BranchName = "SENTETIK Şube",
+            DueOn = new DateOnly(2026, 11, 15), ReceivedOn = new DateOnly(2026, 8, 15), CurrencyId = Currency, AmountText = amount,
+            ProfileId = ProfileId.ToString(), ProfileVersion = "1", StatusChangedOn = openingDay, OpeningOn = openingDay,
+            OpeningStatus = (int)CustomerInstrumentStatus.Endorsed, EndorseePartyId = supplier.Party,
+            EndorseeCompanyAccountId = supplier.Account, ReceivedBy = "SENTETIK-onaylayan", ReceivedAtUtc = now,
+            UpdatedBy = "SENTETIK-onaylayan", UpdatedAtUtc = now,
+        };
+        db.CustomerInstruments.Add(row);
+        db.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
+        {
+            Id = Guid.NewGuid(), CompanyId = owners.Company, InstrumentId = row.Id, Version = 1, FromStatus = null,
+            // The opening movement names no endorsee (CK_CustomerInstrumentMovements_Endorsee: only 1 -> 7 and 7 -> 4/5 do).
+            ToStatus = row.Status, OccurredOn = openingDay, Note = "SENTETIK açılış (cirolu)", RecordedBy = "SENTETIK-onaylayan",
+            RecordedAtUtc = now, CorrelationId = "SENTETIK-acilis",
+        });
+        await db.SaveChangesAsync();
+        return row.Id;
+    }
+
+    private static async Task<bool> UncappedAsync(Run run, Owners owners, DateOnly asOf)
+    {
+        await using var reader = run.Instruments(CompanyA, owners);
+        var view = await reader.Service.RiskAuthorizedAsync(reader.Context,
+            new CustomerInstrumentRiskRequest(asOf, owners.Party, owners.Account), CancellationToken.None);
+        Assert.Equal(ReadOutcome.Found, view.Outcome);
+        return view.Resource!.UncappedDishonoured;
+    }
+
+    private static async Task<(decimal Panel, decimal Sales)> PanelAndSalesDocumentaryAsync(Run run, Owners owners)
+    {
+        await using var read = run.Context(CompanyA);
+        var company = new CompanyContext();
+        company.Set(CompanyA);
+        var sales = await new FinanceSalesPartyRiskReadPortV1(read, company).ReadPartyRiskAsync(owners.Party, owners.Account);
+        var panel = await new FinancePartyCreditPanelService(read, company, new FixedCurrentUser(run.Actor, CompanyA),
+                new SyntheticPermissions(), new SyntheticParty(owners), new UnavailableCatalog(), TimeProvider.System)
+            .GetAsync(new FinanceContext(CompanyA, run.Actor, "p2e3c-panel", null), owners.Party, owners.Account,
+                CancellationToken.None);
+        Assert.Equal(ReadOutcome.Found, panel.Outcome);
+        var shown = Assert.Single(panel.Resource!.DocumentaryRisk.Amounts);
+        Assert.Equal(Currency, shown.CurrencyId);
+        return (decimal.Parse(shown.Amount, System.Globalization.CultureInfo.InvariantCulture),
+            Assert.Single(sales.DocumentaryRisk!.Amounts).Amount);
+    }
+
+    /// <summary>SENTETIK: no Settings collateral catalog (the panel's documentary figure does not need it).</summary>
+    private sealed class UnavailableCatalog : IFinanceCollateralTypeCatalogReader
+    {
+        public Task<FinanceCollateralTypeCatalogAnswer> ListAsync(Guid companyId, DateOnly asOf, CancellationToken cancellationToken) =>
+            Task.FromResult(FinanceCollateralTypeCatalogAnswer.NotAvailable);
     }
 
     private static Task<string> MovementsAsync(Run run, Guid instrument) => run.ScalarAsync<string>(

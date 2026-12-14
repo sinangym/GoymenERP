@@ -345495,7 +345495,8 @@
           "partyId",
           "companyAccountId",
           "customers",
-          "totals"
+          "totals",
+          "uncappedDishonoured"
         ],
         "type": "object",
         "properties": {
@@ -345532,6 +345533,9 @@
             "items": {
               "$ref": "#/components/schemas/CustomerInstrumentRiskTotal"
             }
+          },
+          "uncappedDishonoured": {
+            "type": "boolean"
           }
         }
       },

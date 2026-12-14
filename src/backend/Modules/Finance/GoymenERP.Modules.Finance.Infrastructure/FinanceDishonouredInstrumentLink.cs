@@ -31,8 +31,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// release steps it back to the dishonoured status it settled from (its last movement's). One returned to the customer is out
 /// of the risk already and never steps.
 /// </para>
-/// A plain live cheque (no opening-closed receivable, so no item of its own) and the invoice items a live endorsed cheque's
-/// dishonour released have no unambiguous item link: they keep their face value until Sinan decides the link (#1189).
+/// A live dishonoured instrument (a plain live cheque, or a live endorsed one that came back unpaid) has no item link of its
+/// own and never steps: SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla") caps its documentary amount by the account's
+/// open receivable instead (<see cref="TryCapped"/>, applied once in
+/// <see cref="FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync"/> for the Sales risk, the credit panel and today's
+/// risk view; SINAN-CEVAP 7699654748).
 /// </summary>
 internal static class FinanceDishonouredInstrumentLink
 {
