@@ -294,8 +294,23 @@ public sealed class ProductStockDisplayReferenceService(
             var width = ProductManufacturingTechnicalSnapshotService.ReadMeasure(
                 card.References, template, ProductTemplateFieldRolesV2.Width);
             if (thickness.Error is not null || width.Error is not null) continue;
+            // H-10: a length predicate needs the card's own nominal length; a template without a length role
+            // (coil, strip) or a card without a readable length is not a match. No length is inferred.
+            decimal? length = null;
+            if (query.HasLengthFilter)
+            {
+                if (!template.Fields.Any(field => string.Equals(
+                        field.Role, ProductTemplateFieldRolesV2.Length, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+                var read = ProductManufacturingTechnicalSnapshotService.ReadMeasure(
+                    card.References, template, ProductTemplateFieldRolesV2.Length);
+                if (read.Error is not null || read.Millimetres is null) continue;
+                length = read.Millimetres;
+            }
             if (Matches(new(family.Id, family.Code, family.SourceRef),
-                    thickness.Millimetres!.Value, width.Millimetres!.Value, query))
+                    thickness.Millimetres!.Value, width.Millimetres!.Value, length, query))
             {
                 matches.Add(selection);
             }
@@ -479,6 +494,7 @@ public sealed class ProductStockDisplayReferenceService(
         ProductManufacturingFamilyRevisionV1 family,
         decimal thickness,
         decimal width,
+        decimal? length,
         ProductStockTechnicalMatchQueryV1 query) =>
         (!query.ProductFamilyId.HasValue || family.FamilyId == query.ProductFamilyId)
         && (!query.ThicknessMm.HasValue || thickness == query.ThicknessMm)
@@ -486,7 +502,10 @@ public sealed class ProductStockDisplayReferenceService(
         && (!query.ThicknessMaxMm.HasValue || thickness <= query.ThicknessMaxMm)
         && (!query.WidthMm.HasValue || width == query.WidthMm)
         && (!query.WidthMinMm.HasValue || width >= query.WidthMinMm)
-        && (!query.WidthMaxMm.HasValue || width <= query.WidthMaxMm);
+        && (!query.WidthMaxMm.HasValue || width <= query.WidthMaxMm)
+        && (!query.LengthMm.HasValue || length == query.LengthMm)
+        && (!query.LengthMinMm.HasValue || length >= query.LengthMinMm)
+        && (!query.LengthMaxMm.HasValue || length <= query.LengthMaxMm);
 
     private sealed record ProductStockDisplayReadResult(
         Guid ProductId,
