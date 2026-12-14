@@ -15,7 +15,8 @@
 #                                         e.g. gpt.sh run gpt-6.2-sol low HEAD "$SCRATCH/out_scan.md" "List ..."
 #   gpt.sh review <model> <effort> <base> <head> <out.md> "<brief>"
 #                                         like run on <head>, plus PR.diff (git diff <base>...<head>) in the copy
-#   exit: 0 answer released · 2 usage/unknown commit · 3 withheld by the secret check · 4 Codex failed;
+#   exit: 0 answer released · 2 usage/unknown commit · 3 withheld by the secret check · 4 Codex failed ·
+#         5 lockdown cannot be verified (Codex version or feature list);
 #         any other code is a setup error before GPT ran (no summary line)
 set -euo pipefail
 
@@ -144,11 +145,18 @@ PY
 KEEP_FEATURES=" shell_tool shell_snapshot unified_exec unified_exec_tty sqlite item_ids content_item_kinds
   concurrent_reasoning_summaries reasoning_effort_override compaction_image_budget command_sessions_world_state
   deferred_tool_world_state enable_request_compression instant_interrupt system_proxy_fallback terminal_resize_reflow
-  unbounded_connection_retries untrusted_as_tool_output hide_model_catalog_in_context "
+  unbounded_connection_retries untrusted_as_tool_output hide_model_catalog_in_context
+  code_mode_host code_mode_host_output_truncation code_mode_interrupt "
+# Fails closed: if the feature list cannot be read or lacks the features this lockdown is about, nothing runs.
+# Every listed feature outside the keep list is disabled, whatever its current value (user config is ignored at run).
 lockdown_args() {
-  LOCKDOWN=(--ignore-user-config --ignore-rules -c web_search=disabled)
-  local f
-  for f in $(as_gpt codex features list | awk '$NF == "true" {print $1}'); do
+  LOCKDOWN=(--ignore-user-config --ignore-rules -c web_search=disabled -c agents.max_threads=1)
+  local list f
+  list=$(as_gpt codex features list) || { echo "gpt.sh: cannot read Codex features; not running" >&2; exit 5; }
+  for f in apps plugins code_mode_host; do
+    grep -q "^$f " <<<"$list" || { echo "gpt.sh: Codex feature list lacks $f; re-verify the lockdown" >&2; exit 5; }
+  done
+  for f in $(awk 'NF >= 2 {print $1}' <<<"$list"); do
     case "$KEEP_FEATURES" in *" $f "*) ;; *) LOCKDOWN+=(--disable "$f") ;; esac
   done
 }
@@ -203,8 +211,20 @@ case "${1:-}" in
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
     [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
     # A review runs alone (exclusive lock); other runs may share (they could otherwise read each other's copies).
-    exec 9> /run/lock/gpt-subagent.lock
-    if [ "$1" = review ]; then flock -x 9; else flock -s 9; fi
+    [ "$(codex --version 2>/dev/null | awk '{print $NF}')" = "$CODEX_VERSION" ] || {
+      echo "gpt.sh: Codex is not $CODEX_VERSION; re-verify the tool lockdown (SKILL.md) before changing CODEX_VERSION" >&2
+      exit 5; }
+    [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock -o -L /run/gpt-subagent.lock ] && {
+      echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; }
+    exec 9>> /run/gpt-subagent.lock   # /run is root-only writable, so no other user can plant a link here
+    if [ "$1" = review ]; then
+      flock -x 9
+      # no other GPT run is active now: remove copies and answers left by earlier runs, so this review cannot read them
+      for old in /tmp/gptwork.*; do [ -d "$old" ] && rm -rf -- "$old"; done
+    else
+      flock -s 9
+    fi
+    rm -f -- "$out" "$out.log"   # never leave an older answer under this name
     # Layout: $top (root, 755) holds run.log (root only, 600) and two subdirectories:
     #   $work (the commit copy, handed to codexgpt) and $res (codexgpt's private output directory).
     # Root never writes into, or reads from, a path that the commit or codexgpt controls:
@@ -237,12 +257,14 @@ case "${1:-}" in
     status=0
     if [ "$codex_exit" -eq 0 ] && as_gpt timeout 30 cat -- "$res/out.md" > "$top/out.md"; then
       # the answer decides the exit; the log (everything GPT read) is only kept locally, and only if it passes too
-      if secret_check "$top/out.md"; then
+      # the answer is released only if both the answer and the log (everything GPT read and did) pass the check;
+      # a log that fails means GPT handled a login value, so the answer is withheld too
+      if secret_check "$top/out.md" && secret_check "$top/run.log"; then
         cp -- "$top/out.md" "$out"
+        cp -- "$top/run.log" "$out.log"
       else
         status=3
       fi
-      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; fi
     else
       status=4
       if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; fi

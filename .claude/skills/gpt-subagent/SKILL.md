@@ -63,31 +63,36 @@ not log yours in. `"$G" status` shows the login.
 - The sandbox does not cover Codex's own remote tools. With Sinan's ChatGPT login, `codex exec` would otherwise
   offer his ChatGPT apps/connectors (GitHub with merge/commit tools, Remote Desktop to his computer, Sites deploy),
   web, browser, computer use, plugins and sub-agents. `gpt.sh` therefore runs Codex with `--ignore-user-config
-  --ignore-rules -c web_search=disabled` and switches off every enabled feature not in its short keep list
-  (`KEEP_FEATURES`; a Codex upgrade's new features stay off). Verified 15 Dec on codex 0.177.4: GPT's tool list
-  has no connector, web, browser or image tool; MCP resource tools return "tool host disabled" and a sub-agent
-  cannot start. Re-run that inventory brief after any Codex upgrade before using GPT again.
+  --ignore-rules -c web_search=disabled` and passes `--disable` for every listed feature outside its short keep
+  list (`KEEP_FEATURES`), whatever its current value; a Codex upgrade's new features stay off. `code_mode_host`
+  must stay on: it is how GPT runs shell commands. Fail-closed: if the feature list cannot be read or lacks `apps`,
+  `plugins` or `code_mode_host`, or Codex is not the pinned `CODEX_VERSION`, nothing runs (exit 5). Verified 15 Dec
+  on codex 0.177.4 with Sol and Astra: the tool list has the shell/code-mode exec, patch, clock, user-message and
+  sub-agent tools and no connector, web, browser or image tool; a shell command works; `list_mcp_resources`
+  returns none. Sub-agent tools are still offered; under `--ephemeral` spawning has failed in tests, and an agent
+  Codex does start gets the same tools and sandbox. Before raising `CODEX_VERSION`, re-run that inventory brief
+  (list tools, `wc -l AGENTS.md`, `list_mcp_resources`) with both models.
 - Verified 15 Dec: as `codexgpt`, `/root`, `/proc/*/environ` of the session's processes, the session ingress token
   and `/root/.codex/auth.json` are not readable and no token variable is set. GPT can read the repository copy,
   world-readable system files and **its own ChatGPT login** (`/home/codexgpt/.codex/auth.json`, which Codex needs).
   Do not make secrets world-readable and do not pass paths outside the copy in a brief.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
-  the log only after a secret check, and withholds both (exit 3) when they contain a value from that login file
-  (also base64, hex, reversed or split by whitespace/quotes — not other separators, case changes or base32), a known
-  token shape (JWT, `sk-`, `gh*_`, `github_pat_`, PEM private key) or a long random-looking string (>= 25 % upper,
-  >= 25 % lower, >= 3 digits) that does not occur in the commit copy; it also withholds when the login file cannot
-  be read. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
+  the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file
+  (also some encoded forms), a known token shape or a long random-looking string that does not occur in the commit
+  copy; it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
+  GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage or unknown
-  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check); any other code is a
-  setup error before GPT ran.
+  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check), 5 lockdown cannot be
+  verified; any other code is a setup error before GPT ran. An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to
   sign in again with a new device code.
 - One output file per task (`<out>` and `<out>.log`), so parallel runs (`&` + `wait`) never overwrite each other.
-  All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/lock/gpt-subagent.lock`): no
-  other GPT run can read its copy or answer while it runs; `run` tasks share the lock and still run in parallel.
+  All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/gpt-subagent.lock`, in the
+  root-only `/run`): no other GPT run can read its copy or answer while it runs, and it first removes copies and
+  answers left by earlier runs; `run` tasks share the lock and still run in parallel.
 - GPT may read its own ChatGPT login into the model's context; that only sends OpenAI its own token. The risk is
   publication, which the secret check and the read-before-posting rule below cover.
 - Root never follows a path that the commit or `codexgpt` controls: the copy and GPT's output directory are

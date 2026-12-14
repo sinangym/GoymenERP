@@ -45,11 +45,12 @@ işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude
   yetkileriyle çalıştığından GPT ağ erişimli kipte (`danger-full-access` vb.) çalıştırılmaz.
 - Sandbox Codex'in kendi uzak araçlarını kapsamaz: Sinan'ın ChatGPT girişiyle Codex, ChatGPT bağlayıcılarını (GitHub
   yazma araçları, Sinan'ın bilgisayarına uzak masaüstü, site yayınlama), web, tarayıcı, eklenti ve alt ajan
-  araçlarını sunar. `gpt.sh` bunların hepsini kapatır; GPT'nin tek aracı sandbox'taki kabuktur. Codex sürümü
-  değişince araç listesi yeniden doğrulanmadan GPT kullanılmaz.
-- GPT kendi ChatGPT giriş dosyasını okuyabildiğinden `gpt.sh` çıktıyı ve günlüğü, o dosyadaki bir değeri (base64,
-  hex, ters veya boşluk/tırnakla bölünmüş hâli dahil; başka ayraç, harf büyütme veya base32 değil), bilinen bir token biçimini ya da uzun opak bir diziyi içeriyorsa vermez (exit
-  3). Hiçbir otomatik kontrol her dönüşümü yakalayamadığından çıktıyı PR'a yazan oturum onu önce okur; şüphede
+  araçlarını sunar. `gpt.sh` bağlayıcı, web, tarayıcı ve eklenti araçlarını kapatır; GPT'nin dışarıya dokunan
+  aracı kalmaz, komutları sandbox'taki kabukta çalışır (Codex bir alt ajan açarsa onun da araçları aynıdır).
+  Kapatma doğrulanamazsa veya Codex sabitlenen sürümde değilse `gpt.sh` hiç çalışmaz; sürüm, araç listesi yeniden
+  doğrulanmadan yükseltilmez.
+- GPT kendi ChatGPT giriş dosyasını okuyabildiğinden `gpt.sh` çıktıyı ve günlüğü, o dosyadaki bir değeri (bazı
+  kodlanmış hâlleri dahil), bilinen bir token biçimini ya da uzun opak bir diziyi içeriyorsa vermez (exit 3). Hiçbir otomatik kontrol her dönüşümü yakalayamadığından çıktıyı PR'a yazan oturum onu önce okur; şüphede
   yazmaz, `gpt.sh logout` ile GPT'nin girişini kapatır ve Sinan'dan yeni cihaz koduyla giriş ister.
 - Aktif 9 GöymenERP oturumuna yöntem ve kurallar iletildi.
 
