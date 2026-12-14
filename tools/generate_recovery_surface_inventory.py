@@ -148,12 +148,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # tren-9 combined tree (tren-8 head 1bea338 + tren-9 work PRs): helper measured 2124 risky inputs, 454 migrations.
 # tren-10 combined tree (#1345 home charts and receivable-aging summary; same file set): helper measured 2124 risky inputs, 454 migrations.
 # #97 (tren-11): sales customer return document date index migration + designer; helper measured 2126 risky inputs, 455 migrations.
+# #97 on tren-11 0303639e (#1362 product work-inbox source): helper measured 2126 risky inputs, 455 migrations.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2126
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '3768f59ea142015aa98c2925554cb3a7e44a4601acb5b20d468bbdffa765645b'
+    '721d3d863236d31a1a4f67b445c6a5faefea9ebf4108dbed073ad70e9218ba74'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
