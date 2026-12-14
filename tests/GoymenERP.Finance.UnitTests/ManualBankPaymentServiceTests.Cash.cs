@@ -125,6 +125,47 @@ public sealed partial class ManualBankPaymentServiceTests
         Assert.Equal(ManualBankPaymentStatuses.Draft, (await verify.ManualBankPayments.SingleAsync()).Status);
     }
 
+    [Theory]
+    [InlineData(false, ManualBankPaymentService.CashAccountPassivationPendingCode)]
+    [InlineData(true, ManualBankPaymentService.CashAccountIneligibleCode)]
+    public async Task An_approved_cash_payment_is_not_recorded_once_its_cash_account_became_passivating_or_passive(
+        bool passive, string code)
+    {
+        // #1413 review: the cash account changed after the approval: an approved payment row of an account that is now
+        // passivating or passive. The record re-reads the account and refuses before any balance question or write.
+        await using var run = await Run.StartAsync();
+        await SeedCashAsync(run, status: passive ? 4 : 2, passivationPending: !passive);
+        var paymentId = Guid.NewGuid();
+        await using (var seed = run.Context())
+        {
+            seed.ManualBankPayments.Add(new ManualBankPaymentRow
+            {
+                Id = paymentId, CompanyId = Company, Version = 2, Status = ManualBankPaymentStatuses.Approved,
+                PartyId = Party, CompanyAccountId = Account, TreasuryAccountId = Cash, CurrencyId = Currency,
+                AmountText = "1250.50", ProfileId = Profile.ToString("D"), ProfileVersion = "1", OccurredOn = OccurredOn,
+                Description = "SENTETIK kasa tediye", PreparedBy = "maker", PreparedAtUtc = DateTimeOffset.UtcNow,
+                ApprovedBy = "checker", ApprovedAtUtc = DateTimeOffset.UtcNow,
+                Purpose = (int)ManualBankPaymentPurpose.SupplierPayment, TreasuryKind = TreasuryKinds.Cash,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var balance = new Balance(TreasuryBalanceOutcome.Sufficient);
+        await using (var recorder = run.Scope("checker", new AllowAll(), balanceGuard: balance))
+        {
+            var refused = await recorder.Service.RecordAsync(recorder.Context, Key("cash-record-passive"),
+                new RecordManualBankPaymentRequest(paymentId, "2", true), CancellationToken.None);
+            Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+            var issue = Assert.Single(refused.Issues);
+            Assert.Equal(("treasuryAccountId", code), (issue.Field, issue.Code));
+        }
+        Assert.Empty(balance.Asked);
+
+        await using var verify = run.Context();
+        Assert.Empty(await verify.OutgoingMoneyEvents.ToListAsync());
+        Assert.Equal(ManualBankPaymentStatuses.Approved, (await verify.ManualBankPayments.SingleAsync()).Status);
+    }
+
     [Fact]
     public async Task A_cash_payment_that_would_take_the_cash_account_below_zero_is_refused_and_writes_nothing()
     {

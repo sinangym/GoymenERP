@@ -482,6 +482,15 @@ public sealed partial class ManualBankPaymentService(
     private static bool IsCash(ManualBankPaymentPreparation preparation) =>
         preparation.TreasuryKind == FinanceTreasuryAccountKindV1.Cash;
 
+    /// <summary>
+    /// FNS-D34 / FNS-D65: why a cash account may not take a movement now (null when it may): it is missing, not approved
+    /// (proposed, rejected or passive), or its passivation waits for a decision.
+    /// </summary>
+    internal static string? CashAccountRefusal(CashAccountRow? cash) =>
+        cash is null || cash.Status != ApprovedCashAccountStatus ? CashAccountIneligibleCode
+        : PassivationPending(cash) ? CashAccountPassivationPendingCode
+        : null;
+
     /// <summary>FNS-D50: the cash account's passivation is proposed and not yet decided.</summary>
     private static bool PassivationPending(CashAccountRow cash) =>
         cash.ChangeKind == CashAccountPassivationChange && cash.ChangeStatus == CashAccountChangePending;

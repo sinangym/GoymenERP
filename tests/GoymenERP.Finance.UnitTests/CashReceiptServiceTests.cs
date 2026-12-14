@@ -215,6 +215,43 @@ public sealed class CashReceiptServiceTests
         Assert.Empty(await db.ReversalProposals.ToListAsync());
     }
 
+    [Fact]
+    public async Task The_reversal_of_an_approved_cash_receipt_is_checked_on_and_written_to_the_cash_book()
+    {
+        // #1413 review (a) and P3: a reversal proposal of an approved cash receipt copies the cash kind onto its reversal
+        // and asks the balance guard of the cash book (FNS-D11), never the bank book.
+        await using var run = new Run();
+        var cash = await run.SeedCashAccountAsync();
+        var recorded = (await run.RecordCashAsync(cash, "500.00", "reverse-approved")).Resource!;
+        CommandResult approved;
+        await using (var checker = run.Approvals(Checker))
+        {
+            approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-before-reversal"),
+                new ApproveCashReceiptRequest(recorded.Source.Id, recorded.Source.Version), CancellationToken.None);
+        }
+
+        ReversalProposalCommandResult proposed;
+        await using (var proposer = run.Proposals(Checker))
+        {
+            proposed = await proposer.Service.ProposeAsync(proposer.Context, Key("propose-approved"),
+                new ProposeReversalRequest(recorded.Source.Id, approved.Resource!.Source.Version, OccurredOn, "SENTETIK"),
+                CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
+        }
+        await using (var third = run.Proposals("SENTETIK-ucuncu"))
+        {
+            var reversal = await third.Service.ApproveAsync(third.Context, Key("approve-reversal"),
+                new ApproveReversalRequest(proposed.Resource!.Id, proposed.Resource.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, reversal.Outcome);
+        }
+
+        Assert.Equal(ExpensePaymentSourceKind.Cash, Assert.Single(run.Balance.Kinds));
+        await using var db = run.Context();
+        var reversed = await db.MoneyEvents.SingleAsync(row => row.Kind == MoneyEventKinds.ManualBankReceiptReversed);
+        Assert.Equal((TreasuryKinds.Cash, cash), (reversed.TreasuryKind, reversed.TreasuryAccountId));
+        Assert.Equal(TreasuryKinds.Cash, (await db.ReceiptDrafts.SingleAsync(row => row.Id == reversed.SourceId)).TreasuryKind);
+    }
+
     private static CommandMetadata Key(string key) => new($"SENTETIK-cash-receipt-{key}");
 
     private static DraftSaveRequest Save(Guid treasury, FinanceTreasuryAccountKindV1? kind, string? reference,
