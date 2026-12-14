@@ -45,6 +45,7 @@ import { StatusIndicator } from '../ui/StatusIndicator'
 import { createRequestFence } from './requestFence'
 import { ORDER_LIST_TEXT as LIST_TEXT, PURCHASE_ORDER_STATUS_LABEL as STATUS } from './purchasingText'
 import { PURCHASE_ORDER_STATUS_TONE } from './purchaseOrderStatus'
+import { KilogramTotals, ReceiptBadge } from './PurchaseOrderQuantities'
 import styles from './PurchaseOrderListPage.module.css'
 
 /** The dot's colour only — the status text carries the meaning. */
@@ -405,6 +406,9 @@ function PurchaseOrderList({ namespace }: { readonly namespace: string | null })
     { key: 'supplier', header: T.supplierColumn, cell: supplierCell, className: styles.supplierColumn },
     { key: 'effectiveOn', header: LIST_TEXT.businessDate, cell: (row) => formatBusinessDate(row.effectiveOn), className: styles.nowrap },
     { key: 'lineCount', header: LIST_TEXT.lineCount, cell: (row) => row.lineCount, align: 'end' },
+    // hubvogal H-12: the server's kilogram totals and receipt state, only where the read carries them.
+    { key: 'kilograms', header: LIST_TEXT.kilograms, cell: (row) => <KilogramTotals order={row as PurchaseOrderReadSummary} />, align: 'end' },
+    { key: 'receipt', header: LIST_TEXT.receipt, cell: (row) => <ReceiptBadge state={(row as PurchaseOrderReadSummary).receiptState} /> },
     { key: 'updatedAt', header: LIST_TEXT.updatedAt, cell: (row) => formatInstant(row.updatedAtUtc), className: styles.nowrap },
   ]
 
@@ -427,6 +431,8 @@ function PurchaseOrderList({ namespace }: { readonly namespace: string | null })
                 <div className={styles.wide}><dt>{T.supplierColumn}</dt><dd>{supplierCell(row)}</dd></div>
                 <div><dt>{LIST_TEXT.businessDate}</dt><dd>{formatBusinessDate(row.effectiveOn)}</dd></div>
                 <div><dt>{LIST_TEXT.lineCount}</dt><dd>{row.lineCount}</dd></div>
+                <div><dt>{LIST_TEXT.kilograms}</dt><dd><KilogramTotals order={row as PurchaseOrderReadSummary} /></dd></div>
+                <div><dt>{LIST_TEXT.receipt}</dt><dd><ReceiptBadge state={(row as PurchaseOrderReadSummary).receiptState} /></dd></div>
                 <div className={styles.wide}><dt>{LIST_TEXT.updatedAt}</dt><dd>{formatInstant(row.updatedAtUtc)}</dd></div>
               </dl>
             </li>
