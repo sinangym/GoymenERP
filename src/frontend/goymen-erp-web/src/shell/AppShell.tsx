@@ -630,7 +630,7 @@ export function AppShell() {
             {AI_TEXT.toggle}
           </button>
 
-          {/* A-PG4: the user menu; its panel holds the "Görünüm: Cam efekti" switch (off by default). */}
+          {/* A-PG4: the user menu; its panel holds the "Görünüm: Cam efekti" switch (on by default, #1189 7699096055 md.4). */}
           <UserMenu displayName={identity ? identity.displayName : null} />
           {localAccount ? <LogoutControl onSignedOut={completeLogout} /> : null}
         </header>
