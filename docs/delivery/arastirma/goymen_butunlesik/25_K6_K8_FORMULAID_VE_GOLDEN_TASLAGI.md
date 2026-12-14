@@ -6,11 +6,11 @@
 > Gelir tablosu eşlemesi yine mali müşavir teyidine bağlıdır. Etkinleştirme ayrı insan kararıdır.
 >
 > **Durum: TASLAK, yalnız doküman.** Sinan 12 Aralık'ta K-6 ve K-8'i kapsama aldı (Issue #1189, yorum 7657574848
-> md.3 ve md.5). İkisi için de "FormulaId ve golden gerekir" dedi. Zamanlama canlı sonrası, Ocak 2027'dir (yorum
-> 7660186861 md.2). Bu belge hesaplayıcı kodu, endpoint, migration, izin, eşik veya hesap eşlemesi **eklemez**, hiçbir
+> md.3 ve md.5). İkisi için de "FormulaId ve golden gerekir" dedi. Kullanım/aktivasyon zamanı canlı sonrası, Ocak 2027'dir (yorum
+> 7660186861 md.2); 14 Aralık kararıyla kodlama kapalı anahtarla daha önce başlayabilir. Bu belge hesaplayıcı kodu, endpoint, migration, izin, eşik veya hesap eşlemesi **eklemez**, hiçbir
 > raporu **etkinleştirmez** ve hiçbir `OPEN-*`'ı kapatmaz.
 >
-> Her formülde iş politikası olan noktalar **"Seçim"** diye ayrı yazıldı; öneri verilir, seçilmez. Golden satırları
+> Her formülde iş politikası olan noktalar **"Seçim"** diye ayrı yazıldı; 10 Aralık taslağında öneri verildi, seçim yapılmadı; seçimler §5'te. Golden satırları
 > ChatGPT formül şeridi gözden geçirir ve onaylar; Seçim cevapları Sinan'dadır. K-8 yönetim sınıflaması ayrıca mali
 > müşavir teyidi ister (`11_…` K-20).
 >
@@ -92,7 +92,10 @@ Dönem aksi yazılmadıkça `2027-01-01 … 2027-01-31` (31 takvim günü), `asO
   marj girdisi ve yeni port ister; hesaplayıcı aynı kalır ama girdi kuralı yeni bir karardır). Öneri (a).
 - **Seçim S-G2 (dönem ve kapsam):** dönem tarihi (a) iç onay günü, (b) sipariş tarihi. İptal edilen sipariş sayılmaz.
   Kısa kapatılan satır (a) onaylı miktarla kalır, (b) dışlanır, (c) kapatıldığı (sevk edilen) miktarla sayılır;
-  sevk edilmeyen kısım marja girmez. (c) satır başına kapanış miktarı girdisi ister (DI-09). Öneri: iç onay günü.
+  sevk edilmeyen kısım marja girmez. (c) satır başına kapanış miktarı girdisi ister (DI-09); Sales bu miktarı satır kapatmada zaten saklar [D:
+  `DraftLineClosureRow.ShippedAtClosure`, SAT-D17]. Net satışın ve maliyetin sevk edilen miktara nasıl indirileceği
+  (hesaplayıcı sevk edilen miktarla mı çağrılır, sonuç mu oranlanır; satır iskontosu nasıl dağılır) girdi kuralıdır ve
+  golden onayında ChatGPT formül şeridince kesinleşir; G-K6-10 oransal indirimi varsayar [Ön]. Öneri: iç onay günü.
   **Seçim (14 Aralık): iç onay günü; kısa kapatma (c).**
 - **Seçim S-G3 (iade):** müşteri iadesi bugün marjı değiştirmez (`SalesCustomerReturnCalculator` marj üretmez) [D].
   (a) v1'de iade yansıtılmaz, rapor bunu yazar; (b) iade için ayrı kural (yeni karar). Öneri (a).
@@ -125,6 +128,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-K6-7 | G-K6-1 + Şirket-2'de A için 9 999,00 TL marjlı satır | Şirket-1 sonucu değişmez |
 | G-K6-8 | Sales kaynağı cevap vermiyor | `value = null`, `unavailable` |
 | G-K6-9 | G-K6-1 + L8 Müşteri-1 hizmet satırı (hizmet kalemi H), net 1 000,00 | S-G7 (a): G-K6-1 değerleri, `complete`, hizmet satırı sayısı 1; ürün kırılımında H grubu yok (yalnız hizmet satırı sayısı) · (b): G-K6-1 değerleri, Şirket ve Müşteri-1 `partial` |
+| G-K6-10 | G-K6-1, ama L1 1 000 kg'dan 600 kg sevk edilip kısa kapatıldı (S-G2 c; oransal indirim varsayımı [Ön]) | L1: net 6 000,00, maliyet 600 × 7,50 = 4 500,00 → marj 1 500,00 · Şirket: 8 150,00 / 51 500,00 → **15,83 %** · Müşteri-1: 1 300,00 / 10 000,00 → **13,00 %** · A: 2 850,00 / 12 000,00 → **23,75 %**; sevk edilmeyen 400 kg marja girmez |
 
 ### 3.2 `KPI-K8-DSO` — alacak tahsil süresi
 
@@ -171,7 +175,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   tarihli açık kalem okumasından (borç yönü) gelir [D]; payda için aynı yeni Finance dönem toplamı gerekir.
 - **Seçim S-W5 (payda):** (a) dönemin borç faturaları, KDV dahil (pay ile aynı taban; öneri); (b) satılan malın maliyeti
   (KDV hariç ve DIO kaynağına bağlı); (c) Purchasing net alış tutarı (port yok).
-- **Seçim S-W6 (kapsam):** (a) bütün borç kalemleri (mal, hizmet, masraf); (b) yalnız ticari mal tedarikçisi. (b) için
+- **Seçim S-W6 (kapsam):** (a) bütün borç kalemleri (mal, hizmet, masraf; öneri); (b) yalnız ticari mal tedarikçisi. (b) için
   açık kalemde kaynak türü ayrımı gerekir; bu taslakta doğrulanmadı.
 - S-W2, S-W3, S-W4 DPO için de aynı cevabı alır. S-W8 ve S-W9'un borç karşılığı (açılış borcu, satınalma iadesi ve
   borç dekontu, verilen avans) da aynı cevabı alır. [Ön]
@@ -251,10 +255,10 @@ Brüt kâr = Net satış − SMM; faaliyet kârı = brüt kâr − faaliyet gide
 ## 4. Onaydan sonra Codex için kabul listesi [Ön]
 
 - **DI-09 (yeni, K-6):** Sales sahibi toplama portu, `ResolveLineMarginAsync` yolu üzerinden `SalesLineMarginCalculator` sonuçlarını (kesin marj, TL net satış,
-  durum ve neden) satır başına verir; KPI bunları toplar. Marj formülü, maliyet okuması veya kur çevrimi yeniden
+  durum ve neden) satır başına verir; kısa kapatılan satırda kapanışta sevk edilen miktarı da verir (S-G2 c); KPI bunları toplar. Marj formülü, maliyet okuması veya kur çevrimi yeniden
   yazılmaz; G-K6-* satırları birim testi olur. Satır marj golden'ı (SAT-S12) değişmez.
 - **DI-08 (mevcut paket, DSO/DPO/DIO):** Finance dönem fatura toplamı okuması (alacak/borç, para birimi başına; açılış
-  kalemi, iade ve dekont ayrı); pay için mevcut `ReadAsOfAsync`, S-W8 (b) seçilirse açılış işaretiyle. DIO için Inventory dönem sonu değer ve SMM toplama portları; OPEN-008
+  kalemi, iade ve dekont ayrı); pay için mevcut `ReadAsOfAsync`, açılış kalemi işaretiyle (S-W8: ilk üç ay (b), sonra (a)). DIO için Inventory dönem sonu değer ve SMM toplama portları; OPEN-008
   seçilmeden DIO `not-connected` kalır.
 - **DI-10 (yeni, K-8 gelir tablosu):** Ayarlar'da şirket bazlı, sürümlü hesap → yönetim satırı eşlemesi (seed yok, boş
   başlar); hesaplayıcı mevcut mizan servisini okur, eşleme ve mizan sürümünü sonuca yazar.
