@@ -474,3 +474,32 @@ export function decodeOrderStatus(value: unknown, detail: DraftDetail): OrderSta
     readyToClose: o.readyToClose,
   }
 }
+
+/* ── E-12: the axes that keep an order from "kapanmaya hazır" ─────────────── */
+
+/** The seven axes, in the order the status card shows them. */
+export const CLOSE_AXES = [
+  'lifecycle', 'internalApproval', 'customerAcceptance', 'source', 'realization', 'invoicing', 'financialClosure',
+] as const
+export type CloseAxis = (typeof CLOSE_AXES)[number]
+
+/**
+ * The axes the server's answer reports as NOT complete, read with the published API-08 contract's own definition of
+ * "complete" (`SalesOrderDraftStatusResponse`: lifecycle `Active`, internal approval `Approved`, customer acceptance
+ * `Accepted` or `NotRequired`, realization `Completed`; a `NoSource` owner axis is never complete). It explains a `false`
+ * `readyToClose`; it never decides one — the close control follows the server's flag alone, and an empty list beside a
+ * `false` flag means the server did not say which condition is open.
+ */
+export function incompleteCloseAxes(status: OrderStatus): readonly CloseAxis[] {
+  const complete: Record<CloseAxis, boolean> = {
+    lifecycle: status.lifecycle === STATUS_AXIS_STATE.active,
+    internalApproval: status.internalApproval === APPROVAL_STATE.approved,
+    customerAcceptance:
+      status.customerAcceptance.state === STATUS_AXIS_STATE.accepted || status.customerAcceptance.state === STATUS_AXIS_STATE.notRequired,
+    source: status.source !== STATUS_AXIS_STATE.noSource,
+    realization: status.realization.state === STATUS_AXIS_STATE.completed,
+    invoicing: status.invoicing !== STATUS_AXIS_STATE.noSource,
+    financialClosure: status.financialClosure !== STATUS_AXIS_STATE.noSource,
+  }
+  return CLOSE_AXES.filter((axis) => !complete[axis])
+}

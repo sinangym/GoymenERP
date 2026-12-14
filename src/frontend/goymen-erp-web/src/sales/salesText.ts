@@ -1412,6 +1412,15 @@ export const USER_CLOSE_TEXT = {
   validation: 'Kapatma uygulanmadı; gönderilen bilgi geçerli değil.',
   unexpected: 'Kapatma uygulanmadı. Beklenmeyen bir yanıt alındı.',
   statusSubject: 'kapanmaya hazır bilgisi',
+  /** E-12: the control stays visible but passive until the server answers `readyToClose`. */
+  reading: 'Kapanmaya hazır bilgisi okunuyor; kapatma şimdilik kullanılamaz.',
+  notReady: 'Sipariş henüz kapanmaya hazır değil; kapatma, sunucu bütün durum eksenlerini tamamlanmış saydığında açılır.',
+  missing: (items: string) => `Eksik: ${items}.`,
+  missingItem: (axis: string, state: string) => `${axis} (${state})`,
+  missingUnknown:
+    'Sunucu siparişi kapanmaya hazır saymıyor, ancak hangi koşulun eksik olduğunu bu yanıtta bildirmedi. Ayrıntı için sipariş ' +
+    'durumu kartına bakın.',
+  readFailed: 'Kapanmaya hazır bilgisi okunamadığı için kapatma şimdilik kullanılamaz.',
   recordHeading: 'Kapatma kaydı (kullanıcı kapattı)',
   /** While the record is loading or could not be read: which closure it was is not known yet. */
   recordPendingHeading: 'Kapatma kaydı',

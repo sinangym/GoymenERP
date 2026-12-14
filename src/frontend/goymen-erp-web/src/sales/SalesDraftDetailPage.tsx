@@ -654,7 +654,7 @@ export function DraftView({
   readonly cancellation?: React.ReactNode
   /** No 30 / SAT-D12: the force-close preview and command, or the recorded closure of a closed order. */
   readonly forceClose?: React.ReactNode
-  /** SAT-D32: "Siparişi kapat" for a "kapanmaya hazır" order (shown only when the server says it is ready). */
+  /** SAT-D32 / E-12: "Siparişi kapat" — usable only when the server says the order is ready, otherwise passive with what is missing. */
   readonly userClose?: React.ReactNode
   /**
    * UI-11 / UI-71 (S-11): the "Sözleşme / Belgeler" workspace — the order's and the customer's Document Vault panels and

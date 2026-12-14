@@ -2,9 +2,11 @@
  * SAT-D32 / SAT-D168 / SAT-D215 — "Siparişi kapat" on S-04 for a "kapanmaya hazır" order, behind the `sales.orders.close`
  * control the shell publishes only to an actor holding that name beside the read.
  *
- *  - Offered only when the server's status read (API-08, the same read the status card shows) answers `readyToClose`; the
- *    screen never derives readiness. While the source, invoicing and financial-closure owners do not exist that flag is
- *    never true, so the action is not offered on main.
+ *  - Usable only when the server's status read (API-08, the same read the status card shows) answers `readyToClose`; the
+ *    screen never derives readiness. Otherwise the control stays visible but passive (E-12) and says what is missing: the
+ *    axes the server's answer reports as not complete (`incompleteCloseAxes`, the published contract's own definition), or a
+ *    general text when the answer names none. While the source, invoicing and financial-closure owners do not exist the flag
+ *    is never true, so the control is passive on main.
  *  - No reason (SAT-D215). The server recomputes the readiness inside the save; a not-ready order is its 409, after which the
  *    detail and the status are read again.
  *  - One idempotent attempt per snapshot (the force-close's rules): an unknown outcome keeps its key, a retry resends the same
@@ -39,7 +41,8 @@ import {
 } from './orderAttempt'
 import { SALES_CAPABILITY, SALES_CLOSE_CAPABILITY } from './capabilities'
 import { formatInstant } from './format'
-import { USER_CLOSE_TEXT as T, problemCodeText } from './salesText'
+import { incompleteCloseAxes, type CloseAxis, type OrderStatus } from './orderStatus'
+import { APPROVAL_STATE_TEXT, ORDER_STATUS_TEXT, USER_CLOSE_TEXT as T, problemCodeText } from './salesText'
 import { contextKey, contextKeyString, hasCapability, type ShellState } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome } from '../shell/uiState'
@@ -158,10 +161,15 @@ function UserCloseAction({
 
   const outcome = query.data
   const notice = closeNotice(attempt)
-  const ready = outcome?.type === 'ok-single' && outcome.data.readyToClose
+  const status = outcome?.type === 'ok-single' ? outcome.data : null
+  const ready = status !== null && status.readyToClose
   const failedRead = outcome !== undefined && outcome.type !== 'ok-single'
-  // Not ready (the server's answer) and nothing to report: no action is offered and nothing is shown.
-  if (!ready && !failedRead && notice === null) return null
+  const reasonId = `${headingId}-description`
+  // E-12: never hidden — passive until the server says ready, with the reason beside it.
+  const reason = ready ? T.description
+    : status !== null ? notReadyText(status)
+      : failedRead ? T.readFailed
+        : T.reading
 
   const frozen = attempt.phase === 'submitting' || isOutcomeStillUnknown(attempt)
   return (
@@ -178,19 +186,17 @@ function UserCloseAction({
           <Button type="button" variant="ghost" className={styles.linkButton} onClick={leave}>{T.abandon}</Button>
         </div>
       ) : null}
-      {ready ? (
-        <>
-          <p className={styles.muted} id={`${headingId}-description`}>{T.description}</p>
-          <div className={styles.actions}>
-            <Button type="button" variant="primary" disabled={frozen} onClick={start}
-              aria-describedby={`${headingId}-description`} data-testid="sales-user-close-submit">
-              {T.submit}
-            </Button>
-          </div>
-        </>
-      ) : failedRead ? (
+      {failedRead ? (
         <StateBlock state={classifyOutcome(outcome)} subject={T.statusSubject} onRetry={() => void query.refetch()} />
       ) : null}
+      <p className={styles.muted} id={reasonId} data-testid={ready ? undefined : 'sales-user-close-missing'}>{reason}</p>
+      <div className={styles.actions}>
+        {/* Only the server's `readyToClose` enables the command; `start` is never reachable from a passive control. */}
+        <Button type="button" variant="primary" disabled={!ready || frozen} onClick={ready ? start : undefined}
+          aria-describedby={reasonId} data-testid="sales-user-close-submit">
+          {T.submit}
+        </Button>
+      </div>
     </section>
   )
 }
@@ -256,6 +262,24 @@ export function ClosedOrderRecord({
       )}
     </section>
   )
+}
+
+const S = ORDER_STATUS_TEXT
+
+/** One missing axis as "Ad (sunucunun bildirdiği durum)", in the status card's own words. */
+function missingItem(axis: CloseAxis, status: OrderStatus): string {
+  const state = axis === 'lifecycle' ? S.lifecycle[status.lifecycle]
+    : axis === 'internalApproval' ? APPROVAL_STATE_TEXT[status.internalApproval]
+      : axis === 'customerAcceptance' ? S.acceptance[status.customerAcceptance.state]
+        : axis === 'realization' ? S.realization[status.realization.state]
+          : S.ownerless[status[axis]]
+  return T.missingItem(S.axis[axis], state)
+}
+
+function notReadyText(status: OrderStatus): string {
+  const missing = incompleteCloseAxes(status)
+  if (missing.length === 0) return `${T.notReady} ${T.missingUnknown}`
+  return `${T.notReady} ${T.missing(missing.map((axis) => missingItem(axis, status)).join(', '))}`
 }
 
 function closeNotice(attempt: CloseAttempt): string | null {
