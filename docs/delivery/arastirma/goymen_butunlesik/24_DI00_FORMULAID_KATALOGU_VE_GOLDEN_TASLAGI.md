@@ -1,5 +1,9 @@
 # 24 — DI-00: EK-26 FormulaId kataloğu ve golden örnek taslağı (10 Aralık 2026)
 
+> **Güncelleme 14 Aralık 2026:** Sinan S-0…S-9'un hepsinde önerilen seçeneği seçti (Issue #1189 yorum 7696935018); seçimler §5'te. Golden
+> satırları kodlamadan önce ChatGPT formül şeridince onaylanır. Kodlama "hemen, kapalı anahtarla" başlayabilir;
+> 19–20 Aralık prova dondurması ve canlı önceliği geçerlidir. KPI aktivasyonu yine ayrı insan kararıdır.
+>
 > **Durum: TASLAK, yalnız doküman.** Sinan 10 Aralık'ta DI-00'ı A sınıfına aldı (Issue #1189, yorum 7579722274):
 > "FormulaId kataloğu, yalnız doküman". Bu belge hesaplayıcı kodu, endpoint, migration, izin veya eşik **eklemez**,
 > KPI'ları **etkinleştirmez** (EK-26: "aktivasyon yok") ve hiçbir `OPEN-*`'ı kapatmaz.
@@ -230,9 +234,9 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 - F-01 yaşlandırma kovasını `ReportingPartyAgingCalculatorV1.Bucket` ile alır; sınır kodu kopyalanmaz.
 - Ekranda, raporda ve AI katmanında hesap yapılmaz. Hepsi aynı `IKpiCalculatorV1` çağrısını kullanır (`18_…` §2).
 
-## 5. Sinan'a soruların özeti (D-17; prova sonrası)
+## 5. Sinan'ın seçimleri (D-17; 14 Aralık 2026)
 
-| Kod | Soru | Öneri |
+| Kod | Soru | Seçim (Sinan, 14 Aralık) |
 |---|---|---|
 | S-0 | Tonaj ondalık sayısı | 3 ondalık |
 | S-1a/b/c | Sevk tonajında sayılan durum, kg kaynağı, gün | Onaylı irsaliye; kantar neti, yoksa belge; irsaliye tarihi |
@@ -242,7 +246,8 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 | S-6 / S-6b | Kütle dengesinde toplama yöntemi; ölçüm birimi ve dönem | Girdi ağırlıklı toplam; bobin, dönemde kapanan |
 | S-7 | Vadesi bugün olan alacak | Mevcut yaşlandırma kuralı (vadesi geçmiş sayılır) |
 | S-8 | M-01 değerleri | Üç değer |
-| S-9 | OTIF KPI'ı eklensin mi, penceresi | Eklenecekse söz günü son 30 gün |
+| S-9 | OTIF KPI'ı eklensin mi, penceresi | Evet; söz günü son 30 gün |
 
-Bu cevaplar gelene kadar FormulaId'ler **taslak** kalır. KPI aktivasyonu (EK-26 "aktivasyon yok") ayrı bir insan
-kararıdır.
+Bütün seçimler önerilen seçenektir (Issue #1189 yorum 7696935018). DI-01'de seçilmeyen alternatif golden satırları silinir (§4).
+Golden onayı (ChatGPT formül şeridi) gelene kadar FormulaId'ler **taslak** kalır. KPI aktivasyonu (EK-26 "aktivasyon
+yok") ayrı bir insan kararıdır.
