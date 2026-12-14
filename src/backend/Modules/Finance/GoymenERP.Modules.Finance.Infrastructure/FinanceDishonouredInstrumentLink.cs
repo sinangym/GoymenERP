@@ -62,12 +62,12 @@ internal static class FinanceDishonouredInstrumentLink
     /// instrument's, so what the customer paid before go-live (document amount − the item's amount at load) is collected too,
     /// and the instrument keeps only the amount still open. P2-e3c: an instrument's re-opened receivable item
     /// (<c>SourceId</c> = the instrument) counts the same way, its document amount being its own initial amount. An instrument
-    /// with two linked items is unreadable (null), never summed. <paramref name="claimedItemIds"/>, when given, receives the id
-    /// of every linked item read (SINAN-CEVAP 7697199223 item 3: a receivable that backs a linked instrument never also backs
-    /// an unlinked one).
+    /// with two linked items is unreadable (null), never summed. <paramref name="claimedItems"/>, when given, receives every
+    /// linked item read with its instrument (item id → instrument id; SINAN-CEVAP 7697199223 item 3: a receivable that backs a
+    /// linked instrument never also backs an unlinked one).
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, string>?> CollectedAsync(FinanceDbContext dbContext,
-        IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken, ICollection<Guid>? claimedItemIds = null)
+        IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken, IDictionary<Guid, Guid>? claimedItems = null)
     {
         if (instrumentIds.Count == 0) return new Dictionary<Guid, string>();
         var kind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
@@ -103,7 +103,8 @@ internal static class FinanceDishonouredInstrumentLink
                 return null;
             }
 
-            claimedItemIds?.Add(row.ItemId);
+            // One item backs one instrument; anything else is a record the rule cannot read.
+            if (claimedItems is not null && !claimedItems.TryAdd(row.ItemId, row.InstrumentId)) return null;
         }
 
         return collected;

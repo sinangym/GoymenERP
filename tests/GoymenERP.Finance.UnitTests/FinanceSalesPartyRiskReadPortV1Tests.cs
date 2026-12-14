@@ -925,6 +925,75 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         Assert.Equal([(cheque.Id, "100"), (plain.Id, "0")], await PerChequeAsync(run, cheque.Id, plain.Id));
     }
 
+    private static FinancePartyBalanceAssignmentRow MovedAway(FinanceOpenItemRow item, string moved) => new()
+    {
+        CompanyId = Company, Kind = FinanceBalanceAssignmentKinds.OpenItem, SourceId = item.Id, OriginalPartyId = Party,
+        OriginalAccountId = Account, CurrentPartyId = Guid.NewGuid(), CurrentAccountId = Guid.NewGuid(), CurrencyId = Try,
+        AvailableAmountText = moved, LastTransferId = Guid.NewGuid(), Version = 1,
+    };
+
+    /// <summary>
+    /// #1384 review A P2-1 and SINAN-CEVAP 7709839625 item 1 ("Karşılanmasın, risk tam kalsın"): the part of a linked cheque's
+    /// item a balance transfer moved to another customer is not this customer's receivable, so this account's portfolio cheque
+    /// never covers it — that part counts whole (r − s), only this account's share s is pooled.
+    /// </summary>
+    [Theory]
+    [InlineData("100.00", "100", "200")]
+    [InlineData("40.00", "40", "140")]
+    public async Task A_portfolio_cheque_never_covers_the_part_of_a_linked_cheques_item_moved_to_another_customer(string moved,
+        string linkedCounts, string documentary)
+    {
+        // Re-opened 100 (all moved: 100 / 40 moved, 60 here) + portfolio 100 on this account.
+        var (cheque, item) = Reopened("100.00", "100.00", new DateOnly(2026, 12, 5));
+        await using var run = await Run.CreateAsync([item], payments: [], instruments: [cheque, Portfolio("100.00")],
+            assignments: [MovedAway(item, moved)]);
+
+        Assert.Equal([(cheque.Id, linkedCounts)], await PerChequeAsync(run, cheque.Id));
+        AssertAmounts((await run.Port(Company).ReadPartyRiskAsync(Party, Account)).DocumentaryRisk!,
+            new SalesPartyRiskAmountV1(Try, decimal.Parse(documentary, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7709839625 item 1 for an UNLINKED live cheque: its pool U is this account's share of the open items, so a
+    /// transferred receivable is not in it and a portfolio cheque of this account can only take this account's own part.
+    /// Proof: with or without the portfolio cheque, a fully transferred invoice leaves the bounced cheque at 0 (that is the
+    /// open-receivable cap of 7697199223 item 3 — U is 0 — not covering); with 60 here and 40 moved, a portfolio 50 takes
+    /// only from the 60.
+    /// </summary>
+    [Fact]
+    public async Task A_portfolio_cheque_never_covers_a_transferred_receivable_for_an_unlinked_live_cheque_either()
+    {
+        var invoice = Row("100.00", "100.00");
+        var bounced = Dishonoured("100.00", new DateOnly(2026, 12, 1));
+        await using (var withCover = await Run.CreateAsync([invoice], payments: [], instruments: [bounced, Portfolio("100.00")],
+            assignments: [MovedAway(invoice, "100.00")]))
+        {
+            Assert.Equal([(bounced.Id, "0")], await PerChequeAsync(withCover, bounced.Id));
+        }
+
+        var invoice2 = Row("100.00", "100.00");
+        var bounced2 = Dishonoured("100.00", new DateOnly(2026, 12, 1));
+        await using (var without = await Run.CreateAsync([invoice2], payments: [], instruments: [bounced2],
+            assignments: [MovedAway(invoice2, "100.00")]))
+        {
+            Assert.Equal([(bounced2.Id, "0")], await PerChequeAsync(without, bounced2.Id));
+        }
+
+        var invoice3 = Row("100.00", "100.00");
+        var bounced3 = Dishonoured("100.00", new DateOnly(2026, 12, 1));
+        await using (var partly = await Run.CreateAsync([invoice3], payments: [], instruments: [bounced3, Portfolio("50.00")],
+            assignments: [MovedAway(invoice3, "40.00")]))
+        {
+            Assert.Equal([(bounced3.Id, "10")], await PerChequeAsync(partly, bounced3.Id));
+        }
+
+        var invoice4 = Row("100.00", "100.00");
+        var bounced4 = Dishonoured("100.00", new DateOnly(2026, 12, 1));
+        await using var partlyNoCover = await Run.CreateAsync([invoice4], payments: [], instruments: [bounced4],
+            assignments: [MovedAway(invoice4, "40.00")]);
+        Assert.Equal([(bounced4.Id, "60")], await PerChequeAsync(partlyNoCover, bounced4.Id));
+    }
+
     [Fact]
     public async Task Covering_comes_off_the_linked_ones_first_and_the_live_ones_share_what_is_left_oldest_first()
     {

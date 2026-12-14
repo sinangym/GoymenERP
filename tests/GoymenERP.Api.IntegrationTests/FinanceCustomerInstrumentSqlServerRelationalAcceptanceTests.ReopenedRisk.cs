@@ -368,6 +368,25 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         Assert.Equal("4|1", await InstrumentAsync(run, cheque));
     }
 
+    [SqlServerFact]
+    public async Task A_portfolio_cheque_never_covers_a_reopened_receivable_a_balance_transfer_moved_to_another_customer()
+    {
+        // #1384 review A P2-1, SINAN-CEVAP 7709839625 item 1 ("Karşılanmasın, risk tam kalsın"): the opening cheque bounced
+        // (re-opened 100), the balance transfer moved that receivable to the successor; a portfolio cheque the old account
+        // received afterwards does not cover it: the old account's documentary risk is 100 + 100 = 200, not 100.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        var opening = await SeedOpeningChequeAsync(run, owners, "SENTETIK-ACILIS-DEVIR-HAVUZ-1", "100.00");
+        await DishonourAsync(run, owners, opening, new DateOnly(2026, 9, 25), "devir-havuz-bounce");
+        await TransferAsync(run, owners, "devir-havuz");
+        await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-DEVIR-HAVUZ-PORTFOY-1", Money = new MoneyText("100.00", Currency),
+        });
+
+        await AssertRiskAsync(run, owners, receivable: null, documentary: 200m);
+    }
+
     private static async Task<bool> UncappedAsync(Run run, Owners owners, DateOnly asOf)
     {
         await using var reader = run.Instruments(CompanyA, owners);

@@ -250,7 +250,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// read (no partial sum).
     /// </summary>
     private static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReceivableItemSumsAsync(FinanceDbContext dbContext,
-        Guid companyId, Guid partyId, Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken)
+        Guid companyId, Guid partyId, Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken,
+        IDictionary<Guid, FinanceExactDecimalText>? excludedShares = null)
     {
         var open = FinanceOpenItemStatuses.Open;
         // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
@@ -268,7 +269,6 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
-            if (excludedItemIds?.Contains(row.Id) == true) continue;
             // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
             // customer's credit exposure: it is neither added nor netted off (like a payable).
             if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
@@ -292,6 +292,13 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             {
                 // A stored row Finance cannot read (or an open-item source whose tax basis is not known here): no partial sum.
                 return null;
+            }
+
+            // An excluded item is left out of the sums; its share of this account (the same transfer rule) is handed back.
+            if (excludedItemIds?.Contains(row.Id) == true)
+            {
+                excludedShares?.Add(row.Id, outstanding);
+                continue;
             }
 
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
@@ -549,19 +556,22 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         // DishonouredSettled one is not read at all).
         var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Status))
             .Select(row => row.Id).ToList();
-        var claimed = new HashSet<Guid>();
-        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimed) is not { } collected)
+        var claimedItems = new Dictionary<Guid, Guid>();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimedItems) is not { } collected)
         {
             return null;
         }
 
         // SINAN-CEVAP 7697199223 item 3, 7704604342 item 1, 7708109041: ONE pool per currency (never below zero) = the unlinked
-        // open receivable items (U, this account's share) + every linked instrument's remaining amount (r = face − collected) −
-        // the covering portfolio / bank instruments' face values; shared out in two passes, each oldest first: the linked ones
-        // (min(r, left)), then the live unlinked ones (min(face, left)). Without covering the pool is U + Σr, so every linked one
-        // keeps r and the unlinked ones share U — exactly the amounts before (whatever the order or a balance transfer of an
-        // item). An opening instrument left unlinked keeps its whole face value outside the pool (README P2-e3, #1325 review B
-        // P3-1: the cautious side), and so does one whose re-opened item cannot be found.
+        // open receivable items (U, this account's share) + every linked instrument's pooled part s = min(r, its item's share
+        // of this account) (r = face − collected; the same transfer rule as U) − the covering portfolio / bank instruments' face
+        // values; shared out in two passes, each oldest first: the linked ones (min(s, left) + (r − s): the part of its item a
+        // balance transfer moved to another customer is never this customer's receivable, so this account's cheques never
+        // cover it and it counts whole, like an unlinked opening instrument — #1384 review A P2-1), then the live unlinked ones
+        // (min(face, left)). Without covering the pool is U + Σs, so every linked one keeps s + (r − s) = r and the unlinked
+        // ones share U — exactly the amounts before, whatever the order or a balance transfer. An opening instrument left
+        // unlinked keeps its whole face value outside the pool (README P2-e3, #1325 review B P3-1: the cautious side), and so
+        // does one whose re-opened item cannot be found.
         var remaining = new Dictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows.Where(row => collected.ContainsKey(row.Id)))
         {
@@ -576,16 +586,24 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         if (linkedShare.Count + unlinked.Count > 0)
         {
             var parties = linkedShare.Concat(unlinked).Select(row => row.PartyId).Distinct().ToList();
+            var shares = new Dictionary<Guid, FinanceExactDecimalText>();
             if (parties.Count != 1
-                || await ReceivableItemSumsAsync(dbContext, companyId, parties[0], companyAccountId, claimed, cancellationToken)
-                    is not { } pool)
+                || await ReceivableItemSumsAsync(dbContext, companyId, parties[0], companyAccountId, claimedItems.Keys.ToHashSet(),
+                    cancellationToken, shares) is not { } pool)
             {
                 return null;
             }
 
+            var itemOf = claimedItems.ToDictionary(pair => pair.Value, pair => pair.Key);
+            var pooled = new Dictionary<Guid, FinanceExactDecimalText>();
             foreach (var row in linkedShare)
             {
-                pool[row.CurrencyId] = pool.TryGetValue(row.CurrencyId, out var open) ? open.Add(remaining[row.Id]) : remaining[row.Id];
+                // Its item's share of this account (none when the item is no longer open here or moved away entirely).
+                var r = remaining[row.Id];
+                var share = itemOf.TryGetValue(row.Id, out var itemId) && shares.TryGetValue(itemId, out var here) ? here : r.Subtract(r);
+                var s = share.CompareTo(r) < 0 ? share : r;
+                pooled[row.Id] = s;
+                pool[row.CurrencyId] = pool.TryGetValue(row.CurrencyId, out var open) ? open.Add(s) : s;
             }
 
             // The covering part's portfolio / bank instruments of the same customer (an endorsed one, or one whose receivable the
@@ -605,12 +623,23 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             // The dishonour day: a bounced / protested instrument's status date is the day of the step that made it so (no user
             // step leaves 4 / 5 for another dishonoured status), the same date its dishonour movement carries. Linked ones
             // first (#1376 follow-up: an older unlinked cheque never takes a linked instrument's own receivable), then the rest.
-            foreach (var row in Oldest(linkedShare).Concat(Oldest(unlinked)))
+            foreach (var row in Oldest(linkedShare))
             {
-                var amount = remaining.TryGetValue(row.Id, out var own) ? own
-                    : FinanceExactDecimalText.TryParsePositive(row.AmountText, out var face) ? face : (FinanceExactDecimalText?)null;
-                if (amount is not { } wanted) return null;
-                capped[row.Id] = FinanceDishonouredInstrumentLink.Capped(wanted, pool.GetValueOrDefault(row.CurrencyId), out var left);
+                var s = pooled[row.Id];
+                var fromPool = FinanceDishonouredInstrumentLink.Capped(s, pool.GetValueOrDefault(row.CurrencyId), out var left);
+                capped[row.Id] = fromPool.Add(remaining[row.Id].Subtract(s));
+                pool[row.CurrencyId] = left;
+            }
+
+            foreach (var row in Oldest(unlinked))
+            {
+                if (!FinanceDishonouredInstrumentLink.TryCapped(row.AmountText, pool.GetValueOrDefault(row.CurrencyId), out var amount,
+                        out var left))
+                {
+                    return null;
+                }
+
+                capped[row.Id] = amount;
                 pool[row.CurrencyId] = left;
             }
         }
