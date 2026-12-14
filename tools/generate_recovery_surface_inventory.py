@@ -72,9 +72,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # #1293 B review 3 P1-1 RecordInvoicedServiceQuantitiesOnClosureAndCancel (Down THROW 52555): helper measured 445 migrations.
 # tren-8 combined tree on main 9e245a6 (tren-4..tren-8, #1292/#1293/#1295/#1296/#1306): helper measured 449 migrations.
 # #97 AddCustomerReturnDocumentDateIndex + #86 AddPurchaseOrderRejection on tren-11 3a2d1b52: helper measured 456 migrations.
-EXPECTED_MIGRATION_COUNT = 456
+# #86 on tren-11 e97cbdbd (+#1365 migration): helper measured 457 migrations.
+EXPECTED_MIGRATION_COUNT = 457
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '131b8a5a871af32ad2429bc969787b6bb2f81116fe1c406d4dad4d2179162fe7'
+    'fecdb184b9544ddf3c00c0ef4c4332d19429f4bf8d5e5146f436e060097866e7'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -148,12 +149,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # tren-9 combined tree (tren-8 head 1bea338 + tren-9 work PRs): helper measured 2124 risky inputs, 454 migrations.
 # tren-10 combined tree (#1345 home charts and receivable-aging summary; same file set): helper measured 2124 risky inputs, 454 migrations.
 # #86 purchase order rejection on tren-11 3a2d1b52 (#97, #1362, #1368): helper measured 2129 risky inputs, 456 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2129
+# #86 on tren-11 e97cbdbd: helper measured 2131 risky inputs, 457 migrations.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2131
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'c32ecabc47877719e3676e2ea797e93dc38c140a1cceed19c752d093d7014b39'
+    'a2634735e7e75c249310d8e4343181630e21cb40c04ff28568f3cf2cd6929b69'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
