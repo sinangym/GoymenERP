@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "402ddefda5416c37047e4262a8143733eed112b01b2926a9f3fe3b2cdd0a9e9b",
+ "source_set_sha256": "bc18f0af03ce3c745a9d2851759be76c50908e83f4fd2ce488fa577b0f2adc07",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1028,7 +1028,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
    "kind": "sinan_kararlari",
-   "sha256": "2ee3d200330bc70ae33a09fc561ecc6623c3c8358748e906dbb5a6596d2add8c"
+   "sha256": "7b4b99a7e305c4d8f137a0761d275245a6496381b7a2c8a9d13e43e91319d4c7"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -59310,7 +59310,7 @@
    "id": "GOV-D26",
    "kind": "sinan_karari",
    "title": "Geliştirmede GPT alt ajanı ve GPT review'u (S1, S2, S3)",
-   "text": "(a) Bütün GöymenERP Claude oturumları, [KİŞİ]'ın ChatGPT Pro aboneliğiyle Codex CLI üzerinden GPT modellerini alt ajan olarak kullanabilir; amaç kod, test ve review süreçlerini şimdi hızlandırmak ve Claude token/limit kullanımını dengelemektir. Hangi işin hangi modele gideceğini oturum hız ve token/limit dengesine göre seçer; her oturum OpenAI kullanmak zorunda değildir; işe yaramayacak işte kullanılmaz. GPT'nin yazdığı kod veya metin Claude doğrulamadan PR'a girmez. (b) İki bağımsız review isteyen PR'larda review'lardan biri GPT modelinin review'u olabilir, diğeri Claude reviewer'dır. GPT review'u yazarın bağlamını taşımaz: imzalanacak commit'in `git archive` kopyasında, yazarın görüşünü içermeyen standart brief'le (`.claude/skills/gpt-subagent`) yapılır; çıktısı değiştirilmeden, model adı, düşünme seviyesi, commit ve brief ile birlikte kaydedilir; yazar GPT çıktısını kendi review'u diye imzalayamaz. Bu karar SAT-D13/ASSUMPTION-MERGE-1'deki \"ayrı bir ajan oturumu\" tanımını GPT review'unu kapsayacak biçimde genişletir; review sayıları, exact-head şartı, CI, merge ve insan kapıları değişmez. Okuma (geri alınabilir): S2 kartındaki \"para, stok, yetki, migration, karar dosyaları\" örnek sayılır; kural iki review isteyen bütün PR'lara uygulanır.",
+   "text": "(a) Bütün GöymenERP Claude oturumları, [KİŞİ]'ın ChatGPT Pro aboneliğiyle Codex CLI üzerinden GPT modellerini alt ajan olarak kullanabilir; amaç kod, test ve review süreçlerini şimdi hızlandırmak ve Claude token/limit kullanımını dengelemektir. Hangi işin hangi modele gideceğini oturum hız ve token/limit dengesine göre seçer; her oturum OpenAI kullanmak zorunda değildir; işe yaramayacak işte kullanılmaz. GPT'nin yazdığı kod veya metin Claude doğrulamadan PR'a girmez. (b) İki bağımsız review isteyen PR'larda review'lardan biri GPT modelinin review'u olabilir, diğeri Claude reviewer'dır. GPT review'u yazarın bağlamını taşımaz: imzalanacak commit'in `git archive` kopyasında, yazarın görüşünü içermeyen standart brief'le yapılır (uygulama ayrıntısı, geri alınabilir: `git archive` kopyası, standart brief metni ve `.claude/skills/gpt-subagent` yöntemi); çıktısı değiştirilmeden, model adı, düşünme seviyesi, commit ve brief ile birlikte kaydedilir; yazar GPT çıktısını kendi review'u diye imzalayamaz. Bu karar SAT-D13/ASSUMPTION-MERGE-1'deki \"ayrı bir ajan oturumu\" tanımını GPT review'unu kapsayacak biçimde genişletir; review sayıları, exact-head şartı, CI, merge ve insan kapıları değişmez. Okuma (geri alınabilir): S2 kartındaki \"para, stok, yetki, migration, karar dosyaları\" örnek sayılır; kural iki review isteyen bütün PR'lara uygulanır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
