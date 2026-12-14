@@ -550,7 +550,12 @@ describe('Kurlar — rate lookup (kur yoksa işlem durur)', () => {
     await user.type(lookupCurrency(), 'TRY')
     await user.click(screen.getByRole('button', { name: T.resolve }))
     expect(await screen.findByText(T.resolutionInputInvalid)).toBeTruthy()
-    expect(recorded.some((request) => isResolution(request.url))).toBe(false)
+    // The form asked nothing for TRY. The shell's H-11 rate chip (TodayRates) reads today's USD and EUR on its own; those
+    // are the only resolution reads on the page.
+    const asked = recorded.filter((request) => isResolution(request.url))
+      .map((request) => new URL(request.url, 'http://localhost').searchParams.get('currencyCode'))
+    expect(asked).not.toContain('TRY')
+    expect(asked.every((code) => code === 'USD' || code === 'EUR')).toBe(true)
   })
 })
 
