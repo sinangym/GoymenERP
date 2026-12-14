@@ -66,7 +66,7 @@ export const WORK_CENTER_CAPACITY_TEXT = {
   saved: 'Değişiklik kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
   workCenterGone: 'İş merkezi bu şirkette bulunamadı. Liste yeniden yüklendi.',
 } as const
