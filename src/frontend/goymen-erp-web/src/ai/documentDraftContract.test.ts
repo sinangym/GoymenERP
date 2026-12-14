@@ -77,3 +77,56 @@ describe('document draft owner handoff remains a session-bound hint', () => {
     expect(decodeDocumentDraftHandoff({ ...context, draft: { ...body, createsRecord: true } }, context, 'sales.drafts.create')).toBeNull()
   })
 })
+
+describe('AI-D78/AI-D83 additions: external tier, questions, suggested party (#1391)', () => {
+  const q = (over: Record<string, unknown> = {}) => ({ fieldCode: 'unit', lineNumber: 1, options: ['C62', 'KGM'], optionSource: 'product-units', ...over })
+  const external = field('documentNumber', 'SENTETIK-9', 'unverified', 'model_suggested', 'external-model')
+
+  it('reads an external-model draft whose model values are unverified suggestions', () => {
+    const decoded = decodeDocumentDraft(draftBody({ readingTier: 'external-model', documentNumber: external }))
+    expect(decoded?.readingTier).toBe('external-model')
+    expect(decoded?.documentNumber).toEqual({ code: 'documentNumber', value: 'SENTETIK-9', status: 'unverified', reasonCode: 'model_suggested', source: 'external-model' })
+  })
+
+  it.each([
+    ['verified', field('documentNumber', 'SENTETIK-9', 'verified', null, 'external-model')],
+    ['unverified without model_suggested', field('documentNumber', 'SENTETIK-9', 'unverified', 'missing', 'external-model')],
+  ])('rejects an external-model value that is %s', (_name, documentNumber) => {
+    expect(decodeDocumentDraft(draftBody({ documentNumber }))).toBeNull()
+  })
+
+  it('reads questions and the suggested party, and keeps both through the owner handoff', () => {
+    const body = draftBody({ questions: [q(), q({ fieldCode: 'currency', lineNumber: null, options: ['TRY', 'EUR'], optionSource: 'model-suggestion' })],
+      suggestedCounterpartyPartyId: 'eeeeeeee-0000-4000-8000-000000000001' })
+    const decoded = decodeDocumentDraft(body)
+    expect(decoded?.questions).toEqual([
+      { fieldCode: 'unit', lineNumber: 1, options: ['C62', 'KGM'], optionSource: 'product-units' },
+      { fieldCode: 'currency', lineNumber: null, options: ['TRY', 'EUR'], optionSource: 'model-suggestion' },
+    ])
+    expect(decoded?.suggestedCounterpartyPartyId).toBe('eeeeeeee-0000-4000-8000-000000000001')
+    expect(decodeDocumentDraft(decoded)).toEqual(decoded)
+  })
+
+  it.each([
+    ['an unknown field code', q({ fieldCode: 'section' })],
+    ['an unknown option source', q({ optionSource: 'guess' })],
+    ['a line that does not exist', q({ lineNumber: 2 })],
+    ['a line field without a line', q({ lineNumber: null })],
+    ['a header field with a line', q({ fieldCode: 'currency', lineNumber: 1 })],
+    ['no options', q({ options: [] })],
+    ['a duplicate option', q({ options: ['C62', 'C62'] })],
+    ['an extra key', { ...q(), value: 'C62' }],
+  ])('leaves out a question with %s, keeps the draft', (_name, question) => {
+    expect(decodeDocumentDraft(draftBody({ questions: [question, q()] }))?.questions).toEqual([
+      { fieldCode: 'unit', lineNumber: 1, options: ['C62', 'KGM'], optionSource: 'product-units' },
+    ])
+  })
+
+  it.each([
+    ['questions that is not a list', { questions: {} }],
+    ['a suggested party that is not a UUID', { suggestedCounterpartyPartyId: 'CARI-17' }],
+    ['a null suggested party (absent when null)', { suggestedCounterpartyPartyId: null }],
+  ])('rejects %s', (_name, over) => {
+    expect(decodeDocumentDraft(draftBody(over))).toBeNull()
+  })
+})

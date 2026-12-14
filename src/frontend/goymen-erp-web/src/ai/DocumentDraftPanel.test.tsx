@@ -9,7 +9,7 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { AI_TEXT } from './aiText'
 import { AI_PANEL_CAPABILITY } from './aiCapabilities'
 import { AI_FEEDBACK_TEXT as FEEDBACK } from './aiFeedbackText'
-import { DRAFT_FINDING_LABEL, DRAFT_REASON_LABEL, DRAFT_STATUS_LABEL, DRAFT_TEXT, DRAFT_UNREADABLE_LABEL } from './documentDraftText'
+import { DRAFT_FIELD_LABEL, DRAFT_FINDING_LABEL, DRAFT_QUESTION_SOURCE_LABEL, DRAFT_REASON_LABEL, DRAFT_STATUS_LABEL, DRAFT_TEXT, DRAFT_TIER_LABEL, DRAFT_UNREADABLE_LABEL, draftQuestionText } from './documentDraftText'
 import { draftBody } from '../test/aiDocumentDraftFixture'
 
 const A_ID = 'aaaaaaaa-0000-0000-0000-000000000001'
@@ -158,6 +158,32 @@ describe('WP-B3 — belgeden taslak', () => {
     await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
 
     expect(await within(panel).findByRole('button', { name: DRAFT_TEXT.openIn })).toBeTruthy()
+  })
+
+  it('shows the AI-D83 questions as read-only guidance and the suggested party as unverified', async () => {
+    installFetch([], {
+      capabilities: () => json(READY_NO_TOOLS),
+      draft: () => json(draftBody({
+        draftKind: 'sales-order', readingTier: 'external-model', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' },
+        questions: [{ fieldCode: 'unit', lineNumber: 1, options: ['C62', 'KGM'], optionSource: 'product-units' }],
+        suggestedCounterpartyPartyId: 'eeeeeeee-0000-4000-8000-000000000001',
+      })),
+    })
+    renderShell()
+    const panel = await openDraftSection()
+    await userEvent.click(within(panel).getByRole('radio', { name: DRAFT_TEXT.modeText }))
+    await userEvent.type(within(panel).getByRole('textbox', { name: DRAFT_TEXT.textLabel }), 'SENTETIK 10 adet 40lık')
+    await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
+
+    const questions = await within(panel).findByRole('region', { name: DRAFT_TEXT.questionsHeading })
+    expect(within(questions).getByText(`${draftQuestionText(DRAFT_FIELD_LABEL.unit)} (${DRAFT_TEXT.questionLine} 1)`)).toBeTruthy()
+    expect(within(questions).getByText(`${DRAFT_TEXT.questionOptions}: C62, KGM`)).toBeTruthy()
+    expect(within(questions).getByText(DRAFT_QUESTION_SOURCE_LABEL['product-units'])).toBeTruthy()
+    // Read-only: picking happens on the owner form; nothing here could write a value.
+    expect(within(questions).queryAllByRole('button')).toHaveLength(0)
+    expect(within(questions).queryAllByRole('radio')).toHaveLength(0)
+    expect(within(panel).getByText(DRAFT_TEXT.suggestedParty)).toBeTruthy()
+    expect(within(panel).getByText(`${DRAFT_TEXT.tierLabel}: ${DRAFT_TIER_LABEL['external-model']}`)).toBeTruthy()
   })
 
   it('boş metin gönderilmez', async () => {

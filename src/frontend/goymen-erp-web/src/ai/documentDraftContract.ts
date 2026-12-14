@@ -32,8 +32,35 @@ export type DraftMediaType = (typeof DRAFT_MEDIA_TYPES)[number]
 export const DRAFT_TEXT_SOURCES = ['email', 'pasted'] as const
 export type DraftTextSource = (typeof DRAFT_TEXT_SOURCES)[number]
 
-export const DRAFT_READING_TIERS = ['structured-file', 'pdf-text', 'ocr', 'pasted-text', 'local-model'] as const
+/**
+ * `external-model` (AI-D78/AI-D83): the external model read the masked text or a cleared image. Like `local-model`, a
+ * model value is never verified on its own: such a field is always `unverified` with reason `model_suggested`.
+ */
+export const DRAFT_READING_TIERS = ['structured-file', 'pdf-text', 'ocr', 'pasted-text', 'local-model', 'external-model'] as const
 export type DraftReadingTier = (typeof DRAFT_READING_TIERS)[number]
+
+/** AiDraftFieldCodesV1: the fields a question may ask about (the UI owns the Turkish wording). */
+export const DRAFT_QUESTION_FIELD_CODES = [
+  'documentNumber', 'documentDate', 'currency', 'counterpartyTaxId', 'counterpartyName', 'payableAmount',
+  'productCode', 'description', 'quantity', 'unit', 'unitPrice', 'lineAmount',
+] as const
+export type DraftQuestionFieldCode = (typeof DRAFT_QUESTION_FIELD_CODES)[number]
+export const DRAFT_QUESTION_OPTION_SOURCES = ['product-units', 'model-suggestion'] as const
+export type DraftQuestionOptionSource = (typeof DRAFT_QUESTION_OPTION_SOURCES)[number]
+const HEADER_QUESTION_FIELDS: readonly DraftQuestionFieldCode[] = [
+  'documentNumber', 'documentDate', 'currency', 'counterpartyTaxId', 'counterpartyName', 'payableAmount',
+]
+
+/**
+ * AI-D83: a short multiple-choice question for a field still missing or unverified. The options are values the user may
+ * pick on the owner's creation form; nothing is written by the draft itself.
+ */
+export interface DraftQuestion {
+  readonly fieldCode: DraftQuestionFieldCode
+  readonly lineNumber: number | null
+  readonly options: readonly string[]
+  readonly optionSource: DraftQuestionOptionSource
+}
 
 export const DRAFT_FIELD_STATUSES = ['verified', 'unverified', 'invalid'] as const
 export type DraftFieldStatus = (typeof DRAFT_FIELD_STATUSES)[number]
@@ -107,6 +134,10 @@ export interface DocumentDraft {
   readonly payableAmount: DraftField
   readonly openIn: { readonly ownerModule: string; readonly screenCode: DraftScreenCode }
   readonly createsRecord: false
+  /** AI-D83: present only when the server asks; a question this UI cannot word is left out. */
+  readonly questions?: readonly DraftQuestion[]
+  /** AI-D78: a suggestion from the company's own title list, never a verification (that stays `matchedPartyId`). */
+  readonly suggestedCounterpartyPartyId?: string
 }
 
 const DRAFT_KEYS = [
@@ -122,6 +153,7 @@ const LINE_KEYS = [
 const SOURCE_KEYS = ['sha256', 'mediaType', 'byteLength', 'retentionDecision', 'storedAtUtc', 'passivateAfterUtc'] as const
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|\+00:00)$/
 const OPEN_IN_KEYS = ['ownerModule', 'screenCode'] as const
+const QUESTION_KEYS = ['fieldCode', 'lineNumber', 'options', 'optionSource'] as const
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SHA256 = /^[0-9a-f]{64}$/
 const CODE = /^[a-z][a-z0-9_]{0,63}$/
@@ -149,6 +181,8 @@ function decodeField(value: unknown, expectedCode: string): DraftField | null {
   // A verified field carries a value and no reason; an invalid one always names its reason.
   if (field.status === 'verified' && (field.value === null || field.reasonCode !== null)) return null
   if (field.status === 'invalid' && field.reasonCode === null) return null
+  // An external-model value is a suggestion only (AI-D78): anything else from that tier is not trusted.
+  if (field.source === 'external-model' && field.value !== null && (field.status !== 'unverified' || field.reasonCode !== 'model_suggested')) return null
   return {
     code: field.code,
     value: field.value as string | null,
@@ -184,12 +218,28 @@ function decodeLine(value: unknown): DraftLine | null {
   }
 }
 
+function decodeQuestion(value: unknown, lineCount: number): DraftQuestion | null {
+  const question = exact(value, QUESTION_KEYS)
+  if (question === null || !oneOf(DRAFT_QUESTION_FIELD_CODES, question.fieldCode)) return null
+  if (!oneOf(DRAFT_QUESTION_OPTION_SOURCES, question.optionSource)) return null
+  const header = HEADER_QUESTION_FIELDS.includes(question.fieldCode)
+  if (header ? question.lineNumber !== null : (typeof question.lineNumber !== 'number' || !Number.isInteger(question.lineNumber)
+    || question.lineNumber < 1 || question.lineNumber > lineCount)) return null
+  if (!Array.isArray(question.options)) return null
+  const options = question.options as unknown[]
+  if (options.length === 0 || !options.every(isText) || new Set(options).size !== options.length) return null
+  return { fieldCode: question.fieldCode, lineNumber: question.lineNumber as number | null, options: options as string[], optionSource: question.optionSource }
+}
+
+const OPTIONAL_DRAFT_KEYS = ['answerId', 'questions', 'suggestedCounterpartyPartyId'] as const
+
 export function decodeDocumentDraft(value: unknown): DocumentDraft | null {
-  const hasAnswerId = typeof value === 'object' && value !== null && Object.hasOwn(value, 'answerId')
-  const body = exact(value, hasAnswerId ? [...DRAFT_KEYS, 'answerId'] : DRAFT_KEYS)
+  const present = typeof value === 'object' && value !== null
+    ? OPTIONAL_DRAFT_KEYS.filter((key) => Object.hasOwn(value, key)) : []
+  const body = exact(value, [...DRAFT_KEYS, ...present])
   if (body === null || !oneOf(DRAFT_KINDS, body.draftKind) || !oneOf(DRAFT_READING_TIERS, body.readingTier)) return null
   if (body.createsRecord !== false) return null
-  if (hasAnswerId && (typeof body.answerId !== 'string' || body.answerId.length !== 36 || !UUID.test(body.answerId)
+  if (present.includes('answerId') && (typeof body.answerId !== 'string' || body.answerId.length !== 36 || !UUID.test(body.answerId)
     || body.answerId === '00000000-0000-0000-0000-000000000000')) return null
   const source = exact(body.source, SOURCE_KEYS)
   if (source === null || typeof source.sha256 !== 'string' || !SHA256.test(source.sha256) || !isText(source.mediaType)) return null
@@ -221,6 +271,16 @@ export function decodeDocumentDraft(value: unknown): DocumentDraft | null {
     if (line === null || line.lineNumber !== lines.length + 1) return null
     lines.push(line)
   }
+  // Optional members are absent when empty (WhenWritingNull); a present member must be well formed. A question this UI
+  // cannot word (unknown field code or option source, or a line that does not exist) is left out, never guessed.
+  let questions: DraftQuestion[] | undefined
+  if (present.includes('questions')) {
+    if (!Array.isArray(body.questions)) return null
+    questions = (body.questions as unknown[]).map((entry) => decodeQuestion(entry, lines.length))
+      .filter((question): question is DraftQuestion => question !== null)
+  }
+  if (present.includes('suggestedCounterpartyPartyId')
+    && (typeof body.suggestedCounterpartyPartyId !== 'string' || !UUID.test(body.suggestedCounterpartyPartyId))) return null
   return {
     draftKind: body.draftKind,
     readingTier: body.readingTier,
@@ -242,6 +302,8 @@ export function decodeDocumentDraft(value: unknown): DocumentDraft | null {
     openIn: { ownerModule: openIn.ownerModule, screenCode: openIn.screenCode },
     createsRecord: false,
     ...(typeof body.answerId === 'string' ? { answerId: body.answerId } : {}),
+    ...(questions !== undefined ? { questions } : {}),
+    ...(typeof body.suggestedCounterpartyPartyId === 'string' ? { suggestedCounterpartyPartyId: body.suggestedCounterpartyPartyId } : {}),
   }
 }
 
