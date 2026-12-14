@@ -21,7 +21,7 @@ ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken b
   belirler.
 - **DEC-PRDCT-009** (müşteri/ürün kârlılığı ertelemesi): SAT-D508 ertelemeyi brüt marj görünümü için daraltır.
 - **KLN-D134** (grafik kütüphanesi canlıdan önce; ana sayfa ve rapor grafikleri): KLN-D138 18 Aralık'a (prova-1 öncesi) girecek
-  grafikleri ana sayfayla sınırlar; rapor grafiklerinin zamanını ana oturumun takvimi belirler. KLN-D139 ana sayfa
+  grafikleri ana sayfayla sınırlar; rapor grafikleri prova-2 öncesine (21–24 Aralık) kalır. KLN-D139 ana sayfa
   grafiklerini belirler.
 - **AI-D64** (AI veri sınıfları): AI-D77 tutarlardan türetilen oranları da gizli sınıfa alır.
 
@@ -44,9 +44,10 @@ Issue #1189 SINAN-CEVAP kayıtları:
 [7657448424](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7657448424) (S15–S18),
 [7657574848](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7657574848) (S19–S26),
 [7660186861](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7660186861) (S27–S30),
-[7662078536](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7662078536) (S31–S32; ana oturumun kartı).
+[7662078536](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7662078536) (S31–S32; ana oturumun kartı),
+[7699282360](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7699282360) (S33; 14 Aralık, tarih düzeltmesi 7699176531'den sonra).
 
-S11, S16, S24 ve S29'da önerilen seçenek seçilmedi. Sinan bu turda serbest metin yazmadı. Depo herkese açık olduğu için
+S11, S16, S24, S29 ve S33'te önerilen seçenek seçilmedi. Sinan bu turda serbest metin yazmadı. Depo herkese açık olduğu için
 kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz; örnek sayılar kartlardaki örneklerdir.
 
 ## Soru ve cevaplar
@@ -85,6 +86,7 @@ kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz;
 | S30 | Tutarlardan türetilen oranlar (brüt marj %, tahsilat gün sayısı) AI açılınca gizli sayılsın mı? | Evet, gizli, yalnız yerel (Önerilen) | Tutar gibi gizli sınıf; dış AI servisine gitmez. (Seçilmeyen: "Hayır, oranlar gidebilir".) |
 | S31 | Ana sayfada hangi grafikler olsun? | Onay + Tahsilat + Çek (Önerilen) | Bekleyen onaylar (türe ve gecikmeye göre), müşteri alacak yaşlandırması (vadesi gelmemiş / 0–30 / 31–60 / 61–90 / 90+), müşteri çek/senet riski (portföyde, cirolu, vadesi geçmiş). (Seçilmeyenler: "Yalnız Onay + Tahsilat"; "Onay + Çek (backend'siz)".) |
 | S32 | Ana sayfa grafiklerinde para birimi nasıl gösterilsin? | Para birimi başına ayrı (Önerilen) | TRY, USD, EUR ayrı; hiçbir tutar çevrilmez, kur politikası gerekmez. (Seçilmeyenler: "Yalnız TRY"; "TRY karşılığı toplam".) |
+| S33 | Rapor grafikleri ne zaman gelsin? (S27 kartı canlıyı yanlışlıkla 18 Aralık gösteriyordu; gerçek canlı 1 Ocak 2027.) | Prova-2 öncesi (21–24 Aralık) | Prova-1 ile prova-2 arasında yapılır, canlıya grafiklerle çıkılır. (Seçilmeyen: "4 Ocak sonrası ilk hafta (Önerilen)".) |
 
 ## Kararlar
 
@@ -115,7 +117,7 @@ kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz;
 | KLN-D136 | Mobil yönetim ekranı (S24) | Onaylarım ve ana sayfa (GM'nin onay, risk ve tahsilat özeti) canlıdan önce telefondan kullanılabilir hale getirilir. Uygulama ayrıntısı (geri alınabilir): kapsam bu iki ekranla sınırlıdır; yeni yetki veya veri yüzeyi açılmaz. | Frontend, Onaylarım, ana sayfa |
 | KLN-D137 | Ba/Bs formları (S25) | Mali müşavir kaldırıldığını teyit edince Ba/Bs formları Ayarlar yasal takviminde pasife alınır; silinmez. | Ayarlar, yasal takvim |
 | AI-D76 | AI modeline erişim yolu (S26) | Denemede yalıtılmış test ağı, canlıda yalnız AI'ya giden ayrı bir erişim servisi kullanılır; ERP dışarıdan erişilebilir olmaz. Kurulum, ağ ve secret insan kapısıdır. Bu karar AI-D62'yi genişletir. | AI erişimi, altyapı |
-| KLN-D138 | 18 Aralık (prova-1 öncesi) kapsamı: grafik ve telefon (S27) | Prova-1'den (19–20 Aralık, YOL-D87) önce, en geç 18 Aralık'ta ana sayfadaki 2–3 grafik (KLN-D139) ile Onaylarım ve ana sayfanın telefon düzeni (KLN-D136) girer. Rapor grafikleri sonraya kalır (kart metni "canlıdan sonraki ilk hafta" diyordu; canlı 1 Ocak 2027 olduğundan zamanı ana oturumun takviminde belirlenir). Bu karar KLN-D134'ü daraltır. | Frontend, ana sayfa, Onaylarım |
+| KLN-D138 | 18 Aralık (prova-1 öncesi) kapsamı: grafik ve telefon (S27) | Prova-1'den (19–20 Aralık, YOL-D87) önce, en geç 18 Aralık'ta ana sayfadaki 2–3 grafik (KLN-D139) ile Onaylarım ve ana sayfanın telefon düzeni (KLN-D136) girer. Rapor grafikleri prova-1 ile prova-2 arasında, 21–24 Aralık'ta yapılır; canlıya grafiklerle çıkılır (SINAN-CEVAP 7699282360; kart metnindeki "canlıdan sonraki ilk hafta" ifadesinin yerine geçer). Bu karar KLN-D134'ü daraltır. | Frontend, ana sayfa, Onaylarım |
 | FNS-D184 | Yönetim raporlarının zamanı (S28) | SAT-D508 (brüt marj), FNS-D182 (mutabakat mektubu), FNS-D183 (DSO/DIO/DPO, yönetim gelir tablosu) ve KLN-D137 (Ba/Bs pasifi) canlı şartı değildir; FormulaId/golden ve mali müşavir teyidiyle Ocak 2027'de yapılır. | Raporlar, finans, Ayarlar |
 | YOL-D128 | Mevcut banka hesabına sonradan kod verme (S29) | Kodsuz mevcut banka hesabına kod verme veya kodu değiştirme, banka hesabı önerme yetkisi olan kişi tarafından tek adımda yapılır; işlem audit kaydına yazılır; öneren ≠ onaylayan (dört göz) onayına girmez. Bu karar YOL-D127'yi genişletir. | Banka hesabı kaydı |
 | AI-D77 | Türetilmiş oranların AI veri sınıfı (S30) | Tutarlardan türetilen oranlar (ör. brüt marj %, DSO/DIO/DPO) tutar gibi gizli sınıftadır; yalnız yerelde işlenir, dış AI servisine gitmez. AI canlıda kapalı başladığı için bugün etkisi yoktur. Bu karar AI-D64'ü genişletir. | AI veri sınıflandırması |
