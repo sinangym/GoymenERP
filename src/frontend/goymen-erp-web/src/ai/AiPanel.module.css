@@ -182,3 +182,11 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.dropZone {
+  display: grid;
+  gap: var(--goy-ds-space-2);
+  padding: var(--goy-ds-space-3);
+  border: 1px dashed var(--goy-ds-color-border);
+  border-radius: var(--goy-ds-radius-md);
+}

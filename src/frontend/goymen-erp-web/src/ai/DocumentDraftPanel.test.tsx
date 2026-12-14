@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter } from 'react-router'
@@ -204,6 +204,37 @@ describe('WP-B3 — belgeden taslak', () => {
     expect(await within(panel).findByText(DRAFT_TEXT.headerHeading, { selector: 'h4' })).toBeTruthy()
     expect(within(panel).queryByText(DRAFT_TEXT.suggestedParty)).toBeNull()
     expect(within(panel).queryByRole('region', { name: DRAFT_TEXT.questionsHeading })).toBeNull()
+  })
+
+  it('takes a dropped file or a phone photo in the same box and sends the chosen file (AI-D82/AI-D84)', async () => {
+    const sent: { body: unknown; companyId: string | null }[] = []
+    installFetch([], {
+      capabilities: () => json(READY_NO_TOOLS),
+      draft: (body, companyId) => {
+        sent.push({ body, companyId })
+        return json(draftBody({ draftKind: 'sales-order', readingTier: 'ocr', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } }))
+      },
+    })
+    renderShell()
+    const panel = await openDraftSection()
+    const photo = within(panel).getByLabelText(DRAFT_TEXT.photoLabel) as HTMLInputElement
+    expect(photo.getAttribute('capture')).toBe('environment')
+    expect(photo.getAttribute('accept')).toBe('image/jpeg,image/png')
+    expect(within(panel).getByText(DRAFT_TEXT.dropHint)).toBeTruthy()
+
+    const image = new File(['SENTETIK'], 'SENTETIK-siparis.png', { type: 'image/png' })
+    // jsdom's File has no arrayBuffer(); the panel reads the bytes with it.
+    Object.defineProperty(image, 'arrayBuffer', { value: async () => new TextEncoder().encode('SENTETIK').buffer })
+    const zone = panel.querySelector('[data-ai-draft-drop="true"]') as HTMLElement
+    fireEvent.drop(zone, { dataTransfer: { files: [image] } })
+    expect(await within(panel).findByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-siparis.png`)).toBeTruthy()
+    await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]?.body).toEqual({ draftKind: 'sales-order', mediaType: 'image/png', contentBase64: btoa('SENTETIK') })
+
+    const other = new File(['X'], 'SENTETIK-foto.jpg', { type: 'image/jpeg' })
+    await userEvent.upload(photo, other)
+    expect(await within(panel).findByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-foto.jpg`)).toBeTruthy()
   })
 
   it('boş metin gönderilmez', async () => {

@@ -166,15 +166,33 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
         </fieldset>
         {mode === 'file' ? (
           <>
-            <label className={styles.field}>
-              {DRAFT_TEXT.fileLabel}
-              <input
-                type="file"
-                accept=".xml,.csv,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff"
-                aria-invalid={isInvalid('content') || isInvalid('mediaType') || undefined}
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              />
-            </label>
+            {/* AI-D82/AI-D84: one box takes a dropped file, a chosen file or a phone photo; dictation stays the phone's own. */}
+            <div
+              className={styles.dropZone}
+              data-ai-draft-drop="true"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault()
+                const dropped = event.dataTransfer.files?.[0]
+                if (dropped !== undefined) setFile(dropped)
+              }}
+            >
+              <label className={styles.field}>
+                {DRAFT_TEXT.fileLabel}
+                <input
+                  type="file"
+                  accept=".xml,.csv,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff"
+                  aria-invalid={isInvalid('content') || isInvalid('mediaType') || undefined}
+                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                />
+              </label>
+              <label className={styles.field}>
+                {DRAFT_TEXT.photoLabel}
+                <input type="file" accept="image/jpeg,image/png" capture="environment" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+              </label>
+              <p className={styles.hint}>{DRAFT_TEXT.dropHint}</p>
+              {file !== null ? <p className={styles.hint} role="status">{`${DRAFT_TEXT.chosenFile}: ${file.name}`}</p> : null}
+            </div>
             {isInvalid('content') ? <p className={styles.fieldError}>{DRAFT_TEXT.fileInvalid}</p> : null}
             {isInvalid('mediaType') ? <p className={styles.fieldError}>{DRAFT_TEXT.mediaTypeInvalid}</p> : null}
           </>
