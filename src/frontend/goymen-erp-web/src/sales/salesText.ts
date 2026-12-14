@@ -914,7 +914,8 @@ export const ORDER_DETAIL_TEXT = {
   /** H-9 (hubvogal, S-3): every line's quantity in its own unit's column; units are never converted or added here. */
   unitColumns: {
     caption: 'Satır miktarları birime göre',
-    note: 'Her birim ayrı sütundadır; miktarlar birbirine çevrilmez ve toplanmaz.',
+    note: 'Her birim ayrı sütundadır; miktarlar birbirine çevrilmez. Birim toplamları sunucunun hesabıdır.',
+    totalRow: 'Birime göre toplam',
     line: 'Satır',
     product: 'Ürün',
     empty: '—',
