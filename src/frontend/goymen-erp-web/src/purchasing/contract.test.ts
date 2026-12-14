@@ -52,6 +52,7 @@ describe('purchasing read contract', () => {
       { ...receipt, quantityTotals: [{ ...quantityTotals[0], unitKind: 'Ton' }] },
       { ...receipt, quantityTotals: [{ ...quantityTotals[0], ordered: '-1' }] },
       { ...receipt, quantityTotals: [{ ...quantityTotals[0], extra: 1 }] },
+      { ...receipt, quantityTotals: [quantityTotals[0], { ...quantityTotals[0], unitId: quantityTotals[0].unitId.toUpperCase() }] },
     ]) {
       expect(decodePurchaseOrderList({ items: [bad], nextCursor: null })).toBeNull()
     }

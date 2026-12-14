@@ -573,6 +573,9 @@ function decodeReadSummary(value: unknown): PurchaseOrderReadSummary | null {
     const decoded = quantityTotals.map(decodeQuantityTotal)
     if (decoded.some((total) => total === null)) return null
     totals = decoded as PurchaseOrderQuantityTotal[]
+    // One total per (unit, kind): a repeated pair would be shown twice.
+    const keys = new Set(totals.map((total) => `${total.unitId.toLowerCase()}|${total.unitKind}`))
+    if (keys.size !== totals.length) return null
   }
   return {
     ...summary,

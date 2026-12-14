@@ -279,6 +279,9 @@ public sealed class InventoryStockPositionTests
             query with { WidthMm = 1000m },
             query with { WidthMinMm = 900m },
             query with { WidthMaxMm = 1100m },
+            query with { LengthMm = 6000m },
+            query with { LengthMinMm = 5000m },
+            query with { LengthMaxMm = 7000m },
         })
         {
             AssertInvalid(() => codec.Unprotect(Company, actor, changed, cursor));
