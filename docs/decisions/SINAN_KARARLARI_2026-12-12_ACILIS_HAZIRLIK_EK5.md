@@ -21,7 +21,7 @@ ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken b
   belirler.
 - **DEC-PRDCT-009** (müşteri/ürün kârlılığı ertelemesi): SAT-D508 ertelemeyi brüt marj görünümü için daraltır.
 - **KLN-D134** (grafik kütüphanesi canlıdan önce; ana sayfa ve rapor grafikleri): KLN-D138 18 Aralık'a (prova-1 öncesi) girecek
-  grafikleri ana sayfayla sınırlar; rapor grafikleri canlıdan sonraki ilk haftaya kalır. KLN-D139 ana sayfa
+  grafikleri ana sayfayla sınırlar; rapor grafiklerinin zamanını ana oturumun takvimi belirler. KLN-D139 ana sayfa
   grafiklerini belirler.
 - **AI-D64** (AI veri sınıfları): AI-D77 tutarlardan türetilen oranları da gizli sınıfa alır.
 
@@ -79,7 +79,7 @@ kişi adı, müşteri/tedarikçi adı, gerçek tutar ve banka hesabı yazılmaz;
 | S24 | Telefondan kullanılacak yönetim ekranı (onay, risk, tahsilat özeti) kapsama alınsın mı? | Canlıdan önce | Onaylarım ve ana sayfa telefona uygun hale getirilir. (Seçilmeyenler: "Canlı sonrası, tasarım denemesiyle (Önerilen)"; "Mobil olmasın".) |
 | S25 | Ayarlar yasal takvimindeki Ba/Bs formları (Ekim 2024'ten beri kaldırıldı) ne olsun? | MM teyidiyle pasif (Önerilen) | Mali müşavir teyidinden sonra pasife alınır, silinmez. (Seçilmeyen: "Hemen pasif".) |
 | S26 | AI canlıya geçtiğinde, ERP internete kapalıyken AI modeline nasıl ulaşılsın? | Ayrı AI erişim servisi (Önerilen) | Denemede yalıtılmış test ağı; canlıda yalnız AI'ya giden ayrı küçük servis; ERP dışarıdan erişilebilir olmaz; kurulum Sinan'ın onayıyla. (Seçilmeyen: "AI canlı sonrası kararla".) |
-| S27 | 18 Aralık canlıda grafik ve telefon kapsamından zorunlu olan ne? (Ana oturuma göre 3–6 günlük ek ekran işi. Kart metnindeki "18 Aralık canlı" ifadesi yanlıştı: canlı açılış 1 Ocak 2027, ERP 4 Ocak'ta kullanımda, prova-1 19–20 Aralık (YOL-D87). 18 Aralık prova-1 öncesi hedef tarihtir; #1189 düzeltme notu.) | Ana sayfa grafik + mobil (Önerilen) | 18 Aralık'a ana sayfada 2–3 grafik ve Onaylarım + ana sayfanın telefon düzeni; rapor grafikleri canlıdan sonraki ilk haftada. (Seçilmeyenler: "Hepsi 18 Aralık'ta"; "Yalnız telefon düzeni".) |
+| S27 | 18 Aralık canlıda grafik ve telefon kapsamından zorunlu olan ne? (Ana oturuma göre 3–6 günlük ek ekran işi. Kart metnindeki "18 Aralık canlı" ifadesi yanlıştı: canlı açılış 1 Ocak 2027, ERP 4 Ocak'ta kullanımda, prova-1 19–20 Aralık (YOL-D87). 18 Aralık prova-1 öncesi hedef tarihtir; #1189 düzeltme notu 7699176531.) | Ana sayfa grafik + mobil (Önerilen) | 18 Aralık'a ana sayfada 2–3 grafik ve Onaylarım + ana sayfanın telefon düzeni; rapor grafikleri canlıdan sonraki ilk haftada. (Seçilmeyenler: "Hepsi 18 Aralık'ta"; "Yalnız telefon düzeni".) |
 | S28 | Brüt marj, gün sayıları, yönetim gelir tablosu, mutabakat mektubu ve Ba/Bs canlı şartı mı? | Canlı sonrası, Ocak (Önerilen) | Canlı şartı değil; FormulaId/golden ve mali müşavir teyidiyle Ocak'ta. (Seçilmeyen: "Brüt marj canlıdan önce".) |
 | S29 | Kodsuz mevcut banka hesabına sonradan kod verme veya kodu değiştirme nasıl olsun? | Tek adımda | Banka hesabı önerme yetkisi olan kişi kodu doğrudan verir/değiştirir; kayıt audit'e yazılır. (Seçilmeyen: "İki kişi onayı, IBAN gibi (Önerilen)".) |
 | S30 | Tutarlardan türetilen oranlar (brüt marj %, tahsilat gün sayısı) AI açılınca gizli sayılsın mı? | Evet, gizli, yalnız yerel (Önerilen) | Tutar gibi gizli sınıf; dış AI servisine gitmez. (Seçilmeyen: "Hayır, oranlar gidebilir".) |
