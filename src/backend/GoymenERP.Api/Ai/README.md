@@ -9,6 +9,19 @@ No external or company-internal model is wired: provider and contract, key, KVKK
 (OPEN-014) and production activation (AI-D6) are human gates. Every feature switch is off until a Settings version turns it
 on.
 
+## AI-D78 external boundary (14 December 2026)
+
+`SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP` AI-D78: no personal data leaves. Before any external call the request is
+masked inside the company by `AiPersonalDataMaskingSessionV1` (BuildingBlocks): person names (company lists + name
+shapes), phone, e-mail, national id, IBAN, address lines, sole-proprietor titles and a person's tax number become tokens;
+every counterparty title becomes `CARI-n`, decoded only on the server. Amounts, quantities, products, units, dates and
+ratios go as they are; the administrator's content-type switches (`AiEgressContentSwitchesV1`) come open and can close
+a type (S10, S12). Every external call goes through `AiExternalEgressGateV1`, the single last gate in front of
+`IAiExternalTransportV1`: a body without a masking clearance, with residual personal data in any decoded string, or with
+an image the local inspector did not clear is refused (fail-closed). Until the owner read ports for the company lists
+and a local image inspector exist, the registered sources answer unavailable, so no free text and no image leaves.
+The gateway's cloud placement rules below are unchanged by this slice.
+
 ## Layers
 
 | Layer | Type | Owner | Does |

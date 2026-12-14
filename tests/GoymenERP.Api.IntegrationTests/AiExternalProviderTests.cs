@@ -181,16 +181,44 @@ public sealed class AiExternalProviderTests
     }
 
     [Theory]
-    [InlineData("TR00 0000 0000 0000 0000 0000 00 kimin hesabi")]
-    [InlineData("sentetik@example.invalid kimdir")]
-    [InlineData("fiyati 1.250,00 TL olan kalemler")]
-    public async Task A_question_holding_a_sensitive_value_is_refused_before_anything_is_sent(string question)
+    [InlineData("TR00 0000 0000 0000 0000 0000 00 kimin hesabi", "TR00 0000")]
+    [InlineData("sentetik@example.invalid kimdir", "sentetik@example.invalid")]
+    [InlineData("Sayın Örnekoğlu siparisleri", "Örnekoğlu")]
+    public async Task AI_D78_personal_data_in_the_question_is_masked_before_it_leaves_through_the_gate(string question, string raw)
     {
         var harness = new Harness();
+        harness.Transport.Respond(200, OpenAiBody(PlanJson()));
 
-        await Assert.ThrowsAsync<AiExternalEgressRefusedException>(() => harness.Provider().PlanAsync(Request(question)));
+        await harness.Provider().PlanAsync(Request(question));
 
-        Assert.Empty(harness.Transport.Requests);
+        var sent = Assert.Single(harness.Transport.Requests);
+        Assert.DoesNotContain(raw, sent.JsonBody, StringComparison.Ordinal);
+        Assert.NotNull(sent.Clearance);
+    }
+
+    [Fact]
+    public async Task AI_D78_an_amount_in_the_question_goes_as_it_is()
+    {
+        var harness = new Harness();
+        harness.Transport.Respond(200, OpenAiBody(PlanJson()));
+
+        await harness.Provider().PlanAsync(Request("fiyati 1.250,00 TL olan kalemler"));
+
+        Assert.Contains("1.250,00 TL", Assert.Single(harness.Transport.Requests).JsonBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AI_D78_closed_free_text_or_unreadable_company_lists_send_nothing()
+    {
+        var closed = new Harness();
+        closed.Policy = new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY",
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.FreeText], "SENTETIK-POLICY"));
+        await Assert.ThrowsAsync<AiExternalEgressRefusedException>(() => closed.Provider().PlanAsync(Request()));
+        Assert.Empty(closed.Transport.Requests);
+
+        var unreadable = new Harness { NameLists = null };
+        await Assert.ThrowsAsync<AiExternalEgressRefusedException>(() => unreadable.Provider().PlanAsync(Request()));
+        Assert.Empty(unreadable.Transport.Requests);
     }
 
     [Fact]
@@ -347,6 +375,7 @@ public sealed class AiExternalProviderTests
         public RecordingTransport Transport { get; } = new();
         public DictionarySecretReader Secrets { get; } = new();
         public AiExternalEgressPolicyV1 Policy { get; set; }
+        public AiPersonalDataDictionaryV1? NameLists { get; set; } = AiPersonalDataDictionaryV1.Empty;
 
         public ExternalAiModelProvider Provider() => new(
             new StaticOptionsMonitor<AiExternalOptions>(Options),
@@ -354,7 +383,8 @@ public sealed class AiExternalProviderTests
             Transport,
             Secrets,
             new FixedPolicySource(Policy),
-            new TestHostEnvironment(Environments.Development));
+            new TestHostEnvironment(Environments.Development),
+            new FixedDictionarySource(NameLists));
     }
 
     private sealed class RecordingTransport : IAiExternalTransportV1
@@ -390,6 +420,11 @@ public sealed class AiExternalProviderTests
     private sealed class FixedPolicySource(AiExternalEgressPolicyV1 policy) : IAiExternalEgressPolicySourceV1
     {
         public AiExternalEgressPolicyV1 Current() => policy;
+    }
+
+    private sealed class FixedDictionarySource(AiPersonalDataDictionaryV1? dictionary) : IAiPersonalDataDictionarySourceV1
+    {
+        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(dictionary);
     }
 
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>
