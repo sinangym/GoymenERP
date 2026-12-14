@@ -673,7 +673,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for #1293 A P2-2: B2c-2a facts + #1293 A P2-1 fact, ordinal-sorted (38db15b0… -> a445c5fe…).
                 // Re-fingerprinted for SINAN-CEVAP 7581557712: the #1293 A P2-1 service-line fact renamed (close/cancel the uninvoiced remainder), ordinal-sorted (a445c5fe… -> 080da16d…).
                 // Re-fingerprinted for #1293 B review 3 P1-1: +2 facts (rebuild/replay of held-back invoiced service quantities, the 52555 Down guard), ordinal-sorted (080da16d… -> bc538954…).
-                "bc5389547c0ef6a967235b94bc0404e8002cb549c31d298a171fdacdc5286a8b",
+                // Re-fingerprinted for KLN-D130 (#1189 7698644929): +2 facts (order rejection mark/resubmission round trip, the 52557 Down guard), ordinal-sorted (bc538954… -> 8f1b5c79…).
+                "8f1b5c794b8ea845c9d0908a634b458aa3378c777c07255a94a3389c48868320",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -1093,7 +1094,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 968944ab -> 2cde776a; semantic K3 acceptance remains pending.
                 // Re-fingerprinted: #1293 A P3-4: OrderLineServiceCheck comment (bfd704e6… -> 7b0412d0…).
                 // Re-fingerprinted for #1293 B review 3 P1-1: the closure-event held-back invoiced service column and its check (7b0412d0… -> 1805a0d4…).
-                "1805a0d41c77e64165ec1277efd5657f9f7dfaa1ce68eb33fd6618873c68eb39",
+                // Re-fingerprinted for KLN-D130: the order rejection columns/checks wiring and the append-only return history write guard (1805a0d4… -> b85d38df…).
+                "b85d38dface51f5b08d5e3e72f476acb6003aba5ba453840ca2bd2f0b390a5f9",
             // ERP-000G / AT-065: company-scoped like Organization; every tenant row (blobs, documents, versions, links,
             // attempts) and AuditEvent carries the CompanyId filter, and the write guard refuses any update or delete.
             // A standard entry, not an exception.
@@ -1746,7 +1748,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/WorkInbox/PurchaseRequestWorkInboxSourceV1.cs"] = new("ec400cc5ba34d93240869db8f2b9754c8f83c19a1f4772ec7e00dd1ce097365b", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/WorkInbox/PurchaseOrderWorkInboxSourceV1.cs"] = new("3f0c733509d2e31e610b6288054565a9de2d0f6d11079aea9e2d57775e4ec003", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/WorkInbox/PurchaseOrderWorkInboxSourceV1.cs"] = new("d8271e0fb043d82a20dbccf39a5db8591a53cc162b214da23771c49f92da2dba", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/WorkInbox/PurchaseIncomingInvoiceVarianceWorkInboxSourceV1.cs"] = new("6216f31c586a4184c7838b7408e1c6f2ff376fbb20701a4a28fe56b3ce6bbd5c", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -3889,7 +3891,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-1: cancel/close refuse an invoiced service line; API count unchanged (3d47d6c3… -> 30a2038b…).
                         // Re-fingerprinted for SINAN-CEVAP 7581557712: close/cancel bind the invoiced service quantities instead of refusing; API count unchanged (30a2038b… -> b6cb92cf…).
                         // Re-fingerprinted for #1293 B review 3 P1-1: closures/cancels store and replay their held-back invoiced service quantities; API count unchanged (b6cb92cf… -> 35c4b6ed…).
-                        "35c4b6edecf912ee3b40b2342dd43e213146985792e37788c88076a8adecc4dd",
+                        // Re-fingerprinted for KLN-D130: order rejection/resubmission replay on rebuild, mark columns and return history written in the one save, audit snapshot carries the mark; API count unchanged (35c4b6ed… -> d7332619…).
+                        "d7332619bb0b3c8b8e6c05997994cc9e7dfd375620a4a0b1f07ba61aa1ecd64e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
@@ -5194,6 +5197,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // #1293 B review 3 P1-1 (SINAN-CEVAP 7581557712): held-back invoiced service quantities on closure events and cancellation history; Down refuses (52555, used by no other migration) while any is stored (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call; real SQL executed locally.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel.cs"] =
                     new("c9db4a00d999109ee821c848c35e16a161622ec0aca5490752c962d4efae71eb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // KLN-D130 (SINAN-CEVAP #1189 7698644929): purchase order rejection mark and append-only return history; Down refuses (52557, used by no other migration) while a mark or a history exists (forward fix), locked reads. Up is pure DDL. 1 lexical Sql call.
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261214125451_AddPurchaseOrderRejection.cs"] =
+                    new("7e8f357c32809ee6d78b8ad75375a8fa4ccaab68f64658e65c702bebb98d726e", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // B2c-3 (SINAN-CEVAP #1189 7567469098 item 2, 7592231410): service line invoicing. Up re-creates the owner's own invoice line guard
                 // trigger (51224) with ServiceUnitIsKilogram in its immutable column list; Down refuses (52556, used by no other migration) while a
                 // service invoice line or a cancellation keeping invoiced service quantities exists, then restores the AddSalesPieceLineKilograms
