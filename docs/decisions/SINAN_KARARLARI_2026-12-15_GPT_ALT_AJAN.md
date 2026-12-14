@@ -41,6 +41,10 @@ işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude
 - GPT, oturumun token'larını okuyamaması için ayrı ve yetkisiz bir kullanıcıyla, temizlenmiş ortam değişkenleriyle ve
   commit'in `git archive` kopyası üzerinde çalışır (`.claude/skills/gpt-subagent/gpt.sh`). ChatGPT girişi her oturum
   makinesinde Sinan'ın cihaz koduyla yapılır.
+- `-s read-only` sandbox'ı taşıyıcı kontroldür: GPT'nin komutlarının ağı yoktur. Yerel ajan proxy'si oturumun GitHub
+  yetkisini her yerel kullanıcının isteğine eklediğinden GPT ağ erişimli kipte (`danger-full-access` vb.) çalıştırılmaz.
+- GPT kendi ChatGPT giriş dosyasını okuyabildiğinden `gpt.sh` çıktıyı ve günlüğü, o dosyadaki bir değeri veya bilinen
+  bir token biçimini içeriyorsa vermez (exit 3); yalnız exit 0 ile verilen çıktı PR'a yazılır.
 - Aktif 9 GöymenERP oturumuna yöntem ve kurallar iletildi.
 
 ## Sınırlar
@@ -48,8 +52,13 @@ işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude
 - Sorulmayan ve açık kalan kararlar (`NEEDS-SINAN`): GPT review'unun K1/K2'deki tek review'un yerine geçip
   geçemeyeceği (S2 iki review'lu PR'lar için soruldu; K1/K2'de GPT yalnız ek görüştür).
 - GPT'ye gönderilen brief'e secret, `.env`, müşteri verisi ve AI-D75 gereği depo dışında tutulan AI güvenlik
-  ayrıntısı konmaz. Depo herkese açıktır; GPT'ye yalnız depo içeriği verilir.
+  ayrıntısı konmaz. Depo herkese açıktır; brief'le GPT'ye yalnız depo içeriği verilir (GPT ayrıca kendi ChatGPT
+  girişini okuyabilir; çıktı bu yüzden gizli bilgi kontrolünden geçer).
 - Bu dosya kod, test, seed, sözleşme, rol–yetki taslağı, `KARAR_SICILI` veya `ACIK_KARARLAR` değiştirmez; hiçbir
   `OPEN-*` kapatılmaz.
+- GOV-D26, M3'teki (`SINAN_KARARLARI_2026-10-25_MERGE_YETKISI.md`) "gerçek sağlayıcı, bütçe/ücretli servis" kapısını
+  yalnız Sinan'ın S1/S3 cevaplarıyla ve yalnız **geliştirme aracı** için (Sinan'ın kendi ChatGPT Pro aboneliği,
+  Codex CLI) geçer; ürünün AI sağlayıcılarına, ücretli API anahtarına veya bütçeye genişlemez. Depoya `config.toml`
+  eklenmez.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
-  aktivasyonu, `OPEN-*` kapatma ve `.claude/settings.json`.
+  aktivasyonu, gerçek sağlayıcı, bütçe/ücretli servis, `config.toml`, `OPEN-*` kapatma ve `.claude/settings.json`.

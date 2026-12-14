@@ -1,6 +1,6 @@
 ---
 name: gpt-subagent
-description: Use when a Claude session wants to hand a bounded task to a GPT model (Sinan's ChatGPT Pro via Codex CLI) to speed up GöymenERP coding, testing or review and to save Claude tokens — repo-wide scans, test skeletons, long CI/log reading, golden table checks, or one of the two independent reviews of a K3/governance PR. Covers when it pays off, model choice (Sol fast / Astra deep / Luna cheap), the device-code login, the gpt.sh runner (unprivileged user, token-free, exact-commit copy), the standard review brief and how Claude verifies the output (GOV-D26).
+description: Use when a Claude session wants to hand a bounded task to a GPT model (Sinan's ChatGPT Pro via Codex CLI) to speed up GöymenERP coding, testing or review and to save Claude tokens — repo-wide scans, test skeletons, long CI/log reading, golden table checks, or one of the two independent reviews of a K3/governance PR. Covers when it pays off, model choice (Sol fast / Astra deep / Luna cheap), the device-code login, the gpt.sh runner (unprivileged user without the session's tokens, network-less read-only sandbox, exact-commit copy, secret-checked output), the standard review brief and how Claude verifies the output (GOV-D26).
 ---
 
 # GPT as a sub-agent (GOV-D26)
@@ -55,11 +55,25 @@ not log yours in. `"$G" status` shows the login.
 - GPT runs as the unprivileged user `codexgpt` with a cleaned environment (`env -i`: only HOME, PATH, LANG, proxy and
   a CA copy; a proxy URL with user:password is dropped) on a `git archive` copy of the given commit, with
   `-s read-only`, `--ephemeral` and `< /dev/null` (without it `codex exec` waits on the Bash tool's open stdin).
+- `-s read-only` is a **load-bearing control**: inside it GPT's commands have no network (`socket: Operation not
+  permitted`). The local agent proxy adds the session's GitHub authority to requests from any local user, so
+  `codexgpt` outside the sandbox could act as the session on GitHub. Never run GPT with `danger-full-access`,
+  `workspace-write` with network, or a sandbox/approval bypass flag.
 - Verified 15 Dec: as `codexgpt`, `/root`, `/proc/*/environ` of the session's processes, the session ingress token
-  and `/root/.codex/auth.json` are not readable and no token variable is set. GPT can read the repository copy and
-  world-readable system files. Remaining risk: anything world-readable in the container; do not make secrets
-  world-readable and do not pass paths outside the copy in a brief.
-- One output file per task, so parallel runs (`&` + `wait`) never overwrite each other.
+  and `/root/.codex/auth.json` are not readable and no token variable is set. GPT can read the repository copy,
+  world-readable system files and **its own ChatGPT login** (`/home/codexgpt/.codex/auth.json`, which Codex needs).
+  Do not make secrets world-readable and do not pass paths outside the copy in a brief.
+- Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
+  the log only after a secret check: any value from that login file or a known token shape (JWT, `sk-`, `gh*_`,
+  `github_pat_`, PEM private key) withholds both and exits 3. Post or quote only output that `gpt.sh` released
+  with exit 0; never copy text from a withheld run by other means. A withheld run is reported (exit 3, no text).
+- One output file per task (`<out>` and `<out>.log`), so parallel runs (`&` + `wait`) never overwrite each other.
+- Root never follows a path that the archive or `codexgpt` controls: the copy and GPT's output directory are
+  subdirectories of a fresh root-owned `/tmp/gptwork.*`, the run log stays beside them, an archived `PR.diff` is
+  removed before the real one is written, and the answer is read back as `codexgpt` (only when Codex exits 0), so a
+  planted symlink cannot copy a root-only file into the output. The work directory is removed when `gpt.sh` exits.
+- `-c model_reasoning_effort=…` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check it
+  when the pinned version changes.
 - Changes GPT proposes come back as text or a patch in the output; Claude applies and checks them on its own branch.
 - The proxy may log refused telemetry hosts (`ab.chatgpt.com`, `*.oaiusercontent.com`); tasks still complete — do not
   add those hosts.
@@ -72,10 +86,13 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    only the standard brief below, unchanged except for the placeholders.
 2. Run it on the exact head: `"$G" review gpt-6.3-astra medium origin/main <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
    (the copy then also holds `PR.diff` = `git diff origin/main...<head-sha>`).
-3. Post the output unchanged in the review comment, with model, effort, commit and the brief, and the signature line
-   in the `review-signatures` format with the model named, e.g.
-   `K3-REVIEW-B APPROVE <sha> (GPT-6.3-Astra via Codex, effort medium)`. Nobody signs GPT's output as their own review.
-4. Before acting on a finding, the author checks it against the source, as with any review.
+3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
+   signature line exactly as it wrote it (`DOCS-REVIEW-2 APPROVE <sha>` or `K3-REVIEW-B …`, the exact format);
+   second line: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`; then the brief and the
+   output. Nobody signs GPT's output as their own review.
+4. Every GPT review run on the same head is posted, including REQUEST-CHANGES and withheld (exit 3) runs; do not
+   re-run until it approves. A new run is for a new head.
+5. Before acting on a finding, the author checks it against the source, as with any review.
 
 Standard brief (fill `<…>` only):
 
@@ -84,7 +101,7 @@ You are an independent reviewer of GöymenERP PR #<n>, exact head <sha>, class <
 commit. Read AGENTS.md, .claude/skills/review-signatures/SKILL.md and the skills it points to for this kind of change.
 The change under review is PR.diff in this directory; read the changed files in full. Report concrete problems
 only, each with severity P0-P3, file:line and one sentence, in Turkish. End with exactly one line:
-<K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <sha> (<model> via Codex)
+<K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <sha>
 Approve only if no P0/P1/P2 remains.
 ```
 

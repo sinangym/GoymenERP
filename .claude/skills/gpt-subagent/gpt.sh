@@ -2,6 +2,10 @@
 # GOV-D26 GPT sub-agent runner (Codex CLI with Sinan's ChatGPT login).
 # GPT runs as the unprivileged user "codexgpt" with a cleaned environment, on a `git archive` copy of one commit,
 # so it can read the repository but not the session's tokens (root-only files, /proc/*/environ, env variables).
+# `-s read-only` is load-bearing: inside it GPT's commands have no network. The local agent proxy adds the session's
+# GitHub authority for any local user, so never run GPT with network access (danger-full-access, workspace-write
+# with network, or a bypass flag). GPT can read its own ChatGPT login (~codexgpt/.codex/auth.json), so its answer and
+# log are released only after a secret check (exit 3 = withheld).
 #
 #   gpt.sh setup                          once per container (as root): Codex CLI, user, CA bundle copy
 #   gpt.sh login                          run in the background; the log shows the URL and code for Sinan
@@ -16,6 +20,32 @@ GPT_USER=codexgpt
 GPT_HOME=/home/$GPT_USER
 GPT_CA=$GPT_HOME/ca-bundle.crt
 CODEX_VERSION=0.177.4
+
+# Exit 0 if no file contains a value from codexgpt's ChatGPT login or a known token shape. Prints nothing secret.
+secret_check() {
+  python3 -I -S - "$GPT_HOME/.codex/auth.json" "$@" <<'PY'
+import json, re, sys
+vals = set()
+def walk(x):
+    if isinstance(x, dict):
+        for v in x.values(): walk(v)
+    elif isinstance(x, list):
+        for v in x: walk(v)
+    elif isinstance(x, str) and len(x) >= 16:
+        vals.add(x); vals.update(p for p in x.split('.') if len(p) >= 16)
+try:
+    walk(json.load(open(sys.argv[1])))
+except OSError:
+    pass
+shapes = re.compile(r'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}'
+                    r'|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY')
+for path in sys.argv[2:]:
+    text = open(path, errors='replace').read()
+    if shapes.search(text) or any(v in text for v in vals):
+        print('secret check: ' + path.rsplit('/', 1)[-1] + ' withheld', file=sys.stderr)
+        sys.exit(3)
+PY
+}
 
 gpt_env() {
   ENVARGS=(HOME="$GPT_HOME" USER="$GPT_USER" PATH="$PATH" LANG="${LANG:-C.UTF-8}"
@@ -40,8 +70,9 @@ case "${1:-}" in
     command -v codex >/dev/null || npm i -g "@openai/codex@$CODEX_VERSION" >/dev/null
     id "$GPT_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$GPT_USER"
     src="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
-    install -m 644 "$src" "$GPT_CA"   # public CA certificates only, no key
-    if grep -qi 'PRIVATE KEY' "$GPT_CA"; then echo "CA bundle contains a key; abort" >&2; rm -f "$GPT_CA"; exit 1; fi
+    # check before publishing: public CA certificates only, never a key
+    if grep -qi 'PRIVATE KEY' "$src"; then echo "CA bundle contains a key; abort" >&2; exit 1; fi
+    install -m 644 "$src" "$GPT_CA"
     echo "ready: $(codex --version)"
     ;;
   login)
@@ -61,19 +92,43 @@ case "${1:-}" in
     fi
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify "$commit^{commit}")
-    work=$(mktemp -d /tmp/gptwork.XXXXXX)
-    chmod 755 "$work"
+    # Layout: $top (root, 711) holds run.log (root only) and two subdirectories:
+    #   $work (the commit copy, handed to codexgpt) and $res (codexgpt's private output directory).
+    # Root never writes into, or reads from, a path that the archive or codexgpt controls:
+    # PR.diff is placed after removing any archived entry of that name, before codexgpt owns the copy,
+    # and GPT's answer is read back as codexgpt, so a symlink there cannot expose root-only files.
+    top=$(mktemp -d /tmp/gptwork.XXXXXX)
+    trap 'rm -rf -- "$top"' EXIT   # rm does not follow symlinks; the copy and GPT's files go with it
+    chmod 711 "$top"
+    work=$top/repo
+    res=$top/res
+    mkdir -m 755 "$work"
+    mkdir -m 700 "$res"
     git -C "$repo" archive "$sha" | tar -x -C "$work"
     if [ -n "$base" ]; then
       base_sha=$(git -C "$repo" rev-parse --verify "$base^{commit}")
+      rm -f -- "$work/PR.diff"
       git -C "$repo" diff "$base_sha...$sha" > "$work/PR.diff"
     fi
-    chown -R "$GPT_USER:$GPT_USER" "$work"
+    chown -R "$GPT_USER:$GPT_USER" "$work" "$res"
     status=0
+    # `-c model_reasoning_effort` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check on upgrade.
     as_gpt codex exec -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral --skip-git-repo-check \
-      -C "$work" -o "$work/.gpt_out.md" "$brief" < /dev/null > "$work/.gpt_run.log" 2>&1 || status=$?
-    [ -f "$work/.gpt_out.md" ] && cp "$work/.gpt_out.md" "$out"
-    echo "commit=$sha model=$model effort=$effort exit=$status out=$out log=$work/.gpt_run.log"
+      -C "$work" -o "$res/out.md" "$brief" < /dev/null > "$top/run.log" 2>&1 || status=$?
+    if [ "$status" -eq 0 ]; then
+      as_gpt cat -- "$res/out.md" > "$top/out.md" || status=$?
+    else
+      echo "codex failed; no output copied" >&2
+    fi
+    if [ "$status" -eq 0 ]; then
+      if secret_check "$top/out.md" "$top/run.log"; then
+        cp -- "$top/out.md" "$out"
+        cp -- "$top/run.log" "$out.log"
+      else
+        status=3
+      fi
+    fi
+    echo "commit=$sha model=$model effort=$effort exit=$status out=$out log=$out.log"
     exit "$status"
     ;;
   *)

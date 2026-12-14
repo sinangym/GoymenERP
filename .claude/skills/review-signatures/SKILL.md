@@ -37,7 +37,11 @@ DOCS-REVIEW-2 APPROVE <40-char head sha>
 REVIEW-READY <40-char sha>                    # author, K1/K2: freezes the head; no push until reviewed
 DELTA-OK <40-char new head sha>               # reviewer: read git diff <approved sha>..<new head>; K3 only for a mechanical delta (GOV-D1): paste `git diff --stat` and the class (1–4) of each file
 ```
-Use `REQUEST-CHANGES` in place of `APPROVE` when a P0/P1 (or a blocking P2) is open. Examples on main: #902
+Use `REQUEST-CHANGES` in place of `APPROVE` when a P0/P1 (or a blocking P2) is open.
+GPT review (GOV-D26): in a PR that needs two reviews, one (`K3-REVIEW-B` or `DOCS-REVIEW-2`) may be a GPT model's
+review run with `.claude/skills/gpt-subagent` (`gpt.sh review`, standard brief). Its first line keeps the exact form
+above; the second line names the reviewer: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`.
+Every GPT run on that head is posted. In K1/K2 GPT is a second opinion only (`NEEDS-SINAN`). Examples on main: #902
 (`K3-REVIEW-A APPROVE 3ef10bb…`), #872 (`K2-REVIEW APPROVE 5ed23b1…`), #933 (`DOCS-REVIEW-1 APPROVE 3bc18a0…`).
 
 Body after the first line (Turkish, plain): independence statement (own worktree at that sha, did not read the other
