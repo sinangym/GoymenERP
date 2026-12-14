@@ -355308,6 +355308,13 @@
           }
         }
       },
+      "FinanceTreasuryAccountKindV1": {
+        "enum": [
+          "Bank",
+          "Cash",
+          null
+        ]
+      },
       "FirstCompanyAdminCandidateV1": {
         "required": [
           "userId",
@@ -367207,6 +367214,16 @@
               },
               {
                 "$ref": "#/components/schemas/ManualBankPaymentPurpose"
+              }
+            ]
+          },
+          "treasuryKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FinanceTreasuryAccountKindV1"
               }
             ]
           }

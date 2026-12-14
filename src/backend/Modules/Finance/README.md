@@ -1420,3 +1420,12 @@ beyanı değişmez. Sürüm bir artar; eski sürümle hazırlanmış bir onay `v
 dosyasında hazırlanmış satırlar hesabı kimlikle sakladığı için kod değişikliğinden etkilenmez. Kodu **kaldırmak** kararın
 kapsamında değildir ("kod verme veya değiştirme") ve sunulmaz. F-04 listesinde öneren yetkisi olan kişiye her satırda
 "Kodu ver/değiştir" kontrolü gösterilir; sunucunun kod retleri alanın yanında gösterilir.
+
+## E-35: cash payment and cash receipt (kasa tediye / kasa tahsilat) — FNS-D206, FNS-D207, FNS-D209
+
+| Part | What |
+|---|---|
+| Kind | `ManualBankPayments`, `OutgoingMoneyEvents`, `OutgoingMoneyEventReversals`, `ReceiptDrafts` and `MoneyEvents` carry a required `TreasuryKind` (0 = bank, the default of every older row; 1 = cash), checked to 0/1. A cash row carries no bank reference and no POS fact (`CK_*_TreasuryKind`) |
+| Cash payment | The manual payment routes and permissions are reused (FNS-D206): the draft names `treasuryKind: "Cash"` and a cash account (approved, same currency, no pending passivation; `cash_account_ineligible` / `cash_account_passivation_pending`, re-checked at approval); a bank reference is refused (`cash_payment_bank_reference_not_allowed`). Draft → another person's approval → record, as for the bank (FNS-D207). The record checks the CASH book with the fail-closed balance guard (FNS-D11), claims no bank transaction and reserves its number from the cash voucher series (FNS-D209). A bank payment's payload has no `treasuryKind` member, so its hash and answers are unchanged |
+| Ledger | The treasury ledger reads each book's own rows only: a bank account never sees a cash movement and a cash account sees its cash receipts, cash payments and their reversals (FNS-D6: no conversion). The bank statement match candidates stay bank-only |
+| Migration `20261214203721_AddCashTreasuryMovements` | Columns, the receipt approval columns and checks, `IX_ReceiptDrafts_PendingCashApproval`. Pure DDL up. `Down` refuses with `THROW 52587` while any cash row or receipt approval state exists (forward fix) |
