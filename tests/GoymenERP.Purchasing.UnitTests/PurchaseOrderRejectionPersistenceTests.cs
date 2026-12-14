@@ -1,7 +1,9 @@
+using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
+using GoymenERP.Modules.Purchasing.Domain.Services;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
@@ -134,9 +136,211 @@ public sealed class PurchaseOrderRejectionPersistenceTests
         Assert.Throws<InvalidOperationException>(() => PurchasingStore.RestoreOrder(row, [OrderLine()]));
     }
 
-    private static PurchaseOrder Draft()
+    [Fact]
+    public void The_rebuild_replays_a_rejection_then_a_schedule_change_the_mark_is_cleared_and_the_history_kept()
     {
-        var order = PurchaseOrder.Create(Order, Company, Supplier, At, Preparer);
+        // #1370 review P2-2 (a): KLN-D130 — any later version step clears the mark; the rejection stays in the history.
+        var recorded = Draft();
+        recorded.Reject(2, Approver, "SENTETIK gerekce", At.AddHours(1));
+        var slice = new PurchaseOrderDeliverySliceInput(Guid.Parse("98000000-0000-4000-8000-000000000001"), Quantity.Of(10m, QuantityUnit.Kilogram),
+            new DateOnly(2026, 12, 28));
+        recorded.SetLineDeliverySchedule(3, Line, [slice], Preparer, At.AddHours(2));
+        Assert.Null(recorded.Rejection);
+        PurchaseOrderLineDeliverySliceRow[] slices =
+        [
+            new()
+            {
+                CompanyId = Company, OrderId = Order, LineId = Line, OrderVersionAfter = 4, SliceNo = 1, SliceId = slice.SliceId, Quantity = 10m,
+                DeliveryDate = slice.DeliveryDate, RecordedBy = Preparer, RecordedAtUtc = At.AddHours(2), CorrelationId = "SENTETIK-correlation",
+            },
+        ];
+
+        var restored = PurchasingStore.RestoreOrder(Header(recorded), [OrderLine()], deliverySlices: slices);
+
+        Assert.Equal((PurchaseOrderStatus.Draft, 4L), (restored.Status, restored.Version));
+        Assert.Null(restored.Rejection);
+        Assert.Equal(recorded.ApprovalReturns, restored.ApprovalReturns);
+        Assert.Equal(PurchaseOrderApprovalReturnKind.Rejected, Assert.Single(restored.ApprovalReturns).Kind);
+        Assert.Equal(slice.SliceId, Assert.Single(restored.Lines[0].DeliverySchedule).SliceId);
+        // Back in the approval inbox: the rebuilt order is approvable again.
+        restored.Approve(4, Approver, At.AddHours(3));
+        Assert.Equal(PurchaseOrderStatus.Approved, restored.Status);
+
+        // A stored row that still carries the mark after the schedule step disagrees with the replayed history.
+        var stale = Header(recorded);
+        stale.RejectedBy = Approver;
+        stale.RejectedAtUtc = At.AddHours(1);
+        stale.RejectionReason = "SENTETIK gerekce";
+        Assert.Throws<InvalidOperationException>(() => PurchasingStore.RestoreOrder(stale, [OrderLine()], deliverySlices: slices));
+    }
+
+    [Fact]
+    public void The_rebuild_replays_a_rejection_then_a_rate_change_the_mark_is_cleared_and_the_history_kept()
+    {
+        // #1370 review P2-2 (a): the rate change on the Draft is a version step of its own and clears the mark on rebuild too.
+        var functional = Guid.Parse("99000000-0000-4000-8000-000000000001");
+        var money = PurchaseOrderMoney.Of(Guid.Parse("99000000-0000-4000-8000-000000000002"), "USD",
+            Guid.Parse("99000000-0000-4000-8000-000000000003"), 1, 2, 4);
+        var recorded = Draft(money);
+        recorded.Reject(2, Approver, "SENTETIK gerekce", At.AddHours(1));
+        var rate = new PurchaseOrderExchangeRate(34.5m, functional, PurchaseOrderExchangeRateKind.TcmbForexSelling, new DateOnly(2026, 12, 14),
+            PurchaseOrderExchangeRateSource.Manual, null);
+        recorded.SetExchangeRate(3, rate, Preparer, "SENTETIK kur", At.AddHours(2));
+        Assert.Null(recorded.Rejection);
+        PurchaseOrderExchangeRateChangeRow[] rates =
+        [
+            new()
+            {
+                CompanyId = Company, OrderId = Order, OrderVersionAfter = 4, Rate = rate.Rate, TargetCurrencyId = functional, Kind = (int)rate.Kind,
+                RateDay = rate.RateDay, Source = (int)rate.Source, BulletinDate = null, Reason = "SENTETIK kur", RecordedBy = Preparer,
+                RecordedAtUtc = At.AddHours(2), CorrelationId = "SENTETIK-correlation",
+            },
+        ];
+
+        var restored = PurchasingStore.RestoreOrder(Header(recorded), [OrderLine()], exchangeRateChanges: rates);
+
+        Assert.Equal((PurchaseOrderStatus.Draft, 4L, 34.5m), (restored.Status, restored.Version, restored.ExchangeRate!.Rate));
+        Assert.Null(restored.Rejection);
+        Assert.Equal(recorded.ApprovalReturns, restored.ApprovalReturns);
+        restored.Approve(4, Approver, At.AddHours(3), functional);
+        Assert.Equal(PurchaseOrderStatus.Approved, restored.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_rebuild_replays_a_rejection_after_a_supplier_revision_reopened_an_approved_order(bool resubmitAndApprove)
+    {
+        // #1370 review P2-2 (b): the reopened Draft is rejected after its revision price; optionally resubmitted and approved again.
+        const string reviser = "SENTETIK-revizyon-hazirlayan";
+        const string rejecter = "SENTETIK-reddeden";
+        var unit = Unit;
+        var recorded = PurchaseOrder.Create(Order, Company, Supplier, PurchaseOrderMoney.Of(Guid.Parse("99000000-0000-4000-8000-000000000004"),
+            "TRY", Guid.Parse("99000000-0000-4000-8000-000000000005"), 1, 2, 4), At, Preparer);
+        recorded.AddLine(recorded.Version, Line, Product, unit, Quantity.Of(10m, QuantityUnit.Kilogram), null, new(12.5m, unit), At);
+        recorded.Approve(recorded.Version, Approver, At.AddMinutes(1));
+        recorded.ReviseSupplier(recorded.Version, Guid.Parse("96000000-0000-4000-8000-000000000002"), PurchaseOrderInvoiceHistory.None, reviser,
+            "SENTETIK tedarikci", At.AddMinutes(2));
+        recorded.SetSupplierRevisionPrice(recorded.Version, Line, new(18m, unit), reviser, At.AddMinutes(3));
+        recorded.Reject(recorded.Version, rejecter, "SENTETIK fiyat teyidi", At.AddMinutes(4));
+        Assert.Equal((PurchaseOrderStatus.Draft, 6L, rejecter), (recorded.Status, recorded.Version, recorded.Rejection!.RejectedBy));
+        if (resubmitAndApprove)
+        {
+            recorded.Resubmit(recorded.Version, reviser, At.AddMinutes(5));
+            recorded.Approve(recorded.Version, rejecter, At.AddMinutes(6));
+        }
+
+        var (row, lines) = RevisedSnapshot(recorded);
+        var restored = PurchasingStore.RestoreOrder(row, lines);
+
+        Assert.Equal((recorded.Version, recorded.Status, recorded.SupplierPartyId, recorded.PreparedBy, 1),
+            (restored.Version, restored.Status, restored.SupplierPartyId, restored.PreparedBy, restored.SupplierRevision));
+        Assert.Equal(recorded.Rejection, restored.Rejection);
+        Assert.Equal(recorded.ApprovalReturns, restored.ApprovalReturns);
+        Assert.Equal(18m, restored.Lines[0].Price!.UnitPrice);
+        if (resubmitAndApprove)
+        {
+            Assert.Equal((PurchaseOrderStatus.Approved, rejecter), (restored.Status, restored.Approval!.ApprovedBy));
+        }
+        else
+        {
+            Assert.Equal(PurchasingRuleCodes.OrderRejected,
+                Assert.Throws<PurchasingRuleException>(() => restored.Approve(restored.Version, Approver, At.AddMinutes(7))).Code);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_rebuild_replays_a_rejection_on_a_mixed_order_after_its_service_membership(bool resubmit)
+    {
+        // #1370 review P2-2 (c): membership at v3, rejection at v4 (and the preparer's resubmission at v5).
+        var f = MixedFixture();
+        f.Order.Reject(3, Approver, "SENTETIK gerekce", At.AddHours(1));
+        if (resubmit) f.Order.Resubmit(4, Preparer, At.AddHours(2));
+        f.Header.Version = f.Order.Version;
+        f.Header.UpdatedAtUtc = f.Order.UpdatedAtUtc;
+        f.Header.RejectedBy = f.Order.Rejection?.RejectedBy;
+        f.Header.RejectedAtUtc = f.Order.Rejection?.RejectedAtUtc;
+        f.Header.RejectionReason = f.Order.Rejection?.Reason;
+        f.Header.ApprovalReturnHistoryJson = PurchaseOrderApprovalReturnHistory.Write(f.Order);
+
+        var restored = PurchasingStore.RestoreOrder(f.Header, [f.Line], serviceMemberships: f.Members, preparedServices: [f.Prepared]);
+
+        Assert.Equal((PurchaseOrderStatus.Draft, resubmit ? 5L : 4L), (restored.Status, restored.Version));
+        Assert.Equal(f.Order.Rejection, restored.Rejection);
+        Assert.Equal(f.Order.ApprovalReturns, restored.ApprovalReturns);
+        var member = Assert.Single(restored.ServiceMemberships);
+        Assert.Equal((f.Service.OrderId, 1L), (member.ServiceOrderId, member.PreparedVersion));
+        if (!resubmit)
+        {
+            // The mixed approval meets the mark on the rebuilt order before any service selection is measured.
+            Assert.Equal(PurchasingRuleCodes.OrderRejected, Assert.Throws<PurchasingRuleException>(() => restored.ApproveSelectedServiceOrders(4,
+                f.Header.CompanyAccountId, [f.Service], [], Approver, At.AddHours(3), Guid.NewGuid(),
+                new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>())).Code);
+        }
+    }
+
+    private sealed record MixedFacts(PurchaseOrder Order, PurchaseOrderRow Header, PurchaseOrderLineRow Line, PurchaseServiceOrderState Service,
+        IReadOnlyList<PurchaseOrderServiceMembershipRow> Members, PurchaseServiceOrderRevisionRow Prepared);
+
+    /// <summary>The service-membership Draft of <c>PurchaseOrderServiceMembershipPersistenceTests</c>: line at v2, membership at v3.</summary>
+    private static MixedFacts MixedFixture()
+    {
+        var account = Guid.Parse("97000000-0000-4000-8000-000000000002");
+        var currency = Guid.Parse("99000000-0000-4000-8000-000000000006");
+        var money = PurchaseOrderMoney.Of(currency, "TRY", Guid.Parse("99000000-0000-4000-8000-000000000007"), 1, 2, 4);
+        var order = PurchaseOrder.Create(Order, Company, Supplier, money, At, Preparer);
+        order.AddLine(1, Line, Product, Unit, Quantity.Of(4m, QuantityUnit.Kilogram), At);
+        var service = PurchaseServiceOrder.Create(new(Company, Guid.NewGuid(), 1, PurchaseServiceOrderKind.ServicePurchase,
+            PurchaseServiceOrderStatus.Draft, Supplier, account, "1", "1", new(2026, 12, 14), "SENTETIK-hizmet-hazirlayan", null, At, At,
+            new(currency, "TRY", money.ProfileId, 1, 2, 4),
+            [new(Guid.NewGuid(), Guid.NewGuid(), 1, "SENTETIK service", Guid.NewGuid(), "kg", Guid.NewGuid(), 1, 3, 4m, 2m, 0m)],
+            [], [], [], "SENTETIK-SERVICE-1"));
+        order.BindServiceOrders(2, account, [service], [new(service.OrderId, 1, service.Lines.Select(x => x.LineId).ToArray())], At.AddMinutes(1));
+        var header = new PurchaseOrderRow
+        {
+            Id = Order, CompanyId = Company, SupplierPartyId = Supplier, CompanyAccountId = account, Status = (int)PurchaseOrderStatus.Draft,
+            Version = 3, CreatedAtUtc = At, UpdatedAtUtc = At.AddMinutes(1), CreatedBy = Preparer, CorrelationId = "SENTETIK-correlation",
+            CurrencyId = currency, CurrencyCode = "TRY", MoneyProfileId = money.ProfileId, MoneyProfileVersion = 1, MoneyScale = 2, UnitPriceScale = 4,
+        };
+        var line = new PurchaseOrderLineRow
+        {
+            CompanyId = Company, OrderId = Order, LineId = Line, LineNo = 1, ProductId = Product, UnitId = Unit, Kind = (int)PurchaseOrderLineKind.General,
+            UnitIsKilogram = true, Ordered = 4m,
+        };
+        return new(order, header, line, service, PurchasingStore.ServiceMembershipRows(order), new()
+        {
+            CompanyId = Company, OrderId = service.OrderId, Version = 1, SnapshotJson = JsonSerializer.Serialize(service, PurchaseServiceOrderStoreV1.Json),
+        });
+    }
+
+    /// <summary>The supplier-revision snapshot of <c>PurchaseSupplierRevisionPersistenceTests</c>, with the rejection columns.</summary>
+    private static (PurchaseOrderRow, PurchaseOrderLineRow[]) RevisedSnapshot(PurchaseOrder order)
+    {
+        var row = new PurchaseOrderRow
+        {
+            CompanyId = order.CompanyId, Id = order.Id, SupplierPartyId = order.SupplierPartyId, CompanyAccountId = Guid.Parse("97000000-0000-4000-8000-000000000001"),
+            CreatedAtUtc = At, UpdatedAtUtc = order.UpdatedAtUtc, CreatedBy = Preparer, CurrentPreparedBy = order.PreparedBy, Status = (int)order.Status,
+            Version = order.Version, ApprovedBy = order.Approval?.ApprovedBy, ApprovedAtUtc = order.Approval?.ApprovedAtUtc, CorrelationId = "SENTETIK-correlation",
+            CurrencyId = order.Money!.CurrencyId, CurrencyCode = order.Money.CurrencyCode, MoneyProfileId = order.Money.ProfileId,
+            MoneyProfileVersion = order.Money.ProfileVersion, MoneyScale = order.Money.Scale, UnitPriceScale = order.Money.UnitPriceScale,
+            SupplierRevisionHistoryJson = PurchaseSupplierRevisionHistory.Write(order),
+            RejectedBy = order.Rejection?.RejectedBy, RejectedAtUtc = order.Rejection?.RejectedAtUtc, RejectionReason = order.Rejection?.Reason,
+            ApprovalReturnHistoryJson = PurchaseOrderApprovalReturnHistory.Write(order),
+        };
+        return (row, order.Lines.Select((line, index) => new PurchaseOrderLineRow
+        {
+            CompanyId = order.CompanyId, OrderId = order.Id, LineId = line.Id, LineNo = index + 1, Kind = (int)line.Kind, ProductId = line.ProductId,
+            ProductVersion = "1", UnitId = line.UnitId, UnitIsKilogram = true, Ordered = line.Quantity.Value, Accepted = line.AcceptedQuantity.Value,
+            UnitPrice = line.Price?.UnitPrice, PriceUnitId = line.Price?.PriceUnitId, DiscountPercent = line.Price?.DiscountPercent,
+            DiscountAmount = line.Price?.DiscountAmount, DeferralPercent = line.Price?.DeferralPercent, DeferralAmount = line.Price?.DeferralAmount,
+        }).ToArray());
+    }
+
+    private static PurchaseOrder Draft(PurchaseOrderMoney? money = null)
+    {
+        var order = PurchaseOrder.Create(Order, Company, Supplier, money, At, Preparer);
         order.AddLine(1, Line, Product, Unit, Quantity.Of(10m, QuantityUnit.Kilogram), At);
         return order;
     }
@@ -158,6 +362,12 @@ public sealed class PurchaseOrderRejectionPersistenceTests
         RejectedAtUtc = order.Rejection?.RejectedAtUtc,
         RejectionReason = order.Rejection?.Reason,
         ApprovalReturnHistoryJson = PurchaseOrderApprovalReturnHistory.Write(order),
+        CurrencyId = order.Money?.CurrencyId,
+        CurrencyCode = order.Money?.CurrencyCode,
+        MoneyProfileId = order.Money?.ProfileId,
+        MoneyProfileVersion = order.Money?.ProfileVersion,
+        MoneyScale = order.Money?.Scale,
+        UnitPriceScale = order.Money?.UnitPriceScale,
     };
 
     private static PurchaseOrderLineRow OrderLine() => new()

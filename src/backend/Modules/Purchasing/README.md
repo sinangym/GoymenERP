@@ -215,8 +215,10 @@ superseded statements marked **Superseded (2026-11-02)**. Where they disagree, t
   422 `purchasing_order_rejection_reason_required` / `_too_long`). The order stays Draft, takes one version step and has no stock,
   posting or accounting effect; it carries only the last rejection (`rejection`: `rejectedBy`, `rejectedAtUtc`, `reason`) on the
   detail views, leaves the Onaylarım inbox and is not approved while marked (409 `purchasing_order_rejected`, also on the mixed
-  approval). Any later version step of the order (every preparer change) clears the mark centrally; the preparer can also send it
-  back unchanged with `POST /api/v1/purchasing/orders/{id}/resubmission` `{expectedVersion}` (`purchasing.orders.create`; 409
+  approval). Any permitted change to the order clears the mark centrally and returns it to approval: every later version step
+  does, whoever makes it under that command's own permission (for example a delivery schedule or exchange rate change — not
+  only the preparer's edits). The preparer also has "Yeniden gönder", which sends it back unchanged with
+  `POST /api/v1/purchasing/orders/{id}/resubmission` `{expectedVersion}` (`purchasing.orders.create`; 409
   `purchasing_order_not_rejected` / `purchasing_order_not_preparer`). Both commands are idempotent, record terminal 409s, and
   audit `purchasing.purchase-order.rejected.v1` / `…resubmitted.v1`. Onaylarım's reject on `purchasing.order.v1` forwards its
   reason to the native rejection. Migration `20261214125451_AddPurchaseOrderRejection` adds `RejectedBy`, `RejectedAtUtc`,
