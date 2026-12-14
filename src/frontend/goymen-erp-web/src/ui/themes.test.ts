@@ -180,9 +180,15 @@ describe('C-PG2 per-theme glass threshold (KLN-D135)', () => {
     for (const file of themeFiles) {
       const css = read(`src/ui/themes/${file}`)
       // Every innermost rule (an @media/@supports wrapper is passed through), with every theme its selector list names:
-      // quoted or not, one or several. A rule naming several themes is held to the strictest of their thresholds.
+      // quoted or not, with or without a case flag, one or several. A rule naming several themes is held to the
+      // strictest of their thresholds. Fail-closed (#1379 review): a theme selector this test cannot read (another
+      // operator such as ~=, or a nested `&` rule whose theme sits in the outer rule) fails instead of being skipped.
       for (const [, prelude, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        const themes = [...prelude.matchAll(/data-goy-theme\s*=\s*['"]?([\w-]+)['"]?\s*\]/g)].map((match) => match[1])
+        expect(prelude.includes('&'), `${file}: nested rule '${prelude.trim()}' is not read by this check`).toBe(false)
+        const named = prelude.match(/data-goy-theme/g)?.length ?? 0
+        const themes = [...prelude.matchAll(/data-goy-theme\s*=\s*(['"]?)([\w-]+)\1(?:\s+[iIsS])?\s*\]/g)]
+          .map((match) => match[2])
+        expect(themes.length, `${file}: theme selector not read in '${prelude.trim()}'`).toBe(named)
         if (themes.length === 0) continue
         for (const theme of themes) {
           expect(Object.keys(GLASS_MIN_ALPHA), `${file}: theme '${theme}' has no KLN-D135 threshold`).toContain(theme)
