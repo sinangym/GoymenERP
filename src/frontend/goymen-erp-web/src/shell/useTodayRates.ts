@@ -27,11 +27,12 @@ export function useTodayRates() {
   const context = contextKey(shell)
   const namespace = context === null ? null : contextKeyString(context)
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
-  const allowed = hasCapability(shell, CAPABILITY.settingsExchangeRates)
+  // A rate is a single company's read: in a group scope there is no company to ask, so nothing is drawn (#1363 review).
+  const allowed = companyId !== null && hasCapability(shell, CAPABILITY.settingsExchangeRates)
   const rateDay = todayInIstanbul()
   const query = useQuery({
     queryKey: [namespace, shell.routeEntryGeneration, 'today-rates', rateDay],
-    enabled: allowed && namespace !== null && companyId !== null,
+    enabled: allowed && namespace !== null,
     queryFn: async ({ signal }): Promise<TodayRates> => {
       const outcomes: ViewOutcome<ExchangeRateResolution>[] = []
       for (const code of TODAY_RATE_CURRENCIES) {

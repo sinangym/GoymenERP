@@ -41,12 +41,13 @@ export function TodayRatesChip() {
   const { allowed, query } = useTodayRates()
   if (!allowed || query.data === undefined || refused(query.data.outcomes)) return null
   const { rateDay, outcomes } = query.data
+  const day = bulletinDay(outcomes)
   return (
     <Link to={RATES_ROUTE} className={styles.chip} title={T.chipTitle(formatDate(rateDay))}
-      aria-label={`${T.chipLabel}: ${TODAY_RATE_CURRENCIES.map((code, index) => `${T.rateLabel(code)} ${rateText(resolved(outcomes[index]))}`).join(', ')}`}
+      aria-label={`${T.chipLabel}${day === null ? '' : ` (${T.bulletinOf(formatDate(day))})`}: ${TODAY_RATE_CURRENCIES.map((code, index) => `${T.rateLabel(code)} ${rateText(resolved(outcomes[index]))}`).join(', ')}`}
       data-testid="today-rates-chip">
-      {bulletinDay(outcomes) === null ? null
-        : <span className={styles.chipDay} data-testid="today-rates-chip-day">{T.chipDay(formatDate(bulletinDay(outcomes) as string))}</span>}
+      {day === null ? null
+        : <span className={styles.chipDay} data-testid="today-rates-chip-day">{T.chipDay(formatDate(day))}</span>}
       {TODAY_RATE_CURRENCIES.map((code, index) => (
         <span key={code} className={styles.chipRate} data-currency={code}>
           <span className={styles.chipCode}>{code}</span>{rateText(resolved(outcomes[index]))}

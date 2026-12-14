@@ -13,11 +13,13 @@ const TRY = 'e2000000-0000-4000-8000-0000000000a1'
 const USD = 'e2000000-0000-4000-8000-0000000000a2'
 const EUR = 'e2000000-0000-4000-8000-0000000000a3'
 
-const fakes = vi.hoisted(() => ({ capabilities: new Set<string>(), report: vi.fn(), resolve: vi.fn() }))
+const fakes = vi.hoisted(() => ({ capabilities: new Set<string>(), report: vi.fn(), resolve: vi.fn(), scopeMode: 'single' as 'single' | 'group' }))
 
 vi.mock('./shellContext', () => ({
   useShellState: () => ({
-    activeContext: { companyId: 'c0000000-0000-4000-8000-0000000000a1', scopeMode: 'single', userId: 'SENTETIK-user' },
+    activeContext: fakes.scopeMode === 'single'
+      ? { companyId: 'c0000000-0000-4000-8000-0000000000a1', scopeMode: 'single', userId: 'SENTETIK-user' }
+      : { scopeMode: 'group', userId: 'SENTETIK-user' },
     routeEntryGeneration: 1, sessionEpoch: 1,
   }),
 }))
@@ -40,6 +42,7 @@ let client: QueryClient
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } })
   fakes.capabilities.clear()
+  fakes.scopeMode = 'single'
 })
 afterEach(() => { cleanup(); client.clear(); vi.clearAllMocks() })
 
@@ -88,6 +91,17 @@ describe('H-11 today rates', () => {
     expect(fakes.resolve).not.toHaveBeenCalled()
   })
 
+  it('draws nothing and reads nothing in a group scope, even with the read: there is no single company to ask (#1363 review)', async () => {
+    fakes.capabilities.add(CAPABILITY.settingsExchangeRates)
+    fakes.scopeMode = 'group'
+    answer({ USD: resolvedRate('USD', '34.5678'), EUR: resolvedRate('EUR', '36.1234') })
+    renderBoth()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByTestId('today-rates-chip')).toBeNull()
+    expect(screen.queryByTestId('today-rates-card')).toBeNull()
+    expect(fakes.resolve).not.toHaveBeenCalled()
+  })
+
   it('asks the server for today\'s USD and EUR resolution and prints its text in Turkish decimals', async () => {
     fakes.capabilities.add(CAPABILITY.settingsExchangeRates)
     answer({ USD: resolvedRate('USD', '34.5678'), EUR: resolvedRate('EUR', '1036.1234') })
@@ -100,7 +114,7 @@ describe('H-11 today rates', () => {
     expect(within(chip).getByTestId('today-rates-chip-day').textContent).toBe('13.12')
     expect(within(chip).getByText('34,5678')).toBeTruthy()
     expect(within(chip).getByText('1.036,1234')).toBeTruthy()
-    expect(chip.getAttribute('aria-label')).toBe(`${T.chipLabel}: USD/TRY 34,5678, EUR/TRY 1.036,1234`)
+    expect(chip.getAttribute('aria-label')).toBe(`${T.chipLabel} (${T.bulletinOf('13.12.2026')}): USD/TRY 34,5678, EUR/TRY 1.036,1234`)
 
     const card = screen.getByTestId('today-rates-card')
     const usd = card.querySelector('[data-currency="USD"]') as HTMLElement
