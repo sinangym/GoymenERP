@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "541453684b5745167cdec58d40987a00d8b0dd1be006d9dc227be3813d324759",
+ "source_set_sha256": "60eec779eeeeb86a47abb84f6ee2ce1c5e00379ad4a8aa566cb33b2c20b0deb5",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1028,7 +1028,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
    "kind": "sinan_kararlari",
-   "sha256": "b06d863dc1ae0552ea79adb144f9ea43cb9188edd4e1bed6449c9d281ba0f772"
+   "sha256": "f393d960f6e139258cb93e1e46bf76f8d811354e56e573faad82441b65cf8271"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -59336,7 +59336,7 @@
    "id": "AI-D91",
    "kind": "sinan_karari",
    "title": "Öğrenme setiyle eğitimin zamanı (S6)",
-   "text": "AI-D79'daki (#1382) öğrenme ve deneme seti şimdi yalnız toplanır ve değerlendirmede kullanılır. Şirket içi modelin bu setle eğitilip eğitilmeyeceği, şirket içi model kurulurken [KİŞİ]'a ayrıca sorulur; o zamana kadar AI-D5 (\"model şirket verisiyle eğitilmez\") aynen sürer.",
+   "text": "AI-D79'daki (#1382) öğrenme ve deneme seti şimdi yalnız toplanır ve değerlendirmede kullanılır. Şirket içi modelin bu setle eğitilip eğitilmeyeceği, şirket içi model kurulurken [KİŞİ]'a ayrıca sorulur; o zamana kadar AI-D12'deki \"model şirket verisiyle eğitilmez\" hükmü ve AI-D5 aynen sürer.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
@@ -59352,6 +59352,7 @@
    },
    "references": [
     "AI-D79",
+    "AI-D12",
     "AI-D5"
    ],
    "relations": [],

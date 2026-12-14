@@ -45,7 +45,7 @@ environment change the user approves; never widen the network for this on your o
 session's container (`~/.codex/auth.json`; never commit, print or brief it), so each new container needs a new login:
 
 ```bash
-SCRATCH=<session scratchpad>
+SCRATCH=/tmp/claude-0/s/<id>/scratchpad   # this session's scratchpad path
 npm i --prefix "$SCRATCH/codexcli" @openai/codex@0.177.4
 C="$SCRATCH/codexcli/node_modules/.bin/codex"
 "$C" login --device-auth > "$SCRATCH/codex_login.log" 2>&1     # run with the Bash tool's run_in_background
@@ -62,19 +62,22 @@ a cleaned environment that keeps only what it needs to reach OpenAI through the 
 
 ```bash
 KEEP="HOME PATH LANG TERM HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE CURL_CA_BUNDLE"
-ENVARGS=(); for v in $KEEP; do [ -n "${!v}" ] && ENVARGS+=("$v=${!v}"); done
+ENVARGS=(); for v in $KEEP; do
+  case "${!v}" in "") ;; *://*@*) echo "skip $v: contains credentials" ;; *) ENVARGS+=("$v=${!v}") ;; esac; done
+T=task1   # unique per task, so parallel runs never overwrite each other
 env -i "${ENVARGS[@]}" "$C" exec -m gpt-6.2-sol -c model_reasoning_effort=low -s read-only --ephemeral \
-  -C /home/user/GoymenERP -o "$SCRATCH/out.md" "<brief>" < /dev/null > "$SCRATCH/run.log" 2>&1
+  -C /home/user/GoymenERP -o "$SCRATCH/out_$T.md" "<brief>" < /dev/null > "$SCRATCH/run_$T.log" 2>&1
 ```
 
 - Verified 15 Dec: inside this environment GPT's shell shows no `GH_TOKEN`, `GITHUB_TOKEN`, `AWS_*` or
-  `CLOUDSDK_AUTH_ACCESS_TOKEN`.
+  `CLOUDSDK_AUTH_ACCESS_TOKEN`. A proxy URL with user:password is dropped (if that breaks the connection, stop and
+  ask; never pass it through).
 - `< /dev/null`: under Claude's Bash tool stdin is an open pipe, and `codex exec` then waits on it ("Reading
   additional input from stdin...") until the timeout.
 - `-s read-only` by default. Use `-s workspace-write` only on a scratch worktree, never on the branch you push, then
   review the diff yourself. Do not point GPT at `~/.codex`, `~/.claude` or any token file.
 - `--ephemeral` keeps no session history; `-o` writes only the final message; `$C exec --help` lists the flags.
-- Independent tasks can run in parallel (`&` + `wait`).
+- Independent tasks can run in parallel (`&` + `wait`), each with its own `T`.
 - The proxy may log refused telemetry hosts (`ab.chatgpt.com`, `*.oaiusercontent.com`); tasks still complete — do not
   add those hosts.
 
