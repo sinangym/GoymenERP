@@ -1208,7 +1208,7 @@ public sealed partial class OpenApiContractGenerationTests
             ParameterValues: ["path:allocationId:true:type:string;format:uuid"]),
         new("get", "/api/v1/inventory/positions", "GetInventoryStockPositionsV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
-            ParameterValues: ["query:q:false:type:string;canonicalization:trim;canonical-max-length:64", "query:limit:false:type:integer;format:int32", "query:cursor:false:type:string", "query:productId:false:type:string;format:uuid", "query:locationId:false:type:string;format:uuid", "query:classification:false:type:string", "query:ownerKind:false:type:string", "query:ownerId:false:type:string;format:uuid", "query:productFamilyId:false:type:string;format:uuid", "query:thicknessMm:false:type:number;format:decimal", "query:thicknessMinMm:false:type:number;format:decimal", "query:thicknessMaxMm:false:type:number;format:decimal", "query:widthMm:false:type:number;format:decimal", "query:widthMinMm:false:type:number;format:decimal", "query:widthMaxMm:false:type:number;format:decimal"]),
+            ParameterValues: ["query:q:false:type:string;canonicalization:trim;canonical-max-length:64", "query:limit:false:type:integer;format:int32", "query:cursor:false:type:string", "query:productId:false:type:string;format:uuid", "query:locationId:false:type:string;format:uuid", "query:classification:false:type:string", "query:ownerKind:false:type:string", "query:ownerId:false:type:string;format:uuid", "query:productFamilyId:false:type:string;format:uuid", "query:thicknessMm:false:type:number;format:decimal", "query:thicknessMinMm:false:type:number;format:decimal", "query:thicknessMaxMm:false:type:number;format:decimal", "query:widthMm:false:type:number;format:decimal", "query:widthMinMm:false:type:number;format:decimal", "query:widthMaxMm:false:type:number;format:decimal", "query:lengthMm:false:type:number;format:decimal", "query:lengthMinMm:false:type:number;format:decimal", "query:lengthMaxMm:false:type:number;format:decimal"]),
         new("get", "/api/v1/inventory/references/locations", "GetInventoryLocationCandidatesV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
             ParameterValues: ["query:q:false:type:string", "query:limit:false:type:integer;format:int32"]),
@@ -22726,7 +22726,7 @@ public sealed partial class OpenApiContractGenerationTests
     private static void AssertInventoryStockPositionQueryContract(JsonElement operation, JsonElement root)
     {
         var parameters = ReadQuerySchemas(operation);
-        Assert.Equal(15, parameters.Count);
+        Assert.Equal(18, parameters.Count);
         var q = parameters["q"];
         Assert.Equal("trim", q.GetProperty(ErpOpenApiContract.CanonicalizationExtensionName).GetString());
         Assert.Equal(64, q.GetProperty(ErpOpenApiContract.CanonicalMaximumLengthExtensionName).GetInt32());
@@ -22740,6 +22740,7 @@ public sealed partial class OpenApiContractGenerationTests
             {
                 "thicknessMm", "thicknessMinMm", "thicknessMaxMm",
                 "widthMm", "widthMinMm", "widthMaxMm",
+                "lengthMm", "lengthMinMm", "lengthMaxMm",
             },
             name =>
             {

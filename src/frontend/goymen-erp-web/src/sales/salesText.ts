@@ -911,6 +911,14 @@ export const ORDER_DETAIL_TEXT = {
   note: 'İç açıklama',
   commercialHeading: 'Ticari bilgiler',
   linesHeading: 'Sipariş satırları',
+  /** H-9 (hubvogal, S-3): every line's quantity in its own unit's column; units are never converted or added here. */
+  unitColumns: {
+    caption: 'Satır miktarları birime göre',
+    note: 'Her birim ayrı sütundadır; miktarlar birbirine çevrilmez ve toplanmaz.',
+    line: 'Satır',
+    product: 'Ürün',
+    empty: '—',
+  },
   /** SAT-D167 (EK24): a line a line revision added, and the passive (removed) lines kept as history. */
   addedInRevision: (revision: string) => `${revision} ile eklendi`,
   removedLines: {

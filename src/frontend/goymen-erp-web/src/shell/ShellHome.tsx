@@ -10,6 +10,7 @@
  * each for an actor who already holds that read.
  *
  * H-11 (hubvogal): under the intro, the quick actions row (`QuickActions`), each link only for an actor who may open it.
+ * H-11 (hubvogal): above them, today's approved USD/EUR rates (`TodayRatesCard`), for an actor who may read rates.
  */
 
 import { capabilityFailClosed } from './shellState'
@@ -21,6 +22,7 @@ import { NotificationsHomeEntry } from '../work/NotificationsPage'
 import { MyTasksHomeEntry } from '../work/MyTasksPage'
 import { HomeCharts } from './HomeCharts'
 import { QuickActions } from './QuickActions'
+import { TodayRatesCard } from './TodayRates'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
 import { SHELL_HOME_TEXT as T } from './shellHomeText'
@@ -49,6 +51,7 @@ export function ShellHome() {
       <NotificationsHomeEntry />
       <MyTasksHomeEntry />
       <p><Link to="/hesap/iki-asamali-dogrulama">{TWO_FACTOR_TEXT.title}</Link></p>
+      <TodayRatesCard />
       <HomeCharts />
     </section>
   )

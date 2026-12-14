@@ -1460,6 +1460,14 @@ public static partial class ErpOpenApiContract
             "Optional inclusive minimum nominal width in millimetres, with at most three decimal places.");
         AddQueryParameter(operation, "widthMaxMm", PositiveMillimetreSchema(),
             "Optional inclusive maximum nominal width in millimetres, with at most three decimal places.");
+        AddQueryParameter(operation, "lengthMm", PositiveMillimetreSchema(),
+            "Optional exact nominal length in millimetres, with at most three decimal places. "
+            + "A product whose template has no length (coil, strip) never matches a length filter. "
+            + "Do not combine with lengthMinMm or lengthMaxMm.");
+        AddQueryParameter(operation, "lengthMinMm", PositiveMillimetreSchema(),
+            "Optional inclusive minimum nominal length in millimetres, with at most three decimal places.");
+        AddQueryParameter(operation, "lengthMaxMm", PositiveMillimetreSchema(),
+            "Optional inclusive maximum nominal length in millimetres, with at most three decimal places.");
         AddHeaderParameter(operation,
             GoymenERP.Modules.Inventory.Application.InventoryStockPositionApiV1.ProductDisplayContractHeader,
             required: false,
