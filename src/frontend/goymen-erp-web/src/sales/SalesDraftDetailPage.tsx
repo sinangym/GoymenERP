@@ -131,6 +131,7 @@ import { SalesDraftCustomerReturns } from './SalesDraftCustomerReturns'
 import { SalesOrderStatusAxes } from './SalesOrderStatusAxes'
 import { customerAcceptedFallback, previousRevision } from './orderStatus'
 import { SalesOrderTotalsCard } from './SalesOrderTotalsCard'
+import { LineUnitColumns } from './LineUnitColumns'
 import { SalesOrderTaxCard } from './SalesOrderTaxCard'
 import { SalesSubcontractTaxRevision } from './SalesSubcontractTaxRevision'
 import { SalesOrderRiskCard } from './SalesOrderRiskCard'
@@ -903,6 +904,8 @@ export function DraftView({
 
               <section className={styles.section} aria-labelledby="sales-lines-heading">
                 <h2 id="sales-lines-heading">{T.linesHeading}</h2>
+                {/* H-9 (hubvogal, S-3): each quantity under its own unit's column; nothing converted or added. */}
+                <LineUnitColumns lines={detail.lines} unitCodes={unitCodes} />
                 {detail.lines.map((line) => (
                   <LineView key={line.lineId} line={line} unitCodes={unitCodes}
                     futureAllocationLink={canOpenFutureAllocations ? (
