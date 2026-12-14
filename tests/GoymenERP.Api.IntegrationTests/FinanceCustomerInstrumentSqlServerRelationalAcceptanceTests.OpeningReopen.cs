@@ -80,10 +80,12 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var company = new CompanyContext();
         company.Set(CompanyA);
         // The Sales risk reads the open item's outstanding once (the face value is never added beside it); the bounced cheque
-        // stays documentary risk (SINAN-CEVAP 7551598203: not netted).
+        // stays documentary risk (SINAN-CEVAP 7551598203: not netted) at what is still open on its re-opened item (SINAN-CEVAP
+        // 7696971544 item 1: the 400 allocated to the item comes off the cheque's 1000).
         var risk = await new FinanceSalesPartyRiskReadPortV1(db, company).ReadPartyRiskAsync(owners.Party, owners.Account);
         Assert.Equal([600.00m], risk.OpenReceivables.Amounts.Select(amount => amount.Amount));
-        Assert.Equal([1000.00m], risk.DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
+        Assert.Equal([600.00m], risk.DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
+        Assert.Equal([600.00m], risk.DocumentaryRiskCovering!.Amounts.Select(amount => amount.Amount));
 
         // The party ledger: the opening pair, the dishonour's re-opening row and the collection's credit — no row for the open
         // item itself; the balance is the item's outstanding.
