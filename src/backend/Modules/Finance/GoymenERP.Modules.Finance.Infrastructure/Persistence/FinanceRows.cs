@@ -727,3 +727,22 @@ internal sealed class OrganizationCompanyReference
 {
     public Guid Id { get; set; }
 }
+
+/// <summary>
+/// E-35 / FNS-D211: the rejection of a recorded cash receipt by its approver, with the reversal it wrote in the same save.
+/// One decision by one person (no proposal, no third person); the rejecter is never the recorder (FNS-D204). Immutable:
+/// never updated or deleted. Readers find a rejected receipt's reversal here as they find an approved reversal proposal.
+/// </summary>
+internal sealed class ReceiptRejectionRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid OriginalSourceId { get; set; }
+    public Guid ReversalSourceId { get; set; }
+    public DateOnly OccurredOn { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string RecordedBy { get; set; } = string.Empty;
+    public string RejectedBy { get; set; } = string.Empty;
+    public DateTimeOffset RejectedAtUtc { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
+}

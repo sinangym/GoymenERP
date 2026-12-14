@@ -664,6 +664,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             : (await dbContext.ReversalProposals.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.Status == approved && sourceIds.Contains(row.OriginalSourceId))
                 .Select(row => row.OriginalSourceId)
+                // E-35 / FNS-D211: a rejected cash receipt counts as reversed.
+                .Concat(dbContext.ReceiptRejections.Where(row => row.CompanyId == companyId && sourceIds.Contains(row.OriginalSourceId))
+                    .Select(row => row.OriginalSourceId))
                 .ToListAsync(cancellationToken)).ToHashSet();
         var states = sourceIds.Count == 0
             ? []

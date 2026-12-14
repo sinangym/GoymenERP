@@ -106,6 +106,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     internal DbSet<FinancePaymentAllocationStateRow> PaymentAllocationStates => Set<FinancePaymentAllocationStateRow>();
 
     internal DbSet<ReversalProposalRow> ReversalProposals => Set<ReversalProposalRow>();
+    internal DbSet<ReceiptRejectionRow> ReceiptRejections => Set<ReceiptRejectionRow>();
 
     internal DbSet<ManualBankPaymentRow> ManualBankPayments => Set<ManualBankPaymentRow>();
 
@@ -162,6 +163,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureSourceAllocationStates(modelBuilder);
         ConfigureAllocations(modelBuilder);
         ConfigureReversalProposals(modelBuilder);
+        ConfigureReceiptRejections(modelBuilder);
         ConfigureManualBankPayments(modelBuilder);
         ConfigureOutgoingMoneyEvents(modelBuilder);
         ConfigureCustomerInstruments(modelBuilder);
@@ -480,6 +482,41 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .HasFilter("[Status] = 0").IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.OriginalSourceId }, "UX_ReversalProposals_ApprovedOriginal")
             .HasFilter("[Status] = 1").IsUnique();
+        entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ReceiptDraftRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.OriginalSourceId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ReceiptDraftRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.ReversalSourceId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    /// <summary>E-35 / FNS-D211: one rejection per receipt, one reversal per rejection, rejecter never the recorder.</summary>
+    internal const string ReceiptRejectionCheck =
+        "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [OriginalSourceId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [ReversalSourceId] <> '00000000-0000-0000-0000-000000000000' AND [ReversalSourceId] <> [OriginalSourceId] "
+        + "AND LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([RejectedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        + "AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2";
+
+    private void ConfigureReceiptRejections(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<ReceiptRejectionRow>();
+        entity.ToTable("ReceiptRejections", Schema, table =>
+            table.HasCheckConstraint("CK_ReceiptRejections_Shape", ReceiptRejectionCheck));
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.OccurredOn).HasColumnType("date");
+        entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+        entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.RejectedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        entity.HasIndex(x => new { x.CompanyId, x.OriginalSourceId }, "UX_ReceiptRejections_Original").IsUnique();
+        entity.HasIndex(x => new { x.CompanyId, x.ReversalSourceId }, "UX_ReceiptRejections_Reversal").IsUnique();
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<ReceiptDraftRow>().WithMany()
@@ -2601,6 +2638,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Masraf ödemesi komut kayıtları append-only'dir.");
+        }
+
+        if (ChangeTracker.Entries<ReceiptRejectionRow>()
+                .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Kasa tahsilatı ret kayıtları append-only'dir.");
         }
 
         // FNS-D24: a committed transfer is the money fact of both legs; it and its receipt never change.
