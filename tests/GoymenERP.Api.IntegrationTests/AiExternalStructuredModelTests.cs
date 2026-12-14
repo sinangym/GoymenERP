@@ -1,0 +1,251 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GoymenERP.Api.Ai.External;
+using GoymenERP.Api.Ai.Gateway;
+using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.BuildingBlocks.Security.SecretStore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>
+/// AI-D80 structured output for both providers and AI-D78 on that path: masked text and cleared images only, the
+/// answer restored on the server, the backup provider tried once when the primary fails, and the external composer
+/// masking every source string. Recording test transport only; no network, no real key. SENTETIK values only.
+/// </summary>
+public sealed class AiExternalStructuredModelTests
+{
+    private const string SecretName = "SENTETIK_AI_PROVIDER_KEY";
+    private static readonly string ApiKey = "SENTETIK-KEY-" + Guid.NewGuid().ToString("N");
+    private static readonly JsonObject Schema = new()
+    {
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new JsonArray("customer"),
+        ["properties"] = new JsonObject { ["customer"] = new JsonObject { ["type"] = "string" } },
+    };
+
+    [Fact]
+    public async Task The_openai_call_asks_for_a_strict_json_schema_no_storage_and_restores_tokens_on_the_server()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        harness.Transport.Respond(200, OpenAiBody("{\"customer\":\"[[kisi:1]]\"}"));
+        using var session = Session();
+
+        var result = await harness.Model().ExtractAsync(Request("Sayın Örnekoğlu 40 adet istiyor"), session);
+
+        Assert.Equal(AiStructuredExtractionStatusV1.Extracted, result.Status);
+        Assert.Equal("Sayın Örnekoğlu", result.Answer!["customer"]!.GetValue<string>());
+        Assert.Equal(15, result.UsageUnits);
+        var sent = Assert.Single(harness.Transport.Requests);
+        Assert.DoesNotContain("Örnekoğlu", sent.JsonBody, StringComparison.Ordinal);
+        using var body = JsonDocument.Parse(sent.JsonBody);
+        Assert.False(body.RootElement.GetProperty("store").GetBoolean());
+        var format = body.RootElement.GetProperty("response_format");
+        Assert.Equal("json_schema", format.GetProperty("type").GetString());
+        Assert.True(format.GetProperty("json_schema").GetProperty("strict").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_anthropic_call_forces_one_tool_and_reads_its_input()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.AnthropicMessages);
+        harness.Transport.Respond(200, JsonSerializer.Serialize(new
+        {
+            stop_reason = "tool_use",
+            usage = new { input_tokens = 7, output_tokens = 3 },
+            content = new object[] { new { type = "tool_use", name = "sentetik_extract", input = new { customer = "CARI-1" } } },
+        }));
+        using var session = Session();
+
+        var result = await harness.Model().ExtractAsync(Request("SENTETIK 40 adet"), session);
+
+        Assert.Equal(AiStructuredExtractionStatusV1.Extracted, result.Status);
+        Assert.Equal(10, result.UsageUnits);
+        using var body = JsonDocument.Parse(Assert.Single(harness.Transport.Requests).JsonBody);
+        Assert.Equal("tool", body.RootElement.GetProperty("tool_choice").GetProperty("type").GetString());
+        Assert.Equal("sentetik_extract", body.RootElement.GetProperty("tools")[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task An_image_the_inspector_cannot_clear_is_withheld_and_an_image_only_request_sends_nothing()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        using var session = Session();
+
+        var result = await harness.Model().ExtractAsync(
+            Request(string.Empty, new AiStructuredImageInputV1("image/png", new byte[] { 1, 2, 3 })), session);
+
+        Assert.Equal(AiStructuredExtractionStatusV1.EgressRefused, result.Status);
+        Assert.Equal(1, result.ImagesWithheld);
+        Assert.Empty(harness.Transport.Requests);
+    }
+
+    [Fact]
+    public async Task A_cleared_image_is_sent_as_an_image_part()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.AnthropicMessages, AiImageInspectionOutcomeV1.Cleared);
+        harness.Transport.Respond(200, JsonSerializer.Serialize(new
+        {
+            stop_reason = "tool_use",
+            content = new object[] { new { type = "tool_use", name = "sentetik_extract", input = new { customer = "x" } } },
+        }));
+        using var session = Session();
+
+        var result = await harness.Model().ExtractAsync(
+            Request("SENTETIK", new AiStructuredImageInputV1("image/png", new byte[] { 1, 2, 3 })), session);
+
+        Assert.Equal(AiStructuredExtractionStatusV1.Extracted, result.Status);
+        Assert.Contains("\"type\":\"image\"", Assert.Single(harness.Transport.Requests).JsonBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task When_the_primary_fails_the_backup_is_tried_once()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        harness.Options.Providers.Add(Entry("sentetik-yedek", AiExternalProtocolsV1.OpenAiChatCompletions));
+        harness.Options.FallbackProvider = "sentetik-yedek";
+        harness.Transport.Queue(500, "{}");
+        harness.Transport.Queue(200, OpenAiBody("{\"customer\":\"x\"}"));
+        using var session = Session();
+
+        var result = await harness.Model().ExtractAsync(Request("SENTETIK"), session);
+
+        Assert.Equal(AiStructuredExtractionStatusV1.Extracted, result.Status);
+        Assert.Equal("sentetik-yedek", result.ProviderName);
+        Assert.Equal(2, harness.Transport.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Closed_free_text_or_a_missing_provider_sends_nothing()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        using var closed = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.FreeText], "SENTETIK-POLICY"));
+        Assert.Equal(AiStructuredExtractionStatusV1.EgressRefused, (await harness.Model().ExtractAsync(Request("SENTETIK"), closed)).Status);
+
+        harness.Options.ActiveProvider = null;
+        using var session = Session();
+        Assert.Equal(AiStructuredExtractionStatusV1.NotReady, (await harness.Model().ExtractAsync(Request("SENTETIK"), session)).Status);
+        Assert.Empty(harness.Transport.Requests);
+    }
+
+    [Fact]
+    public async Task The_external_composer_masks_every_source_string_and_returns_restored_text_with_citations()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        harness.Transport.Respond(200, OpenAiBody("{\"text\":\"[[kisi:1]] icin 40 adet [1]\",\"citedSources\":[1]}"));
+        var composer = new ExternalAiAnswerComposer(harness.Model(),
+            new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
+            new FixedDictionarySource(AiPersonalDataDictionaryV1.Empty));
+
+        var composed = await composer.ComposeAsync(new AiComposeRequestV1("sentetik-model", AiTaskKindV1.Summarize, "Durum nedir?",
+            [new AiComposeSourceV1(1, "SENTETIK kaynak", "1", DateTimeOffset.UnixEpoch, "{\"contact\":\"Sayın Örnekoğlu\",\"qty\":40}")]));
+
+        Assert.Equal("Sayın Örnekoğlu icin 40 adet [1]", composed.Text);
+        Assert.Equal([1], composed.CitedSources);
+        var sent = Assert.Single(harness.Transport.Requests).JsonBody;
+        Assert.DoesNotContain("Örnekoğlu", sent, StringComparison.Ordinal);
+        Assert.Contains("40", sent, StringComparison.Ordinal);
+    }
+
+    private static AiPersonalDataMaskingSessionV1 Session() =>
+        new(AiPersonalDataDictionaryV1.Empty, AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
+
+    private static AiStructuredExtractionRequestV1 Request(string text, params AiStructuredImageInputV1[] images) =>
+        new("SENTETIK system instruction", text, images, "sentetik_extract", Schema);
+
+    private static string OpenAiBody(string content) => JsonSerializer.Serialize(new
+    {
+        usage = new { prompt_tokens = 10, completion_tokens = 5 },
+        choices = new[] { new { finish_reason = "stop", message = new { content } } },
+    });
+
+    private static AiExternalProviderOptions Entry(string name, string protocol) => new()
+    {
+        Name = name,
+        Protocol = protocol,
+        Endpoint = "https://ai.example.invalid/v1",
+        Model = "sentetik-model",
+        ApiKeySecretName = SecretName,
+        ProtocolVersion = "SENTETIK-VERSION",
+        MaxOutputTokens = 64,
+        TimeoutSeconds = 5,
+        MaxResponseBytes = 8192,
+        PolicyRef = "SENTETIK-PROVIDER-POLICY",
+        NoRetentionAttestationRef = "SENTETIK-NO-RETENTION",
+        NoTrainingAttestationRef = "SENTETIK-NO-TRAINING",
+        KvkkTransferAssessmentRef = "SENTETIK-KVKK",
+    };
+
+    private sealed class Harness(string protocol, AiImageInspectionOutcomeV1 imageOutcome = AiImageInspectionOutcomeV1.Unverifiable)
+    {
+        public AiExternalOptions Options { get; } = new() { ActiveProvider = "sentetik-ana", Providers = [Entry("sentetik-ana", protocol)] };
+        public RecordingTransport Transport { get; } = new();
+
+        public AiExternalStructuredModelV1 Model() => new(
+            new StaticOptionsMonitor(Options),
+            [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
+            Transport,
+            new FixedSecretReader(),
+            new FixedImageInspector(imageOutcome),
+            new TestHostEnvironment());
+    }
+
+    private sealed class RecordingTransport : IAiExternalTransportV1
+    {
+        private readonly Queue<AiExternalHttpResponseV1> queued = new();
+        private AiExternalHttpResponseV1 next = new(200, "{}");
+
+        public bool EgressAvailable => true;
+        public List<AiExternalHttpRequestV1> Requests { get; } = [];
+
+        public void Respond(int status, string body) => next = new AiExternalHttpResponseV1(status, body);
+
+        public void Queue(int status, string body) => queued.Enqueue(new AiExternalHttpResponseV1(status, body));
+
+        public Task<AiExternalHttpResponseV1> SendAsync(AiExternalHttpRequestV1 request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(queued.Count > 0 ? queued.Dequeue() : next);
+        }
+    }
+
+    private sealed class FixedSecretReader : IErpSecretReaderV1
+    {
+        public ErpSecretV1? TryRead(string secretName) => secretName == SecretName ? new ErpSecretV1(secretName, ApiKey) : null;
+    }
+
+    private sealed class FixedImageInspector(AiImageInspectionOutcomeV1 outcome) : IAiImagePersonalDataInspectorV1
+    {
+        public Task<AiImageInspectionV1> InspectAsync(ReadOnlyMemory<byte> content, string mediaType, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AiImageInspectionV1(outcome));
+    }
+
+    private sealed class FixedPolicySource(AiExternalEgressPolicyV1 policy) : IAiExternalEgressPolicySourceV1
+    {
+        public AiExternalEgressPolicyV1 Current() => policy;
+    }
+
+    private sealed class FixedDictionarySource(AiPersonalDataDictionaryV1? dictionary) : IAiPersonalDataDictionarySourceV1
+    {
+        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(dictionary);
+    }
+
+    private sealed class StaticOptionsMonitor(AiExternalOptions value) : IOptionsMonitor<AiExternalOptions>
+    {
+        public AiExternalOptions CurrentValue => value;
+        public AiExternalOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<AiExternalOptions, string?> listener) => null;
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "GoymenERP.Api.IntegrationTests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

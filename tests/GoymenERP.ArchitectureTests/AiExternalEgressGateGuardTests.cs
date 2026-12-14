@@ -30,6 +30,7 @@ public sealed class AiExternalEgressGateGuardTests
                 "src/backend/GoymenERP.Api/Ai/AiRuntimeServiceCollectionExtensions.cs",
                 GatePath,
                 ExternalRoot + "AiExternalTransport.cs",
+                ExternalRoot + "AiExternalStructuredModel.cs",
                 ExternalRoot + "ExternalAiModelProvider.cs",
             }.Order(StringComparer.Ordinal),
             FindProductionSourcesMatching(text => text.Contains("IAiExternalTransportV1", StringComparison.Ordinal)));
