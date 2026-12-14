@@ -57,7 +57,7 @@ export const SCRAP_PRICE_TEXT = {
   appliedReplay: 'Bu gönderim daha önce işlenmişti; sunucu ilk sonucu yineledi.',
   unknown:
     'Gönderimin sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; sunucu daha önce işlediyse ilk ' +
-    'sonucu yineler. Formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+    'sonucu yineler. Yeni gönderim başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   pendingHeld: 'Sonucu bilinmeyen gönderim',
   correctionHeading: 'Girilmiş ayın fiyatını düzelt',
   correctionHelp:

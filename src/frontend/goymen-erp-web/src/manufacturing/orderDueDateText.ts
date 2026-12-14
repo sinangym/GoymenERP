@@ -31,7 +31,7 @@ export const ORDER_DUE_DATE_TEXT = {
   replayedDetail: 'Sunucu ilk cevabını tekrarladı; ikinci bir değişiklik yapılmadı. Emir yeniden okundu.',
   refusedTitle: 'Emir termini kaydedilmedi',
   unknownTitle: 'Emir termini değişikliğinin sonucu bilinmiyor',
-  unknownHelp: 'Bu ekrandaki “Aynı isteği yeniden gönder” düğmesini kullanın; sayfayı yenilemeyin. Uygulandıysa ikinci bir değişiklik olmaz.',
+  unknownHelp: 'Aynı isteği yeniden gönderin, sayfayı yenilemeyin: uygulandıysa ikinci bir değişiklik olmaz.',
 } as const
 
 /** The order termin change's refusal, in the user's terms; every other code keeps its one meaning from `failureText`. */

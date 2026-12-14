@@ -6,7 +6,7 @@ export const COST_GENERATION_TEXT = {
   outputs: 'Çıktıların kaydedilmiş maliyet etkisi', label: 'Etiket', net: 'Net kg', remaining: 'Stokta kalan kg', consumed: 'Çıkmış kg',
   originalTl: 'Kesin TL toplamı', remainingTl: 'Stokta kalan TL', consumedTl: 'Ayrı SMM farkı (TL)', usd: 'USD/kg (yalnız gösterim)',
   missing: 'Kullanılamıyor', recognize: 'Maliyeti yeniden oku ve tanı', applied: 'Maliyet sonucu kaydedildi.',
-  unknown: 'İşlem sonucu belirsiz. Bu ekrandaki “Aynı isteği tekrar gönder” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+  unknown: 'İşlem sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   refused: 'İşlem reddedildi. Güncel maliyet geçmişini yeniden okuyun.', resend: 'Aynı isteği tekrar gönder',
   accounting: 'Çıkmış payın TL farkı ayrı muhasebe önerisidir. Açık dönem ve tarih seçimi ile farklı kişi onayı muhasebe akışında tamamlanır.',
 } as const

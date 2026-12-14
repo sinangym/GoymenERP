@@ -272,7 +272,7 @@ export const CLOSE_TEXT = {
   refusedTitle: 'Emir kapatılmadı',
   unknownTitle: 'Kapanışın sonucu bilinmiyor',
   unknownHelp:
-    'Bu ekrandaki “Aynı işlemi yeniden gönder” düğmesini kullanın; sayfayı yenilemeyin. Kapanmışsa ikinci bir kapanış oluşmaz.',
+    'Aynı kapanışı yeniden gönderin, sayfayı yenilemeyin: kapanmışsa ikinci bir kapanış oluşmaz.',
   closedAt: 'Kapanış zamanı',
 } as const
 
@@ -567,7 +567,7 @@ export const PLAN_REAPPROVAL_TEXT = {
   chooseAll: 'Her plan girdisinin etiketi açıkça seçilmelidir.',
   submit: 'Seçilen etiketlerle yeniden onayla',
   resend: 'Aynı isteği tekrar gönder',
-  pending: 'Yeniden onay sonucu belirsiz. Bu ekrandaki “Aynı isteği tekrar gönder” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+  pending: 'Yeniden onay sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   applied: 'Plan yeniden onaylandı; güncel plan okunuyor.',
   refused: 'Yeniden onay reddedildi.',
   changedSettings: 'Ayarlar ilk onaydan bu yana değişti; plan iptal edilip yeni plan hazırlanmalıdır.',
@@ -592,7 +592,7 @@ export const PLAN_QUEUE_TEXT = {
   processed: 'İşlenen kg', remaining: 'Kalan kg', status: 'Durum', target: 'Bu plan', noDueDate: 'Termin yok',
   queued: 'Kuyrukta', preview: 'Önizleme', overPlanned: 'Planı aştı', currentPriority: 'Güncel öncelik puanı', revision: 'Revizyon',
   score: 'Yeni öncelik puanı', reason: 'Değişiklik gerekçesi', save: 'Önceliği kaydet', resend: 'Aynı denemenin sonucunu sor', refresh: 'Kuyruğu yenile',
-  invalid: 'Tam sayı öncelik puanı ve gerekçe girin.', unknown: 'Kaydın sonucu belirsiz. Bu ekrandaki “Aynı denemenin sonucunu sor” düğmesini kullanın; yeni deneme açmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+  invalid: 'Tam sayı öncelik puanı ve gerekçe girin.', unknown: 'Kaydın sonucu belirsiz. Yeni deneme açmayın, sayfayı yenilemeyin; aynı denemenin sonucunu sorun. Böylece işlem iki kez kaydedilmez.',
   conflict: 'Plan veya öncelik değişti. Güncel kaydı okuyup yeni bir deneme hazırlayın.', refused: 'Öncelik kaydedilemedi.',
   applied: 'Öncelik kaydedildi; güncel kuyruk yeniden okunuyor.',
 } as const
