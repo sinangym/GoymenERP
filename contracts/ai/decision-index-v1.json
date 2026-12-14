@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "8bb72aeb9086b09e35dbfce7742d1c82a045246a83bb094615d9e677b87f000c",
+ "source_set_sha256": "541453684b5745167cdec58d40987a00d8b0dd1be006d9dc227be3813d324759",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1026,6 +1026,11 @@
    "sha256": "51c772bfdd70d027cfdeb1d9d453bd6d0972d55058c3aea2739cee8155b558c1"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+   "kind": "sinan_kararlari",
+   "sha256": "b06d863dc1ae0552ea79adb144f9ea43cb9188edd4e1bed6449c9d281ba0f772"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1041,11 +1046,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1813,
+  "record_count": 1816,
   "conflict_count": 0,
   "ambiguous_relation_count": 31,
   "status_counts": {
-   "kilitli": 1784,
+   "kilitli": 1787,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1054,16 +1059,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1668,
+   "sinan_karari": 1671,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 260,
-  "masked_record_count": 260,
+  "personal_data_candidate_count": 262,
+  "masked_record_count": 262,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1534,
-   "yerel_kalir": 279
+   "bulut_uygun_aday": 1535,
+   "yerel_kalir": 281
   }
  },
  "records": [
@@ -59292,6 +59297,104 @@
    "masked": false,
    "cloud_eligibility": "bulut_uygun_aday",
    "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D90",
+   "kind": "sinan_karari",
+   "title": "Dijital Ekip ofis görünümü (S1, S4)",
+   "text": "Dijital Ekip ekranı sade kalır ve bir ofis görünümü de olur: ajanlar birimlerine göre odalarda masalarında görünür; her masada durum (boşta / çalışıyor / onay bekliyor / hata) ve iş sayısı vardır; ajana dokununca rol kartı ve kuyruğu açılır. Liste görünümü erişilebilir ana görünüm olarak kalır; ofis görünümü aynı veriyi gösterir, yeni veri veya yetki açmaz. Ekran, AI-D87 gereği yalnız kullanıcıya açılmış ajanları gösterir. 1 Ocak hedefi AI-D85 gibidir: yetişmezse sonradan açılır, canlıya geçiş beklemez. Uygulama ayrıntısı (geri alınabilir): 2B izometrik çizim, yerleşim, animasyon yokluğu. Bu karar AI-D82'deki Dijital Ekip ekranına ofis görünümünü ekler.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 40
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dijital Ekip ofis görünümü (S1, S4)",
+    "affected": "Frontend (Dijital Ekip ekranı)"
+   },
+   "references": [
+    "AI-D87",
+    "AI-D85",
+    "AI-D82"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D91",
+   "kind": "sinan_karari",
+   "title": "Öğrenme setiyle eğitimin zamanı (S6)",
+   "text": "AI-D79'daki (#1382) öğrenme ve deneme seti şimdi yalnız toplanır ve değerlendirmede kullanılır. Şirket içi modelin bu setle eğitilip eğitilmeyeceği, şirket içi model kurulurken [KİŞİ]'a ayrıca sorulur; o zamana kadar AI-D5 (\"model şirket verisiyle eğitilmez\") aynen sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 41
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Öğrenme setiyle eğitimin zamanı (S6)",
+    "affected": "AI öğrenme ve deneme seti"
+   },
+   "references": [
+    "AI-D79",
+    "AI-D5"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "GOV-D26",
+   "kind": "sinan_karari",
+   "title": "Geliştirmede GPT alt ajanı ve GPT review'u (S2, S7)",
+   "text": "Claude oturumları, [KİŞİ]'ın ChatGPT Pro aboneliğiyle Codex CLI üzerinden GPT modellerini alt ajan olarak kullanabilir (ör. GPT-6.2-Sol hızlı işler, GPT-6.3-Astra zor analiz ve review). Hangi işin hangi modele gideceğini Claude, hız ve token/limit dengesine göre seçer; her oturum OpenAI kullanmak zorunda değildir; işe yaramayacak işte kullanılmaz. GPT'nin yazdığı içerik Claude doğrulamadan PR'a girmez. İki bağımsız exact-head review isteyen PR'larda (K3, governance/karar) review'lardan biri GPT modelinin review'u olabilir, diğeri Claude reviewer'dır; GPT review'u aynı imza biçimiyle ve model adıyla kaydedilir, PR yazarı GPT çıktısını kendi review'u diye imzalayamaz. Bu karar AGENTS.md/v4'teki bağımsız reviewer tanımını bu ölçüde genişletir; review sayısı, CI, merge ve insan kapıları değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 42
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geliştirmede GPT alt ajanı ve GPT review'u (S2, S7)",
+    "affected": "Geliştirme süreci, `.claude/skills/gpt-subagent`"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
