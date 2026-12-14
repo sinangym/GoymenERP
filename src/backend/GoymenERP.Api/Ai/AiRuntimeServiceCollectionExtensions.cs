@@ -73,6 +73,8 @@ public static class AiRuntimeServiceCollectionExtensions
         // Ai:Provider is External and a provider is ready; every call is AI-D78-masked and goes through the egress gate.
         services.TryAddScoped<AiExternalStructuredModelV1>();
         services.AddScoped<IAiAnswerComposerV1, ExternalAiAnswerComposer>();
+        // AI-D80: the provider comparison candidates (test environment only; refused in Production).
+        services.TryAddScoped<Evaluation.AiProviderComparisonCandidateFactoryV1>();
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<ScheduledTasks.AiScheduledTaskBackgroundGatewayV1>();
         services.AddScoped<AiAskService>();
