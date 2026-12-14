@@ -21,7 +21,18 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// steps back to its opening status. Each step is a recorded movement on the instrument's next version, written in the same save
 /// as the item's change (<see cref="FinanceDbContext"/>), so the item's and the instrument's version fences decide any race.</item>
 /// </list>
-/// The same rule for a normal (non-opening) dishonoured cheque is proposed separately (next slice).
+/// <para>
+/// P2-e3c (SINAN-CEVAP 7696971544 item 1, "Evet, aynı kural"): the same rule for an instrument dishonoured in the ERP whose
+/// receivable the opening closed (<see cref="CustomerInstrumentOpening.ClosedReceivable"/>: in the portfolio, at the bank or
+/// endorsed at the opening, then bounced / protested live). Its dishonour wrote ONE open item
+/// (<see cref="FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable"/>, <c>SourceId</c> = the instrument), which is the
+/// link: what is collected on it (its initial amount less its outstanding) comes off the instrument's documentary risk and
+/// covering part, its full collection settles the instrument (<see cref="CustomerInstrumentStatus.DishonouredSettled"/>) and a
+/// release steps it back to the dishonoured status it settled from (its last movement's). One returned to the customer is out
+/// of the risk already and never steps.
+/// </para>
+/// A plain live cheque (no opening-closed receivable, so no item of its own) and the invoice items a live endorsed cheque's
+/// dishonour released have no unambiguous item link: they keep their face value until Sinan decides the link (#1189).
 /// </summary>
 internal static class FinanceDishonouredInstrumentLink
 {
@@ -31,17 +42,41 @@ internal static class FinanceDishonouredInstrumentLink
     private static readonly TimeZoneInfo? Istanbul = FindIstanbul();
 
     /// <summary>
+    /// Whether an instrument in <paramref name="status"/> is a dishonoured one whose receivable may be a linked open item: an
+    /// opening bounced cheque / protested note (its <c>KarsiliksizEvrak</c> line, when linked) or, P2-e3c, a bounced / protested
+    /// instrument whose receivable the opening closed (its re-opened receivable item). Callers read
+    /// <see cref="CollectedAsync"/> / <see cref="CollectedAsOfAsync"/> for exactly these.
+    /// </summary>
+    internal static bool IsLinkable(int? openingStatus, int status) =>
+        status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+        && (openingStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+            || CustomerInstrumentOpening.ClosedReceivable(openingStatus));
+
+    /// <summary>
     /// Per linked instrument (of <paramref name="instrumentIds"/>), what has been collected on its <c>KarsiliksizEvrak</c> item:
     /// the line's document amount less the item's outstanding (exact text), or null when a linked item cannot be read.
     /// SINAN-CEVAP 7657376509 card 1 item 1: a line links when its document amount (<c>originalAmount</c>) equals the
     /// instrument's, so what the customer paid before go-live (document amount − the item's amount at load) is collected too,
-    /// and the instrument keeps only the amount still open.
+    /// and the instrument keeps only the amount still open. P2-e3c: an instrument's re-opened receivable item
+    /// (<c>SourceId</c> = the instrument) counts the same way, its document amount being its own initial amount. An instrument
+    /// with two linked items is unreadable (null), never summed. <paramref name="claimedItemIds"/>, when given, receives the id
+    /// of every linked item read (SINAN-CEVAP 7697199223 item 3: a receivable that backs a linked instrument never also backs
+    /// an unlinked one).
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, string>?> CollectedAsync(FinanceDbContext dbContext,
-        IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken, ICollection<Guid>? claimedItemIds = null)
     {
         if (instrumentIds.Count == 0) return new Dictionary<Guid, string>();
         var kind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
+        var reopenedKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
+        var reopened = await dbContext.OpenItems.AsNoTracking()
+            .Where(item => item.SourceKind == reopenedKind && instrumentIds.Contains(item.SourceId))
+            .Select(item => new
+            {
+                InstrumentId = item.SourceId, ItemId = item.Id, DocumentAmount = item.OriginalAmountText, item.OriginalAmountText,
+                item.OutstandingAmountText,
+            })
+            .ToListAsync(cancellationToken);
         var rows = await (
                 from line in dbContext.OpenItemOpeningBatchLines.AsNoTracking()
                 join item in dbContext.OpenItems.AsNoTracking() on line.OpenItemId equals item.Id
@@ -49,12 +84,12 @@ internal static class FinanceDishonouredInstrumentLink
                     && item.SourceKind == kind
                 select new
                 {
-                    InstrumentId = line.LinkedInstrumentId!.Value, DocumentAmount = line.OriginalAmountText, item.OriginalAmountText,
-                    item.OutstandingAmountText,
+                    InstrumentId = line.LinkedInstrumentId!.Value, ItemId = item.Id, DocumentAmount = line.OriginalAmountText,
+                    item.OriginalAmountText, item.OutstandingAmountText,
                 })
             .ToListAsync(cancellationToken);
         var collected = new Dictionary<Guid, string>();
-        foreach (var row in rows)
+        foreach (var row in rows.Concat(reopened))
         {
             if (!FinanceExactDecimalText.TryParsePositive(row.DocumentAmount, out var document)
                 || !FinanceExactDecimalText.TryParsePositive(row.OriginalAmountText, out var original)
@@ -64,6 +99,8 @@ internal static class FinanceDishonouredInstrumentLink
             {
                 return null;
             }
+
+            claimedItemIds?.Add(row.ItemId);
         }
 
         return collected;
@@ -74,6 +111,7 @@ internal static class FinanceDishonouredInstrumentLink
     /// day — the part paid before go-live (from the opening day on), every receipt, payment and endorsement allocation dated (economic date; an undated one by its recording day) on or before it and not released by then,
     /// and every approved offset of it on or before it and not reversed by then. The undated sum must equal the item's own
     /// initial amount less its outstanding; a reduction Finance does not read here (or an undated one) makes it null.
+    /// P2-e3c: an instrument's re-opened receivable item counts by the same rules (it has no part paid before go-live).
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, string>?> CollectedAsOfAsync(FinanceDbContext dbContext,
         IReadOnlyCollection<Guid> instrumentIds, DateOnly asOf, CancellationToken cancellationToken)
@@ -92,6 +130,17 @@ internal static class FinanceDishonouredInstrumentLink
                     item.OriginalAmountText, item.OutstandingAmountText, instrument.OpeningOn,
                 })
             .ToListAsync(cancellationToken);
+        var reopenedKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
+        items.AddRange(await (
+                from item in dbContext.OpenItems.AsNoTracking()
+                where item.SourceKind == reopenedKind && instrumentIds.Contains(item.SourceId)
+                join instrument in dbContext.CustomerInstruments.AsNoTracking() on item.SourceId equals instrument.Id
+                select new
+                {
+                    InstrumentId = item.SourceId, item.Id, DocumentAmount = item.OriginalAmountText,
+                    item.OriginalAmountText, item.OutstandingAmountText, instrument.OpeningOn,
+                })
+            .ToListAsync(cancellationToken));
         var itemIds = items.Select(item => item.Id).ToList();
         var reductions = new List<(Guid ItemId, string Amount, DateOnly? On, DateOnly? UndoneOn, bool Undone)>();
         reductions.AddRange((await dbContext.Allocations.AsNoTracking().Where(row => itemIds.Contains(row.OpenItemId))
@@ -168,6 +217,24 @@ internal static class FinanceDishonouredInstrumentLink
         return true;
     }
 
+    /// <summary>
+    /// SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla"): an unlinked dishonoured instrument's documentary amount is its
+    /// face value capped by what is left of its currency's open receivable pool (<paramref name="pool"/>, default when the
+    /// account has none), never below zero; <paramref name="left"/> is the pool after it.
+    /// </summary>
+    internal static bool TryCapped(string amountText, FinanceExactDecimalText pool, out FinanceExactDecimalText capped,
+        out FinanceExactDecimalText left)
+    {
+        capped = default;
+        left = default;
+        if (!FinanceExactDecimalText.TryParsePositive(amountText, out var amount)) return false;
+        var zero = amount.Subtract(amount);
+        var available = pool.CompareTo(zero) > 0 ? pool : zero;
+        capped = amount.CompareTo(available) < 0 ? amount : available;
+        left = available.Subtract(capped);
+        return true;
+    }
+
     /// <summary>The audit actor of the step Finance takes on its own (the triggering user is in the audit's context).</summary>
     internal const string StepActor = "finance.dishonoured-instrument-link";
 
@@ -177,7 +244,9 @@ internal static class FinanceDishonouredInstrumentLink
     /// <summary>
     /// Called by <see cref="FinanceDbContext"/> before every save: for each tracked <c>KarsiliksizEvrak</c> item whose outstanding
     /// changed, steps its linked opening instrument to <see cref="CustomerInstrumentStatus.DishonouredSettled"/> at zero, or back
-    /// to its opening status above zero. Idempotent: an instrument already in the target status is left alone. Each step is
+    /// to its opening status above zero. P2-e3c: the same for each tracked re-opened receivable item and its instrument
+    /// (<c>SourceId</c>) whose receivable the opening closed — settled from bounced / protested, back to the status its
+    /// settlement movement left. Idempotent: an instrument already in the target status is left alone. Each step is
     /// authorised for the save's write guard only here (after the item's outstanding was read), records its movement and —
     /// with the request's audit collector — its audit event under the triggering command's correlation id (the one the
     /// save's own command or fact rows carry; the item's version marker when they name none or several).
@@ -186,25 +255,34 @@ internal static class FinanceDishonouredInstrumentLink
         CancellationToken cancellationToken)
     {
         var kind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
+        var reopenedKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
         var changed = dbContext.ChangeTracker.Entries<FinanceOpenItemRow>()
-            .Where(entry => entry.State == EntityState.Modified && entry.Entity.SourceKind == kind
+            .Where(entry => entry.State == EntityState.Modified && (entry.Entity.SourceKind == kind || entry.Entity.SourceKind == reopenedKind)
                 && entry.Property(row => row.OutstandingAmountText).IsModified)
             .Select(entry => entry.Entity).ToList();
         if (changed.Count == 0) return;
 
-        var itemIds = changed.Select(item => item.Id).ToList();
-        var links = await dbContext.OpenItemOpeningBatchLines.AsNoTracking()
-            .Where(line => itemIds.Contains(line.OpenItemId) && !line.Released && line.LinkedInstrumentId != null)
-            .Select(line => new { line.OpenItemId, InstrumentId = line.LinkedInstrumentId!.Value })
-            .ToListAsync(cancellationToken);
+        var itemIds = changed.Where(item => item.SourceKind == kind).Select(item => item.Id).ToList();
+        var links = itemIds.Count == 0
+            ? []
+            : await dbContext.OpenItemOpeningBatchLines.AsNoTracking()
+                .Where(line => itemIds.Contains(line.OpenItemId) && !line.Released && line.LinkedInstrumentId != null)
+                .Select(line => new { line.OpenItemId, InstrumentId = line.LinkedInstrumentId!.Value })
+                .ToListAsync(cancellationToken);
+        // P2-e3c: a re-opened receivable names its instrument itself (written once by the dishonour, SourceId = the instrument).
+        links.AddRange(changed.Where(item => item.SourceKind == reopenedKind)
+            .Select(item => new { OpenItemId = item.Id, InstrumentId = item.SourceId }));
         var correlation = TriggeringCorrelation(dbContext);
         foreach (var link in links)
         {
             var item = changed.Single(row => row.Id == link.OpenItemId);
+            var reopenedLink = item.SourceKind == reopenedKind;
             var instrument = dbContext.CustomerInstruments.Local.FirstOrDefault(row => row.Id == link.InstrumentId)
                 ?? await dbContext.CustomerInstruments.SingleOrDefaultAsync(row => row.Id == link.InstrumentId, cancellationToken);
             if (instrument is null || instrument.CompanyId != item.CompanyId
-                || instrument.OpeningStatus is not ((int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested))
+                || !(reopenedLink
+                    ? CustomerInstrumentOpening.ClosedReceivable(instrument.OpeningStatus)
+                    : instrument.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested))
             {
                 continue;
             }
@@ -221,9 +299,26 @@ internal static class FinanceDishonouredInstrumentLink
 
             var settled = FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding) && outstanding.IsZero;
             int to;
-            if (settled && instrument.Status == instrument.OpeningStatus) to = (int)CustomerInstrumentStatus.DishonouredSettled;
-            else if (!settled && instrument.Status == (int)CustomerInstrumentStatus.DishonouredSettled) to = instrument.OpeningStatus.Value;
-            else continue;
+            if (!reopenedLink)
+            {
+                if (settled && instrument.Status == instrument.OpeningStatus) to = (int)CustomerInstrumentStatus.DishonouredSettled;
+                else if (!settled && instrument.Status == (int)CustomerInstrumentStatus.DishonouredSettled) to = instrument.OpeningStatus!.Value;
+                else continue;
+            }
+            // P2-e3c: settled from the dishonoured status it holds; back to the one its settlement movement left (never its
+            // opening status, which here is the portfolio, the bank or endorsed). Returned to the customer: no step.
+            else if (settled && instrument.Status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested)
+            {
+                to = (int)CustomerInstrumentStatus.DishonouredSettled;
+            }
+            else if (!settled && instrument.Status == (int)CustomerInstrumentStatus.DishonouredSettled)
+            {
+                to = await StatusBeforeSettlementAsync(dbContext, instrument, cancellationToken);
+            }
+            else
+            {
+                continue;
+            }
 
             var from = instrument.Status;
             var before = AuditJson(instrument);
@@ -249,12 +344,33 @@ internal static class FinanceDishonouredInstrumentLink
                 settling ? SettledNote : ReopenedNote,
                 JsonSerializer.Serialize(new
                 {
-                    rule = "SINAN-CEVAP 7655514554 item 1", triggeredBy = item.UpdatedBy, openItemId = item.Id,
+                    rule = reopenedLink ? "SINAN-CEVAP 7696971544 item 1" : "SINAN-CEVAP 7655514554 item 1", triggeredBy = item.UpdatedBy, openItemId = item.Id,
                     openItemVersion = item.Version, outstanding = item.OutstandingAmountText,
                 }),
                 AuditAiInvolvement.None, null, SourceChannels.System, null, null, correlationId, null,
                 $"{StepActor}:{instrument.Id:N}:v{instrument.Version}"));
         }
+    }
+
+    /// <summary>
+    /// P2-e3c: the dishonoured status a settled instrument left — the <c>FromStatus</c> of its settlement movement (the one on
+    /// its current version). Anything else is a record the link cannot decide: refused, never guessed.
+    /// </summary>
+    private static async Task<int> StatusBeforeSettlementAsync(FinanceDbContext dbContext, CustomerInstrumentRow instrument,
+        CancellationToken cancellationToken)
+    {
+        var settlement = await dbContext.CustomerInstrumentMovements.AsNoTracking()
+            .Where(movement => movement.InstrumentId == instrument.Id && movement.Version == instrument.Version)
+            .Select(movement => new { movement.CompanyId, movement.FromStatus, movement.ToStatus })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (settlement is not { FromStatus: (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested }
+            || settlement.ToStatus != (int)CustomerInstrumentStatus.DishonouredSettled || settlement.CompanyId != instrument.CompanyId)
+        {
+            throw new InvalidOperationException(
+                "Karşılıksız evrakın kapanış hareketi okunamadı; evrak yeniden riske alınamadı.");
+        }
+
+        return settlement.FromStatus.Value;
     }
 
     /// <summary>

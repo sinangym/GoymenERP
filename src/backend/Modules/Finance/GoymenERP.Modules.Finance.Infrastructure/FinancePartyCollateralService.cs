@@ -552,11 +552,10 @@ public sealed partial class FinancePartyCollateralService(
             .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId)
             .Select(row => new { row.Id, row.Status, row.OpeningStatus, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
-        // P2-e3: what is collected on a linked KarsiliksizEvrak item comes off its opening instrument; an unreadable link
-        // makes the instrument unreadable (its amount text is withheld), never a silent full amount.
-        const int bounced = (int)CustomerInstrumentStatus.Bounced;
-        const int protested = (int)CustomerInstrumentStatus.Protested;
-        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
+        // P2-e3: what is collected on a linked KarsiliksizEvrak item comes off its opening instrument (P2-e3c, SINAN-CEVAP
+        // 7696971544 item 1: and on the re-opened receivable of an instrument whose receivable the opening closed); an
+        // unreadable link makes the instrument unreadable (its amount text is withheld), never a silent full amount.
+        var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Status))
             .Select(row => row.Id).ToList();
         var collected = await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken);
         return [.. rows.Select(row => new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId,

@@ -664,12 +664,12 @@ public sealed partial class CustomerInstrumentServiceTests
             return new Scope<IReversalProposalService>(context, service, Finance(Company, actor));
         }
 
-        public async Task<Guid> SeedOpenItemAsync(string amount)
+        public async Task<Guid> SeedOpenItemAsync(string amount, string sourceKind = "synthetic.receivable.v1")
         {
             await using var context = Context(Company);
             var row = new FinanceOpenItemRow
             { Direction = FinanceOpenItemDirectionCodes.Receivable,
-                Id = Guid.NewGuid(), CompanyId = Company, SourceKind = "synthetic.receivable.v1",
+                Id = Guid.NewGuid(), CompanyId = Company, SourceKind = sourceKind,
                 SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(), SourceVersion = "1",
                 SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "synthetic-v1", SourceBatchChecksum = new string('f', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency,

@@ -1256,9 +1256,10 @@ public sealed class CustomerInstrumentService(
             .ToListAsync(cancellationToken);
         // P2-e3 (SINAN-CEVAP 7655514554 item 1, reviews A/B v2): a linked opening bounced / protested instrument shows what was
         // not yet collected on its KarsiliksizEvrak item on the view's day (each collection by its economic date) — today the
-        // same figure as the Sales risk and the credit panel.
-        var linked = rows.Where(row => row.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
-                && row.Fact.Status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested)
+        // same figure as the Sales risk and the credit panel. P2-e3c (7696971544 item 1): the same for a bounced / protested
+        // instrument whose receivable the opening closed, by its re-opened receivable item. An unlinked dishonoured instrument
+        // keeps its face value here: the Sales risk's open-receivable cap (7697199223 item 3) is not applied as of a day.
+        var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Fact.Status))
             .Select(row => row.Id).ToList();
         if (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(dbContext, linked, asOf, cancellationToken) is not { } collected)
         {

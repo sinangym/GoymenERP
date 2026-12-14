@@ -205,48 +205,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     internal async Task<SalesPartyRiskFigureV1> OpenReceivablesAsync(Guid companyId, Guid partyId, Guid companyAccountId,
         CancellationToken cancellationToken, bool netPayments = true)
     {
-        var open = FinanceOpenItemStatuses.Open;
-        // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
-        // supplier, DEC-CAR-001) is the company's own debt: it is neither added nor netted off here.
-        var receivable = FinanceOpenItemDirectionCodes.Receivable;
-        // FNS cari devir (PartyBalanceAssignments): an item transferred to this account counts with its transferred amount;
-        // an item of this account transferred away counts only with what stays here. Historical rows are never rewritten.
-        var rows = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, companyAccountId).AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == receivable)
-            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.SourceKind, row.OutstandingAmountText })
-            .ToListAsync(cancellationToken);
-        var itemAssignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
-            rows.Select(row => row.Id).ToList(), cancellationToken);
-
-        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
-        foreach (var row in rows)
+        if (await ReceivableItemSumsAsync(companyId, partyId, companyAccountId, null, cancellationToken) is not { } sums)
         {
-            // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
-            // customer's credit exposure: it is neither added nor netted off (like a payable).
-            if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
-                continue;
-            // An opening receivable invoice (P2-e, Mikro 120 at 31.12, gross like the official invoice) is open exposure.
-            if (row.CurrencyId == Guid.Empty
-                || row.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
-                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice
-                    // P2-f2 (SINAN-CEVAP 7591553851 item 2): the receivable an opening instrument re-opened on its dishonour
-                    // or return is an open item like the invoice a normal dishonoured cheque leaves open — counted once, here,
-                    // at its outstanding amount (a collection allocated to it reduces it).
-                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
-                    // P2-e3 (YOL-D115): the receivable of a cheque dishonoured / note protested before the opening, from the
-                    // open receivables file — counted once, here. Its opening Bounced / Protested instrument is documentary risk
-                    // and (being a receivable still open) also in the covering part, exactly like a dishonour in the ERP, so
-                    // Sales takes it out of the balance and adds it back after the floor: the amount is not counted twice.
-                    or FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable)
-                || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
-                || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
-                    itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
-            {
-                // A stored row Finance cannot read (or an open-item source whose tax basis is not known here): no partial sum.
-                return Unavailable();
-            }
-
-            sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
+            return Unavailable();
         }
 
         if (!netPayments)
@@ -281,6 +242,62 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         }
 
         return Figure(sums, OpenItemsSource, OpenItemUnreadable);
+    }
+
+    /// <summary>
+    /// The gross open receivable items of the account per currency (the item kinds and balance-transfer shares
+    /// <see cref="OpenReceivablesAsync"/> counts), less the items in <paramref name="excludedItemIds"/>; null when a row cannot be
+    /// read (no partial sum).
+    /// </summary>
+    private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReceivableItemSumsAsync(Guid companyId, Guid partyId,
+        Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken)
+    {
+        var open = FinanceOpenItemStatuses.Open;
+        // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
+        // supplier, DEC-CAR-001) is the company's own debt: it is neither added nor netted off here.
+        var receivable = FinanceOpenItemDirectionCodes.Receivable;
+        // FNS cari devir (PartyBalanceAssignments): an item transferred to this account counts with its transferred amount;
+        // an item of this account transferred away counts only with what stays here. Historical rows are never rewritten.
+        var rows = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, companyAccountId).AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == receivable)
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.SourceKind, row.OutstandingAmountText })
+            .ToListAsync(cancellationToken);
+        var itemAssignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
+            rows.Select(row => row.Id).ToList(), cancellationToken);
+
+        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        foreach (var row in rows)
+        {
+            if (excludedItemIds?.Contains(row.Id) == true) continue;
+            // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
+            // customer's credit exposure: it is neither added nor netted off (like a payable).
+            if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
+                continue;
+            // An opening receivable invoice (P2-e, Mikro 120 at 31.12, gross like the official invoice) is open exposure.
+            if (row.CurrencyId == Guid.Empty
+                || row.SourceKind is not (FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
+                    or FinanceOpenItemSourceKinds.OpeningReceivableInvoice
+                    // P2-f2 (SINAN-CEVAP 7591553851 item 2): the receivable an opening instrument re-opened on its dishonour
+                    // or return is an open item like the invoice a normal dishonoured cheque leaves open — counted once, here,
+                    // at its outstanding amount (a collection allocated to it reduces it).
+                    or FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable
+                    // P2-e3 (YOL-D115): the receivable of a cheque dishonoured / note protested before the opening, from the
+                    // open receivables file — counted once, here. Its opening Bounced / Protested instrument is documentary risk
+                    // and (being a receivable still open) also in the covering part, exactly like a dishonour in the ERP, so
+                    // Sales takes it out of the balance and adds it back after the floor: the amount is not counted twice.
+                    or FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable)
+                || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
+                || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
+                    itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
+            {
+                // A stored row Finance cannot read (or an open-item source whose tax basis is not known here): no partial sum.
+                return null;
+            }
+
+            sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
+        }
+
+        return sums;
     }
 
     /// <summary>
@@ -421,6 +438,16 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// balance (e.g. endorsed 40, receivable closed, supplier debt 80 → 0 + 40 = 40). A settled endorsement
     /// (<see cref="CustomerInstrumentStatus.EndorsementSettled"/>) is neither.
     /// </para>
+    /// <para>
+    /// A dishonoured instrument whose receivable is a linked open item (<see cref="FinanceDishonouredInstrumentLink"/>: the
+    /// opening <c>KarsiliksizEvrak</c> link, P2-e3, and — SINAN-CEVAP 7696971544 item 1 — the re-opened receivable of an
+    /// instrument whose receivable the opening closed) counts only what is not yet collected on that item. A LIVE bounced /
+    /// protested instrument (no opening status: a plain live cheque, a live endorsed one that came back unpaid; SINAN-CEVAP
+    /// 7697199223 item 3, "Açık alacakla sınırla") counts at most the account's open receivable in its currency: the pool is the open receivable
+    /// items <see cref="OpenReceivablesAsync"/> counts (same kinds and transfer shares) less the items a linked instrument
+    /// already holds, shared out oldest first (dishonour day, then due date, then id), each taking min(face value, what is left).
+    /// The same capped amount is its documentary and covering part. No status step follows from it; a 0 is a 0.
+    /// </para>
     /// </summary>
     internal async Task<(SalesPartyRiskFigureV1 Documentary, SalesPartyRiskFigureV1 Covering)> DocumentaryRiskAsync(
         Guid companyId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
@@ -434,16 +461,48 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             .Where(row => row.CompanyId == companyId && row.PartyId == partyId && row.CompanyAccountId == companyAccountId
                 && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
                     || row.Status == endorsed))
-            .Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus })
+            .Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn })
             .ToListAsync(cancellationToken);
-        // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced / protested instrument linked to a KarsiliksizEvrak item
-        // counts only what is not yet collected on that item (a DishonouredSettled one is not read at all).
-        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
+        // P2-e3 (SINAN-CEVAP 7655514554 item 1) and P2-e3c (7696971544 item 1): a dishonoured instrument linked to an open item
+        // (KarsiliksizEvrak line, or its re-opened opening receivable) counts only what is not yet collected on that item (a
+        // DishonouredSettled one is not read at all).
+        var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Status))
             .Select(row => row.Id).ToList();
-        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken) is not { } collected)
+        var claimed = new HashSet<Guid>();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimed) is not { } collected)
         {
             var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
             return (unreadable, unreadable);
+        }
+
+        // SINAN-CEVAP 7697199223 item 3: a live dishonoured instrument (no opening status, so no item of its own) is capped by the
+        // open receivable pool, oldest first. An opening instrument left unlinked keeps its whole face value (README P2-e3,
+        // #1325 review B P3-1: the cautious side), and so does one whose re-opened item cannot be found.
+        var unlinked = rows.Where(row => row.Status is bounced or protested && row.OpeningStatus is null
+            && !collected.ContainsKey(row.Id)).ToList();
+        var capped = new Dictionary<Guid, FinanceExactDecimalText>();
+        if (unlinked.Count > 0)
+        {
+            if (await ReceivableItemSumsAsync(companyId, partyId, companyAccountId, claimed, cancellationToken) is not { } pool)
+            {
+                var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
+                return (unreadable, unreadable);
+            }
+
+            // The dishonour day: a bounced / protested instrument's status date is the day of the step that made it so (no user
+            // step leaves 4 / 5 for another dishonoured status), the same date its dishonour movement carries.
+            foreach (var row in unlinked.OrderBy(row => row.StatusChangedOn).ThenBy(row => row.DueOn).ThenBy(row => row.Id))
+            {
+                if (!FinanceDishonouredInstrumentLink.TryCapped(row.AmountText, pool.GetValueOrDefault(row.CurrencyId), out var amount,
+                        out var left))
+                {
+                    var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
+                    return (unreadable, unreadable);
+                }
+
+                capped[row.Id] = amount;
+                pool[row.CurrencyId] = left;
+            }
         }
 
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
@@ -456,6 +515,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 var unreadable = Unavailable(OpenItemUnreadable) with { Source = DocumentaryRiskSource };
                 return (unreadable, unreadable);
             }
+
+            if (capped.TryGetValue(row.Id, out var cap)) amount = cap;
 
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(amount) : amount;
             // P2-f2: an opening instrument in the portfolio or at the bank whose receivable the opening closed (Mikro's way)

@@ -211,7 +211,9 @@ public sealed partial class CustomerInstrumentServiceTests
     public async Task An_opening_bounced_cheque_moves_no_balance_and_stays_in_the_documentary_risk_with_its_open_receivable()
     {
         await using var run = new Run();
-        await run.SeedOpenItemAsync("1000.00");
+        // SINAN-CEVAP 7697199223 item 3: an unlinked bounced cheque counts at most the open receivable Finance can read, so the
+        // receivable is one the risk counts (an opening receivable invoice).
+        await run.SeedOpenItemAsync("1000.00", FinanceOpenItemSourceKinds.OpeningReceivableInvoice);
         await SeedOpeningAsync(run, CustomerInstrumentStatus.Bounced);
 
         // SINAN-CEVAP 7555933914 item 6: the receivable stays open as the receivables opening file carries it; the
