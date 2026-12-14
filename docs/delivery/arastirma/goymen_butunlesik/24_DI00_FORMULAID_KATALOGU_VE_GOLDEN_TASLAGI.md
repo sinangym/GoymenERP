@@ -8,8 +8,8 @@
 > "FormulaId kataloğu, yalnız doküman". Bu belge hesaplayıcı kodu, endpoint, migration, izin veya eşik **eklemez**,
 > KPI'ları **etkinleştirmez** (EK-26: "aktivasyon yok") ve hiçbir `OPEN-*`'ı kapatmaz.
 >
-> Her formülde iş politikası olan noktalar **"Seçim"** diye ayrı yazıldı. Bu noktalar D-17 kararıdır (C sınıfı,
-> prova sonrası sorulacak). Kod ancak onaydan sonra yazılır: DI-01 `IKpiCalculatorV1`, K3 (formül +
+> Her formülde iş politikası olan noktalar **"Seçim"** diye ayrı yazıldı. Bu noktalar D-17 kararıdır (C sınıfı);
+> Sinan 14 Aralık'ta, provadan önce seçti (§5). Kod golden onayından sonra yazılır: DI-01 `IKpiCalculatorV1`, K3 (formül +
 > cross-module contract), iki bağımsız review.
 >
 > Şerit: DI-00, `18_…` ve `20_…`'de ChatGPT formül/golden şeridine verilmiştir. Bu taslağı araştırma oturumu
@@ -68,7 +68,7 @@
 | `KPI-PR01-MASSBAL` v1 | PR-01 | Mevcut BAL-003 farklarının ve fiilî girdilerinin dönem toplamı üzerinden URT-D6 yüzdesi (Σ FarkKg × 100 ÷ Σ GirdiKg) | % | Manufacturing toplama portu | `MassBalanceEngineV1` BAL-003 + URT-D6 [D]; tolerans Settings profilinde (URT-D6), KPI eşik uygulamaz | Internal |
 | `KPI-F01-OVERDUE` v1 | F-01 Finans Genel Bakış (SRC) | Σ açık kalem kalan tutarı, yaşlandırmada "vadesi geçmiş" kovalarındakiler, para birimi başına | para | Finance (party-aging ile aynı kaynak, toplu) | `ReportingPartyAgingCalculatorV1` [D] | **Confidential** |
 | `KPI-M01-PENDING` v1 | M-01 Muhasebe Kontrol Merkezi (SRC) | hatalı aktarım sayısı; bekleyen değerleme sayısı; toplam | adet | Accounting `GetPostingQueuesAsync` | `PostingQueuesV1(Exceptions, Pending)` [D: `AccountingApiV1.cs`] | Internal |
-| `KPI-OTIF-30D` v1 (EK-26 dışı, öneri) | Yönetim (İP-21) | OTIF satır sayısı ÷ değerlendirilen satır sayısı × 100 | % | Reporting (mevcut OTIF verisi, toplu) | `ReportingOtifCalculatorV1` [D] | Internal |
+| `KPI-OTIF-30D` v1 (EK-26 dışı; S-9 ile eklendi, 14 Aralık) | Yönetim (İP-21) | OTIF satır sayısı ÷ değerlendirilen satır sayısı × 100 | % | Reporting (mevcut OTIF verisi, toplu) | `ReportingOtifCalculatorV1` [D] | Internal |
 
 İP-21'deki ciro/tahsilat, nakit riski ve DSO bu katalogda **yoktur**. Tanımları D-15 kararına bağlıdır (go-live
 sonrası); bu belge onlar için formül önermez.
@@ -205,13 +205,13 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 | G-M01-2 | Kuyruk boş | **0 / 0 / 0**, `complete` |
 | G-M01-3 | Accounting cevap vermiyor | `null`, `unavailable` |
 
-### 3.8 `KPI-OTIF-30D` — zamanında ve tam (EK-26 dışı öneri)
+### 3.8 `KPI-OTIF-30D` — zamanında ve tam (EK-26 dışı; S-9 ile eklendi)
 
 - **Formül:** satır başına mevcut `ReportingOtifCalculatorV1.Evaluate` çalışır. YOL-D29: sipariş miktarının tamamı söz
   verilen güne kadar sevk edilmişse satır OTIF'tir; tolerans yoktur; kısmi sevk OTIF değildir. Oran mevcut `Percent`
   yardımcısıyla hesaplanır. [D]
 - **Seçim S-9 (pencere):** (a) söz verilen günü son 30 gün içinde olan satırlar; (b) son 30 günde tamamen sevk edilen
-  satırlar. Bu KPI EK-26'da yok; eklenmesi ayrıca kararlaştırılmalıdır.
+  satırlar. Bu KPI EK-26'da yoktu; Sinan 14 Aralık'ta eklenmesini ve (a) penceresini seçti (§5).
 
 | # | Girdi | Beklenen |
 |---|---|---|
