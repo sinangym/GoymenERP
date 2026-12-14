@@ -10,7 +10,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import detailResponseRaw from './examples/detail-response.json?raw'
 import { SALES_CAPABILITY, SALES_INVOICE_FINALIZE_CAPABILITY } from './capabilities'
-import { FINANCE_STAGE_TEXT, INVOICE_FINALIZATION_TEXT as T, INVOICE_STATE_TEXT, ORDER_INVOICES_TEXT as L } from './invoiceText'
+import {
+  FINANCE_STAGE_TEXT,
+  INVOICE_CONTENT_TEXT as C,
+  INVOICE_FINALIZATION_TEXT as T,
+  INVOICE_STATE_TEXT,
+  ORDER_INVOICES_TEXT as L,
+} from './invoiceText'
 import { ALL_SALES, COMPANY_A, installFetch, json, renderSalesApp, type RecordedCall } from './testHarness'
 import {
   INVOICE_ID,
@@ -255,5 +261,81 @@ describe('API-36 finalization panel in the tab', () => {
     fireEvent.click(screen.getByTestId(`sales-order-invoice-open-${INVOICE_ID}`))
     panel = await screen.findByTestId('sales-invoice-finalization')
     await waitFor(() => expect(within(panel).getByRole('alert').getAttribute('data-state')).toBe('not-found'))
+  })
+
+  it('E-04: shows the server\'s lines, VAT groups, totals, functional totals and rate verbatim, without computing any of them', async () => {
+    const lineAmounts = (net: string, vat: string, gross: string) => ({
+      netAmount: net, vatAmount: vat, withheldVatAmount: '0.00', grossAmount: gross, payableAmount: gross,
+    })
+    const line = (over: Record<string, unknown>) => ({
+      lineId: 'e4000000-0000-4000-8000-000000000001', lineNo: 1, shipmentId: 'e5000000-0000-4000-8000-000000000001',
+      dispatchNoteId: 'e6000000-0000-4000-8000-000000000001', dispatchNoteNumber: 'IRS-2026-0001', noteLineNo: 1,
+      shipmentDate: '2026-11-01', salesOrderId: 'e7000000-0000-4000-8000-000000000001',
+      salesOrderLineId: 'e8000000-0000-4000-8000-000000000001', priceBasisRevision: '1',
+      productId: 'e9000000-0000-4000-8000-000000000001', unitId: 'ea000000-0000-4000-8000-000000000001',
+      quantity: '10', netUnitPrice: '50.017', vatPercent: '20', withholdingShare: null,
+      amounts: lineAmounts('500.17', '100.03', '600.20'), functional: null, ...over,
+    })
+    installFetch({
+      capabilities: WITH_INVOICE_READ,
+      onDetail: () => json(RAW),
+      onDraftInvoices: () => json({ items: [draftInvoiceItem()], hasMore: false }),
+      onInvoice: () => json(invoiceDetail({
+        lines: [
+          line({}),
+          line({
+            lineId: 'e4000000-0000-4000-8000-000000000002', lineNo: 2, shipmentId: null, dispatchNoteId: null,
+            dispatchNoteNumber: null, noteLineNo: null, quantity: '2', netUnitPrice: '250.085', vatPercent: '10',
+            amounts: lineAmounts('500.17', '50.02', '550.19'),
+          }),
+        ],
+        vatGroups: [
+          { vatPercent: '20', lineCount: 1, amounts: lineAmounts('500.17', '100.03', '600.20'), functional: null },
+          { vatPercent: '10', lineCount: 1, amounts: lineAmounts('500.17', '50.02', '550.19'), functional: null },
+        ],
+        exchangeRate: {
+          rate: '34.5678', rateDay: '2026-11-01', bulletinDate: '2026-10-31',
+          functionalCurrencyId: 'eb000000-0000-4000-8000-000000000001', functionalScale: 2,
+        },
+        functionalTotals: { ...lineAmounts('34580.11', '6916.02', '41496.13'), payableAmount: '40804.42' },
+      })),
+    })
+    renderSalesApp(PATH)
+    const panel = await openPanel()
+    const cells = (table: HTMLElement) => within(table).getAllByRole('row').slice(1)
+      .map((row) => Array.from(row.querySelectorAll('th, td')).map((cell) => cell.textContent))
+    expect(cells(within(panel).getByRole('table', { name: C.linesCaption }))).toEqual([
+      ['1', 'IRS-2026-0001', '10', '50.017', '20', '500.17', '100.03', '0.00', '600.20'],
+      ['2', C.serviceLine, '2', '250.085', '10', '500.17', '50.02', '0.00', '550.19'],
+    ])
+    expect(cells(within(panel).getByRole('table', { name: C.vatGroupsCaption }))).toEqual([
+      ['20', '1', '500.17', '100.03', '0.00', '600.20'],
+      ['10', '1', '500.17', '50.02', '0.00', '550.19'],
+    ])
+    // The document totals are the server's own (the synthetic sums deliberately differ from the rows: nothing is added up).
+    expect(within(panel).getByTestId('sales-invoice-totals-net').textContent).toBe('1000.34')
+    expect(within(panel).getByTestId('sales-invoice-totals-vat').textContent).toBe('200.07')
+    expect(within(panel).getByTestId('sales-invoice-totals-withheld').textContent).toBe('20.01')
+    expect(within(panel).getByTestId('sales-invoice-totals-gross').textContent).toBe('1200.41')
+    expect(within(panel).getByTestId('sales-invoice-totals-payable').textContent).toBe('1180.40')
+    expect(within(panel).getByTestId('sales-invoice-functional-totals-payable').textContent).toBe('40804.42')
+    expect(within(panel).getByTestId('sales-invoice-rate-value').textContent).toBe('34.5678')
+    expect(within(panel).getByTestId('sales-invoice-rate').textContent).toContain('31.10.2026')
+    expect(within(panel).queryByTestId('sales-invoice-rate-missing')).toBeNull()
+  })
+
+  it('E-04: says plainly when the server sent no line, no rate and no functional totals', async () => {
+    installFetch({
+      capabilities: WITH_INVOICE_READ,
+      onDetail: () => json(RAW),
+      onDraftInvoices: () => json({ items: [draftInvoiceItem()], hasMore: false }),
+      onInvoice: () => json(invoiceDetail({ vatGroups: [] })),
+    })
+    renderSalesApp(PATH)
+    const panel = await openPanel()
+    expect(within(panel).getByTestId('sales-invoice-lines-empty').textContent).toBe(C.linesEmpty)
+    expect(within(panel).getByTestId('sales-invoice-vat-groups-empty').textContent).toBe(C.vatGroupsEmpty)
+    expect(within(panel).getByTestId('sales-invoice-rate-missing').textContent).toBe(C.rateMissing)
+    expect(within(panel).queryByTestId('sales-invoice-functional-totals')).toBeNull()
   })
 })
