@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PurchaseOrderDetailPage } from './PurchaseOrderDetailPage'
 import type { PurchaseOrderAcceptanceHistory, PurchaseOrderLine } from './contract'
 import { PURCHASE_ORDER_DETAIL_TEXT as T } from './purchaseOrderDetailText'
+import { ORDER_REJECTION_TEXT } from './purchasingText'
 
 const scenario = vi.hoisted(() => ({
   status: 'Draft' as 'Draft' | 'Approved' | 'Cancelled',
@@ -872,5 +873,41 @@ describe('PurchaseOrderDetailPage mixed price native owner mount', () => {
     else scenario.detailOrderId = OTHER_ORDER
     renderDetail()
     expect(scenario.pricePanelMounts).toEqual([])
+  })
+})
+
+describe('PurchaseOrderDetailPage rejected draft (KLN-D130; Sinan #1189 7698644929)', () => {
+  const rejection = { rejectedBy: 'SENTETIK-onayci', rejectedAtUtc: '2026-12-14T09:00:00Z', reason: 'SENTETIK teslim tarihi yanlış' }
+
+  it('shows the last rejection as "Reddedildi" and holds the approval until the preparer changes or resubmits', () => {
+    scenario.cancellation = null
+    scenario.pricing = { rejection }
+    renderDetail()
+    const card = screen.getByTestId('purchase-order-rejection')
+    expect(within(card).getByText(ORDER_REJECTION_TEXT.status)).toBeTruthy()
+    const facts = screen.getByTestId('purchase-order-rejection-facts')
+    expect(facts.textContent).toContain('SENTETIK-onayci')
+    expect(facts.textContent).toContain('SENTETIK teslim tarihi yanlış')
+    expect(facts.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-14T09:00:00Z')
+    expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
+    // Without purchasing.orders.create the banner stays, the command does not.
+    expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull()
+  })
+
+  it('offers "Yeniden gönder" behind the order create capability', () => {
+    scenario.cancellation = null
+    scenario.pricing = { rejection }
+    scenario.capabilities = ['purchasing.orders.create']
+    renderDetail()
+    expect(screen.getByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeTruthy()
+  })
+
+  it('draws no rejection banner and keeps the approval for an unmarked draft', () => {
+    scenario.cancellation = null
+    scenario.capabilities = ['purchasing.orders.create']
+    renderDetail()
+    expect(screen.queryByTestId('purchase-order-rejection')).toBeNull()
+    expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull()
+    expect(screen.getByRole('button', { name: T.approve })).toBeTruthy()
   })
 })

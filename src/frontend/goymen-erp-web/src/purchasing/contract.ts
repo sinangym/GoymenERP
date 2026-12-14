@@ -210,6 +210,16 @@ export interface PurchaseOrderCancellation {
   readonly reason: string
 }
 
+/**
+ * KLN-D130 (Sinan #1189 7698644929): the LAST rejection of a Draft order returned to its preparer — who, when and why. The
+ * key is written only while the mark is on; the full history stays in the audit log.
+ */
+export interface PurchaseOrderRejection {
+  readonly rejectedBy: string
+  readonly rejectedAtUtc: string
+  readonly reason: string
+}
+
 /** A1-3 (plan API-10): GET …/orders/{id}/cancel-impact — what a cancellation at `version` would do; reads only. */
 export interface PurchaseOrderCancelImpact {
   readonly orderId: string
@@ -247,6 +257,8 @@ export interface PurchaseOrderDetail {
   readonly acceptances: readonly PurchaseOrderAcceptanceHistory[]
   /** A1-3: the recorded cancellation; null unless Cancelled, absent in a body from before A1-3. */
   readonly cancellation?: PurchaseOrderCancellation | null
+  /** KLN-D130: the order's last rejection; present only while a Draft carries the mark (never null). */
+  readonly rejection?: PurchaseOrderRejection
   /** A2a-1: absent in a body from before A2a-1. */
   readonly priceDisclosure?: PurchaseOrderPriceDisclosure
   /** A2a-1: the order's currency, null without one. */
@@ -744,6 +756,18 @@ function decodeCancellation(value: unknown): PurchaseOrderCancellation | null | 
     : undefined
 }
 
+/** KLN-D130: the rejection mark has exactly a non-blank rejecter, an instant and a non-blank reason of at most 4000 characters. */
+const MAXIMUM_ORDER_REJECTION_REASON_LENGTH = 4000
+
+function decodeRejection(value: unknown): PurchaseOrderRejection | null {
+  const source = record(value)
+  return source !== null && exact(source, ['rejectedBy', 'rejectedAtUtc', 'reason']) &&
+    nonBlankText(source.rejectedBy) && instant(source.rejectedAtUtc) && nonBlankText(source.reason) &&
+    (source.reason as string).length <= MAXIMUM_ORDER_REJECTION_REASON_LENGTH
+    ? source as unknown as PurchaseOrderRejection
+    : null
+}
+
 const REQUEST_SUMMARY_FIELDS = ['id', 'companyId', 'status', 'version', 'effectiveOn', 'createdAtUtc', 'updatedAtUtc', 'lineCount'] as const
 
 /** A1-2: distinct known kinds in the fixed order Manual, Stock, Sales, Production; anything else is not trusted. */
@@ -845,6 +869,7 @@ function decodeDetailWith<Summary extends PurchaseOrderSummary>(
   readonly lines: readonly PurchaseOrderLine[]
   readonly acceptances: readonly PurchaseOrderAcceptanceHistory[]
   readonly cancellation?: PurchaseOrderCancellation | null
+  readonly rejection?: PurchaseOrderRejection
   readonly priceDisclosure?: PurchaseOrderPriceDisclosure
   readonly currency?: PurchaseOrderCurrency | null
   readonly pricePending?: boolean | null
@@ -861,13 +886,18 @@ function decodeDetailWith<Summary extends PurchaseOrderSummary>(
   const realized = Object.prototype.hasOwnProperty.call(source, 'realization')
   const realization = realized ? decodePurchaseOrderRealization(source.realization) : undefined
   if (realization === null || (realization !== undefined && realization.invoicedQuantity !== null)) return null
+  // KLN-D130: the rejection key is written only while the mark is on; a null, partial or extra-keyed mark is not trusted.
+  const rejected = Object.prototype.hasOwnProperty.call(source, 'rejection')
+  const rejection = rejected ? decodeRejection(source.rejection) : undefined
+  if (rejection === null) return null
   const legacy = exact(source, ['order', 'lines'])
   const withHistory = exact(source, ['order', 'lines', 'acceptances']) && Array.isArray(source.acceptances)
   // A2a-1: the priced body adds the disclosure, the currency and "fiyat bekliyor"; every line then carries its price.
-  const priced = exact(source, ['order', 'lines', 'acceptances', 'cancellation', 'priceDisclosure', 'currency', 'pricePending',
-    ...(kgPriced ? ['kgPrice'] : []), ...(realized ? ['realization'] : [])]) && Array.isArray(source.acceptances)
+  const priced = exact(source, ['order', 'lines', 'acceptances', 'cancellation', ...(rejected ? ['rejection'] : []), 'priceDisclosure',
+    'currency', 'pricePending', ...(kgPriced ? ['kgPrice'] : []), ...(realized ? ['realization'] : [])]) && Array.isArray(source.acceptances)
   // A1-3: the current body always carries the cancellation (null unless Cancelled) and every line its cancelled share.
-  const current = priced || (exact(source, ['order', 'lines', 'acceptances', 'cancellation']) && Array.isArray(source.acceptances))
+  const current = priced || (exact(source, ['order', 'lines', 'acceptances', 'cancellation', ...(rejected ? ['rejection'] : [])])
+    && Array.isArray(source.acceptances))
   if (!legacy && !withHistory && !current) return null
   const order = summaryOf(source.order)
   const lines = source.lines.map(decodeLine)
@@ -875,6 +905,8 @@ function decodeDetailWith<Summary extends PurchaseOrderSummary>(
   const acceptedLines = lines as PurchaseOrderLine[]
   const cancellation = current ? decodeCancellation(source.cancellation) : null
   if (cancellation === undefined) return null
+  // KLN-D130: only a Draft returned to its preparer carries the mark, and never beside a cancellation.
+  if (rejection !== undefined && (!current || order.status !== 'Draft' || cancellation !== null)) return null
   // Fail closed: the status and the cancellation agree, every line of a current body carries its share, and a body
   // from before A1-3 can never be Cancelled.
   if (current
@@ -895,13 +927,15 @@ function decodeDetailWith<Summary extends PurchaseOrderSummary>(
       || acceptedLines.some((line) => line.kgPrice !== undefined || line.realization !== undefined))) return null
     return {
       order, lines: acceptedLines, acceptances: acceptances as PurchaseOrderAcceptanceHistory[], cancellation, ...pricing,
+      ...(rejection === undefined ? {} : { rejection }),
       ...(kgPrice === undefined ? {} : { kgPrice }),
       ...(realization === undefined ? {} : { realization }),
     }
   }
   if (acceptedLines.some((line) => line.price !== undefined)) return null
   return current
-    ? { order, lines: acceptedLines, acceptances: acceptances as PurchaseOrderAcceptanceHistory[], cancellation }
+    ? { order, lines: acceptedLines, acceptances: acceptances as PurchaseOrderAcceptanceHistory[], cancellation,
+      ...(rejection === undefined ? {} : { rejection }) }
     : { order, lines: acceptedLines, acceptances: acceptances as PurchaseOrderAcceptanceHistory[] }
 }
 

@@ -17,6 +17,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 /// has no submission step: it waits from its creation, or from its latest supplier revision when it was reopened. The preparer
 /// is the one the approve command checks (the revision's preparer, else the creator).
 /// </para>
+/// <para>
+/// KLN-D130: a Draft rejected in the inbox carries a rejection mark and is not listed (nor decidable) until its preparer changes or
+/// resubmits it; its waiting time then stays the one above.
+/// </para>
 /// </summary>
 internal sealed class PurchaseOrderWorkInboxSourceV1(
     PurchasingDbContext dbContext,
@@ -48,8 +52,9 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
         if (row.Version < 1 || !Enum.IsDefined((PurchaseOrderStatus)row.Status) || !TryItem(context, Read(row), out var item))
             throw new InvalidOperationException("Sipariş karar kaynağı geçersiz.");
+        // KLN-D130: a rejected Draft went back to its preparer and waits for no decision until it changes or is resubmitted.
         return new(context.CompanyId, item, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            row.Status == (int)PurchaseOrderStatus.Draft);
+            row.Status == (int)PurchaseOrderStatus.Draft && row.RejectedBy is null);
     }
 
     public async Task<WorkInboxSourceResultV1> ListPendingAsync(
@@ -70,7 +75,7 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         {
             var draft = (int)PurchaseOrderStatus.Draft;
             var drafts = await dbContext.Orders.AsNoTracking()
-                .Where(row => row.CompanyId == context.CompanyId && row.Status == draft)
+                .Where(row => row.CompanyId == context.CompanyId && row.Status == draft && row.RejectedBy == null)
                 .ToListAsync(cancellationToken);
 
             // The waiting time of a reopened order lives in its revision history, so the order is taken after it is known.

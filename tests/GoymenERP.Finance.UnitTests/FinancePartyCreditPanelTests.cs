@@ -88,6 +88,28 @@ public sealed class FinancePartyCreditPanelTests
     }
 
     [Fact]
+    public async Task The_panel_and_the_Sales_risk_take_a_covering_portfolio_cheque_off_a_live_bounced_cheques_pool_alike()
+    {
+        // SINAN-CEVAP 7704604342 item 1: invoice 100, live bounced cheque 100, portfolio cheque 100 -> 100 (not 200), and with
+        // a portfolio cheque of 60 -> 60 + 40 = 100. One rule answers both.
+        foreach (var (portfolio, expected) in new[] { ("100.00", "100"), ("60.00", "100") })
+        {
+            await using var run = new Run();
+            await run.SeedOpenItemAsync(OpenItem("100.00"));
+            await run.SeedInstrumentAsync(CustomerInstrumentStatus.Bounced, "100.00");
+            await run.SeedInstrumentAsync(CustomerInstrumentStatus.InPortfolio, portfolio);
+
+            var panel = (await run.GetAsync(new AllowOnly(Everything), Catalog("80"))).Resource!;
+            var sales = await run.SalesRiskAsync();
+
+            AssertAmount(panel.DocumentaryRisk, Lira, expected);
+            Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+                Assert.Single(sales.DocumentaryRisk!.Amounts).Amount);
+            Assert.Equal(Assert.Single(sales.DocumentaryRisk.Amounts).Amount, Assert.Single(sales.DocumentaryRiskCovering!.Amounts).Amount);
+        }
+    }
+
+    [Fact]
     public async Task Without_the_Settings_catalog_the_weighted_collateral_and_the_utilization_cannot_be_calculated()
     {
         await using var run = new Run();
