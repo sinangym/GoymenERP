@@ -361,7 +361,7 @@ describe('ST-01 on the #597 opt-in contract', () => {
     mount()
     await screen.findByRole('link', { name: 'ROLL-1' })
     const legend = screen.getByTestId('stock-place-legend')
-    expect(legend.getAttribute('aria-label')).toBe('Lokasyon açıklaması')
+    expect(screen.getByRole('note', { name: 'Lokasyon açıklaması' })).toBe(legend)
     expect(legend.textContent).toContain('İç lokasyon')
     expect(legend.textContent).toContain('Dış lokasyon (cari elinde)')
     const place = (code: string) => bodyRow(code).querySelector('[data-tone]')
