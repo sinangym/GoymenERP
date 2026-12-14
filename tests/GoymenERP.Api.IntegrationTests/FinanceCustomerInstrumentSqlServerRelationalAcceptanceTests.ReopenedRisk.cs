@@ -292,6 +292,55 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         return row.Id;
     }
 
+    [SqlServerFact]
+    public async Task A_covering_portfolio_cheque_takes_its_receivable_out_of_a_live_bounced_cheques_risk_in_the_sales_risk()
+    {
+        // SINAN-CEVAP 7704604342 item 1 golden: invoice 100, live bounced cheque 100, portfolio cheque 100 -> documentary 100
+        // (it was 200). Sales: max(0, 100 − covering 100) + 100 = 100 — the portfolio cheque is deducted once.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        await SeedOpeningInvoiceAsync(run, owners, "100.00");
+        var bounced = await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-HAVUZ-KARSILIKSIZ-1", Money = new MoneyText("100.00", Currency),
+        });
+        await DishonourAsync(run, owners, bounced.Id, new DateOnly(2026, 12, 2), "pool-bounce");
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+
+        await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-HAVUZ-PORTFOY-1", Money = new MoneyText("100.00", Currency),
+        });
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+        Assert.Equal("4|2", await InstrumentAsync(run, bounced.Id));
+    }
+
+    [SqlServerFact]
+    public async Task An_unallocated_payment_does_not_lower_a_live_bounced_cheques_cap_and_the_risk_counts_it_once()
+    {
+        // SINAN-CEVAP 7697199223 item 3 pin (#1365 follow-up): invoice 100, unallocated payment 30, live bounced cheque 100 ->
+        // documentary 100 (the pool is the open items; the payment is the balance deduction). Sales: max(0, 100 − 30 − 100) +
+        // 100 = 100.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        await SeedOpeningInvoiceAsync(run, owners, "100.00");
+        await CollectAsync(run, owners, "SENTETIK-DAGITILMAMIS-1", "30.00", "unallocated-pay");
+        var bounced = await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-DAGITILMAMIS-KARSILIKSIZ-1", Money = new MoneyText("100.00", Currency),
+        });
+        await DishonourAsync(run, owners, bounced.Id, new DateOnly(2026, 12, 2), "unallocated-bounce");
+
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+        await using var read = run.Context(CompanyA);
+        var company = new CompanyContext();
+        company.Set(CompanyA);
+        var risk = await new FinanceSalesPartyRiskReadPortV1(read, company).ReadPartyRiskAsync(owners.Party, owners.Account);
+        Assert.Equal([30.00m], risk.BalanceDeductions!.Amounts.Select(amount => amount.Amount));
+    }
+
     private static async Task<bool> UncappedAsync(Run run, Owners owners, DateOnly asOf)
     {
         await using var reader = run.Instruments(CompanyA, owners);

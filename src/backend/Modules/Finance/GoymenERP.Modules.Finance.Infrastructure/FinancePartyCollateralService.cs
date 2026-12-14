@@ -558,9 +558,13 @@ public sealed partial class FinancePartyCollateralService(
         var query = dbContext.CustomerInstruments.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId);
         if (partyId is { } party) query = query.Where(row => row.PartyId == party);
-        var rows = await query.Select(row => new { row.Id, row.Status, row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
-        var counted = (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, companyId, partyId,
-            companyAccountId, cancellationToken))?.ToDictionary(row => row.Id);
+        // One read: the figure's input and the rule's input are the same rows.
+        var rows = await query
+            .Select(row => new FinanceSalesPartyRiskReadPortV1.DocumentaryRow(row.Id, row.PartyId, row.Status, row.CurrencyId,
+                row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn))
+            .ToListAsync(cancellationToken);
+        var counted = (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, companyId, companyAccountId, rows,
+            cancellationToken))?.ToDictionary(row => row.Id);
         return [.. rows.Select(row =>
         {
             // Unanswered: every amount is withheld (an instrument out of the risk is skipped before its amount is read).

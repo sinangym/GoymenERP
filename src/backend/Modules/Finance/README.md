@@ -1302,6 +1302,12 @@ SINAN-CEVAP 7655514554:
   sayılır: havuz, açık alacak toplamından bağlı evrakların kalemleri düşülerek bulunur ve en eski karşılıksızdan (karşılıksız günü,
   vade, kimlik) başlayarak min(evrak, kalan havuz) dağıtılır; evraklı risk ile karşılığı aynı tutardır, durum adımı yoktur.
   Bağlanmamış açılış karşılıksız evrakı yukarıdaki kuralla bütün riskiyle kalır (sınır uygulanmaz).
+  **SINAN-CEVAP 7704604342 madde 1 (7699654748'i genişletir):** havuzdan, aynı carinin aynı dövizdeki portföyde veya
+  bankada olup henüz tahsil edilmemiş evraklarının karşıladığı alacak da düşülür (evraklı riskin karşılık kümesindeki
+  portföy/banka evrakı: ciro edilmiş evrak ve alacağı açılışta kapanmış portföy/banka evrakı hariç), en az sıfır, en eskiden
+  dağıtımdan önce. Altın örnek: fatura 100, karşılıksız çek 100, portföy çeki 100 → evraklı risk 100 (önceden 200). Çift
+  düşme yoktur: satış riski = max(0, bakiye − karşılık) + evraklı; karşılıksız çekin sınırlı tutarı ikisinde de aynıdır ve
+  portföy çeklerinin bıraktığı alacağı geçmez.
   **SINAN-CEVAP 7699654748:** kredi paneli (ve teminat hesabı görünümü) evraklı riski satış riskiyle aynı kuralla
   (`FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync`, tek yer) gösterir; iki rakam aynıdır. Geçmiş tarihli
   çek/senet risk görünümü (`GET /api/v1/finance/customer-instruments/risk`) bağsız canlı karşılıksız evrakı tam tutarıyla
