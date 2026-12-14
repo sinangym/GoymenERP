@@ -31,6 +31,7 @@ import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { StateBlock } from '../shell/StateBlock'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { StatusIndicator } from '../ui/StatusIndicator'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { productDetailPath } from '../product/capabilities'
 import { locationDetailPath } from '../organization/capabilities'
@@ -58,6 +59,7 @@ import {
   measureFilterText,
   ownerText,
   STOCK_TEXT,
+  stockPlaceKind,
 } from './stockPositionText'
 import styles from './stockPosition.module.css'
 
@@ -73,7 +75,7 @@ import styles from './stockPosition.module.css'
  * owner's code and legal name come with the same `3.0` read (#664) and link to the Cari card only with that card's
  * own capability; a company's own stock stays "Şirket malı".
  *
- * STOCK-TYPED-FILTER-UI-01: "Tüm filtreler" also holds Ürün ailesi, Kalınlık and En (#690). The server matches them
+ * STOCK-TYPED-FILTER-UI-01: "Tüm filtreler" also holds Ürün ailesi, Kalınlık, En (#690) and Boy (H-10). The server matches them
  * before it pages; this screen never filters the rows it holds. The family choices are the Product owner's authorized
  * list (#695), read when the panel opens or a family is already in the address — never collected from the rows. A
  * measure is sent with the digits the person typed: an exact value or an inclusive range, never both.
@@ -100,6 +102,7 @@ const FAMILY_PARAM = 'aile'
 const MEASURE_PARAM: Record<StockMeasure, { readonly exact: string; readonly min: string; readonly max: string }> = {
   thickness: { exact: 'kalinlik', min: 'kalinlikMin', max: 'kalinlikMaks' },
   width: { exact: 'en', min: 'enMin', max: 'enMaks' },
+  length: { exact: 'boy', min: 'boyMin', max: 'boyMaks' },
 }
 const FILTER_PARAMS = [
   STOCK_SEARCH_PARAM, PRODUCT_PARAM, LOCATION_PARAM, CLASSIFICATION_PARAM, OWNER_KIND_PARAM, OWNER_PARAM, FAMILY_PARAM,
@@ -225,7 +228,11 @@ function readDraft(draft: MeasureDraft): { readonly value: StockMeasureFilter } 
   return Object.keys(errors).length > 0 ? { errors } : { value }
 }
 
-const NO_MEASURE_ERRORS: Record<StockMeasure, MeasureErrors> = { thickness: {}, width: {} }
+const NO_MEASURE_ERRORS: Record<StockMeasure, MeasureErrors> = { thickness: {}, width: {}, length: {} }
+
+function measureRecord<T>(of: (measure: StockMeasure) => T): Record<StockMeasure, T> {
+  return { thickness: of('thickness'), width: of('width'), length: of('length') }
+}
 
 /** One measure's applied filter as a comparable value. */
 function appliedMeasureKey(filters: StockPositionFilters, measure: StockMeasure): string {
@@ -233,7 +240,7 @@ function appliedMeasureKey(filters: StockPositionFilters, measure: StockMeasure)
 }
 
 /**
- * Kalınlık and En. Typing reads nothing: the two measures are applied together with "Ölçüleri uygula" (or Enter in a
+ * Kalınlık, En and Boy. Typing reads nothing: the measures are applied together with "Ölçüleri uygula" (or Enter in a
  * field), so a half-typed number is never sent. A value that cannot be sent keeps its field, says why next to it and
  * takes the focus; nothing is rounded or corrected for the person. When an applied measure changes elsewhere (a chip,
  * "Filtreleri temizle", Back) only THAT measure's fields follow it; what was typed for the other measure and not yet
@@ -243,18 +250,14 @@ function MeasureFilterForm({ filters, onApply }: {
   readonly filters: StockPositionFilters
   readonly onApply: (next: StockPositionFilters) => void
 }) {
-  const [drafts, setDrafts] = useState<Record<StockMeasure, MeasureDraft>>(() => ({
-    thickness: draftOf(stockMeasureFilter(filters, 'thickness')),
-    width: draftOf(stockMeasureFilter(filters, 'width')),
-  }))
+  const [drafts, setDrafts] = useState<Record<StockMeasure, MeasureDraft>>(
+    () => measureRecord((measure) => draftOf(stockMeasureFilter(filters, measure))))
   const [errors, setErrors] = useState(NO_MEASURE_ERRORS)
-  const [seen, setSeen] = useState<Record<StockMeasure, string>>(() => ({
-    thickness: appliedMeasureKey(filters, 'thickness'),
-    width: appliedMeasureKey(filters, 'width'),
-  }))
+  const [seen, setSeen] = useState<Record<StockMeasure, string>>(
+    () => measureRecord((measure) => appliedMeasureKey(filters, measure)))
   const moved = STOCK_MEASURES.filter((measure) => seen[measure] !== appliedMeasureKey(filters, measure))
   if (moved.length > 0) {
-    setSeen({ thickness: appliedMeasureKey(filters, 'thickness'), width: appliedMeasureKey(filters, 'width') })
+    setSeen(measureRecord((measure) => appliedMeasureKey(filters, measure)))
     setDrafts((previous) => {
       const next = { ...previous }
       for (const measure of moved) next[measure] = draftOf(stockMeasureFilter(filters, measure))
@@ -278,7 +281,7 @@ function MeasureFilterForm({ filters, onApply }: {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     let next = filters
-    const found: Record<StockMeasure, MeasureErrors> = { thickness: {}, width: {} }
+    const found: Record<StockMeasure, MeasureErrors> = { thickness: {}, width: {}, length: {} }
     let refused = false
     for (const measure of STOCK_MEASURES) {
       const read = readDraft(drafts[measure])
@@ -706,11 +709,18 @@ function InventoryStockPositionView({
     </div>
   }
 
+  const placeMark = (row: StockDisplayRow) => {
+    const place = stockPlaceKind(row.custodianKind, row.custodianId, companyId)
+    return place === null ? null : <StatusIndicator tone={place === 'external' ? 'info' : 'neutral'}
+      className={styles.place}>{STOCK_TEXT.place[place]}</StatusIndicator>
+  }
+
   const locationCell = (row: StockDisplayRow) => <div className={styles.cellLine}>
     <span className={styles.product}>
       <span className={styles.code}>{row.locationDisplay.locationCode}</span>
       <span className={styles.name}>{row.locationDisplay.locationName}</span>
       {canOpenLocation ? <Link className={styles.cardLink} to={locationDetailPath(row.locationId)}>{STOCK_TEXT.locationCard}</Link> : null}
+      {placeMark(row)}
     </span>
     {filters.locationId === row.locationId ? null : filterButton(STOCK_TEXT.filterBy.location(row.labelCode), { ...filters, locationId: row.locationId })}
   </div>
@@ -931,6 +941,11 @@ function InventoryStockPositionView({
       : null}
     {state.type === 'ready' && state.rows.length > 0
       ? <>
+        <p className={styles.placeLegend} aria-label={STOCK_TEXT.place.legend} data-testid="stock-place-legend">
+          <StatusIndicator tone="neutral">{STOCK_TEXT.place.internal}</StatusIndicator>
+          <StatusIndicator tone="info">{STOCK_TEXT.place.external}</StatusIndicator>
+          <span className={styles.sub}>{STOCK_TEXT.place.legendText}</span>
+        </p>
         {cards
           ? <ul className={styles.cards} aria-label={STOCK_TEXT.heading} data-testid="stock-position-cards">
             {state.rows.map((row) => <li key={row.labelId} className={styles.card} data-label-id={row.labelId}>
