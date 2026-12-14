@@ -66464,6 +66464,42 @@
             }
           },
           {
+            "name": "lengthMm",
+            "in": "query",
+            "description": "Optional exact nominal length in millimetres, with at most three decimal places. A product whose template has no length (coil, strip) never matches a length filter. Do not combine with lengthMinMm or lengthMaxMm.",
+            "explode": false,
+            "schema": {
+              "multipleOf": 0.001,
+              "exclusiveMinimum": 0,
+              "type": "number",
+              "format": "decimal"
+            }
+          },
+          {
+            "name": "lengthMinMm",
+            "in": "query",
+            "description": "Optional inclusive minimum nominal length in millimetres, with at most three decimal places.",
+            "explode": false,
+            "schema": {
+              "multipleOf": 0.001,
+              "exclusiveMinimum": 0,
+              "type": "number",
+              "format": "decimal"
+            }
+          },
+          {
+            "name": "lengthMaxMm",
+            "in": "query",
+            "description": "Optional inclusive maximum nominal length in millimetres, with at most three decimal places.",
+            "explode": false,
+            "schema": {
+              "multipleOf": 0.001,
+              "exclusiveMinimum": 0,
+              "type": "number",
+              "format": "decimal"
+            }
+          },
+          {
             "name": "X-ERP-Inventory-Stock-Display",
             "in": "header",
             "description": "Optional exact compatibility selection. Omit for the previously published stock-position response; send 1.0 for Product identity and nominal technical display fields, 2.0 to add the exact Organization-owned location display identity, 3.0 to add the record-bound Counterparty owner display, or 4.0 to add Product-owned nullable nominal length while preserving location and owner display.",

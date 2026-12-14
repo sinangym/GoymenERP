@@ -85,6 +85,7 @@ const search = (q: string) => ({
   q, productId: null, locationId: null, classification: null, owner: null,
   productFamilyId: null, thicknessMm: null, thicknessMinMm: null, thicknessMaxMm: null,
   widthMm: null, widthMinMm: null, widthMaxMm: null,
+  lengthMm: null, lengthMinMm: null, lengthMaxMm: null,
 })
 
 function detail() {
