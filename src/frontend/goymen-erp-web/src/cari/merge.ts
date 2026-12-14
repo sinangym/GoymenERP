@@ -211,7 +211,7 @@ export const MERGE_TEXT = {
     [MERGE_PROBLEM_CODE.versionConflict]:
       'Carilerden biri siz incelerken değiştirildi. Güncel bilgiler yüklendi; seçiminizi yeniden yapın.',
     [MERGE_PROBLEM_CODE.notFound]: 'Cari bulunamadı veya bu şirkette kullanılamıyor.',
-    [MERGE_PROBLEM_CODE.idempotencyConflict]: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
+    [MERGE_PROBLEM_CODE.idempotencyConflict]: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; bu istek kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [MERGE_PROBLEM_CODE.alreadyMerged]: 'Seçilen cari daha önce başka bir cariyle birleştirilmiş.',
     [MERGE_PROBLEM_CODE.targetMerged]: 'Bu cari başka bir cariyle birleştirilmiş; birleştirme hedefi olamaz.',
     [MERGE_PROBLEM_CODE.taxIdentityMismatch]: 'VKN/TCKN’si farklı cariler birleştirilemez.',

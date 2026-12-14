@@ -546,6 +546,8 @@ export const TAX_IDENTITY_TEXT = {
   contractNotReady: 'Kart yeniden okunmadan işlem gönderilemez. Sayfayı yenileyin.',
   unknownOutcome:
     'Sunucudan kesin yanıt alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+  unknownOutcomeNoRetry:
+    'Sunucudan kesin yanıt alınamadı; işlem uygulanmış olabilir. Formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   retrySame: 'Aynı işlemi yeniden gönder',
   taxOfficeLabel: 'Vergi dairesi',
   taxOfficeInputLabel: 'Vergi dairesi (boş bırakılırsa silinir)',
@@ -626,7 +628,7 @@ export const TAX_IDENTITY_TEXT = {
       'Kayıtlı ülkeye numara eklemek ilk giriştir; talep açılmaz, numara doğrudan girilir. Güncel bilgi yüklendi.',
     version_conflict: 'Cari kart başka bir işlemle değişmiş. Güncel bilgi yüklendi; tekrar deneyin.',
     not_found: 'Cari bu şirkette bulunamadı.',
-    idempotency_conflict: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi. İşlemi yeniden başlatın.',
+    idempotency_conflict: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; bu istek kaydedilmedi. İşlemi yeniden başlatın.',
     validation_failed: 'İstek geçersiz.',
     client_contract_required: 'Bu ekran sürümü sunucuyla uyumlu değil. Sayfayı yenileyin.',
     client_contract_unsupported: 'Bu ekran sürümü sunucuyla uyumlu değil. Sayfayı yenileyin.',

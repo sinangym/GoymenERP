@@ -7,6 +7,7 @@ import { CariOpeningBatchPage } from './CariOpeningBatchPage'
 import { CariOpeningBatchStatusPage } from './CariOpeningBatchStatusPage'
 import { fetchCariOpeningBatch, fetchCariOpeningBatchLines, previewCariOpeningBatch, submitCariOpeningBatch } from './openingBatchApi'
 import type { CariOpeningBatchPreview, CariOpeningBatchView } from './openingBatchContract'
+import { CARI_OPENING_TEXT } from './openingBatchText'
 
 const scenario = vi.hoisted(() => ({ companyId: '11111111-1111-4111-8111-111111111111' as string | null, report: vi.fn() }))
 vi.mock('./openingBatchApi', async (original) => ({
@@ -111,6 +112,16 @@ describe('CariOpeningBatchPage (P2-c upload)', () => {
     expect(second[3]).toBe(first[3])
     expect(second[1]).toEqual(first[1])
     expect(await screen.findByText('Bu dosya daha önce gönderilmişti; ikinci kez kaydedilmedi, kayıtlı parti gösteriliyor.')).toBeTruthy()
+  })
+
+  it('an unknown preview names the preview button, not a resend that is not on the screen (#1381 review)', async () => {
+    vi.mocked(previewCariOpeningBatch).mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' })
+    await chooseAndPreview()
+    expect(await screen.findByText(CARI_OPENING_TEXT.previewUnknown)).toBeTruthy()
+    expect(screen.queryByText(CARI_OPENING_TEXT.unknownOutcome)).toBeNull()
+    expect(screen.queryByRole('button', { name: CARI_OPENING_TEXT.resendAction })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Önizle' })).toBeTruthy()
+    expect(submitCariOpeningBatch).not.toHaveBeenCalled()
   })
 
   it('shows the server refusal and its refused lines, and reports 403 to the auth boundary', async () => {
