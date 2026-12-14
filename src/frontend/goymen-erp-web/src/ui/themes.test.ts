@@ -15,6 +15,14 @@ const L0 = declarations(read('src/ui/tokens.css'))
 const glassCss = read('src/ui/themes/glass.css')
 
 const SOFT = ":root[data-goy-glass='soft']"
+
+/**
+ * KLN-D135 (C-PG2; Sinan, EK5 12 Dec 2026, #1329): the lowest opacity of text-bearing glass per theme, measured for
+ * tertiary text at 4.5:1 on the theme's worst background (docs/delivery/arastirma/goymen_butunlesik/10_… §2).
+ * The product ships the light theme only; a dark or bordo theme block added later is held to its own row.
+ */
+const GLASS_MIN_ALPHA = { light: 0.73, dark: 0.59, bordo: 0.86 } as const
+const TEXT_BEARING_GLASS = ['--goy-ds-glass-l1-bg', '--goy-ds-glass-l2-bg', '--goy-ds-glass-l3-bg', '--goy-ds-glass-nav-bg']
 const FALLBACK_AT_RULES = [
   '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
   '@supports not (backdrop-filter: blur(1px))',
@@ -66,11 +74,11 @@ describe('A-PG2 themes/glass.css', () => {
     }
   })
 
-  it('keeps text-bearing glass at least .72 opaque and the soft levels .88 / .78 / .72', () => {
+  it('keeps text-bearing glass at the light theme threshold (KLN-D135: .73) and the soft levels .88 / .78 / .73', () => {
     const alpha = (name: string) => Number(/\/\s*([\d.]+)\s*\)$/.exec(soft.get(name) ?? '')?.[1])
-    expect(['--goy-ds-glass-l1-bg', '--goy-ds-glass-l2-bg', '--goy-ds-glass-l3-bg'].map(alpha)).toEqual([0.88, 0.78, 0.72])
-    for (const name of ['--goy-ds-glass-l1-bg', '--goy-ds-glass-l2-bg', '--goy-ds-glass-l3-bg', '--goy-ds-glass-nav-bg']) {
-      expect(alpha(name), name).toBeGreaterThanOrEqual(0.72)
+    expect(['--goy-ds-glass-l1-bg', '--goy-ds-glass-l2-bg', '--goy-ds-glass-l3-bg'].map(alpha)).toEqual([0.88, 0.78, 0.73])
+    for (const name of TEXT_BEARING_GLASS) {
+      expect(alpha(name), name).toBeGreaterThanOrEqual(GLASS_MIN_ALPHA.light)
     }
     expect(['--goy-ds-glass-blur-1', '--goy-ds-glass-blur-2', '--goy-ds-glass-blur-3'].map((n) => soft.get(n))).toEqual(['8px', '14px', '20px'])
     expect(soft.get('--goy-ds-glass-saturate')).toBe('160%')
@@ -138,5 +146,30 @@ describe('A-PG2 themes/glass.css', () => {
     for (const [, selector, body] of primitives.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (/--goy-ds-glass-|--goy-ds-shadow-[34]/.test(body)) expect(selector.trim()).toBe('.helpTipBubble')
     }
+  })
+})
+
+describe('C-PG2 per-theme glass threshold (KLN-D135)', () => {
+  const themeFiles = (fs as unknown as { readdirSync(dir: string): string[] })
+    .readdirSync(path.resolve(nodeProcess.cwd(), 'src/ui/themes'))
+    .filter((file) => file.endsWith('.css'))
+
+  it('every themed glass block keeps its text-bearing surfaces at or above that theme\'s threshold', () => {
+    for (const file of themeFiles) {
+      const css = read(`src/ui/themes/${file}`)
+      // A colour theme is selected as :root[data-goy-theme='<name>'] (with or without the glass attribute).
+      for (const [, theme, body] of css.matchAll(/data-goy-theme=['"]([\w-]+)['"][^{]*\{([^{}]*)\}/g)) {
+        expect(Object.keys(GLASS_MIN_ALPHA), `${file}: theme '${theme}' has no KLN-D135 threshold`).toContain(theme)
+        const tokens = declarations(body)
+        for (const name of TEXT_BEARING_GLASS) {
+          const value = tokens.get(name)
+          if (value === undefined) continue
+          const alpha = Number(/\/\s*([\d.]+)\s*\)$/.exec(value)?.[1] ?? 1)
+          expect(alpha, `${file} ${theme} ${name}`).toBeGreaterThanOrEqual(GLASS_MIN_ALPHA[theme as keyof typeof GLASS_MIN_ALPHA])
+        }
+      }
+    }
+    // Today only the light theme exists (glass.css has no data-goy-theme block); its surfaces are held by the A-PG2
+    // test above. This rule bites the moment a dark or bordo theme block is added.
   })
 })
