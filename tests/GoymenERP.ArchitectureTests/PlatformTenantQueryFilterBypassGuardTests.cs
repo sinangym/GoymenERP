@@ -409,7 +409,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-8 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (c0c44836 -> 28ca6876).
                 // FX-F3: +1 party offset reversal SQL fact, ordinal-sorted (28ca6876 -> f7341612).
                 // tren-9 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (f7341612 -> 0570688d).
-                "0570688d7fa8bff4f7e7adca40b6ff4a23adc25178e024ca03d66ae822a7c614",
+                // tren-11 combined tree (relational_inventory/finance.txt, #1365 and #1376 SQL facts): re-fingerprinted on the train head (0570688d -> caf12687).
+                "caf126873ef3c411bd0dbb1b2aa287802dd4c0099d035780bb37ad45cd59b166",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1188,7 +1189,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // FX-F3: PartyOffsetReversals (company filter, company-leading FK to the offset, live-reversal index) and its
             // single-decision / no-delete write guard (bd064ce6… -> 02a9fa05…).
             // tren-9 combined tree (FinanceDbContext, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (02a9fa05 -> ce76181d).
-            "ce76181d333816145a90081fa4e00c3f502360c0815da1ba21bd104d6265f770",
+            // tren-11 combined tree (FinanceDbContext, #1365 migration): re-fingerprinted on the train head (ce76181d -> a564a6f5).
+            "a564a6f556209f4a4da35ad5b12a64456abc70eca868422dc4190e4955cc1d11",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2677,7 +2679,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (ccf44a1f… -> ab459bf4…).
                         // tren-8 combined tree (CustomerInstrumentService): re-fingerprinted on the train head (ab459bf4 -> 03bf9858).
                         // tren-9 combined tree (CustomerInstrumentService, #1325/#1326): re-fingerprinted on the train head (03bf9858 -> 7a7a7ca5).
-                        "7a7a7ca5be5c8db2d9b131050ed155a1cce02a86aee4766af39720be8e12ae01",
+                        // tren-11 combined tree (CustomerInstrumentService, #1365 P2-e3c): re-fingerprinted on the train head (7a7a7ca5 -> 0cf406b9).
+                        "0cf406b98253845dd4a6ec051ebbb82cdef19cbbabf50ac8738c3da5af60ab7f",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2873,7 +2876,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceDishonouredInstrumentLink.cs"] =
                     new(
-                        "968ddd41683890ced249dd33d25416bd884a99c99f69a150e9bfc899f4da18be",
+                        // tren-11 combined tree (FinanceDishonouredInstrumentLink, #1365 P2-e3c): re-fingerprinted on the train head (968ddd41 -> 743e07de).
+                        "743e07de171d7ee20e3588b20c0651c853d416e2edd4960ed3808d158e636809",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             [".Local"] = 1
@@ -3101,7 +3105,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (a23d1eed… -> 68315d3a…).
                         // tren-9 combined tree (FinancePartyCollateralService, #1325): re-fingerprinted on the train head (ff97f2ec -> bf0cafd1).
-                        "bf0cafd196e9edc12447bfeb83bd3fdafebd4d0ceb39eed4debd7c3028604815",
+                        // tren-11 combined tree (FinancePartyCollateralService, #1365 P2-e3c and #1376 P2-e3d): re-fingerprinted on the train head (bf0cafd1 -> 8c763c8d).
+                        "8c763c8d7a6990c901e50488981ab36e46b79004c4cff89e6b20f4e8d686467e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
@@ -3303,7 +3308,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (ff17932e… -> 6a44e4bb…).
                         // Re-fingerprinted for SAT-D492 (#1240): the panel keeps the per-currency net through netPayments; comment only (152e0875… -> 0bf238d8…).
-                        "0bf238d82679615b63a5245db705142b1e5afb0d059faaa87ae9fcd75971e8fe",
+                        // tren-11 combined tree (FinancePartyCreditPanelService, #1365 P2-e3c): re-fingerprinted on the train head (0bf238d8 -> 78c82348).
+                        "78c823481e271bbffef85c846b98f7346017e5fc5f64c26ce7ceb13915b39b88",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // tren-1 wave 2 trial integration: construction-only surfaces (target-typed sites); no provider token. Pending K3 review.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceImportDocumentsV2.cs"] =
