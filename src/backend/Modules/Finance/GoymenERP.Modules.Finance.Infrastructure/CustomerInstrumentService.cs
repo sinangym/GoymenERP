@@ -1256,18 +1256,55 @@ public sealed class CustomerInstrumentService(
             .ToListAsync(cancellationToken);
         // P2-e3 (SINAN-CEVAP 7655514554 item 1, reviews A/B v2): a linked opening bounced / protested instrument shows what was
         // not yet collected on its KarsiliksizEvrak item on the view's day (each collection by its economic date) — today the
-        // same figure as the Sales risk and the credit panel.
-        var linked = rows.Where(row => row.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
-                && row.Fact.Status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested)
+        // same figure as the Sales risk and the credit panel. P2-e3c (7696971544 item 1): the same for a bounced / protested
+        // instrument whose receivable the opening closed, by its re-opened receivable item. SINAN-CEVAP 7699654748 (and #1365
+        // review B P2-2): a live dishonoured instrument (no item link) is capped by the open receivable exactly like the Sales
+        // risk (the one rule, FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync) when the view's day is the company
+        // business day TODAY or later — the receivables it caps by are today's. On an earlier day it keeps its whole face value
+        // (the open receivable of that day is not reconstructed) and the view flags it (UncappedDishonoured); so does a view
+        // whose business day cannot be read (no guess).
+        var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Fact.Status))
             .Select(row => row.Id).ToList();
         if (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(dbContext, linked, asOf, cancellationToken) is not { } collected)
         {
             return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
         }
 
+        static bool Live(int? openingStatus, int status) => openingStatus is null
+            && status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested;
+        var capToday = FinancePartyCollateralService.ReadDate(timeProvider) is { } today && asOf >= today;
+        var capped = new Dictionary<Guid, FinanceExactDecimalText>();
+        if (capToday)
+        {
+            foreach (var account in rows.Where(row => Live(row.OpeningStatus, row.Fact.Status))
+                         .Select(row => (row.Fact.PartyId, row.Fact.CompanyAccountId)).Distinct())
+            {
+                if (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, context.CompanyId, account.PartyId,
+                        account.CompanyAccountId, cancellationToken) is not { } counted)
+                {
+                    return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Unavailable, null);
+                }
+
+                foreach (var instrument in counted) capped[instrument.Id] = instrument.Amount;
+            }
+        }
+
         var facts = new List<CustomerInstrumentRiskFact>(rows.Count);
+        var uncapped = false;
         foreach (var row in rows)
         {
+            if (Live(row.OpeningStatus, row.Fact.Status))
+            {
+                if (capped.TryGetValue(row.Id, out var cap))
+                {
+                    // Capped to zero: no part of it is in the risk (a counted bucket never holds a zero amount).
+                    if (!cap.IsZero) facts.Add(row.Fact with { AmountText = cap.Text });
+                    continue;
+                }
+
+                uncapped = true;
+            }
+
             if (collected.TryGetValue(row.Id, out var part))
             {
                 if (!FinanceDishonouredInstrumentLink.TryRemaining(row.Fact.AmountText, part, out var remaining))
@@ -1295,7 +1332,7 @@ public sealed class CustomerInstrumentService(
 
         var (customers, totals) = CustomerInstrumentRiskPolicy.Build(facts, asOf, Disclosure(amount), scales);
         return new ReadResult<CustomerInstrumentRiskView>(ReadOutcome.Found, new CustomerInstrumentRiskView(
-            context.CompanyId, request.AsOf, request.PartyId, request.CompanyAccountId, customers, totals));
+            context.CompanyId, request.AsOf, request.PartyId, request.CompanyAccountId, customers, totals, uncapped));
     }
 
     /// <summary>

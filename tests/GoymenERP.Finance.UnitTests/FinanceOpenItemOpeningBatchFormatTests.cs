@@ -257,6 +257,31 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
         Assert.Equal(["opening_instrument_not_found", "opening_instrument_mismatch"], FinanceOpenItemOpeningBatchCodesV1.ReconciliationExceptions);
     }
 
+    [Fact]
+    public void A_settled_instrument_whose_receivable_the_opening_closed_is_admitted_and_the_migrations_Down_refuses_while_one_exists()
+    {
+        // P2-e3c (SINAN-CEVAP 7696971544 item 1): opening status 1, 2 or 7 may reach 10 (an endorsed one keeps its endorsee).
+        using var context = Context();
+        var instrument = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(CustomerInstrumentRow))!;
+        Assert.Equal(FinanceDbContext.CustomerInstrumentStateCheck,
+            Assert.Single(instrument.GetCheckConstraints(), check => check.Name == "CK_CustomerInstruments_State").Sql);
+        Assert.EndsWith(" OR ([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (1, 2, 7) AND [TreasuryAccountId] IS NULL "
+            + "AND [CollectionSourceId] IS NULL)", FinanceDbContext.CustomerInstrumentStateCheck, StringComparison.Ordinal);
+        Assert.StartsWith(FinanceDbContext.CustomerInstrumentDishonouredOpeningStateCheck, FinanceDbContext.CustomerInstrumentStateCheck,
+            StringComparison.Ordinal);
+
+        var migration = new AddReopenedReceivableInstrumentSettlement();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentStateCheck);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52578", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[Status] = 10 AND ISNULL([OpeningStatus], 0) IN (1, 2, 7)", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            add => add.Name == "CK_CustomerInstruments_State" && add.Sql == FinanceDbContext.CustomerInstrumentDishonouredOpeningStateCheck);
+    }
+
     private static FinanceDbContext Context()
     {
         var company = new CompanyContext();

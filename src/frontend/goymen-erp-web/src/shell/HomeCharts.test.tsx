@@ -52,7 +52,7 @@ import { WORK_INBOX_CAPABILITIES } from '../work/workInboxKinds'
 import { inboxKindText } from '../work/workInboxText'
 import { FINANCE_CAPABILITY } from '../finance/capabilities'
 import { RISK_BUCKETS } from '../finance/customerInstrumentContract'
-import { RISK_LABEL } from '../finance/customerInstrumentText'
+import { RISK_LABEL, RISK_UNCAPPED_NOTE } from '../finance/customerInstrumentText'
 import { istanbulToday } from '../sales/orderDraftForm'
 import type { WorkInbox, WorkInboxItem, WorkInboxSource } from '../work/workInboxContract'
 
@@ -117,7 +117,7 @@ function figures(currencyId: string, counts: Partial<Record<string, [number, str
   }))
 }
 const riskBody = (totals: unknown[]) => ({ kind: 'body', body: { outcome: 'Found', resource: { companyId: COMPANY, asOf: istanbulToday(),
-  partyId: null, companyAccountId: null, customers: [], totals } } })
+  partyId: null, companyAccountId: null, customers: [], totals, uncappedDishonoured: false } } })
 
 describe('Home charts', () => {
   it('draws nothing at all for an actor without any of the three reads, and never asks the inbox or the risk', async () => {
@@ -277,6 +277,19 @@ describe('Home charts', () => {
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
       expect(optionOf('home-chart-risk-chart').series[0].data).toEqual([0, 0, 40, 0, 0, 0, 0, 0])
       expect(screen.getByTestId('home-chart-risk-exposure').textContent).toBe(T.risk.exposure(1, '40'))
+    })
+
+    it('notes the uncapped live dishonoured cheques only when the server flags them (SINAN-CEVAP 7699654748)', async () => {
+      const flagged = riskBody([{ currencyId: TRY, figures: figures(TRY, { dishonoured: [1, '200'], openExposure: [1, '200'] }) }])
+      ;(flagged.body.resource as Record<string, unknown>).uncappedDishonoured = true
+      fakes.risk.mockResolvedValue(flagged)
+      renderHome()
+      expect((await screen.findByTestId('home-chart-risk-uncapped-note')).textContent).toBe(RISK_UNCAPPED_NOTE)
+      cleanup(); client.clear()
+      fakes.risk.mockResolvedValue(riskBody([{ currencyId: TRY, figures: figures(TRY, { dishonoured: [1, '200'], openExposure: [1, '200'] }) }]))
+      renderHome()
+      await screen.findByTestId('home-chart-risk-chart')
+      expect(screen.queryByTestId('home-chart-risk-uncapped-note')).toBeNull()
     })
 
     it('draws counts when an amount is not disclosed, and is hidden when the server denies the read', async () => {

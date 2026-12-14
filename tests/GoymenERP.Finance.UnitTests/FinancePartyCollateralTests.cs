@@ -494,6 +494,9 @@ public sealed class FinancePartyCollateralTests
         await run.RecordAsync(Recorder, Request() with { ValidFrom = Today.AddDays(5), Amount = "999" }, catalog: catalog);
         await run.SeedInstrumentAsync(CustomerInstrumentStatus.InPortfolio, "300");
         await run.SeedInstrumentAsync(CustomerInstrumentStatus.Bounced, "20.5");
+        // SINAN-CEVAP 7697199223 item 3 / 7699654748: the live bounced cheque counts at most the open receivable (the same rule
+        // as the Sales risk), so its receivable is seeded open.
+        await run.SeedOpenReceivableAsync("20.5");
         await run.SeedInstrumentAsync(CustomerInstrumentStatus.Collected, "5000");
         await run.SeedInstrumentAsync(CustomerInstrumentStatus.ReturnedToCustomer, "7000");
 
@@ -648,6 +651,22 @@ public sealed class FinancePartyCollateralTests
             context.PartyCollaterals.Add(row);
             await context.SaveChangesAsync();
             return row;
+        }
+
+        public async Task SeedOpenReceivableAsync(string amount)
+        {
+            await using var context = Memory(CompanyA);
+            var now = DateTimeOffset.UtcNow;
+            context.OpenItems.Add(new FinanceOpenItemRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, SourceKind = FinanceOpenItemSourceKinds.OpeningReceivableInvoice,
+                Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
+                SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('a', 64),
+                PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = amount,
+                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "SENTETIK",
+                CreatedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
+            });
+            await context.SaveChangesAsync();
         }
 
         public async Task SeedInstrumentAsync(CustomerInstrumentStatus status, string amount)

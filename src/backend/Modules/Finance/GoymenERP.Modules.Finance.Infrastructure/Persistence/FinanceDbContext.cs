@@ -1578,9 +1578,17 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     /// P2-e3 (AddDishonouredInstrumentOpeningItems): the P2-f2 rule with the dishonoured settlement (10) — an opening bounced
     /// cheque / protested note whose linked <c>KarsiliksizEvrak</c> receivable is fully collected.
     /// </summary>
-    internal const string CustomerInstrumentStateCheck = CustomerInstrumentOpeningStateCheck + " OR "
+    internal const string CustomerInstrumentDishonouredOpeningStateCheck = CustomerInstrumentOpeningStateCheck + " OR "
         + "([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (4, 5) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL "
         + "AND [EndorseePartyId] IS NULL)";
+
+    /// <summary>
+    /// P2-e3c (AddReopenedReceivableInstrumentSettlement; SINAN-CEVAP 7696971544 item 1): the P2-e3 rule, and the dishonoured
+    /// settlement (10) of an instrument whose receivable the opening closed (opening status 1, 2 or 7) once its re-opened
+    /// receivable is fully collected. Such an instrument may keep the endorsee it came back from (as when bounced / protested).
+    /// </summary>
+    internal const string CustomerInstrumentStateCheck = CustomerInstrumentDishonouredOpeningStateCheck + " OR "
+        + "([Status] = 10 AND ISNULL([OpeningStatus], 0) IN (1, 2, 7) AND [TreasuryAccountId] IS NULL AND [CollectionSourceId] IS NULL)";
 
     /// <summary>
     /// P2-f2: an opening instrument names its opening date and opening status together (1, 2, 4, 5 or 7; a cheque bounces,
@@ -3183,10 +3191,17 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && originalVersion == 1 && originalStatus == openingStatus && current.CollectionSourceId is null;
         // P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note settles when its linked
         // dishonoured instrument receivable is fully collected, and returns to its opening status when that collection is
-        // released (FinanceDishonouredInstrumentLink); no user command reaches or leaves DishonouredSettled.
-        var dishonouredSettlement = current.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
-            && ((originalStatus == current.OpeningStatus && to == CustomerInstrumentStatus.DishonouredSettled)
-                || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus))
+        // released (FinanceDishonouredInstrumentLink); no user command reaches or leaves DishonouredSettled. P2-e3c (SINAN-CEVAP
+        // 7696971544 item 1): the same for a bounced / protested instrument whose receivable the opening closed, settled by its
+        // re-opened receivable item and stepped back to a dishonoured status (the one its settlement left; the link reads it).
+        var dishonouredSettlement = (current.OpeningStatus is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+                ? (originalStatus == current.OpeningStatus && to == CustomerInstrumentStatus.DishonouredSettled)
+                    || (from == CustomerInstrumentStatus.DishonouredSettled && current.Status == current.OpeningStatus)
+                : CustomerInstrumentOpening.ClosedReceivable(current.OpeningStatus)
+                    && ((from is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested
+                            && to == CustomerInstrumentStatus.DishonouredSettled)
+                        || (from == CustomerInstrumentStatus.DishonouredSettled
+                            && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested)))
             && authorizedDishonouredSteps.Contains((current.Id, current.Version, current.Status));
         return originalCollection is null
             && endorseeHolds
