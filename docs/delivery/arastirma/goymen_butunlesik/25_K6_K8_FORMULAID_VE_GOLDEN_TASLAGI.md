@@ -1,5 +1,10 @@
 # 25 — K-6 brüt marj ve K-8 işletme sermayesi / yönetim gelir tablosu: FormulaId ve golden taslağı (12 Aralık 2026)
 
+> **Güncelleme 14 Aralık 2026:** Sinan §5'teki seçimleri cevapladı (Issue #1189 yorum 7696935018). S-W7 (DIO kaynağı) seçilmedi; OPEN-008'e
+> bağlı kalır. Kısa kapatılan satır için "sevk edilen kadar" seçildi (S-G2 (c)). Golden satırları kodlamadan önce
+> ChatGPT formül şeridince onaylanır; kodlama "hemen, kapalı anahtarla" başlayabilir; prova dondurması geçerlidir.
+> Gelir tablosu eşlemesi yine mali müşavir teyidine bağlıdır. Etkinleştirme ayrı insan kararıdır.
+>
 > **Durum: TASLAK, yalnız doküman.** Sinan 12 Aralık'ta K-6 ve K-8'i kapsama aldı (Issue #1189, yorum 7657574848
 > md.3 ve md.5). İkisi için de "FormulaId ve golden gerekir" dedi. Zamanlama canlı sonrası, Ocak 2027'dir (yorum
 > 7660186861 md.2). Bu belge hesaplayıcı kodu, endpoint, migration, izin, eşik veya hesap eşlemesi **eklemez**, hiçbir
@@ -86,7 +91,9 @@ Dönem aksi yazılmadıkça `2027-01-01 … 2027-01-31` (31 takvim günü), `asO
   hesaplanan tek marj budur; etiketi "sipariş brüt marjı"); (b) faturalanan miktar ve fatura net tutarı (fatura satırına
   marj girdisi ve yeni port ister; hesaplayıcı aynı kalır ama girdi kuralı yeni bir karardır). Öneri (a).
 - **Seçim S-G2 (dönem ve kapsam):** dönem tarihi (a) iç onay günü, (b) sipariş tarihi. İptal edilen sipariş sayılmaz.
-  Kısa kapatılan satır (a) onaylı miktarla kalır, (b) dışlanır. Öneri: iç onay günü; kısa kapatma için Sinan cevabı.
+  Kısa kapatılan satır (a) onaylı miktarla kalır, (b) dışlanır, (c) kapatıldığı (sevk edilen) miktarla sayılır;
+  sevk edilmeyen kısım marja girmez. (c) satır başına kapanış miktarı girdisi ister (DI-09). Öneri: iç onay günü.
+  **Seçim (14 Aralık): iç onay günü; kısa kapatma (c).**
 - **Seçim S-G3 (iade):** müşteri iadesi bugün marjı değiştirmez (`SalesCustomerReturnCalculator` marj üretmez) [D].
   (a) v1'de iade yansıtılmaz, rapor bunu yazar; (b) iade için ayrı kural (yeni karar). Öneri (a).
 - **Seçim S-G4 (toplama):** (a) kesin satır marjları toplanır, bir kez yuvarlanır (SAT-D265(1) ile tutarlı); (b) ekranda
@@ -117,7 +124,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-K6-6 | Grupta yalnız L7 | Tutar **−50,00 TL**, yüzde `null` |
 | G-K6-7 | G-K6-1 + Şirket-2'de A için 9 999,00 TL marjlı satır | Şirket-1 sonucu değişmez |
 | G-K6-8 | Sales kaynağı cevap vermiyor | `value = null`, `unavailable` |
-| G-K6-9 | G-K6-1 + L8 Müşteri-1 hizmet satırı, net 1 000,00 | S-G7 (a): G-K6-1 değerleri, `complete`, hizmet satırı sayısı 1 · (b): G-K6-1 değerleri, Şirket ve Müşteri-1 `partial` |
+| G-K6-9 | G-K6-1 + L8 Müşteri-1 hizmet satırı (hizmet kalemi H), net 1 000,00 | S-G7 (a): G-K6-1 değerleri, `complete`, hizmet satırı sayısı 1; ürün kırılımında H grubu yok (yalnız hizmet satırı sayısı) · (b): G-K6-1 değerleri, Şirket ve Müşteri-1 `partial` |
 
 ### 3.2 `KPI-K8-DSO` — alacak tahsil süresi
 
@@ -156,7 +163,7 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
 | G-DSO-6 | G-DSO-1 + açılış kalemi 50 000,00 (Mikro 31.12) hâlâ açık | S-W8 (a): 236 000 ÷ 240 000 × 31 = **30,48 gün** · (b): **24,03 gün** · (c): `null` |
 | G-DSO-7 | Finance `WindowFull` veya cevap yok | `null`, `unavailable` |
 | G-DSO-8 | Şirket-2'de 999 999,00 açık alacak | Şirket-1 sonucu değişmez |
-| G-DSO-9 | G-DSO-1 + Ocak'ta iade/alacak dekontu 10 000,00 | S-W9 (a): 186 000 ÷ 230 000 × 31 = **25,07 gün** · (b): **24,03 gün** |
+| G-DSO-9 | Açık alacak 31.01: 186 000,00 (dekont düşülmüş bakiye) · Ocak alacak faturaları 240 000,00 · Ocak'ta iade/alacak dekontu 10 000,00 | S-W9 (a): 186 000 ÷ 230 000 × 31 = **25,07 gün** · (b): **24,03 gün** |
 
 ### 3.3 `KPI-K8-DPO` — borç ödeme süresi
 
@@ -222,7 +229,8 @@ L2 Müşteri-1/B net 4 000,00, 400 kg × 10,50 = 4 200,00 → −200,00 · L3 M�
   dışlanmaz: faaliyet giderlerini (63x) ve finansman giderini (66x) onlar doldurur; üretim maliyetleri (710/720/730)
   önce stoğa (15x), oradan stok çıkışıyla SMM'ye (62x) gider. Yansıtma dışlanırsa giderler eksik çıkar. Yansıtma yalnız
   yıl sonunda yapılıyorsa aylık raporda 63x/66x boş görünür; yansıtma sıklığı mali müşavir teyidindedir. (a) kapanış fişleri ayırt edici bir alanla dışlanır (öneri; alan bugün mizan okumasında yoktur, eklenmesi
-  gerekir); (b) rapor yalnız kapanış öncesi dönemler için verilir. Hesap planının 7/A mı 7/B mi olduğu mali müşavir
+  gerekir); (b) rapor yalnız kapanış öncesi dönemler için verilir. Hizmet üretim maliyeti (740) stoğa uğramadan
+  741 yansıtmasıyla 622'ye gider; bu kayıt da dışlanmaz. Hesap planının 7/A mı 7/B mi olduğu mali müşavir
   teyidindedir.
 - **Seçim S-Y4 (defter tabanı):** resmî defter Mikro'dadır (DEC-FIN-001). (a) GöymenERP'nin kendi mizanı, Mikro
   mutabakatı yapılmış dönemler için; (b) Mikro mizanının içe alımı (OPEN-016, entegrasyon yok). Öneri (a), etiketle.
@@ -258,21 +266,23 @@ Brüt kâr = Net satış − SMM; faaliyet kârı = brüt kâr − faaliyet gide
   satırları `GOLDEN_TEST_SABLONU.csv` biçimine eklenir (Onaylayan: ChatGPT formül şeridi + Sinan; K-8 eşleme için
   ayrıca mali müşavir).
 
-## 5. Sinan'a soruların özeti (Ocak 2027 öncesi)
+## 5. Sinan'ın seçimleri (14 Aralık 2026)
 
-| Kod | Soru | Öneri |
+| Kod | Soru | Seçim (Sinan, 14 Aralık) |
 |---|---|---|
 | S-G1 | Brüt marjın tabanı: sipariş mi, fatura mı | İç onaylı sipariş satırı ("sipariş brüt marjı") |
-| S-G2 | Dönem tarihi ve kısa kapatılan satır | İç onay günü; kısa kapatma için cevap |
+| S-G2 | Dönem tarihi ve kısa kapatılan satır | İç onay günü; kısa kapatılan satır sevk edilen miktarla (c) |
 | S-G3 | İadeler marja yansısın mı | v1'de hayır, raporda yazılı |
 | S-G4 / S-G5 | Toplama yöntemi; net satışı 0 olan satır | Kesin toplam, bir kez yuvarla; dahil et |
 | S-G6 | Rapor izni | Mevcut `sales.orders.margin.read` |
 | S-G7 | Hizmet satırı | Mal brüt marjı dışında, `partial` yapmaz, sayısı yazılır |
 | S-W1…S-W4 | DSO taban, yöntem, gün, para birimi | KDV dahil fatura; dönem sonu bakiye; takvim günü; para birimi başına |
 | S-W8 | Açılış alacağı DSO'ya nasıl girsin | İlk üç ay paydan da çıkar, sonra paya girer; geçiş etiketlenir |
-| S-W9 | İade/alacak dekontu ve avans | Paydadan iade düşülür; avans paydan düşülmez |
-| S-W5 / S-W6 | DPO paydası ve kapsamı | Borç faturaları KDV dahil; kapsam için cevap |
-| S-W7 | DIO kaynağı | Inventory operasyonel (OPEN-008 sonrası) |
+| S-W9 | İade/alacak dekontu ve avans | Paydadan iade ve alacak dekontu düşülür; avans paydan düşülmez |
+| S-W5 / S-W6 | DPO paydası ve kapsamı | Borç faturaları KDV dahil; bütün borç kalemleri (a) |
+| S-W7 | DIO kaynağı | **Seçilmedi**; OPEN-008 (stok değerleme) kararına bağlı. Öneri: Inventory operasyonel |
 | S-Y1…S-Y4 | Gelir tablosu eşleme biçimi, para birimi, kapanış fişleri, defter tabanı | Hesap bazında eşleme; yalnız TL; yalnız kapanış kayıtları hariç (yansıtma dahil); GöymenERP mizanı + Mikro mutabakatı |
 
-Bu cevaplar ve golden onayı gelene kadar FormulaId'ler **taslak** kalır. Etkinleştirme ayrı bir insan kararıdır.
+S-W7 dışındaki bütün seçimler önerilen seçenektir; S-G2'de kısa kapatma (c) seçildi (Issue #1189 yorum 7696935018). Golden onayı (ChatGPT
+formül şeridi) gelene kadar FormulaId'ler **taslak** kalır. K-8 eşlemesi mali müşavir teyidi ister. Etkinleştirme ayrı
+bir insan kararıdır.
