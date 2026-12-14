@@ -7,7 +7,8 @@ namespace GoymenERP.Modules.Finance.Contracts;
 // ReadCustomerInstruments / ReadCustomerInstrumentAmount authorities only (no new permission name).
 //
 // The footer is, per currency, the count and the exact sum of face values of EVERY instrument the filter matches (not
-// only the returned page), and the remaining (kalan) sum — SINAN-CEVAP 7704604342 md.2: what is not yet collected, i.e.
+// only the returned page; #1377 review P2-2: an opening reversal is left out of every footer figure unless the status filter
+// asks for exactly those — then their count and face value, and a zero remaining), and the remaining (kalan) sum — SINAN-CEVAP 7704604342 md.2: what is not yet collected, i.e.
 // the matching instruments in the portfolio, at the bank, bounced / protested or endorsed and not yet paid, each at the
 // amount the ONE documentary-risk rule counts for it (FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync: a
 // live dishonoured instrument capped by the open receivable, a linked one by what its item has not collected), so the
@@ -193,6 +194,13 @@ public interface ICustomerInstrumentListReader
     /// instrument per currency. An invalid filter or a malformed / foreign cursor is NotFound (the endpoint's 400).
     /// </summary>
     Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, CustomerInstrumentListFilter filter,
+        string? cursor, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// #1377 review P2-1 (b): the same page WITHOUT the footer (its <see cref="CustomerInstrumentPage.Totals"/> is empty), for
+    /// an internal caller that only walks the rows; nothing of the footer — and so no remaining-sum rule — is read.
+    /// </summary>
+    Task<ReadResult<CustomerInstrumentPage>> ListPageAuthorizedAsync(FinanceContext context, CustomerInstrumentListFilter filter,
         string? cursor, CancellationToken cancellationToken);
 
     /// <summary>The movements of one slip in the range, oldest first, and their footer per currency.</summary>

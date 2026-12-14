@@ -596,6 +596,7 @@ function ListFooter({
 /** H-4: the entry / exit slip PDFs over a movement date range; the server builds and names the file. */
 function SlipPrint() {
   const bound = useFinanceBinding()
+  const boundary = useAuthBoundary()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
@@ -609,8 +610,13 @@ function SlipPrint() {
     }
     setBusy(true)
     setMessage({ text: SLIP.busy, alert: false })
+    const snapshot = boundary.capture()
     const outcome = await downloadCustomerInstrumentSlip(bound.binding.companyId, direction, from, to)
     setBusy(false)
+    // #1377 review P3-3: a 401 / 403 is the shell's to decide (session, authority), as for the list reads.
+    if (outcome.type === 'refused' && (outcome.status === 401 || outcome.status === 403)) {
+      boundary.report(outcome.status, snapshot)
+    }
     setMessage(slipMessage(outcome))
   }
 

@@ -327,8 +327,8 @@ public sealed partial class CustomerInstrumentServiceTests
         }
 
         var before = await FooterAsync();
-        // Face value of both (the reversal is listed), remaining only the bounced cheque capped by the open invoice.
-        Assert.Equal((2, "1100.00", "100.00"), (before.Count, before.Amount.Money!.Amount, before.Remaining.Money!.Amount));
+        // #1377 review P2-2: the reversal is listed but in no footer figure; the bounced cheque is capped by the open invoice.
+        Assert.Equal((1, "100.00", "100.00"), (before.Count, before.Amount.Money!.Amount, before.Remaining.Money!.Amount));
         Assert.Equal([100.00m], (await RiskAsync(run)).DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
 
         // The customer pays 30 of the invoice: the same rule caps the bounced cheque at 70, the footer follows it.
@@ -344,11 +344,25 @@ public sealed partial class CustomerInstrumentServiceTests
         Assert.Equal("70.00", after.Remaining.Money!.Amount);
         Assert.Equal([70.00m], (await RiskAsync(run)).DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
 
-        // Filtered to the reversal alone: a real zero remaining, never a guess.
+        // Asked for explicitly (status filter OpeningReversed): their count and face value, and nothing remains of them.
         await using var filtered = run.Instruments("reader", Company);
         var only = (await ((ICustomerInstrumentListReader)filtered.Service).ListAuthorizedAsync(filtered.Context,
             new(null, null, CustomerInstrumentStatus.OpeningReversed, null), null, CancellationToken.None)).Resource!;
-        Assert.Equal((1, "0.00"), (only.Totals.Single().Count, only.Totals.Single().Remaining.Money!.Amount));
+        Assert.Equal((1, "1000.00", "0.00"), (only.Totals.Single().Count, only.Totals.Single().Amount.Money!.Amount,
+            only.Totals.Single().Remaining.Money!.Amount));
+        // Any other status filter leaves it out like no filter does.
+        var inPortfolio = (await ((ICustomerInstrumentListReader)filtered.Service).ListAuthorizedAsync(filtered.Context,
+            new(null, null, CustomerInstrumentStatus.InPortfolio, null), null, CancellationToken.None)).Resource!;
+        Assert.Empty(inPortfolio.Items);
+        Assert.Empty(inPortfolio.Totals);
+
+        // #1377 review P2-1 (b): an internal page walker reads the rows without any footer.
+        var walked = (await ((ICustomerInstrumentListReader)filtered.Service).ListPageAuthorizedAsync(filtered.Context,
+            CustomerInstrumentListFilter.None, null, CancellationToken.None)).Resource!;
+        Assert.Equal(2, walked.Items.Count);
+        Assert.Empty(walked.Totals);
+        var unfiltered = (await filtered.Service.ListAuthorizedAsync(filtered.Context, null, CancellationToken.None)).Resource!;
+        Assert.Equal((2, 0), (unfiltered.Items.Count, unfiltered.Totals.Count));
     }
 
     [Fact]

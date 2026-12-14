@@ -376,8 +376,10 @@ export function decodeCustomerInstrumentPage(value: unknown, companyId: string):
   }
   const totals = decodeListTotals(value.totals)
   if (totals === null) return FAIL
-  // Every listed row's currency has its footer line (the footer covers every match, so it may list more currencies).
-  if (items.some((item) => !totals.some((total) => total.currencyId.toLowerCase() === item.currencyId.toLowerCase()))) {
+  // Every listed row's currency has its footer line (the footer covers every match, so it may list more currencies) — except
+  // an opening reversal, which is listed but in no footer figure unless the list asks for exactly those (#1377 review P2-2).
+  if (items.some((item) => item.status !== 'OpeningReversed'
+    && !totals.some((total) => total.currencyId.toLowerCase() === item.currencyId.toLowerCase()))) {
     return FAIL
   }
   return ok({ companyId, items, nextCursor: value.nextCursor, totals })

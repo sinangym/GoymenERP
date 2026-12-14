@@ -1076,10 +1076,13 @@ public sealed partial class CustomerInstrumentService(
         params ValidationIssue[] issues) =>
         new CustomerInstrumentBulkSettleResult(outcome, context.CompanyId, [], false, context.CorrelationId, issues);
 
-    /// <summary>The unfiltered portfolio (H-4: the same read as the filtered one, with no filter).</summary>
+    /// <summary>
+    /// The unfiltered portfolio (H-4: the same read as the filtered one, with no filter). #1377 review P2-1 (b): its internal
+    /// callers walk pages (the AI tool) and never show the footer, so it is read WITHOUT one (empty totals).
+    /// </summary>
     public Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
         CancellationToken cancellationToken) =>
-        ListAuthorizedAsync(context, CustomerInstrumentListFilter.None, cursor, cancellationToken);
+        ListPageAuthorizedAsync(context, CustomerInstrumentListFilter.None, cursor, cancellationToken);
 
     public async Task<ReadResult<CustomerInstrumentDetail>> DetailAuthorizedAsync(FinanceContext context,
         Guid instrumentId, CancellationToken cancellationToken)

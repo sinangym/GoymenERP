@@ -15,8 +15,20 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// </summary>
 public sealed partial class CustomerInstrumentService
 {
-    public async Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context,
-        CustomerInstrumentListFilter filter, string? cursor, CancellationToken cancellationToken)
+    public Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context,
+        CustomerInstrumentListFilter filter, string? cursor, CancellationToken cancellationToken) =>
+        ListCoreAsync(context, filter, cursor, includeTotals: true, cancellationToken);
+
+    public Task<ReadResult<CustomerInstrumentPage>> ListPageAuthorizedAsync(FinanceContext context,
+        CustomerInstrumentListFilter filter, string? cursor, CancellationToken cancellationToken) =>
+        ListCoreAsync(context, filter, cursor, includeTotals: false, cancellationToken);
+
+    /// <summary>
+    /// #1377 review P2-1: the footer is read only when asked for (the HTTP list); an internal page walker (the AI tool) reads the
+    /// page alone, and its <see cref="CustomerInstrumentPage.Totals"/> is empty.
+    /// </summary>
+    private async Task<ReadResult<CustomerInstrumentPage>> ListCoreAsync(FinanceContext context,
+        CustomerInstrumentListFilter filter, string? cursor, bool includeTotals, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(filter);
@@ -59,26 +71,42 @@ public sealed partial class CustomerInstrumentService
             .OrderByDescending(row => row.ReceivedAtUtc).ThenByDescending(row => row.Id)
             .Take(ListPageSize + 1)
             .ToListAsync(cancellationToken);
-        // The footer: every matching instrument, not only this page (summed exactly in memory).
-        var footerRows = await matching
-            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.Status, row.CurrencyId, row.AmountText })
-            .ToListAsync(cancellationToken);
-        var facts = footerRows.Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText)).ToList();
-        // md.2: the remaining sum, by the one documentary-risk rule (called, never re-written); null = Unavailable.
-        var remaining = await RemainingAsync(companyId,
-            footerRows.Where(row => RemainingStatuses.Contains(row.Status))
-                .Select(row => new RemainingFact(row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId)).ToList(),
-            cancellationToken);
         var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
+        IReadOnlyList<CustomerInstrumentListTotal> totals = [];
+        if (includeTotals)
+        {
+            // The footer: every matching instrument, not only this page (summed exactly in memory). #1377 review P2-2
+            // (SINAN-CEVAP 7704604342 md.2, read with its question 7704488260): an opening reversal is in none of the footer's
+            // figures unless the reader asked for exactly those (status filter OpeningReversed: their count and face value are
+            // shown, and nothing of them remains). The rows stay in the list either way.
+            var openingReversed = (int)CustomerInstrumentStatus.OpeningReversed;
+            var footerQuery = filter.Status == CustomerInstrumentStatus.OpeningReversed
+                ? matching
+                : matching.Where(row => row.Status != openingReversed);
+            var footerRows = await footerQuery
+                .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.Status, row.CurrencyId, row.AmountText })
+                .ToListAsync(cancellationToken);
+            var facts = footerRows.Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText)).ToList();
+            // md.2: the remaining sum, by the one documentary-risk rule (called, never re-written); null = Unavailable.
+            // #1377 review P2-1 (a): not read at all when no amount may be shown.
+            var remaining = Disclosure(amount) != AmountDisclosure.Visible
+                ? null
+                : await RemainingAsync(companyId,
+                    footerRows.Where(row => RemainingStatuses.Contains(row.Status))
+                        .Select(row => new RemainingFact(row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId)).ToList(),
+                    cancellationToken);
+            if (CustomerInstrumentListTotals.Build(facts, remaining, Disclosure(amount)) is not { } built)
+            {
+                return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Unavailable, null);
+            }
+
+            totals = built;
+        }
+
         var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context))
         {
             return new ReadResult<CustomerInstrumentPage>(ReadRefusal(again), null);
-        }
-
-        if (CustomerInstrumentListTotals.Build(facts, remaining, Disclosure(amount)) is not { } totals)
-        {
-            return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Unavailable, null);
         }
 
         var page = rows.Take(ListPageSize).ToList();
@@ -241,23 +269,44 @@ public sealed partial class CustomerInstrumentService
     ];
 
     /// <summary>
-    /// md.2: per currency, the sum of what the documentary-risk rule counts for each given instrument, the rule read once per
-    /// customer account exactly as the Sales risk reads it. Null when the rule cannot answer for an account, or does not
+    /// md.2: per currency, the sum of what the documentary-risk rule counts for each given instrument, exactly as the Sales risk
+    /// reads it for each customer account (party + company account). #1377 review P2-1 (c): the accounts' instruments are read
+    /// in ONE query and handed to the rule's row overload (<see cref="FinanceSalesPartyRiskReadPortV1.DocumentaryRow"/>) per
+    /// account — every in-risk instrument of that party and account, not only the filtered ones, because the rule's cap pool
+    /// depends on all of them. The rule's own reads (linked items, the receivable pool) stay per account inside the rule; they
+    /// are not batched here, so the formula is not written twice. Null when the rule cannot answer for an account, or does not
     /// count an instrument it should (the footer then shows the remaining sum as Unavailable; nothing is estimated).
     /// </summary>
     private async Task<IReadOnlyDictionary<Guid, FinanceExactDecimalText>?> RemainingAsync(Guid companyId,
         IReadOnlyList<RemainingFact> facts, CancellationToken cancellationToken)
     {
+        var accounts = facts.Select(fact => (fact.PartyId, fact.CompanyAccountId)).ToHashSet();
+        var accountIds = accounts.Select(account => account.CompanyAccountId).Distinct().ToList();
         var counted = new Dictionary<Guid, FinanceSalesPartyRiskReadPortV1.DocumentaryInstrument>();
-        foreach (var account in facts.Select(fact => (fact.PartyId, fact.CompanyAccountId)).Distinct())
+        if (accountIds.Count > 0)
         {
-            if (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, companyId, account.PartyId,
-                    account.CompanyAccountId, cancellationToken) is not { } rows)
+            var statuses = RemainingStatuses;
+            var read = await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && accountIds.Contains(row.CompanyAccountId)
+                    && statuses.Contains(row.Status))
+                .Select(row => new
+                {
+                    row.CompanyAccountId,
+                    Row = new FinanceSalesPartyRiskReadPortV1.DocumentaryRow(row.Id, row.PartyId, row.Status, row.CurrencyId,
+                        row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn),
+                })
+                .ToListAsync(cancellationToken);
+            var byAccount = read.ToLookup(item => (item.Row.PartyId, item.CompanyAccountId), item => item.Row);
+            foreach (var account in accounts)
             {
-                return null;
-            }
+                if (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, companyId,
+                        account.CompanyAccountId, [.. byAccount[account]], cancellationToken) is not { } rows)
+                {
+                    return null;
+                }
 
-            foreach (var row in rows) counted[row.Id] = row;
+                foreach (var row in rows) counted[row.Id] = row;
+            }
         }
 
         var sums = new Dictionary<Guid, FinanceExactDecimalText>();

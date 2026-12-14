@@ -336,7 +336,8 @@ export const LIST_FOOTER = {
   amount: 'Tutar toplamı',
   remaining: 'Kalan (tahsil edilmemiş)',
   notice: 'Toplamlar sunucudan gelir ve filtreye uyan bütün evrakları kapsar (yalnız bu sayfayı değil). Kalan; portföyde, '
-    + 'bankada, karşılıksız/protestolu ve ciroda henüz ödenmemiş evrakların müşteri risk ekranındaki evraklı risk tutarıdır.',
+    + 'bankada, karşılıksız/protestolu ve ciroda henüz ödenmemiş evrakların müşteri risk ekranındaki evraklı risk tutarıdır. '
+    + 'Açılışta ters kaydı yapılmış evraklar listede görünür ama toplamlara yalnız o durumla filtrelendiğinde girer.',
 } as const
 
 export const SLIP = {

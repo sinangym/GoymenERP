@@ -4350,7 +4350,6 @@ public static partial class FinanceEndpoints
         }
     }
 
-    /// <summary>The request's server context: company, actor and correlation are never request data.</summary>
     /// <summary>H-4: an optional query date is absent, or given exactly once as an exact ISO date equal to the bound one.</summary>
     private static bool OptionalIsoDate(IQueryCollection query, string name, DateOnly? bound)
     {
@@ -4362,6 +4361,7 @@ public static partial class FinanceEndpoints
         return raw.Count == 1 && FinanceIsoDate.TryParse(raw[0], out var iso) && bound == iso;
     }
 
+    /// <summary>The request's server context: company, actor and correlation are never request data.</summary>
     private static FinanceContext Context(ICompanyContext companyContext, ICurrentUser currentUser,
         ICorrelationContext correlation) =>
         new FinanceContext(companyContext.CompanyId, currentUser.UserId ?? string.Empty, correlation.CorrelationId,

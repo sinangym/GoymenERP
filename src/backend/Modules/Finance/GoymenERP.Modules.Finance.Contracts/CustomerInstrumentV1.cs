@@ -221,7 +221,8 @@ public sealed record CustomerInstrumentDetail(
 
 /// <summary>
 /// One page of the portfolio. H-4: <paramref name="Totals"/> is the footer — per currency, the count and the exact face
-/// value sum of EVERY instrument the list's filter matches (not only this page), computed by the server.
+/// value sum of EVERY instrument the list's filter matches (not only this page), computed by the server. Empty on an internal
+/// page read without the footer (<see cref="ICustomerInstrumentListReader.ListPageAuthorizedAsync"/>).
 /// </summary>
 public sealed record CustomerInstrumentPage(Guid CompanyId, IReadOnlyList<CustomerInstrumentView> Items, string? NextCursor,
     IReadOnlyList<CustomerInstrumentListTotal> Totals);

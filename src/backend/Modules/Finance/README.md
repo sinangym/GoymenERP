@@ -1420,3 +1420,25 @@ beyanı değişmez. Sürüm bir artar; eski sürümle hazırlanmış bir onay `v
 dosyasında hazırlanmış satırlar hesabı kimlikle sakladığı için kod değişikliğinden etkilenmez. Kodu **kaldırmak** kararın
 kapsamında değildir ("kod verme veya değiştirme") ve sunulmaz. F-04 listesinde öneren yetkisi olan kişiye her satırda
 "Kodu ver/değiştir" kontrolü gösterilir; sunucunun kod retleri alanın yanında gösterilir.
+
+### H-4 çek/senet listesi: filtreler, footer ve bordro (#1377)
+
+- `GET /finance/customer-instruments`: `dueFrom`, `dueTo`, `status`, `bankName` filtreleri sunucuda uygulanır. Sayfa yanıtındaki
+  `totals` para birimi başına adet, tutar toplamı ve kalandır. Toplamlar filtreye uyan bütün evrakları kapsar, yalnız
+  dönen sayfayı değil. Cursor filtreye bağlıdır.
+- **Kalan** (SINAN-CEVAP 7704604342 md.2): portföyde, bankada, karşılıksız/protestolu ve ciroda henüz ödenmemiş evrakların
+  toplamıdır. Her evrak, tek evraklı risk kuralının (`FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync`, satır
+  aşırı yüklemesi) verdiği tutarla sayılır. Bu yüzden kalan, Sales riskindeki evraklı riskle aynı rakamdır. Kural cevap
+  veremezse `Unavailable` döner; tutar yetkisi yoksa kalan hiç hesaplanmaz (`Redacted`).
+- **Açılış ters kaydı (uygulama ayrıntısı, geri alınabilir; #1377 review P2-2):** md.2 cevabını sorunun bağlamıyla
+  (7704488260: "filtre uygulanmamış footer'a OpeningReversed girsin mi") okuduk. Buna göre ters kaydı yapılmış açılış evrakı
+  footer'ın adet, tutar ve kalanına girmez; satır listede görünmeye devam eder. Kullanıcı açıkça `status=OpeningReversed`
+  ile filtrelerse adet ve tutar gösterilir, kalan 0 olur. Bu karar tek bir sorguda (`CustomerInstrumentService.List.cs`,
+  `footerQuery`) uygulanır; farklı bir karar gelirse oradan geri alınır.
+- Footer yalnız HTTP listesinde okunur. İç sayfa gezicileri (AI aracı) footer'sız okur:
+  `ICustomerInstrumentListReader.ListPageAuthorizedAsync` veya `ICustomerInstrumentService.ListAuthorizedAsync`.
+- `GET /finance/customer-instruments/slip-pdf?direction=Entry|Exit&from&to`: Çek Giriş / Çıkış Bordrosu
+  (SINAN-CEVAP 7704604342 md.3).
+  - Giriş: alınan evrak ve bankadan portföye geri alınan evrak.
+  - Çıkış: ciro, bankaya tahsile verme, müşteriye iade.
+  - Bordroya girmeyenler: tahsil edilen evrak ve açılışta devreden evrak.

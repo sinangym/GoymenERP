@@ -13,6 +13,9 @@ import { LIST_FILTER, LIST_FOOTER, LIST_TABLE_LABEL, PORTFOLIO_EMPTY, SLIP } fro
 import { AMOUNT_UNAVAILABLE } from './financeText'
 import { NO_REPLY, body, found, recordingPort, renderFinance } from './testHarness'
 
+const boundary = vi.hoisted(() => ({ capture: () => ({ actorId: 'SENTETIK-actor' }), report: vi.fn() }))
+vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => boundary }))
+
 type ListRequest = { readonly cursor: string | null; readonly filter: Record<string, unknown> }
 
 function listPort(answer: (request: ListRequest) => ReturnType<typeof found> | Promise<ReturnType<typeof found>>) {
@@ -29,6 +32,7 @@ function listRequests(reads: readonly { readonly method: string; readonly reques
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  boundary.report.mockReset()
 })
 
 describe('CustomerInstrumentPortfolio — H-4 list', () => {
@@ -223,6 +227,29 @@ describe('CustomerInstrumentPortfolio — H-4 slip PDF', () => {
     code = null
     fireEvent.click(within(slip).getByRole('button', { name: SLIP.exit }))
     await within(slip).findByText(SLIP.unavailable)
+  })
+
+  it('reports a 401 or 403 slip answer to the shell auth boundary with the snapshot taken before the request', async () => {
+    let status = 401
+    const { fetchMock } = stubPdf(() => new Response(null, { status }))
+    const slip = await renderList()
+    fireEvent.change(within(slip).getByLabelText(SLIP.from), { target: { value: '2026-09-01' } })
+    fireEvent.change(within(slip).getByLabelText(SLIP.to), { target: { value: '2026-09-30' } })
+    fireEvent.click(within(slip).getByRole('button', { name: SLIP.entry }))
+    await within(slip).findByText(SLIP.unauthenticated)
+    expect(boundary.report).toHaveBeenCalledWith(401, { actorId: 'SENTETIK-actor' })
+
+    status = 403
+    fireEvent.click(within(slip).getByRole('button', { name: SLIP.exit }))
+    await within(slip).findByText(SLIP.denied)
+    expect(boundary.report).toHaveBeenLastCalledWith(403, { actorId: 'SENTETIK-actor' })
+
+    // Any other refusal is the slip's own message, not the shell's.
+    status = 503
+    fireEvent.click(within(slip).getByRole('button', { name: SLIP.exit }))
+    await within(slip).findByText(SLIP.unavailable)
+    expect(boundary.report).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('does not save an answer that is not a PDF', async () => {

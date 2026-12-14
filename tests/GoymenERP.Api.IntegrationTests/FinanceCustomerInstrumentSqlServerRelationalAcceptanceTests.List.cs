@@ -77,10 +77,12 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var atBank = await PageAsync(CompanyA, a, new(null, null, CustomerInstrumentStatus.AtBankForCollection, null));
         Assert.Equal(first.Id, Assert.Single(atBank.Items).Id);
 
-        // A bank fragment with LIKE wildcards is matched as text, not as a pattern.
-        var wildcard = await PageAsync(CompanyA, a, new(null, null, null, "%"));
-        Assert.Empty(wildcard.Items);
-        Assert.Empty(wildcard.Totals);
+        // A bank fragment with LIKE wildcards is matched as text, not as a pattern (#1377 review P3-2: %, _ and [).
+        foreach (var pattern in new[] { "%", "_", "[", "[A-Z]", "SENTETIK_Alfa" })
+        {
+            var wildcard = await PageAsync(CompanyA, a, new(null, null, null, pattern));
+            Assert.True(wildcard.Items.Count == 0 && wildcard.Totals.Count == 0, pattern);
+        }
 
         var companyB = await PageAsync(CompanyB, b, new(null, null, null, "Beta"));
         Assert.Equal("SENTETIK-H4-SQL-B", Assert.Single(companyB.Items).SerialNumber);
@@ -231,7 +233,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         }
 
         var before = await FooterAsync();
-        Assert.Equal((2, "600.00", "100.00"), (before.Count, before.Amount.Money!.Amount, before.Remaining.Money!.Amount));
+        // #1377 review P2-2: the opening reversal (500) is listed but in no footer figure.
+        Assert.Equal((1, "100.00", "100.00"), (before.Count, before.Amount.Money!.Amount, before.Remaining.Money!.Amount));
         Assert.Equal(100.00m, await SalesDocumentaryAsync());
 
         var payment = await CollectAsync(run, owners, "SENTETIK-H4-KALAN-TAHSIL", "30.00", "h4-kalan-pay");
@@ -241,6 +244,15 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var after = await FooterAsync();
         Assert.Equal("70.00", after.Remaining.Money!.Amount);
         Assert.Equal(70.00m, await SalesDocumentaryAsync());
+
+        // Asked for explicitly: the reversal's count and face value, nothing remaining.
+        await using (var reader = run.Instruments(CompanyA, owners))
+        {
+            var only = (await ((ICustomerInstrumentListReader)reader.Service).ListAuthorizedAsync(reader.Context,
+                new(null, null, CustomerInstrumentStatus.OpeningReversed, null), null, CancellationToken.None)).Resource!;
+            Assert.Equal((reversed, 1, "500.00", "0.00"), (Assert.Single(only.Items).Id, only.Totals.Single().Count,
+                only.Totals.Single().Amount.Money!.Amount, only.Totals.Single().Remaining.Money!.Amount));
+        }
 
         // Without the amount grant the remaining sum is withheld like every amount.
         await using var blind = run.Instruments(CompanyA, owners, permissions: new DenyAmount());

@@ -124,6 +124,12 @@ describe('customer instrument decoders', () => {
       instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], null as unknown as Record<string, unknown>[]),
     ]
     for (const body of refused) expect(decodeCustomerInstrumentPage(body, INSTRUMENT_COMPANY).ok).toBe(false)
+
+    // #1377 review P2-2: an opening reversal is listed without a footer line of its own (it is in no footer figure).
+    const reversal = instrumentBody({ status: 'OpeningReversed' })
+    expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [reversal], []), INSTRUMENT_COMPANY).ok).toBe(true)
+    expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [reversal, instrumentBody()], []),
+      INSTRUMENT_COMPANY).ok).toBe(false)
   })
 
   it('P2-e3 / P2-e3c: a settled dishonoured instrument decodes with its label, may keep its endorsee, and refuses a bank', () => {
