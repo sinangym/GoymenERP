@@ -37,11 +37,15 @@ public sealed record InventoryStockPositionQueryV1(
     decimal? ThicknessMaxMm = null,
     decimal? WidthMm = null,
     decimal? WidthMinMm = null,
-    decimal? WidthMaxMm = null)
+    decimal? WidthMaxMm = null,
+    decimal? LengthMm = null,
+    decimal? LengthMinMm = null,
+    decimal? LengthMaxMm = null)
 {
     public bool HasTypedProductFilter => ProductFamilyId.HasValue
         || ThicknessMm.HasValue || ThicknessMinMm.HasValue || ThicknessMaxMm.HasValue
-        || WidthMm.HasValue || WidthMinMm.HasValue || WidthMaxMm.HasValue;
+        || WidthMm.HasValue || WidthMinMm.HasValue || WidthMaxMm.HasValue
+        || LengthMm.HasValue || LengthMinMm.HasValue || LengthMaxMm.HasValue;
 }
 
 /// <summary>
@@ -74,7 +78,10 @@ public sealed record InventoryStockProductFilterV1(
     decimal? ThicknessMaxMm,
     decimal? WidthMm,
     decimal? WidthMinMm,
-    decimal? WidthMaxMm);
+    decimal? WidthMaxMm,
+    decimal? LengthMm = null,
+    decimal? LengthMinMm = null,
+    decimal? LengthMaxMm = null);
 
 public sealed record InventoryStockPositionsV1(
     IReadOnlyList<InventoryStockPositionV1> Items,

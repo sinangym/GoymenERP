@@ -621,7 +621,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // B2a (per-card family refusal in batch reads): +1 family-less stock-display batch SQL fact, ordinal-sorted; value from guard_fingerprint.py (6a27085e… -> 78a8912f…).
                 // B2b (SINAN-CEVAP 2026-12-09, family before activation in stockable groups): +1 activation SQL fact, ordinal-sorted; value from guard_fingerprint.py (78a8912f… -> 6e4ca891…).
                 // Re-fingerprinted for #1293 A P2-2: train-side facts (B2c-1 / tren-7), value from guard_fingerprint.py (6e4ca891… -> 521532a3…).
-                "521532a38442730eeabdb87d585d5029eb2c74ed1737810c790c7986b1fc8e58",
+                // Ekran kontrolü 14 Aralık: +1 price-list Work inbox SQL fact, ordinal-sorted; value from guard_fingerprint.py (521532a3… -> 48c351be…).
+                "48c351be32cc5d23a085cead1d0f72a2f5298b9629be00890842cb1b1e4d8c03",
 
             // purchasing
             // Purchasing supplier filter: +1 company-scoped cursor-paging SQL fact, kept ordinal-sorted.
@@ -1035,7 +1036,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change) (3689fb39… -> 31aec6fd…).
                 // B2c-3: invoice lines of a service line (nullable dispatch facts, CK_InvoiceLines_Source, ServiceUnitIsKilogram, the active-share
                 // index filtered to shipment lines, an order-line index) and DraftCancellations.InvoicedServiceLinesJson; no query-filter bypass (31aec6fd… -> 540446ed…).
-                "540446ed718b4e03220a5832041c8bf37240b3a8650a380a9ec99e4f7c2746bc",
+                // #97 (KLN-D126 report read): non-unique IX_CustomerReturns_CustomerDocumentDate (CompanyId, CustomerDocumentDate);
+                // no query-filter bypass (540446ed… -> 1be8c851…).
+                "1be8c851c11cb1166b62acf1b8e94b7fc11ff0758c079e632b7f1612af69c117",
             // LOG-4a: company-scoped like Organization; every tenant row (instructions, lines, shares, attempts) and
             // AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/"

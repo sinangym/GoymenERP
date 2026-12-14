@@ -117,8 +117,11 @@ export const OPENING_BALANCE_TEXT = {
 /** The period notice when entry is not possible: the list and the forms are not shown then. */
 export const OPENING_PERIOD_NOTICE: Readonly<Record<Exclude<OpeningPeriodState, 'Open'>, string>> = {
   Closed: 'Açılış dönemi kapalı; açılış bakiyesi girilemez ve önceki açılışlar bu ekranda gösterilmez.',
-  Unavailable: 'Açılış dönemi ayarı Ayarlar\'dan şu anda okunamıyor; açılış bakiyesi girilemez.',
+  Unavailable: 'Açılış dönemi Ayarlar\'da henüz tanımlanmamış ya da şu anda okunamıyor; açılış bakiyesi girilemez. Tanımlı değilse önce Ayarlar\'da finans açılış dönemini açın.',
 }
+
+/** The link to the Settings screen under the Unavailable notice; the Settings screen itself checks the permission. */
+export const OPENING_PERIOD_SETTINGS_LINK = 'Ayarlar → Finans açılış dönemi'
 
 export const OPENING_BALANCE_SUCCESS: Readonly<Record<OpeningBalanceOperation, string>> = {
   propose: 'Açılış bakiyesi önerildi; başka bir yetkilinin onayını bekliyor.',

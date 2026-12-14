@@ -39,6 +39,7 @@ import { UserMenu } from './UserMenu'
 import { PALETTE_TEXT } from './commandPalette/paletteText'
 import { browserStorage } from './commandPalette/recentScreens'
 import { useRecentScreenTracker } from './commandPalette/useRecentScreens'
+import { TodayRatesChip } from './TodayRates'
 import styles from './AppShell.module.css'
 import nativeStyles from '../ui/nativeControls.module.css'
 
@@ -613,6 +614,8 @@ export function AppShell() {
             {PALETTE_TEXT.open}
             <kbd className={styles.paletteShortcut} aria-hidden="true">{PALETTE_TEXT.shortcutHint}</kbd>
           </button>
+          {/* H-11: today's approved USD/EUR selling rates, read-only, for an actor who may read rates. */}
+          <TodayRatesChip />
           {/* Menü dilimi 6c: "+ Yeni" offers the palette's create screens the actor may open. */}
           <NewMenu />
           {identity && <CompanySetupLink key={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} binding={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} />}
@@ -630,7 +633,7 @@ export function AppShell() {
             {AI_TEXT.toggle}
           </button>
 
-          {/* A-PG4: the user menu; its panel holds the "Görünüm: Cam efekti" switch (off by default). */}
+          {/* A-PG4: the user menu; its panel holds the "Görünüm: Cam efekti" switch (on by default, #1189 7699096055 md.4). */}
           <UserMenu displayName={identity ? identity.displayName : null} />
           {localAccount ? <LogoutControl onSignedOut={completeLogout} /> : null}
         </header>

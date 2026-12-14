@@ -4,10 +4,12 @@ import { expect, test, type Page } from '@playwright/test'
 /**
  * Premium Glass A-PG3 — the shell's glass surfaces in three states. Nothing is mocked or intercepted.
  *
- * - default: no `data-goy-glass`; every glass surface is solid.
- * - glass: the saved choice `goy.ui.glass` = `soft` (what the A-PG4 "Görünüm: Cam efekti" switch stores), applied by
- *   the app before its first paint; the surfaces are translucent at the themes/glass.css levels.
- * - reduced transparency: glass asked for, but prefers-reduced-transparency: reduce; everything is solid again.
+ * - default: a user who never chose (no `goy.ui.glass` key). Since SINAN-CEVAP #1189 7699096055 md.4 (14 Dec 2026)
+ *   Premium Glass is the default look: `data-goy-glass` = `soft`, applied before the first paint; the surfaces are
+ *   translucent at the themes/glass.css levels.
+ * - off: the saved choice `goy.ui.glass` = `off` (what the A-PG4 "Görünüm: Cam efekti" switch stores when turned
+ *   off); no `data-goy-glass`, every glass surface is solid.
+ * - reduced transparency: the default (glass on), but prefers-reduced-transparency: reduce; everything is solid.
  *
  * In each state the shell, with the command palette open, is scanned with axe (WCAG 2.0–2.2 A/AA, no rule
  * disabled), and every visible text node on a glass surface is measured against the worst background it can sit over:
@@ -15,9 +17,9 @@ import { expect, test, type Page } from '@playwright/test'
  * sidebar (in the page flow; the mobile drawer floats over a scrim darker than white, so white still bounds it).
  */
 
-type GlassState = 'default' | 'glass' | 'reduced-transparency'
+type GlassState = 'default' | 'off' | 'reduced-transparency'
 
-const STATES: readonly GlassState[] = ['default', 'glass', 'reduced-transparency']
+const STATES: readonly GlassState[] = ['default', 'off', 'reduced-transparency']
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 async function open(page: Page, state: GlassState): Promise<void> {
@@ -26,12 +28,12 @@ async function open(page: Page, state: GlassState): Promise<void> {
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] })
   }
   // The saved choice, written before the app starts, exactly as the switch stores it (A-PG4). The default state is a
-  // user who never chose: no key at all (#1304 review).
-  if (state !== 'default') await page.addInitScript(() => window.localStorage.setItem('goy.ui.glass', 'soft'))
+  // user who never chose: no key at all (#1304 review); glass is on for them (md.4).
+  if (state === 'off') await page.addInitScript(() => window.localStorage.setItem('goy.ui.glass', 'off'))
   await page.goto('/')
   await expect(page.locator('header').first()).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('navigation', { name: 'Modül navigasyonu' })).toBeVisible({ timeout: 30_000 })
-  expect(await page.evaluate(() => document.documentElement.getAttribute('data-goy-glass'))).toBe(state === 'default' ? null : 'soft')
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-goy-glass'))).toBe(state === 'off' ? null : 'soft')
 }
 
 /** The surfaces under test, read in the page: background, backdrop filter and every text node's colour. */
@@ -128,12 +130,12 @@ for (const state of STATES) {
       expect(surface.failures, `${surface.name} (${surface.background})`).toEqual([])
     }
     // The switch tells the truth about the state (A-PG4).
-    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', state === 'default' ? 'false' : 'true')
-    // The state really applied: translucent and blurred only in the glass state, solid otherwise.
+    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', state === 'off' ? 'false' : 'true')
+    // The state really applied: translucent and blurred only in the default (glass) state, solid otherwise.
     const palette = surfaces.find((s) => s.name === 'palette')
     const toolbar = surfaces.find((s) => s.name === 'toolbar')
     const sidebar = surfaces.find((s) => s.name === 'sidebar')
-    if (state === 'glass') {
+    if (state === 'default') {
       expect(toolbar?.background).toBe('rgba(255, 255, 255, 0.78)')
       expect(sidebar?.background).toBe('rgba(15, 31, 61, 0.88)')
       expect(palette?.backdropFilter).toMatch(/^blur\(14px\)/)
@@ -156,7 +158,9 @@ test('GLASS-PG3 phone: the user menu panel stays inside a 375 px screen and its 
   expect(box, 'panel not laid out').not.toBeNull()
   expect(box!.x).toBeGreaterThanOrEqual(0)
   expect(box!.x + box!.width).toBeLessThanOrEqual(375)
-  await glass.click()
+  // Glass is on by default (md.4): the switch starts checked, and the first click turns it off.
   await expect(glass).toHaveAttribute('aria-checked', 'true')
-  expect(await page.evaluate(() => document.documentElement.getAttribute('data-goy-glass'))).toBe('soft')
+  await glass.click()
+  await expect(glass).toHaveAttribute('aria-checked', 'false')
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-goy-glass'))).toBeNull()
 })

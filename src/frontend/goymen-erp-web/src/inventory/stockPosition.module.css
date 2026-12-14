@@ -734,3 +734,19 @@ tr:hover .filterButton,
 .cardQuantities .classMark {
   margin-left: 0;
 }
+
+/* H-10: the location legend above the list and the mark in each row's location cell. The mark's dot is decorative;
+   its text carries the meaning. On a narrow screen the legend wraps instead of widening the page. */
+.placeLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--goy-ds-space-2) var(--goy-ds-space-4);
+  min-width: 0;
+  margin: 0 0 var(--goy-ds-space-2);
+}
+
+.place {
+  display: inline-flex;
+  margin-top: var(--goy-ds-space-1);
+}

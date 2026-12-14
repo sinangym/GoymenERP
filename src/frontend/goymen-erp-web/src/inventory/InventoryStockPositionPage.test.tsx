@@ -135,6 +135,7 @@ const NO_FILTERS: StockPositionFilters = {
   q: '', productId: null, locationId: null, classification: null, owner: null,
   productFamilyId: null, thicknessMm: null, thicknessMinMm: null, thicknessMaxMm: null,
   widthMm: null, widthMinMm: null, widthMaxMm: null,
+  lengthMm: null, lengthMinMm: null, lengthMaxMm: null,
 }
 /** The Product owner's authorized family list (#695). The fixture row's own family code ("coil") is not in it. */
 const FAMILIES = [
@@ -212,7 +213,7 @@ describe('ST-01 on the #597 opt-in contract', () => {
       'P-1Galvaniz bantÜrün kartı',
       '1,5 × 1.250',
       // STOCK-LOCATION-2: the Organization owner's code and name from the 2.0 read, beside the authorised card link.
-      'HOL-1Hol 1 · Boy kesmeLokasyon kartı',
+      'HOL-1Hol 1 · Boy kesmeLokasyon kartıİç lokasyon',
       'Şirket malı',
     ])
     expect(screen.getByRole('link', { name: 'ROLL-1' }).getAttribute('href')).toBe(`/stok/etiket/${LABEL}`)
@@ -349,6 +350,36 @@ describe('ST-01 on the #597 opt-in contract', () => {
       'Şirket malıMalı tutan: —',
     ])
     expect(main().textContent).not.toContain('Emanet')
+  })
+
+  it('H-10: marks each place as internal or external from the holder, in text, with a legend above the list', async () => {
+    api.page.mockResolvedValue(ready([
+      row(),
+      row({ labelId: LABEL_2, labelCode: 'ROLL-2', custodianKind: 'Counterparty', custodianId: COUNTERPARTY }),
+      row({ labelId: LABEL_3, labelCode: 'ROLL-3', custodianId: GROUP_COMPANY }),
+    ]))
+    mount()
+    await screen.findByRole('link', { name: 'ROLL-1' })
+    const legend = screen.getByTestId('stock-place-legend')
+    expect(legend.getAttribute('aria-label')).toBe('Lokasyon açıklaması')
+    expect(legend.textContent).toContain('İç lokasyon')
+    expect(legend.textContent).toContain('Dış lokasyon (cari elinde)')
+    const place = (code: string) => bodyRow(code).querySelector('[data-tone]')
+    expect(place('ROLL-1')?.textContent).toBe('İç lokasyon')
+    expect(place('ROLL-1')?.getAttribute('data-tone')).toBe('neutral')
+    expect(place('ROLL-2')?.textContent).toBe('Dış lokasyon (cari elinde)')
+    expect(place('ROLL-2')?.getAttribute('data-tone')).toBe('info')
+    // A company holder that is not the selected company is not guessed.
+    expect(place('ROLL-3')).toBeNull()
+    // The dot is decorative; only the text is read.
+    expect(legend.querySelectorAll('[aria-hidden="true"]').length).toBe(2)
+  })
+
+  it('H-10: shows no legend when the list is empty', async () => {
+    api.page.mockResolvedValue(ready([]))
+    mount()
+    await screen.findByText('Bu şirkette eşleşen fiziksel stok yok.')
+    expect(screen.queryByTestId('stock-place-legend')).toBeNull()
   })
 
   it.each([
@@ -681,7 +712,7 @@ describe('ST-01 on a phone', () => {
     expect(facts(items[0])).toEqual([
       ['Ürün', 'P-1Galvaniz bant'],
       ['Ölçü (mm)', '1,5 × 1.250'],
-      ['Lokasyon', 'HOL-1Hol 1 · Boy kesme'],
+      ['Lokasyon', 'HOL-1Hol 1 · Boy kesmeİç lokasyon'],
       ['Mal sahibi', 'Şirket malı'],
       ['Fiziksel kg', '10'],
       ['Bloklu kg', '2'],
@@ -1109,7 +1140,7 @@ describe('ST-01 location display (#607 2.0)', () => {
     api.page.mockResolvedValue(ready([longRow()]))
     mount()
     const tr = (await screen.findByRole('link', { name: 'ROLL-1' })).closest('tr')!
-    expect(cellTexts(tr)[3]).toBe(`TS-B-HOL-02-BK-0001${LONG_NAME}Lokasyon kartı`)
+    expect(cellTexts(tr)[3]).toBe(`TS-B-HOL-02-BK-0001${LONG_NAME}Lokasyon kartıİç lokasyon`)
     const name = within(tr).getByText(LONG_NAME)
     expect(name.textContent).toBe(LONG_NAME)
     expect(name.getAttribute('title')).toBeNull()
@@ -1121,7 +1152,7 @@ describe('ST-01 location display (#607 2.0)', () => {
     stubViewport(false)
     mount()
     const tr = (await screen.findByRole('link', { name: 'ROLL-1' })).closest('tr')!
-    expect(cellTexts(tr)[3]).toBe('HOL-1Hol 1 · Boy kesme')
+    expect(cellTexts(tr)[3]).toBe('HOL-1Hol 1 · Boy kesmeİç lokasyon')
     expect(within(tr).queryByRole('link', { name: 'Lokasyon kartı' })).toBeNull()
   })
 
@@ -1131,7 +1162,7 @@ describe('ST-01 location display (#607 2.0)', () => {
     mount()
     const card = within(await screen.findByTestId('stock-position-cards')).getAllByRole('listitem')[0]
     const location = within(card).getAllByRole('term').find((term) => term.textContent === 'Lokasyon')!.nextElementSibling!
-    expect(location.textContent).toBe(`TS-B-HOL-02-BK-0001${LONG_NAME}`)
+    expect(location.textContent).toBe(`TS-B-HOL-02-BK-0001${LONG_NAME}İç lokasyon`)
   })
 
   it('filters by the row\'s exact location id and names it with the published code and name', async () => {
@@ -1331,6 +1362,35 @@ describe('ST-01 typed filters behind "Tüm filtreler"', () => {
     expect((screen.getByRole('textbox', { name: 'Kalınlık (mm)' }) as HTMLInputElement).value).toBe('1,250')
   })
 
+  it('H-10: applies a length range and an exact length, sends them to the server and keeps them in the address', async () => {
+    const user = userEvent.setup()
+    mount()
+    await screen.findByRole('link', { name: 'ROLL-1' })
+    await openFilters(user)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Boy koşulu' }), 'Aralık')
+    await user.type(screen.getByRole('textbox', { name: 'Boy alt sınır (mm)' }), '2000')
+    await user.type(screen.getByRole('textbox', { name: 'Boy üst sınır (mm)' }), '3000,5')
+    await apply(user)
+    await waitFor(() => expect(api.page).toHaveBeenLastCalledWith(
+      COMPANY, { ...NO_FILTERS, lengthMinMm: '2000', lengthMaxMm: '3000.5' }, null, expect.any(AbortSignal)))
+    expect(address()).toBe('/stok/pozisyonlar?boyMin=2000&boyMaks=3000.5')
+    expect(chipTexts()).toEqual(['Boy: 2.000–3.000,5 mm'])
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Boy koşulu' }), 'Tam değer')
+    await user.type(screen.getByRole('textbox', { name: 'Boy (mm)' }), '2500')
+    await apply(user)
+    await waitFor(() => expect(api.page).toHaveBeenLastCalledWith(
+      COMPANY, { ...NO_FILTERS, lengthMm: '2500' }, null, expect.any(AbortSignal)))
+    expect(address()).toBe('/stok/pozisyonlar?boy=2500')
+    expect(chipTexts()).toEqual(['Boy: 2.500 mm'])
+  })
+
+  it('H-10: reads an exact length already in the address on arrival', async () => {
+    mount('/stok/pozisyonlar?boy=2500')
+    await screen.findByRole('link', { name: 'ROLL-1' })
+    expect(api.page).toHaveBeenCalledWith(COMPANY, { ...NO_FILTERS, lengthMm: '2500' }, null, expect.any(AbortSignal))
+  })
+
   it('applies a width range with both ends, one open end, and back to an exact value', async () => {
     const user = userEvent.setup()
     mount()
@@ -1476,6 +1536,8 @@ describe('ST-01 typed filters behind "Tüm filtreler"', () => {
     ['a fourth fraction digit', 'en=1250.0001'],
     ['zero', 'en=0'],
     ['a family that is not an id', 'aile=coil'],
+    ['a length minimum above the maximum', 'boyMin=3000&boyMaks=2000'],
+    ['an exact length with a range', 'boy=2500&boyMaks=3000'],
   ])('treats %s in a hand-edited address as no filter — never half a condition, never a 400', async (_, search) => {
     mount(`/stok/pozisyonlar?${search}`)
     await screen.findByRole('link', { name: 'ROLL-1' })
@@ -1689,9 +1751,9 @@ describe('ST-01 typed filters behind "Tüm filtreler"', () => {
     await screen.findByRole('link', { name: 'ROLL-1' })
     await openFilters(user)
     const form = screen.getByRole('form', { name: 'Ölçü filtreleri' })
-    expect(within(form).getAllByRole('group').map((group) => group.querySelector('legend')?.textContent)).toEqual(['Kalınlık', 'En'])
+    expect(within(form).getAllByRole('group').map((group) => group.querySelector('legend')?.textContent)).toEqual(['Kalınlık', 'En', 'Boy'])
     expect(screen.getByRole('button', { name: 'Ölçüleri uygula' }).getAttribute('type')).toBe('submit')
-    for (const name of ['Kalınlık (mm)', 'En (mm)']) {
+    for (const name of ['Kalınlık (mm)', 'En (mm)', 'Boy (mm)']) {
       const field = screen.getByRole('textbox', { name }) as HTMLInputElement
       expect(field.getAttribute('inputmode')).toBe('decimal')
       expect(field.type).toBe('text')

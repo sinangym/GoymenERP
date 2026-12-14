@@ -292,6 +292,44 @@ public sealed class ProductStockDisplayReferenceTests
     }
 
     [Fact]
+    public async Task Technical_match_filters_cut_sheets_by_their_own_nominal_length_exact_or_inclusive_range()
+    {
+        var short_ = Record(FirstId, 7, "PL-1", "SENTETIK kısa levha", 1.25m, 1250m, length: 2000m);
+        var long_ = Record(SecondId, 3, "PL-2", "SENTETIK uzun levha", 1.25m, 1250m, length: 3000m);
+        var world = new World([short_, long_], Definition(includeLength: true));
+        var selections = new ProductStockTechnicalMatchSelectionV1[] { new(FirstId, "7"), new(SecondId, "3") };
+
+        var range = await world.Service().MatchAsync(new(
+            selections, null, null, null, null, null, null, null, LengthMinMm: 2500m, LengthMaxMm: 3000m));
+        var exact = await world.Service().MatchAsync(new(
+            selections, null, null, null, null, null, null, null, LengthMm: 2000m));
+        var inclusiveMin = await world.Service().MatchAsync(new(
+            selections, null, null, null, null, null, null, null, LengthMinMm: 2000m));
+        var none = await world.Service().MatchAsync(new(
+            selections, null, null, null, null, null, null, null, LengthMaxMm: 1999.999m));
+
+        Assert.Equal(new ProductStockTechnicalMatchSelectionV1(SecondId, "3"), Assert.Single(range.Matches));
+        Assert.Equal(new ProductStockTechnicalMatchSelectionV1(FirstId, "7"), Assert.Single(exact.Matches));
+        Assert.Equal(2, inclusiveMin.Matches.Count);
+        Assert.Empty(none.Matches);
+    }
+
+    [Fact]
+    public async Task Technical_match_never_matches_a_length_filter_on_a_template_without_a_length()
+    {
+        var world = new World([Record(FirstId, 7, "P-1", "SENTETIK bant", 1.25m, 1250m)]);
+        var selections = new ProductStockTechnicalMatchSelectionV1[] { new(FirstId, "7") };
+
+        var unfiltered = await world.Service().MatchAsync(new(
+            selections, null, null, null, null, null, null, null));
+        var lengthFiltered = await world.Service().MatchAsync(new(
+            selections, null, null, null, null, null, null, null, LengthMinMm: 1m));
+
+        Assert.Single(unfiltered.Matches);
+        Assert.Empty(lengthFiltered.Matches);
+    }
+
+    [Fact]
     public async Task Missing_stale_and_invalid_versions_never_relabel_a_stock_row_with_current_identity()
     {
         var invalidId = Guid.NewGuid();

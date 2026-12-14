@@ -347,3 +347,15 @@
   margin: 0;
   padding-left: 1.25rem;
 }
+
+/* H-9: the lines-by-unit table scrolls inside its own box on a narrow screen; the page never scrolls sideways. */
+.unitColumnsWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-bottom: var(--goy-ds-space-4);
+}
+
+.unitColumnsWrap:focus-visible {
+  outline: 2px solid var(--goy-ds-color-accent);
+  outline-offset: 2px;
+}
