@@ -443,9 +443,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// opening <c>KarsiliksizEvrak</c> link, P2-e3, and — SINAN-CEVAP 7696971544 item 1 — the re-opened receivable of an
     /// instrument whose receivable the opening closed) counts only what is not yet collected on that item. A LIVE bounced /
     /// protested instrument (no opening status: a plain live cheque, a live endorsed one that came back unpaid; SINAN-CEVAP
-    /// 7697199223 item 3, "Açık alacakla sınırla") counts at most the account's open receivable in its currency: the pool is the open receivable
-    /// items <see cref="OpenReceivablesAsync"/> counts (same kinds and transfer shares) less the items a linked instrument
-    /// already holds, shared out oldest first (dishonour day, then due date, then id), each taking min(face value, what is left).
+    /// 7697199223 item 3, "Açık alacakla sınırla") counts at most the account's open receivable in its currency: the pool is
+    /// the open receivable items <see cref="OpenReceivablesAsync"/> counts (same kinds and transfer shares) less the items a
+    /// linked instrument already holds, shared out oldest first (dishonour day, then due date, then id), each taking min(face value, what is left).
     /// The same capped amount is its documentary and covering part. No status step follows from it; a 0 is a 0.
     /// </para>
     /// </summary>
