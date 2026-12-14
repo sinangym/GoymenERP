@@ -57,6 +57,15 @@ public static class AiDocumentReadingTiersV1
     public const string Ocr = "ocr";
     public const string PastedText = "pasted-text";
     public const string LocalModel = "local-model";
+
+    /// <summary>
+    /// AI-D78/AI-D83: the external model read the AI-D78-masked text or a cleared image. Like the local model, every value
+    /// it gives is a suggestion ("doğrulanmadı") until a deterministic check or the user confirms it.
+    /// </summary>
+    public const string ExternalModel = "external-model";
+
+    /// <summary>A model (local or external) produced the value: it is never verified on its own.</summary>
+    public static bool IsModel(string? source) => source is LocalModel or ExternalModel;
 }
 
 /// <summary>A field's verification state. Only <see cref="Verified"/> passed every deterministic check.</summary>
@@ -183,6 +192,37 @@ public sealed record AiDocumentDraftResponseV1(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? AnswerId { get; init; }
+
+    /// <summary>
+    /// AI-D83: at most a few short multiple-choice questions for fields still missing or unverified. The UI shows the
+    /// options; the chosen value is written into the owner's creation form by the user. Absent when there is none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AiDraftQuestionV1>? Questions { get; init; }
+
+    /// <summary>
+    /// AI-D78: the counterparty the company's own title list matched (decoded locally from a <c>CARI-n</c> code). A
+    /// suggestion for the owner form, not a verification; the tax identity match stays the verified path.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SuggestedCounterpartyPartyId { get; init; }
+}
+
+/// <summary>
+/// One short question (AI-D83 "eksik bilgi için en fazla birkaç kısa ve seçmeli soru"). <see cref="FieldCode"/> is an
+/// <see cref="AiDraftFieldCodesV1"/> code (the UI owns the Turkish wording); <see cref="LineNumber"/> is set for a line
+/// field. Options are values the user can pick; free entry stays on the owner form.
+/// </summary>
+public sealed record AiDraftQuestionV1(string FieldCode, int? LineNumber, IReadOnlyList<string> Options, string OptionSource);
+
+/// <summary>Where a question's options came from.</summary>
+public static class AiDraftQuestionOptionSourcesV1
+{
+    /// <summary>The matched product's offered units (owner data, deterministic).</summary>
+    public const string ProductUnits = "product-units";
+
+    /// <summary>The model's alternatives (suggestions; the owner form still checks the chosen value).</summary>
+    public const string ModelSuggestion = "model-suggestion";
 }
 
 public enum AiDocumentDraftStatusV1

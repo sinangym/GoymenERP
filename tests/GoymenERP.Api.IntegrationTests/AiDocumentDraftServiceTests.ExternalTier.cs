@@ -1,0 +1,242 @@
+using System.Text.Json;
+using GoymenERP.Api.Ai.DocumentDrafts;
+using GoymenERP.Api.Ai.External;
+using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.BuildingBlocks.Security.SecretStore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>
+/// AI-D78/AI-D83 external tier of "belgeden taslak": off by default, fills only what the deterministic tiers left open,
+/// every value stays unverified, a failure leaves the deterministic draft as it is, a photo with no local OCR is read only
+/// when the inspector clears it, the counterparty is matched locally from the company's own list, and at most a few short
+/// multiple-choice questions are returned. SENTETIK values only.
+/// </summary>
+public sealed partial class AiDocumentDraftServiceTests
+{
+    private const string ExternalOrderText = "SENTETIK Sipariş No: SO-88\nKUTU-40 Kutu profil 40x40x2 10 ADET 12,50";
+
+    [Fact]
+    public async Task The_external_tier_stays_off_by_default_even_with_a_reader()
+    {
+        var harness = new Harness { ExternalReader = new FakeExternalReader(Reading()) };
+
+        var result = await harness.Service().DraftAsync(Text(AiDocumentDraftKindsV1.SalesOrder, ExternalOrderText, AiDocumentTextSourcesV1.Pasted));
+
+        Assert.Equal(AiDocumentDraftStatusV1.Drafted, result.Status);
+        Assert.Empty(((FakeExternalReader)harness.ExternalReader).Inputs);
+        Assert.Null(result.Draft!.Questions);
+    }
+
+    [Fact]
+    public async Task The_external_tier_fills_only_open_header_fields_and_its_values_stay_unverified()
+    {
+        var reader = new FakeExternalReader(Reading());
+        var harness = ExternalHarness(reader);
+
+        var result = await harness.Service().DraftAsync(Text(AiDocumentDraftKindsV1.SalesOrder, ExternalOrderText, AiDocumentTextSourcesV1.Pasted));
+
+        var draft = result.Draft!;
+        AssertField(draft.Currency, AiDraftFieldStatusesV1.Unverified, "TRY", AiDraftReasonCodesV1.ModelSuggested);
+        Assert.Equal(AiDocumentReadingTiersV1.ExternalModel, draft.Currency.Source);
+        AssertField(draft.DocumentNumber, AiDraftFieldStatusesV1.Unverified, "SO-88");
+        Assert.Equal(Supplier, draft.SuggestedCounterpartyPartyId);
+        var input = Assert.Single(reader.Inputs);
+        Assert.Null(input.Image);
+    }
+
+    [Fact]
+    public async Task Questions_are_bounded_and_asked_only_for_fields_still_open()
+    {
+        var reading = Reading(
+            new AiDocumentModelQuestionV1(AiDraftFieldCodesV1.Currency, null, ["TRY", "USD", "EUR"]),
+            new AiDocumentModelQuestionV1(AiDraftFieldCodesV1.DocumentNumber, null, ["SO-88"]),
+            new AiDocumentModelQuestionV1(AiDraftFieldCodesV1.PayableAmount, null, ["125,00"]));
+        var harness = ExternalHarness(new FakeExternalReader(reading));
+        harness.Options.MaxClarifyingQuestions = 2;
+        harness.Options.MaxQuestionOptions = 2;
+
+        var result = await harness.Service().DraftAsync(Text(AiDocumentDraftKindsV1.SalesOrder, ExternalOrderText, AiDocumentTextSourcesV1.Pasted));
+
+        var questions = result.Draft!.Questions!;
+        Assert.InRange(questions.Count, 1, 2);
+        Assert.All(questions, question => Assert.InRange(question.Options.Count, 1, 2));
+        var currency = Assert.Single(questions, question => question.FieldCode == AiDraftFieldCodesV1.Currency);
+        Assert.Equal(["TRY", "USD"], currency.Options);
+        Assert.Equal(AiDraftQuestionOptionSourcesV1.ModelSuggestion, currency.OptionSource);
+    }
+
+    [Fact]
+    public async Task A_failing_external_tier_leaves_the_deterministic_draft()
+    {
+        var harness = ExternalHarness(new FakeExternalReader(null) { Throw = true });
+
+        var result = await harness.Service().DraftAsync(Text(AiDocumentDraftKindsV1.SalesOrder, ExternalOrderText, AiDocumentTextSourcesV1.Pasted));
+
+        Assert.Equal(AiDocumentDraftStatusV1.Drafted, result.Status);
+        AssertField(result.Draft!.DocumentNumber, AiDraftFieldStatusesV1.Unverified, "SO-88");
+        Assert.Equal(AiDraftReasonCodesV1.Missing, result.Draft.Currency.ReasonCode);
+    }
+
+    [Fact]
+    public async Task A_photo_without_local_ocr_goes_to_the_external_tier_as_an_image()
+    {
+        var reader = new FakeExternalReader(Reading());
+        var harness = ExternalHarness(reader);
+
+        var result = await harness.Service().DraftAsync(File(AiDocumentDraftKindsV1.SalesOrder, AiDocumentMediaTypesV1.Png, [137, 80, 78, 71, 1]));
+
+        Assert.Equal(AiDocumentDraftStatusV1.Drafted, result.Status);
+        Assert.Equal(AiDocumentReadingTiersV1.ExternalModel, result.Draft!.ReadingTier);
+        Assert.NotNull(Assert.Single(reader.Inputs).Image);
+    }
+
+    [Fact]
+    public async Task The_reader_matches_the_counterparty_from_the_company_list_and_never_sends_the_title()
+    {
+        var transport = new ExternalTransport();
+        transport.Body = JsonSerializer.Serialize(new
+        {
+            choices = new[]
+            {
+                new
+                {
+                    finish_reason = "stop",
+                    message = new
+                    {
+                        content = JsonSerializer.Serialize(new
+                        {
+                            documentNumber = "SO-1", documentDate = (string?)null, currency = (string?)null,
+                            counterpartyTaxId = (string?)null, counterpartyName = "CARI-1", payableAmount = (string?)null,
+                            lines = Array.Empty<object>(), questions = Array.Empty<object>(),
+                        }),
+                    },
+                },
+            },
+        });
+        var dictionary = new AiPersonalDataDictionaryV1([], [new AiCounterpartyDictionaryEntryV1(Supplier, "Sentetik Örnek Metal A.Ş.", false, null)]);
+        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport),
+            new ExternalPolicy(), new ExternalDictionary(dictionary));
+
+        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder,
+            "Sentetik Örnek Metal A.Ş. 10 ADET KUTU-40", null));
+
+        Assert.NotNull(reading);
+        Assert.Equal(Supplier, reading.CounterpartyPartyId);
+        Assert.DoesNotContain("Metal", Assert.Single(transport.Requests).JsonBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_extraction_schema_is_strict_and_has_no_tool_recipient_or_approval_field()
+    {
+        var schema = ExternalModelAiDocumentReader.Schema().ToJsonString();
+
+        Assert.Contains("\"additionalProperties\":false", schema, StringComparison.Ordinal);
+        foreach (var forbidden in new[] { "tool", "recipient", "approve", "permission" })
+            Assert.DoesNotContain(forbidden, schema, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Harness ExternalHarness(IAiDocumentExternalReaderV1 reader)
+    {
+        var harness = new Harness { ExternalReader = reader };
+        harness.Options.ExternalModelEnabled = true;
+        harness.Options.MaxClarifyingQuestions = 3;
+        harness.Options.MaxQuestionOptions = 4;
+        return harness;
+    }
+
+    private static AiDocumentExternalReadingV1 Reading(params AiDocumentModelQuestionV1[] questions)
+    {
+        var document = new AiExtractedDocumentV1();
+        document.TryFillHeader(AiDraftFieldCodesV1.DocumentNumber, new AiExtractedValueV1("MODEL-OVERRIDE", AiDocumentReadingTiersV1.ExternalModel));
+        document.TryFillHeader(AiDraftFieldCodesV1.Currency, new AiExtractedValueV1("TRY", AiDocumentReadingTiersV1.ExternalModel));
+        document.Lines.Add(new AiExtractedLineV1
+        {
+            ProductCode = new AiExtractedValueV1("KUTU-40", AiDocumentReadingTiersV1.ExternalModel),
+            Quantity = new AiExtractedValueV1("10", AiDocumentReadingTiersV1.ExternalModel),
+            Unit = new AiExtractedValueV1("ADET", AiDocumentReadingTiersV1.ExternalModel),
+        });
+        return new AiDocumentExternalReadingV1(document, Supplier, questions, 12);
+    }
+
+    private static AiExternalStructuredModelV1 ExternalModel(ExternalTransport transport) => new(
+        new ExternalOptionsMonitor(new AiExternalOptions
+        {
+            ActiveProvider = "sentetik-ana",
+            Providers =
+            [
+                new AiExternalProviderOptions
+                {
+                    Name = "sentetik-ana", Protocol = AiExternalProtocolsV1.OpenAiChatCompletions,
+                    Endpoint = "https://ai.example.invalid/v1", Model = "sentetik-model", ApiKeySecretName = "SENTETIK_AI_PROVIDER_KEY",
+                    MaxOutputTokens = 64, TimeoutSeconds = 5, MaxResponseBytes = 8192, PolicyRef = "SENTETIK-PROVIDER-POLICY",
+                    NoRetentionAttestationRef = "SENTETIK-NO-RETENTION", NoTrainingAttestationRef = "SENTETIK-NO-TRAINING",
+                    KvkkTransferAssessmentRef = "SENTETIK-KVKK",
+                },
+            ],
+        }),
+        [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
+        transport,
+        new ExternalSecrets(),
+        new UnavailableAiImagePersonalDataInspector(),
+        new ExternalHostEnvironment());
+
+    private sealed class FakeExternalReader(AiDocumentExternalReadingV1? reading) : IAiDocumentExternalReaderV1
+    {
+        public bool Throw { get; set; }
+        public List<AiDocumentExternalInputV1> Inputs { get; } = [];
+        public bool IsAvailable => true;
+
+        public Task<AiDocumentExternalReadingV1?> ReadAsync(AiDocumentExternalInputV1 input, CancellationToken cancellationToken = default)
+        {
+            Inputs.Add(input);
+            return Throw ? throw new InvalidOperationException("SENTETIK") : Task.FromResult(reading);
+        }
+    }
+
+    private sealed class ExternalTransport : IAiExternalTransportV1
+    {
+        public string Body { get; set; } = "{}";
+        public bool EgressAvailable => true;
+        public List<AiExternalHttpRequestV1> Requests { get; } = [];
+
+        public Task<AiExternalHttpResponseV1> SendAsync(AiExternalHttpRequestV1 request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new AiExternalHttpResponseV1(200, Body));
+        }
+    }
+
+    private sealed class ExternalSecrets : IErpSecretReaderV1
+    {
+        public ErpSecretV1? TryRead(string secretName) => new(secretName, "SENTETIK-KEY-" + Guid.NewGuid().ToString("N"));
+    }
+
+    private sealed class ExternalPolicy : IAiExternalEgressPolicySourceV1
+    {
+        public AiExternalEgressPolicyV1 Current() => new(true, [], false, "SENTETIK-POLICY");
+    }
+
+    private sealed class ExternalDictionary(AiPersonalDataDictionaryV1 dictionary) : IAiPersonalDataDictionarySourceV1
+    {
+        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) => Task.FromResult<AiPersonalDataDictionaryV1?>(dictionary);
+    }
+
+    private sealed class ExternalOptionsMonitor(AiExternalOptions value) : IOptionsMonitor<AiExternalOptions>
+    {
+        public AiExternalOptions CurrentValue => value;
+        public AiExternalOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<AiExternalOptions, string?> listener) => null;
+    }
+
+    private sealed class ExternalHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "GoymenERP.Api.IntegrationTests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

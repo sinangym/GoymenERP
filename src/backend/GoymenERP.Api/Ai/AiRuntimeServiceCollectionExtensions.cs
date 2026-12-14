@@ -201,6 +201,8 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddSingleton<IAiDocumentCounterpartyMatcherV1, UnconfiguredAiDocumentCounterpartyMatcher>();
         services.TryAddScoped<IAiDocumentProductMatcherV1, ProductCandidatesAiDocumentProductMatcher>();
         services.TryAddScoped<IAiDocumentSourceStoreV1, ObjectStoreAiDocumentSourceStore>();
+        // AI-D78/AI-D83 external tier: available only with a ready external provider and Ai:DocumentDrafts:ExternalModelEnabled.
+        services.TryAddScoped<IAiDocumentExternalReaderV1, ExternalModelAiDocumentReader>();
         services.AddScoped<AiDocumentDraftService>();
         // WP-C1: the approved write pipeline. Closed: Ai:Commands:Enabled is false, no command tool is allowlisted, the
         // SQL ledger persists state, but no command is enabled. YOL-D27: second approval with password re-entry.
