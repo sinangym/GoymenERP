@@ -9,6 +9,7 @@
  * #1189 7660186861 md.1: below the entries, `HomeCharts` draws three charts from real server reads only (no mock KPI),
  * each for an actor who already holds that read.
  *
+ * H-11 (hubvogal): under the intro, the quick actions row (`QuickActions`), each link only for an actor who may open it.
  * H-11 (hubvogal): above them, today's approved USD/EUR rates (`TodayRatesCard`), for an actor who may read rates.
  */
 
@@ -20,6 +21,7 @@ import { ApprovalsHomeEntry } from '../work/ApprovalsHomeEntry'
 import { NotificationsHomeEntry } from '../work/NotificationsPage'
 import { MyTasksHomeEntry } from '../work/MyTasksPage'
 import { HomeCharts } from './HomeCharts'
+import { QuickActions } from './QuickActions'
 import { TodayRatesCard } from './TodayRates'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
@@ -43,6 +45,7 @@ export function ShellHome() {
       <p>
         {featuresClosed ? T.featuresClosed : T.intro}
       </p>
+      <QuickActions />
       <ExceptionHome />
       <ApprovalsHomeEntry />
       <NotificationsHomeEntry />
