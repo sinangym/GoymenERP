@@ -226,6 +226,8 @@ describe('WP-B3 — belgeden taslak', () => {
     // jsdom's File has no arrayBuffer(); the panel reads the bytes with it.
     Object.defineProperty(image, 'arrayBuffer', { value: async () => new TextEncoder().encode('SENTETIK').buffer })
     const zone = panel.querySelector('[data-ai-draft-drop="true"]') as HTMLElement
+    // dragover must be cancelled, or a real browser opens the file instead of firing drop.
+    expect(fireEvent.dragOver(zone)).toBe(false)
     fireEvent.drop(zone, { dataTransfer: { files: [image] } })
     expect(await within(panel).findByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-siparis.png`)).toBeTruthy()
     await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
@@ -235,6 +237,9 @@ describe('WP-B3 — belgeden taslak', () => {
     const other = new File(['X'], 'SENTETIK-foto.jpg', { type: 'image/jpeg' })
     await userEvent.upload(photo, other)
     expect(await within(panel).findByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-foto.jpg`)).toBeTruthy()
+    // A cancelled chooser (empty list) keeps the current choice.
+    fireEvent.change(within(panel).getByLabelText(DRAFT_TEXT.fileLabel), { target: { files: [] } })
+    expect(within(panel).getByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-foto.jpg`)).toBeTruthy()
   })
 
   it('boş metin gönderilmez', async () => {

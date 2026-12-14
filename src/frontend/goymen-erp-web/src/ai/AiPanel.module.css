@@ -185,8 +185,15 @@
 
 .dropZone {
   display: grid;
+  min-width: 0;
   gap: var(--goy-ds-space-2);
   padding: var(--goy-ds-space-3);
   border: 1px dashed var(--goy-ds-color-border);
   border-radius: var(--goy-ds-radius-md);
+}
+
+/* A long file name with no spaces (scans, camera names) wraps instead of widening the panel on a phone. */
+.chosenFile {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
