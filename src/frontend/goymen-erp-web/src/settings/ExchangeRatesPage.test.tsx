@@ -542,20 +542,24 @@ describe('Kurlar — rate lookup (kur yoksa işlem durur)', () => {
   })
 
   it('refuses TRY in the form and asks nothing', async () => {
+    const FORM_DAY = '2026-11-10'
     const user = userEvent.setup()
     const recorded = install((url) => (isList(url) ? json(dayList(url, standardDays)) : undefined))
     renderAt(RATES_PATH)
     await screen.findByRole('table')
 
+    // A past day, so no read the form could send is mistaken for the shell's H-11 rate chip (TodayRates), which reads
+    // today's USD and EUR on its own (#1363 review).
+    const form = screen.getByRole('form', { name: T.resolutionHeading })
+    fireEvent.change(within(form).getByLabelText(T.rateDayLabel, { exact: false }), { target: { value: FORM_DAY } })
     await user.type(lookupCurrency(), 'TRY')
     await user.click(screen.getByRole('button', { name: T.resolve }))
     expect(await screen.findByText(T.resolutionInputInvalid)).toBeTruthy()
-    // The form asked nothing for TRY. The shell's H-11 rate chip (TodayRates) reads today's USD and EUR on its own; those
-    // are the only resolution reads on the page.
     const asked = recorded.filter((request) => isResolution(request.url))
-      .map((request) => new URL(request.url, 'http://localhost').searchParams.get('currencyCode'))
-    expect(asked).not.toContain('TRY')
-    expect(asked.every((code) => code === 'USD' || code === 'EUR')).toBe(true)
+      .map((request) => new URL(request.url, 'http://localhost').searchParams)
+    // The form asked nothing at all: no read for its day, and none for TRY on any day.
+    expect(asked.filter((params) => params.get('rateDay') === FORM_DAY)).toEqual([])
+    expect(asked.map((params) => params.get('currencyCode'))).not.toContain('TRY')
   })
 })
 
