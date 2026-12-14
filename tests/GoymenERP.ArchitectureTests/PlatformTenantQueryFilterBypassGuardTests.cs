@@ -1034,7 +1034,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change) (3689fb39… -> 31aec6fd…).
                 // B2c-3: invoice lines of a service line (nullable dispatch facts, CK_InvoiceLines_Source, ServiceUnitIsKilogram, the active-share
                 // index filtered to shipment lines, an order-line index) and DraftCancellations.InvoicedServiceLinesJson; no query-filter bypass (31aec6fd… -> 540446ed…).
-                "540446ed718b4e03220a5832041c8bf37240b3a8650a380a9ec99e4f7c2746bc",
+                // #97 (KLN-D126 report read): non-unique IX_CustomerReturns_CustomerDocumentDate (CompanyId, CustomerDocumentDate);
+                // no query-filter bypass (540446ed… -> 1be8c851…).
+                "1be8c851c11cb1166b62acf1b8e94b7fc11ff0758c079e632b7f1612af69c117",
             // LOG-4a: company-scoped like Organization; every tenant row (instructions, lines, shares, attempts) and
             // AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/"
