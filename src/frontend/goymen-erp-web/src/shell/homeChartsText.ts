@@ -29,7 +29,8 @@ export const HOME_CHARTS_TEXT = {
     tableCaption: (date: string) => `Müşteri alacak yaşlandırması (${date}), para birimine göre`,
     buckets: {
       notDue: 'Vadesi gelmemiş',
-      overdue0To30: '0-30 gün',
+      dueToday: 'Vadesi bugün',
+      overdue1To30: '1-30 gün',
       overdue31To60: '31-60 gün',
       overdue61To90: '61-90 gün',
       overdue90Plus: '90+ gün',

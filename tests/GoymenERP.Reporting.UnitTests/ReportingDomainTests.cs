@@ -135,8 +135,9 @@ public sealed class ReportingDomainTests
 
     [Theory]
     [InlineData("2026-11-23", "notDue")]
-    [InlineData("2026-11-22", "overdue0To30")]
-    [InlineData("2026-10-23", "overdue0To30")]
+    [InlineData("2026-11-22", "dueToday")]
+    [InlineData("2026-11-21", "overdue1To30")]
+    [InlineData("2026-10-23", "overdue1To30")]
     [InlineData("2026-10-22", "overdue31To60")]
     [InlineData("2026-09-23", "overdue31To60")]
     [InlineData("2026-09-22", "overdue61To90")]

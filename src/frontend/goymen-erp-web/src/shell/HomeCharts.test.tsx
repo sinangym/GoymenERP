@@ -97,7 +97,7 @@ const inbox = (items: WorkInboxItem[], sources: WorkInboxSource[]): WorkInbox =>
 
 // ---- Report fixtures -----------------------------------------------------------------------------------------------
 
-const AGING_COLUMNS = ['currencyId', 'notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown', 'total', 'itemCount',
+const AGING_COLUMNS = ['currencyId', 'notDue', 'dueToday', 'overdue1To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown', 'total', 'itemCount',
   'dishonouredAmount']
 const AGING_REPORT = { id: 'receivable-aging-summary', ownerModule: 'finance', canExport: false,
   parameters: [{ id: 'asOf', kind: 'date', required: true, choices: [], minimum: null, maximum: null }],
@@ -195,8 +195,8 @@ describe('Home charts', () => {
       withAgingReport()
       // The total is the server's text; the screen prints it as given (deliberately not the sum of the shown buckets).
       fakes.runReport.mockResolvedValue(agingTable([
-        [TRY, '100.5', '10', '60', '30', '5', '1', '999.25', '7', '40'],
-        [USD, '0', '0', '7', '0', '0', '0', '7', '1', '0'],
+        [TRY, '100.5', '10', '3', '60', '30', '5', '1', '999.25', '8', '40'],
+        [USD, '0', '0', '0', '7', '0', '0', '0', '7', '1', '0'],
       ]))
       renderHome()
       const chart = await screen.findByTestId('home-chart-aging-chart')
@@ -205,7 +205,7 @@ describe('Home charts', () => {
       expect(optionOf('home-chart-aging-chart').yAxis.data).toHaveLength(1)
       expect(optionOf('home-chart-aging-chart').series.map((series) => series.name)).toEqual(AGING_BUCKETS.map((name) => T.aging.buckets[name]))
       expect(optionOf('home-chart-aging-chart').series.map((series) => [series.data, series.stack])).toEqual([
-        [[100.5], 'total'], [[10], 'total'], [[60], 'total'], [[30], 'total'], [[5], 'total'], [[1], 'total']])
+        [[100.5], 'total'], [[10], 'total'], [[3], 'total'], [[60], 'total'], [[30], 'total'], [[5], 'total'], [[1], 'total']])
       const rows = within(chart).getAllByRole('row')
       expect(rows).toHaveLength(3)
       expect(rows[1].querySelector('[data-total]')?.textContent).toBe('999,25')
@@ -218,7 +218,7 @@ describe('Home charts', () => {
       expect(totalLine).toContain(': 40.')
       // Another currency replaces the bars; it is never added to the first.
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
-      expect(optionOf('home-chart-aging-chart').series.map((series) => series.data)).toEqual([[0], [0], [7], [0], [0], [0]])
+      expect(optionOf('home-chart-aging-chart').series.map((series) => series.data)).toEqual([[0], [0], [0], [7], [0], [0], [0]])
       expect(screen.getByText(T.aging.asOf(istanbulToday()))).toBeTruthy()
     })
 
@@ -250,7 +250,7 @@ describe('Home charts', () => {
       await expectState('home-chart-aging', 'empty-no-data')
       // A table without one of the card's columns is a malformed answer: no chart is drawn from blanks.
       cleanup(); client.clear()
-      const table = agingTable([[TRY, '1', '0', '0', '0', '0', '0', '1', '1', '0']])
+      const table = agingTable([[TRY, '1', '0', '0', '0', '0', '0', '0', '1', '1', '0']])
       fakes.runReport.mockResolvedValue({ ...table, data: { ...table.data, columns: AGING_COLUMNS.filter((name) => name !== 'dishonouredAmount') } })
       renderHome()
       await expectState('home-chart-aging', 'malformed-response')
