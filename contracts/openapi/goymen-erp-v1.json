@@ -385725,6 +385725,34 @@
           }
         }
       },
+      "PurchaseOrderQuantityTotalView": {
+        "required": [
+          "unitId",
+          "unitKind",
+          "ordered",
+          "accepted",
+          "remaining"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitKind": {
+            "type": "string"
+          },
+          "ordered": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string"
+          }
+        }
+      },
       "PurchaseOrderReadDetailViewV1": {
         "required": [
           "order",
@@ -385899,6 +385927,21 @@
               "null",
               "boolean"
             ]
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderQuantityTotalView"
+            }
+          },
+          "receiptState": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -386059,6 +386102,21 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderQuantityTotalView"
+            }
+          },
+          "receiptState": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
