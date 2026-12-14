@@ -411,7 +411,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-9 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (f7341612 -> 0570688d).
                 // tren-11 combined tree (relational_inventory/finance.txt, #1365 and #1376 SQL facts): re-fingerprinted on the train head (0570688d -> caf12687).
                 // E-35: +3 cash payment SQL facts (record/Down guard, bank-only Down, HTTP), ordinal-sorted (caf12687 -> fd943bc1).
-                "fd943bc18e048b4f10d094ed548d521732282822e48e252a4bca3b4e13628fc7",
+                "2a6e595e267049aaaf8d4248637fad49f69487eff8ea3cca263309ce4638d659",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1194,7 +1194,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // tren-11 combined tree (FinanceDbContext, #1365 migration): re-fingerprinted on the train head (ce76181d -> a564a6f5).
             // E-35: TreasuryKind checks on the five money tables, the cash receipt approval check and pending-approval index,
             // and the recorded cash receipt's approve/reject transition in the immutability guard (a564a6f5 -> 8dedab6b).
-            "8dedab6b189b4a441688b9b8404bc523b554fb649a85fca9ae05eebe1c4f46b1",
+            "ddbe0b6e97c41f310bff64d739db91fa0735149e06d425a1ed1ad7c82199b3cd",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1798,7 +1798,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinancePartyCreditLimitWorkInboxSourceV1.cs"] = new("d6d9a14df5eb7a9b64a4f910d6225fa5ac5d0e6f92fd0c93cdca4cac6fc4647a", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs"] = new("0afbf4a40bbf034ec7332257e9837b208b3175716827dd6a749bef22235cefff", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs"] = new("07cc95fdd5af96d1172e0da71e88f4d5ab1f2ff504acd9ddd7d0f2ef59a833a5", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCreditMovementWorkInboxSourceV1.cs"] = new("272b3748bad7097b90a867863ac1586ec7b52ef78f848a03cc3e35e88bd49716", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -2649,7 +2649,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (682a5ee3… -> dd1a498e…).
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
-                        "7d2e45ae6f30a0999d94f817189fc6c254cb731d58cac09f6b73b0b12243ea20",
+                        "5f03863d350e3d0a3d824dedac1f06383b410fb62d75731e2705ed35e2e48f0e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2668,7 +2668,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 60f18042 -> fbc693bd; semantic K3 acceptance remains pending.
-                        "fbc693bdc5e3b51052489193c39f85125cfc0155d9f542e2fd63ee3b73a28b10",
+                        "9cdbeb8ddb85ed199d2809d9d65b954b5c630f6cff28f1152f69070a9b1ea2df",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2740,7 +2740,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (00556723… -> 067fd50c…).
                         // E-35: the cash payment branch (cash account eligibility, cash balance guard, cash voucher series, no bank
                         // transaction claim); same owner transaction, API counts unchanged (067fd50c -> 137c6dde).
-                        "137c6dde743216a31b0308ecd916379ea45fd49946108e7a62a38b4effe592c1",
+                        "f0f92eeb85f1095ad10b171d1af1d75ec743a489f21fbf342a04f247697097ac",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3349,7 +3349,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // SINAN-CEVAP #1189: a foreign receipt closing a TRY item records its rounding difference in the same save; no new bypass (e13a34c9 -> a4f3f291).
                         // FX-D review: refusals that need neither a rate nor an amount run before the cross-currency plan; no new bypass (a4f3f291 -> efb83e61).
                         // tren-8 combined tree (Finance allocation service): re-fingerprinted on the train head (efb83e61 -> 428bff44).
-                        "428bff4448538e25c1681b10a716733d3edb522584af4da32aa7697e745ce435",
+                        "604bfd57b37b742093dc5ff1b3b2f04c9b4cf0f1ab8bbd8f82867d92246d82cc",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3380,7 +3380,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/PaymentReversalProposalService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 703f493f -> 17e26621; semantic K3 acceptance remains pending.
-                        "17e26621038bd20c296a7732a446c561eac96cd43b79f24bd7cde866103942b2",
+                        "0395ae220ea80e169e6f260bdb2ebfc43680d534d21414def0ea4f61e31bd7a0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3511,7 +3511,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured ef6cf6d3 -> 163374fb; semantic K3 acceptance remains pending.
-                        "163374fbb9139ded187539f06d671965f43aa2f44282b37e36145f53489d0f01",
+                        "cc087bf5ebbbb5754064495b9fc4d484f12ef2bb6fefc8999c39fa067803f302",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -7290,6 +7290,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // (forward fix). One SQL call, no data rewrite.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214203721_AddCashTreasuryMovements.cs"] =
                     new("475a08a6e1b8ad3f3090e9edf2e14b75a7c8435cfcffb458e221264e30504e5d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // E-35 (FNS-D211): the cash receipt rejection record (pure DDL Up); the Down refuses (52589, used by no other
+                // migration) while a rejection exists (forward fix). One SQL call, no data rewrite.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261214230133_AddCashReceiptRejections.cs"] =
+                    new("a95c40e0e61c95ff80f258e821ddbff1d8b21237fa3c14746bef605da56edf0b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // #1326 (tren-9): nullable company-unique bank account code; the Down refuses (52577, used by no other migration) while
                 // a bank account carries a code (forward fix). Up is pure DDL; one SQL call, no data rewrite. K3 review pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261212183211_AddBankAccountCode.cs"] =

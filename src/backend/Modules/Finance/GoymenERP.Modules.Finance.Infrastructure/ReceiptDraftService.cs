@@ -959,11 +959,11 @@ public sealed partial class ReceiptDraftService(
     internal static CashReceiptApprovalView? CashApprovalView(ReceiptDraftRow row, ReceiptRejectionRow? rejection) =>
         row.ApprovalStatus switch
         {
-            ReceiptApprovalStatuses.Pending => new(CashReceiptApprovalStatusV1.Pending, null, null, null),
-            ReceiptApprovalStatuses.Approved => new(CashReceiptApprovalStatusV1.Approved, row.ApprovedBy, row.ApprovedAtUtc, null),
+            ReceiptApprovalStatuses.Pending => new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Pending, null, null, null),
+            ReceiptApprovalStatuses.Approved => new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Approved, row.ApprovedBy, row.ApprovedAtUtc, null),
             ReceiptApprovalStatuses.Rejected when rejection is not null && rejection.OriginalSourceId == row.Id =>
-                new(CashReceiptApprovalStatusV1.Rejected, rejection.RejectedBy, rejection.RejectedAtUtc, rejection.Reason),
-            ReceiptApprovalStatuses.Rejected => new(CashReceiptApprovalStatusV1.Rejected, null, null, null),
+                new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Rejected, rejection.RejectedBy, rejection.RejectedAtUtc, rejection.Reason),
+            ReceiptApprovalStatuses.Rejected => new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Rejected, null, null, null),
             _ => null,
         };
 
