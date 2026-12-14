@@ -52,7 +52,7 @@ export const UNIT_PROFILE_TEXT = {
   saved: 'Değişiklik kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
   save: 'Kaydet',
   cancel: 'Vazgeç',
