@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "ce703b2dc643f3ce99f8f7e618aeb1f5cbf8f85a00a0898ed6f50f0ed1f32fa4",
+ "source_set_sha256": "ca629205bee5b0c8e296cd06136a5fc000b4e21bc2c7d2896cd29e9735240bb3",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1028,7 +1028,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
    "kind": "sinan_kararlari",
-   "sha256": "68c4bef33e34c3833c6a08ec04965055b3c1b6417fc2eeb53814378cdfc94378"
+   "sha256": "8ed86887e1926ab307203feb088f5312937cefce7b9cd72acf9fcb7e9401dc01"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -1046,11 +1046,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1825,
+  "record_count": 1827,
   "conflict_count": 0,
   "ambiguous_relation_count": 31,
   "status_counts": {
-   "kilitli": 1796,
+   "kilitli": 1798,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1059,16 +1059,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1680,
+   "sinan_karari": 1682,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 264,
-  "masked_record_count": 264,
+  "personal_data_candidate_count": 265,
+  "masked_record_count": 265,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1542,
-   "yerel_kalir": 283
+   "bulut_uygun_aday": 1543,
+   "yerel_kalir": 284
   }
  },
  "records": [
@@ -59390,7 +59390,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 77
+    "line": 88
    },
    "also_seen_in": [],
    "scope": {
@@ -59415,7 +59415,7 @@
      "target": "AI-D3",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59423,7 +59423,7 @@
      "target": "AI-D24",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59431,7 +59431,7 @@
      "target": "AI-D63",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59439,7 +59439,7 @@
      "target": "AI-D4",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59447,7 +59447,7 @@
      "target": "DEC-AI-004",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59455,7 +59455,7 @@
      "target": "DEC-AI-009",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59463,7 +59463,7 @@
      "target": "AI-D49",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59471,7 +59471,7 @@
      "target": "AI-D64",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     },
     {
@@ -59479,7 +59479,7 @@
      "target": "AI-D77",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 77,
+     "line": 88,
      "target_known": true
     }
    ],
@@ -59503,7 +59503,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 78
+    "line": 89
    },
    "also_seen_in": [],
    "scope": {
@@ -59515,7 +59515,14 @@
     "AI-D40"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D91",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "tam_veya_belirsiz"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -59535,7 +59542,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 79
+    "line": 90
    },
    "also_seen_in": [],
    "scope": {
@@ -59552,7 +59559,7 @@
      "target": "AI-D62",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 79,
+     "line": 90,
      "target_known": true
     }
    ],
@@ -59578,7 +59585,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 80
+    "line": 91
    },
    "also_seen_in": [],
    "scope": {
@@ -59600,7 +59607,7 @@
      "target": "AI-D62",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 80,
+     "line": 91,
      "target_known": true
     }
    ],
@@ -59626,7 +59633,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 81
+    "line": 92
    },
    "also_seen_in": [],
    "scope": {
@@ -59644,11 +59651,18 @@
      "target": "AI-D22",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 81,
+     "line": 92,
      "target_known": true
     }
    ],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D90",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -59668,7 +59682,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 82
+    "line": 93
    },
    "also_seen_in": [],
    "scope": {
@@ -59699,7 +59713,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 83
+    "line": 94
    },
    "also_seen_in": [],
    "scope": {
@@ -59728,7 +59742,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 84
+    "line": 95
    },
    "also_seen_in": [],
    "scope": {
@@ -59761,7 +59775,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 85
+    "line": 96
    },
    "also_seen_in": [],
    "scope": {
@@ -59790,7 +59804,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 86
+    "line": 97
    },
    "also_seen_in": [],
    "scope": {
@@ -59821,7 +59835,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 87
+    "line": 98
    },
    "also_seen_in": [],
    "scope": {
@@ -59852,7 +59866,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 88
+    "line": 99
    },
    "also_seen_in": [],
    "scope": {
@@ -59870,6 +59884,93 @@
    "masked": false,
    "cloud_eligibility": "bulut_uygun_aday",
    "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D90",
+   "kind": "sinan_karari",
+   "title": "Dijital Ekip ofis görünümü ve 1 Ocak kapsamı (S17, S19, S22)",
+   "text": "Dijital Ekip ekranı sade kalır ve bir ofis görünümü de olur: ajanlar birimlerine göre yerleşir, her ajanın durumu ve iş sayısı görünür, ajana dokununca rol kartı ve kuyruğu açılır. Liste görünümü erişilebilir ana görünüm olarak kalır; ofis görünümü aynı veriyi gösterir, yeni veri veya yetki açmaz. 1 Ocak hedefi: Dijital Ekip sayfası (liste ve ofis görünümü), rol kartları, pano, karne ve AI-D83'teki dört ajanın taslakları; yetişmeyen parça AI-D85'e göre sonradan açılır. Ajanlar kendi başına kayıt yapmaz: kaydı kullanıcı yapar, onayı yetkili insan verir (S22); kendi başına kayıt açılıştan sonra ayrı karardır. Bu karar AI-D82'deki Dijital Ekip ekranını genişletir. Uygulama ayrıntısı (geri alınabilir): 2B izometrik çizim, oda/masa yerleşimi, durum adları (boşta, çalışıyor, onay bekliyor, hata), animasyon olmaması; ekranın yalnız kullanıcıya açılmış ajanları göstermesi AI-D87'nin okumasıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 100
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dijital Ekip ofis görünümü ve 1 Ocak kapsamı (S17, S19, S22)",
+    "affected": "Dijital Ekip ekranı"
+   },
+   "references": [
+    "AI-D83",
+    "AI-D85",
+    "AI-D82",
+    "AI-D87"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "AI-D82",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 100,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D91",
+   "kind": "sinan_karari",
+   "title": "Öğrenme setiyle eğitimin zamanı (S21)",
+   "text": "AI-D79'daki öğrenme ve deneme seti şimdi yalnız toplanır ve değerlendirmede kullanılır. Şirket içi modelin bu setle eğitilip eğitilmeyeceği, model kurulurken [KİŞİ]'a ayrıca sorulur. Bu karar AI-D79'u eğitim için daraltır. AI-D12'deki eğitim hükmü ve AI-D5 aynen sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 101
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Öğrenme setiyle eğitimin zamanı (S21)",
+    "affected": "AI öğrenme ve deneme seti"
+   },
+   "references": [
+    "AI-D79",
+    "AI-D12",
+    "AI-D5"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "AI-D79",
+     "confidence": "acik",
+     "extent": "tam_veya_belirsiz",
+     "line": 101,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {

@@ -1,6 +1,6 @@
-# Sinan Kararları — 14 Aralık 2026 (dış AI veri sınırı, şirket içi AI'ın pasif öğrenimi, sağlayıcı ve canlı açılış, Dijital Ekip ajan yapısı, ilk dalga ajanları, sesli giriş, AI bilgisinin güncel tutulması, ajanların rolleri, yerel model devri, öğrenme seti saklama)
+# Sinan Kararları — 14 Aralık 2026 (dış AI veri sınırı, şirket içi AI'ın pasif öğrenimi, sağlayıcı ve canlı açılış, Dijital Ekip ajan yapısı, ilk dalga ajanları, sesli giriş, AI bilgisinin güncel tutulması, ajanların rolleri, yerel model devri, öğrenme seti saklama; 15 Aralık: Dijital Ekip ofis görünümü, eğitimin zamanı)
 
-Bu belge önceki karar dosyalarını silmez; AI-D78–AI-D89'u ekler. Değiştirilen önceki hükümler yalnız şunlardır; her biri
+Bu belge önceki karar dosyalarını silmez; AI-D78–AI-D91'i ekler. Değiştirilen önceki hükümler yalnız şunlardır; her biri
 ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken bir cümleyle de yazılıdır:
 
 - **AI-D24** ve **AI-D63** (belge ve e-posta serbest metni yalnız şirket içi modelde okunur; serbest metin okuma açılmaz):
@@ -15,6 +15,8 @@ ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan etken b
   dışarı çıkmaz.
 - **AI-D62** (karşılaştırma Şubat 2027'de, AI canlıda kapalı başlar): AI-D80 karşılaştırmayı hemen yapar; AI-D81 AI'ı
   1 Ocak 2027'de bütün kullanıcılara açık başlatır.
+- **AI-D79** (bu dosyadaki öğrenme seti; S21): AI-D91 eğitimi şirket içi model kurulurken ayrıca sorulacak karara
+  bırakır; set şimdilik yalnız toplanır ve değerlendirmede kullanılır. AI-D12'deki eğitim yasağı ve AI-D5 aynen sürer.
 - **AI-D22** (uzman ajanlar ve koordinatör, AI-29, ertelenir): AI-D82 ajanları dar biçimde ("tek motor + rol kartı") açar;
   AI-D22'deki diğer ertelemeler (AI-25, AI-28 ve AI-27'nin otonomi artışı) yürürlükte kalır.
 
@@ -35,6 +37,9 @@ S10–S11, iki DOCS review'unun bulguları üzerine "Sinan teslimleri" oturumund
 [7708897736](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7708897736). İki soruda da önerilen seçenek seçildi. S12 aynı oturumda soruldu: [7709099712](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7709099712).
 S13–S16 (`NEEDS-SINAN` (a)–(d)) kaynak oturumda kartla soruldu; Issue #1189 SINAN-CEVAP kaydı:
 [7710428518](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7710428518). Dört soruda da önerilen seçenek seçildi.
+S17–S22 15 Aralık'ta soruldu: S17–S21 `session_015Usc2qbzjmmP5fNuYzLgFE` oturumunda (00:52–01:45 İstanbul; #1412'den
+devredildi), S22 bu oturumda; Issue #1189 SINAN-CEVAP kaydı:
+[7716873431](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7716873431).
 
 Sinan'ın serbest mesajlarından (aynen):
 
@@ -69,6 +74,12 @@ yeniden gerekir" cümlesine cevaptır.)
 | S14 | 1 Ocak'ta AI ajanları hangi kullanıcılara açılsın? (Yetkiyi canlıda Sinan verir.) | Ajan kendi biriminin rolüne (Önerilen) | Satış Sipariş Asistanı satış rollerine, Satınalma Asistanı satınalma rollerine, takipçiler lojistik/finans rollerine, onay koordinatörü onay veren yöneticilere; herkes yalnız kendi işini yaptıran ajanı görür. (Seçilmeyenler: "Herkese hepsi"; "Önce yöneticiler".) |
 | S15 | Şirket içi model gelince dış AI'ın işini ne zaman devralabilsin? | Karşılaştırmada eşit + sizin onayınız (Önerilen) | Yerel model aynı işi arkada sessizce yapar; en az birkaç hafta boyunca insanın onayladığı sonuçlarda dış AI kadar doğru çıkarsa rapor Sinan'a gelir, devri Sinan onaylar. (Seçilmeyenler: "Eşit olunca otomatik"; "Şimdi karar verme".) |
 | S16 | Öğrenme setinde biriken gelen içerik ne kadar saklansın? | Mevcut AI saklama kuralı (Önerilen) | AI-D40'taki saklama süresi aynen uygulanır, ayrı süre tanımlanmaz; kayıtlar şirket içinde kalır. (Seçilmeyenler: "Daha uzun (öğrenme için)"; "Daha kısa".) |
+| S17 | (15 Aralık) ERP'de Dijital Ekip ajanlarını gösteren sayfa için ne yapılsın? | **Serbest cevap:** "Sade şekilde ama ofis görünümüde olsun, ve açılışa yetişsin" | (Seçilmeyenler: "Açılıştan sonra, sade (Önerilen)"; "Şimdi tıklanabilir taslak" — kod yok, sahte verili taslak; "3B ofis görünümü" — pahalı, telefonda ağır, erişilebilirliği zayıf; "Gerek yok".) |
+| S18 | (15 Aralık) 14 Aralık AI cevapları aynen karar dosyasına yazılsın mı? | Evet, aynen yaz (Önerilen) | Bu dosyanın teyididir; canlıda açma onayı Sinan'da kalır. (Seçilmeyenler: "Yaz ama 1 Ocak'ta kapalı başlasın"; "Henüz yazma".) |
+| S19 | (15 Aralık) Dijital Ekip için 1 Ocak'a ne yetişsin? | **Serbest cevap:** "Önerilerin ve hepsi" | Seçenekler: "Sayfa + rol kartı + karne + ofis (Önerilen)"; "Hepsi 1 Ocak'a" (kendi başına iş girme dahil); "Önce yalnız ekran taslağı". "Hepsi"nin kapsamı S22 ile netleşti. |
+| S20 | (15 Aralık) Tutardan türetilen oranlar (brüt marj %, tahsilat gün sayısı gibi) buluta gidebilsin mi? | Evet, tutarla aynı sınıf (Önerilen) | AI-D78'in oran hükmünün teyididir. (Seçilmeyen: "Hayır, oranlar yerelde kalsın".) |
+| S21 | (15 Aralık) İnsan onaylı sonuçların toplandığı yerel setle ileride şirket içi model eğitilebilsin mi? | Şimdi yalnız topla, eğitim sonra (Önerilen) | Set şimdi toplanır ve değerlendirmede kullanılır; eğitim kararı şirket içi model kurulurken ayrıca sorulur. (Seçilmeyenler: "Evet, yalnız şirket içi model eğitilebilir"; "Hayır, hiç eğitilmesin".) Kartta yasak AI-D5'e atfedildi; hüküm AI-D12'dedir ve AI-D5'e atıf yapar. |
+| S22 | (15 Aralık) S19'daki "hepsi", ajanların kendi başına sipariş/iş kaydetmesini de kapsıyor mu? | Hayır, kaydı insan yapsın (Önerilen) | 1 Ocak'a: Dijital Ekip sayfası (liste + ofis görünümü), rol kartları, pano, karne ve dört ajanın taslağı; kaydı kullanıcı yapar, onayı yetkili verir; kendi başına kayıt açılıştan sonra ayrı kararla. (Seçilmeyenler: "Evet, ajan kendisi kaydetsin"; "Evet ama yalnız basit işlerde".) |
 
 ## Kararlar
 
@@ -86,6 +97,8 @@ yeniden gerekir" cümlesine cevaptır.)
 | AI-D87 | Ajanların açılacağı roller (S14) | Her ajan kendi biriminin rollerine açılır: Satış Sipariş Asistanı satış rollerine, Satınalma Asistanı satınalma rollerine, Sevkiyat ve tahsilat takipçileri lojistik ve finans rollerine, Onay ve takip koordinatörü onay veren yöneticilere. Ajan, kullanıcının kendi yetkisiyle sınırlıdır. Rol–grant eşlemesinin rol taslağına işlenmesi ve canlıda verilmesi insan kapısıdır (Sinan). | Rol–yetki taslağı, ajan bayrakları, Dijital Ekip ekranı |
 | AI-D88 | Yerel modelin devralması (S15) | Şirket içi model geldiğinde aynı işi arkada sessizce yapar; en az birkaç hafta boyunca insanın onayladığı sonuçlarda dış AI kadar doğru çıkarsa karşılaştırma raporu Sinan'a sunulur; devri Sinan onaylar, otomatik devir yoktur. | AI değerlendirme seti, yerel model |
 | AI-D89 | Öğrenme seti saklama (S16) | Öğrenme ve deneme setindeki kaynak içerik için AI-D40'taki saklama süresi aynen uygulanır; ayrı süre tanımlanmaz. Set şirket içinde kalır. | AI öğrenme ve deneme seti |
+| AI-D90 | Dijital Ekip ofis görünümü ve 1 Ocak kapsamı (S17, S19, S22) | Dijital Ekip ekranı sade kalır ve bir ofis görünümü de olur: ajanlar birimlerine göre yerleşir, her ajanın durumu ve iş sayısı görünür, ajana dokununca rol kartı ve kuyruğu açılır. Liste görünümü erişilebilir ana görünüm olarak kalır; ofis görünümü aynı veriyi gösterir, yeni veri veya yetki açmaz. 1 Ocak hedefi: Dijital Ekip sayfası (liste ve ofis görünümü), rol kartları, pano, karne ve AI-D83'teki dört ajanın taslakları; yetişmeyen parça AI-D85'e göre sonradan açılır. Ajanlar kendi başına kayıt yapmaz: kaydı kullanıcı yapar, onayı yetkili insan verir (S22); kendi başına kayıt açılıştan sonra ayrı karardır. Bu karar AI-D82'deki Dijital Ekip ekranını genişletir. Uygulama ayrıntısı (geri alınabilir): 2B izometrik çizim, oda/masa yerleşimi, durum adları (boşta, çalışıyor, onay bekliyor, hata), animasyon olmaması; ekranın yalnız kullanıcıya açılmış ajanları göstermesi AI-D87'nin okumasıdır. | Dijital Ekip ekranı |
+| AI-D91 | Öğrenme setiyle eğitimin zamanı (S21) | AI-D79'daki öğrenme ve deneme seti şimdi yalnız toplanır ve değerlendirmede kullanılır. Şirket içi modelin bu setle eğitilip eğitilmeyeceği, model kurulurken Sinan'a ayrıca sorulur. Bu karar AI-D79'u eğitim için daraltır. AI-D12'deki eğitim hükmü ve AI-D5 aynen sürer. | AI öğrenme ve deneme seti |
 
 ## Sınırlar
 
