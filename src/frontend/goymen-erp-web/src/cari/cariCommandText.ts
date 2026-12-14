@@ -30,7 +30,7 @@ export const CARI_KIND_LABEL: Record<number, string> = {
 export const CARI_CREATE_TEXT = {
   /** Subject of the state block when the form's version check could not be read. */
   versionCheckSubject: 'yeni cari formu',
-  atomicAbandoned: 'Önceki cari oluşturma işlemi tamamlanmış olabilir. Bilgiler ve işlem anahtarı korunur; yeni oluşturma başlatılmaz. Güncel yetki doğrulandıktan sonra önceki işlemi aynı anahtarla yeniden deneyin.',
+  atomicAbandoned: 'Önceki cari oluşturma işlemi tamamlanmış olabilir. Bilgiler ve bekleyen işlem korunur; yeni oluşturma başlatılmaz. Güncel yetki doğrulandıktan sonra bu ekrandaki yeniden deneme düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece cari iki kez oluşturulmaz.',
   taxIdentity: 'VKN / TCKN (isteğe bağlı)', taxNotice: 'Girerseniz bu şirkette aynı numaralı başka cari olup olmadığına bakılır.',
   taxChecking: 'Mükerrer ve işlem yetkisi kontrol ediliyor.', taxUnavailable: 'Mükerrer kontrolü veya bu işlem için yetki doğrulanamadı. Sayı sıfır kabul edilmez; yeniden kontrol edin veya numarayı boş bırakarak normal cari yolunu kullanın.',
   taxDuplicates: 'Bu şirkette aynı numarayı taşıyan cariler var. Bu bir uyarıdır; mevcut cariyle birleştirme yapılmaz.', taxConfirm: 'Uyarıya rağmen cari oluştur',
@@ -377,7 +377,7 @@ export const CARI_ACCOUNT_STATUS_TEXT = {
     'sonuç ya da işlemi bırakma sonrasında yapılır.',
   readAgainInPlace: 'Kaydı bu ekranda yeniden oku',
   contractRefusalRecovery:
-    'Bekleyen işlem ve anahtarı bu ekranda korunuyor; sayfayı yenilemek onları kaybettirir. Sunucu bu ' +
+    'Bekleyen işlem bu ekranda korunuyor; sayfayı yenilemek onu kaybettirir. Sunucu bu ' +
     'ekran sürümünü yeniden kabul ettiğinde kaydı buradan yeniden okuyun; işlem otomatik tekrarlanmaz.',
   savedThenChangedTitle: 'İşlem uygulandı; kayıt sonrasında yeniden değişmiş',
   savedThenChangedDetail:
@@ -462,7 +462,7 @@ export const CARI_COMMAND_TEXT = {
     unacknowledged:
     'Sunucu bu işlemi onaylamadı; sonucu bilinmiyor. İşlem sunucuya ulaşmış olabilir. ' +
     'Aynı kaydı ikinci kez oluşturmayın — aşağıdaki “Aynı işlemi yeniden dene” ' +
-    'düğmesini kullanın; aynı işlem anahtarı korunur.',
+    'düğmesini kullanın. Böylece işlem iki kez kaydedilmez.',
   offline: 'Bağlantı yok.',
     'network-error': 'Sunucuya ulaşılamadı.',
     'service-unavailable': 'Servis geçici olarak yanıt veremedi.',
@@ -501,7 +501,7 @@ export const CARI_COMMAND_TEXT = {
     },
     'idempotency-conflict': {
       title: 'İşlem çakışması',
-      detail: 'Aynı işlem anahtarı farklı bir istekle kullanılmış; işlem otomatik yinelenmedi.',
+      detail: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi ve otomatik yinelenmedi.',
     },
     'version-conflict': {
       title: 'Kayıt siz düzenlerken değişti',

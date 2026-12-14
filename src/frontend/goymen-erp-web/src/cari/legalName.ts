@@ -316,7 +316,7 @@ export const LEGAL_NAME_TEXT = {
       'Kayıt siz düzenlerken başka biri tarafından değiştirildi. Güncel bilgiler yüklendi; işleminizi yeniden yapın.',
     [LEGAL_NAME_PROBLEM_CODE.notFound]: 'Kayıt bulunamadı veya bu şirkette kullanılamıyor.',
     [LEGAL_NAME_PROBLEM_CODE.idempotencyConflict]:
-      'Aynı işlem anahtarı farklı bir istekte kullanılmış. Yeniden deneyin.',
+      'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [LEGAL_NAME_PROBLEM_CODE.validationFailed]: 'Girilen bilgiler geçersiz.',
     [LEGAL_NAME_PROBLEM_CODE.unchanged]: 'Önerilen unvan mevcut unvanla aynı.',
     [LEGAL_NAME_PROBLEM_CODE.changePending]:

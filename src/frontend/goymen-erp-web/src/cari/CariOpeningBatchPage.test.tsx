@@ -105,12 +105,12 @@ describe('CariOpeningBatchPage (P2-c upload)', () => {
       .mockResolvedValueOnce({ type: 'applied', response: stored, replayed: true })
     const user = await chooseAndPreview()
     await user.click(await screen.findByRole('button', { name: 'Onaya gönder' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     await waitFor(() => expect(submitCariOpeningBatch).toHaveBeenCalledTimes(2))
     const [first, second] = vi.mocked(submitCariOpeningBatch).mock.calls
     expect(second[3]).toBe(first[3])
     expect(second[1]).toEqual(first[1])
-    expect(await screen.findByText('Bu dosya aynı anahtarla daha önce gönderilmişti; kayıtlı parti gösteriliyor.')).toBeTruthy()
+    expect(await screen.findByText('Bu dosya daha önce gönderilmişti; ikinci kez kaydedilmedi, kayıtlı parti gösteriliyor.')).toBeTruthy()
   })
 
   it('shows the server refusal and its refused lines, and reports 403 to the auth boundary', async () => {

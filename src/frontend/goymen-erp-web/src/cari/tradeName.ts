@@ -140,7 +140,7 @@ export const TRADE_NAME_TEXT = {
       'Kayıt siz düzenlerken başka biri tarafından değiştirildi. Güncel bilgiler yüklendi; değişikliğinizi yeniden yapın.',
     [TRADE_NAME_PROBLEM_CODE.notFound]: 'Kayıt bulunamadı veya bu şirkette kullanılamıyor.',
     [TRADE_NAME_PROBLEM_CODE.idempotencyConflict]:
-      'Aynı işlem anahtarı farklı bir istekte kullanılmış. Yeniden deneyin.',
+      'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [TRADE_NAME_PROBLEM_CODE.validationFailed]: 'Girilen ticari unvan geçersiz.',
   } as Readonly<Record<string, string>>,
 } as const

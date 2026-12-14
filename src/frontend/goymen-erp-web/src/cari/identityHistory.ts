@@ -458,7 +458,7 @@ export const IDENTITY_HISTORY_TEXT = {
       'Cari hesabı siz düzenlerken değiştirildi. Güncel bilgiler yüklendi; kaydı yeniden yapın.',
     [IDENTITY_HISTORY_PROBLEM_CODE.notFound]: 'Bu cari veya halef cari seçili şirkette bulunamadı.',
     [IDENTITY_HISTORY_PROBLEM_CODE.idempotencyConflict]:
-      'Aynı işlem anahtarı farklı bir istekte kullanılmış. Yeniden deneyin.',
+      'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [IDENTITY_HISTORY_PROBLEM_CODE.validationFailed]: 'Girilen halef bilgileri geçersiz.',
     [IDENTITY_HISTORY_PROBLEM_CODE.successionSameParty]: 'Bir cari kendisinin halefi olamaz.',
     [IDENTITY_HISTORY_PROBLEM_CODE.successionSameTaxIdentity]:
