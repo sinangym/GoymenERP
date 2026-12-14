@@ -79,12 +79,12 @@ not log yours in. `"$G" status` shows the login.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file
   (also some encoded forms), a known token shape or a long random-looking string that does not occur in the commit
-  copy; it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
+  (checked with `git grep` on the commit's objects, not on GPT's copy); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage or unknown
-  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check), 5 lockdown cannot be
-  verified; any other code is a setup error before GPT ran. An older `<out>`/`<out>.log` is removed first.
+  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check), 5 lockdown or lock cannot be
+  verified (Codex version, feature list, lock file, or no lock within 2 h); any other code is a setup error before GPT ran. An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to
@@ -92,12 +92,18 @@ not log yours in. `"$G" status` shows the login.
 - One output file per task (`<out>` and `<out>.log`), so parallel runs (`&` + `wait`) never overwrite each other.
   All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/gpt-subagent.lock`, in the
   root-only `/run`): no other GPT run can read its copy or answer while it runs, and it first removes copies and
-  answers left by earlier runs; `run` tasks share the lock and still run in parallel.
+  answers left by earlier runs (only root-owned directories, never links); `run` tasks share the lock and still run in
+  parallel. A lock wait and a Codex run each stop after 2 hours. Open file descriptors are closed before switching to
+  `codexgpt`.
+- GPT can read any world-readable path, such as the session checkout (with uncommitted changes and `.git`) and other
+  users' public files; it cannot read root-only files. The brief points only at the copy, and a review reads only
+  the copy and `../PR.diff`. Do not leave secrets in world-readable files.
 - GPT may read its own ChatGPT login into the model's context; that only sends OpenAI its own token. The risk is
   publication, which the secret check and the read-before-posting rule below cover.
 - Root never follows a path that the commit or `codexgpt` controls: the copy and GPT's output directory are
-  subdirectories of a fresh root-owned `/tmp/gptwork.*`, the run log stays beside them, a committed `PR.diff` is
-  removed before the real one is written, and the answer is read back as `codexgpt` (only when Codex exits 0), so a
+  subdirectories of a fresh root-owned `/tmp/gptwork.*`, the run log and `PR.diff` stay beside them (the copy
+  is exactly the commit, even if it contains its own `PR.diff`), each directory is checked not to be a link before
+  it is created, and the answer is read back as `codexgpt` (only when Codex exits 0), so a
   planted symlink cannot copy a root-only file into the output. The work directory is removed when `gpt.sh` exits.
 - `-c model_reasoning_effort=…` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check it
   when the pinned version changes.
@@ -112,7 +118,7 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. If the author runs it, use
    only the standard brief below, unchanged except for the placeholders.
 2. Run it on the exact head: `"$G" review gpt-6.3-astra medium origin/main <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
-   (the copy then also holds `PR.diff` = `git diff origin/main...<head-sha>`).
+   (`../PR.diff`, one level above the copy, then holds `git diff origin/main...<head-sha>`).
 3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
    signature line exactly as it wrote it (`DOCS-REVIEW-2 APPROVE <sha>` or `K3-REVIEW-B …`, the exact format);
    second line: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`; then the brief and the
@@ -126,7 +132,7 @@ Standard brief (fill `<…>` only):
 ```
 You are an independent reviewer of GöymenERP PR #<n>, exact head <sha>, class <K3|DOCS>. This directory is that
 commit. Read AGENTS.md, .claude/skills/review-signatures/SKILL.md and the skills it points to for this kind of change.
-The change under review is PR.diff in this directory; read the changed files in full. Report concrete problems
+The change under review is ../PR.diff (one level above this directory); read the changed files in full. Report concrete problems
 only, each with severity P0-P3, file:line and one sentence, in Turkish. End with exactly one line:
 <K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <sha>
 Approve only if no P0/P1/P2 remains.

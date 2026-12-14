@@ -14,9 +14,9 @@
 #   gpt.sh run <model> <effort> <commit> <out.md> "<brief>"
 #                                         e.g. gpt.sh run gpt-6.2-sol low HEAD "$SCRATCH/out_scan.md" "List ..."
 #   gpt.sh review <model> <effort> <base> <head> <out.md> "<brief>"
-#                                         like run on <head>, plus PR.diff (git diff <base>...<head>) in the copy
+#                                         like run on <head>, plus ../PR.diff (git diff <base>...<head>) beside the copy
 #   exit: 0 answer released · 2 usage/unknown commit · 3 withheld by the secret check · 4 Codex failed ·
-#         5 lockdown cannot be verified (Codex version or feature list);
+#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file or lock wait);
 #         any other code is a setup error before GPT ran (no summary line)
 set -euo pipefail
 
@@ -52,7 +52,7 @@ if not vals:
 variants = set()
 for v in vals:
     raw = v.encode()
-    variants.update({v, v[::-1], raw.hex()})
+    variants.update({v, v[::-1], raw.hex(), raw.hex().upper()})
     for k in range(3):
         for enc in (base64.b64encode, base64.urlsafe_b64encode):
             variants.add(enc(raw[k:]).decode().rstrip('='))
@@ -72,19 +72,11 @@ def opaque(text):
         if (len(re.findall('[A-Z]', t)) / n >= 0.25 and len(re.findall('[a-z]', t)) / n >= 0.25
                 and len(re.findall('[0-9]', t)) >= 3):
             hits.add(t)
-    copy = os.environ.get('GPT_COPY_DIR')
-    if hits and copy:
-        for dirpath, _, names in os.walk(copy):
-            for name in names:
-                try:   # never follow a link: only the copy's own regular files count
-                    fd = os.open(os.path.join(dirpath, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-                    with os.fdopen(fd, errors='replace') as f:
-                        body = f.read() if os.fstat(f.fileno()).st_size < 50_000_000 else ''
-                except (OSError, ValueError):
-                    continue
-                hits = {t for t in hits if t not in body}
-                if not hits:
-                    return False
+    repo, sha = os.environ.get('GPT_REPO'), os.environ.get('GPT_SHA')
+    if hits and repo and sha:   # searched in git's objects for the commit, never in files codexgpt controls
+        import subprocess
+        hits = {t for t in hits if subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-e', t, sha],
+                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0}
     return bool(hits)
 for path in sys.argv[1:]:
     text = open(path, errors='replace').read()
@@ -124,6 +116,11 @@ for mode, oid, path in entries:
     data = cat.stdout.read(int(header[2])); cat.stdout.read(1)
     full = os.path.join(dest.encode(), path)
     parent = os.path.dirname(full)
+    probe = dest.encode()
+    for part in path.split(b'/')[:-1]:   # never create or enter a directory through a link
+        probe = os.path.join(probe, part)
+        if os.path.islink(probe):
+            sys.exit('extract: link on a directory path')
     os.makedirs(parent, exist_ok=True)
     real = os.path.realpath(parent)
     if real != root.encode() and not real.startswith(root.encode() + b'/'):
@@ -176,7 +173,13 @@ gpt_env() {
 
 as_gpt() {
   gpt_env
-  runuser -u "$GPT_USER" -- env -i "${ENVARGS[@]}" "$@"
+  # close inherited descriptors (lock, caller's sockets) so only stdin/stdout/stderr reach the GPT side
+  (
+    for fd in /proc/$BASHPID/fd/*; do
+      fd=${fd##*/}; [ "$fd" -gt 2 ] && eval "exec $fd>&-" 2>/dev/null
+    done
+    exec runuser -u "$GPT_USER" -- env -i "${ENVARGS[@]}" "$@"
+  )
 }
 
 case "${1:-}" in
@@ -207,6 +210,7 @@ case "${1:-}" in
       [ $# -eq 6 ] || { echo "usage: gpt.sh run <model> <effort> <commit> <out.md> \"<brief>\"" >&2; exit 2; }
       model=$2; effort=$3; commit=$4; out=$5; brief=$6
     fi
+    rm -f -- "$out" "$out.log"   # before any check: a failed call never leaves an older answer under this name
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
     [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
@@ -218,17 +222,19 @@ case "${1:-}" in
       echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; }
     exec 9>> /run/gpt-subagent.lock   # /run is root-only writable, so no other user can plant a link here
     if [ "$1" = review ]; then
-      flock -x 9
+      flock -w 7200 -x 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
       # no other GPT run is active now: remove copies and answers left by earlier runs, so this review cannot read them
-      for old in /tmp/gptwork.*; do [ -d "$old" ] && rm -rf -- "$old"; done
+      # only root-owned real directories, i.e. made by gpt.sh's mktemp; anything else under that name is left alone
+      for old in /tmp/gptwork.*; do
+        if [ -d "$old" ] && [ ! -L "$old" ] && [ "$(stat -c %u -- "$old")" = 0 ]; then rm -rf -- "$old"; fi
+      done
     else
-      flock -s 9
+      flock -w 7200 -s 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
     fi
-    rm -f -- "$out" "$out.log"   # never leave an older answer under this name
     # Layout: $top (root, 755) holds run.log (root only, 600) and two subdirectories:
     #   $work (the commit copy, handed to codexgpt) and $res (codexgpt's private output directory).
     # Root never writes into, or reads from, a path that the commit or codexgpt controls:
-    # PR.diff is placed after removing any committed entry of that name, before codexgpt owns the copy,
+    # PR.diff lies beside the copy in root's $top (the copy stays exactly the commit, whatever it contains),
     # and GPT's answer is read back as codexgpt, so a symlink there cannot expose root-only files.
     umask 077   # files root creates (run.log, out.md) stay root-only until the secret check passes
     top=$(mktemp -d /tmp/gptwork.XXXXXX)
@@ -241,16 +247,16 @@ case "${1:-}" in
     extract_tree "$repo" "$sha" "$work" 2>/dev/null
     if [ -n "$base" ]; then
       base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || { echo "gpt.sh: unknown base $base" >&2; exit 2; }
-      rm -rf -- "$work/PR.diff"
-      git -C "$repo" diff "$base_sha...$sha" > "$work/PR.diff"
+      git -C "$repo" diff "$base_sha...$sha" > "$top/PR.diff"
+      chmod 644 "$top/PR.diff"
     fi
     chown -R "$GPT_USER:$GPT_USER" "$work" "$res"
     codex_exit=0
     # `-c model_reasoning_effort` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check on upgrade.
     lockdown_args
     as_gpt timeout 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null || true
-    export GPT_LOGIN_BEFORE="$top/login.before" GPT_COPY_DIR="$work"
-    as_gpt codex exec "${LOCKDOWN[@]}" -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
+    export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha"
+    as_gpt timeout 2h codex exec "${LOCKDOWN[@]}" -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
       --skip-git-repo-check \
       -C "$work" -o "$res/out.md" "$brief" < /dev/null > "$top/run.log" 2>&1 || codex_exit=$?
     # exit: 0 released · 2 usage · 3 withheld by the secret check · 4 Codex failed (log released if it passes the check)
