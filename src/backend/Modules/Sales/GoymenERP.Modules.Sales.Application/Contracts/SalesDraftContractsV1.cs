@@ -386,7 +386,21 @@ public sealed record SalesOrderDraftDetailView(
     bool IsOwnDecisionRestricted,
     // SAT-D167 (EK24): the lines a line revision removed (passive, history); omitted when there is none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<SalesOrderDraftRemovedLineV1>? RemovedLines = null);
+    IReadOnlyList<SalesOrderDraftRemovedLineV1>? RemovedLines = null)
+{
+    /// <summary>
+    /// hubvogal H-9: on the draft READ only, the active lines' quantities summed per order unit, in line order — never converted
+    /// into another unit (S-3); never written on a command answer.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SalesOrderDraftQuantityTotalV1>? QuantityTotals { get; init; }
+}
+
+/// <summary>
+/// hubvogal H-9: one order unit's summed quantity as exact text, with the unit's Settings code and dimension and whether it is
+/// the kilogram unit, as the line's unit snapshot carries them. Different units are never added together (S-3).
+/// </summary>
+public sealed record SalesOrderDraftQuantityTotalV1(Guid UnitId, string UnitCode, string DimensionCode, bool IsKilogram, string Quantity);
 
 public sealed record SalesOrderDraftResponse(
     SalesOrderDraftDetailView Detail, bool IsReplay, string OriginalCorrelationId)

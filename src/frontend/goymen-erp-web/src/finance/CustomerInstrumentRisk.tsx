@@ -20,6 +20,7 @@ import {
   RISK_NOTICE,
   RISK_TITLE,
   RISK_UNAVAILABLE,
+  RISK_UNCAPPED_NOTE,
 } from './customerInstrumentText'
 import {
   RISK_BUCKETS,
@@ -141,6 +142,9 @@ export function CustomerInstrumentRiskBlock({
       <WithCurrencyCodes>
         {(codes) => (
           <div className={styles.list}>
+            {view.uncappedDishonoured
+              ? <p role="note" className={styles.notice} data-risk-uncapped-note>{RISK_UNCAPPED_NOTE}</p>
+              : null}
             {view.totals.map((total) => (
               <FiguresTable key={total.currencyId}
                 caption={`${party === null ? 'Şirket toplamı' : 'Bu cari'} — ${currencyShown(total.currencyId, codes)}`}

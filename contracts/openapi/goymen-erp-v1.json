@@ -66769,6 +66769,42 @@
             }
           },
           {
+            "name": "lengthMm",
+            "in": "query",
+            "description": "Optional exact nominal length in millimetres, with at most three decimal places. A product whose template has no length (coil, strip) never matches a length filter. Do not combine with lengthMinMm or lengthMaxMm.",
+            "explode": false,
+            "schema": {
+              "multipleOf": 0.001,
+              "exclusiveMinimum": 0,
+              "type": "number",
+              "format": "decimal"
+            }
+          },
+          {
+            "name": "lengthMinMm",
+            "in": "query",
+            "description": "Optional inclusive minimum nominal length in millimetres, with at most three decimal places.",
+            "explode": false,
+            "schema": {
+              "multipleOf": 0.001,
+              "exclusiveMinimum": 0,
+              "type": "number",
+              "format": "decimal"
+            }
+          },
+          {
+            "name": "lengthMaxMm",
+            "in": "query",
+            "description": "Optional inclusive maximum nominal length in millimetres, with at most three decimal places.",
+            "explode": false,
+            "schema": {
+              "multipleOf": 0.001,
+              "exclusiveMinimum": 0,
+              "type": "number",
+              "format": "decimal"
+            }
+          },
+          {
             "name": "X-ERP-Inventory-Stock-Display",
             "in": "header",
             "description": "Optional exact compatibility selection. Omit for the previously published stock-position response; send 1.0 for Product identity and nominal technical display fields, 2.0 to add the exact Organization-owned location display identity, 3.0 to add the record-bound Counterparty owner display, or 4.0 to add Product-owned nullable nominal length while preserving location and owner display.",
@@ -345832,7 +345868,8 @@
           "partyId",
           "companyAccountId",
           "customers",
-          "totals"
+          "totals",
+          "uncappedDishonoured"
         ],
         "type": "object",
         "properties": {
@@ -345869,6 +345906,9 @@
             "items": {
               "$ref": "#/components/schemas/CustomerInstrumentRiskTotal"
             }
+          },
+          "uncappedDishonoured": {
+            "type": "boolean"
           }
         }
       },
@@ -386068,6 +386108,34 @@
           }
         }
       },
+      "PurchaseOrderQuantityTotalView": {
+        "required": [
+          "unitId",
+          "unitKind",
+          "ordered",
+          "accepted",
+          "remaining"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitKind": {
+            "type": "string"
+          },
+          "ordered": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string"
+          }
+        }
+      },
       "PurchaseOrderReadDetailViewV1": {
         "required": [
           "order",
@@ -386242,6 +386310,21 @@
               "null",
               "boolean"
             ]
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderQuantityTotalView"
+            }
+          },
+          "receiptState": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -386402,6 +386485,21 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderQuantityTotalView"
+            }
+          },
+          "receiptState": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -404581,6 +404679,15 @@
             "items": {
               "$ref": "#/components/schemas/SalesOrderDraftRemovedLineV1"
             }
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderDraftQuantityTotalV1"
+            }
           }
         }
       },
@@ -404972,6 +405079,34 @@
           }
         }
       },
+      "SalesOrderDraftQuantityTotalV1": {
+        "required": [
+          "unitId",
+          "unitCode",
+          "dimensionCode",
+          "isKilogram",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "dimensionCode": {
+            "type": "string"
+          },
+          "isKilogram": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
       "SalesOrderDraftReadDetailViewV1": {
         "required": [
           "draft",
@@ -405155,6 +405290,40 @@
                     "string"
                   ],
                   "format": "uuid"
+                }
+              }
+            }
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "required": [
+                "unitId",
+                "unitCode",
+                "dimensionCode",
+                "isKilogram",
+                "quantity"
+              ],
+              "type": "object",
+              "properties": {
+                "unitId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "unitCode": {
+                  "type": "string"
+                },
+                "dimensionCode": {
+                  "type": "string"
+                },
+                "isKilogram": {
+                  "type": "boolean"
+                },
+                "quantity": {
+                  "type": "string"
                 }
               }
             }

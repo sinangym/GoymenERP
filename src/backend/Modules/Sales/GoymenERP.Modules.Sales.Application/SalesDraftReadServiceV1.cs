@@ -36,7 +36,10 @@ public sealed class SalesDraftReadServiceV1(
             detail.Draft, detail.RequestedDeliveryDate, detail.Note, detail.Lines,
             detail.DeliveryAddress, detail.Contact, detail.Responsible, detail.PaymentTerms,
             detail.SourceStrategy, detail.Package, detail.Approval, detail.CustomerAcceptance,
-            detail.IsOwnDraft, detail.IsOwnDecisionRestricted, display, users, detail.RemovedLines);
+            detail.IsOwnDraft, detail.IsOwnDecisionRestricted, display, users, detail.RemovedLines)
+        {
+            QuantityTotals = detail.QuantityTotals,
+        };
     }
 
     public async Task<SalesOrderDraftReadListResponseV1> GetDraftListAsync(

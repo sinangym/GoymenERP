@@ -171,11 +171,14 @@ internal sealed partial class ProductPriceListVersionWorkInboxSourceV1(
                 where version.CompanyId == context.CompanyId && version.State == draft
                 join list in database.PriceLists.AsNoTracking()
                     on new { version.CompanyId, Id = version.PriceListId } equals new { list.CompanyId, list.Id }
+                // Order on the entity columns before the constructor projection: EF Core cannot translate an OrderBy over the
+                // members of a type built by a constructor, so ordering after `new Pending(...)` failed on SQL Server and
+                // turned every read of this source into Unavailable (the in-memory provider sorted it on the client).
+                orderby version.CreatedAtUtc, version.VersionId
                 select new Pending(version.VersionId, version.PriceListId, list.Name, version.VersionNo, version.CreatedAtUtc,
                     version.CreatedBy, version.PreparerActorIdsJson);
             total = await pending.CountAsync(cancellationToken);
-            rows = await pending.OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.VersionId)
-                .Take(maxCount).ToListAsync(cancellationToken);
+            rows = await pending.Take(maxCount).ToListAsync(cancellationToken);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {

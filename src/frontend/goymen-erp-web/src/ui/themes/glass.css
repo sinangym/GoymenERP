@@ -2,7 +2,7 @@
  * Premium Glass — "soft" level (A-PG2; docs/ui/premium-glass/05 §3, §4.2–4.3; SINAN-CEVAP #1189, 10 Dec 2026).
  *
  * Only reassigns the --goy-ds-* material tokens of ../tokens.css, and only under :root[data-goy-glass="soft"]
- * (set by the "Görünüm: Cam efekti" switch, A-PG4; off by default). No element is styled here.
+ * (set by the "Görünüm: Cam efekti" switch, A-PG4; on by default since #1189 7699096055 md.4). No element is styled here.
  *
  * - Surfaces: L1 card .88, L2 top bar / popover / palette .78, L3 dialog .72 (never below .72 under text).
  * - Live backdrop blur only on the small floating surfaces: popover/menu and palette (level 2), dialog (level 3).

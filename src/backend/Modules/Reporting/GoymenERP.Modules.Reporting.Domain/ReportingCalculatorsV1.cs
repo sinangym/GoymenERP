@@ -70,19 +70,21 @@ public static class ReportingOtifCalculatorV1
 }
 
 /// <summary>
-/// WP14 receivable/payable aging (YOL-D30): the delay is counted from the due date; buckets 0-30 / 31-60 / 61-90 / 90+ days
+/// WP14 receivable/payable aging (YOL-D30): the delay is counted from the due date; buckets 1-30 / 31-60 / 61-90 / 90+ days
 /// overdue; an item not yet due is its own column; an item without a due date is "due unknown" (never guessed).
+/// S-7 (#1189 7697199223 md.2): an item due on the measuring day is its own "due today" column; "overdue" starts the next day.
 /// </summary>
 public static class ReportingPartyAgingCalculatorV1
 {
     public const string NotDue = "notDue";
-    public const string Overdue0To30 = "overdue0To30";
+    public const string DueToday = "dueToday";
+    public const string Overdue1To30 = "overdue1To30";
     public const string Overdue31To60 = "overdue31To60";
     public const string Overdue61To90 = "overdue61To90";
     public const string Overdue90Plus = "overdue90Plus";
     public const string DueUnknown = "dueUnknown";
 
-    public static IReadOnlyList<string> Columns { get; } = [NotDue, Overdue0To30, Overdue31To60, Overdue61To90, Overdue90Plus, DueUnknown];
+    public static IReadOnlyList<string> Columns { get; } = [NotDue, DueToday, Overdue1To30, Overdue31To60, Overdue61To90, Overdue90Plus, DueUnknown];
 
     public static string Bucket(DateOnly? dueOn, DateOnly asOf)
     {
@@ -91,7 +93,8 @@ public static class ReportingPartyAgingCalculatorV1
         return overdue switch
         {
             < 0 => NotDue,
-            <= 30 => Overdue0To30,
+            0 => DueToday,
+            <= 30 => Overdue1To30,
             <= 60 => Overdue31To60,
             <= 90 => Overdue61To90,
             _ => Overdue90Plus,

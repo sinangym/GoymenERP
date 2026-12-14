@@ -1211,7 +1211,7 @@ public sealed partial class OpenApiContractGenerationTests
             ParameterValues: ["path:allocationId:true:type:string;format:uuid"]),
         new("get", "/api/v1/inventory/positions", "GetInventoryStockPositionsV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
-            ParameterValues: ["query:q:false:type:string;canonicalization:trim;canonical-max-length:64", "query:limit:false:type:integer;format:int32", "query:cursor:false:type:string", "query:productId:false:type:string;format:uuid", "query:locationId:false:type:string;format:uuid", "query:classification:false:type:string", "query:ownerKind:false:type:string", "query:ownerId:false:type:string;format:uuid", "query:productFamilyId:false:type:string;format:uuid", "query:thicknessMm:false:type:number;format:decimal", "query:thicknessMinMm:false:type:number;format:decimal", "query:thicknessMaxMm:false:type:number;format:decimal", "query:widthMm:false:type:number;format:decimal", "query:widthMinMm:false:type:number;format:decimal", "query:widthMaxMm:false:type:number;format:decimal"]),
+            ParameterValues: ["query:q:false:type:string;canonicalization:trim;canonical-max-length:64", "query:limit:false:type:integer;format:int32", "query:cursor:false:type:string", "query:productId:false:type:string;format:uuid", "query:locationId:false:type:string;format:uuid", "query:classification:false:type:string", "query:ownerKind:false:type:string", "query:ownerId:false:type:string;format:uuid", "query:productFamilyId:false:type:string;format:uuid", "query:thicknessMm:false:type:number;format:decimal", "query:thicknessMinMm:false:type:number;format:decimal", "query:thicknessMaxMm:false:type:number;format:decimal", "query:widthMm:false:type:number;format:decimal", "query:widthMinMm:false:type:number;format:decimal", "query:widthMaxMm:false:type:number;format:decimal", "query:lengthMm:false:type:number;format:decimal", "query:lengthMinMm:false:type:number;format:decimal", "query:lengthMaxMm:false:type:number;format:decimal"]),
         new("get", "/api/v1/inventory/references/locations", "GetInventoryLocationCandidatesV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
             ParameterValues: ["query:q:false:type:string", "query:limit:false:type:integer;format:int32"]),
@@ -10441,13 +10441,15 @@ public sealed partial class OpenApiContractGenerationTests
             ["CustomerInstrumentRiskTotal"] = ObjectSchema(["currencyId", "figures"],
                 ("currencyId", "type:string;format:uuid"),
                 ("figures", "ref:CustomerInstrumentRiskFigures")),
-            ["CustomerInstrumentRiskView"] = ObjectSchema(["companyId", "asOf", "partyId", "companyAccountId", "customers", "totals"],
+            ["CustomerInstrumentRiskView"] = ObjectSchema(["companyId", "asOf", "partyId", "companyAccountId", "customers", "totals",
+                    "uncappedDishonoured"],
                 ("asOf", "type:string;format:date"),
                 ("companyAccountId", "type:null|string;format:uuid"),
                 ("companyId", "type:string;format:uuid"),
                 ("customers", "type:array;items:ref:CustomerInstrumentRiskLine"),
                 ("partyId", "type:null|string;format:uuid"),
-                ("totals", "type:array;items:ref:CustomerInstrumentRiskTotal")),
+                ("totals", "type:array;items:ref:CustomerInstrumentRiskTotal"),
+                ("uncappedDishonoured", "type:boolean")),
             ["CustomerInstrumentStatus"] = ScalarSchema("enum:InPortfolio|AtBankForCollection|Collected|Bounced|Protested|ReturnedToCustomer|Endorsed|EndorsementSettled|OpeningReversed|DishonouredSettled"),
             ["CustomerInstrumentView"] = ObjectSchema(["id", "companyId", "version", "kind", "status", "partyId", "companyAccountId", "serialNumber", "drawer", "bankName", "branchName", "dueOn", "receivedOn", "currencyId", "amount", "description", "treasuryAccountId", "statusChangedOn", "collectionSourceId", "receivedBy", "receivedAtUtc"],
                 ("amount", "ref:AmountView"),
@@ -15377,6 +15379,12 @@ public sealed partial class OpenApiContractGenerationTests
                 ("sourceRequestLineId", "type:null|string;format:uuid"),
                 ("technical", "type:string"),
                 ("unitId", "type:string;format:uuid")),
+            ["PurchaseOrderQuantityTotalView"] = ObjectSchema(["unitId", "unitKind", "ordered", "accepted", "remaining"],
+                ("accepted", "type:string"),
+                ("ordered", "type:string"),
+                ("remaining", "type:string"),
+                ("unitId", "type:string;format:uuid"),
+                ("unitKind", "type:string")),
             ["PurchaseOrderReadDetailViewV1"] = ObjectSchema(["order", "lines"],
                 ("acceptances", "type:array;items:ref:PurchaseOrderAcceptanceHistoryView"),
                 ("cancellation", "oneOf:ref:PurchaseOrderCancellationView|type:null"),
@@ -15408,6 +15416,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("id", "type:string;format:uuid"),
                 ("lineCount", "type:integer|string;format:int32"),
                 ("pricePending", "type:boolean|null"),
+                ("quantityTotals", "type:array|null;items:ref:PurchaseOrderQuantityTotalView"),
+                ("receiptState", "type:null|string"),
                 ("sourceRequestId", "type:null|string;format:uuid"),
                 ("status", "type:string"),
                 ("supplierDisplay", "ref:PurchasingSupplierDisplayV1"),
@@ -15427,6 +15437,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("id", "type:string;format:uuid"),
                 ("lineCount", "type:integer|string;format:int32"),
                 ("pricePending", "type:boolean|null"),
+                ("quantityTotals", "type:array|null;items:ref:PurchaseOrderQuantityTotalView"),
+                ("receiptState", "type:null|string"),
                 ("sourceRequestId", "type:null|string;format:uuid"),
                 ("status", "type:string"),
                 ("supplierPartyId", "type:string;format:uuid"),
@@ -17123,6 +17135,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("note", "type:null|string"),
                 ("package", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
                 ("paymentTerms", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
+                ("quantityTotals", "type:array|null;items:ref:SalesOrderDraftQuantityTotalV1"),
                 ("removedLines", "type:array|null;items:ref:SalesOrderDraftRemovedLineV1"),
                 ("requestedDeliveryDate", "type:null|string;format:date"),
                 ("responsible", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
@@ -17179,6 +17192,12 @@ public sealed partial class OpenApiContractGenerationTests
                 ("productId", "type:string;format:uuid"),
                 ("productName", "type:string"),
                 ("productVersion", "type:string")),
+            ["SalesOrderDraftQuantityTotalV1"] = ObjectSchema(["unitId", "unitCode", "dimensionCode", "isKilogram", "quantity"],
+                ("dimensionCode", "type:string"),
+                ("isKilogram", "type:boolean"),
+                ("quantity", "type:string"),
+                ("unitCode", "type:string"),
+                ("unitId", "type:string;format:uuid")),
             ["SalesOrderDraftReadDetailViewV1"] = ObjectSchema(["draft", "requestedDeliveryDate", "note", "lines", "deliveryAddress", "contact", "responsible", "paymentTerms", "sourceStrategy", "package", "approval", "customerAcceptance", "isOwnDraft", "isOwnDecisionRestricted", "partyDisplay", "userDisplays"],
                 ("approval", "ref:SalesDraftApprovalV1"),
                 ("contact", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
@@ -17192,6 +17211,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("package", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
                 ("partyDisplay", "ref:SalesPartyDisplayV1"),
                 ("paymentTerms", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
+                ("quantityTotals", "type:array|null;items:type:object"),
                 ("removedLines", "type:array|null;items:type:object"),
                 ("requestedDeliveryDate", "type:null|string;format:date"),
                 ("responsible", "oneOf:ref:SalesDraftOwnerReferenceV1|type:null"),
@@ -22739,7 +22759,7 @@ public sealed partial class OpenApiContractGenerationTests
     private static void AssertInventoryStockPositionQueryContract(JsonElement operation, JsonElement root)
     {
         var parameters = ReadQuerySchemas(operation);
-        Assert.Equal(15, parameters.Count);
+        Assert.Equal(18, parameters.Count);
         var q = parameters["q"];
         Assert.Equal("trim", q.GetProperty(ErpOpenApiContract.CanonicalizationExtensionName).GetString());
         Assert.Equal(64, q.GetProperty(ErpOpenApiContract.CanonicalMaximumLengthExtensionName).GetInt32());
@@ -22753,6 +22773,7 @@ public sealed partial class OpenApiContractGenerationTests
             {
                 "thicknessMm", "thicknessMinMm", "thicknessMaxMm",
                 "widthMm", "widthMinMm", "widthMaxMm",
+                "lengthMm", "lengthMinMm", "lengthMaxMm",
             },
             name =>
             {

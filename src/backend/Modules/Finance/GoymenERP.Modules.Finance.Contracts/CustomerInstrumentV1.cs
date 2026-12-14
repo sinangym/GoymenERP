@@ -81,10 +81,13 @@ public enum CustomerInstrumentStatus
     OpeningReversed = 9,
 
     /// <summary>
-    /// P2-e3 (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note whose receivable — the open
-    /// receivables file's <c>KarsiliksizEvrak</c> item linked to it — has been fully collected; it leaves the documentary risk.
-    /// Reached and left only by Finance when that item's outstanding reaches zero or rises again (an allocation released),
-    /// never by a user command; each step is a recorded movement.
+    /// A dishonoured instrument whose linked receivable item has been fully collected; it leaves the documentary risk. P2-e3
+    /// (SINAN-CEVAP 7655514554 item 1): an opening bounced cheque / protested note and the open receivables file's
+    /// <c>KarsiliksizEvrak</c> item linked to it (no bank, collection or endorsee). P2-e3c (SINAN-CEVAP 7696971544 item 1): an
+    /// instrument whose receivable the opening closed (opening status in the portfolio, at the bank or endorsed), bounced /
+    /// protested live, and its re-opened receivable item; it may keep the endorsee it came back from. Reached and left only
+    /// by Finance when that item's outstanding reaches zero or rises again (an allocation released), never by a user command;
+    /// each step is a recorded movement. A live instrument (no opening status) never reaches it.
     /// </summary>
     DishonouredSettled = 10,
 }
@@ -286,13 +289,19 @@ public sealed record CustomerInstrumentRiskLine(Guid PartyId, Guid CompanyAccoun
 /// <summary>The total of the returned lines in one currency: the company total, or the one customer's.</summary>
 public sealed record CustomerInstrumentRiskTotal(Guid CurrencyId, CustomerInstrumentRiskFigures Figures);
 
+/// <summary>
+/// The risk view. <see cref="UncappedDishonoured"/> (SINAN-CEVAP 7699654748): true exactly when the view shows at least one
+/// live bounced / protested instrument with no item link of its own at its whole face value — the Sales risk caps such an
+/// instrument by the open receivable (SINAN-CEVAP 7697199223 item 3), this dated view does not, and says so.
+/// </summary>
 public sealed record CustomerInstrumentRiskView(
     Guid CompanyId,
     DateOnly AsOf,
     Guid? PartyId,
     Guid? CompanyAccountId,
     IReadOnlyList<CustomerInstrumentRiskLine> Customers,
-    IReadOnlyList<CustomerInstrumentRiskTotal> Totals);
+    IReadOnlyList<CustomerInstrumentRiskTotal> Totals,
+    bool UncappedDishonoured);
 
 /// <summary>
 /// The customer cheque / note portfolio (DEC-FIN-016 first release). Every read and command measures its own Finance

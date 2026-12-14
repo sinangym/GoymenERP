@@ -52,7 +52,7 @@ import { WORK_INBOX_CAPABILITIES } from '../work/workInboxKinds'
 import { inboxKindText } from '../work/workInboxText'
 import { FINANCE_CAPABILITY } from '../finance/capabilities'
 import { RISK_BUCKETS } from '../finance/customerInstrumentContract'
-import { RISK_LABEL } from '../finance/customerInstrumentText'
+import { RISK_LABEL, RISK_UNCAPPED_NOTE } from '../finance/customerInstrumentText'
 import { istanbulToday } from '../sales/orderDraftForm'
 import type { WorkInbox, WorkInboxItem, WorkInboxSource } from '../work/workInboxContract'
 
@@ -97,7 +97,7 @@ const inbox = (items: WorkInboxItem[], sources: WorkInboxSource[]): WorkInbox =>
 
 // ---- Report fixtures -----------------------------------------------------------------------------------------------
 
-const AGING_COLUMNS = ['currencyId', 'notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown', 'total', 'itemCount',
+const AGING_COLUMNS = ['currencyId', 'notDue', 'dueToday', 'overdue1To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown', 'total', 'itemCount',
   'dishonouredAmount']
 const AGING_REPORT = { id: 'receivable-aging-summary', ownerModule: 'finance', canExport: false,
   parameters: [{ id: 'asOf', kind: 'date', required: true, choices: [], minimum: null, maximum: null }],
@@ -117,7 +117,7 @@ function figures(currencyId: string, counts: Partial<Record<string, [number, str
   }))
 }
 const riskBody = (totals: unknown[]) => ({ kind: 'body', body: { outcome: 'Found', resource: { companyId: COMPANY, asOf: istanbulToday(),
-  partyId: null, companyAccountId: null, customers: [], totals } } })
+  partyId: null, companyAccountId: null, customers: [], totals, uncappedDishonoured: false } } })
 
 describe('Home charts', () => {
   it('draws nothing at all for an actor without any of the three reads, and never asks the inbox or the risk', async () => {
@@ -195,8 +195,8 @@ describe('Home charts', () => {
       withAgingReport()
       // The total is the server's text; the screen prints it as given (deliberately not the sum of the shown buckets).
       fakes.runReport.mockResolvedValue(agingTable([
-        [TRY, '100.5', '10', '60', '30', '5', '1', '999.25', '7', '40'],
-        [USD, '0', '0', '7', '0', '0', '0', '7', '1', '0'],
+        [TRY, '100.5', '10', '3', '60', '30', '5', '1', '999.25', '8', '40'],
+        [USD, '0', '0', '0', '7', '0', '0', '0', '7', '1', '0'],
       ]))
       renderHome()
       const chart = await screen.findByTestId('home-chart-aging-chart')
@@ -205,7 +205,7 @@ describe('Home charts', () => {
       expect(optionOf('home-chart-aging-chart').yAxis.data).toHaveLength(1)
       expect(optionOf('home-chart-aging-chart').series.map((series) => series.name)).toEqual(AGING_BUCKETS.map((name) => T.aging.buckets[name]))
       expect(optionOf('home-chart-aging-chart').series.map((series) => [series.data, series.stack])).toEqual([
-        [[100.5], 'total'], [[10], 'total'], [[60], 'total'], [[30], 'total'], [[5], 'total'], [[1], 'total']])
+        [[100.5], 'total'], [[10], 'total'], [[3], 'total'], [[60], 'total'], [[30], 'total'], [[5], 'total'], [[1], 'total']])
       const rows = within(chart).getAllByRole('row')
       expect(rows).toHaveLength(3)
       expect(rows[1].querySelector('[data-total]')?.textContent).toBe('999,25')
@@ -218,7 +218,7 @@ describe('Home charts', () => {
       expect(totalLine).toContain(': 40.')
       // Another currency replaces the bars; it is never added to the first.
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
-      expect(optionOf('home-chart-aging-chart').series.map((series) => series.data)).toEqual([[0], [0], [7], [0], [0], [0]])
+      expect(optionOf('home-chart-aging-chart').series.map((series) => series.data)).toEqual([[0], [0], [0], [7], [0], [0], [0]])
       expect(screen.getByText(T.aging.asOf(istanbulToday()))).toBeTruthy()
     })
 
@@ -250,7 +250,7 @@ describe('Home charts', () => {
       await expectState('home-chart-aging', 'empty-no-data')
       // A table without one of the card's columns is a malformed answer: no chart is drawn from blanks.
       cleanup(); client.clear()
-      const table = agingTable([[TRY, '1', '0', '0', '0', '0', '0', '1', '1', '0']])
+      const table = agingTable([[TRY, '1', '0', '0', '0', '0', '0', '0', '1', '1', '0']])
       fakes.runReport.mockResolvedValue({ ...table, data: { ...table.data, columns: AGING_COLUMNS.filter((name) => name !== 'dishonouredAmount') } })
       renderHome()
       await expectState('home-chart-aging', 'malformed-response')
@@ -277,6 +277,19 @@ describe('Home charts', () => {
       await userEvent.setup().selectOptions(screen.getByLabelText(T.currency), USD)
       expect(optionOf('home-chart-risk-chart').series[0].data).toEqual([0, 0, 40, 0, 0, 0, 0, 0])
       expect(screen.getByTestId('home-chart-risk-exposure').textContent).toBe(T.risk.exposure(1, '40'))
+    })
+
+    it('notes the uncapped live dishonoured cheques only when the server flags them (SINAN-CEVAP 7699654748)', async () => {
+      const flagged = riskBody([{ currencyId: TRY, figures: figures(TRY, { dishonoured: [1, '200'], openExposure: [1, '200'] }) }])
+      ;(flagged.body.resource as Record<string, unknown>).uncappedDishonoured = true
+      fakes.risk.mockResolvedValue(flagged)
+      renderHome()
+      expect((await screen.findByTestId('home-chart-risk-uncapped-note')).textContent).toBe(RISK_UNCAPPED_NOTE)
+      cleanup(); client.clear()
+      fakes.risk.mockResolvedValue(riskBody([{ currencyId: TRY, figures: figures(TRY, { dishonoured: [1, '200'], openExposure: [1, '200'] }) }]))
+      renderHome()
+      await screen.findByTestId('home-chart-risk-chart')
+      expect(screen.queryByTestId('home-chart-risk-uncapped-note')).toBeNull()
     })
 
     it('draws counts when an amount is not disclosed, and is hidden when the server denies the read', async () => {

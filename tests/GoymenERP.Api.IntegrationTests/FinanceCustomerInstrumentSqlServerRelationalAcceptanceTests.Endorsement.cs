@@ -120,7 +120,12 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             given.Entries.Select(entry => entry.Kind));
         Assert.Equal(PartyLedgerBalanceSide.Zero, given.ClosingBalance.Side);
         risk = await RiskAsync(run, owners);
-        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 1000m)], risk.DocumentaryRiskCovering!.Amounts);
+        // SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla"): the bounced cheque has no item of its own and the account has
+        // no open receivable (no invoice is seeded), so it counts 0 — documentary and covering alike (no status step).
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 0m)], risk.DocumentaryRisk!.Amounts);
+        Assert.Equal([new SalesPartyRiskAmountV1(Currency, 0m)], risk.DocumentaryRiskCovering!.Amounts);
+        Assert.Equal(CustomerInstrumentStatus.Bounced, (CustomerInstrumentStatus)await run.ScalarAsync<int>(
+            "SELECT [Status] FROM finance.CustomerInstruments WHERE Id=@id", ("@id", instrument.Id)));
         Assert.Empty(risk.BalanceDeductions!.Amounts);
     }
 
