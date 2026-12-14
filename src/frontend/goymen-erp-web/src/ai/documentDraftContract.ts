@@ -34,7 +34,7 @@ export type DraftTextSource = (typeof DRAFT_TEXT_SOURCES)[number]
 
 /**
  * `external-model` (AI-D78/AI-D83): the external model read the masked text or a cleared image. Like `local-model`, a
- * model value is never verified on its own: such a field is always `unverified` with reason `model_suggested`.
+ * model value is never verified on its own: such a field is `unverified` (usually `model_suggested`) or `invalid`.
  */
 export const DRAFT_READING_TIERS = ['structured-file', 'pdf-text', 'ocr', 'pasted-text', 'local-model', 'external-model'] as const
 export type DraftReadingTier = (typeof DRAFT_READING_TIERS)[number]
@@ -181,8 +181,9 @@ function decodeField(value: unknown, expectedCode: string): DraftField | null {
   // A verified field carries a value and no reason; an invalid one always names its reason.
   if (field.status === 'verified' && (field.value === null || field.reasonCode !== null)) return null
   if (field.status === 'invalid' && field.reasonCode === null) return null
-  // An external-model value is a suggestion only (AI-D78): anything else from that tier is not trusted.
-  if (field.source === 'external-model' && field.value !== null && (field.status !== 'unverified' || field.reasonCode !== 'model_suggested')) return null
+  // An external-model value is never verified on its own (AI-D78). Deterministic checks still run first on the server, so
+  // such a field may be unverified or invalid with their own reason (date_invalid, quarantined_instruction_text …).
+  if (field.source === 'external-model' && field.status === 'verified') return null
   return {
     code: field.code,
     value: field.value as string | null,
@@ -276,8 +277,16 @@ export function decodeDocumentDraft(value: unknown): DocumentDraft | null {
   let questions: DraftQuestion[] | undefined
   if (present.includes('questions')) {
     if (!Array.isArray(body.questions)) return null
+    const seen = new Set<string>()
     questions = (body.questions as unknown[]).map((entry) => decodeQuestion(entry, lines.length))
-      .filter((question): question is DraftQuestion => question !== null)
+      .filter((question): question is DraftQuestion => {
+        if (question === null) return false
+        // One question per field and line (the server dedupes; a repeat is left out, not shown twice).
+        const key = `${question.fieldCode}:${question.lineNumber ?? 'header'}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
   }
   if (present.includes('suggestedCounterpartyPartyId')
     && (typeof body.suggestedCounterpartyPartyId !== 'string' || !UUID.test(body.suggestedCounterpartyPartyId))) return null

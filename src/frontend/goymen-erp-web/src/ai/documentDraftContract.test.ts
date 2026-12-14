@@ -88,11 +88,22 @@ describe('AI-D78/AI-D83 additions: external tier, questions, suggested party (#1
     expect(decoded?.documentNumber).toEqual({ code: 'documentNumber', value: 'SENTETIK-9', status: 'unverified', reasonCode: 'model_suggested', source: 'external-model' })
   })
 
+  it('rejects an external-model value marked verified', () => {
+    expect(decodeDocumentDraft(draftBody({ documentNumber: field('documentNumber', 'SENTETIK-9', 'verified', null, 'external-model') }))).toBeNull()
+  })
+
   it.each([
-    ['verified', field('documentNumber', 'SENTETIK-9', 'verified', null, 'external-model')],
-    ['unverified without model_suggested', field('documentNumber', 'SENTETIK-9', 'unverified', 'missing', 'external-model')],
-  ])('rejects an external-model value that is %s', (_name, documentNumber) => {
-    expect(decodeDocumentDraft(draftBody({ documentNumber }))).toBeNull()
+    ['invalid date', { documentDate: field('documentDate', '31.13.2026', 'invalid', 'date_invalid', 'external-model') }],
+    ['invalid currency', { currency: field('currency', 'XYZ', 'invalid', 'currency_invalid', 'external-model') }],
+    ['quarantined text', { documentNumber: field('documentNumber', 'SENTETIK-9', 'unverified', 'quarantined_instruction_text', 'external-model') }],
+  ])('reads an external-model %s that a deterministic check flagged (#1409 review P1)', (_name, over) => {
+    expect(decodeDocumentDraft(draftBody({ readingTier: 'external-model', ...over }))).not.toBeNull()
+  })
+
+  it('keeps one question per field and line', () => {
+    expect(decodeDocumentDraft(draftBody({ questions: [q(), q({ options: ['KGM'] })] }))?.questions).toEqual([
+      { fieldCode: 'unit', lineNumber: 1, options: ['C62', 'KGM'], optionSource: 'product-units' },
+    ])
   })
 
   it('reads questions and the suggested party, and keeps both through the owner handoff', () => {

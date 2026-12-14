@@ -6,7 +6,7 @@
  * gösterilir; hiçbir içerik işaretleme/bağlantı olarak çizilmez.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { useShellState } from '../shell/shellContext'
@@ -290,9 +290,10 @@ function DraftView({ draft, companyId }: { readonly draft: DocumentDraft; readon
 
 /** AI-D83: read-only guidance — the user picks on the owner form; a control here would write nothing. */
 function QuestionList({ questions }: { readonly questions: readonly DraftQuestion[] }) {
+  const headingId = useId()
   return (
-    <section aria-labelledby="ai-draft-questions-heading" data-ai-draft-questions="true">
-      <h4 id="ai-draft-questions-heading">{DRAFT_TEXT.questionsHeading}</h4>
+    <section aria-labelledby={headingId} data-ai-draft-questions="true">
+      <h4 id={headingId}>{DRAFT_TEXT.questionsHeading}</h4>
       <p className={styles.hint}>{DRAFT_TEXT.questionsIntro}</p>
       <ul>
         {questions.map((question) => {

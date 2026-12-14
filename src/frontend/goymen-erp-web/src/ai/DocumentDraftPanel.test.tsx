@@ -186,6 +186,26 @@ describe('WP-B3 — belgeden taslak', () => {
     expect(within(panel).getByText(`${DRAFT_TEXT.tierLabel}: ${DRAFT_TIER_LABEL['external-model']}`)).toBeTruthy()
   })
 
+  it.each([
+    ['no suggestion', {}],
+    ['a verified match', { counterparty: { taxId: { code: 'counterpartyTaxId', value: '9990001119', status: 'verified', reasonCode: null, source: 'structured-file' },
+      name: { code: 'counterpartyName', value: null, status: 'unverified', reasonCode: 'missing', source: 'structured-file' },
+      matchedPartyId: 'eeeeeeee-0000-4000-8000-000000000002' }, suggestedCounterpartyPartyId: 'eeeeeeee-0000-4000-8000-000000000001' }],
+  ])('shows no suggested-party note with %s, and no questions section without questions', async (_name, over) => {
+    installFetch([], {
+      capabilities: () => json(READY_NO_TOOLS),
+      draft: () => json(draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' }, ...over })),
+    })
+    renderShell()
+    const panel = await openDraftSection()
+    await userEvent.click(within(panel).getByRole('radio', { name: DRAFT_TEXT.modeText }))
+    await userEvent.type(within(panel).getByRole('textbox', { name: DRAFT_TEXT.textLabel }), 'SENTETIK 10 adet')
+    await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
+    expect(await within(panel).findByText(DRAFT_TEXT.headerHeading, { selector: 'h4' })).toBeTruthy()
+    expect(within(panel).queryByText(DRAFT_TEXT.suggestedParty)).toBeNull()
+    expect(within(panel).queryByRole('region', { name: DRAFT_TEXT.questionsHeading })).toBeNull()
+  })
+
   it('boş metin gönderilmez', async () => {
     const fetchMock = installFetch([], { capabilities: () => json(READY_NO_TOOLS), draft: () => json(draftBody()) })
     renderShell()
