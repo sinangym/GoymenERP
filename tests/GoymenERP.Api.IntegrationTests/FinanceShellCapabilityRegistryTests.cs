@@ -169,6 +169,8 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.receipts.record", "F-02-DETAIL", "finance.receipts.detail"),
                 ("finance.receipts.reverse.approve", "F-02-REVERSAL-APPROVAL", null),
                 ("finance.receipts.reverse.propose", "F-02-DETAIL", "finance.receipts.detail"),
+                // H-2 (Finance 1.36, FNS-D204): the treasury desk under the existing treasury ledger balance read.
+                ("finance.treasury-desk.view", "F-05-TREASURY-DESK", null),
             ],
             registry.Registrations.Select(registration => (registration.Declaration.CapabilityId,
                 registration.Declaration.ScreenId, registration.Declaration.ParentCapabilityId)));
@@ -192,7 +194,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(74, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(75, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

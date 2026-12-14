@@ -91,11 +91,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <c>finance.cash-account.propose</c>, <c>finance.cash-account.passivation.propose</c> and
 /// <c>finance.cash-account.reactivation.propose</c>. The decisions stay the Work inbox routes above (a different actor,
 /// service and database). No new name; no role or user receives any of these names here.</para>
+/// <para>1.36 (H-2; FNS-D204): the treasury desk (hazine masası) opens at <c>/finans/hazine-masasi</c> under the existing
+/// <c>finance.treasury-balance.read</c>: each bank and cash account with its internal ledger balance in its own currency
+/// as of a chosen business date, never summed or converted across currencies (FNS-D6). The account lists stay under their
+/// own read names, measured by their endpoints. No new name; no role or user receives any name here.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.35";
+    public const string OwnerContractVersion = "1.36";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -253,6 +257,10 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string CashAccountProposeCapabilityId = "finance.cash-accounts.propose";
     public const string CashAccountPassivationProposeCapabilityId = "finance.cash-accounts.passivation.propose";
     public const string CashAccountReactivationProposeCapabilityId = "finance.cash-accounts.reactivation.propose";
+    public const string TreasuryDeskScreenId = "F-05-TREASURY-DESK";
+    public const string TreasuryDeskCapabilityId = "finance.treasury-desk.view";
+    public const string TreasuryDeskRouteId = "finance.treasury-desk.view";
+    public const string TreasuryDeskRoutePath = "/finans/hazine-masasi";
 
     public string Owner => OwnerId;
 
@@ -581,6 +589,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
                 RequiredPermissions =
                     [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountReactivationPropose],
             },
+            // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
+            Declaration(TreasuryDeskCapabilityId, TreasuryDeskRouteId, TreasuryDeskRoutePath, TreasuryDeskScreenId,
+                ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
             Declaration("finance.credit-account.work-decision", "finance.credit-account-work-decision",
                 "/onaylarim/finance.credit-account.v1/:approvalId", "W-FIN-CREDIT-ACCOUNT-01",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
