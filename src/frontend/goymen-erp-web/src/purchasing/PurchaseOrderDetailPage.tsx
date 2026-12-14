@@ -35,7 +35,8 @@ import { SupplierRevisionPanel } from './SupplierRevisionPanel'
 import { MixedServicePriceRevisionPanel } from './MixedServicePriceRevisionPanel'
 import { ORDER_CANCELLATION_TEXT, PURCHASE_ORDER_STATUS_LABEL } from './purchasingText'
 import { PURCHASE_ORDER_STATUS_TONE } from './purchaseOrderStatus'
-import type { PurchaseKgPrice, PurchaseOrderCurrency, PurchaseOrderLine, PurchaseOrderRealization } from './contract'
+import type { PurchaseKgPrice, PurchaseOrderCurrency, PurchaseOrderLine, PurchaseOrderReadSummary, PurchaseOrderRealization } from './contract'
+import { PurchaseOrderQuantityTotals } from './PurchaseOrderQuantities'
 import { ADDITIONAL_COST_CAPABILITY, additionalCostPath } from './additionalCostContract'
 import { ADDITIONAL_COST_TEXT } from './additionalCostText'
 
@@ -318,6 +319,9 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
         {state.data.priceDisclosure === undefined ? null : <div><dt>{T.currency}</dt><dd>{currency === null ? T.currencyNone : currency.currencyCode}</dd></div>}
         <div><dt>{T.sourceRequest}</dt><dd className={styles.identifier}>{order.sourceRequestId === null ? T.sourceNotLinked : canReadSourceRequest && namespace !== null && order.id === orderId && order.companyId === companyId ? <Link className={styles.link} to={purchaseRequestDetailPath(order.sourceRequestId)} state={{ ns: namespace, requestId: order.sourceRequestId, orderId: order.id }}>{order.sourceRequestId}</Link> : order.sourceRequestId}</dd></div>
       </dl>
+      {/* hubvogal H-12: the server's per-unit quantities and receipt badge, when the read carries them. */}
+      <PurchaseOrderQuantityTotals totals={(order as PurchaseOrderReadSummary).quantityTotals}
+        receiptState={(order as PurchaseOrderReadSummary).receiptState} />
       <h3>{T.supplierHeading}</h3>
       <dl className={styles.facts} data-testid="purchase-order-supplier-facts">
         <div data-testid="purchase-order-supplier-identity"><dt>{T.supplierIdentity}</dt><dd><PurchaseOrderSupplierIdentity order={order} canOpenParty={canOpenParty && isCurrentDetail} /></dd></div>
