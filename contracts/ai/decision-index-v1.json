@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "7b9c9498ebda2f98a09378dc0ee54bbf6be361ede83777498b855de83697ee73",
+ "source_set_sha256": "56365dc8b2da283b76c87aebf99fb5264bc33ac936cd4ffa85344daa794b6192",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1023,7 +1023,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-12_ACILIS_HAZIRLIK_EK5.md",
    "kind": "sinan_kararlari",
-   "sha256": "099d6ec069b25c4a2a567f249d4e9156b3a60a982f2c3d56f4a2e96e7aef9fd4"
+   "sha256": "a83605fd86b12ed54935bf01ac87e810a445adb40df5a3ded24cb53ceb0de947"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -59109,8 +59109,8 @@
   {
    "id": "KLN-D138",
    "kind": "sinan_karari",
-   "title": "18 Aralık canlı kapsamı: grafik ve telefon (S27)",
-   "text": "18 Aralık canlıya ana sayfadaki 2–3 grafik (KLN-D139) ile Onaylarım ve ana sayfanın telefon düzeni (KLN-D136) girer. Rapor grafikleri canlıdan sonraki ilk haftaya kalır. Bu karar KLN-D134'ü daraltır.",
+   "title": "18 Aralık (prova-1 öncesi) kapsamı: grafik ve telefon (S27)",
+   "text": "Prova-1'den (19–20 Aralık, YOL-D87) önce, en geç 18 Aralık'ta ana sayfadaki 2–3 grafik (KLN-D139) ile Onaylarım ve ana sayfanın telefon düzeni (KLN-D136) girer. Rapor grafikleri sonraya kalır (kart metni \"canlıdan sonraki ilk hafta\" diyordu; canlı 1 Ocak 2027 olduğundan zamanı ana oturumun takviminde belirlenir). Bu karar KLN-D134'ü daraltır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-12_ACILIS_HAZIRLIK_EK5 kullanıcı kararı tablosu",
    "effective_date": "2026-12-12",
@@ -59121,10 +59121,11 @@
    },
    "also_seen_in": [],
    "scope": {
-    "area": "18 Aralık canlı kapsamı: grafik ve telefon (S27)",
+    "area": "18 Aralık (prova-1 öncesi) kapsamı: grafik ve telefon (S27)",
     "affected": "Frontend, ana sayfa, Onaylarım"
    },
    "references": [
+    "YOL-D87",
     "KLN-D139",
     "KLN-D136",
     "KLN-D134"
