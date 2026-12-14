@@ -2146,6 +2146,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         customerReturn.HasIndex(x => new { x.CompanyId, x.OriginalInvoiceId, x.FinalizationSequence }).IsUnique()
             .HasFilter(CustomerReturnFinalizationSequenceFilter).HasDatabaseName("UX_CustomerReturns_FinalizationSequence");
         customerReturn.HasIndex(x => new { x.CompanyId, x.CreatedAtUtc }).HasDatabaseName("IX_CustomerReturns_Created");
+        customerReturn.HasIndex(x => new { x.CompanyId, x.CustomerDocumentDate })
+            .HasDatabaseName("IX_CustomerReturns_CustomerDocumentDate");
         customerReturn.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         customerReturn.HasOne<InvoiceRow>().WithMany()
