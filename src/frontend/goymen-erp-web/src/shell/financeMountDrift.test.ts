@@ -75,6 +75,7 @@ const ROUTED = [
   [CAPABILITY.financeCollateralsList, FINANCE_CAPABILITY.collateralsList, FINANCE_ROUTE.collateralsList],
   [CAPABILITY.financeOpeningBalancesList, FINANCE_CAPABILITY.openingBalancesList, FINANCE_ROUTE.openingBalancesList],
   [CAPABILITY.financeCashAccountsList, FINANCE_CAPABILITY.cashAccountsList, FINANCE_ROUTE.cashAccountsList],
+  [CAPABILITY.financeTreasuryDesk, FINANCE_CAPABILITY.treasuryDesk, FINANCE_ROUTE.treasuryDesk],
 ] as const
 
 /**
@@ -269,6 +270,7 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.collaterals.list': 'Müşteri teminatları',
       'finance.opening-balances.list': 'Açılış bakiyeleri',
       'finance.cash-accounts.list': 'Kasa hesapları',
+      'finance.treasury-desk.view': 'Hazine masası',
     })
   })
 })

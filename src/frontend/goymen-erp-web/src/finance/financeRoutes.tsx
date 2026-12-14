@@ -52,6 +52,7 @@ import { OfficialSalesInvoicesPage } from './OfficialSalesInvoicesPage'
 import { CollateralPage } from './CollateralPage'
 import { OpeningBalancePage } from './OpeningBalancePage'
 import { CashAccountsPage } from './CashAccountsPage'
+import { TreasuryDeskPage } from './TreasuryDeskPage'
 import { EXPENSE_PAYMENT_TEXT } from './expensePaymentText'
 import { CashTransferPage } from './CashTransferPage'
 import { CashExchangeBookValuePage } from './CashExchangeBookValuePage'
@@ -171,6 +172,15 @@ function CashAccountsRoute() {
     canDecideOpening={hasCapability(shell, CAPABILITY.financeCashAccountWorkDecision)}
     canDecidePassivation={hasCapability(shell, CAPABILITY.financeCashAccountPassivationWorkDecision)}
     canDecideReactivation={hasCapability(shell, CAPABILITY.financeCashAccountReactivationWorkDecision)} />
+}
+
+/** H-2 (FNS-D204): the treasury desk; each account list is read only under its own list capability. */
+function TreasuryDeskRoute() {
+  const shell = useShellState()
+  return <TreasuryDeskPage
+    canReadBankAccounts={hasCapability(shell, FINANCE_CAPABILITY.bankAccountsList)}
+    canReadCashAccounts={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsList)}
+    canReadCurrencyCandidates={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPropose)} />
 }
 
 function ManualBankPaymentListRoute() {
@@ -351,6 +361,10 @@ export const financeRoutes: RouteObject[] = [
   {
     path: FINANCE_ROUTE.cashAccountsList.slice(1),
     element: gate(FINANCE_CAPABILITY.cashAccountsList, <CashAccountsRoute />),
+  },
+  {
+    path: FINANCE_ROUTE.treasuryDesk.slice(1),
+    element: gate(FINANCE_CAPABILITY.treasuryDesk, <TreasuryDeskRoute />),
   },
   { path: FINANCE_ROUTE.openItemsList.slice(1), element: gate(FINANCE_CAPABILITY.openItemsList, <OpenItemListPage />) },
   {
