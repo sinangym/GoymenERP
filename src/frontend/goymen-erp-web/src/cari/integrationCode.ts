@@ -67,7 +67,7 @@ export const INTEGRATION_CODE_TEXT = {
   notFound: 'Bu carinin seçili şirkette hesabı bulunamadı; bilgi yeniden okundu.',
   validation: 'Mikro kodu kabul edilmedi. Uzunluğu ve karakterleri kontrol edin.',
   forbidden: 'Mikro kodunu değiştirme yetkiniz yok.',
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an yapılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   genericRefusal: 'Mikro kodu kaydedilemedi. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',

@@ -199,7 +199,7 @@ export const MERGE_TEXT = {
   readOnlyNote: 'Cari birleştirme onayı yetkiniz yok; yalnız görüntüleyebilirsiniz.',
   reasonRequired: 'Birleştirme gerekçesi boş bırakılamaz.',
   reasonTooLong: `Birleştirme gerekçesi en fazla ${MERGE_REASON_MAX} karakter olabilir.`,
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an yapılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',

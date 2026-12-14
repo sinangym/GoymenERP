@@ -28,6 +28,8 @@ export const CARI_KIND_LABEL: Record<number, string> = {
 }
 
 export const CARI_CREATE_TEXT = {
+  /** Subject of the state block when the form's version check could not be read. */
+  versionCheckSubject: 'yeni cari formu',
   atomicAbandoned: 'Önceki cari oluşturma işlemi tamamlanmış olabilir. Bilgiler ve işlem anahtarı korunur; yeni oluşturma başlatılmaz. Güncel yetki doğrulandıktan sonra önceki işlemi aynı anahtarla yeniden deneyin.',
   taxIdentity: 'VKN / TCKN (isteğe bağlı)', taxNotice: 'Girerseniz bu şirkette aynı numaralı başka cari olup olmadığına bakılır.',
   taxChecking: 'Mükerrer ve işlem yetkisi kontrol ediliyor.', taxUnavailable: 'Mükerrer kontrolü veya bu işlem için yetki doğrulanamadı. Sayı sıfır kabul edilmez; yeniden kontrol edin veya numarayı boş bırakarak normal cari yolunu kullanın.',
@@ -150,10 +152,15 @@ export const CARI_CARD_TEXT = {
  * about the record — so it has one wording and one recovery: reload, not resend.
  */
 export const CARI_CONTRACT_REFUSAL_TEXT = {
-  title: 'Uyumlu istemci gerekli',
+  title: 'Ekran güncel değil',
   detail:
-    'Bu cari işlemi desteklenen istemci sözleşmesi ile yeniden açılmalıdır. ' +
+    'Bu cari işlemi için ekranın güncel sürümü gerekiyor. ' +
     'Sayfayı yenileyin; bekleyen bir işlemi otomatik tekrarlamayın.',
+  /** Nothing is pending: the screen only needs its current version. */
+  reloadOnly: 'Bu cari işlemi için ekranın güncel sürümü gerekiyor. Sayfayı yenileyin.',
+  /** The create form never opened: nothing was sent. */
+  formClosed:
+    'Bu cari işlemi için ekranın güncel sürümü gerekiyor. Sayfayı yenileyin; form kapalıdır ve hiçbir istek gönderilmedi.',
 } as const
 
 /**
@@ -357,7 +364,7 @@ export const CARI_ACCOUNT_STATUS_TEXT = {
     'bağlantı gelince yapılır; işlem ikinci kez gönderilmez.',
   readAgain: 'Kaydı yeniden oku',
   contractNotReady:
-    'Bu kayıt için uyumlu istemci teyidi alınmadı; durum işlemi açılmaz. Kaydı yeniden okuyun.',
+    'Bu kayıt için ekran sürümü sunucuyla doğrulanamadı; durum işlemi açılmaz. Kaydı yeniden okuyun.',
   refreshRecord: 'Kaydı yenile',
   refreshing: 'Kayıt yenileniyor…',
   refreshedNote:
@@ -370,8 +377,8 @@ export const CARI_ACCOUNT_STATUS_TEXT = {
     'sonuç ya da işlemi bırakma sonrasında yapılır.',
   readAgainInPlace: 'Kaydı bu ekranda yeniden oku',
   contractRefusalRecovery:
-    'Bekleyen işlem ve anahtarı bu ekranda korunuyor; sayfayı yenilemek onları kaybettirir. Uyumlu ' +
-    'istemci sözleşmesi yeniden sağlandığında kaydı buradan yeniden okuyun; işlem otomatik tekrarlanmaz.',
+    'Bekleyen işlem ve anahtarı bu ekranda korunuyor; sayfayı yenilemek onları kaybettirir. Sunucu bu ' +
+    'ekran sürümünü yeniden kabul ettiğinde kaydı buradan yeniden okuyun; işlem otomatik tekrarlanmaz.',
   savedThenChangedTitle: 'İşlem uygulandı; kayıt sonrasında yeniden değişmiş',
   savedThenChangedDetail:
     'Sunucu bu işlemi uyguladı, ancak taze okuma hesabı farklı bir durumda gösteriyor — kayıt sizden ' +
@@ -520,10 +527,8 @@ export const CARI_COMMAND_TEXT = {
         'onaylayın ve yeniden gönderin.',
     },
     'contract-not-ready': {
-      title: 'Uyumlu istemci gerekli',
-      detail:
-        'Bu cari işlemi desteklenen istemci sözleşmesi ile yeniden açılmalıdır. ' +
-        'Sayfayı yenileyin; istek gönderilmedi.',
+      title: CARI_CONTRACT_REFUSAL_TEXT.title,
+      detail: 'Bu cari işlemi için ekranın güncel sürümü gerekiyor. Sayfayı yenileyin; istek gönderilmedi.',
     },
   } satisfies Record<AttemptFailure, { title: string; detail: string }>,
   acknowledge: 'Anladım',

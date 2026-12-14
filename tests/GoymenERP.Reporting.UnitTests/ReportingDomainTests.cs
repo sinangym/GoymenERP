@@ -17,7 +17,8 @@ public sealed class ReportingDomainTests
         Assert.All(ReportingPermissionManifestV1.Names, name => Assert.True(ErpPermissions.IsKnown(name)));
         Assert.All(ReportingCatalogV1.Reports.SelectMany(report => report.RequiredPermissions),
             permission => Assert.True(ErpPermissions.IsKnown(permission)));
-        Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging", "customer-returns" },
+        Assert.Equal(new[] { "stock-aging", "otif", "recall", "intercompany", "party-aging", "customer-returns",
+            "receivable-aging-summary" },
             ReportingCatalogV1.Reports.Select(report => report.Id).ToArray());
         // ROL-D15: the separate intercompany permission, plus Finance's own reads (the dump shows sub-ledger money).
         Assert.Equal(new[] { ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead },

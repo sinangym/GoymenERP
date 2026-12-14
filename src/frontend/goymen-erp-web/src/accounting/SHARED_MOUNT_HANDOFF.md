@@ -16,11 +16,11 @@ Delta uygulansa da ekranlar açılmaz. Sunucu tüm bildirimleri **staged** (`Imp
 
 | Anahtar | Kabiliyet | Route | Nav etiketi |
 |---|---|---|---|
-| `accountingPeriodsList` | `accounting.periods.list` | `/muhasebe/donemler` | Muhasebe Dönemleri |
+| `accountingPeriodsList` | `accounting.periods.list` | `/muhasebe/donemler` | Muhasebe dönemleri |
 | `accountingPeriodsPropose` | `accounting.periods.propose` | `/muhasebe/donemler/yeni` | (yok) |
-| `accountingJournalsList` | `accounting.journals.list` | `/muhasebe/fisler` | Muhasebe Fişleri |
+| `accountingJournalsList` | `accounting.journals.list` | `/muhasebe/fisler` | Muhasebe fişleri |
 | `accountingJournalsDetail` | `accounting.journals.detail` | `/muhasebe/fisler/:journalId` | (yok) |
-| `accountingPostingQueues` | `accounting.posting-queues` | `/muhasebe/kontrol` | Muhasebe Kontrol |
+| `accountingPostingQueues` | `accounting.posting-queues` | `/muhasebe/kontrol` | Muhasebe kontrol |
 
 `accounting.periods.approve` (Ö4) ve `accounting.periods.close` (Ö5) **route değil, kontroldür** (sağlayıcıdaki `ParentCapabilityId`). Shell route tablosuna girmez; M-07 listesi onları `hasCapability` ile okur. Sunucu kendi önerisini onaylamak isteyene her durumda 403 verir.
 

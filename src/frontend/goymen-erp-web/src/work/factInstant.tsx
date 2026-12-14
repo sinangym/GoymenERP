@@ -34,6 +34,6 @@ export function instantNode(value: string | null) {
  * A field the server contract names as an instant (`…AtUtc`). For panels that render a record by its field names:
  * the name, not the text of the value, decides that it is shown as a date and time.
  */
-export function isInstantField(key: string): boolean {
+export function isInstantField(key: string): key is `${string}AtUtc` {
   return key.endsWith('AtUtc')
 }

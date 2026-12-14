@@ -696,7 +696,7 @@ describe('reload safety of the pending plan command slot', () => {
    */
   const OTHER_ACTOR = '88888888-8888-4888-8888-888888888888'
   const OTHER_ACTOR_SESSION = sessionBinding(0xf)
-  const NO_SESSION = /oturum bağlayıcısı vermedi/
+  const NO_SESSION = /Oturum bilginiz sunucudan alınamadı/
 
   async function reviseUntilUnknown(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: 'Planı düzenle' }))

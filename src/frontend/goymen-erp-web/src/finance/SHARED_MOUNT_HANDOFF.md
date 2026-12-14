@@ -40,8 +40,8 @@ narrow permissions; declarations do not grant them.
    `finance.bank-accounts.approve` (F-04 list), `finance.receipts.record` (F-02 detail), and
    `finance.receipts.reverse.propose` (F-02 detail). Their pages check them with `hasCapability`.
 2. `src/shell/router.tsx` — import and spread `financeRoutes` before the catch-all.
-3. `src/shell/AppShell.tsx` — nav entries for `finance.receipts.list` ("Tahsilat Taslakları") and
-   `finance.bank-accounts.list` ("Banka Hesapları"). No nav entry for the new-draft route (it is
+3. `src/shell/AppShell.tsx` — nav entries for `finance.receipts.list` ("Tahsilat taslakları") and
+   `finance.bank-accounts.list` ("Banka hesapları"). No nav entry for the new-draft route (it is
    entered from a Cari account with `?partyId=&companyAccountId=`), the detail, or the propose route
    (linked from the F-04 list).
 4. `src/shell/financeMountDrift.test.ts` — the `salesMountDrift.test.ts` pattern: shell ids ==
@@ -60,7 +60,7 @@ The existing customer cheque / note portfolio no longer relies on the receipt-li
 The shared-shell/authority single writer must register this route as a Company-wide read capability and mount the
 updated `financeRoutes`. It must not add `finance.receipts` as a second required permission. The existing receive and
 state-change controls remain separate; this route grants no command authority. Add one navigation label such as
-"Müşteri Çekleri ve Senetleri" only through the central mount, and refresh the registry/fingerprint/OpenAPI evidence
+"Müşteri çekleri ve senetleri" only through the central mount, and refresh the registry/fingerprint/OpenAPI evidence
 there. Until that binding lands, the route remains fail-closed.
 
 ## Evidence boundary
@@ -76,7 +76,7 @@ Mounted in the same change as the provider (the FNS-D25 precedent): `src/shell/c
 
 | Capability id | Route | Required permissions |
 |---|---|---|
-| `finance.credit-limits.list` | `/finans/kredi-limitleri` (nav "Kredi Limitleri") | `finance.credit-limits.read` |
+| `finance.credit-limits.list` | `/finans/kredi-limitleri` (nav "Kredi limitleri") | `finance.credit-limits.read` |
 | `finance.credit-limits.propose` (control) | — | read + `finance.credit-limits.propose` |
 | `finance.credit-limits.approve` (control) | — | read + `finance.credit-limits.approve` (Critical, FNS-D46) |
 

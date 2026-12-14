@@ -297,7 +297,7 @@ describe('C-03 company relationships (spec §14.2)', () => {
         return node as HTMLElement
       }, CHAIN)
       // The card's wording and meaning: this client is not compatible; the record did not change.
-      expect(refusal.textContent).toContain('Uyumlu istemci gerekli')
+      expect(refusal.textContent).toContain('Ekran güncel değil')
       expect(refusal.textContent).toContain('Sayfayı yenileyin')
       expect(panel().querySelector('[data-state="conflict"]')).toBeNull()
       expect(panel().textContent).not.toContain('Çakışma')

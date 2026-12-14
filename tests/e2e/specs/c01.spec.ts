@@ -78,7 +78,7 @@ test('B-C01-001 the authorized first page is the fixture, and only the fixture',
   // /cari directly would prove the route works but say nothing about whether the
   // module is discoverable.
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Cari Kartlar' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('link', { name: 'Cari kartlar' })).toBeVisible({ timeout: 20_000 })
   await openList(page)
 
   await expect(rows(page)).toHaveCount(50)
@@ -130,7 +130,7 @@ test('B-C01-002 the unauthorized profile is not told the screen exists', async (
 
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('link', { name: 'Cari Kartlar' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Cari kartlar' })).toHaveCount(0)
 
   await page.goto('/cari')
   // Non-disclosing: the gated route must close, and must not say the record or
