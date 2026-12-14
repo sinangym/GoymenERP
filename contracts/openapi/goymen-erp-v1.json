@@ -404296,6 +404296,15 @@
             "items": {
               "$ref": "#/components/schemas/SalesOrderDraftRemovedLineV1"
             }
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderDraftQuantityTotalV1"
+            }
           }
         }
       },
@@ -404687,6 +404696,34 @@
           }
         }
       },
+      "SalesOrderDraftQuantityTotalV1": {
+        "required": [
+          "unitId",
+          "unitCode",
+          "dimensionCode",
+          "isKilogram",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "dimensionCode": {
+            "type": "string"
+          },
+          "isKilogram": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
       "SalesOrderDraftReadDetailViewV1": {
         "required": [
           "draft",
@@ -404870,6 +404907,40 @@
                     "string"
                   ],
                   "format": "uuid"
+                }
+              }
+            }
+          },
+          "quantityTotals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "required": [
+                "unitId",
+                "unitCode",
+                "dimensionCode",
+                "isKilogram",
+                "quantity"
+              ],
+              "type": "object",
+              "properties": {
+                "unitId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "unitCode": {
+                  "type": "string"
+                },
+                "dimensionCode": {
+                  "type": "string"
+                },
+                "isKilogram": {
+                  "type": "boolean"
+                },
+                "quantity": {
+                  "type": "string"
                 }
               }
             }
