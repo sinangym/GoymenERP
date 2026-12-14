@@ -1589,7 +1589,7 @@ export const ORDER_STATUS_TEXT = {
   } as Readonly<Record<InvoicingGate, (revision: string) => string>>,
   ownerlessNote: {
     source: 'Kaynak stratejisi ve tahsis ekseninin sahibi modül henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
-    invoicing: 'Satış faturalama modülü henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
+    invoicing: 'Sunucu bu sipariş için faturalama durumunu henüz bildirmiyor; eksen tamamlanmış ya da sıfır sayılmaz.',
     financialClosure: 'Finansal kapanış (tahsilat eşleştirme) modülü henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
   } satisfies Record<OwnerlessAxis, string>,
   realization: {
