@@ -32,19 +32,23 @@ işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude
 
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
-| GOV-D26 | Geliştirmede GPT alt ajanı ve GPT review'u (S1, S2, S3) | (a) Bütün GöymenERP Claude oturumları, Sinan'ın ChatGPT Pro aboneliğiyle Codex CLI üzerinden GPT modellerini **alt ajan** olarak kullanabilir; amaç kod, test ve review süreçlerini şimdi hızlandırmak ve Claude token/limit kullanımını dengelemektir. Hangi işin hangi modele gideceğini oturum hız ve token/limit dengesine göre seçer; her oturum OpenAI kullanmak zorunda değildir; işe yaramayacak işte kullanılmaz. GPT'nin yazdığı kod veya metin Claude doğrulamadan PR'a girmez. (b) İki bağımsız review isteyen PR'larda review'lardan **biri** GPT modelinin review'u olabilir, diğeri Claude reviewer'dır. GPT review'u yazarın bağlamını taşımaz: imzalanacak commit'in `git archive` kopyasında, yazarın görüşünü içermeyen standart brief'le yapılır (uygulama ayrıntısı, geri alınabilir: `git archive` kopyası, standart brief metni ve `.claude/skills/gpt-subagent` yöntemi); çıktısı değiştirilmeden, model adı, düşünme seviyesi, commit ve brief ile birlikte kaydedilir; yazar GPT çıktısını kendi review'u diye imzalayamaz. Bu karar SAT-D13/ASSUMPTION-MERGE-1'deki "ayrı bir ajan oturumu" tanımını GPT review'unu kapsayacak biçimde genişletir; review sayıları, exact-head şartı, CI, merge ve insan kapıları değişmez. Okuma (geri alınabilir): S2 kartındaki "para, stok, yetki, migration, karar dosyaları" örnek sayılır; kural iki review isteyen bütün PR'lara uygulanır. | Geliştirme süreci, `.claude/skills/gpt-subagent`, review imzaları |
+| GOV-D26 | Geliştirmede GPT alt ajanı ve GPT review'u (S1, S2, S3) | (a) Bütün GöymenERP Claude oturumları, Sinan'ın ChatGPT Pro aboneliğiyle Codex CLI üzerinden GPT modellerini **alt ajan** olarak kullanabilir; amaç kod, test ve review süreçlerini şimdi hızlandırmak ve Claude token/limit kullanımını dengelemektir. Hangi işin hangi modele gideceğini oturum hız ve token/limit dengesine göre seçer; her oturum OpenAI kullanmak zorunda değildir; işe yaramayacak işte kullanılmaz. GPT'nin yazdığı kod veya metin Claude doğrulamadan PR'a girmez. (b) İki bağımsız review isteyen PR'larda review'lardan **biri** GPT modelinin review'u olabilir, diğeri Claude reviewer'dır. GPT review'u yazarın bağlamını taşımaz: imzalanacak commit'in ağaç kopyasında, yazarın görüşünü içermeyen standart brief'le yapılır (uygulama ayrıntısı, geri alınabilir: kopyanın çıkarılma yolu, standart brief metni ve `.claude/skills/gpt-subagent` yöntemi); çıktısı değiştirilmeden, model adı, düşünme seviyesi, commit ve brief ile birlikte kaydedilir; yazar GPT çıktısını kendi review'u diye imzalayamaz. Bu karar SAT-D13/ASSUMPTION-MERGE-1'deki "ayrı bir ajan oturumu" tanımını GPT review'unu kapsayacak biçimde genişletir; review sayıları, exact-head şartı, CI, merge ve insan kapıları değişmez. Okuma (geri alınabilir): S2 kartındaki "para, stok, yetki, migration, karar dosyaları" örnek sayılır; kural iki review isteyen bütün PR'lara uygulanır. | Geliştirme süreci, `.claude/skills/gpt-subagent`, review imzaları |
 
 ## Uygulama (15 Aralık, Sinan'ın onaylarıyla)
 
 - goymenerp ortamının ağına `auth.openai.com`, `chatgpt.com`, `api.openai.com` eklendi ve ortama Codex CLI'ı kuran
   kurulum betiği eklendi; ikisi de ortam değişikliği onay ekranından Sinan'ın onayıyla yapıldı.
 - GPT, oturumun token'larını okuyamaması için ayrı ve yetkisiz bir kullanıcıyla, temizlenmiş ortam değişkenleriyle ve
-  commit'in `git archive` kopyası üzerinde çalışır (`.claude/skills/gpt-subagent/gpt.sh`). ChatGPT girişi her oturum
+  commit ağacının birebir kopyası üzerinde çalışır (`.claude/skills/gpt-subagent/gpt.sh`). ChatGPT girişi her oturum
   makinesinde Sinan'ın cihaz koduyla yapılır.
 - `-s read-only` sandbox'ı taşıyıcı kontroldür: GPT'nin komutlarının ağı yoktur. Oturum makinesinin ağ yolu oturumun
   yetkileriyle çalıştığından GPT ağ erişimli kipte (`danger-full-access` vb.) çalıştırılmaz.
+- Sandbox Codex'in kendi uzak araçlarını kapsamaz: Sinan'ın ChatGPT girişiyle Codex, ChatGPT bağlayıcılarını (GitHub
+  yazma araçları, Sinan'ın bilgisayarına uzak masaüstü, site yayınlama), web, tarayıcı, eklenti ve alt ajan
+  araçlarını sunar. `gpt.sh` bunların hepsini kapatır; GPT'nin tek aracı sandbox'taki kabuktur. Codex sürümü
+  değişince araç listesi yeniden doğrulanmadan GPT kullanılmaz.
 - GPT kendi ChatGPT giriş dosyasını okuyabildiğinden `gpt.sh` çıktıyı ve günlüğü, o dosyadaki bir değeri (base64,
-  hex, ters veya bölünmüş hâli dahil), bilinen bir token biçimini ya da uzun opak bir diziyi içeriyorsa vermez (exit
+  hex, ters veya boşluk/tırnakla bölünmüş hâli dahil; başka ayraç, harf büyütme veya base32 değil), bilinen bir token biçimini ya da uzun opak bir diziyi içeriyorsa vermez (exit
   3). Hiçbir otomatik kontrol her dönüşümü yakalayamadığından çıktıyı PR'a yazan oturum onu önce okur; şüphede
   yazmaz, `gpt.sh logout` ile GPT'nin girişini kapatır ve Sinan'dan yeni cihaz koduyla giriş ister.
 - Aktif 9 GöymenERP oturumuna yöntem ve kurallar iletildi.

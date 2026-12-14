@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # GOV-D26 GPT sub-agent runner (Codex CLI with Sinan's ChatGPT login).
-# GPT runs as the unprivileged user "codexgpt" with a cleaned environment, on a `git archive` copy of one commit,
+# GPT runs as the unprivileged user "codexgpt" with a cleaned environment, on an exact copy of one commit's tree,
 # so it can read the repository but not the session's tokens (root-only files, /proc/*/environ, env variables).
 # `-s read-only` is load-bearing: inside it GPT's commands have no network. The local agent proxy adds the session's
 # GitHub authority for any local user, so never run GPT with network access (danger-full-access, workspace-write
@@ -15,7 +15,8 @@
 #                                         e.g. gpt.sh run gpt-6.2-sol low HEAD "$SCRATCH/out_scan.md" "List ..."
 #   gpt.sh review <model> <effort> <base> <head> <out.md> "<brief>"
 #                                         like run on <head>, plus PR.diff (git diff <base>...<head>) in the copy
-#   exit: 0 answer released · 2 usage · 3 withheld by the secret check · 4 Codex failed
+#   exit: 0 answer released · 2 usage/unknown commit · 3 withheld by the secret check · 4 Codex failed;
+#         any other code is a setup error before GPT ran (no summary line)
 set -euo pipefail
 
 GPT_USER=codexgpt
@@ -29,7 +30,7 @@ CODEX_VERSION=0.177.4
 # released text before posting (SKILL.md).
 secret_check() {
   as_gpt timeout 10 cat -- "$GPT_HOME/.codex/auth.json" 2>/dev/null | python3 -I -S /dev/fd/3 "$@" 3<<'PY'
-import base64, json, re, sys
+import base64, json, os, re, sys
 vals = set()
 def walk(x):
     if isinstance(x, dict):
@@ -40,6 +41,9 @@ def walk(x):
         vals.add(x); vals.update(p for p in x.split('.') if len(p) >= 16)   # public URLs and timestamps skipped
 try:
     walk(json.load(sys.stdin))
+    before = os.environ.get('GPT_LOGIN_BEFORE')   # login as it was before the run (tokens may refresh meanwhile)
+    if before:
+        walk(json.load(open(before)))
 except (OSError, ValueError):
     print('secret check: login file unreadable; withheld', file=sys.stderr); sys.exit(3)
 if not vals:
@@ -57,20 +61,96 @@ for v in variants:
 shapes = re.compile(r'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}'
                     r'|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY')
 def opaque(text):
+    # random-looking: >= 25 % upper, >= 25 % lower, >= 3 digits (CamelCase identifiers stay below 25 % upper);
+    # a string that already occurs in the public commit copy (e.g. a lockfile hash) is not a secret
+    hits = set()
     for m in re.finditer(r'[A-Za-z0-9+=]{40,}', text):
-        t = m.group()
+        t = m.group(); n = len(t)
         if re.fullmatch(r'[0-9a-fA-F]+', t):
             continue
-        if re.search('[a-z]', t) and re.search('[A-Z]', t) and len(re.findall('[0-9]', t)) >= 3:
-            return True
-    return False
+        if (len(re.findall('[A-Z]', t)) / n >= 0.25 and len(re.findall('[a-z]', t)) / n >= 0.25
+                and len(re.findall('[0-9]', t)) >= 3):
+            hits.add(t)
+    copy = os.environ.get('GPT_COPY_DIR')
+    if hits and copy:
+        for dirpath, _, names in os.walk(copy):
+            for name in names:
+                try:   # never follow a link: only the copy's own regular files count
+                    fd = os.open(os.path.join(dirpath, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    with os.fdopen(fd, errors='replace') as f:
+                        body = f.read() if os.fstat(f.fileno()).st_size < 50_000_000 else ''
+                except (OSError, ValueError):
+                    continue
+                hits = {t for t in hits if t not in body}
+                if not hits:
+                    return False
+    return bool(hits)
 for path in sys.argv[1:]:
     text = open(path, errors='replace').read()
     flat = re.sub('[\\s`"\'+,|\\\\]', '', text)
-    if shapes.search(text) or opaque(text) or any(w in text or w in flat for w in windows):
-        print('secret check: ' + path.rsplit('/', 1)[-1] + ' withheld', file=sys.stderr)
+    rule = ('login value' if any(w in text or w in flat for w in windows) else
+            'token shape' if shapes.search(text) else 'opaque string' if opaque(text) else '')
+    if rule:   # names the rule only, never the matched text
+        print('secret check: ' + path.rsplit('/', 1)[-1] + ' withheld (' + rule + ')', file=sys.stderr)
         sys.exit(3)
 PY
+}
+
+# Write the exact tree of <sha> into the empty directory <dir> (blob bytes as committed: no .gitattributes
+# export-ignore/export-subst or eol filters, unlike `git archive`). Submodules are skipped; symlinks stay symlinks.
+extract_tree() {
+  python3 -I -S /dev/fd/3 "$1" "$2" "$3" 3<<'PY'
+import os, subprocess, sys
+repo, sha, dest = sys.argv[1:4]
+ls = subprocess.run(['git', '-C', repo, 'ls-tree', '-r', '-z', '--full-tree', sha], check=True,
+                    stdout=subprocess.PIPE).stdout.split(b'\0')
+entries = []
+for rec in ls:
+    if not rec:
+        continue
+    meta, path = rec.split(b'\t', 1)
+    mode, kind, oid = meta.split()
+    parts = path.split(b'/')
+    if path.startswith(b'/') or any(p in (b'', b'.', b'..', b'.git') for p in parts):
+        sys.exit('extract: unsafe path in tree')
+    if kind == b'blob':
+        entries.append((mode, oid, path))
+cat = subprocess.Popen(['git', '-C', repo, 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+root = os.path.realpath(dest)
+for mode, oid, path in entries:
+    cat.stdin.write(oid + b'\n'); cat.stdin.flush()
+    header = cat.stdout.readline().split()
+    data = cat.stdout.read(int(header[2])); cat.stdout.read(1)
+    full = os.path.join(dest.encode(), path)
+    parent = os.path.dirname(full)
+    os.makedirs(parent, exist_ok=True)
+    real = os.path.realpath(parent)
+    if real != root.encode() and not real.startswith(root.encode() + b'/'):
+        sys.exit('extract: path escapes the copy')
+    if mode == b'120000':
+        os.symlink(data, full)
+        continue
+    fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o755 if mode == b'100755' else 0o644)
+    with os.fdopen(fd, 'wb') as f:
+        f.write(data)
+cat.stdin.close(); cat.wait()
+print(len(entries), 'files', file=sys.stderr)
+PY
+}
+
+# Features GPT keeps; every other enabled Codex feature is switched off per run (apps/connectors such as Sinan's
+# ChatGPT GitHub or Remote Desktop connectors, plugins, browser, computer use, multi-agent, image generation …), so
+# GPT's only tool is the sandboxed shell. New features in a Codex upgrade are off unless added here.
+KEEP_FEATURES=" shell_tool shell_snapshot unified_exec unified_exec_tty sqlite item_ids content_item_kinds
+  concurrent_reasoning_summaries reasoning_effort_override compaction_image_budget command_sessions_world_state
+  deferred_tool_world_state enable_request_compression instant_interrupt system_proxy_fallback terminal_resize_reflow
+  unbounded_connection_retries untrusted_as_tool_output hide_model_catalog_in_context "
+lockdown_args() {
+  LOCKDOWN=(--ignore-user-config --ignore-rules -c web_search=disabled)
+  local f
+  for f in $(as_gpt codex features list | awk '$NF == "true" {print $1}'); do
+    case "$KEEP_FEATURES" in *" $f "*) ;; *) LOCKDOWN+=(--disable "$f") ;; esac
+  done
 }
 
 gpt_env() {
@@ -120,11 +200,15 @@ case "${1:-}" in
       model=$2; effort=$3; commit=$4; out=$5; brief=$6
     fi
     repo=$(git rev-parse --show-toplevel)
-    sha=$(git -C "$repo" rev-parse --verify "$commit^{commit}")
+    sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
+    [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
+    # A review runs alone (exclusive lock); other runs may share (they could otherwise read each other's copies).
+    exec 9> /run/lock/gpt-subagent.lock
+    if [ "$1" = review ]; then flock -x 9; else flock -s 9; fi
     # Layout: $top (root, 755) holds run.log (root only, 600) and two subdirectories:
     #   $work (the commit copy, handed to codexgpt) and $res (codexgpt's private output directory).
-    # Root never writes into, or reads from, a path that the archive or codexgpt controls:
-    # PR.diff is placed after removing any archived entry of that name, before codexgpt owns the copy,
+    # Root never writes into, or reads from, a path that the commit or codexgpt controls:
+    # PR.diff is placed after removing any committed entry of that name, before codexgpt owns the copy,
     # and GPT's answer is read back as codexgpt, so a symlink there cannot expose root-only files.
     umask 077   # files root creates (run.log, out.md) stay root-only until the secret check passes
     top=$(mktemp -d /tmp/gptwork.XXXXXX)
@@ -134,26 +218,31 @@ case "${1:-}" in
     res=$top/res
     mkdir -m 755 "$work"
     mkdir -m 700 "$res"
-    git -C "$repo" archive "$sha" | tar -x -C "$work"
+    extract_tree "$repo" "$sha" "$work" 2>/dev/null
     if [ -n "$base" ]; then
-      base_sha=$(git -C "$repo" rev-parse --verify "$base^{commit}")
-      rm -f -- "$work/PR.diff"
+      base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || { echo "gpt.sh: unknown base $base" >&2; exit 2; }
+      rm -rf -- "$work/PR.diff"
       git -C "$repo" diff "$base_sha...$sha" > "$work/PR.diff"
     fi
     chown -R "$GPT_USER:$GPT_USER" "$work" "$res"
     codex_exit=0
     # `-c model_reasoning_effort` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check on upgrade.
-    as_gpt codex exec -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral --skip-git-repo-check \
+    lockdown_args
+    as_gpt timeout 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null || true
+    export GPT_LOGIN_BEFORE="$top/login.before" GPT_COPY_DIR="$work"
+    as_gpt codex exec "${LOCKDOWN[@]}" -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
+      --skip-git-repo-check \
       -C "$work" -o "$res/out.md" "$brief" < /dev/null > "$top/run.log" 2>&1 || codex_exit=$?
     # exit: 0 released · 2 usage · 3 withheld by the secret check · 4 Codex failed (log released if it passes the check)
     status=0
-    if [ "$codex_exit" -eq 0 ] && as_gpt cat -- "$res/out.md" > "$top/out.md"; then
-      if secret_check "$top/out.md" "$top/run.log"; then
+    if [ "$codex_exit" -eq 0 ] && as_gpt timeout 30 cat -- "$res/out.md" > "$top/out.md"; then
+      # the answer decides the exit; the log (everything GPT read) is only kept locally, and only if it passes too
+      if secret_check "$top/out.md"; then
         cp -- "$top/out.md" "$out"
-        cp -- "$top/run.log" "$out.log"
       else
         status=3
       fi
+      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; fi
     else
       status=4
       if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; fi
