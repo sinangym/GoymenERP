@@ -14,6 +14,8 @@ import {
   INSTRUMENT_SOURCE,
   detailBody,
   instrumentBody,
+  instrumentPageBody,
+  instrumentTotalBody,
   movementBody,
 } from './customerInstrumentFixtures'
 import { PORTFOLIO_TITLE, PORTFOLIO_UNAVAILABLE } from './customerInstrumentText'
@@ -22,11 +24,12 @@ import { NO_REPLY, bankPage, body, found, recordingPort, renderFinance, succeede
 
 const PARTY = { partyId: 'c5000000-0000-4000-8000-000000000005', companyAccountId: 'c6000000-0000-4000-8000-000000000006' }
 
-function portfolioPort(detail: () => Record<string, unknown>, list?: () => Record<string, unknown>[]) {
+function portfolioPort(detail: () => Record<string, unknown>, list?: () => Record<string, unknown>[],
+  totals?: () => Record<string, unknown>[]) {
   return recordingPort((method, scope) => {
     if (method === 'listBankAccounts') return found(bankPage(scope.companyId))
     if (method === 'listCustomerInstruments') {
-      return found({ companyId: scope.companyId, items: list?.() ?? [instrumentBody()], nextCursor: null })
+      return found(instrumentPageBody(scope.companyId, list?.() ?? [instrumentBody()], totals?.() ?? [instrumentTotalBody()]))
     }
     if (method === 'customerInstrumentDetail') return found(detail())
     return NO_REPLY
@@ -38,7 +41,7 @@ describe('CustomerInstrumentPortfolio', () => {
     const onSelect = vi.fn()
     const { port } = portfolioPort(() => detailBody())
     renderFinance(<CustomerInstrumentPortfolio selectedId={null} onSelect={onSelect} />, { port, router: true })
-    const row = (await screen.findByRole('rowheader', { name: 'SENTETIK-CEK-1' })).closest('tr') as HTMLElement
+    const row = (await screen.findByRole('cell', { name: 'SENTETIK-CEK-1' })).closest('tr') as HTMLElement
     within(row).getByText('Müşteri çeki')
     within(row).getByText('Portföyde')
     within(row).getByText('1.000,00')
@@ -61,11 +64,13 @@ describe('CustomerInstrumentPortfolio', () => {
 
   it('an actor without the amount grant sees no digits in the list or the detail', async () => {
     const redacted = instrumentBody({ amount: { disclosure: 'Redacted', money: null } })
-    const { port } = portfolioPort(() => detailBody(redacted, []), () => [redacted])
+    const { port } = portfolioPort(() => detailBody(redacted, []), () => [redacted],
+      () => [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null } })])
     const view = renderFinance(<CustomerInstrumentPortfolio selectedId={INSTRUMENT_ID} onSelect={() => {}} />,
       { port, router: true })
     await screen.findByRole('region', { name: 'Müşteri çeki · SENTETIK-CEK-1' })
-    expect(screen.getAllByText(AMOUNT_REDACTED).length).toBe(2)
+    // The row, the server footer and the detail: each withheld, none with digits.
+    expect(screen.getAllByText(AMOUNT_REDACTED).length).toBe(3)
     expect(view.container.textContent).not.toMatch(/1\.000|1000/)
     // No next step is offered when the server offers none.
     expect(screen.queryByRole('button', { name: 'Tahsil edildi olarak kaydet' })).toBeNull()

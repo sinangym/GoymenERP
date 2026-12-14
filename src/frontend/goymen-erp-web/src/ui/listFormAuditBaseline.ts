@@ -18,7 +18,6 @@ export const LIST_FORM_AUDIT_BASELINE: ListFormCounts = {
     'src/accounting/TrialBalancePage.tsx': 1,
     'src/finance/AllocationPages.tsx': 1,
     'src/finance/BankAccountsPage.tsx': 1,
-    'src/finance/CustomerInstruments.tsx': 1,
     'src/finance/FinanceSourceList.tsx': 1,
     'src/finance/ManualBankPaymentPages.tsx': 1,
     'src/finance/OfficialInvoiceImportApprovalsPage.tsx': 1,

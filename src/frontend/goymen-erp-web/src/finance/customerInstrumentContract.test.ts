@@ -17,6 +17,8 @@ import {
   SUPPLIER_ACCOUNT,
   SUPPLIER_PARTY,
   instrumentBody,
+  instrumentPageBody,
+  instrumentTotalBody,
 } from './customerInstrumentFixtures'
 import { STATUS_LABEL } from './customerInstrumentText'
 
@@ -68,8 +70,44 @@ describe('customer instrument decoders', () => {
     expect(decodeCustomerInstrumentDetail({ ...detail, availableActions: ['Endorse', 'SettleEndorsement'] },
       INSTRUMENT_COMPANY).ok).toBe(true)
     expect(decodeCustomerInstrumentDetail({ ...detail, availableActions: ['Collateral'] }, INSTRUMENT_COMPANY).ok).toBe(false)
-    expect(decodeCustomerInstrumentPage({ companyId: INSTRUMENT_COMPANY, items: [instrumentBody()], nextCursor: null },
-      INSTRUMENT_COMPANY).ok).toBe(true)
+    expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY), INSTRUMENT_COMPANY).ok).toBe(true)
+  })
+
+  it('H-4: decodes the server footer exactly and refuses a page without it or with a footer it would not send', () => {
+    const decoded = decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()],
+      [instrumentTotalBody({ count: 51, amount: { disclosure: 'Visible', money: { amount: '51000.00', currencyId: INSTRUMENT_CURRENCY } } })]),
+    INSTRUMENT_COMPANY)
+    expect(decoded.ok && decoded.value.totals).toEqual([{
+      currencyId: INSTRUMENT_CURRENCY, count: 51,
+      amount: { disclosure: 'Visible', money: { amount: '51000.00', currencyId: INSTRUMENT_CURRENCY } },
+    }])
+    // An empty filtered page has no footer line; a withheld footer amount carries no digits.
+    expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [], []), INSTRUMENT_COMPANY).ok).toBe(true)
+    expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()],
+      [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null } })]), INSTRUMENT_COMPANY).ok).toBe(true)
+
+    const other = 'c9000000-0000-4000-8000-000000000009'
+    const refused: unknown[] = [
+      { companyId: INSTRUMENT_COMPANY, items: [instrumentBody()], nextCursor: null },
+      { ...instrumentPageBody(INSTRUMENT_COMPANY), extra: true },
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [{ ...instrumentTotalBody(), extra: 1 }]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [{ currencyId: INSTRUMENT_CURRENCY, count: 1 }]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({ count: 0 })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({ count: 1.5 })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({ count: '1' })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({ currencyId: '00000000-0000-0000-0000-000000000000' })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody(), instrumentTotalBody()]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+        amount: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: other } } })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+        amount: { disclosure: 'Redacted', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } } })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+        amount: { disclosure: 'Visible', money: { amount: 1000, currencyId: INSTRUMENT_CURRENCY } } })]),
+      // A listed row whose currency has no footer line.
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], []),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], null as unknown as Record<string, unknown>[]),
+    ]
+    for (const body of refused) expect(decodeCustomerInstrumentPage(body, INSTRUMENT_COMPANY).ok).toBe(false)
   })
 
   it('P2-e3: a settled dishonoured opening instrument decodes with its label and refuses a bank or an endorsee', () => {

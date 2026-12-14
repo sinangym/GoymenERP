@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="TitleEntry" xml:space="preserve"><value>Çek Giriş Bordrosu</value></data>
+  <data name="TitleExit" xml:space="preserve"><value>Çek Çıkış Bordrosu</value></data>
+  <data name="FilePrefixEntry" xml:space="preserve"><value>Cek_Giris_Bordrosu</value></data>
+  <data name="FilePrefixExit" xml:space="preserve"><value>Cek_Cikis_Bordrosu</value></data>
+  <data name="FileCounterparty" xml:space="preserve"><value>Portfoy</value></data>
+  <data name="FileStatus" xml:space="preserve"><value>Kayit</value></data>
+  <data name="Range" xml:space="preserve"><value>Hareket tarihi aralığı</value></data>
+  <data name="LineCount" xml:space="preserve"><value>Evrak sayısı</value></data>
+  <data name="Empty" xml:space="preserve"><value>Bu aralıkta bordroya giren hareket yok.</value></data>
+  <data name="Line" xml:space="preserve"><value>Sıra</value></data>
+  <data name="Date" xml:space="preserve"><value>Hareket tarihi</value></data>
+  <data name="Movement" xml:space="preserve"><value>Hareket</value></data>
+  <data name="Kind" xml:space="preserve"><value>Tür</value></data>
+  <data name="Serial" xml:space="preserve"><value>Evrak no</value></data>
+  <data name="Drawer" xml:space="preserve"><value>Keşideci</value></data>
+  <data name="Bank" xml:space="preserve"><value>Banka / şube</value></data>
+  <data name="DueOn" xml:space="preserve"><value>Vade</value></data>
+  <data name="Customer" xml:space="preserve"><value>Müşteri</value></data>
+  <data name="ReceivedFrom" xml:space="preserve"><value>Alındığı cari</value></data>
+  <data name="GivenTo" xml:space="preserve"><value>Verildiği yer</value></data>
+  <data name="Amount" xml:space="preserve"><value>Tutar</value></data>
+  <data name="Currency" xml:space="preserve"><value>Para birimi</value></data>
+  <data name="TotalsHeading" xml:space="preserve"><value>Para birimine göre toplam</value></data>
+  <data name="Count" xml:space="preserve"><value>Adet</value></data>
+  <data name="TotalAmount" xml:space="preserve"><value>Tutar toplamı</value></data>
+  <data name="MovementReceived" xml:space="preserve"><value>Müşteriden alındı</value></data>
+  <data name="MovementEndorsed" xml:space="preserve"><value>Ciro edildi</value></data>
+  <data name="MovementDepositedForCollection" xml:space="preserve"><value>Bankaya tahsile verildi</value></data>
+  <data name="MovementReturnedToCustomer" xml:space="preserve"><value>Müşteriye iade edildi</value></data>
+  <data name="KindCheque" xml:space="preserve"><value>Çek</value></data>
+  <data name="KindPromissoryNote" xml:space="preserve"><value>Senet</value></data>
+  <data name="NotDisclosed" xml:space="preserve"><value>Görüntüleme yetkisi yok</value></data>
+  <data name="None" xml:space="preserve"><value>—</value></data>
+  <data name="AmountWithheld" xml:space="preserve"><value>Gizli</value></data>
+  <data name="Footer" xml:space="preserve"><value>Sistem kaydı · Tutarlar kayıtlı nominal değerlerdir; para hareketi veya muhasebe fişi değildir.</value></data>
+  <data name="Page" xml:space="preserve"><value>Sayfa {0} / {1}</value></data>
+</root>

@@ -23,6 +23,8 @@ import { Link } from 'react-router'
 import { fetchCounterparties } from '../cari/api'
 import { rolesFromFlags, type CounterpartyListItem } from '../cari/contract'
 import { StateBlock } from '../shell/StateBlock'
+import { Button } from '../ui/Button'
+import { DataTable } from '../ui/DataTable'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { partyLedgerPath, portfolioInstrumentPath, receiptDetailPath } from './capabilities'
 import { decodeBankAccountPage, type BankAccountView } from './contract'
@@ -31,13 +33,25 @@ import {
   decodeCustomerInstrumentCommandResult,
   decodeCustomerInstrumentDetail,
   decodeCustomerInstrumentPage,
+  CUSTOMER_INSTRUMENT_STATUSES,
+  NO_LIST_FILTER,
   type CustomerInstrumentAction,
   type CustomerInstrumentCommandResult,
   type CustomerInstrumentDetail,
   type CustomerInstrumentEndorseRequest,
   type CustomerInstrumentKind,
+  type CustomerInstrumentListFilter,
+  type CustomerInstrumentListTotal,
+  type CustomerInstrumentSlipDirection,
+  type CustomerInstrumentStatus,
   type CustomerInstrumentView,
 } from './customerInstrumentContract'
+import {
+  SLIP_TOO_LARGE_CODE,
+  SLIP_TOO_MANY_LINES_CODE,
+  downloadCustomerInstrumentSlip,
+  type SlipPdfOutcome,
+} from './customerInstrumentSlipPdf'
 import { claimEndorseKey, endorseKeyStoreKey, releaseEndorseKey } from './customerInstrumentPendingKeys'
 import {
   ACTION_FORM,
@@ -52,6 +66,9 @@ import {
   INSTRUMENT_SUBJECT,
   ISSUE_TEXT,
   KIND_LABEL,
+  LIST_FILTER,
+  LIST_FOOTER,
+  LIST_TABLE_LABEL,
   MESSAGE,
   MOVEMENTS_TITLE,
   MOVEMENT_RECEIVED,
@@ -61,10 +78,12 @@ import {
   OPEN_COLLECTION_SOURCE,
   OPEN_INSTRUMENT,
   PORTFOLIO_EMPTY,
+  PORTFOLIO_FILTERED_SUBJECT,
   PORTFOLIO_NOTICE,
   PORTFOLIO_SUBJECT,
   PORTFOLIO_TITLE,
   PORTFOLIO_UNAVAILABLE,
+  SLIP,
   STATUS_LABEL,
   actionLabel,
 } from './customerInstrumentText'
@@ -351,13 +370,22 @@ export function CustomerInstrumentPortfolio({
   readonly selectedId: string | null
   readonly onSelect: (instrumentId: string | null) => void
 }) {
+  const [filter, setFilter] = useState<CustomerInstrumentListFilter>(NO_LIST_FILTER)
   const [cursors, setCursors] = useState<readonly (string | null)[]>([null])
   const cursor = cursors[cursors.length - 1]
-  const list = useFinanceRead('customer-instruments', [cursor],
-    (port, scope, signal) => port.listCustomerInstruments(scope, { cursor }, signal), decodeCustomerInstrumentPage)
+  // H-4: the filter travels to the server, which filters and totals; the screen only shows what it is sent.
+  const list = useFinanceRead('customer-instruments',
+    [cursor, filter.dueFrom, filter.dueTo, filter.status, filter.bankName],
+    (port, scope, signal) => port.listCustomerInstruments(scope, { cursor, filter }, signal), decodeCustomerInstrumentPage)
+  const filtered = isFilterActive(filter)
 
   // An actor without the portfolio grant sees no portfolio at all (the receipts above are theirs to use).
   if (list.state.kind === 'forbidden') return null
+
+  const applyFilter = (next: CustomerInstrumentListFilter) => {
+    setFilter(next)
+    setCursors([null])
+  }
 
   const body = (() => {
     if (list.state.kind === 'service-unavailable') return <p role="status">{PORTFOLIO_UNAVAILABLE}</p>
@@ -365,53 +393,57 @@ export function CustomerInstrumentPortfolio({
       return <StateBlock state={list.state} subject={PORTFOLIO_SUBJECT} onRetry={list.refetch} />
     }
     const page = list.state.data
-    if (page.items.length === 0 && cursors.length === 1) return <p role="status">{PORTFOLIO_EMPTY}</p>
+    if (page.items.length === 0 && cursors.length === 1) {
+      return filtered
+        ? <StateBlock state={{ kind: 'empty-filtered' }} subject={PORTFOLIO_FILTERED_SUBJECT} />
+        : <p role="status">{PORTFOLIO_EMPTY}</p>
+    }
     return (
       <WithCurrencyCodes>
         {(codes) => (
           <div className={styles.list}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{COLUMN.serial}</th>
-                  <th scope="col">{COLUMN.kind}</th>
-                  <th scope="col">{COLUMN.drawer}</th>
-                  <th scope="col">{COLUMN.dueOn}</th>
-                  <th scope="col">{COLUMN.amount}</th>
-                  <th scope="col">{COLUMN.currency}</th>
-                  <th scope="col">{COLUMN.status}</th>
-                  <th scope="col">{COLUMN.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.items.map((item) => {
-                  const amount = amountShown(item.amount)
-                  return (
-                    <tr key={item.id} data-instrument-status={item.status}>
-                      <th scope="row">{item.serialNumber}</th>
-                      <td>{KIND_LABEL[item.kind]}</td>
-                      <td>{item.drawer}</td>
-                      <td>{item.dueOn}</td>
-                      <td data-amount-kind={amount.kind}>{amountText(amount)}</td>
-                      <td>{currencyShown(item.currencyId, codes)}</td>
-                      <td>{STATUS_LABEL[item.status]}</td>
-                      <td>
-                        <button type="button" onClick={() => onSelect(item.id)}
-                          aria-label={`${OPEN_INSTRUMENT}: ${item.serialNumber}`}>
-                          {OPEN_INSTRUMENT}
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+            <DataTable
+              label={LIST_TABLE_LABEL}
+              rows={page.items}
+              rowKey={(item) => item.id}
+              rowAttributes={(item) => ({ 'data-instrument-status': item.status })}
+              columns={[
+                { key: 'serial', header: COLUMN.serial, cell: (item) => item.serialNumber, pin: 'start' },
+                { key: 'kind', header: COLUMN.kind, cell: (item) => KIND_LABEL[item.kind] },
+                { key: 'drawer', header: COLUMN.drawer, cell: (item) => item.drawer },
+                { key: 'bank', header: COLUMN.bank, cell: (item) => bankText(item) },
+                { key: 'due', header: COLUMN.dueOn, cell: (item) => item.dueOn },
+                {
+                  key: 'amount',
+                  header: COLUMN.amount,
+                  align: 'end',
+                  cell: (item) => {
+                    const amount = amountShown(item.amount)
+                    return <span data-amount-kind={amount.kind}>{amountText(amount)}</span>
+                  },
+                },
+                { key: 'currency', header: COLUMN.currency, cell: (item) => currencyShown(item.currencyId, codes) },
+                { key: 'status', header: COLUMN.status, cell: (item) => STATUS_LABEL[item.status] },
+                {
+                  key: 'actions',
+                  header: COLUMN.actions,
+                  pin: 'end',
+                  cell: (item) => (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onSelect(item.id)}
+                      aria-label={`${OPEN_INSTRUMENT}: ${item.serialNumber}`}>
+                      {OPEN_INSTRUMENT}
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+            <ListFooter totals={page.totals} codes={codes} />
             <div className={styles.actions}>
               {cursors.length > 1 ? (
-                <button type="button" onClick={() => setCursors((trail) => trail.slice(0, -1))}>{PREVIOUS_PAGE}</button>
+                <Button type="button" onClick={() => setCursors((trail) => trail.slice(0, -1))}>{PREVIOUS_PAGE}</Button>
               ) : null}
               {page.nextCursor !== null ? (
-                <button type="button" onClick={() => setCursors((trail) => [...trail, page.nextCursor])}>{NEXT_PAGE}</button>
+                <Button type="button" onClick={() => setCursors((trail) => [...trail, page.nextCursor])}>{NEXT_PAGE}</Button>
               ) : null}
             </div>
           </div>
@@ -424,7 +456,9 @@ export function CustomerInstrumentPortfolio({
     <section aria-labelledby="finance-portfolio-title">
       <h2 id="finance-portfolio-title">{PORTFOLIO_TITLE}</h2>
       <p className={styles.notice}>{PORTFOLIO_NOTICE}</p>
+      <ListFilterForm current={filter} onApply={applyFilter} />
       {body}
+      <SlipPrint />
       {/* User decision 2026-09-27: the debt closes at collection; the risk is tracked separately (company view). */}
       <CustomerInstrumentRiskBlock party={null} />
       {/* P2-f1c (SINAN-CEVAP 7568133617 madde 1): overdue endorsed instruments, marked paid one command each. */}
@@ -434,6 +468,175 @@ export function CustomerInstrumentPortfolio({
       )}
     </section>
   )
+}
+
+function isFilterActive(filter: CustomerInstrumentListFilter): boolean {
+  return filter.dueFrom !== null || filter.dueTo !== null || filter.status !== null || filter.bankName !== null
+}
+
+function bankText(item: CustomerInstrumentView): string {
+  const bank = [item.bankName, item.branchName].filter((part) => part !== null).join(' / ')
+  return bank === '' ? NONE : bank
+}
+
+/** H-4: the filter form. Only checks what it can say without the server (complete dates, the range's order). */
+function ListFilterForm({
+  current,
+  onApply,
+}: {
+  readonly current: CustomerInstrumentListFilter
+  readonly onApply: (filter: CustomerInstrumentListFilter) => void
+}) {
+  const [dueFrom, setDueFrom] = useState(current.dueFrom ?? '')
+  const [dueTo, setDueTo] = useState(current.dueTo ?? '')
+  const [status, setStatus] = useState<CustomerInstrumentStatus | ''>(current.status ?? '')
+  const [bank, setBank] = useState(current.bankName ?? '')
+  const [message, setMessage] = useState<string | null>(null)
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if ((dueFrom !== '' && !isDateOnly(dueFrom)) || (dueTo !== '' && !isDateOnly(dueTo))) {
+      setMessage(LIST_FILTER.invalidDate)
+      return
+    }
+    // ISO dates of the same form order as text; this only stops a request the server would refuse.
+    if (dueFrom !== '' && dueTo !== '' && dueFrom > dueTo) {
+      setMessage(LIST_FILTER.invalidRange)
+      return
+    }
+    setMessage(null)
+    const trimmed = bank.trim()
+    onApply({
+      dueFrom: dueFrom === '' ? null : dueFrom,
+      dueTo: dueTo === '' ? null : dueTo,
+      status: status === '' ? null : status,
+      bankName: trimmed === '' ? null : trimmed,
+    })
+  }
+
+  const clear = () => {
+    setDueFrom('')
+    setDueTo('')
+    setStatus('')
+    setBank('')
+    setMessage(null)
+    onApply(NO_LIST_FILTER)
+  }
+
+  return (
+    <form className={styles.form} aria-label={LIST_FILTER.title} onSubmit={submit} noValidate>
+      <TextField id="instrument-filter-due-from" label={LIST_FILTER.dueFrom} value={dueFrom} onChange={setDueFrom} type="date" />
+      <TextField id="instrument-filter-due-to" label={LIST_FILTER.dueTo} value={dueTo} onChange={setDueTo} type="date" />
+      <Field id="instrument-filter-status" label={LIST_FILTER.status}>
+        <select id="instrument-filter-status" value={status}
+          onChange={(event) => setStatus(statusOf(event.target.value))}>
+          <option value="">{LIST_FILTER.statusAll}</option>
+          {CUSTOMER_INSTRUMENT_STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
+        </select>
+      </Field>
+      <TextField id="instrument-filter-bank" label={LIST_FILTER.bank} value={bank} onChange={setBank} />
+      {message === null ? null : <p role="alert" className={styles.error}>{message}</p>}
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary">{LIST_FILTER.apply}</Button>
+        {isFilterActive(current) ? <Button type="button" variant="ghost" onClick={clear}>{LIST_FILTER.clear}</Button> : null}
+      </div>
+      {isFilterActive(current) ? <p className={styles.hint}>{LIST_FILTER.active}</p> : null}
+    </form>
+  )
+}
+
+function statusOf(value: string): CustomerInstrumentStatus | '' {
+  return (CUSTOMER_INSTRUMENT_STATUSES as readonly string[]).includes(value) ? value as CustomerInstrumentStatus : ''
+}
+
+/** H-4: the server's footer, per currency; the screen adds nothing (AGENTS.md: no total computed in the screen). */
+function ListFooter({
+  totals,
+  codes,
+}: {
+  readonly totals: readonly CustomerInstrumentListTotal[]
+  readonly codes: CurrencyCodes
+}) {
+  if (totals.length === 0) return null
+  return (
+    <section aria-label={LIST_FOOTER.title} data-list-footer="">
+      <h3>{LIST_FOOTER.title}</h3>
+      <DataTable
+        label={LIST_FOOTER.label}
+        rows={totals}
+        rowKey={(total) => total.currencyId}
+        columns={[
+          { key: 'currency', header: LIST_FOOTER.currency, cell: (total) => currencyShown(total.currencyId, codes) },
+          { key: 'count', header: LIST_FOOTER.count, align: 'end', cell: (total) => String(total.count) },
+          {
+            key: 'amount',
+            header: LIST_FOOTER.amount,
+            align: 'end',
+            cell: (total) => {
+              const amount = amountShown(total.amount)
+              return <span data-amount-kind={amount.kind}>{amountText(amount)}</span>
+            },
+          },
+        ]}
+      />
+      <p className={styles.hint}>{LIST_FOOTER.notice}</p>
+    </section>
+  )
+}
+
+/** H-4: the entry / exit slip PDFs over a movement date range; the server builds and names the file. */
+function SlipPrint() {
+  const bound = useFinanceBinding()
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ readonly text: string; readonly alert: boolean } | null>(null)
+
+  const print = async (direction: CustomerInstrumentSlipDirection) => {
+    if (busy || bound === null) return
+    if (!isDateOnly(from) || !isDateOnly(to) || from > to) {
+      setMessage({ text: SLIP.invalid, alert: true })
+      return
+    }
+    setBusy(true)
+    setMessage({ text: SLIP.busy, alert: false })
+    const outcome = await downloadCustomerInstrumentSlip(bound.binding.companyId, direction, from, to)
+    setBusy(false)
+    setMessage(slipMessage(outcome))
+  }
+
+  return (
+    <section aria-labelledby="finance-instrument-slip-title" className={styles.form}>
+      <h3 id="finance-instrument-slip-title">{SLIP.title}</h3>
+      <p className={styles.notice}>{SLIP.notice}</p>
+      <TextField id="instrument-slip-from" label={SLIP.from} value={from} onChange={setFrom} type="date" />
+      <TextField id="instrument-slip-to" label={SLIP.to} value={to} onChange={setTo} type="date" />
+      <div className={styles.actions}>
+        <Button type="button" disabled={busy || bound === null} onClick={() => void print('Entry')}>{SLIP.entry}</Button>
+        <Button type="button" disabled={busy || bound === null} onClick={() => void print('Exit')}>{SLIP.exit}</Button>
+      </div>
+      {message === null ? null : (
+        <p role={message.alert ? 'alert' : 'status'} className={message.alert ? styles.error : undefined}>{message.text}</p>
+      )}
+    </section>
+  )
+}
+
+function slipMessage(outcome: SlipPdfOutcome): { readonly text: string; readonly alert: boolean } {
+  switch (outcome.type) {
+    case 'saved':
+      return { text: SLIP.saved(outcome.fileName), alert: false }
+    case 'failed':
+      return { text: SLIP.failed, alert: true }
+    case 'refused':
+      if (outcome.status === 401) return { text: SLIP.unauthenticated, alert: true }
+      if (outcome.status === 403) return { text: SLIP.denied, alert: true }
+      if (outcome.status === 400) return { text: SLIP.invalid, alert: true }
+      if (outcome.status === 422 && (outcome.code === SLIP_TOO_MANY_LINES_CODE || outcome.code === SLIP_TOO_LARGE_CODE)) {
+        return { text: SLIP.tooMany, alert: true }
+      }
+      return { text: SLIP.unavailable, alert: true }
+  }
 }
 
 function CustomerInstrumentDetailPanel({

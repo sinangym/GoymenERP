@@ -1,0 +1,316 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Modules.Finance.Infrastructure;
+
+/// <summary>
+/// H-4: the portfolio list's server-side filters and footer, and the two portfolio slips ("Çek Giriş / Çıkış Bordrosu").
+/// Read-only under <c>ReadCustomerInstruments</c>, fenced before and after the read like every portfolio read; every
+/// amount, the footer's included, only with a fresh <c>ReadCustomerInstrumentAmount</c>. Every query names the company
+/// explicitly on top of the tenant query filter.
+/// </summary>
+public sealed partial class CustomerInstrumentService
+{
+    public async Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context,
+        CustomerInstrumentListFilter filter, string? cursor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(filter);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Denied, null);
+        }
+
+        var read = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (read != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentPage>(ReadRefusal(read), null);
+        }
+
+        if (!CustomerInstrumentListRules.IsValid(filter))
+        {
+            return new ReadResult<CustomerInstrumentPage>(ReadOutcome.NotFound, null);
+        }
+
+        var companyId = context.CompanyId;
+        var matching = Filtered(dbContext.CustomerInstruments.AsNoTracking().Where(row => row.CompanyId == companyId), filter);
+        // The cursor is bound to the company, the ordering AND the filter: a cursor of another filter reads nothing.
+        var ordering = ListOrdering(filter);
+        var query = matching;
+        if (cursor is not null)
+        {
+            if (DraftListCursor.Decode(cursor, companyId, ordering) is not { } after)
+            {
+                return new ReadResult<CustomerInstrumentPage>(ReadOutcome.NotFound, null);
+            }
+
+            var afterReceivedAtUtc = after.CreatedAtUtc;
+            var afterId = after.Id;
+            query = query.Where(row => row.ReceivedAtUtc < afterReceivedAtUtc
+                || (row.ReceivedAtUtc == afterReceivedAtUtc && row.Id.CompareTo(afterId) < 0));
+        }
+
+        var rows = await query
+            .OrderByDescending(row => row.ReceivedAtUtc).ThenByDescending(row => row.Id)
+            .Take(ListPageSize + 1)
+            .ToListAsync(cancellationToken);
+        // The footer: every matching instrument, not only this page (two columns read, summed exactly in memory).
+        var facts = await matching
+            .Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText))
+            .ToListAsync(cancellationToken);
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
+        var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (again != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new ReadResult<CustomerInstrumentPage>(ReadRefusal(again), null);
+        }
+
+        if (CustomerInstrumentListTotals.Build(facts, Disclosure(amount)) is not { } totals)
+        {
+            return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Unavailable, null);
+        }
+
+        var page = rows.Take(ListPageSize).ToList();
+        var next = rows.Count > ListPageSize
+            ? DraftListCursor.Encode(companyId, page[^1].ReceivedAtUtc, page[^1].Id, ordering)
+            : null;
+        return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Found, new CustomerInstrumentPage(companyId,
+            [.. page.Select(row => View(row, Disclosure(amount)))], next, totals));
+    }
+
+    public async Task<CustomerInstrumentSlipResult> SlipAuthorizedAsync(FinanceContext context,
+        CustomerInstrumentSlipRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameContext(context))
+        {
+            return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Denied, null);
+        }
+
+        var read = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (read != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new CustomerInstrumentSlipResult(SlipRefusal(read), null);
+        }
+
+        if (!CustomerInstrumentListRules.IsValid(request))
+        {
+            return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Invalid, null);
+        }
+
+        var companyId = context.CompanyId;
+        var (from, to) = (request.From, request.To);
+        const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
+        const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
+        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        const int returned = (int)CustomerInstrumentStatus.ReturnedToCustomer;
+        const int bounced = (int)CustomerInstrumentStatus.Bounced;
+        const int protestedStatus = (int)CustomerInstrumentStatus.Protested;
+        var movements = dbContext.CustomerInstrumentMovements.AsNoTracking()
+            .Where(movement => movement.CompanyId == companyId && movement.OccurredOn >= from && movement.OccurredOn <= to);
+        var instruments = dbContext.CustomerInstruments.AsNoTracking().Where(row => row.CompanyId == companyId);
+        var joined = from movement in movements
+            join instrument in instruments on movement.InstrumentId equals instrument.Id
+            select new { movement, instrument };
+        // The same rule as CustomerInstrumentListRules.MovementOf, in SQL; the rule is applied again to every row read.
+        joined = request.Direction == CustomerInstrumentSlipDirection.Entry
+            ? joined.Where(pair => pair.movement.FromStatus == null && pair.instrument.OpeningStatus == null)
+            : joined.Where(pair => (pair.movement.FromStatus == inPortfolio
+                    && (pair.movement.ToStatus == endorsed || pair.movement.ToStatus == atBank || pair.movement.ToStatus == returned))
+                || ((pair.movement.FromStatus == bounced || pair.movement.FromStatus == protestedStatus)
+                    && pair.movement.ToStatus == returned));
+        var rows = await joined
+            .OrderBy(pair => pair.movement.OccurredOn).ThenBy(pair => pair.movement.RecordedAtUtc)
+            .ThenBy(pair => pair.instrument.SerialNumber).ThenBy(pair => pair.movement.Id)
+            .Take(CustomerInstrumentListRules.SlipLineWindow + 1)
+            .Select(pair => new
+            {
+                pair.instrument.Id, pair.instrument.Kind, pair.instrument.SerialNumber, pair.instrument.Drawer,
+                pair.instrument.BankName, pair.instrument.BranchName, pair.instrument.DueOn, pair.instrument.PartyId,
+                pair.instrument.CompanyAccountId, pair.instrument.CurrencyId, pair.instrument.AmountText,
+                pair.instrument.OpeningStatus, pair.movement.FromStatus, pair.movement.ToStatus, pair.movement.OccurredOn,
+                pair.movement.TreasuryAccountId, pair.movement.EndorseePartyId, pair.movement.EndorseeCompanyAccountId,
+            })
+            .ToListAsync(cancellationToken);
+        if (rows.Count > CustomerInstrumentListRules.SlipLineWindow)
+        {
+            return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.TooManyLines, null);
+        }
+
+        // Owner display names, each read once and only as the owner discloses it to this actor (null otherwise).
+        var partyNames = new Dictionary<(Guid, Guid), string?>();
+        async Task<string?> PartyNameAsync(Guid partyId, Guid accountId)
+        {
+            if (!partyNames.TryGetValue((partyId, accountId), out var name))
+            {
+                var answer = await parties.GetAuthorizedAsync(context, partyId, accountId, cancellationToken);
+                name = answer.Outcome == ReadOutcome.Found && answer.Resource is { Label: { } label } party
+                    && party.CompanyId == companyId && party.PartyId == partyId && party.CompanyAccountId == accountId
+                    ? PartyLabelText(label)
+                    : null;
+                partyNames[(partyId, accountId)] = name;
+            }
+
+            return name;
+        }
+
+        var bankNames = new Dictionary<Guid, string?>();
+        async Task<string?> BankNameAsync(Guid bankId)
+        {
+            if (!bankNames.TryGetValue(bankId, out var name))
+            {
+                var answer = await banks.GetAuthorizedAsync(context, bankId, cancellationToken);
+                name = answer.Outcome == ReadOutcome.Found && answer.Resource is { } bank && bank.CompanyId == companyId
+                    && bank.Id == bankId && !string.IsNullOrWhiteSpace(bank.DisplayName)
+                    ? bank.DisplayName
+                    : null;
+                bankNames[bankId] = name;
+            }
+
+            return name;
+        }
+
+        var lines = new List<(CustomerInstrumentSlipMovement Movement, string? Customer, string? Counterparty)>(rows.Count);
+        foreach (var row in rows)
+        {
+            var movement = CustomerInstrumentListRules.MovementOf(
+                row.FromStatus is { } fromStatus ? (CustomerInstrumentStatus)fromStatus : null,
+                (CustomerInstrumentStatus)row.ToStatus, row.OpeningStatus is not null);
+            if (movement is not { } kind || CustomerInstrumentListRules.DirectionOf(kind) != request.Direction)
+            {
+                // The SQL filter and the pure rule disagree: never print a line the rule does not place on this slip.
+                return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Unavailable, null);
+            }
+
+            var customer = await PartyNameAsync(row.PartyId, row.CompanyAccountId);
+            var counterparty = kind switch
+            {
+                CustomerInstrumentSlipMovement.Endorsed when row.EndorseePartyId is { } endorseeParty
+                    && row.EndorseeCompanyAccountId is { } endorseeAccount => await PartyNameAsync(endorseeParty, endorseeAccount),
+                CustomerInstrumentSlipMovement.DepositedForCollection when row.TreasuryAccountId is { } bankId =>
+                    await BankNameAsync(bankId),
+                CustomerInstrumentSlipMovement.ReturnedToCustomer or CustomerInstrumentSlipMovement.Received => customer,
+                _ => null,
+            };
+            lines.Add((kind, customer, counterparty));
+        }
+
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
+        var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
+        if (again != PermissionDecision.Allowed || !SameContext(context))
+        {
+            return new CustomerInstrumentSlipResult(SlipRefusal(again), null);
+        }
+
+        var disclosure = Disclosure(amount);
+        if (CustomerInstrumentListTotals.Build(
+                rows.Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText)), disclosure) is not { } totals)
+        {
+            return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Unavailable, null);
+        }
+
+        var slipLines = rows.Select((row, index) => new CustomerInstrumentSlipLine(row.Id, (CustomerInstrumentKind)row.Kind,
+            row.SerialNumber, row.Drawer, row.BankName, row.BranchName, row.DueOn, row.OccurredOn, lines[index].Movement,
+            row.PartyId, row.CompanyAccountId, lines[index].Customer, lines[index].Counterparty, row.CurrencyId,
+            disclosure == AmountDisclosure.Visible
+                ? new AmountView(AmountDisclosure.Visible, new MoneyText(row.AmountText, row.CurrencyId))
+                : new AmountView(disclosure, null))).ToList();
+        return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Found, new CustomerInstrumentSlipView(companyId,
+            request.Direction, from, to, slipLines, totals));
+    }
+
+    private static IQueryable<CustomerInstrumentRow> Filtered(IQueryable<CustomerInstrumentRow> query,
+        CustomerInstrumentListFilter filter)
+    {
+        if (filter.DueFrom is { } dueFrom)
+        {
+            query = query.Where(row => row.DueOn >= dueFrom);
+        }
+
+        if (filter.DueTo is { } dueTo)
+        {
+            query = query.Where(row => row.DueOn <= dueTo);
+        }
+
+        if (filter.Status is { } status)
+        {
+            var stored = (int)status;
+            query = query.Where(row => row.Status == stored);
+        }
+
+        if (filter.BankName is { } bankName)
+        {
+            query = query.Where(row => row.BankName != null && row.BankName.Contains(bankName));
+        }
+
+        return query;
+    }
+
+    /// <summary>
+    /// The unfiltered list keeps the portfolio's ordering (its cursors stay valid); a filtered list binds its cursor to a
+    /// digest of the filter, so a cursor is never read under another filter and the filter text never travels in it.
+    /// </summary>
+    internal static string ListOrdering(CustomerInstrumentListFilter filter)
+    {
+        if (filter == CustomerInstrumentListFilter.None)
+        {
+            return DraftListCursor.InstrumentOrdering;
+        }
+
+        var canonical = string.Join("\n",
+            filter.DueFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+            filter.DueTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+            filter.Status is { } status ? ((int)status).ToString(CultureInfo.InvariantCulture) : string.Empty,
+            filter.BankName ?? string.Empty);
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+        return DraftListCursor.InstrumentOrdering + "; filter " + digest;
+    }
+
+    private static string PartyLabelText(DraftPartyLabel label) =>
+        $"{label.Code} · {(string.IsNullOrWhiteSpace(label.TradeName) ? label.LegalName : label.TradeName)}";
+
+    private static CustomerInstrumentSlipOutcome SlipRefusal(PermissionDecision decision) =>
+        decision == PermissionDecision.Unavailable ? CustomerInstrumentSlipOutcome.Unavailable : CustomerInstrumentSlipOutcome.Denied;
+}
+
+/// <summary>One instrument's currency and stored face value, the footer's only inputs.</summary>
+internal sealed record CustomerInstrumentAmountFact(Guid CurrencyId, string AmountText);
+
+/// <summary>
+/// H-4's footer, pure: per currency (ordered by id), the count and the exact sum of the stored face values — exact decimal
+/// text, no floating point, no rounding, amounts of different currencies never added. The sum is written at the widest
+/// scale of the summed values (a stored face value carries its currency's scale), so it never has fewer digits than a row.
+/// </summary>
+internal static class CustomerInstrumentListTotals
+{
+    /// <returns>The totals, or null when a stored face value is not an exact positive decimal (a broken invariant).</returns>
+    public static IReadOnlyList<CustomerInstrumentListTotal>? Build(IEnumerable<CustomerInstrumentAmountFact> facts,
+        AmountDisclosure disclosure)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        var sums = new SortedDictionary<Guid, (int Count, FinanceExactDecimalText Amount)>();
+        foreach (var fact in facts)
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(fact.AmountText, out var amount))
+            {
+                return null;
+            }
+
+            sums[fact.CurrencyId] = sums.TryGetValue(fact.CurrencyId, out var sum)
+                ? (checked(sum.Count + 1), sum.Amount.Add(amount))
+                : (1, amount);
+        }
+
+        return [.. sums.Select(pair => new CustomerInstrumentListTotal(pair.Key, pair.Value.Count,
+            disclosure == AmountDisclosure.Visible
+                ? new AmountView(AmountDisclosure.Visible, new MoneyText(pair.Value.Amount.Text, pair.Key))
+                : new AmountView(disclosure, null)))];
+    }
+}

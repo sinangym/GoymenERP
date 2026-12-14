@@ -109,6 +109,7 @@ public static partial class FinanceEndpoints
         MapFinancePaymentAllocationEndpoints(endpoints);
         MapRealizedExchangeCompletionEndpoint(endpoints);
         MapCustomerInstrumentEndpoints(endpoints);
+        MapCustomerInstrumentSlipEndpoints(endpoints);
         MapGivenInstrumentEndpoints(endpoints);
         MapBankAccountEndpoints(endpoints);
         MapCashAccountEndpoints(endpoints);
@@ -1056,19 +1057,36 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
+        // H-4: the optional filters (due range as exact ISO dates, one status by name, a bank name fragment) are applied
+        // by the server, and the page carries the footer of every matching instrument per currency.
         endpoints.MapGet(CustomerInstrumentsPath, async (
                 [FromQuery] string? cursor,
+                [FromQuery] DateOnly? dueFrom,
+                [FromQuery] DateOnly? dueTo,
+                [FromQuery] CustomerInstrumentStatus? status,
+                [FromQuery] string? bankName,
                 HttpContext httpContext,
-                ICustomerInstrumentService service,
+                ICustomerInstrumentListReader service,
                 ICompanyContext companyContext,
                 ICurrentUser currentUser,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext);
-                var result = await service.ListAuthorizedAsync(Context(companyContext, currentUser, correlation), cursor,
-                    cancellationToken);
-                // The list has no "not found": the service answers NotFound only for a malformed or foreign cursor.
+                var query = httpContext.Request.Query;
+                if (!OptionalIsoDate(query, "dueFrom", dueFrom) || !OptionalIsoDate(query, "dueTo", dueTo)
+                    || (query.ContainsKey("status") && (query["status"].Count != 1 || status is not { } named
+                        || !string.Equals(Enum.GetName(named), query["status"][0], StringComparison.Ordinal)))
+                    || (query.ContainsKey("bankName") && query["bankName"].Count != 1)
+                    || (query.ContainsKey("cursor") && query["cursor"].Count != 1))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var result = await service.ListAuthorizedAsync(Context(companyContext, currentUser, correlation),
+                    new CustomerInstrumentListFilter(dueFrom, dueTo, status, bankName), cursor, cancellationToken);
+                // The list has no "not found": the service answers NotFound only for an invalid filter or a malformed or
+                // foreign cursor.
                 return result.Outcome == ReadOutcome.NotFound
                     ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
                     : Read(result);
@@ -4333,6 +4351,17 @@ public static partial class FinanceEndpoints
     }
 
     /// <summary>The request's server context: company, actor and correlation are never request data.</summary>
+    /// <summary>H-4: an optional query date is absent, or given exactly once as an exact ISO date equal to the bound one.</summary>
+    private static bool OptionalIsoDate(IQueryCollection query, string name, DateOnly? bound)
+    {
+        if (!query.TryGetValue(name, out var raw))
+        {
+            return bound is null;
+        }
+
+        return raw.Count == 1 && FinanceIsoDate.TryParse(raw[0], out var iso) && bound == iso;
+    }
+
     private static FinanceContext Context(ICompanyContext companyContext, ICurrentUser currentUser,
         ICorrelationContext correlation) =>
         new FinanceContext(companyContext.CompanyId, currentUser.UserId ?? string.Empty, correlation.CorrelationId,

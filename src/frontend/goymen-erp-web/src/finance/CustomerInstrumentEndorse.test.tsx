@@ -16,6 +16,7 @@ import {
   SUPPLIER_PARTY,
   detailBody,
   instrumentBody,
+  instrumentPageBody,
   movementBody,
 } from './customerInstrumentFixtures'
 import { ENDORSED_BOUNCED_NOTICE, ENDORSED_NOTICE, ENDORSE_FORM } from './customerInstrumentText'
@@ -53,7 +54,7 @@ function supplierPage() {
 function portfolioPort(detail: () => Record<string, unknown>) {
   return recordingPort((method, scope) => {
     if (method === 'listBankAccounts') return found(bankPage(scope.companyId))
-    if (method === 'listCustomerInstruments') return found({ companyId: scope.companyId, items: [instrumentBody()], nextCursor: null })
+    if (method === 'listCustomerInstruments') return found(instrumentPageBody(scope.companyId))
     if (method === 'customerInstrumentDetail') return found(detail())
     if (method === 'customerInstrumentRisk') return NO_REPLY
     return NO_REPLY

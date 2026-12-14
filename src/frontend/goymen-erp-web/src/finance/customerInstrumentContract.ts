@@ -88,11 +88,37 @@ export interface CustomerInstrumentDetail {
   readonly availableActions: readonly CustomerInstrumentAction[]
 }
 
+/**
+ * H-4: the footer of one currency — how many instruments the list's filter matches (every page, not only this one) and
+ * the exact sum of their face values, both computed by the server. The screen never adds anything.
+ */
+export interface CustomerInstrumentListTotal {
+  readonly currencyId: string
+  readonly count: number
+  readonly amount: AmountView
+}
+
 export interface CustomerInstrumentPage {
   readonly companyId: string
   readonly items: readonly CustomerInstrumentView[]
   readonly nextCursor: string | null
+  readonly totals: readonly CustomerInstrumentListTotal[]
 }
+
+/** H-4: the list's server-side filters; `null` is "no filter" (the server applies each one). */
+export interface CustomerInstrumentListFilter {
+  readonly dueFrom: string | null
+  readonly dueTo: string | null
+  readonly status: CustomerInstrumentStatus | null
+  readonly bankName: string | null
+}
+
+export const NO_LIST_FILTER: CustomerInstrumentListFilter = { dueFrom: null, dueTo: null, status: null, bankName: null }
+
+export const CUSTOMER_INSTRUMENT_STATUSES = STATUSES as readonly CustomerInstrumentStatus[]
+
+/** H-4: which portfolio slip ("Çek Giriş Bordrosu" / "Çek Çıkış Bordrosu"). */
+export type CustomerInstrumentSlipDirection = 'Entry' | 'Exit'
 
 export type CustomerInstrumentCommandResult =
   | {
@@ -308,8 +334,28 @@ export function decodeCustomerInstrumentDetail(value: unknown, companyId: string
   return ok({ instrument: instrument.value, movements, availableActions: actions })
 }
 
+/**
+ * H-4 footer line: a bound currency, a positive whole count (a currency with no match has no line) and the amount in
+ * that currency — a positive sum when visible, none when withheld. Each currency appears once.
+ */
+function decodeListTotals(value: unknown): CustomerInstrumentListTotal[] | null {
+  if (!Array.isArray(value)) return null
+  const totals: CustomerInstrumentListTotal[] = []
+  const seen = new Set<string>()
+  for (const raw of value) {
+    if (!isRecord(raw) || !hasExactKeys(raw, ['currencyId', 'count', 'amount'])) return null
+    if (!isBoundUuid(raw.currencyId) || seen.has(raw.currencyId.toLowerCase())) return null
+    if (typeof raw.count !== 'number' || !Number.isSafeInteger(raw.count) || raw.count < 1) return null
+    const amount = decodeAmount(raw.amount, raw.currencyId)
+    if (amount === null) return null
+    seen.add(raw.currencyId.toLowerCase())
+    totals.push({ currencyId: raw.currencyId, count: raw.count, amount })
+  }
+  return totals
+}
+
 export function decodeCustomerInstrumentPage(value: unknown, companyId: string): Decoded<CustomerInstrumentPage> {
-  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'items', 'nextCursor'])) return FAIL
+  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'items', 'nextCursor', 'totals'])) return FAIL
   if (value.companyId !== companyId || !Array.isArray(value.items) || !isNullableText(value.nextCursor)) return FAIL
   const items: CustomerInstrumentView[] = []
   for (const raw of value.items) {
@@ -317,7 +363,13 @@ export function decodeCustomerInstrumentPage(value: unknown, companyId: string):
     if (!item.ok) return FAIL
     items.push(item.value)
   }
-  return ok({ companyId, items, nextCursor: value.nextCursor })
+  const totals = decodeListTotals(value.totals)
+  if (totals === null) return FAIL
+  // Every listed row's currency has its footer line (the footer covers every match, so it may list more currencies).
+  if (items.some((item) => !totals.some((total) => total.currencyId.toLowerCase() === item.currencyId.toLowerCase()))) {
+    return FAIL
+  }
+  return ok({ companyId, items, nextCursor: value.nextCursor, totals })
 }
 
 const COMMAND_OUTCOMES: readonly string[] = [
