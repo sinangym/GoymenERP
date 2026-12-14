@@ -192,7 +192,7 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 
 | # | Girdi (Şirket-1, asOf 2027-01-10) | Beklenen |
 |---|---|---|
-| G-F01-1 | TRY A 15 000,00 vade 2027-01-02 · TRY B 4 250,50 vade 2026-12-01 · TRY C 500,00 vade 2027-01-10 · TRY D 8 000,00 vade 2027-01-15 · EUR E 1 200,00 vade 2026-11-20 · TRY F 3 000,00 vade yok | TRY **19 750,50** (A+B+C) · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** · D sayılmaz |
+| G-F01-1 | TRY A 15 000,00 vade 2027-01-02 · TRY B 4 250,50 vade 2026-12-01 · TRY C 500,00 vade 2027-01-10 · TRY D 8 000,00 vade 2027-01-15 · EUR E 1 200,00 vade 2026-11-20 · TRY F 3 000,00 vade yok | S-7 (a), seçilmeyen eski kural: TRY **19 750,50** (A+B+C) · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** · D sayılmaz |
 | G-F01-2 | G-F01-1, S-7 seçilen kural | Vadesi geçmiş TRY **19 250,50** (A+B) · vadesi bugün TRY **500,00** (C) ayrı değer · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** |
 | G-F01-3 | Kısmi tahsil: kalem 10 000,00, tahsil 2 500,00, vadesi geçmiş | Kalan **7 500,00** sayılır |
 | G-F01-4 | Para birimi dönüşümü | Yapılmaz; TRY ile EUR toplanmaz |
