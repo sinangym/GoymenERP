@@ -1,6 +1,7 @@
 # 24 — DI-00: EK-26 FormulaId kataloğu ve golden örnek taslağı (10 Aralık 2026)
 
-> **Güncelleme 14 Aralık 2026:** Sinan S-0…S-9'un hepsinde önerilen seçeneği seçti (Issue #1189 yorum 7696935018); seçimler §5'te. Golden
+> **Güncelleme 14 Aralık 2026:** Sinan S-0…S-9'da seçim yaptı (Issue #1189 yorum 7696935018); S-3 ve S-7 aynı gün yorum 7697199223 md.1–2 ile
+> yeni seçeneklerle değişti. Seçimler §5'te. Golden
 > satırları kodlamadan önce ChatGPT formül şeridince onaylanır. Kodlama "hemen, kapalı anahtarla" başlayabilir;
 > 19–20 Aralık prova dondurması ve canlı önceliği geçerlidir. KPI aktivasyonu yine ayrı insan kararıdır.
 >
@@ -104,7 +105,9 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 - **Seçim S-3a:** kabul bekleyen miktar KPI kartında ayrı bir ikinci değer olarak mı gösterilsin, yoksa yalnız
   açılır listede mi kalsın?
 - **Seçim S-3 (kg olmayan satır):** (a) satır hariç tutulur ve sonuç `partial` işaretlenir; (b) onaylı birim
-  çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; öneri (a).
+  çevrim politikasıyla kg'a çevrilir. (b) bir birim çevrim politikası seçimidir; 10 Aralık önerisi (a).
+  (c) tonaj yalnız kg'lı satırlardan hesaplanır, adetli satırlar ayrı bir adet değeri olarak gösterilir, birim çevrilmez.
+  **Seçim (14 Aralık, yorum 7697199223 md.1): (c).** Adetli satır tonajı `partial` yapmaz, ayrı değerde görünür [Ön].
 - **Ölçülemeyen satır ve grup [Ön]:** API-41'in ölçmediği ve nedenini döndürdüğü satırlar (`PendingReapproval`,
   `TolerancePolicyUnavailable`, `DeliveryAnswerInvalid`) ve `TooManyOrders` durumundaki gruplar (toplam yok) sonucu
   `partial` yapar; onlar için tahmini miktar eklenmez. API-41 sayfalıdır; KPI bütün sayfaları okur. Kaynak cevap
@@ -113,7 +116,7 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 | # | Girdi (Şirket-1) | Beklenen |
 |---|---|---|
 | G-D03-1 | API-41 kalanları: L1 6 000 kg · L2 fazla sevk, açık ve kabul bekleyen miktarı yok, listede yok · L3 iptal edilmiş sipariş, listede yok · L5 kalan 0, kabul bekleyen 1 500 kg | 6 000 kg → **6,000 t**, `complete`; kabul bekleyen 1 500 kg tonaja girmez |
-| G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (a): **6,000 t**, `partial` |
+| G-D03-2 | G-D03-1 + L4 birimi "adet", 50 adet açık | S-3 (c, seçilen): **6,000 t**, `complete`; ayrı adet değeri **50 adet** · (a): **6,000 t**, `partial` |
 | G-D03-2b | G-D03-1 + L6 ölçülmedi (`TolerancePolicyUnavailable`) | **6,000 t**, `partial`; L6 için tahmin eklenmez |
 | G-D03-2c | G-D03-1 + ikinci grup `TooManyOrders` | **6,000 t**, `partial`; o grup için toplam yok |
 | G-D03-2d | Sales kaynağı ikinci sayfada cevap vermiyor | `value = null`, `unavailable` |
@@ -180,14 +183,17 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
   `notDue` sayılmaz. `dueUnknown` ayrı bir değer olarak döner; toplama katılmaz, tahmin edilmez.
 - **Mevcut kuralla tutarlılık [D]:** yaşlandırma hesaplayıcısında `asOf − vade = 0` gün `overdue0To30` kovasına düşer.
   Vadesi bugün olan kalem "vadesi geçmiş" sayılır. KPI farklı bir sınır kullanırsa ekran ile rapor ayrışır.
-  **Seçim S-7:** (a) mevcut kural aynen (öneri); (b) vade günü dahil edilmez. (b) seçilirse yaşlandırma raporu da
-  değişmelidir; bu da ayrı bir karardır.
+  **Seçim S-7:** (a) mevcut kural aynen (10 Aralık önerisi); (b) vade günü dahil edilmez. (b) seçilirse yaşlandırma
+  raporu da değişmelidir.
+  **Seçim (14 Aralık, yorum 7697199223 md.2):** "vadesi bugün" ayrı kova/değer olur; "vadesi geçmiş" yarından başlar.
+  Bu, mevcut yaşlandırma hesaplayıcısının kova sınırını değiştirir: kod işidir (K3, iki review). Rapor, ana sayfa
+  yaşlandırma grafiği (KLN-D139) ve risk aynı hesaplayıcıyı kullanır; KPI ayrı sınır uygulamaz.
 - **AI:** Confidential. `kpi.read.v1` bulut rotasında reddetmelidir [Ön] (araç henüz yok, `18_…` §4). No 128 gereği v1'de zamanlanmaz.
 
 | # | Girdi (Şirket-1, asOf 2027-01-10) | Beklenen |
 |---|---|---|
 | G-F01-1 | TRY A 15 000,00 vade 2027-01-02 · TRY B 4 250,50 vade 2026-12-01 · TRY C 500,00 vade 2027-01-10 · TRY D 8 000,00 vade 2027-01-15 · EUR E 1 200,00 vade 2026-11-20 · TRY F 3 000,00 vade yok | TRY **19 750,50** (A+B+C) · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** · D sayılmaz |
-| G-F01-2 | G-F01-1, S-7 (b) seçilirse | TRY **19 250,50** (C çıkar) |
+| G-F01-2 | G-F01-1, S-7 seçilen kural | Vadesi geçmiş TRY **19 250,50** (A+B) · vadesi bugün TRY **500,00** (C) ayrı değer · EUR **1 200,00** · vade bilinmiyor TRY **3 000,00** |
 | G-F01-3 | Kısmi tahsil: kalem 10 000,00, tahsil 2 500,00, vadesi geçmiş | Kalan **7 500,00** sayılır |
 | G-F01-4 | Para birimi dönüşümü | Yapılmaz; TRY ile EUR toplanmaz |
 
@@ -240,14 +246,14 @@ Golden tablolarındaki şirketler `Şirket-1` ve `Şirket-2`, kalemler `A`, `B`�
 |---|---|---|
 | S-0 | Tonaj ondalık sayısı | 3 ondalık |
 | S-1a/b/c | Sevk tonajında sayılan durum, kg kaynağı, gün | Onaylı irsaliye; kantar neti, yoksa belge; irsaliye tarihi |
-| S-3 / S-3a | kg olmayan açık satır; kabul bekleyen miktarın gösterimi | Hariç tut + `partial`; ayrı ikinci değer |
+| S-3 / S-3a | kg olmayan açık satır; kabul bekleyen miktarın gösterimi | Tonaj kg'lı satırlardan + ayrı adet değeri (c; yorum 7697199223 md.1); ayrı ikinci değer |
 | S-4a/b | Kantar istisnası tanımı ve dönemi | Tolerans dışı fark kaydı; iş günü |
 | S-5a/b/c | Verimde plan tabanı, kapsam, çıktı | Emir plan miktarı; tamamlanan emirler; yalnız mamul |
 | S-6 / S-6b | Kütle dengesinde toplama yöntemi; ölçüm birimi ve dönem | Girdi ağırlıklı toplam; bobin, dönemde kapanan |
-| S-7 | Vadesi bugün olan alacak | Mevcut yaşlandırma kuralı (vadesi geçmiş sayılır) |
+| S-7 | Vadesi bugün olan alacak | Ayrı "vadesi bugün" kovası; vadesi geçmiş yarından başlar (yorum 7697199223 md.2; hesaplayıcıda K3 kod işi) |
 | S-8 | M-01 değerleri | Üç değer |
 | S-9 | OTIF KPI'ı eklensin mi, penceresi | Evet; söz günü son 30 gün |
 
-Bütün seçimler önerilen seçenektir (Issue #1189 yorum 7696935018). DI-01'de seçilmeyen alternatif golden satırları silinir (§4).
+S-3 ve S-7 dışındaki seçimler 10 Aralık önerisidir (Issue #1189 yorum 7696935018); S-3 ve S-7 yorum 7697199223 ile değişti. DI-01'de seçilmeyen alternatif golden satırları silinir (§4).
 Golden onayı (ChatGPT formül şeridi) gelene kadar FormulaId'ler **taslak** kalır. KPI aktivasyonu (EK-26 "aktivasyon
 yok") ayrı bir insan kararıdır.
