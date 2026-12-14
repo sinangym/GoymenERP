@@ -27,11 +27,12 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 | FNS-D207 | Kasa tahsilatında dört göz sırası (K2) | Kasa tahsilatı önce kaydedilir; kasa bakiyesi ve cari kayıtla birlikte değişir; FNS-D11 eksi bakiye engeli kayıt anında uygulanır. Ardından kaydedenden farklı bir kişi onaylar. Onaylayan reddederse tahsilat ters kayıtla geri alınır; silme yoktur. Onay bekleyen tahsilatın listede ve Onaylarım'da görünmesi uygulama ayrıntısıdır (geri alınabilir). Kasa ödemesi (tediye) için mevcut ödeme sırası sürer: taslak → farklı kişinin onayı → kayıt (mevcut kural; kartta ayrıca sorulmadı). | Kasa tahsilatı, Onaylarım |
 | FNS-D208 | Dört göz ve ters kayıt kapsamı ve sırası (K3, K5) | Canlıdan önce kasa virmanına ve masraf ödemesine de hazırlayan ≠ onaylayan kuralı ve ters kayıtla düzeltme eklenir. Bugün tek kişiyle yapılan virman ve ters kaydı olmayan masraf ödemesi bu kurala geçer. Sıra (K5): virman ve masraf ödemesi önce kaydedilir, kasa/banka bakiyesi hemen değişir; ardından kaydedenden farklı bir kişi onaylar; reddederse işlem ters kayıtla geri alınır. Bu, bugünkü masraf ödemesi sırasını (taslak → onay → kayıt) değiştirir. FNS-D11 eksi bakiye engeli kayıt anında uygulanır. | Virman, masraf ödemesi |
 | FNS-D209 | Kasa belge serisi (K4) | Kasa tahsilatı ve kasa ödemesi banka serisinden ayrı, kendi belge numarası serileriyle numaralanır. | Belge numaralama (KIM-D53) |
-| FNS-D210 | Kayıt sonrası onay izinleri (K6) | Kayıttan sonra onay için iki yeni izin adı açılır: tahsilat onayı (banka ve kasa tahsilatı için ortak) ve virman onayı. Masraf ödemesinin kayıt sonrası onayı mevcut masraf ödemesi onay iznini kullanır (masraf ödemesinde onay izni zaten vardır; kartta ayrıca sorulmadı). Kod izin adlarını önerir; izin adları ve rol ataması Sinan'ın onayıyla etkinleşir; grant insan kapısıdır (grant kartında `NEEDS-SINAN`). | Finans izinleri, Onaylarım |
+| FNS-D210 | Kayıt sonrası onay izinleri (K6) | Kayıttan sonra onay için iki yeni izin adı açılır: tahsilat onayı (izin adı banka ve kasa tahsilatı için ortaktır; banka tahsilatının akışı bu kararla değişmez) ve virman onayı. Masraf ödemesinin kayıt sonrası onayı mevcut masraf ödemesi onay iznini kullanır (masraf ödemesinde onay izni zaten vardır; kartta ayrıca sorulmadı). Kod izin adlarını önerir; izin adları ve rol ataması Sinan'ın onayıyla etkinleşir; grant insan kapısıdır (grant kartında `NEEDS-SINAN`). | Finans izinleri, Onaylarım |
 
 ## Sınırlar
 
-- `NEEDS-SINAN` (grant kartında): FNS-D210'un iki yeni izin adı ve rol ataması.
+- `NEEDS-SINAN` (grant kartında): FNS-D210'un iki yeni izin adı ve rol ataması; ayrıca
+  `finance.expense-payment.approve` izninin artık kayıttan sonra verilen onay için kullanılmasının teyidi.
 - Seri ön eki ve biçimi KIM-D53 belge numarası kuralıyla yapılandırılır; bu dosya ön ek seçmez.
 - Eşik veya tutar sınırı yoktur; dört göz her tutarda uygulanır (FNS-D204). Kasa sayımı ve gün sonu bu dosyanın
   kapsamında değildir.
