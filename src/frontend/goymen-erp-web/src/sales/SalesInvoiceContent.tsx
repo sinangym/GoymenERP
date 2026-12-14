@@ -106,7 +106,10 @@ export function InvoiceTotals({
       )}
       <h4>{T.rateHeading}</h4>
       {exchangeRate === null ? (
-        <p className={styles.muted} data-testid="sales-invoice-rate-missing">{T.rateMissing}</p>
+        // The server writes no rate (and no functional totals) for a TL invoice; any other shape is said neutrally.
+        <p className={styles.muted} data-testid="sales-invoice-rate-missing">
+          {functionalTotals === null ? T.rateNotApplicable : T.rateMissing}
+        </p>
       ) : (
         <dl className={styles.facts} aria-label={T.rateHeading} data-testid="sales-invoice-rate">
           <div><dt>{T.rate}</dt><dd className={styles.numericValue} data-testid="sales-invoice-rate-value">{exchangeRate.rate}</dd></div>

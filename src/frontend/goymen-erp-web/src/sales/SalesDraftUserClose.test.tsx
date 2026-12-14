@@ -3,8 +3,8 @@
  * and is usable only when the server's status read answers `readyToClose` (E-12: otherwise passive, saying what is missing); the command carries the expected version only (no reason);
  * a not-ready answer (409) is shown in Turkish and the order is read again; a closed order shows the user closure's record
  * ("kullanıcı kapattı"), and a force-closed one keeps its own record. Component evidence, NOT_ENV: the API answers are the
- * harness's. The ready status is a TEST SEAM: on main the owner-less axes are NoSource, so the server never answers ready
- * (and the strict status decoder refuses `readyToClose: true` beside them) — `fetchDraftStatus` is wrapped to flip the flag.
+ * harness's. Every status answer here is a wire body with the values the server really sends for the owner axes
+ * (`SalesOrderOwnerAxesHostV1`: NoSource / Unreadable / Partial / Completed), read through the real decoder.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,25 +13,7 @@ import detailResponseRaw from './examples/detail-response.json?raw'
 import { decodeUserClosure } from './contract'
 import { SALES_CLOSE_CAPABILITY, SALES_FORCE_CLOSE_CAPABILITY } from './capabilities'
 import { FORCE_CLOSE_TEXT, ORDER_DETAIL_TEXT, ORDER_STATUS_TEXT, PROBLEM_CODE_TEXT, USER_CLOSE_TEXT as T } from './salesText'
-import { ALL_SALES, COMPANY_A, installFetch, json, renderSalesApp } from './testHarness'
-
-const statusSeam = vi.hoisted(() => ({
-  ready: false,
-  patch: null as null | ((data: Record<string, any>) => Record<string, any>),
-}))
-
-vi.mock('./api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./api')>()
-  return {
-    ...actual,
-    fetchDraftStatus: async (...args: Parameters<typeof actual.fetchDraftStatus>) => {
-      const outcome = await actual.fetchDraftStatus(...args)
-      if (outcome.type !== 'ok-single') return outcome
-      if (statusSeam.patch !== null) return { ...outcome, data: statusSeam.patch(outcome.data) as typeof outcome.data }
-      return statusSeam.ready ? { ...outcome, data: { ...outcome.data, readyToClose: true } } : outcome
-    },
-  }
-})
+import { ALL_SALES, COMPANY_A, installFetch, json, renderSalesApp, statusOf } from './testHarness'
 
 const DRAFT = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const WITH_CLOSE = [...ALL_SALES, SALES_CLOSE_CAPABILITY]
@@ -57,8 +39,6 @@ const USER_RECORD = { userClosure: { revision: 'Rev.0', closedBy: 'satis-uzman',
 
 afterEach(() => {
   cleanup()
-  statusSeam.ready = false
-  statusSeam.patch = null
   try {
     window.localStorage.clear()
   } catch {
@@ -66,6 +46,29 @@ afterEach(() => {
   }
   vi.unstubAllGlobals()
 })
+
+/**
+ * The status the server answers for `body` (the harness's `statusOf`), changed by `change`. `ready()` is the shape of a
+ * "kapanmaya hazır" order: every line delivered as ordered (realization Completed) and the three owner axes Completed.
+ */
+async function statusWire(body: Body, change: (status: Body) => void = () => {}): Promise<Response> {
+  const status = (await statusOf(body).json()) as Body
+  change(status)
+  return json(status)
+}
+function completeRealization(status: Body) {
+  status.realization.state = 'Completed'
+  for (const line of status.realization.lines) {
+    Object.assign(line, { shipped: line.ordered, delivered: line.ordered, state: 'Completed', direction: 'None', deviation: '0' })
+  }
+}
+function ready(status: Body) {
+  completeRealization(status)
+  status.source.state = 'Completed'
+  status.invoicing.state = 'Completed'
+  status.financialClosure.state = 'Completed'
+  status.readyToClose = true
+}
 
 /** E-12: the control is on screen (passive) before the status is read; a ready order's control is enabled once it is. */
 async function enabledSubmit() {
@@ -80,11 +83,11 @@ const statusCalls = <C extends { readonly url: string }>(calls: readonly C[]) =>
 
 describe('S-04 user closure of a "kapanmaya hazır" order (SAT-D32)', () => {
   it('offers "Siparişi kapat" on a ready order, sends the version only, and reads the order Kapalı with the user record', async () => {
-    statusSeam.ready = true
     let closed = false
     const harness = installFetch({
       capabilities: WITH_CLOSE,
       onDetail: () => json(closed ? detail('Closed', '5') : detail()),
+      onStatus: () => (closed ? statusWire(detail('Closed', '5')) : statusWire(detail(), ready)),
       onUserClose: () => {
         closed = true
         return json({ detail: detail('Closed', '5'), isReplay: false, originalCorrelationId: 'c-1' })
@@ -112,6 +115,26 @@ describe('S-04 user closure of a "kapanmaya hazır" order (SAT-D32)', () => {
     expect(screen.queryByTestId('sales-force-close-record')).toBeNull()
   })
 
+  it('E-12: names the open owner axes with the states the server really answers, and never a Completed one', async () => {
+    installFetch({
+      capabilities: WITH_CLOSE,
+      onDetail: () => json(detail()),
+      onStatus: () => statusWire(detail(), (status) => {
+        completeRealization(status)
+        status.source.state = 'Completed'
+        status.invoicing.state = 'Partial'
+        status.financialClosure.state = 'Unreadable'
+      }),
+    })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`)
+    const S = ORDER_STATUS_TEXT
+    await waitFor(() => expect(screen.getByTestId('sales-user-close-missing').textContent).toBe(`${T.notReady} ${T.missing([
+      T.missingItem(S.axis.invoicing, S.ownerless.Partial),
+      T.missingItem(S.axis.financialClosure, S.ownerless.Unreadable),
+    ].join(', '))}`))
+    expect((screen.getByTestId('sales-user-close-submit') as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('E-12: keeps "Siparişi kapat" visible but passive while the server says not ready, naming the axes it reports open', async () => {
     const harness = installFetch({ capabilities: WITH_CLOSE, onDetail: () => json(detail()) })
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
@@ -133,13 +156,12 @@ describe('S-04 user closure of a "kapanmaya hazır" order (SAT-D32)', () => {
   })
 
   it('E-12: says the server named no missing condition when no axis it reports is open but the flag is false', async () => {
-    // TEST SEAM: every axis complete by the contract's words (the owner-less states are a stand-in the decoder would refuse
-    // today), the flag still false — as with a pending remainder change, which the status read does not name.
-    statusSeam.patch = (data) => ({
-      ...data, source: 'Complete', invoicing: 'Complete', financialClosure: 'Complete',
-      realization: { ...data.realization, state: 'Completed' }, readyToClose: false,
+    // Every axis Completed and the flag still false — as with a pending remainder change, which the status read does not carry.
+    const harness = installFetch({
+      capabilities: WITH_CLOSE,
+      onDetail: () => json(detail()),
+      onStatus: () => statusWire(detail(), (status) => { ready(status); status.readyToClose = false }),
     })
-    const harness = installFetch({ capabilities: WITH_CLOSE, onDetail: () => json(detail()) })
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
     await waitFor(() => expect(screen.getByTestId('sales-user-close-missing').textContent).toBe(`${T.notReady} ${T.missingUnknown}`))
     expect((screen.getByTestId('sales-user-close-submit') as HTMLButtonElement).disabled).toBe(true)
@@ -155,18 +177,21 @@ describe('S-04 user closure of a "kapanmaya hazır" order (SAT-D32)', () => {
   })
 
   it('is not offered without the close control, even on a ready order; force-close never confers it', async () => {
-    statusSeam.ready = true
-    installFetch({ capabilities: [...ALL_SALES, SALES_FORCE_CLOSE_CAPABILITY], onDetail: () => json(detail()) })
+    installFetch({
+      capabilities: [...ALL_SALES, SALES_FORCE_CLOSE_CAPABILITY],
+      onDetail: () => json(detail()),
+      onStatus: () => statusWire(detail(), ready),
+    })
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
     await screen.findByTestId('sales-force-close')
     expect(screen.queryByTestId('sales-user-close')).toBeNull()
   })
 
   it('shows the server\'s not-ready refusal in Turkish and reads the order again', async () => {
-    statusSeam.ready = true
     let details = 0
     const harness = installFetch({
       capabilities: WITH_CLOSE,
+      onStatus: () => statusWire(detail(), ready),
       onDetail: () => {
         details += 1
         return json(detail())
@@ -188,10 +213,10 @@ describe('S-04 user closure of a "kapanmaya hazır" order (SAT-D32)', () => {
   })
 
   it('shows a version conflict and a forbidden answer in its own words', async () => {
-    statusSeam.ready = true
     installFetch({
       capabilities: WITH_CLOSE,
       onDetail: () => json(detail()),
+      onStatus: () => statusWire(detail(), ready),
       onUserClose: () => json({ status: 409, code: 'version_conflict', errors: [{ field: 'expectedVersion', code: 'version_conflict' }] }, 409),
     })
     renderSalesApp(`/satis/siparisler/${DRAFT}`)

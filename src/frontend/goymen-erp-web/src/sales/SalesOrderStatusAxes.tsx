@@ -24,6 +24,8 @@ import {
   type LifecycleAxisState,
   type LineRealization,
   type OrderStatus,
+  type OwnerlessAxis,
+  type OwnerlessAxisState,
   type RealizationAxis,
   type RealizationState,
 } from './orderStatus'
@@ -263,7 +265,8 @@ function Axis({
 }
 
 function StatusBody({ detail, status }: { readonly detail: DraftDetail; readonly status: OrderStatus }) {
-  const ownerless = OWNERLESS_AXES.filter((axis) => status[axis] === STATUS_AXIS_STATE.noSource)
+  const ownerless = OWNERLESS_AXES.filter((axis) =>
+    status[axis] === STATUS_AXIS_STATE.noSource || status[axis] === STATUS_AXIS_STATE.unreadable)
   const acceptedRevision = status.customerAcceptance.acceptedRevision
   return (
     <>
@@ -315,6 +318,20 @@ function StatusBody({ detail, status }: { readonly detail: DraftDetail; readonly
   )
 }
 
+/** The owner axes' states as text + tone (never colour alone): complete, open, and the two that are never complete. */
+const OWNERLESS_TONE: Record<OwnerlessAxisState, StatusTone> = {
+  NoSource: 'neutral',
+  Unreadable: 'warning',
+  Partial: 'info',
+  Completed: 'success',
+}
+
+function ownerlessNote(axis: OwnerlessAxis, state: OwnerlessAxisState): string | null {
+  return state === STATUS_AXIS_STATE.noSource ? T.ownerlessNote[axis]
+    : state === STATUS_AXIS_STATE.unreadable ? T.ownerlessUnreadableNote
+      : null
+}
+
 function OwnerlessAxisItem({ axis, status }: { readonly axis: (typeof OWNERLESS_AXES)[number]; readonly status: OrderStatus }) {
   const state = status[axis]
   return (
@@ -322,15 +339,15 @@ function OwnerlessAxisItem({ axis, status }: { readonly axis: (typeof OWNERLESS_
       axisKey={axis === 'financialClosure' ? 'financial-closure' : axis}
       label={T.axis[axis]}
       state={state}
-      note={state === STATUS_AXIS_STATE.noSource ? T.ownerlessNote[axis] : null}
+      note={ownerlessNote(axis, state)}
     >
-      <StatusIndicator tone="neutral">{T.ownerless[state]}</StatusIndicator>
+      <StatusIndicator tone={OWNERLESS_TONE[state]}>{T.ownerless[state]}</StatusIndicator>
     </Axis>
   )
 }
 
 /**
- * SAT-D103 (EK13): the invoicing axis has no owner yet (`NoSource`), but Sales owns its gate — while a newer revision waits
+ * SAT-D103 (EK13): the invoicing axis shows the owners' state, and Sales owns its gate — while a newer revision waits
  * for re-approval the order's invoicing waits (shipping goes on under the last approved revision); after a rejection the
  * last approved revision's prices apply.
  */
@@ -345,12 +362,12 @@ function InvoicingAxisItem({ status }: { readonly status: OrderStatus }) {
       state={state}
       note={
         <>
-          {state === STATUS_AXIS_STATE.noSource ? <>{T.ownerlessNote.invoicing} </> : null}
+          {ownerlessNote('invoicing', state) === null ? null : <>{ownerlessNote('invoicing', state)} </>}
           <span data-testid="sales-status-invoicing-gate-note">{T.invoicingGateNote[gate](priceBasisRevision ?? '')}</span>
         </>
       }
     >
-      <StatusIndicator tone="neutral">{T.ownerless[state]}</StatusIndicator>{' '}
+      <StatusIndicator tone={OWNERLESS_TONE[state]}>{T.ownerless[state]}</StatusIndicator>{' '}
       <span data-testid="sales-status-invoicing-gate" data-gate={gate}>
         <StatusIndicator tone={tone}>{T.invoicingGate[gate]}</StatusIndicator>
       </span>

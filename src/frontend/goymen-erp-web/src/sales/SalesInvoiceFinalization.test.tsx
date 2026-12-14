@@ -324,7 +324,7 @@ describe('API-36 finalization panel in the tab', () => {
     expect(within(panel).queryByTestId('sales-invoice-rate-missing')).toBeNull()
   })
 
-  it('E-04: says plainly when the server sent no line, no rate and no functional totals', async () => {
+  it('E-04: says plainly when the server sent no line and no VAT group, and that a TL invoice needs no rate', async () => {
     installFetch({
       capabilities: WITH_INVOICE_READ,
       onDetail: () => json(RAW),
@@ -335,7 +335,7 @@ describe('API-36 finalization panel in the tab', () => {
     const panel = await openPanel()
     expect(within(panel).getByTestId('sales-invoice-lines-empty').textContent).toBe(C.linesEmpty)
     expect(within(panel).getByTestId('sales-invoice-vat-groups-empty').textContent).toBe(C.vatGroupsEmpty)
-    expect(within(panel).getByTestId('sales-invoice-rate-missing').textContent).toBe(C.rateMissing)
+    expect(within(panel).getByTestId('sales-invoice-rate-missing').textContent).toBe(C.rateNotApplicable)
     expect(within(panel).queryByTestId('sales-invoice-functional-totals')).toBeNull()
   })
 })

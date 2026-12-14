@@ -5,8 +5,8 @@
  *  - Usable only when the server's status read (API-08, the same read the status card shows) answers `readyToClose`; the
  *    screen never derives readiness. Otherwise the control stays visible but passive (E-12) and says what is missing: the
  *    axes the server's answer reports as not complete (`incompleteCloseAxes`, the published contract's own definition), or a
- *    general text when the answer names none. While the source, invoicing and financial-closure owners do not exist the flag
- *    is never true, so the control is passive on main.
+ *    general text when the answer names none. The source, invoicing and financial-closure axes are composed by the owners
+ *    (`NoSource` / `Unreadable` / `Partial` / `Completed`); only `Completed` counts as complete there.
  *  - No reason (SAT-D215). The server recomputes the readiness inside the save; a not-ready order is its 409, after which the
  *    detail and the status are read again.
  *  - One idempotent attempt per snapshot (the force-close's rules): an unknown outcome keeps its key, a retry resends the same

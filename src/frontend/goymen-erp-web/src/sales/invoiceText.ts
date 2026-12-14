@@ -160,5 +160,7 @@ export const INVOICE_CONTENT_TEXT = {
   rate: 'Kur',
   rateDay: 'Kur günü',
   bulletinDate: 'Bülten tarihi',
+  /** Rate and functional totals both absent: the invoice is in the functional currency (TL), which needs no rate. */
+  rateNotApplicable: 'Fatura yerel para biriminde (TL) kesildiği için kur uygulanmaz.',
   rateMissing: 'Sunucu bu fatura için kur bildirmedi.',
 } as const

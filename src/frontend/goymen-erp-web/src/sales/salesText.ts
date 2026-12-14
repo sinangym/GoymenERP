@@ -1583,7 +1583,12 @@ export const ORDER_STATUS_TEXT = {
     Rejected: 'Vazgeçildi (müşteri güncel revizyonu reddetti)',
   } satisfies Record<AcceptanceAxisState, string>,
   acceptedRevision: (revision: string) => `Son kayıtlı müşteri onayı: ${revision}`,
-  ownerless: { NoSource: 'Kaynağı henüz yok' } satisfies Record<OwnerlessAxisState, string>,
+  ownerless: {
+    NoSource: 'Kaynak yok',
+    Unreadable: 'Okunamadı',
+    Partial: 'Kısmi',
+    Completed: 'Tamamlandı',
+  } satisfies Record<OwnerlessAxisState, string>,
   /** SAT-D103 (EK13): the Sales-owned invoicing gate. */
   invoicingGate: {
     NotApproved: 'Faturaya kapalı (onaylı revizyon yok)',
@@ -1603,11 +1608,14 @@ export const ORDER_STATUS_TEXT = {
       'faturalanmaz (sevk edilmiş mallar dahil). Bu, revizyon türünden bağımsızdır: fiyat, miktar ya da KDV/tevkifat ' +
       'revizyonu için aynı şekilde geçerlidir.',
   } as Readonly<Record<InvoicingGate, (revision: string) => string>>,
+  /** Shown beside a `NoSource` owner axis: the server composed no source for it on this order. */
   ownerlessNote: {
-    source: 'Kaynak stratejisi ve tahsis ekseninin sahibi modül henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
-    invoicing: 'Sunucu bu sipariş için faturalama durumunu henüz bildirmiyor; eksen tamamlanmış ya da sıfır sayılmaz.',
-    financialClosure: 'Finansal kapanış (tahsilat eşleştirme) modülü henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
+    source: 'Sunucu bu sipariş için kaynak/tahsis durumunu bildirmedi; eksen tamamlanmış ya da sıfır sayılmaz.',
+    invoicing: 'Sunucu bu sipariş için faturalama durumunu bildirmedi; eksen tamamlanmış ya da sıfır sayılmaz.',
+    financialClosure: 'Sunucu bu sipariş için finansal kapanış (tahsilat) durumunu bildirmedi; eksen tamamlanmış ya da sıfır sayılmaz.',
   } satisfies Record<OwnerlessAxis, string>,
+  /** Shown beside an `Unreadable` owner axis. */
+  ownerlessUnreadableNote: 'Eksenin sahibinden gelen bilgi okunamadı; eksen tamamlanmış ya da sıfır sayılmaz.',
   realization: {
     NotStarted: 'Başlamadı',
     Partial: 'Kısmi',
@@ -1634,8 +1642,8 @@ export const ORDER_STATUS_TEXT = {
     no: 'Hayır',
     yesNote: 'Tüm eksenler tamamlandı. Sipariş kendiliğinden kapanmaz; kapatma kullanıcı işlemidir.',
     noSourceNote: (axes: string) =>
-      `Henüz kaynağı olmayan eksenler var (${axes}). Kaynağı olmayan eksen tamamlanmış sayılmadığından bu modüller ` +
-      'gelene kadar sipariş kapanmaya hazır görünmez. Sipariş hiçbir durumda kendiliğinden kapanmaz.',
+      `Durumu bildirilmeyen ya da okunamayan eksenler var (${axes}). Bu eksenler tamamlanmış sayılmadığından sipariş ` +
+      'kapanmaya hazır görünmez. Sipariş hiçbir durumda kendiliğinden kapanmaz.',
     openNote: 'Tüm eksenler tamamlanmadı. Sipariş hiçbir durumda kendiliğinden kapanmaz; kapatma kullanıcı işlemidir.',
   },
   realizationHeading: 'Gerçekleşme ve teslim toleransı',
