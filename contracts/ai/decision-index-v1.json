@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "55cb83a7132d60cae6d3d8ffb1cea4a655759ab8a6b84a17f30b3f328070ba7e",
+ "source_set_sha256": "1cfed7a7c484b92add8b8b6d12151ebaa0404d86406c6964c6541527ef9bd1ae",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1028,7 +1028,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
    "kind": "sinan_kararlari",
-   "sha256": "b27260bf477173b766c57e606e0a978372aeaa5bafe0e977f051c8050bb09dba"
+   "sha256": "aef4ce3e476c2cce8ae0a1798bdc86394667c8a82d79bd2643bc0a9464b9ddaa"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -59310,7 +59310,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 55
+    "line": 58
    },
    "also_seen_in": [],
    "scope": {
@@ -59347,7 +59347,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 56
+    "line": 59
    },
    "also_seen_in": [],
    "scope": {
@@ -59379,7 +59379,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 57
+    "line": 60
    },
    "also_seen_in": [],
    "scope": {
@@ -59413,7 +59413,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 58
+    "line": 61
    },
    "also_seen_in": [],
    "scope": {
@@ -59451,7 +59451,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 59
+    "line": 62
    },
    "also_seen_in": [],
    "scope": {
@@ -59484,7 +59484,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 60
+    "line": 63
    },
    "also_seen_in": [],
    "scope": {
@@ -59515,7 +59515,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 61
+    "line": 64
    },
    "also_seen_in": [],
    "scope": {
@@ -59544,7 +59544,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
-    "line": 62
+    "line": 65
    },
    "also_seen_in": [],
    "scope": {

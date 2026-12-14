@@ -21,6 +21,9 @@ oluşturma"). Önce serbest mesajlar, sonra AskUserQuestion kartları (S1–S8),
 "Evet". Seçilen seçeneklerin adları aynen aktarılır; soru metinleri ve seçenek açıklamaları anlamı korunarak
 kısaltılmıştır. "(Önerilen)" işaretleri soranındır. S3 ve S5'te önerilen seçenek seçilmedi; S3'e serbest metin yazıldı.
 
+Issue #1189 SINAN-CEVAP kaydı:
+[7708715365](https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7708715365) (serbest mesajlar, S1–S9).
+
 Sinan'ın serbest mesajlarından (aynen):
 
 > "Dış ai lar hepsinde kullanılabilir olsunki gpu yada kendi modelimiz ilk başta zor öğrenmesin hemen kullanmaya
