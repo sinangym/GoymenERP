@@ -20,7 +20,7 @@
   <data name="Bank" xml:space="preserve"><value>Banka / şube</value></data>
   <data name="DueOn" xml:space="preserve"><value>Vade</value></data>
   <data name="Customer" xml:space="preserve"><value>Müşteri</value></data>
-  <data name="ReceivedFrom" xml:space="preserve"><value>Alındığı cari</value></data>
+  <data name="ReceivedFrom" xml:space="preserve"><value>Alındığı yer</value></data>
   <data name="GivenTo" xml:space="preserve"><value>Verildiği yer</value></data>
   <data name="Amount" xml:space="preserve"><value>Tutar</value></data>
   <data name="Currency" xml:space="preserve"><value>Para birimi</value></data>
@@ -31,6 +31,7 @@
   <data name="MovementEndorsed" xml:space="preserve"><value>Ciro edildi</value></data>
   <data name="MovementDepositedForCollection" xml:space="preserve"><value>Bankaya tahsile verildi</value></data>
   <data name="MovementReturnedToCustomer" xml:space="preserve"><value>Müşteriye iade edildi</value></data>
+  <data name="MovementWithdrawnFromBank" xml:space="preserve"><value>Bankadan portföye geri alındı</value></data>
   <data name="KindCheque" xml:space="preserve"><value>Çek</value></data>
   <data name="KindPromissoryNote" xml:space="preserve"><value>Senet</value></data>
   <data name="NotDisclosed" xml:space="preserve"><value>Görüntüleme yetkisi yok</value></data>

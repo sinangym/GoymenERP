@@ -334,13 +334,16 @@ export const LIST_FOOTER = {
   currency: 'Para birimi',
   count: 'Evrak sayısı',
   amount: 'Tutar toplamı',
-  notice: 'Toplamlar sunucudan gelir ve filtreye uyan bütün evrakları kapsar (yalnız bu sayfayı değil).',
+  remaining: 'Kalan (tahsil edilmemiş)',
+  notice: 'Toplamlar sunucudan gelir ve filtreye uyan bütün evrakları kapsar (yalnız bu sayfayı değil). Kalan; portföyde, '
+    + 'bankada, karşılıksız/protestolu ve ciroda henüz ödenmemiş evrakların müşteri risk ekranındaki evraklı risk tutarıdır.',
 } as const
 
 export const SLIP = {
   title: 'Bordro yazdır',
-  notice: 'Giriş bordrosu aralıkta müşteriden alınan evrakları; çıkış bordrosu ciro edilen, bankaya tahsile verilen ve '
-    + 'müşteriye iade edilen evrakları hareket tarihine göre listeler. Açılış (devir) evrakları giriş bordrosuna girmez.',
+  notice: 'Giriş bordrosu aralıkta müşteriden alınan ve bankadan portföye geri alınan evrakları; çıkış bordrosu ciro '
+    + 'edilen, bankaya tahsile verilen ve müşteriye iade edilen evrakları hareket tarihine göre listeler. Tahsil edilen '
+    + 'evraklar ve açılışta devreden evraklar bordroya girmez.',
   from: 'Hareket tarihi başlangıcı',
   to: 'Hareket tarihi bitişi',
   entry: 'Çek Giriş Bordrosu',

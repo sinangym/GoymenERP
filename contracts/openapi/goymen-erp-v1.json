@@ -345547,7 +345547,8 @@
         "required": [
           "currencyId",
           "count",
-          "amount"
+          "amount",
+          "remaining"
         ],
         "type": "object",
         "properties": {
@@ -345564,6 +345565,9 @@
             "format": "int32"
           },
           "amount": {
+            "$ref": "#/components/schemas/AmountView"
+          },
+          "remaining": {
             "$ref": "#/components/schemas/AmountView"
           }
         }

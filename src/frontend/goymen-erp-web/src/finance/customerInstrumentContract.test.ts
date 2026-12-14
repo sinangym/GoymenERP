@@ -80,11 +80,19 @@ describe('customer instrument decoders', () => {
     expect(decoded.ok && decoded.value.totals).toEqual([{
       currencyId: INSTRUMENT_CURRENCY, count: 51,
       amount: { disclosure: 'Visible', money: { amount: '51000.00', currencyId: INSTRUMENT_CURRENCY } },
+      remaining: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } },
     }])
     // An empty filtered page has no footer line; a withheld footer amount carries no digits.
     expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [], []), INSTRUMENT_COMPANY).ok).toBe(true)
     expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()],
-      [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null } })]), INSTRUMENT_COMPANY).ok).toBe(true)
+      [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null }, remaining: { disclosure: 'Redacted', money: null } })]), INSTRUMENT_COMPANY).ok).toBe(true)
+    // md.2: the remaining sum may be a real zero, or Unavailable when the server's rule could not answer.
+    const zero = decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+      remaining: { disclosure: 'Visible', money: { amount: '0.00', currencyId: INSTRUMENT_CURRENCY } } })]), INSTRUMENT_COMPANY)
+    expect(zero.ok && zero.value.totals[0].remaining).toEqual({
+      disclosure: 'Visible', money: { amount: '0.00', currencyId: INSTRUMENT_CURRENCY } })
+    expect(decodeCustomerInstrumentPage(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+      remaining: { disclosure: 'Unavailable', money: null } })]), INSTRUMENT_COMPANY).ok).toBe(true)
 
     const other = 'c9000000-0000-4000-8000-000000000009'
     const refused: unknown[] = [
@@ -103,6 +111,14 @@ describe('customer instrument decoders', () => {
         amount: { disclosure: 'Redacted', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } } })]),
       instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
         amount: { disclosure: 'Visible', money: { amount: 1000, currencyId: INSTRUMENT_CURRENCY } } })]),
+      // md.2: a footer line without its remaining sum, a negative one, another currency's, or one the grant disagrees with.
+      (() => { const { remaining: _dropped, ...rest } = instrumentTotalBody(); return instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [rest]) })(),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+        remaining: { disclosure: 'Visible', money: { amount: '-1.00', currencyId: INSTRUMENT_CURRENCY } } })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({
+        remaining: { disclosure: 'Visible', money: { amount: '1.00', currencyId: other } } })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({ remaining: { disclosure: 'Redacted', money: null } })]),
+      instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null } })]),
       // A listed row whose currency has no footer line.
       instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], []),
       instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], null as unknown as Record<string, unknown>[]),

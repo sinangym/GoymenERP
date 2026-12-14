@@ -6,10 +6,13 @@ namespace GoymenERP.Modules.Finance.Contracts;
 // slips ("Çek Giriş Bordrosu" / "Çek Çıkış Bordrosu"). Read-only; no money, stock or party effect; the existing
 // ReadCustomerInstruments / ReadCustomerInstrumentAmount authorities only (no new permission name).
 //
-// The footer is the count and the exact sum of face values per currency of EVERY instrument the filter matches (not
-// only the returned page). A "remaining" (kalan) figure is deliberately NOT here: Finance has no list-level definition
-// of it (only the linked opening dishonoured instrument's uncollected part, P2-e3, and the endorsement's unallocated
-// credit, P2-f1c, each its own concept), so choosing one would be a new money definition (NEEDS-SINAN candidate).
+// The footer is, per currency, the count and the exact sum of face values of EVERY instrument the filter matches (not
+// only the returned page), and the remaining (kalan) sum — SINAN-CEVAP 7704604342 md.2: what is not yet collected, i.e.
+// the matching instruments in the portfolio, at the bank, bounced / protested or endorsed and not yet paid, each at the
+// amount the ONE documentary-risk rule counts for it (FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync: a
+// live dishonoured instrument capped by the open receivable, a linked one by what its item has not collected), so the
+// figure equals the customer risk screen's documentary risk. An opening reversal is never in it. When the rule cannot
+// answer, the remaining sum is Unavailable (never estimated).
 
 /// <summary>
 /// The list's filters, every one optional and applied by the server: the due date range (inclusive), one status, and a
@@ -26,16 +29,24 @@ public sealed record CustomerInstrumentListFilter(
 }
 
 /// <summary>
-/// The footer of one currency: how many instruments the filter matches and the exact sum of their face values, in that
-/// currency (amounts of different currencies are never added). The amount follows the amount grant like every amount.
+/// The footer of one currency: how many instruments the filter matches, the exact sum of their face values, and the
+/// remaining (not yet collected) sum by the documentary-risk rule — in that currency (amounts of different currencies are
+/// never added). Both amounts follow the amount grant; <paramref name="Remaining"/> is Unavailable when the rule cannot
+/// answer, and may be a visible zero (every match collected, returned or settled).
 /// </summary>
-public sealed record CustomerInstrumentListTotal(Guid CurrencyId, int Count, AmountView Amount);
+public sealed record CustomerInstrumentListTotal(Guid CurrencyId, int Count, AmountView Amount, AmountView Remaining);
+
+/// <summary>A slip's footer of one currency: its line count and the exact face value sum.</summary>
+public sealed record CustomerInstrumentSlipTotal(Guid CurrencyId, int Count, AmountView Amount);
 
 /// <summary>Which portfolio slip: the instruments taken in, or the ones given out of the portfolio.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CustomerInstrumentSlipDirection>))]
 public enum CustomerInstrumentSlipDirection
 {
-    /// <summary>"Çek Giriş Bordrosu": received from a customer in the ERP (an opening instrument is not a receipt).</summary>
+    /// <summary>
+    /// "Çek Giriş Bordrosu": received from a customer in the ERP (an opening instrument is not a receipt), or taken back
+    /// from the bank into the portfolio (SINAN-CEVAP 7704604342 md.3).
+    /// </summary>
     Entry = 1,
 
     /// <summary>"Çek Çıkış Bordrosu": endorsed to a supplier, deposited at a bank for collection, or returned to the customer.</summary>
@@ -57,6 +68,9 @@ public enum CustomerInstrumentSlipMovement
 
     /// <summary>InPortfolio / Bounced / Protested → ReturnedToCustomer ("müşteriye iade").</summary>
     ReturnedToCustomer = 4,
+
+    /// <summary>AtBankForCollection → InPortfolio ("bankadan geri alındı"; md.3: an entry).</summary>
+    WithdrawnFromBank = 5,
 }
 
 /// <summary>The slip's scope: the direction and an inclusive range of movement business dates.</summary>
@@ -90,7 +104,7 @@ public sealed record CustomerInstrumentSlipView(
     DateOnly From,
     DateOnly To,
     IReadOnlyList<CustomerInstrumentSlipLine> Lines,
-    IReadOnlyList<CustomerInstrumentListTotal> Totals);
+    IReadOnlyList<CustomerInstrumentSlipTotal> Totals);
 
 public enum CustomerInstrumentSlipOutcome
 {
@@ -145,15 +159,17 @@ public static class CustomerInstrumentListRules
     }
 
     /// <summary>
-    /// The slip a recorded movement belongs to, or null when it is on neither. Entry: the receipt of an instrument
-    /// received in the ERP (an opening instrument's first movement is a carried-over position, not a receipt). Exit: the
-    /// steps that hand the paper out of the portfolio — endorsement, deposit at a bank for collection, return to the
-    /// customer. A collection, a dishonour, a withdrawal from the bank or a settlement is on neither slip.
+    /// The slip a recorded movement belongs to, or null when it is on neither (SINAN-CEVAP 7704604342 md.3). Entry: the
+    /// receipt of an instrument received in the ERP, and the withdrawal from the bank back into the portfolio. Exit: the
+    /// endorsement, the deposit at a bank for collection and the return to the customer. Never on a slip: a collection, an
+    /// opening instrument's carried-over first movement, a dishonour or a settlement.
     /// </summary>
     public static CustomerInstrumentSlipMovement? MovementOf(CustomerInstrumentStatus? from, CustomerInstrumentStatus to,
         bool isOpening) => (from, to) switch
     {
         (null, _) => isOpening ? null : CustomerInstrumentSlipMovement.Received,
+        (CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.InPortfolio) =>
+            CustomerInstrumentSlipMovement.WithdrawnFromBank,
         (CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.Endorsed) => CustomerInstrumentSlipMovement.Endorsed,
         (CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.AtBankForCollection) =>
             CustomerInstrumentSlipMovement.DepositedForCollection,
@@ -164,7 +180,7 @@ public static class CustomerInstrumentListRules
 
     /// <summary>The direction a slip movement belongs to.</summary>
     public static CustomerInstrumentSlipDirection DirectionOf(CustomerInstrumentSlipMovement movement) =>
-        movement == CustomerInstrumentSlipMovement.Received
+        movement is CustomerInstrumentSlipMovement.Received or CustomerInstrumentSlipMovement.WithdrawnFromBank
             ? CustomerInstrumentSlipDirection.Entry
             : CustomerInstrumentSlipDirection.Exit;
 }

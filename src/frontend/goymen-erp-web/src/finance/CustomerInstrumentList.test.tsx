@@ -10,6 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { CustomerInstrumentPortfolio } from './CustomerInstruments'
 import { INSTRUMENT_COMPANY, INSTRUMENT_CURRENCY, instrumentBody, instrumentPageBody, instrumentTotalBody } from './customerInstrumentFixtures'
 import { LIST_FILTER, LIST_FOOTER, LIST_TABLE_LABEL, PORTFOLIO_EMPTY, SLIP } from './customerInstrumentText'
+import { AMOUNT_UNAVAILABLE } from './financeText'
 import { NO_REPLY, body, found, recordingPort, renderFinance } from './testHarness'
 
 type ListRequest = { readonly cursor: string | null; readonly filter: Record<string, unknown> }
@@ -36,9 +37,13 @@ describe('CustomerInstrumentPortfolio — H-4 list', () => {
       id: 'c1000000-0000-4000-8000-000000000002', serialNumber: 'SENTETIK-CEK-2', drawer: 'SENTETIK İkinci Keşideci',
       bankName: 'SENTETIK Beta Bankası', branchName: 'SENTETIK Şube',
     })
-    // The footer is the server's: 7 instruments and 7.777,77 although only two rows are on this page.
+    // The footer is the server's: 7 instruments, 7.777,77 and a remaining 7.000,00 although only two rows are on this page.
     const { port } = listPort(() => found(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody(), second], [
-      instrumentTotalBody({ count: 7, amount: { disclosure: 'Visible', money: { amount: '7777.77', currencyId: INSTRUMENT_CURRENCY } } }),
+      instrumentTotalBody({
+        count: 7,
+        amount: { disclosure: 'Visible', money: { amount: '7777.77', currencyId: INSTRUMENT_CURRENCY } },
+        remaining: { disclosure: 'Visible', money: { amount: '7000.00', currencyId: INSTRUMENT_CURRENCY } },
+      }),
     ])))
     renderFinance(<CustomerInstrumentPortfolio selectedId={null} onSelect={() => {}} />, { port, router: true })
 
@@ -53,7 +58,20 @@ describe('CustomerInstrumentPortfolio — H-4 list', () => {
     const totalRow = within(footer).getAllByRole('row')[1]
     within(totalRow).getByText('7')
     within(totalRow).getByText('7.777,77')
+    within(footer).getByRole('columnheader', { name: LIST_FOOTER.remaining })
+    within(totalRow).getByText('7.000,00')
     screen.getByText(LIST_FOOTER.notice)
+  })
+
+  it('shows a remaining sum the server could not answer as unavailable, never as a number', async () => {
+    const { port } = listPort(() => found(instrumentPageBody(INSTRUMENT_COMPANY, [instrumentBody()], [
+      instrumentTotalBody({ remaining: { disclosure: 'Unavailable', money: null } }),
+    ])))
+    renderFinance(<CustomerInstrumentPortfolio selectedId={null} onSelect={() => {}} />, { port, router: true })
+    const footer = await screen.findByRole('table', { name: LIST_FOOTER.label })
+    const cell = footer.querySelector('[data-footer-remaining]') as HTMLElement
+    expect(cell.getAttribute('data-amount-kind')).toBe('unavailable')
+    expect(cell.textContent).toBe(AMOUNT_UNAVAILABLE)
   })
 
   it('sends the filters to the server, shows the filtered-empty state apart from the empty one, and clears them', async () => {

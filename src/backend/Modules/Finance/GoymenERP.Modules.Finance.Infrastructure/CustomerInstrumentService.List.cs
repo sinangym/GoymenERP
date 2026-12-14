@@ -59,10 +59,16 @@ public sealed partial class CustomerInstrumentService
             .OrderByDescending(row => row.ReceivedAtUtc).ThenByDescending(row => row.Id)
             .Take(ListPageSize + 1)
             .ToListAsync(cancellationToken);
-        // The footer: every matching instrument, not only this page (two columns read, summed exactly in memory).
-        var facts = await matching
-            .Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText))
+        // The footer: every matching instrument, not only this page (summed exactly in memory).
+        var footerRows = await matching
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.Status, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
+        var facts = footerRows.Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText)).ToList();
+        // md.2: the remaining sum, by the one documentary-risk rule (called, never re-written); null = Unavailable.
+        var remaining = await RemainingAsync(companyId,
+            footerRows.Where(row => RemainingStatuses.Contains(row.Status))
+                .Select(row => new RemainingFact(row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId)).ToList(),
+            cancellationToken);
         var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
         var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context))
@@ -70,7 +76,7 @@ public sealed partial class CustomerInstrumentService
             return new ReadResult<CustomerInstrumentPage>(ReadRefusal(again), null);
         }
 
-        if (CustomerInstrumentListTotals.Build(facts, Disclosure(amount)) is not { } totals)
+        if (CustomerInstrumentListTotals.Build(facts, remaining, Disclosure(amount)) is not { } totals)
         {
             return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Unavailable, null);
         }
@@ -121,7 +127,8 @@ public sealed partial class CustomerInstrumentService
             select new { movement, instrument };
         // The same rule as CustomerInstrumentListRules.MovementOf, in SQL; the rule is applied again to every row read.
         joined = request.Direction == CustomerInstrumentSlipDirection.Entry
-            ? joined.Where(pair => pair.movement.FromStatus == null && pair.instrument.OpeningStatus == null)
+            ? joined.Where(pair => (pair.movement.FromStatus == null && pair.instrument.OpeningStatus == null)
+                || (pair.movement.FromStatus == atBank && pair.movement.ToStatus == inPortfolio))
             : joined.Where(pair => (pair.movement.FromStatus == inPortfolio
                     && (pair.movement.ToStatus == endorsed || pair.movement.ToStatus == atBank || pair.movement.ToStatus == returned))
                 || ((pair.movement.FromStatus == bounced || pair.movement.FromStatus == protestedStatus)
@@ -194,8 +201,8 @@ public sealed partial class CustomerInstrumentService
             {
                 CustomerInstrumentSlipMovement.Endorsed when row.EndorseePartyId is { } endorseeParty
                     && row.EndorseeCompanyAccountId is { } endorseeAccount => await PartyNameAsync(endorseeParty, endorseeAccount),
-                CustomerInstrumentSlipMovement.DepositedForCollection when row.TreasuryAccountId is { } bankId =>
-                    await BankNameAsync(bankId),
+                CustomerInstrumentSlipMovement.DepositedForCollection or CustomerInstrumentSlipMovement.WithdrawnFromBank
+                    when row.TreasuryAccountId is { } bankId => await BankNameAsync(bankId),
                 CustomerInstrumentSlipMovement.ReturnedToCustomer or CustomerInstrumentSlipMovement.Received => customer,
                 _ => null,
             };
@@ -210,7 +217,7 @@ public sealed partial class CustomerInstrumentService
         }
 
         var disclosure = Disclosure(amount);
-        if (CustomerInstrumentListTotals.Build(
+        if (CustomerInstrumentListTotals.BuildSlip(
                 rows.Select(row => new CustomerInstrumentAmountFact(row.CurrencyId, row.AmountText)), disclosure) is not { } totals)
         {
             return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Unavailable, null);
@@ -225,6 +232,49 @@ public sealed partial class CustomerInstrumentService
         return new CustomerInstrumentSlipResult(CustomerInstrumentSlipOutcome.Found, new CustomerInstrumentSlipView(companyId,
             request.Direction, from, to, slipLines, totals));
     }
+
+    /// <summary>The statuses in the remaining sum: not yet collected (md.2). An opening reversal (9) is never one of them.</summary>
+    private static readonly int[] RemainingStatuses =
+    [
+        (int)CustomerInstrumentStatus.InPortfolio, (int)CustomerInstrumentStatus.AtBankForCollection,
+        (int)CustomerInstrumentStatus.Bounced, (int)CustomerInstrumentStatus.Protested, (int)CustomerInstrumentStatus.Endorsed,
+    ];
+
+    /// <summary>
+    /// md.2: per currency, the sum of what the documentary-risk rule counts for each given instrument, the rule read once per
+    /// customer account exactly as the Sales risk reads it. Null when the rule cannot answer for an account, or does not
+    /// count an instrument it should (the footer then shows the remaining sum as Unavailable; nothing is estimated).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, FinanceExactDecimalText>?> RemainingAsync(Guid companyId,
+        IReadOnlyList<RemainingFact> facts, CancellationToken cancellationToken)
+    {
+        var counted = new Dictionary<Guid, FinanceSalesPartyRiskReadPortV1.DocumentaryInstrument>();
+        foreach (var account in facts.Select(fact => (fact.PartyId, fact.CompanyAccountId)).Distinct())
+        {
+            if (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, companyId, account.PartyId,
+                    account.CompanyAccountId, cancellationToken) is not { } rows)
+            {
+                return null;
+            }
+
+            foreach (var row in rows) counted[row.Id] = row;
+        }
+
+        var sums = new Dictionary<Guid, FinanceExactDecimalText>();
+        foreach (var fact in facts)
+        {
+            if (!counted.TryGetValue(fact.Id, out var row) || row.CurrencyId != fact.CurrencyId)
+            {
+                return null;
+            }
+
+            sums[fact.CurrencyId] = sums.TryGetValue(fact.CurrencyId, out var sum) ? sum.Add(row.Amount) : row.Amount;
+        }
+
+        return sums;
+    }
+
+    private sealed record RemainingFact(Guid Id, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId);
 
     private static IQueryable<CustomerInstrumentRow> Filtered(IQueryable<CustomerInstrumentRow> query,
         CustomerInstrumentListFilter filter)
@@ -287,12 +337,51 @@ internal sealed record CustomerInstrumentAmountFact(Guid CurrencyId, string Amou
 /// H-4's footer, pure: per currency (ordered by id), the count and the exact sum of the stored face values — exact decimal
 /// text, no floating point, no rounding, amounts of different currencies never added. The sum is written at the widest
 /// scale of the summed values (a stored face value carries its currency's scale), so it never has fewer digits than a row.
+/// The list footer adds the remaining sum the caller read by the documentary-risk rule (md.2).
 /// </summary>
 internal static class CustomerInstrumentListTotals
 {
+    /// <param name="remaining">Per currency, the rule's remaining sum; null when the rule could not answer (Unavailable).</param>
     /// <returns>The totals, or null when a stored face value is not an exact positive decimal (a broken invariant).</returns>
     public static IReadOnlyList<CustomerInstrumentListTotal>? Build(IEnumerable<CustomerInstrumentAmountFact> facts,
-        AmountDisclosure disclosure)
+        IReadOnlyDictionary<Guid, FinanceExactDecimalText>? remaining, AmountDisclosure disclosure)
+    {
+        if (Sums(facts) is not { } sums)
+        {
+            return null;
+        }
+
+        return [.. sums.Select(pair =>
+        {
+            AmountView left;
+            if (disclosure != AmountDisclosure.Visible)
+            {
+                left = new AmountView(disclosure, null);
+            }
+            else if (remaining is null)
+            {
+                left = new AmountView(AmountDisclosure.Unavailable, null);
+            }
+            else
+            {
+                // No matching instrument still uncollected in this currency: a real zero, at the face value sum's scale.
+                var zero = new FinanceExactDecimalText(0, pair.Value.Amount.Scale);
+                var value = remaining.TryGetValue(pair.Key, out var sum) ? zero.Add(sum) : zero;
+                left = new AmountView(AmountDisclosure.Visible, new MoneyText(value.Text, pair.Key));
+            }
+
+            return new CustomerInstrumentListTotal(pair.Key, pair.Value.Count, Shown(pair.Key, pair.Value.Amount, disclosure), left);
+        })];
+    }
+
+    public static IReadOnlyList<CustomerInstrumentSlipTotal>? BuildSlip(IEnumerable<CustomerInstrumentAmountFact> facts,
+        AmountDisclosure disclosure) => Sums(facts) is { } sums
+        ? [.. sums.Select(pair => new CustomerInstrumentSlipTotal(pair.Key, pair.Value.Count,
+            Shown(pair.Key, pair.Value.Amount, disclosure)))]
+        : null;
+
+    private static SortedDictionary<Guid, (int Count, FinanceExactDecimalText Amount)>? Sums(
+        IEnumerable<CustomerInstrumentAmountFact> facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
         var sums = new SortedDictionary<Guid, (int Count, FinanceExactDecimalText Amount)>();
@@ -308,9 +397,11 @@ internal static class CustomerInstrumentListTotals
                 : (1, amount);
         }
 
-        return [.. sums.Select(pair => new CustomerInstrumentListTotal(pair.Key, pair.Value.Count,
-            disclosure == AmountDisclosure.Visible
-                ? new AmountView(AmountDisclosure.Visible, new MoneyText(pair.Value.Amount.Text, pair.Key))
-                : new AmountView(disclosure, null)))];
+        return sums;
     }
+
+    private static AmountView Shown(Guid currencyId, FinanceExactDecimalText amount, AmountDisclosure disclosure) =>
+        disclosure == AmountDisclosure.Visible
+            ? new AmountView(AmountDisclosure.Visible, new MoneyText(amount.Text, currencyId))
+            : new AmountView(disclosure, null);
 }

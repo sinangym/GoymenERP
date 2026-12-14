@@ -54,8 +54,10 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
         using (var all = await clerk.GetAsync(FinanceEndpoints.CustomerInstrumentsPath))
         {
             var total = Assert.Single((await Json(all)).GetProperty("totals").EnumerateArray());
-            Assert.Equal((2, "2000.00"), (total.GetProperty("count").GetInt32(),
-                total.GetProperty("amount").GetProperty("money").GetProperty("amount").GetString()));
+            // md.2: one at the bank, one in the portfolio — both uncollected, so remaining = face value over HTTP too.
+            Assert.Equal((2, "2000.00", "2000.00"), (total.GetProperty("count").GetInt32(),
+                total.GetProperty("amount").GetProperty("money").GetProperty("amount").GetString(),
+                total.GetProperty("remaining").GetProperty("money").GetProperty("amount").GetString()));
         }
 
         // Company B's reader lists none of company A's instruments and gets no footer line.

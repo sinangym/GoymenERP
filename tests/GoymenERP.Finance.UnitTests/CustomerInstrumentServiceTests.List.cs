@@ -1,5 +1,7 @@
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Finance.UnitTests;
 
@@ -52,10 +54,13 @@ public sealed partial class CustomerInstrumentServiceTests
         // Exact decimal text: 100.25 + 200.5 + 300 at the widest stored scale, never a float.
         Assert.Equal((Currency, 3, AmountDisclosure.Visible, "600.75"),
             (total.CurrencyId, total.Count, total.Amount.Disclosure, total.Amount.Money!.Amount));
+        // md.2: nothing is collected yet, so the remaining sum is the whole face value (portfolio + bank).
+        Assert.Equal("600.75", total.Remaining.Money!.Amount);
 
         var november = await PageAsync(new(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), null, null));
         Assert.Equal(["SENTETIK-H4-2", "SENTETIK-H4-1"], november.Items.Select(item => item.SerialNumber));
-        Assert.Equal((2, "300.75"), (november.Totals.Single().Count, november.Totals.Single().Amount.Money!.Amount));
+        Assert.Equal((2, "300.75", "300.75"), (november.Totals.Single().Count, november.Totals.Single().Amount.Money!.Amount,
+            november.Totals.Single().Remaining.Money!.Amount));
 
         var atBank = await PageAsync(new(null, null, CustomerInstrumentStatus.AtBankForCollection, null));
         Assert.Equal(early.Id, Assert.Single(atBank.Items).Id);
@@ -124,6 +129,7 @@ public sealed partial class CustomerInstrumentServiceTests
             CancellationToken.None)).Resource!;
         var withheld = redacted.Totals.Single();
         Assert.Equal((51, AmountDisclosure.Redacted, (MoneyText?)null), (withheld.Count, withheld.Amount.Disclosure, withheld.Amount.Money));
+        Assert.Equal((AmountDisclosure.Redacted, (MoneyText?)null), (withheld.Remaining.Disclosure, withheld.Remaining.Money));
         Assert.All(redacted.Items, item => Assert.Null(item.Amount.Money));
 
         await using var denied = run.Instruments("denied", Company, permissions: new DenyAll());
@@ -132,7 +138,7 @@ public sealed partial class CustomerInstrumentServiceTests
     }
 
     [Fact]
-    public async Task The_entry_slip_lists_receipts_and_the_exit_slip_lists_endorse_deposit_and_return_steps_in_the_range()
+    public async Task The_entry_slip_lists_receipts_and_bank_withdrawals_and_the_exit_slip_lists_endorse_deposit_and_return_steps()
     {
         await using var run = new Run();
         await run.SeedOpenItemAsync("1000.00");
@@ -140,6 +146,7 @@ public sealed partial class CustomerInstrumentServiceTests
         var deposited = await run.ReceiveAsync(Receive() with { SerialNumber = "SENTETIK-H4-S-2" });
         var returned = await run.ReceiveAsync(Receive() with { SerialNumber = "SENTETIK-H4-S-3", Money = new MoneyText("250.50", Currency) });
         var collected = await run.ReceiveAsync(Receive() with { SerialNumber = "SENTETIK-H4-S-4" });
+        var withdrawn = await run.ReceiveAsync(Receive() with { SerialNumber = "SENTETIK-H4-S-5" });
         await using (var clerk = run.Instruments("clerk", Company))
         {
             Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.EndorseAsync(clerk.Context, Key("h4-endorse"),
@@ -150,6 +157,10 @@ public sealed partial class CustomerInstrumentServiceTests
                 Change(returned.Id, "1", CustomerInstrumentTransition.ReturnToCustomer, null), CancellationToken.None)).Outcome);
             Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.CollectAsync(clerk.Context, Key("h4-collect"),
                 Collect(collected.Id, "1"), CancellationToken.None)).Outcome);
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("h4-deposit-5"),
+                Change(withdrawn.Id, "1", CustomerInstrumentTransition.DepositForCollection, Bank), CancellationToken.None)).Outcome);
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("h4-withdraw-5"),
+                Change(withdrawn.Id, "2", CustomerInstrumentTransition.WithdrawFromBank, null), CancellationToken.None)).Outcome);
         }
 
         await using var reader = run.Instruments("reader", Company);
@@ -159,9 +170,12 @@ public sealed partial class CustomerInstrumentServiceTests
         var entry = await slips.SlipAuthorizedAsync(reader.Context,
             new(CustomerInstrumentSlipDirection.Entry, range.From, range.To), CancellationToken.None);
         Assert.Equal(CustomerInstrumentSlipOutcome.Found, entry.Outcome);
-        Assert.Equal(4, entry.Slip!.Lines.Count);
-        Assert.All(entry.Slip.Lines, line => Assert.Equal(CustomerInstrumentSlipMovement.Received, line.Movement));
-        Assert.Equal((4, "3250.50"), (entry.Slip.Totals.Single().Count, entry.Slip.Totals.Single().Amount.Money!.Amount));
+        // md.3: the five receipts and the withdrawal from the bank back into the portfolio.
+        Assert.Equal(6, entry.Slip!.Lines.Count);
+        Assert.Equal(5, entry.Slip.Lines.Count(line => line.Movement == CustomerInstrumentSlipMovement.Received));
+        var back = Assert.Single(entry.Slip.Lines, line => line.Movement == CustomerInstrumentSlipMovement.WithdrawnFromBank);
+        Assert.Equal((withdrawn.Id, "SENTETIK çek bankası"), (back.InstrumentId, back.CounterpartyName));
+        Assert.Equal((6, "5250.50"), (entry.Slip.Totals.Single().Count, entry.Slip.Totals.Single().Amount.Money!.Amount));
 
         var exit = await slips.SlipAuthorizedAsync(reader.Context,
             new(CustomerInstrumentSlipDirection.Exit, range.From, range.To), CancellationToken.None);
@@ -172,17 +186,23 @@ public sealed partial class CustomerInstrumentServiceTests
             [endorsed.Id] = CustomerInstrumentSlipMovement.Endorsed,
             [deposited.Id] = CustomerInstrumentSlipMovement.DepositedForCollection,
             [returned.Id] = CustomerInstrumentSlipMovement.ReturnedToCustomer,
+            [withdrawn.Id] = CustomerInstrumentSlipMovement.DepositedForCollection,
         }, byInstrument);
         // The deposit names the bank account the reader may see; the collection is on neither slip.
         Assert.Equal("SENTETIK çek bankası", exit.Slip.Lines.Single(line => line.InstrumentId == deposited.Id).CounterpartyName);
         Assert.DoesNotContain(exit.Slip.Lines, line => line.InstrumentId == collected.Id);
-        Assert.Equal((3, "2250.50"), (exit.Slip.Totals.Single().Count, exit.Slip.Totals.Single().Amount.Money!.Amount));
+        Assert.Equal((4, "3250.50"), (exit.Slip.Totals.Single().Count, exit.Slip.Totals.Single().Amount.Money!.Amount));
 
-        // The range is the movement's business date: the receipts (2026-09-20) are outside a range after them.
+        // The range is the movement's business date: the receipts (2026-09-20) are outside a range after them; the
+        // withdrawal (2026-09-25) is in it.
         var later = await slips.SlipAuthorizedAsync(reader.Context,
             new(CustomerInstrumentSlipDirection.Entry, new DateOnly(2026, 9, 21), range.To), CancellationToken.None);
-        Assert.Empty(later.Slip!.Lines);
-        Assert.Empty(later.Slip.Totals);
+        Assert.Equal((withdrawn.Id, CustomerInstrumentSlipMovement.WithdrawnFromBank),
+            (Assert.Single(later.Slip!.Lines).InstrumentId, later.Slip.Lines[0].Movement));
+        var none = await slips.SlipAuthorizedAsync(reader.Context,
+            new(CustomerInstrumentSlipDirection.Entry, new DateOnly(2026, 9, 26), range.To), CancellationToken.None);
+        Assert.Empty(none.Slip!.Lines);
+        Assert.Empty(none.Slip.Totals);
 
         Assert.Equal(CustomerInstrumentSlipOutcome.Invalid, (await slips.SlipAuthorizedAsync(reader.Context,
             new(CustomerInstrumentSlipDirection.Exit, range.To, range.From), CancellationToken.None)).Outcome);
@@ -199,7 +219,7 @@ public sealed partial class CustomerInstrumentServiceTests
             new(CustomerInstrumentSlipDirection.Exit, range.From, range.To), CancellationToken.None)).Slip!;
         Assert.All(withheld.Lines, line => Assert.Equal((AmountDisclosure.Redacted, (MoneyText?)null),
             (line.Amount.Disclosure, line.Amount.Money)));
-        Assert.Equal((3, (MoneyText?)null), (withheld.Totals.Single().Count, withheld.Totals.Single().Amount.Money));
+        Assert.Equal((4, (MoneyText?)null), (withheld.Totals.Single().Count, withheld.Totals.Single().Amount.Money));
 
         await using var foreign = run.Instruments("reader", OtherCompany);
         var foreignSlip = (await ((ICustomerInstrumentListReader)foreign.Service).SlipAuthorizedAsync(foreign.Context,
@@ -216,7 +236,9 @@ public sealed partial class CustomerInstrumentServiceTests
     [InlineData(CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.ReturnedToCustomer, false, CustomerInstrumentSlipMovement.ReturnedToCustomer)]
     [InlineData(CustomerInstrumentStatus.Bounced, CustomerInstrumentStatus.ReturnedToCustomer, false, CustomerInstrumentSlipMovement.ReturnedToCustomer)]
     [InlineData(CustomerInstrumentStatus.Protested, CustomerInstrumentStatus.ReturnedToCustomer, true, CustomerInstrumentSlipMovement.ReturnedToCustomer)]
-    [InlineData(CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.InPortfolio, false, null)]
+    [InlineData(CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.InPortfolio, false, CustomerInstrumentSlipMovement.WithdrawnFromBank)]
+    [InlineData(CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.InPortfolio, true, CustomerInstrumentSlipMovement.WithdrawnFromBank)]
+    [InlineData(null, CustomerInstrumentStatus.AtBankForCollection, true, null)]
     [InlineData(CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.Collected, false, null)]
     [InlineData(CustomerInstrumentStatus.AtBankForCollection, CustomerInstrumentStatus.Collected, false, null)]
     [InlineData(CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.Bounced, false, null)]
@@ -228,7 +250,7 @@ public sealed partial class CustomerInstrumentServiceTests
         Assert.Equal(expected, CustomerInstrumentListRules.MovementOf(from, to, opening));
         if (expected is { } movement)
         {
-            Assert.Equal(movement == CustomerInstrumentSlipMovement.Received
+            Assert.Equal(movement is CustomerInstrumentSlipMovement.Received or CustomerInstrumentSlipMovement.WithdrawnFromBank
                 ? CustomerInstrumentSlipDirection.Entry
                 : CustomerInstrumentSlipDirection.Exit, CustomerInstrumentListRules.DirectionOf(movement));
         }
@@ -238,19 +260,95 @@ public sealed partial class CustomerInstrumentServiceTests
     public void The_footer_sums_exactly_per_currency_never_adds_currencies_and_refuses_a_broken_stored_value()
     {
         var other = Guid.Parse("23232323-2323-4232-8232-232323232323");
+        FinanceExactDecimalText.TryParsePositive("70.5", out var seventy);
+        var remaining = new Dictionary<Guid, FinanceExactDecimalText> { [Currency] = seventy };
         var totals = CustomerInstrumentListTotals.Build(
         [
             new(Currency, "0.10"), new(other, "5"), new(Currency, "0.20"), new(Currency, "99999999999999999999.7"),
-        ], AmountDisclosure.Visible)!;
-        Assert.Equal([(Currency, 3, "100000000000000000000.00"), (other, 1, "5")],
-            totals.Select(total => (total.CurrencyId, total.Count, total.Amount.Money!.Amount)));
+        ], remaining, AmountDisclosure.Visible)!;
+        // The remaining sum is written at the face value sum's scale; a currency without one is a real zero.
+        Assert.Equal([(Currency, 3, "100000000000000000000.00", "70.50"), (other, 1, "5", "0")],
+            totals.Select(total => (total.CurrencyId, total.Count, total.Amount.Money!.Amount, total.Remaining.Money!.Amount)));
         Assert.All(totals, total => Assert.Equal(total.CurrencyId, total.Amount.Money!.CurrencyId));
+        Assert.All(totals, total => Assert.Equal(total.CurrencyId, total.Remaining.Money!.CurrencyId));
 
-        Assert.Empty(CustomerInstrumentListTotals.Build([], AmountDisclosure.Visible)!);
-        Assert.Null(CustomerInstrumentListTotals.Build([new(Currency, "-1")], AmountDisclosure.Visible));
-        Assert.Null(CustomerInstrumentListTotals.Build([new(Currency, "1,5")], AmountDisclosure.Visible));
-        var unavailable = Assert.Single(CustomerInstrumentListTotals.Build([new(Currency, "1")], AmountDisclosure.Unavailable)!);
-        Assert.Equal((AmountDisclosure.Unavailable, (MoneyText?)null), (unavailable.Amount.Disclosure, unavailable.Amount.Money));
+        // The rule could not answer: the remaining sum is Unavailable, the face value sum is still shown.
+        var unread = Assert.Single(CustomerInstrumentListTotals.Build([new(Currency, "1")], null, AmountDisclosure.Visible)!);
+        Assert.Equal(("1", AmountDisclosure.Unavailable, (MoneyText?)null),
+            (unread.Amount.Money!.Amount, unread.Remaining.Disclosure, unread.Remaining.Money));
+
+        Assert.Empty(CustomerInstrumentListTotals.Build([], remaining, AmountDisclosure.Visible)!);
+        Assert.Null(CustomerInstrumentListTotals.Build([new(Currency, "-1")], remaining, AmountDisclosure.Visible));
+        Assert.Null(CustomerInstrumentListTotals.Build([new(Currency, "1,5")], remaining, AmountDisclosure.Visible));
+        Assert.Null(CustomerInstrumentListTotals.BuildSlip([new(Currency, "1,5")], AmountDisclosure.Visible));
+        var redacted = Assert.Single(CustomerInstrumentListTotals.Build([new(Currency, "1")], remaining, AmountDisclosure.Redacted)!);
+        Assert.Equal((AmountDisclosure.Redacted, (MoneyText?)null, AmountDisclosure.Redacted, (MoneyText?)null),
+            (redacted.Amount.Disclosure, redacted.Amount.Money, redacted.Remaining.Disclosure, redacted.Remaining.Money));
+        var slip = Assert.Single(CustomerInstrumentListTotals.BuildSlip([new(Currency, "1"), new(Currency, "2.5")], AmountDisclosure.Visible)!);
+        Assert.Equal((2, "3.5"), (slip.Count, slip.Amount.Money!.Amount));
+    }
+
+    [Fact]
+    public async Task The_remaining_sum_is_the_customer_risk_documentary_figure_and_leaves_an_opening_reversal_out()
+    {
+        // SINAN-CEVAP 7704604342 md.2 golden example: invoice 100, live bounced cheque 100, the customer pays 30 -> remaining 70.
+        await using var run = new Run();
+        var invoice = await run.SeedOpenItemAsync("100.00", FinanceOpenItemSourceKinds.OpeningReceivableInvoice);
+        var bounced = await run.ReceiveAsync(Receive() with { SerialNumber = "SENTETIK-H4-KALAN-1", Money = new MoneyText("100.00", Currency) });
+        await using (var clerk = run.Instruments("clerk", Company))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("h4-kalan-bounce"),
+                Change(bounced.Id, "1", CustomerInstrumentTransition.Dishonour, null), CancellationToken.None)).Outcome);
+        }
+
+        // An opening instrument entered by mistake and reversed: listed under no-filter, never in the remaining sum.
+        var reversed = await SeedOpeningAsync(run, CustomerInstrumentStatus.InPortfolio);
+        await using (var db = run.Context(Company))
+        {
+            var row = await db.CustomerInstruments.SingleAsync(item => item.Id == reversed);
+            row.Status = (int)CustomerInstrumentStatus.OpeningReversed;
+            row.Version = 2;
+            db.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, InstrumentId = reversed, Version = 2,
+                FromStatus = (int)CustomerInstrumentStatus.InPortfolio, ToStatus = (int)CustomerInstrumentStatus.OpeningReversed,
+                OccurredOn = OpeningDay, RecordedBy = "SENTETIK", RecordedAtUtc = DateTimeOffset.UtcNow, CorrelationId = "SENTETIK",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<CustomerInstrumentListTotal> FooterAsync()
+        {
+            await using var reader = run.Instruments("reader", Company);
+            var page = (await ((ICustomerInstrumentListReader)reader.Service).ListAuthorizedAsync(reader.Context,
+                CustomerInstrumentListFilter.None, null, CancellationToken.None)).Resource!;
+            Assert.Contains(page.Items, item => item.Id == reversed);
+            return page.Totals.Single();
+        }
+
+        var before = await FooterAsync();
+        // Face value of both (the reversal is listed), remaining only the bounced cheque capped by the open invoice.
+        Assert.Equal((2, "1100.00", "100.00"), (before.Count, before.Amount.Money!.Amount, before.Remaining.Money!.Amount));
+        Assert.Equal([100.00m], (await RiskAsync(run)).DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
+
+        // The customer pays 30 of the invoice: the same rule caps the bounced cheque at 70, the footer follows it.
+        await using (var db = run.Context(Company))
+        {
+            var item = await db.OpenItems.SingleAsync(row => row.Id == invoice);
+            item.OutstandingAmountText = "70.00";
+            item.Version = 2;
+            await db.SaveChangesAsync();
+        }
+
+        var after = await FooterAsync();
+        Assert.Equal("70.00", after.Remaining.Money!.Amount);
+        Assert.Equal([70.00m], (await RiskAsync(run)).DocumentaryRisk!.Amounts.Select(amount => amount.Amount));
+
+        // Filtered to the reversal alone: a real zero remaining, never a guess.
+        await using var filtered = run.Instruments("reader", Company);
+        var only = (await ((ICustomerInstrumentListReader)filtered.Service).ListAuthorizedAsync(filtered.Context,
+            new(null, null, CustomerInstrumentStatus.OpeningReversed, null), null, CancellationToken.None)).Resource!;
+        Assert.Equal((1, "0.00"), (only.Totals.Single().Count, only.Totals.Single().Remaining.Money!.Amount));
     }
 
     [Fact]

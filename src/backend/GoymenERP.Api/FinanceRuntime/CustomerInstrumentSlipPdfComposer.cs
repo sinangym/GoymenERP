@@ -30,7 +30,7 @@ public sealed class CustomerInstrumentSlipPdfComposer(IStringLocalizer<CustomerI
         [
             (index + 1).ToString(CultureInfo.InvariantCulture),
             line.OccurredOn.ToString(DisplayDate, CultureInfo.InvariantCulture),
-            T(entry ? "MovementReceived" : "Movement" + line.Movement),
+            T("Movement" + line.Movement),
             T("Kind" + line.Kind),
             line.SerialNumber,
             line.Drawer,

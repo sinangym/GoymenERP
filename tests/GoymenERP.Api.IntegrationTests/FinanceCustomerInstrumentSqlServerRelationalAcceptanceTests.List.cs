@@ -1,4 +1,8 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -59,8 +63,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var all = await PageAsync(CompanyA, a, CustomerInstrumentListFilter.None);
         Assert.Equal(3, all.Items.Count);
         Assert.All(all.Items, item => Assert.Equal(CompanyA, item.CompanyId));
-        Assert.Equal((Currency, 3, "600.75"), (all.Totals.Single().CurrencyId, all.Totals.Single().Count,
-            all.Totals.Single().Amount.Money!.Amount));
+        Assert.Equal((Currency, 3, "600.75", "600.75"), (all.Totals.Single().CurrencyId, all.Totals.Single().Count,
+            all.Totals.Single().Amount.Money!.Amount, all.Totals.Single().Remaining.Money!.Amount));
 
         var november = await PageAsync(CompanyA, a, new(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), null, null));
         Assert.Equal(["SENTETIK-H4-SQL-2", "SENTETIK-H4-SQL-1"], november.Items.Select(item => item.SerialNumber));
@@ -80,7 +84,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
 
         var companyB = await PageAsync(CompanyB, b, new(null, null, null, "Beta"));
         Assert.Equal("SENTETIK-H4-SQL-B", Assert.Single(companyB.Items).SerialNumber);
-        Assert.Equal((1, "999.00"), (companyB.Totals.Single().Count, companyB.Totals.Single().Amount.Money!.Amount));
+        Assert.Equal((1, "999.00", "999.00"), (companyB.Totals.Single().Count, companyB.Totals.Single().Amount.Money!.Amount,
+            companyB.Totals.Single().Remaining.Money!.Amount));
 
         // A filtered cursor is not read under another filter, and another company never reads it.
         for (var index = 0; index < 50; index++)
@@ -127,6 +132,10 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("h4-slip-return"),
                 new CustomerInstrumentStatusChangeRequest(returned.Id, "1", CustomerInstrumentTransition.ReturnToCustomer,
                     new DateOnly(2026, 9, 30), null, null), CancellationToken.None)).Outcome);
+            // md.3: taken back from the bank into the portfolio — an entry.
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("h4-slip-withdraw"),
+                new CustomerInstrumentStatusChangeRequest(deposited.Id, "2", CustomerInstrumentTransition.WithdrawFromBank,
+                    new DateOnly(2026, 9, 28), null, null), CancellationToken.None)).Outcome);
         }
 
         await using (var foreignClerk = run.Instruments(CompanyB, b))
@@ -147,11 +156,16 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         }
 
         var entry = await SlipAsync(CustomerInstrumentSlipDirection.Entry, new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30));
-        Assert.Equal(["SENTETIK-H4-SLIP-1", "SENTETIK-H4-SLIP-2", "SENTETIK-H4-SLIP-3"],
-            entry.Lines.Select(line => line.SerialNumber));
-        Assert.All(entry.Lines, line => Assert.Equal((CustomerInstrumentSlipMovement.Received, new DateOnly(2026, 9, 20)),
-            (line.Movement, line.OccurredOn)));
-        Assert.Equal((3, "2250.50"), (entry.Totals.Single().Count, entry.Totals.Single().Amount.Money!.Amount));
+        Assert.Equal([
+                ("SENTETIK-H4-SLIP-1", CustomerInstrumentSlipMovement.Received, new DateOnly(2026, 9, 20)),
+                ("SENTETIK-H4-SLIP-2", CustomerInstrumentSlipMovement.Received, new DateOnly(2026, 9, 20)),
+                ("SENTETIK-H4-SLIP-3", CustomerInstrumentSlipMovement.Received, new DateOnly(2026, 9, 20)),
+                ("SENTETIK-H4-SLIP-1", CustomerInstrumentSlipMovement.WithdrawnFromBank, new DateOnly(2026, 9, 28)),
+            ],
+            entry.Lines.Select(line => (line.SerialNumber, line.Movement, line.OccurredOn)));
+        // The withdrawal names the bank it came back from.
+        Assert.Equal("SENTETIK çek bankası", entry.Lines[3].CounterpartyName);
+        Assert.Equal((4, "3250.50"), (entry.Totals.Single().Count, entry.Totals.Single().Amount.Money!.Amount));
 
         var exit = await SlipAsync(CustomerInstrumentSlipDirection.Exit, new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30));
         Assert.Equal([(deposited.Id, CustomerInstrumentSlipMovement.DepositedForCollection, new DateOnly(2026, 9, 25)),
@@ -166,5 +180,72 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var before = await SlipAsync(CustomerInstrumentSlipDirection.Exit, new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 24));
         Assert.Empty(before.Lines);
         Assert.Empty(before.Totals);
+    }
+    [SqlServerFact]
+    public async Task The_footer_remaining_sum_is_the_sales_risk_documentary_figure_and_leaves_an_opening_reversal_out()
+    {
+        // SINAN-CEVAP 7704604342 md.2 golden example: invoice 100, live bounced cheque 100, the customer pays 30 -> remaining 70,
+        // the same figure the Sales risk reads by the one documentary-risk rule.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var invoice = await SeedOpeningInvoiceAsync(run, owners, "100.00");
+        var bounced = await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-H4-KALAN-SQL-1", Money = new MoneyText("100.00", Currency),
+        });
+        await DishonourAsync(run, owners, bounced.Id, new DateOnly(2026, 12, 2), "h4-kalan-bounce");
+        var reversed = await SeedOpeningChequeAsync(run, owners, "SENTETIK-H4-KALAN-ACILIS-TERS", "500.00");
+        await using (var db = run.Context(CompanyA))
+        {
+            var row = await db.CustomerInstruments.SingleAsync(item => item.Id == reversed);
+            row.Status = (int)CustomerInstrumentStatus.OpeningReversed;
+            row.Version = 2;
+            row.UpdatedAtUtc = DateTimeOffset.UtcNow;
+            db.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, InstrumentId = reversed, Version = 2,
+                FromStatus = (int)CustomerInstrumentStatus.InPortfolio, ToStatus = (int)CustomerInstrumentStatus.OpeningReversed,
+                OccurredOn = new DateOnly(2026, 9, 1), RecordedBy = "SENTETIK", RecordedAtUtc = DateTimeOffset.UtcNow,
+                CorrelationId = "SENTETIK-acilis-ters",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<CustomerInstrumentListTotal> FooterAsync()
+        {
+            await using var reader = run.Instruments(CompanyA, owners, correlation: $"h4-kalan-{Guid.NewGuid():N}");
+            var page = (await ((ICustomerInstrumentListReader)reader.Service).ListAuthorizedAsync(reader.Context,
+                CustomerInstrumentListFilter.None, null, CancellationToken.None)).Resource!;
+            Assert.Contains(page.Items, item => item.Id == reversed);
+            return page.Totals.Single();
+        }
+
+        async Task<decimal> SalesDocumentaryAsync()
+        {
+            await using var read = run.Context(CompanyA);
+            var company = new CompanyContext();
+            company.Set(CompanyA);
+            var risk = await new FinanceSalesPartyRiskReadPortV1(read, company).ReadPartyRiskAsync(owners.Party, owners.Account);
+            return Assert.Single(risk.DocumentaryRisk!.Amounts).Amount;
+        }
+
+        var before = await FooterAsync();
+        Assert.Equal((2, "600.00", "100.00"), (before.Count, before.Amount.Money!.Amount, before.Remaining.Money!.Amount));
+        Assert.Equal(100.00m, await SalesDocumentaryAsync());
+
+        var payment = await CollectAsync(run, owners, "SENTETIK-H4-KALAN-TAHSIL", "30.00", "h4-kalan-pay");
+        Assert.Equal(CommandOutcome.Succeeded,
+            (await AllocateAsync(run, payment, invoice, "1", "30.00", "h4-kalan-pay", new DateOnly(2026, 12, 6))).Outcome);
+
+        var after = await FooterAsync();
+        Assert.Equal("70.00", after.Remaining.Money!.Amount);
+        Assert.Equal(70.00m, await SalesDocumentaryAsync());
+
+        // Without the amount grant the remaining sum is withheld like every amount.
+        await using var blind = run.Instruments(CompanyA, owners, permissions: new DenyAmount());
+        var withheld = (await ((ICustomerInstrumentListReader)blind.Service).ListAuthorizedAsync(blind.Context,
+            CustomerInstrumentListFilter.None, null, CancellationToken.None)).Resource!.Totals.Single();
+        Assert.Equal((AmountDisclosure.Redacted, (MoneyText?)null), (withheld.Remaining.Disclosure, withheld.Remaining.Money));
     }
 }

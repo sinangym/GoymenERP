@@ -577,6 +577,15 @@ function ListFooter({
               return <span data-amount-kind={amount.kind}>{amountText(amount)}</span>
             },
           },
+          {
+            key: 'remaining',
+            header: LIST_FOOTER.remaining,
+            align: 'end',
+            cell: (total) => {
+              const remaining = amountShown(total.remaining)
+              return <span data-amount-kind={remaining.kind} data-footer-remaining="">{amountText(remaining)}</span>
+            },
+          },
         ]}
       />
       <p className={styles.hint}>{LIST_FOOTER.notice}</p>

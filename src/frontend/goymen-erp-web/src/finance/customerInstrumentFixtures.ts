@@ -49,6 +49,7 @@ export function instrumentTotalBody(overrides: Record<string, unknown> = {}): Re
     currencyId: INSTRUMENT_CURRENCY,
     count: 1,
     amount: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } },
+    remaining: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } },
     ...overrides,
   }
 }

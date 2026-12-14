@@ -8,7 +8,7 @@
 # FX-F party offset: +2 SQL source facts (one save + Down guard 52584, pending race); actual SQL run locally.
 # FX-F1b foreign party offset: +1 SQL source fact (two leg facts + Down guard 52585); actual SQL run locally.
 # Flow43 owner receipt/purpose: +5 source Facts; real SQL NOT_RUN, train pin deferred.
-# H-4 instrument list filters, footer and slips: +3 SQL source facts; actual SQL run locally, train pin deferred.
+# H-4 instrument list filters, footer and slips: +4 SQL source facts; actual SQL run locally, train pin deferred.
 # Native period approval/carry-forward fence: source facts; actual SQL NOT_RUN.
 # One fully qualified test name per line, sorted. A test that executes n > 1 times (theory rows)
 # Owner: the Finance module owner (single writer). The guard pin of this file is central (CARİ).
@@ -268,6 +268,7 @@ GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAccep
 GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_endorsement_allocation_migrations_Down_passes_with_no_allocation_and_refuses_while_one_exists
 GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_endorsement_migrations_Down_passes_with_only_unendorsed_instruments_and_refuses_while_an_endorsement_exists
 GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_entry_and_exit_slips_read_recorded_movements_by_business_date_for_the_reading_company_only
+GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_footer_remaining_sum_is_the_sales_risk_documentary_figure_and_leaves_an_opening_reversal_out
 GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_list_filters_and_footer_run_in_SQL_for_the_reading_company_only
 GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_risk_view_buckets_a_company_s_instruments_by_state_and_due_date_and_redacts_every_amount
 GoymenERP.Api.IntegrationTests.FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests.The_unallocated_endorsement_credit_moves_with_a_balance_transfer_and_the_new_account_allocates_it

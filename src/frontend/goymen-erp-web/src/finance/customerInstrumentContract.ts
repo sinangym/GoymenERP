@@ -89,13 +89,16 @@ export interface CustomerInstrumentDetail {
 }
 
 /**
- * H-4: the footer of one currency — how many instruments the list's filter matches (every page, not only this one) and
- * the exact sum of their face values, both computed by the server. The screen never adds anything.
+ * H-4: the footer of one currency — how many instruments the list's filter matches (every page, not only this one), the
+ * exact sum of their face values, and (SINAN-CEVAP 7704604342 md.2) the remaining, not yet collected sum by the server's
+ * documentary-risk rule (the customer risk screen's figure). All computed by the server; the screen never adds anything.
  */
 export interface CustomerInstrumentListTotal {
   readonly currencyId: string
   readonly count: number
   readonly amount: AmountView
+  /** May be a visible zero; `Unavailable` when the server's rule could not answer (never estimated). */
+  readonly remaining: AmountView
 }
 
 export interface CustomerInstrumentPage {
@@ -345,13 +348,19 @@ function decodeListTotals(value: unknown): CustomerInstrumentListTotal[] | null 
   const totals: CustomerInstrumentListTotal[] = []
   const seen = new Set<string>()
   for (const raw of value) {
-    if (!isRecord(raw) || !hasExactKeys(raw, ['currencyId', 'count', 'amount'])) return null
+    if (!isRecord(raw) || !hasExactKeys(raw, ['currencyId', 'count', 'amount', 'remaining'])) return null
     if (!isBoundUuid(raw.currencyId) || seen.has(raw.currencyId.toLowerCase())) return null
     if (typeof raw.count !== 'number' || !Number.isSafeInteger(raw.count) || raw.count < 1) return null
     const amount = decodeAmount(raw.amount, raw.currencyId)
-    if (amount === null) return null
+    const remaining = decodeRiskAmount(raw.remaining, raw.currencyId)
+    if (amount === null || remaining === null) return null
+    // One grant decides both: a withheld amount withholds the remaining sum the same way; a shown one shows it, or says
+    // the server could not answer it.
+    if (amount.disclosure !== 'Visible' ? remaining.disclosure !== amount.disclosure : remaining.disclosure === 'Redacted') {
+      return null
+    }
     seen.add(raw.currencyId.toLowerCase())
-    totals.push({ currencyId: raw.currencyId, count: raw.count, amount })
+    totals.push({ currencyId: raw.currencyId, count: raw.count, amount, remaining })
   }
   return totals
 }

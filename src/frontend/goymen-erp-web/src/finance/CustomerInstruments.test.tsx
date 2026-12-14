@@ -65,12 +65,12 @@ describe('CustomerInstrumentPortfolio', () => {
   it('an actor without the amount grant sees no digits in the list or the detail', async () => {
     const redacted = instrumentBody({ amount: { disclosure: 'Redacted', money: null } })
     const { port } = portfolioPort(() => detailBody(redacted, []), () => [redacted],
-      () => [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null } })])
+      () => [instrumentTotalBody({ amount: { disclosure: 'Redacted', money: null }, remaining: { disclosure: 'Redacted', money: null } })])
     const view = renderFinance(<CustomerInstrumentPortfolio selectedId={INSTRUMENT_ID} onSelect={() => {}} />,
       { port, router: true })
     await screen.findByRole('region', { name: 'Müşteri çeki · SENTETIK-CEK-1' })
-    // The row, the server footer and the detail: each withheld, none with digits.
-    expect(screen.getAllByText(AMOUNT_REDACTED).length).toBe(3)
+    // The row, the server footer (sum and remaining) and the detail: each withheld, none with digits.
+    expect(screen.getAllByText(AMOUNT_REDACTED).length).toBe(4)
     expect(view.container.textContent).not.toMatch(/1\.000|1000/)
     // No next step is offered when the server offers none.
     expect(screen.queryByRole('button', { name: 'Tahsil edildi olarak kaydet' })).toBeNull()
