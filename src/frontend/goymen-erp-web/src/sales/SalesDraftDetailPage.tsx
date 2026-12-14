@@ -905,7 +905,7 @@ export function DraftView({
               <section className={styles.section} aria-labelledby="sales-lines-heading">
                 <h2 id="sales-lines-heading">{T.linesHeading}</h2>
                 {/* H-9 (hubvogal, S-3): each quantity under its own unit's column; nothing converted or added. */}
-                <LineUnitColumns lines={detail.lines} unitCodes={unitCodes} />
+                <LineUnitColumns lines={detail.lines} unitCodes={unitCodes} totals={detail.quantityTotals} />
                 {detail.lines.map((line) => (
                   <LineView key={line.lineId} line={line} unitCodes={unitCodes}
                     futureAllocationLink={canOpenFutureAllocations ? (
