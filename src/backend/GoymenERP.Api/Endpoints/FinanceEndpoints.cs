@@ -56,6 +56,7 @@ public static partial class FinanceEndpoints
             [FromQuery] Guid partyId,
             [FromQuery] Guid companyAccountId,
             [FromQuery] DateOnly occurredOn,
+            [FromQuery] string? treasuryKind,
             IFinanceDraftContextEndpointService service,
             ICorrelationContext correlationContext,
             HttpContext httpContext,
@@ -73,8 +74,22 @@ public static partial class FinanceEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
             }
 
+            // E-35: absent is the bank context of V1; only the exact contract names Bank and Cash are accepted.
+            FinanceTreasuryAccountKindV1? kind = null;
+            if (treasuryKind is not null || httpContext.Request.Query.ContainsKey("treasuryKind"))
+            {
+                var rawKind = httpContext.Request.Query["treasuryKind"];
+                if (rawKind.Count != 1 || rawKind[0] is not (nameof(FinanceTreasuryAccountKindV1.Bank)
+                        or nameof(FinanceTreasuryAccountKindV1.Cash)))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                kind = Enum.Parse<FinanceTreasuryAccountKindV1>(rawKind[0]!, ignoreCase: false);
+            }
+
             var result = await service.GetAsync(
-                new(treasuryAccountId, partyId, companyAccountId, occurredOn),
+                new(treasuryAccountId, partyId, companyAccountId, occurredOn, kind),
                 correlationContext.CorrelationId,
                 cancellationToken);
             return result.Outcome switch
@@ -1988,6 +2003,96 @@ public static partial class FinanceEndpoints
             .Produces<ReversalProposalCommandResult>(StatusCodes.Status200OK)
             .Produces<ReversalProposalCommandResult>(StatusCodes.Status422UnprocessableEntity)
             .Produces<ReversalProposalCommandResult>(StatusCodes.Status409Conflict)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // E-35 (FNS-D207, FNS-D210): a recorded cash receipt is approved by a holder of finance.manual-receipt.approve who did
+        // not record it (the recorder is a 403). The approval moves no money.
+        endpoints.MapPost(ManualReceiptsPath + "/{sourceId:guid}/cash-approval", async (
+                Guid sourceId,
+                HttpContext httpContext,
+                ICashReceiptApprovalService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+                if (await ReadBodyAsync<ApproveCashReceiptRequest>(httpContext, cancellationToken) is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+                if (request.SourceId != sourceId)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+                var result = await service.ApproveAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("ApproveFinanceCashReceiptV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<ApproveCashReceiptRequest>("application/json")
+            .Produces<CommandResult>(StatusCodes.Status200OK)
+            .Produces<CommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<CommandResult>(StatusCodes.Status409Conflict)
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // E-35 (FNS-D211, FNS-D212): the rejection of a recorded cash receipt writes its own reversal in the cash book on the
+        // request's date, under the cash balance guard (FNS-D11); a distributed receipt is refused until it is unallocated.
+        endpoints.MapPost(ManualReceiptsPath + "/{sourceId:guid}/cash-rejection", async (
+                Guid sourceId,
+                HttpContext httpContext,
+                ICashReceiptApprovalService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+                if (await ReadBodyAsync<RejectCashReceiptRequest>(httpContext, cancellationToken) is not { } request)
+                {
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+                if (request.SourceId != sourceId)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+                var result = await service.RejectAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("RejectFinanceCashReceiptV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<RejectCashReceiptRequest>("application/json")
+            .Produces<CommandResult>(StatusCodes.Status200OK)
+            .Produces<CommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<CommandResult>(StatusCodes.Status409Conflict)
             .ProducesErpAuthenticatedProblems()
             .ProducesErpBadRequest()
             .ProducesErpUnsupportedMediaType()
