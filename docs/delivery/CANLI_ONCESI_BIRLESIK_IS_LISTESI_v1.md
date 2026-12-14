@@ -3,8 +3,10 @@
 Bu liste canlıya geçiş (1 Ocak 2027) öncesinde kalan bütün kod işlerini tek yerde toplar. Üç kaynağı birleştirir:
 
 1. `docs/delivery/KAPANIS_PLANI_v1.md` iş paketleri (İP-01 … İP-26);
-2. ekran paketleri H-1 … H-13 ve mevcut sistemle ekran karşılaştırmasından çıkan işler (E-01 … E-40);
+2. ekran paketleri H-1 … H-13 ve mevcut sistemle ekran karşılaştırmasından çıkan işler (E-01 … E-55);
 3. 14 Aralık 2026 karar dosyaları: `SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md` ve açık PR #1380 (EK6).
+   EK6'daki kimlikler (KLN-D140–D146, ALS-D144, FNS-D185–D190, SAT-D509–D513, YOL-D129–D137, GOV-D25) #1380 merge
+   edilene kadar öneridir; bu liste #1380'den sonra merge edilir.
 
 Liste yeni karar vermez. Kararlar karar dosyalarındadır; burada yalnız iş, sıra, şerit ve risk yazılır. Eski ERP'nin
 adı, ekran görüntüsü ve verisi yazılmaz; "mevcut sistem" denir (YOL-D141).
@@ -16,22 +18,24 @@ adı, ekran görüntüsü ve verisi yazılmaz; "mevcut sistem" denir (YOL-D141).
 | 15–18 Aralık | Prova-1 öncesi son kod treni (ana oturumun planı) |
 | 19–20 Aralık | Prova-1. Merge yok (GOV-D21). |
 | 21–24 Aralık | Provalar arası. **24 Aralık: bütün yeni kod tren dalında yeşil** (YOL-D140). |
-| 26–27 Aralık | Prova-2. Merge yok. |
-| 28–30 Aralık | Yalnız prova-2 bulgularının düzeltmesi; yeni iş yok. İsteğe bağlı prova-3 28–29 Aralık (YOL-D94). |
+| 26–27 Aralık | Prova-2. Merge dondurması seçilmedi (`NEEDS-SINAN`); öneri: dondurma. |
+| 28–30 Aralık | Yalnız prova-2 bulgularının düzeltmesi; yeni iş yok. Prova-2 başarısız olursa YOL-D94'e göre ya açılış ertelenir ya da 28–29 Aralık'ta düzeltilmiş prova-3 yapılır. |
 | 1 Ocak 2027 | Canlı. Kullanım 4 Ocak'tan itibaren. |
 
 Kurallar:
 
 - İş PR'ları `claude/tren-<n>` dalına review ve yerel hızlı kontrollerle girer; tam CI ve pin üretimi tren
-  head'inde yapılır (GOV-D8, GOV-D9). tren-11 kapandı; yeni işler tren-12'ye gider.
+  head'inde yapılır (GOV-D8, GOV-D9). tren-11 yeni iş almıyor ve main'e giriyor (#1378); yeni işler tren-12'ye gider. tren-12 açılana kadar yeni dallar tren-11 tabanından açılır ve sonra tren-12'ye çevrilir.
 - K3 işlerinde (para, stok, yetki, migration, modüller arası sözleşme, `.github`) iki bağımsız exact-head review
   şarttır. Kesim tarihi bir kapıyı atlatma gerekçesi değildir.
-- 24 Aralık'a yetişmeyen iş "canlı sonrası" olarak işaretlenir ve Issue #1189'a `NEEDS-SINAN` ile yazılır. Sessizce
-  kaydırılmaz, yarım iş açık anahtarla canlıya alınmaz.
+- 24 Aralık'a yetişmeyen **H** işi "canlı sonrası" olarak işaretlenir ve Issue #1189'a `NEEDS-SINAN` ile yazılır.
+  Yetişmeyen **Z** işi yeniden etiketlenmez: YOL-D64/YOL-D94'e göre açılış için bir dur/devam sorusudur ve Sinan'a
+  hemen yazılır. Sessizce kaydırılmaz, yarım iş açık anahtarla canlıya alınmaz.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
-  aktivasyonu, `OPEN-*` kapatma, `.claude/settings.json`. Yeni izin adları kodda açılır; rollere atanması Sinan'ındır.
-- AI canlıda kapalı başlar. Bu listede AI işi yoktur; AI işleri ayrı karar dosyalarındadır (AI-D78 … AI-D85, açık
-  PR #1382).
+  aktivasyonu, `OPEN-*` kapatma, `.claude/settings.json`. Yeni izin adlarını kod önerir; izin adı ve rol ataması
+  Sinan'ın onayıyla etkinleşir (ROL-D60).
+- Bu listede AI işi yoktur. AI'nin canlıdaki durumu ayrı karar dosyalarındadır; açık PR #1382 (AI-D78 … AI-D85) bunu
+  değiştirmeyi öneriyor. Bu liste o karara bağlı değildir.
 
 ## 2. Mimari kurallar (her iş için)
 
@@ -44,7 +48,10 @@ Her PR şu değişmezleri korur (`AGENTS.md`):
   gizlemek tek güvenlik değildir.
 - **Şirket ayrımı.** Her yeni tablo ve okuma `CompanyId` ile süzülür; testlerde başka şirketin kaydı görünmez.
 - **Kritik komut iskeleti.** Yetki, expected version, idempotency anahtarı, correlation/causation, audit; dış etkiler
-  outbox ile (`k3-command-skeleton`).
+  outbox ile, tüketiciler inbox/dedup ile (`k3-command-skeleton`).
+- **Sözleşme.** Her yeni veya değişen public API sürümlü contract testine sahip olur; OpenAPI yeniden üretilir.
+- **Rol adı kodda yok.** Görünürlük izinlerle kurulur; "satış temsilcisi ve üstü" gibi kararlar mevcut izinlere
+  eşlenir, kodda rol adı, sabit tolerans veya `CompanyId` yazılmaz.
 - **Silme yok.** Pasife alma, iptal veya ters kayıt. Aynı para veya stok olayı ikinci hareket olarak yazılmaz.
 - **Modül sınırı.** Bir modül başka modülün tablosuna yazmaz; görünen ad, stok ve risk okumaları sözleşmeli okuma
   portlarıyla gelir.
@@ -70,10 +77,12 @@ Ekranlardaki eksiklerin çoğu aynı birkaç parçadan gelir. Önce bunlar yapı
 
 ## 3. Kademeler
 
-- **Z (zorunlu):** canlı olmadan olmaz; açılış, mutabakat, runbook, rol kataloğu, UAT ve "canlıdan önce" diye karara
-  bağlanan işler.
-- **A (24 Aralık hedefi):** Sinan'ın 1 Ocak öncesi istediği işler. Kapasite riski §7'de.
+- **Z (zorunlu):** canlı olmadan olmaz: açılış, mutabakat, runbook, rol kataloğu, UAT, kapanış planının Faz A pilot
+  ön koşulları (İP-12, İP-14 … İP-19), "canlıdan önce" veya "prova öncesi" diye karara bağlanan işler.
+- **H (24 Aralık hedefi):** Sinan'ın 1 Ocak öncesi istediği diğer işler (YOL-D140). Kapasite riski §7'de.
 - **S (canlı sonrası):** kararla canlı sonrasına bırakılanlar veya dış bağımlılığı olanlar.
+
+(Kapanış planındaki "Faz A/B" ile karışmasın diye hedef kademesi "H" harfiyle yazılır.)
 
 ## 4. Kapanış planı iş paketleri (İP)
 
@@ -86,27 +95,27 @@ Durumlar ana oturumun 14 Aralık özetidir; her merge'de güncellenir.
 | İP-03 | Cari açılış partisi P2-c | Z | MAIN | — |
 | İP-04 | Kasa, banka, kredi açılışı P2-d | Z | Kısmen (kasa/banka) | — |
 | İP-05 | Açık fatura bazlı açılış P2-e | Z | tren-11'de | P2-e3e (#1384) |
-| İP-06 | Çek/senet portföy açılışı P2-f | Z | Kısmen (#1377 açık) | — |
+| İP-06 | Çek/senet portföy açılışı P2-f | Z | Kısmen (açılış şeridi) | — |
 | İP-07 | Geç devir penceresi | Z | Bekliyor | İP-02…06 |
 | İP-08 | Mizan↔alt defter mutabakatı, durdurma mekanizması | Z | Bekliyor; prova-2 için gerekli | İP-03…06 |
 | İP-09 | Restore replay, izleme, yedek alarmı | Z | Bekliyor | Ortam (Sinan) |
 | İP-10 | Runbook (prova-1, prova-2, UAT, cutover, destek) | Z | Bekliyor; prova-1 öncesi gerekli | İP-08 |
 | İP-11 | UAT kayıt şablonu ve senaryo kartları | Z | Bekliyor | — |
-| İP-12 | Kalite kapıları (Python testlerini CI'a bağlama) | A | Bekliyor | `.github` K3 |
-| İP-13 | Fiilî araç çıkışı olayı + e-İrsaliye kanıt kapısı | A | Bekliyor | — |
-| İP-14 | Satın alma ekranları (talepten sipariş, satır kapatma, kuyruklar) | A | Kısmen (H-12, H-9, #1370) | E-33 ile birleşir |
-| İP-15 | Gider ve onay rotaları, masraf, demirbaş | S | Bekliyor | YOL-D72 ayrıntıları (Sinan) |
-| İP-16 | Cari taslak, IBAN talep + onay akışı | A | Kısmen (IBAN akışı yok) | — |
-| İP-17 | Muhasebe: fiş yetkisi, Mikro aktarım dosyası (FNS-D200) | A | Bekliyor | Mikro örnek dosyası (Sinan) |
-| İP-18 | Ürün/birim: çift miktar, satış birimi | A | Kısmen | Aile taslağı onayı (Sinan) |
-| İP-19 | Üretim/fason/stok zinciri | A | Kısmen | — |
+| İP-12 | Kalite kapıları (Python testlerini CI'a bağlama) | Z | Bekliyor | `.github` K3 |
+| İP-13 | Fiilî araç çıkışı olayı + e-İrsaliye kanıt kapısı | H | Bekliyor | — |
+| İP-14 | Satın alma ekranları (talepten sipariş, satır kapatma, kuyruklar) | Z | Kısmen (H-12, H-9, #1370) | E-33 ile birleşir |
+| İP-15 | Gider ve onay rotaları, karma sipariş satır onayı, avans, masraf merkezi, demirbaş kartı | Z | Bekliyor | YOL-D72 "ilk canlı kullanımdan önce"; ayrıntılar ALS-D140/D141, FNS-D144–D146, FNS-D152–D154 ile kararlı |
+| İP-16 | Cari taslak, IBAN talep + onay akışı | Z | Kısmen (IBAN akışı yok) | — |
+| İP-17 | Muhasebe: fiş yetkisi, Mikro aktarım dosyası (FNS-D200) | Z | Bekliyor | Mikro örnek dosyası (Sinan) |
+| İP-18 | Ürün/birim: çift miktar, satış birimi | Z | Kısmen | Aile taslağı onayı (Sinan) |
+| İP-19 | Üretim/fason/stok zinciri | Z | Kısmen | — |
 | İP-20 | Yetki: rol grupları, atama, negatif testler | Z | Kısmen | Q-PEOPLE (Sinan) |
-| İP-21 | Raporlama/Work/UI (dışa aktarım, Raporlar menüsü, uyarılar) | A | Kısmen (#1383 açık) | E-31, E-44 ile birleşir |
+| İP-21 | Raporlama/Work/UI (dışa aktarım, Raporlar menüsü, uyarılar) | H | Kısmen (#1383 açık) | E-31, E-44 ile birleşir |
 | İP-22 | AI | S | Bekliyor | AI canlıda kapalı; ayrı kararlar |
 | İP-23 | e-Belge temeli | S | Bekliyor | YOL-D142: canlıda portal + ETTN eşleme |
 | İP-24 | Sinan teslimleri ve veri toplama | Z | Sürüyor | Sinan |
 | İP-25 | UAT yürütme | Z | Bekliyor | İP-11 |
-| İP-26 | Kalite takipleri | A | Sürüyor | — |
+| İP-26 | Kalite takipleri | H | Sürüyor | — |
 
 ## 5. Ekran ve özellik işleri
 
@@ -116,86 +125,90 @@ Sütunlar: **K** = review sınıfı · **B** = boyut (S/M/L) · **Kd** = kademe 
 
 | No | İş | K | Kd | Durum / not |
 |---|---|---|---|---|
-| H-1 | Ortak sayfa iskeleti (O-4, O-6 ile birleşir) | K1/K2 | A | Kademeli |
-| H-2 | Hazine masası, kasa listesi, as-of bakiye | K2 | A | E-18, E-35 ile birlikte |
-| H-3 | Günlük kasa/banka raporu | K2 | A | FNS-D204 |
-| H-4 | Çek listesi sütun/filtre/toplam, giriş-çıkış bordrosu | K2 | A | #1377 açık (FNS-D185, FNS-D186) |
-| H-5 | Çek toplu durum işlemi | K3 | A | FNS-D190 |
-| H-6 | Cari 360 genişletme | K1/K2 | A | E-28 ile birlikte |
+| H-1 | Ortak sayfa iskeleti (O-4, O-6 ile birleşir) | K1/K2 | H | Kademeli |
+| H-2 | Hazine masası, kasa listesi, as-of bakiye | K2 | Z | E-18, E-35 ile birlikte (FNS-D204) |
+| H-3 | Günlük kasa/banka raporu | K2 | Z | FNS-D204 |
+| H-4 | Çek listesi sütun/filtre/toplam, giriş-çıkış bordrosu | K2 | H | #1377 açık, açılış şeridi (FNS-D185, FNS-D186) |
+| H-5 | Çek toplu durum işlemi | K3 | H | E-50 (FNS-D190) |
+| H-6 | Cari 360 genişletme | K1/K2 | H | E-28 ile birlikte |
 | H-7 | Ekstrede bilgi amaçlı TL karşılığı + alt özet | K3 | Z | FNS-D189, FNS-D205 |
-| H-8 | Sipariş gerçekleşme sekmesi + sevkiyat raporu | K2 | A | YOL-D143 |
-| H-9 | Sipariş satırı birim sütunları, toplam kutusu | K1 | — | Prova-1 öncesi |
-| H-10 | Stok boy filtresi, lokasyon lejantı | K2 | — | Tamam (KLN-D146) |
-| H-11 | Kur çipi, ana sayfa kur kartı | K1 | — | Tamam |
-| H-12 | Satın alma listesi toplam kg, durum rozetleri | K1/K2 | — | Prova-1 öncesi; tutar sütunu E-21 (KLN-D150) |
-| H-13 | Ön sipariş / bağlantı modeli | — | — | Kapandı: talep → teklif → sipariş (KLN-D143); bağlantı E-46 |
+| H-8 | Sipariş gerçekleşme sekmesi + sevkiyat raporu | K2 | Z | YOL-D143 (sevkiyat raporu E-31'de) |
+| H-9 | Sipariş satırı birim sütunları, toplam kutusu | K1 | Z | Prova-1 öncesi |
+| H-10 | Stok boy filtresi, lokasyon lejantı | K2 | Z | Tamam (#1368; KLN-D146) |
+| H-11 | Kur çipi, ana sayfa kur kartı | K1 | Z | Tamam |
+| H-12 | Satın alma listesi toplam kg, durum rozetleri | K1/K2 | Z | Prova-1 öncesi; tutar sütunu E-21 (KLN-D150) |
+| H-13 | Ön sipariş / bağlantı modeli | — | — | Ön sipariş: talep → teklif → sipariş (KLN-D143); bağlantı: E-46 (SAT-D524, KLN-D143'ü daraltır) |
 
 ### 5.2 Hızlı kazanımlar (yalnız ön yüz, backend hazır)
 
 | No | İş | Alan | K | B | Kd |
 |---|---|---|---|---|---|
-| E-01 | Cari 360'a "Tahsilat taslağı", "Çek/senet al", "Verilen çek", "Giden ödeme" bağlantıları; tahsilat listesinde cari seçicili "Yeni" | Finans | K1 | S | A |
-| E-02 | Giden ödeme listesi: cari, banka, para birimi sütunları, Türkçe durum (O-8), tarih seçici; belge kimliği ve sürüm elle yazılmaz | Finans | K1 | S | A |
-| E-03 | Limit, teminat ve ekstrede GUID alanları yerine cari seçici (O-1) | Finans | K1 | M | A |
-| E-04 | Satış faturası detayında sunucunun satır, KDV grubu, toplam ve kur verisi | Satış | K1 | S | A |
-| E-05 | Eski "fatura kaydı bu sürümde yok" notlarının kaldırılması | Satış | K1 | S | A |
-| E-06 | Satış siparişi detayı: sekmeler ve eylem çubuğu üstte, belge no kopyala (O-4) | Satış | K1 | S | A |
-| E-07 | Satın alma siparişi detayında "PDF indir" (uç var) | Satın alma | K1 | S | A |
-| E-08 | Satın alma siparişi detayında sekmeler | Satın alma | K1 | M | A |
-| E-09 | Satırdan "Mal kabul et", form çekmecede; telefona uygun | Satın alma | K1 | M | A |
-| E-10 | Stok satır menüsüne "Etiket bas" ve "Transfer planla" | Stok | K1 | S | A |
-| E-11 | Ürün kartından "Bu ürünün stoku" ve "Fiyat listeleri" bağlantıları | Ürün | K1 | S | A |
-| E-12 | "Siparişi tamamla" gizlenmesin; pasif ve "eksik: …" yazsın | Satış | K1 | S | A |
-| E-13 | Siparişten "Yükleme talimatı oluştur"; talimat listesinde cari adı; irsaliye no tıklanır | Satış/Lojistik | K1 | M | A |
-| E-14 | Transfer ekranında sevk/iptal paneli görünürlük koşulunun doğrulanması (olası hata; açık PR #1099 ile çakışma kontrolü) | Stok | K1 | S | A |
-| E-15 | Toplu mal kabul formu (backend hazır) | Satın alma | K1 | M–L | A |
-| E-16 | Üretim emri detayı: sekmeler, yapışkan eylem çubuğu, mobil düzen | Üretim | K1 | M | A |
-| E-17 | Satış faturası listesine "Excel'e aktar" (uç var; E-44 kuralıyla) | Satış | K1/K2 | S | A |
+| E-01 | Cari 360'a "Tahsilat taslağı", "Çek/senet al", "Verilen çek", "Giden ödeme" bağlantıları; tahsilat listesinde cari seçicili "Yeni" | Finans | K1 | S | H |
+| E-02 | Giden ödeme listesi: cari, banka, para birimi sütunları, Türkçe durum (O-8), tarih seçici; belge kimliği ve sürüm elle yazılmaz | Finans | K1 | S | H |
+| E-03 | Limit, teminat ve ekstrede GUID alanları yerine cari seçici (O-1) | Finans | K1 | M | H |
+| E-04 | Satış faturası detayında sunucunun satır, KDV grubu, toplam ve kur verisi | Satış | K1 | S | H |
+| E-05 | Eski "fatura kaydı bu sürümde yok" notlarının kaldırılması | Satış | K1 | S | H |
+| E-06 | Satış siparişi detayı: sekmeler ve eylem çubuğu üstte, belge no kopyala (O-4) | Satış | K1 | S | H |
+| E-07 | Satın alma siparişi detayında "PDF indir" (uç var) | Satın alma | K1 | S | H |
+| E-08 | Satın alma siparişi detayında sekmeler | Satın alma | K1 | M | H |
+| E-09 | Satırdan "Mal kabul et", form çekmecede; telefona uygun | Satın alma | K1 | M | H |
+| E-10 | Stok satır menüsüne "Etiket bas" ve "Transfer planla" | Stok | K1 | S | H |
+| E-11 | Ürün kartından "Bu ürünün stoku" ve "Fiyat listeleri" bağlantıları | Ürün | K1 | S | H |
+| E-12 | "Siparişi tamamla" gizlenmesin; pasif ve "eksik: …" yazsın | Satış | K1 | S | H |
+| E-13 | Siparişten "Yükleme talimatı oluştur"; talimat listesinde cari adı; irsaliye no tıklanır | Satış/Lojistik | K1 | M | H |
+| E-14 | Transfer ekranında sevk/iptal paneli görünürlük koşulunun doğrulanması (olası hata; açık PR #1099 ile çakışma kontrolü) | Stok | K1 | S | H |
+| E-15 | Toplu mal kabul formu (backend hazır) | Satın alma | K1 | M–L | H |
+| E-16 | Üretim emri detayı: sekmeler, yapışkan eylem çubuğu, mobil düzen | Üretim | K1 | M | H |
+| E-17 | Satış faturası listesine "Excel'e aktar" (uç var; E-44 kuralıyla) | Satış | K1/K2 | S | H |
 | E-18 | Kasa ana kayıt ekranı: liste, öneri/onay, pasife alma (backend hazır) | Finans | K1/K2 | M | Z |
 
 ### 5.3 Okuma ve uç nokta işleri (K2)
 
 | No | İş | Alan | K | B | Kd | Karar |
 |---|---|---|---|---|---|---|
-| E-19 | Okunur görünen ad portu (O-3) | Çapraz | K2 | M | A | — |
-| E-20 | Satın alma siparişi toplam kartı (net, KDV, tevkifat, ödenecek) | Satın alma | K2 | M | A | — |
-| E-21 | Liste kiti (O-6): sipariş listelerinde yetkili tutar ve para birimine göre alt toplam | Çapraz | K2 | L | A | KLN-D150 |
-| E-22 | Stok listesi: sunucu ürün toplamı, adet/metre sütunları | Stok | K2 | M | A | KIM-D146, KLN-D151 |
+| E-19 | Okunur görünen ad portu (O-3) | Çapraz | K2 | M | H | — |
+| E-20 | Satın alma siparişi toplam kartı (net, KDV, tevkifat, ödenecek) | Satın alma | K2 | M | H | — |
+| E-21 | Liste kiti (O-6): sipariş listelerinde yetkili tutar ve para birimine göre alt toplam | Çapraz | K2 | L | H | KLN-D150 |
+| E-22 | Stok listesi: sunucu ürün toplamı, adet/metre sütunları | Stok | K2 | M | H | KIM-D146, KLN-D151 |
 | E-23 | Hazır stok raporu | Stok/Rapor | K2 | M | Z | YOL-D143, YOL-D144 |
-| E-24 | Sunucu PDF'leri: sevkiyat raporu, üretim fişi, cari ekstre, çek bordrosu | Çapraz | K2 | M | A | Şablon ekran incelemesinde |
-| E-25 | Banka bakiyesi: hareket bakiyesi + ekstre bakiyesi yan yana, fark uyarısı | Finans | K2 | M | A | FNS-D203 |
-| E-26 | Üretim emri listesi: okunur emir no, müşteri, sipariş, termin, filtreler | Üretim | K2 (+K3 seri) | M | A | URT-D120 |
-| E-27 | Plan ↔ satış satırı bağlama ekranı + satış satırından "Üretim planı oluştur" | Üretim/Satış | K2/K3 | M | A | URT-D121 |
-| E-28 | Cari 360'a "Tahsilatlar ve ödemeler"; cari listesine yetkili bakiye ve şehir | Cari | K2 | M | A | — |
-| E-29 | Çek listesi filtreleri (durum, vade, banka) | Finans | K2 | S | A | H-4 ile |
-| E-30 | Alış faturasında fatura ↔ kabul ↔ sipariş üç kolon karşılaştırma | Satın alma | K2 | M | A | — |
+| E-24 | Sunucu PDF'leri: sevkiyat raporu, üretim fişi, cari ekstre, çek bordrosu | Çapraz | K2 | M | H | Şablon ekran incelemesinde |
+| E-25 | Banka bakiyesi: hareket bakiyesi + ekstre bakiyesi yan yana, fark uyarısı | Finans | K2 | M | H | FNS-D203 |
+| E-26 | Üretim emri listesi: okunur emir no, müşteri, sipariş, termin, filtreler | Üretim | K2 (+K3 seri) | M | H | URT-D120 |
+| E-27 | Plan ↔ satış satırı bağlama ekranı + satış satırından "Üretim planı oluştur" | Üretim/Satış | K2/K3 | M | H | URT-D121 |
+| E-28 | Cari 360'a "Tahsilatlar ve ödemeler"; cari listesine yetkili bakiye ve şehir | Cari | K2 | M | H | — |
+| E-29 | Çek listesi filtreleri (durum, vade, banka) | Finans | K2 | S | H | H-4 ile |
+| E-30 | Alış faturasında fatura ↔ kabul ↔ sipariş üç kolon karşılaştırma | Satın alma | K2 | M | H | — |
 | E-31 | Raporlar menü grubu + sevkiyat raporu, cari bakiye listesi (para birimi bazında), irsaliye satış/alış/fark raporu | Rapor | K1/K2 | L | Z | YOL-D143, KLN-D140 (#1383) |
 
 ### 5.4 Para, stok, yetki, şema veya modüller arası işler (K3)
 
 | No | İş | Alan | K | B | Kd | Karar |
 |---|---|---|---|---|---|---|
-| E-32 | Satır Giriş Masası (satış ve satın almada ortak): a) sunucu satır önizlemesi, b) tablo ızgarası + yapışkan toplam + klavye, c) ürün bulucu + kullanılabilir stok, d) cari durumu paneli, e) fiyat listesinden otomatik fiyat + sapma rozeti, f) iskonto tutarı ve vade farkı girişte, g) teklif toplamı + teklif PDF'i | Satış/Satın alma | K3 + K2 | L | A | SAT-D520 … SAT-D523 |
-| E-33 | Talepten satın alma siparişi; talep satırı birden çok siparişe bölünür, kalan izlenir | Satın alma | K3 | M | A | ALS-D150 |
-| E-34 | Satın alma siparişi detayında "Onaylarım'da karar ver" bağlantısı | Satın alma | K1 | S | A | ALS-D151 |
+| E-32 | Satır Giriş Masası (satış ve satın almada ortak): a) sunucu satır önizlemesi, b) tablo ızgarası + yapışkan toplam + klavye, c) ürün bulucu + kullanılabilir stok, d) cari durumu paneli, e) fiyat listesinden otomatik fiyat + sapma rozeti, f) iskonto tutarı ve vade farkı girişte, g) teklif toplamı + teklif PDF'i | Satış/Satın alma | K3 + K2 | L | H | SAT-D520 … SAT-D523 |
+| E-33 | Talepten satın alma siparişi; talep satırı birden çok siparişe bölünür, kalan izlenir | Satın alma | K3 | M | H | ALS-D150 |
+| E-34 | Satın alma siparişi detayında "Onaylarım'da karar ver" bağlantısı | Satın alma | K1 | S | H | ALS-D151 |
 | E-35 | Kasa tahsilat/tediye hareketi, kasa bakiyesi, günlük rapor; dört göz | Finans | K3 | L | Z | FNS-D204 |
-| E-36 | Cari mahsup ekranı (backend hazır) | Finans | K3 | M | A | FNS-D157, FNS-D180 |
-| E-37 | Bildirim zili, okundu işareti, olay aboneliği | Platform | K3 | M | A | KLN-D153 |
-| E-38 | Mal kabulde tedarikçi irsaliye no/tarihi, menşe, kalite | Satın alma/Stok | K3 (şema) | M | A | ALS-D152 |
-| E-39 | Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı ve telefonu (maskeli); TC kimlik no saklama kararına kadar kapalı | Lojistik | K3 (şema) | M | A | LOJ-D31 |
-| E-40 | Ürün sözlük/aile değer yönetimi: ürün yöneticisi, sürümlü, ikinci kişi onaylı | Ürün | K3 | M–L | A | KIM-D147, KIM-D148 |
+| E-36 | Cari mahsup ekranı (backend hazır) | Finans | K3 | M | H | FNS-D157, FNS-D180 |
+| E-37 | Bildirim zili, okundu işareti, olay aboneliği | Platform | K3 | M | H | KLN-D153 |
+| E-38 | Mal kabulde tedarikçi irsaliye no/tarihi, menşe, kalite | Satın alma/Stok | K3 (şema) | M | H | ALS-D152 |
+| E-39 | Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı ve telefonu (maskeli); TC kimlik no saklama kararına kadar kapalı | Lojistik | K3 (şema) | M | H | LOJ-D31 |
+| E-40 | Ürün sözlük/aile değer yönetimi: ürün yöneticisi, sürümlü, ikinci kişi onaylı | Ürün | K3 | M–L | H | KIM-D147, KIM-D148 |
 | E-41 | DBS limit/boşluk takibi (müşteri ve tedarikçi yönü) | Finans | K3 | L | Z | FNS-D201, FNS-D3 |
 | E-42 | Şirket kredi kartı takibi | Finans | K3 | M–L | Z | FNS-D201 |
 | E-43 | Veri kapsamı "kendi / tüm kayıtlar" ve "fiyat görme" izni, sunucu tarafında; yeni izin adları | Platform/Çapraz | K3 | L | Z | ROL-D60 |
 | E-44 | Bütün listelerde "Excel'e aktar", sunucuda dosya, denetim kaydı, fiyat izni yoksa fiyat sütunu yok | Platform/Çapraz | K3 | M–L | Z | KLN-D152 |
 | E-45 | Cari ekstrede bilgi amaçlı TL karşılığı ve para birimi bazında alt özet (H-7) | Finans | K3 | M | Z | FNS-D189, FNS-D205 |
-| E-46 | Bağlantı: satış sözleşmesi, sipariş satırının sözleşmeye bağlanması, kalan düşümü, "bağlantı kalan" raporu | Satış | K3 | L | A | SAT-D524 |
-| E-47 | Satırdan taslak ürün kartı (ürün oluşturma yetkisiyle; onaysız satılmaz) | Ürün | K2/K3 | S–M | A | KIM-D145 |
+| E-46 | Bağlantı: satış sözleşmesi, sipariş satırının sözleşmeye bağlanması, kalan düşümü, "bağlantı kalan" raporu | Satış | K3 | L | H | SAT-D524 |
+| E-47 | Satırdan taslak ürün kartı (ürün oluşturma yetkisiyle; onaysız satılmaz) | Ürün | K2/K3 | S–M | H | KIM-D145 |
 | E-48 | Reddedilen taslak satın alma siparişini hazırlayanın gerekçeli iptali | Satın alma | K3 | M | Z | ALS-D144 |
-| E-49 | Reddedilen belgenin onaya dönüşü (düzeltince otomatik + "Yeniden onaya gönder"), 26 onay türü | Çapraz | K3 | L | A | KLN-D142 |
-| E-50 | Çek toplu durum işlemi (H-5) | Finans | K3 | M | A | FNS-D190 |
-| E-51 | Yeniden deneme uyarı metinleri, bütün modüller | Çapraz | K1 | M | A | KLN-D141 (#1381 açık) |
-| E-52 | Karşılıksız çek riski ve sınırı, yaşlandırmada "vadesi bugün" | Finans | K3 | M | A | #1380 EK6 kararları |
+| E-49 | Reddedilen belgenin onaya dönüşü (düzeltince otomatik + "Yeniden onaya gönder"), 26 onay türü | Çapraz | K3 | L | H | KLN-D142 |
+| E-50 | Çek toplu durum işlemi (H-5) | Finans | K3 | M | H | FNS-D190 |
+| E-51 | Yeniden deneme uyarı metinleri, bütün modüller | Çapraz | K1 | M | H | KLN-D141 (#1381 açık) |
+| E-52 | Karşılıksız çek riski ve sınırı, yerine verilen çekte çift sayım, yaşlandırmada "vadesi bugün" | Finans | K3 | M | Z | SAT-D509–D512, YOL-D129 (#1380); kısmen tren-11'de (#1365, #1376), #1384 açık |
+| E-53 | Ana sayfa grafikleri | Ana sayfa | K1/K2 | M | Z | KLN-D134, KLN-D138, KLN-D139 (prova-1 öncesi) |
+| E-54 | Rapor grafikleri | Rapor | K1/K2 | M | H | KLN-D138 (provalar arası) |
+| E-55 | KPI, brüt marj, DSO/DPO, yönetim gelir tablosu hesaplayıcıları (kapalı anahtarla) | Rapor/Finans | K3 | L | S | YOL-D130–D137, SAT-D513, FNS-D187, FNS-D188 (#1380); golden Sinan onayına bağlı (GOV-D25); kullanım Ocak 2027 (FNS-D184) |
+| E-56 | Cam teması varsayılanı | UI | K1 | S | Z | KLN-D144 (#1380); durum doğrulanır |
 
 ## 6. Şeritler
 
@@ -206,13 +219,13 @@ yazılır.
 | Şerit | İşler | Not |
 |---|---|---|
 | Ş1 Satış | E-04, E-05, E-06, E-12, E-13, E-17, E-32, E-46, E-47, H-8, H-9 | E-32 en büyük iş; önce O-5 önizleme uç noktası |
-| Ş2 Satın alma | E-07, E-08, E-09, E-15, E-19, E-20, E-30, E-33, E-34, E-38, E-48, İP-14 | E-48 ayrı K3 dilim |
-| Ş3 Stok ve ürün | E-10, E-11, E-14, E-22, E-23, E-40, İP-18 | E-14 için #1099 kontrolü |
-| Ş4 Finans ve cari | E-01, E-02, E-03, E-18, E-25, E-28, E-29, E-35, E-36, E-41, E-42, E-45, E-50, E-52, H-2, H-3, H-6 | Açılış şeridi (İP-04…08) ve H-4 (#1377) ile dosya paylaşır |
-| Ş5 Platform, üretim, lojistik, rapor | E-16, E-21, E-24, E-26, E-27, E-31, E-37, E-39, E-43, E-44, E-49 | E-43 ve E-44 bütün listelere dokunur; önce platform parçası |
-| Açılış şeridi | İP-04 … İP-08 | Ayrı oturum |
-| UX şeridi | E-51, H-4, Glass takipleri | Ayrı oturum |
-| Ana oturum | İP-10, İP-11, İP-20, İP-21 (#1383), İP-24, İP-25, tren yönetimi | — |
+| Ş2 Satın alma | E-07, E-08, E-09, E-15, E-19, E-20, E-30, E-33, E-34, E-38, E-48, H-12, İP-14, İP-15 | E-48 ayrı K3 dilim |
+| Ş3 Stok ve ürün | E-10, E-11, E-14, E-22, E-23, E-40, İP-18, İP-19 | E-14 için #1099 kontrolü |
+| Ş4 Finans ve cari | E-01, E-02, E-03, E-18, E-25, E-28, E-29, E-35, E-36, E-41, E-42, E-45 (H-7), E-50, H-2, H-3, H-5, H-6, İP-16, İP-17 | Açılış şeridi (İP-04…08, H-4 #1377, E-52 #1384) ile dosya paylaşır |
+| Ş5 Platform, üretim, lojistik, rapor | E-16, E-21, E-24, E-26, E-27, E-31, E-37, E-39, E-43, E-44, E-49, E-53, E-54, E-55, H-1, İP-12, İP-13, İP-26 | E-43 ve E-44 bütün listelere dokunur; önce platform parçası |
+| Açılış şeridi | İP-04 … İP-08, H-4 (#1377), E-52 (#1384) | Ayrı oturum |
+| UX şeridi | E-51, E-56, Glass takipleri | Ayrı oturum; liste dosyalarında Ş1–Ş4 sonra (yeni metinleri onların üstünden yapar) |
+| Ana oturum | İP-09, İP-10, İP-11, İP-20, İP-21 (#1383), İP-22 ve İP-23 (S), İP-24, İP-25, tren yönetimi | İP-01 … İP-03, H-10, H-11 tamam; H-13 kapandı |
 
 Sıra: önce ortak parçalar (O-1, O-4, O-6, O-8, E-43 sunucu süzgeci), sonra ekran işleri. Z kademesi her şeritte
 önce gelir.
@@ -222,12 +235,16 @@ Sıra: önce ortak parçalar (O-1, O-4, O-6, O-8, E-43 sunucu süzgeci), sonra e
 - **Kapsam büyük.** Bu listede 50'den fazla iş var; 20'den fazlası K3 ve her biri iki bağımsız review ister. 15–24
   Aralık arasında 8 iş günü, 19–20 Aralık'ta merge yok. Hepsinin 24 Aralık'ta yeşil olması paralel şeritlerle bile
   yüksek risklidir.
-- **Önce Z.** Kapasite yetmezse Z kademesi (İP açılış zinciri, İP-08, İP-10, İP-20, E-18, E-23, E-31, E-35, E-41,
-  E-42, E-43, E-44, E-45, E-48) önce biter. A kademesinden yetişmeyenler 24 Aralık'ta Sinan'a liste olarak yazılır
-  (YOL-D140).
+- **Önce Z.** Kapasite yetmezse §4 ve §5'te Kd sütunu Z olan bütün satırlar önce biter. Z işi yetişmezse açılış
+  için dur/devam sorusu olarak hemen Sinan'a yazılır (YOL-D94). H kademesinden yetişmeyenler 24 Aralık'ta Sinan'a
+  liste olarak yazılır (YOL-D140).
+- **Z listesi de büyük.** Faz A pilot ön koşulları (İP-12, İP-14 … İP-19) ve "canlıdan önce" kararları Z'ye girince Z
+  satırlarının hepsinin 24 Aralık'a yetişmesi de yüksek risklidir. Bu risk 18 Aralık'ta (prova-1 öncesi) yeniden
+  ölçülür ve Sinan'a yazılır.
 - **Provada denenmeyen kod.** 24 Aralık'tan sonra giren kod prova-2'de denenmez; bu yüzden kesim kaydırılmaz.
 - **Sinan'a bağlı olanlar.** İP-09 (ortam), İP-17 (Mikro örnek dosyası), İP-18 (aile taslağı), İP-20 (Q-PEOPLE),
-  E-43 rol ataması (ROL-D60), E-39 TC kimlik no saklama süresi (LOJ-D31).
+  E-43 izin adları ve rol ataması (ROL-D60), E-39 TC kimlik no saklama süresi (LOJ-D31), E-44 fatura dışa
+  aktarım izni (KLN-D152), E-55 golden onayları (GOV-D25), prova-2 merge dondurması (YOL-D140).
 - **Çakışma.** E-43 ve E-44 bütün liste uçlarına dokunur; diğer şeritlerin liste işleriyle aynı dosyaları değiştirir.
   Bu yüzden platform parçası önce gelir, ekranlar sonra bağlanır.
 - **Açık eski PR'lar.** #1099 (transfer sevki), #1102, #1109 (kasa ana kaydı), #1150, #1155, #1093/#1097 ve #760
@@ -236,11 +253,10 @@ Sıra: önce ortak parçalar (O-1, O-4, O-6, O-8, E-43 sunucu süzgeci), sonra e
 
 ## 8. Alınmayacaklar
 
-Mevcut sistemdeki şu davranışlar alınmaz (YOL-D145): ürün kartından doğrudan stok düzeltme; elle ürün kodu; belge
-kanıtı olmadan transfer ve irsaliyeyi tek kayıtta oluşturma; ekranda birim formülü; örtük durum değişikliği; elle kur
-bülteni; elle net tonaj; irsaliye ve fatura akışına paralel serbest fatura; onaysız iki yönlü dış muhasebe aktarımı;
-kullanıcı başına tek rol; yalnız ekranda verilen "hepsi" kapsamı; ana sayfada haber ve hava durumu; ikincil kur
-modeli (FNS-D202); toplu "satışa hazır" bayrağı (KIM-D148); teklifte stok rezervi (SAT-D525).
+Karara bağlı olanlar: teklifte stok rezervi (SAT-D525), şimdilik irsaliye birleştirme kuralı (LOJ-D30, canlıda
+ölçülür), ikincil kur ve kur pozisyonu modeli (FNS-D202), toplu "satışa hazır" bayrağı (KIM-D148). Ekran karşılaştırma
+raporlarındaki diğer "alınmasın" önerileri karar değildir; mevcut sistemdeki bir davranış istenirse önce mevcut
+kurallarla karşılaştırılır ve gerekirse Sinan'a sorulur.
 
 ## 9. Güncelleme
 
