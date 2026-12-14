@@ -32,6 +32,31 @@ describe('purchasing read contract', () => {
     }
   })
 
+  it('H-12: carries the per-unit totals and receipt badge together, exactly, on list and detail; never half or malformed', () => {
+    const quantityTotals = [
+      { unitId: line.unitId, unitKind: 'Kilogram', ordered: '2000.0', accepted: '1000', remaining: '1000.0' },
+      { unitId: '88888888-8888-4888-8888-888888888888', unitKind: 'Piece', ordered: '40', accepted: '0', remaining: '40' },
+    ]
+    const receipt = { ...summary, quantityTotals, receiptState: 'Partial' }
+    const listed = decodePurchaseOrderList({ items: [{ ...receipt, pricePending: false }], nextCursor: null })?.items[0]
+    expect(listed?.quantityTotals).toEqual(quantityTotals)
+    expect(listed?.receiptState).toBe('Partial')
+    expect(listed?.pricePending).toBe(false)
+    expect(decodePurchaseOrderDetail({ order: receipt, lines: [line] })?.order.receiptState).toBe('Partial')
+    expect(decodePurchaseOrderList({ items: [{ ...summary, quantityTotals: [], receiptState: 'None' }], nextCursor: null })?.items[0].quantityTotals).toEqual([])
+    for (const bad of [
+      { ...summary, quantityTotals },
+      { ...summary, receiptState: 'None' },
+      { ...receipt, receiptState: 'Received' },
+      { ...receipt, quantityTotals: null },
+      { ...receipt, quantityTotals: [{ ...quantityTotals[0], unitKind: 'Ton' }] },
+      { ...receipt, quantityTotals: [{ ...quantityTotals[0], ordered: '-1' }] },
+      { ...receipt, quantityTotals: [{ ...quantityTotals[0], extra: 1 }] },
+    ]) {
+      expect(decodePurchaseOrderList({ items: [bad], nextCursor: null })).toBeNull()
+    }
+  })
+
   it('decodes exact list and detail shapes', () => {
     expect(decodePurchaseOrderList({ items: [summary], nextCursor: null })?.items[0].companyId).toBe(COMPANY_GDC)
     const detail = decodePurchaseOrderDetail({ order: summary, lines: [line] })

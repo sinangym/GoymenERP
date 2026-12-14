@@ -618,6 +618,20 @@ export interface DraftDetail {
   readonly isOwnDecisionRestricted: boolean
   /** SAT-D167 (EK24, additive): the lines a line revision removed (passive), in line order; absent when there is none. */
   readonly removedLines?: readonly DraftRemovedLine[]
+  /**
+   * hubvogal H-9 (additive, the draft READ only): the active lines' quantities summed per order unit by the server, in line
+   * order. Different units are never added or converted (S-3); absent on a command answer.
+   */
+  readonly quantityTotals?: readonly DraftQuantityTotal[]
+}
+
+/** hubvogal H-9 (`SalesOrderDraftQuantityTotalV1`): one order unit's summed quantity as exact text. */
+export interface DraftQuantityTotal {
+  readonly unitId: string
+  readonly unitCode: string
+  readonly dimensionCode: string
+  readonly isKilogram: boolean
+  readonly quantity: string
 }
 
 export interface DraftMutation {
@@ -1040,7 +1054,7 @@ const DETAIL_KEYS = [
 
 /** `expectedId`: the record the caller asked for. A detail of another record is not an answer. */
 export function decodeDraftDetail(value: unknown, expectedId: string | null): DraftDetail | null {
-  const o = exactWithOptional(value, DETAIL_KEYS, ['removedLines'])
+  const o = exactWithOptional(value, DETAIL_KEYS, ['removedLines', 'quantityTotals'])
   if (o === null) return null
   const draft = decodeDraftSummary(o.draft)
   if (draft === null || (expectedId !== null && draft.id !== expectedId)) return null
@@ -1065,8 +1079,10 @@ export function decodeDraftDetail(value: unknown, expectedId: string | null): Dr
   const approval = decodeApproval(o.approval, draft.approvalState)
   const customerAcceptance = decodeCustomerAcceptance(o.customerAcceptance, draft.revision)
   const removedLines = decodeRemovedLines(o.removedLines, lines, lineIds, lineNos)
+  const quantityTotals = decodeQuantityTotals(o.quantityTotals, lines)
   if (
     removedLines === null ||
+    quantityTotals === null ||
     approval === null ||
     customerAcceptance === null ||
     typeof o.isOwnDraft !== 'boolean' ||
@@ -1088,7 +1104,32 @@ export function decodeDraftDetail(value: unknown, expectedId: string | null): Dr
     isOwnDraft: o.isOwnDraft,
     isOwnDecisionRestricted: o.isOwnDecisionRestricted,
     ...(removedLines === undefined ? {} : { removedLines }),
+    ...(quantityTotals === undefined ? {} : { quantityTotals }),
   }
+}
+
+const QUANTITY_TOTAL_KEYS = ['unitId', 'unitCode', 'dimensionCode', 'isKilogram', 'quantity'] as const
+
+/**
+ * hubvogal H-9: exactly one entry per order unit the active lines use, each unit once and no other unit; the quantity is the
+ * server's exact text, never recomputed here. Absent stays absent; anything malformed fails the whole detail.
+ */
+function decodeQuantityTotals(value: unknown, lines: readonly DraftLine[]): DraftQuantityTotal[] | undefined | null {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) return null
+  const used = new Set(lines.map((line) => line.orderUnitId.toLowerCase()))
+  const seen = new Set<string>()
+  const totals: DraftQuantityTotal[] = []
+  for (const entry of value) {
+    const o = exact(entry, QUANTITY_TOTAL_KEYS)
+    if (
+      o === null || !isReferenceId(o.unitId) || !used.has(o.unitId.toLowerCase()) || seen.has(o.unitId.toLowerCase()) ||
+      !isText(o.unitCode, 200) || !isText(o.dimensionCode, 200) || typeof o.isKilogram !== 'boolean' || !isDecimal(o.quantity, false)
+    ) return null
+    seen.add(o.unitId.toLowerCase())
+    totals.push({ unitId: o.unitId, unitCode: o.unitCode, dimensionCode: o.dimensionCode, isKilogram: o.isKilogram, quantity: o.quantity })
+  }
+  return seen.size === used.size ? totals : null
 }
 
 const REMOVED_LINE_KEYS = [
