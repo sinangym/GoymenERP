@@ -32,8 +32,8 @@ Kurallar:
   Yetişmeyen **Z** işi yeniden etiketlenmez: YOL-D64/YOL-D94'e göre açılış için bir dur/devam sorusudur ve Sinan'a
   hemen yazılır. Sessizce kaydırılmaz, yarım iş açık anahtarla canlıya alınmaz.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
-  aktivasyonu, `OPEN-*` kapatma, `.claude/settings.json`. Yeni izin adlarını kod önerir; izin adı ve rol ataması
-  Sinan'ın onayıyla etkinleşir (ROL-D60).
+  aktivasyonu, `OPEN-*` kapatma, `.claude/settings.json`. Rol dağılımı ROL-D60'tadır (temsilci kendi kayıtları,
+  müdür/muhasebe/GM/admin tümü; fiyat ticari ve finans rollerde). İzin adlarını kod önerir; grant insan kapısıdır.
 - Bu listede AI işi yoktur. AI'nin canlıdaki durumu ayrı karar dosyalarındadır; açık PR #1382 (AI-D78 … AI-D85) bunu
   değiştirmeyi öneriyor. Bu liste o karara bağlı değildir.
 
@@ -148,7 +148,7 @@ Sütunlar: **K** = review sınıfı · **B** = boyut (S/M/L) · **Kd** = kademe 
 | E-03 | Limit, teminat ve ekstrede GUID alanları yerine cari seçici (O-1) | Finans | K1 | M | HDF |
 | E-04 | Satış faturası detayında sunucunun satır, KDV grubu, toplam ve kur verisi | Satış | K1 | S | HDF |
 | E-05 | Eski "fatura kaydı bu sürümde yok" notlarının kaldırılması | Satış | K1 | S | HDF |
-| E-06 | Satış siparişi detayı: sekmeler ve eylem çubuğu üstte, belge no kopyala (O-4) | Satış | K1 | S | HDF |
+| E-06 | Satış siparişi detayı: başlık → özet → eylem çubuğu → sekmeler, belge no kopyala (O-4, KLN-D154) | Satış | K1 | S | HDF |
 | E-07 | Satın alma siparişi detayında "PDF indir" (uç var) | Satın alma | K1 | S | HDF |
 | E-08 | Satın alma siparişi detayında sekmeler | Satın alma | K1 | M | HDF |
 | E-09 | Satırdan "Mal kabul et", form çekmecede; telefona uygun | Satın alma | K1 | M | HDF |
@@ -191,7 +191,7 @@ Sütunlar: **K** = review sınıfı · **B** = boyut (S/M/L) · **Kd** = kademe 
 | E-36 | Cari mahsup ekranı (backend hazır) | Finans | K3 | M | HDF | FNS-D157, FNS-D180 |
 | E-37 | Bildirim zili, okundu işareti, olay aboneliği | Platform | K3 | M | HDF | KLN-D153 |
 | E-38 | Mal kabulde tedarikçi irsaliye no/tarihi, menşe, kalite | Satın alma/Stok | K3 (şema) | M | HDF | ALS-D152 |
-| E-39 | Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı, telefon ve TC kimlik no (maskeli, 10 yıl saklama) | Lojistik | K3 (şema) | M | HDF | LOJ-D31 |
+| E-39 | Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı, telefon ve TC kimlik no (maskeli, 10 yıl saklama; tam TC yalnız mevcut hassas veri izniyle, denetimli) | Lojistik | K3 (şema) | M | HDF | LOJ-D31 |
 | E-40 | Ürün sözlük/aile değer yönetimi: ürün yöneticisi, sürümlü, ikinci kişi onaylı | Ürün | K3 | M–L | HDF | KIM-D147, KIM-D148 |
 | E-41 | DBS limit/boşluk takibi (müşteri ve tedarikçi yönü) | Finans | K3 | L | Z | FNS-D201, FNS-D3 |
 | E-42 | Şirket kredi kartı takibi | Finans | K3 | M–L | Z | FNS-D201 |
@@ -244,7 +244,7 @@ Sıra: önce ortak parçalar (O-1, O-4, O-6, O-8, E-43 sunucu süzgeci), sonra e
   ölçülür ve Sinan'a yazılır.
 - **Provada denenmeyen kod.** 24 Aralık'tan sonra giren kod prova-2'de denenmez; bu yüzden kesim kaydırılmaz.
 - **Sinan'a bağlı olanlar.** İP-09 (ortam), İP-17 (Mikro örnek dosyası), İP-18 (aile taslağı), İP-20 (Q-PEOPLE),
-  E-43 izin adları ve rol ataması (ROL-D60), E-55 golden onayları (GOV-D25).
+  E-43 grant'ı (rol dağılımı ROL-D60'ta karara bağlandı; grant insan kapısı), E-55 golden onayları (GOV-D25).
 - **Çakışma.** E-43 ve E-44 bütün liste uçlarına dokunur; diğer şeritlerin liste işleriyle aynı dosyaları değiştirir.
   Bu yüzden platform parçası önce gelir, ekranlar sonra bağlanır.
 - **Açık eski PR'lar.** #1099 (transfer sevki), #1102, #1109 (kasa ana kaydı), #1150, #1155, #1093/#1097 ve #760
