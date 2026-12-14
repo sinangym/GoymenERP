@@ -221,20 +221,31 @@ internal static class FinanceDishonouredInstrumentLink
     }
 
     /// <summary>
-    /// SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla"): an unlinked dishonoured instrument's documentary amount is its
-    /// face value capped by what is left of its currency's open receivable pool (<paramref name="pool"/>, default when the
-    /// account has none), never below zero; <paramref name="left"/> is the pool after it.
+    /// SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla"), 7704604342 item 1 and 7708109041: a dishonoured instrument's
+    /// documentary amount out of the one pool of its currency (unlinked open items + linked instruments' remaining − covering
+    /// portfolio / bank face values; <see cref="FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync"/>): what it asks for
+    /// (a linked one its remaining, a live unlinked one its face value) capped by what is left of <paramref name="pool"/>
+    /// (default when there is none), never below zero; <paramref name="left"/> is the pool after it.
     /// </summary>
+    internal static FinanceExactDecimalText Capped(FinanceExactDecimalText amount, FinanceExactDecimalText pool,
+        out FinanceExactDecimalText left)
+    {
+        var zero = amount.Subtract(amount);
+        var available = pool.CompareTo(zero) > 0 ? pool : zero;
+        var wanted = amount.CompareTo(zero) > 0 ? amount : zero;
+        var capped = wanted.CompareTo(available) < 0 ? wanted : available;
+        left = available.Subtract(capped);
+        return capped;
+    }
+
+    /// <summary><see cref="Capped"/> of a face value text (false when it is not a positive exact decimal).</summary>
     internal static bool TryCapped(string amountText, FinanceExactDecimalText pool, out FinanceExactDecimalText capped,
         out FinanceExactDecimalText left)
     {
         capped = default;
         left = default;
         if (!FinanceExactDecimalText.TryParsePositive(amountText, out var amount)) return false;
-        var zero = amount.Subtract(amount);
-        var available = pool.CompareTo(zero) > 0 ? pool : zero;
-        capped = amount.CompareTo(available) < 0 ? amount : available;
-        left = available.Subtract(capped);
+        capped = Capped(amount, pool, out left);
         return true;
     }
 

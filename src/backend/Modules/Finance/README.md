@@ -1308,6 +1308,15 @@ SINAN-CEVAP 7655514554:
   dağıtımdan önce. Altın örnek: fatura 100, karşılıksız çek 100, portföy çeki 100 → evraklı risk 100 (önceden 200). Çift
   düşme yoktur: satış riski = max(0, bakiye − karşılık) + evraklı; karşılıksız çekin sınırlı tutarı ikisinde de aynıdır ve
   portföy çeklerinin bıraktığı alacağı geçmez.
+  **SINAN-CEVAP 7708109041 ("Açılış ve canlı aynı davranır"):** bağlı karşılıksız evrak (açılış `KarsiliksizEvrak` bağı ve
+  #1365'in yeniden açılan kalemi) de aynı havuzdan pay alır. Havuz (döviz başına, en az 0) = bağsız açık kalemler (bu hesabın
+  payıyla) + her bağlı evrakın kalanı (yüz − tahsil) − karşılık kümesindeki portföy/banka yüzleri. Dağıtım iki geçiştir, her biri
+  en eskiden: önce bağlı evrak min(kalan, havuz), sonra bağsız canlı evrak min(yüz, havuz). Karşılık yoksa her evrakın tutarı
+  öncekiyle birebir aynıdır (bakiye devri dahil). Altın örnek: KarsiliksizEvrak 100 + açılış evrakı 100 + portföy çeki 100 →
+  evraklı risk 100 (önceden 200). Havuz durum adımı atmaz: bağlı evrakın 4/5 ↔ 10 adımı yalnız kaleminin kalanına bağlıdır.
+  Bugünkü risk görünümü bağlı evrakta da bu tutarı gösterir; geçmiş günün görünümü değişmez.
+  **Geri alınabilir uygulama ayrıntısı:** "önce bağlı, sonra bağsız" sırası (tek karışık sırada eski bir bağsız çek bağlı
+  evrakın kendi kaleminin payını alabilirdi; devirde toplam da değişebilirdi).
   **SINAN-CEVAP 7699654748:** kredi paneli (ve teminat hesabı görünümü) evraklı riski satış riskiyle aynı kuralla
   (`FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync`, tek yer) gösterir; iki rakam aynıdır. Geçmiş tarihli
   çek/senet risk görünümü (`GET /api/v1/finance/customer-instruments/risk`) bağsız canlı karşılıksız evrakı tam tutarıyla

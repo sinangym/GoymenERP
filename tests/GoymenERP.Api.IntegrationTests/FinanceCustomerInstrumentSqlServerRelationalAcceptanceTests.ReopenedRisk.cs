@@ -341,6 +341,33 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         Assert.Equal([30.00m], risk.BalanceDeductions!.Amounts.Select(amount => amount.Amount));
     }
 
+    [SqlServerFact]
+    public async Task A_covering_portfolio_cheque_takes_its_receivable_out_of_an_opening_KarsiliksizEvrak_cheques_risk_today()
+    {
+        // SINAN-CEVAP 7708109041 golden: KarsiliksizEvrak item 100, its opening bounced cheque 100, a portfolio cheque 100 ->
+        // documentary 100 (it was 200), in the Sales risk and in today's risk view; a past day's view keeps the dated 100.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var cheque = await SeedOpeningBouncedChequeAsync(run, owners, "SENTETIK-KE-HAVUZ-1", "100.00");
+        await SeedDishonouredItemAsync(run, owners, "100.00", cheque);
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+
+        await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-KE-HAVUZ-PORTFOY-1", Money = new MoneyText("100.00", Currency),
+        });
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+
+        var today = await RiskViewAsync(run, owners, new DateOnly(2099, 12, 31));
+        Assert.Equal((0, "0.00"), (today.Dishonoured.Count, today.Dishonoured.Amount.Money!.Amount));
+        Assert.Equal((1, "100.00"), (today.OpenExposure.Count, today.OpenExposure.Amount.Money!.Amount));
+        var past = await RiskViewAsync(run, owners, new DateOnly(2026, 12, 10));
+        Assert.Equal((1, "100.00"), (past.Dishonoured.Count, past.Dishonoured.Amount.Money!.Amount));
+        // The pool changes no status: the cheque stays bounced until its item is collected.
+        Assert.Equal("4|1", await InstrumentAsync(run, cheque));
+    }
+
     private static async Task<bool> UncappedAsync(Run run, Owners owners, DateOnly asOf)
     {
         await using var reader = run.Instruments(CompanyA, owners);
