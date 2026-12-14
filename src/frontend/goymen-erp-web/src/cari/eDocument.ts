@@ -302,7 +302,7 @@ export const E_DOCUMENT_TEXT = {
     [E_DOCUMENT_PROBLEM_CODE.versionConflict]:
       'Kayıt siz düzenlerken başka biri tarafından değiştirildi. Güncel bilgiler yüklendi; değişikliğinizi yeniden yapın.',
     [E_DOCUMENT_PROBLEM_CODE.notFound]: 'Kayıt bulunamadı veya bu şirkette kullanılamıyor.',
-    [E_DOCUMENT_PROBLEM_CODE.idempotencyConflict]: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
+    [E_DOCUMENT_PROBLEM_CODE.idempotencyConflict]: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; bu istek kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [E_DOCUMENT_PROBLEM_CODE.taxIdentityRequired]:
       'Bu carinin VKN/TCKN bilgisi yok; e-Belge durumu kaydedilemez. Önce cari kimlik bölümünden numara girin.',
     [E_DOCUMENT_PROBLEM_CODE.accountInactive]:

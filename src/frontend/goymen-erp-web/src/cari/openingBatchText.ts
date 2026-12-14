@@ -63,6 +63,7 @@ export const CARI_OPENING_TEXT = {
   excludedResult: (applied: number, excluded: number) =>
     `${excluded} satır gerekçeyle çıkarıldı; ${applied} satır carilere eşli.`,
   decisionReplay: 'Bu karar daha önce kaydedilmişti; ikinci kez kaydedilmedi.',
+  previewUnknown: 'Dosya denetlenemedi (bağlantı veya sunucu yanıtı). Bu adımda kayıt oluşmaz; “Önizle” düğmesiyle yeniden deneyin.',
   unknownOutcome: 'Sonuç belirsiz (bağlantı veya sunucu yanıtı). Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   incompleteTitle: 'Uygulama tamamlanmadı',
   incompleteDetail: (applied: number, total: number) =>
@@ -208,7 +209,7 @@ export const CARI_OPENING_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   counterparty_opening_batch_version_conflict: 'Parti siz bakarken değişti; listeyi yenileyin.',
   counterparty_opening_batch_already_decided: 'Bu partiye zaten karar verilmiş.',
   counterparty_opening_batch_self_decision: 'Kendi gönderdiğiniz partiye karar veremezsiniz.',
-  counterparty_opening_batch_idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; ikinci kez kaydedilmedi. Formu yenileyin.',
+  counterparty_opening_batch_idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yenileyin.',
   counterparty_opening_batch_page_invalid: 'Sayfa isteği geçersiz.',
   counterparty_opening_batch_stale: 'Dosya gönderildikten sonra bazı satırların planı değişti; partiyi reddedin ve dosyayı yeniden yükletin.',
   counterparty_opening_batch_apply_refused: 'Parti onaylandı ancak bir grup uygulanırken engel çıktı; engel giderilince uygulamayı sürdürün.',

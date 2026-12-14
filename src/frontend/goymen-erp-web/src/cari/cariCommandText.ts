@@ -501,7 +501,7 @@ export const CARI_COMMAND_TEXT = {
     },
     'idempotency-conflict': {
       title: 'İşlem çakışması',
-      detail: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; ikinci kez kaydedilmedi ve otomatik yinelenmedi.',
+      detail: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; bu istek kaydedilmedi ve otomatik yinelenmedi.',
     },
     'version-conflict': {
       title: 'Kayıt siz düzenlerken değişti',
