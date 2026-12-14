@@ -17,8 +17,10 @@ const fs = nodeProcess.getBuiltinModule('node:fs') as {
 const path = nodeProcess.getBuiltinModule('node:path') as { resolve(...segments: string[]): string }
 
 const root = path.resolve(nodeProcess.cwd(), 'src')
-const CLEARED_MODULES = ['cari', 'inventory', 'manufacturing', 'settings', 'logistics', 'organization', 'product'] as const
+const CLEARED_MODULES = ['cari', 'inventory', 'manufacturing', 'settings', 'logistics', 'organization', 'product', 'work'] as const
 const KEY_WORD = /anahtar/i
+/** Domain terms that use the word for something else (account mapping keys), not the idempotency key. */
+const OTHER_MEANINGS = /eşleme anahtar/gi
 
 const screenSources = (module: string) => fs.readdirSync(path.resolve(root, module), { recursive: true })
   .filter((name) => /\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) && !/Testing\.tsx?$/.test(name))
@@ -31,7 +33,7 @@ describe('Retry texts name the button, not the key (7708216129)', () => {
   it.each(CLEARED_MODULES)('no %s screen source says "anahtar"', (module) => {
     const offenders = screenSources(module).flatMap((name) =>
       fs.readFileSync(path.resolve(root, module, name), 'utf8').split('\n')
-        .flatMap((line, index) => (KEY_WORD.test(line) ? [`${module}/${name}:${index + 1}`] : [])))
+        .flatMap((line, index) => (KEY_WORD.test(line.replace(OTHER_MEANINGS, '')) ? [`${module}/${name}:${index + 1}`] : [])))
     expect(offenders).toEqual([])
   })
 })
