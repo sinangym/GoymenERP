@@ -185,7 +185,7 @@ describe('output correction (UI-14)', () => {
 
     await within(section).findByText('Düzeltmenin sonucu bilinmiyor')
     expect((within(section).getByLabelText('Geri alınacak kg') as HTMLInputElement).disabled).toBe(true)
-    await user.click(within(section).getByRole('button', { name: 'Aynı işlem anahtarıyla yeniden gönder' }))
+    await user.click(within(section).getByRole('button', { name: 'Aynı işlemi yeniden gönder' }))
     await within(section).findByText('Düzeltme kaydedildi')
 
     const [first, second] = posts(recorded)
@@ -204,7 +204,7 @@ describe('output correction (UI-14)', () => {
     const section = await fillCorrection(user)
     await submitAndConfirm(user, section)
     await within(section).findByText('Düzeltmenin sonucu bilinmiyor')
-    await user.click(within(section).getByRole('button', { name: 'Aynı işlem anahtarıyla yeniden gönder' }))
+    await user.click(within(section).getByRole('button', { name: 'Aynı işlemi yeniden gönder' }))
 
     // Two reservations per send: before the request leaves, and for its answer. The shell owns what a 401/403 does to
     // the session and the capability; this section only must not let go of the key of a correction that may be recorded.
@@ -248,7 +248,7 @@ describe('output correction (UI-14)', () => {
     const reopened = await screen.findByRole('region', { name: HEADING })
     await within(reopened).findByText('Düzeltmenin sonucu bilinmiyor')
     expect(within(reopened).queryByRole('button', { name: 'Düzeltmeyi gönder' })).toBeNull()
-    await user.click(within(reopened).getByRole('button', { name: 'Aynı işlem anahtarıyla yeniden gönder' }))
+    await user.click(within(reopened).getByRole('button', { name: 'Aynı işlemi yeniden gönder' }))
     await within(reopened).findByText('Düzeltme kaydedildi')
 
     const [first, second] = posts(recorded)
