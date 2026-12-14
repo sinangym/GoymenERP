@@ -905,6 +905,13 @@ export const ORDER_DETAIL_TEXT = {
   party: 'Cari',
   /** TEK-11: the stored ids stay reachable for support, folded away below the names the user reads. */
   technicalIds: 'Teknik kimlikler',
+  /** E-06: the document number's copy control beside the heading. */
+  copyDocumentNo: 'Kopyala',
+  copyDocumentNoLabel: (documentNo: string) => `${documentNo} belge numarasını kopyala`,
+  copiedDocumentNo: 'Belge numarası kopyalandı.',
+  copyDocumentNoFailed: 'Belge numarası kopyalanamadı; numarayı seçerek elle kopyalayın.',
+  /** E-06: the order-level cards (status, totals, risk, delivery, approval, cancellation and closing) under the tabs. */
+  orderCards: 'Sipariş durumu, tutarlar, risk, onay ve kapatma',
   account: 'Şirket hesabı kimliği',
   currency: 'Para birimi kimliği',
   requestedDeliveryDate: 'Üst termin',
