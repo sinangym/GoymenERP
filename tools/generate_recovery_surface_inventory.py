@@ -74,9 +74,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # #97 AddCustomerReturnDocumentDateIndex + #86 AddPurchaseOrderRejection on tren-11 3a2d1b52: helper measured 456 migrations.
 # #86 on tren-11 e97cbdbd (+#1365 migration): helper measured 457 migrations.
 # E-35 cash payment (AddCashTreasuryMovements, AddCashDocumentNumberSeries) on tren-11: helper measured 459 migrations.
-EXPECTED_MIGRATION_COUNT = 459
+# E-35 cash receipt (AddCashReceiptRejections): helper measured 460 migrations.
+EXPECTED_MIGRATION_COUNT = 460
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'bc5c9fa4c52663e089dd43a9bc282127baa5dd44db41095f0ee62793369cfb22'
+    '7fbac96870977f47ea83150188cc7a00c8b756d32f2380208943275794868874'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -153,12 +154,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # #86 on tren-11 e97cbdbd: helper measured 2131 risky inputs, 457 migrations.
 # tren-11 combined tree (#1365, #1376 Finance blobs; same file set): helper measured 2131 risky inputs, 457 migrations.
 # E-35 cash payment (+2 migrations with designers): helper measured 2135 risky inputs, 459 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2135
+# E-35 cash receipt (+1 migration with designer, the cash approval partial): helper measured 2138 risky inputs.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2138
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '433af7d1bfafd8295b89e19cfaffa290bdfb5be1549af2960ad15b2a04be873d'
+    'c8077589ec4fc28c781d97960b07479ecbeaf01d5173a75a68686b61666be61b'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1775,7 +1777,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs",
         "DraftSaveAsync",
-    ): "311c64245720060345c07e28e212ed66443c9b8517722e75e45b495e232e3f9a",
+    ): "07b227571eb85c2537392c83346a91c7d768a84418edbc6645e755c7270c10ff",
     (
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
         "FlushAsync",
@@ -1987,7 +1989,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": '63a301d01b6fb2e59131ae33feb15ae870bffa89d14f5b9360eb82bb83bbe77f',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '45eb13f2ed5f7203578cc8a34b50bcde02cae945259093710f58600921d5e229',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": 'fbc693bdc5e3b51052489193c39f85125cfc0155d9f542e2fd63ee3b73a28b10',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": '9cdbeb8ddb85ed199d2809d9d65b954b5c630f6cff28f1152f69070a9b1ea2df',
     "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs": "5ecf927a5505ff79b5d2f3d79e436dc674d1b98aa05db28c8ae6e6669ac9b301",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs": "ca795e60b1f96876e19951c26d81b578611ab4874a0dbef879b8470036a631b0",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs": "ea94f274a36a2705794833b55b97d6003a9bbdcc09101e3670192ac350af852b",
