@@ -1,5 +1,10 @@
+using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Agents;
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -100,6 +105,75 @@ public sealed class AiAgentFlagTests
         Assert.Equal(
             new[] { "Draft", "Suggestion", "Task", "Notification" },
             Enum.GetNames<AiAgentAutonomyV1>());
+    }
+
+    [Fact]
+    public async Task The_list_holds_only_agents_whose_unit_permission_the_user_holds_and_none_without_the_panel()
+    {
+        var company = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000d7");
+        var sales = await Service(company, ErpPermissions.AiPanelUse, ErpPermissions.SalesDraftsCreate).GetAsync();
+        var noPanel = await Service(company, ErpPermissions.SalesDraftsCreate).GetAsync();
+
+        var only = Assert.Single(sales.Agents);
+        Assert.Equal(AiAgentCatalogV1.SalesOrderAssistant, only.AgentId);
+        Assert.True(only.HeldByCurrentUser);
+        Assert.True(only.UseNormalForm);
+        Assert.Equal(AiAgentStatusValuesV1.AiOff, only.Status);
+        Assert.False(sales.AiOn);
+        Assert.Empty(noPanel.Agents);
+    }
+
+    private static AiAgentAvailabilityService Service(Guid company, params string[] granted) => new(
+        Options.Create(new AiRuntimeOptions()),
+        new FixedMonitor(new AiAgentOptions()),
+        new Host(),
+        new FakeAiModelProvider(),
+        new User(company),
+        new Company(company),
+        new Authorization(granted));
+
+    private sealed class FixedMonitor(AiAgentOptions value) : IOptionsMonitor<AiAgentOptions>
+    {
+        public AiAgentOptions CurrentValue => value;
+        public AiAgentOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<AiAgentOptions, string?> listener) => null;
+    }
+
+    private sealed class Host : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "GoymenERP.Api.IntegrationTests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private sealed class User(Guid company) : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public string? UserId => "11111111-1111-4111-8111-1111111111d7";
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
+        public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
+    }
+
+    private sealed class Company(Guid company) : ICompanyContext
+    {
+        public bool IsResolved => true;
+        public Guid CompanyId => company;
+        public void Set(Guid companyId) => throw new NotSupportedException();
+    }
+
+    private sealed class Authorization(params string[] granted) : IErpAuthorizationService
+    {
+        public Task<AuthorizationSnapshot> GetAuthorizationSnapshotAsync(Guid companyId, IReadOnlyCollection<string> permissions,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<bool> HasPermissionAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(granted.Contains(permission, StringComparer.Ordinal));
+
+        public Task<PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(granted.Contains(permission, StringComparer.Ordinal)
+                ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                : PermissionScope.Denied);
     }
 
     private static AiAgentFlagOptions Flag(bool enabled, string? reference = "SENTETIK-GUVENLIK-KOSUSU", string? cardVersion = null) => new()

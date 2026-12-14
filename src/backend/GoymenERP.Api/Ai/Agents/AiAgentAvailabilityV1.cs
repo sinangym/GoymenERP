@@ -86,7 +86,8 @@ public static class AiAgentFlagRulesV1
 }
 
 /// <summary>
-/// Answers the agent flags for the current user (UI snapshot). Every AI step re-checks its own authority when it runs;
+/// Answers the agent flags for the current user (UI snapshot), listing only the agents whose unit permission the user
+/// holds (AI-D87). Every AI step re-checks its own authority when it runs;
 /// this service calls no model and no tool. A failure to evaluate means "use the normal form", never an error page.
 /// </summary>
 public sealed class AiAgentAvailabilityService(
@@ -108,6 +109,9 @@ public sealed class AiAgentAvailabilityService(
         foreach (var card in AiAgentCatalogV1.FirstWave)
         {
             var held = companyReady && await HoldsAsync(card.ResponsiblePermission, companyContext.CompanyId, cancellationToken);
+            // AI-D87 / S14: each person sees only the agents that do their own work (the unit's permission, held
+            // company-wide). The card list is not sensitive, but the rule is enforced here, not only in the screen.
+            if (!held) continue;
             var status = AiAgentFlagRulesV1.Evaluate(card, aiOn, flags);
             views.Add(new AiAgentViewV1(card.AgentId, card.DisplayName, card.CardVersion, card.ResponsiblePermission,
                 [.. card.Triggers.Select(trigger => trigger.ToString())], card.AllowedToolIds,
