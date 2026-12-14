@@ -23,8 +23,11 @@ host adaptörüyle (`GoymenERP.Api/ReportingRuntime`) bağlanır; hesap (yaş, y
   müşterinin kabul ettiği) revizyonun miktarı; açık ve **kapanmış** siparişler sayılır, iptal edilenler sayılmaz; miktarı
   belirlenemeyen satır sayılır ama hesaba girmez. Sevk tarihi, onaylı irsaliye paylarının kayıtlı sevk anının Europe/Istanbul
   iş günüdür; başka birimdeki pay çevrilmez (503).
-- **Alacak/borç yaşlandırma (YOL-D30):** gecikme vadeden; 0-30 / 31-60 / 61-90 / 90+; vadesi gelmemişler ve vadesi
+- **Alacak/borç yaşlandırma (YOL-D30):** gecikme vadeden; 1-30 / 31-60 / 61-90 / 90+; vadesi gelmemişler ve vadesi
   bilinmeyenler ayrı sütun; cari × cari hesap × para birimi; para birimleri çevrilmez, toplanmaz; 10 000 kalem üstü 503.
+  **Düzen değişikliği (S-7, #1189 7697199223 md.2):** vadesi ölçüm günü olan kalem ayrı `dueToday` sütunundadır ("Vadesi
+  bugün"); "vadesi geçmiş" ertesi gün başlar, ilk kova `overdue1To30` ("1-30 gün", eski adı `overdue0To30`). `party-aging`,
+  `receivable-aging-summary`, dışa aktarım, denetçi paketi bölümleri ve ana sayfa grafiği aynı hesaplayıcıyı kullanır.
   **Düzen değişikliği (P2-e3, YOL-D115/YOL-D116, SINAN-CEVAP 7654029844 ve 7655514554 madde 2):** `party-aging` ekranı, dışa
   aktarımı ve denetçi paketinin `receivables-aging.csv` / `payables-aging.csv` bölümleri sonda tek bir yeni kolon taşır:
   `dishonouredInstrument` (Bayrak, başlık "Karşılıksız evrak"). Açılış dosyasının karşılıksız evrak alacağı
