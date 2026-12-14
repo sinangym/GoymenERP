@@ -4,7 +4,7 @@ export const TRANSFER_DEPARTURE_TEXT = {
   transfer: 'Transfer seçin', choose: 'Transfer seçin…', selection: 'Çıkış bilgilerini görmek için bir transfer seçin.',
   empty: 'Gösterilecek sevk edilmiş transfer yok.', windowFull: 'Aday penceresi dolu. Aradığınız transfer görünmüyorsa listeyi yenileyin.',
   refresh: 'Bilgileri yenile', association: 'E-İrsaliye bağlantısı', linked: 'Bağlı', notLinked: 'Bağlı değil',
-  unknown: 'Önceki gönderimin sonucu kesinleşmedi. Yeni kayıt açmadan aynı isteği aynı anahtarla tekrar gönderin.',
+  unknown: 'Önceki gönderimin sonucu belirsiz. Yeni kayıt açmayın, sayfayı yenilemeyin; aynı isteği tekrar gönderin. Böylece işlem iki kez kaydedilmez.',
   legacy: 'Eski kaydın E-İrsaliye bağlantısı doğrulanamıyor. Çıkış kaydı eklenemez.',
   closed: 'Çıkış yapılmayacağı kesinleştirilmiş. Bu transfer için yeni çıkış kaydı eklenemez.',
   weighing: 'Çıkış tartısı', vehicle: 'Araç çıkışı', notRecorded: 'Kaydedilmedi', kind: 'Kaydedilecek olay',
