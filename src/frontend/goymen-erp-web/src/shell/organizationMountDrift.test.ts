@@ -125,12 +125,12 @@ describe('shell ↔ Organization lane capability ids', () => {
     // route stands on `organization.work-centers.read` alone, so a holder of that and not
     // `organization.locations.read` never opens ORG-01 and could not be linked from it. The card
     // stays empty — it is still reached from a location row.
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.organizationWorkCentersList]).toBe('İş Merkezleri')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.organizationWorkCentersList]).toBe('İş merkezleri')
     // ORG-04 is a card, reached from a work-centre row: no sidebar entry.
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.organizationWorkCentersDetail]).toBe('')
     // ORG-05 (KIM-S23) is the third: its route stands on `organization.context.read`, so it is not reachable from
     // ORG-01 for a caller without `organization.locations.read`.
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.organizationCompanyTaxId]).toBe('Şirket Vergi Numarası')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.organizationCompanyTaxId]).toBe('Şirket vergi numarası')
   })
 })
 

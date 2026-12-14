@@ -85,7 +85,7 @@ describe('nav entry points', () => {
     expect(
       NAV_CAPABILITIES.filter((capability) => capability === CAPABILITY.financeAllocationsList),
     ).toEqual([CAPABILITY.financeAllocationsList])
-    expect(CAPABILITY_NAV_LABEL[CAPABILITY.financeAllocationsList]).toBe('Finansal Dağıtımlar')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.financeAllocationsList]).toBe('Finansal dağıtımlar')
   })
 
   it('gives every nav entry a non-empty label — no nameless link can be rendered', () => {

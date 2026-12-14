@@ -34,7 +34,7 @@ Delta tamamen **ekleyicidir**; mevcut Cari/Ürün/Organizasyon/Sipariş/Finans/�
 `CAPABILITY_NAV_LABEL` sonuna:
 
 ```ts
-  [CAPABILITY.logisticsInstructionsList]: 'Yükleme Talimatları',
+  [CAPABILITY.logisticsInstructionsList]: 'Yükleme talimatları',
   [CAPABILITY.logisticsInstructionsCreate]: 'Yeni Yükleme Talimatı',
   // Nav girdisi yok: detay satırdan açılır.
   [CAPABILITY.logisticsInstructionsDetail]: '',

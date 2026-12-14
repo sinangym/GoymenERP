@@ -65,7 +65,7 @@ export const LOGISTICS_NAV_LABEL = {
   [LOGISTICS_CAPABILITY.planExcessPrepare]: '',
   [LOGISTICS_CAPABILITY.planExcessApprove]: 'Plan üstü sevk onayı',
   [LOGISTICS_CAPABILITY.transferDepartures]: 'Transfer çıkışları',
-  [LOGISTICS_CAPABILITY.instructionsList]: 'Yükleme Talimatları',
+  [LOGISTICS_CAPABILITY.instructionsList]: 'Yükleme talimatları',
   // No nav entry: one entry point per creation route (coordinator, 19 September 2026) — the L-02 list carries
   // its own primary link to L-03, as Finance and Accounting do; a second sidebar link with the same accessible
   // name is what l04's strict-mode violation found. The shell's table must say the same (logisticsMountDrift).

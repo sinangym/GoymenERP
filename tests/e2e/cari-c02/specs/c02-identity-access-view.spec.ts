@@ -151,7 +151,7 @@ test('ID-04 a user without the read gets no entry and no read', async ({ page })
   await signInAs(page, CREATOR_ACTOR)
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Modül navigasyonu' })
-  await expect(nav.getByRole('link', { name: 'Cari Kartlar' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Cari kartlar' })).toBeVisible()
   await expect(nav.getByRole('link', { name: NAV_LABEL })).toHaveCount(0)
 
   await page.goto(`${ROUTE}?kullanici=${CREATOR_USER_ID}`)

@@ -305,7 +305,7 @@ export const LEGAL_NAME_TEXT = {
   reasonRequired: 'Değişiklik gerekçesi boş bırakılamaz.',
   reasonTooLong: `Gerekçe en fazla ${LEGAL_NAME_REASON_MAX} karakter olabilir.`,
   noteTooLong: `Karar notu en fazla ${LEGAL_NAME_NOTE_MAX} karakter olabilir.`,
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an yapılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',

@@ -77,6 +77,7 @@ import { Field } from '../ui/Field'
 import { Button } from '../ui/Button'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { CUSTOMER_GROUPS_ROUTE } from './customerGroupRoute'
+import { CARI_CONTRACT_REFUSAL_TEXT } from './cariCommandText'
 import { CUSTOMER_GROUP_TEXT } from './customerGroup'
 import styles from './CariListPage.module.css'
 
@@ -163,10 +164,8 @@ const CONTRACT_PROBLEM_CODES = new Set<string>([
   PROBLEM_CODE.clientContractUnsupported,
 ])
 
-const CONTRACT_REFUSAL_TITLE = 'Uyumlu istemci gerekli'
-const CONTRACT_REFUSAL_DETAIL =
-  'Bu cari işlemi desteklenen istemci sözleşmesi ile yeniden açılmalıdır. ' +
-  'Sayfayı yenileyin; bekleyen bir işlemi otomatik tekrarlamayın.'
+const CONTRACT_REFUSAL_TITLE = CARI_CONTRACT_REFUSAL_TEXT.title
+const CONTRACT_REFUSAL_DETAIL = CARI_CONTRACT_REFUSAL_TEXT.detail
 
 /**
  * How many EXTRA pages a return may read forward before giving up.

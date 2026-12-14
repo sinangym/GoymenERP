@@ -694,7 +694,7 @@ describe('pending plan create across the session boundary', () => {
   const OTHER_ACTOR = '88888888-8888-4888-8888-888888888888'
   const OTHER_ACTOR_SESSION = sessionBinding(0xf)
   const BLOCKED = /bekleyen bir plan kaydı okunamadı/
-  const NO_SESSION = /oturum bağlayıcısı vermedi/
+  const NO_SESSION = /Oturum bilginiz sunucudan alınamadı/
 
   async function sessionChange(recorded: readonly RecordedRequest[], queryClient: import('@tanstack/react-query').QueryClient) {
     const bootstraps = requestsFor(recorded, '/shell/capabilities').length

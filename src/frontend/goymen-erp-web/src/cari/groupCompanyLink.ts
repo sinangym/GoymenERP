@@ -82,7 +82,7 @@ export const GROUP_COMPANY_LINK_TEXT = {
   cleared: 'Grup şirketi bağlantısı kaldırıldı.',
   readOnlyNote: 'Bağlantıyı değiştirme yetkiniz yok; yalnız görüntüleyebilirsiniz.',
   directoryError: 'Şirket listesi okunamadı; bağlantı değiştirilemez.',
-  contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
+  contractNotReady: 'Bu işlem şu an yapılamıyor: ekran sürümü sunucuyla doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome: 'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',
   genericRefusal: 'İşlem tamamlanamadı. Sayfayı yenileyip tekrar deneyin.',
