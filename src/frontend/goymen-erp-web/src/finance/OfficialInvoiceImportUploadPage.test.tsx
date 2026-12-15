@@ -119,8 +119,8 @@ describe('OfficialInvoiceImportUploadForm', () => {
 
     await previewSelectedFile()
     fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder' }))
-    await screen.findByRole('button', { name: 'Aynı anahtar ve dosyayla yeniden gönder' })
-    fireEvent.click(screen.getByRole('button', { name: 'Aynı anahtar ve dosyayla yeniden gönder' }))
+    await screen.findByRole('button', { name: 'Aynı dosyayı yeniden gönder' })
+    fireEvent.click(screen.getByRole('button', { name: 'Aynı dosyayı yeniden gönder' }))
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2))
     expect(upload.mock.calls[0].slice(0, 4)).toEqual([batchId, 'invoice-v1', prepared, idempotencyKey])
     expect(upload.mock.calls[1].slice(0, 4)).toEqual([batchId, 'invoice-v1', prepared, idempotencyKey])
@@ -135,14 +135,14 @@ describe('OfficialInvoiceImportUploadForm', () => {
     chooseFileAndVersion()
     await previewSelectedFile()
     fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder' }))
-    await screen.findByRole('button', { name: 'Aynı anahtar ve dosyayla yeniden gönder' })
+    await screen.findByRole('button', { name: 'Aynı dosyayı yeniden gönder' })
 
     const replay = vi.fn().mockResolvedValue({ kind: 'succeeded', replayed: true, batch: pending })
     const refenced = { ...firstContext, requestFenceGeneration: 6, capabilityGeneration: '12',
       securityNamespace: 'finance-maker-after-refence' }
     view.rerender(<OfficialInvoiceImportUploadBoundForm context={refenced} client={client(replay)} />)
     expect(screen.queryByRole('heading', { name: 'Onay bekliyor' })).toBeNull()
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtar ve dosyayla yeniden gönder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı dosyayı yeniden gönder' }))
     await screen.findByRole('heading', { name: 'Onay bekliyor' })
     expect(replay).toHaveBeenCalledWith(batchId, 'invoice-v1', prepared, idempotencyKey, expect.any(AbortSignal))
   })
@@ -156,12 +156,12 @@ describe('OfficialInvoiceImportUploadForm', () => {
     chooseFileAndVersion()
     await previewSelectedFile()
     fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder' }))
-    await screen.findByRole('button', { name: 'Aynı anahtar ve dosyayla yeniden gönder' })
+    await screen.findByRole('button', { name: 'Aynı dosyayı yeniden gönder' })
 
     view.rerender(<OfficialInvoiceImportUploadBoundForm context={{ ...firstContext, actorId: 'other-actor',
       companyId: '90000000-0000-4000-8000-000000000009', securityNamespace: 'other-company' }}
       client={client(vi.fn())} />)
-    expect(screen.queryByRole('button', { name: 'Aynı anahtar ve dosyayla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Aynı dosyayı yeniden gönder' })).toBeNull()
     expect((screen.getByRole('button', { name: 'Onaya gönder' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

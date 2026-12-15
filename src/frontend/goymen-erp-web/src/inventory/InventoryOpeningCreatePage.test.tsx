@@ -107,9 +107,9 @@ describe('Inventory opening create', () => {
     render(<MemoryRouter><InventoryOpeningCreatePage /></MemoryRouter>)
 
     await fillOpening(user)
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     await screen.findByText(/Önceki gönderimin sonucu hâlâ bilinmiyor/)
-    await user.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
     await screen.findByRole('heading', { name: 'Açılış sayımı kaydedildi' })
 
     expect(api.record).toHaveBeenCalledTimes(3)

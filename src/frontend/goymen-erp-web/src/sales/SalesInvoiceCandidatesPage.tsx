@@ -171,7 +171,8 @@ function InvoiceCandidates({ namespace }: { readonly namespace: string | null })
       </div>
       <DispatchTabs />
       <p className={styles.muted}>{T.intro}</p>
-      <p className={styles.muted}>{C.invoicingNoSource}</p>
+      <p className={styles.muted}>{C.invoicingNotShown}</p>
+      <p className={styles.muted}>{T.alreadyInvoicedNote}</p>
       <p className={styles.muted}>{C.noAmounts}</p>
       {filtered ? (
         <p>

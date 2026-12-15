@@ -39,6 +39,13 @@ DELTA-OK <40-char new head sha>               # reviewer: read git diff <approve
 ```
 Use `REQUEST-CHANGES` in place of `APPROVE` when a P0/P1 (or a blocking P2) is open. Examples on main: #902
 (`K3-REVIEW-A APPROVE 3ef10bb…`), #872 (`K2-REVIEW APPROVE 5ed23b1…`), #933 (`DOCS-REVIEW-1 APPROVE 3bc18a0…`).
+GPT review (GOV-D26): in a PR that needs two reviews, one (`K3-REVIEW-B` or `DOCS-REVIEW-2`) may be a GPT model's
+review run with `.claude/skills/gpt-subagent` (`gpt.sh review`, standard brief). Its first line keeps the exact form
+above; the second line names the reviewer: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`.
+Every GPT review run (`gpt.sh review`) on that head is recorded: exit 0 and 3 as reviews (exit 3 with the code only), 2/4/5/6 in the PR body with the code only (no text);
+an exit 3 or 6 run may be re-run once (one re-run per head for both), a 2/4/5 run after fixing its cause (`gpt-subagent` step 4); a reviewer's helper `gpt.sh run` calls are its working
+notes and are named in its own review. In K1/K2 GPT is a second opinion only (`NEEDS-SINAN`).
+An AI security finding (AI-D75) is not posted in detail, in any review (`gpt-subagent` step 3).
 
 Body after the first line (Turkish, plain): independence statement (own worktree at that sha, did not read the other
 review), scope (`git diff origin/main...<sha>`, file count), sources checked (decision ids), "Kontroller"

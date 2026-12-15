@@ -84,6 +84,25 @@ internal static class ReversalProposalPolicy
             throw new ReversalPolicyException(ReversalPolicyFailure.InvalidRequest);
         }
 
+        var rows = ReversalRows(original, reversalSourceId, reversalEventId, proposal.OccurredOn, proposal.Reason, actorId,
+            correlationId, recordedAtUtc);
+
+        proposal.Status = ReversalProposalStatuses.Approved;
+        proposal.DecidedBy = actorId;
+        proposal.DecidedAtUtc = recordedAtUtc;
+        proposal.DecisionReason = null;
+        proposal.ReversalSourceId = reversalSourceId;
+        proposal.Version++;
+        return rows;
+    }
+
+    /// <summary>
+    /// The one immutable counter-source and counter-event of a receipt reversal, in the original's book. Shared by the
+    /// maker-checker reversal and (E-35 / FNS-D211) the rejection of a recorded cash receipt.
+    /// </summary>
+    internal static ApprovedReversalRows ReversalRows(ReceiptDraftRow original, Guid reversalSourceId, Guid reversalEventId,
+        DateOnly occurredOn, string reason, string actorId, string correlationId, DateTimeOffset recordedAtUtc)
+    {
         var source = new ReceiptDraftRow
         {
             Id = reversalSourceId,
@@ -96,10 +115,10 @@ internal static class ReversalProposalPolicy
             AmountText = original.AmountText,
             ProfileId = original.ProfileId,
             ProfileVersion = original.ProfileVersion,
-            OccurredOn = proposal.OccurredOn,
+            OccurredOn = occurredOn,
             ValueOn = null,
             BankReference = original.BankReference,
-            Description = proposal.Reason,
+            Description = reason,
             Stage = ReceiptStages.Recorded,
             CreatedAtUtc = recordedAtUtc,
             CreatedBy = actorId,
@@ -111,6 +130,8 @@ internal static class ReversalProposalPolicy
             PosCommissionAmountText = original.PosCommissionAmountText,
             PosBankNetAmountText = original.PosBankNetAmountText,
             PosCommissionBearer = original.PosCommissionBearer,
+            // E-35: the reversal stays in the original's book (FNS-D6).
+            TreasuryKind = original.TreasuryKind,
         };
         var moneyEvent = new MoneyEventRow
         {
@@ -125,7 +146,7 @@ internal static class ReversalProposalPolicy
             AmountText = original.AmountText,
             ProfileId = original.ProfileId,
             ProfileVersion = original.ProfileVersion,
-            OccurredOn = proposal.OccurredOn,
+            OccurredOn = occurredOn,
             ValueOn = null,
             RecordedAtUtc = recordedAtUtc,
             RecordedBy = actorId,
@@ -133,14 +154,9 @@ internal static class ReversalProposalPolicy
             PosCommissionAmountText = original.PosCommissionAmountText,
             PosBankNetAmountText = original.PosBankNetAmountText,
             PosCommissionBearer = original.PosCommissionBearer,
+            TreasuryKind = original.TreasuryKind,
         };
 
-        proposal.Status = ReversalProposalStatuses.Approved;
-        proposal.DecidedBy = actorId;
-        proposal.DecidedAtUtc = recordedAtUtc;
-        proposal.DecisionReason = null;
-        proposal.ReversalSourceId = reversalSourceId;
-        proposal.Version++;
         return new ApprovedReversalRows(source, moneyEvent);
     }
 
@@ -203,7 +219,7 @@ internal static class ReversalProposalPolicy
     /// reversal date is on or after the receipt date; an earlier date is refused. Approval checks it again so a
     /// proposal stored before this rule cannot record an earlier reversal. The closed-period rule applies separately.
     /// </summary>
-    private static void EnsureNotBeforeReceipt(DateOnly reversalOn, ReceiptDraftRow receipt)
+    internal static void EnsureNotBeforeReceipt(DateOnly reversalOn, ReceiptDraftRow receipt)
     {
         if (reversalOn < receipt.OccurredOn)
         {

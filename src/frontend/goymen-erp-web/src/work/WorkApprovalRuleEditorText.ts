@@ -12,7 +12,7 @@ export const RULE_EDITOR_TEXT = {
   save: 'Yeni kural sürümünü kaydet',
   retry: 'Aynı işlemi tekrar dene',
   refresh: 'Güncel kuralı yeniden oku',
-  unknown: 'İşlemin sonucu bilinmiyor. Alanlar kilitli; aynı işlem anahtarı ve aynı içerikle tekrar deneyin.',
+  unknown: 'İşlemin sonucu belirsiz; alanlar kilitli. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı içerikle tekrar deneyin. Böylece işlem iki kez kaydedilmez.',
   busy: 'Kural kaydediliyor…',
   saved: 'Kural sürümü kaydedildi.',
   replayed: 'Önceki işlemin sonucu alındı; ikinci kayıt oluşturulmadı.',

@@ -44,8 +44,14 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiExternalProtocolAdapterV1, OpenAiChatCompletionsProtocolAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiExternalProtocolAdapterV1, AnthropicMessagesProtocolAdapter>());
         services.TryAddSingleton<IAiExternalTransportV1, NoEgressAiExternalTransport>();
+        // AI-D78: the single last gate is the only service that holds the wire; every external caller receives the gate.
+        services.TryAddSingleton<AiExternalEgressGateV1>();
         services.TryAddSingleton<IErpSecretReaderV1, EnvironmentErpSecretReader>();
         services.TryAddScoped<IAiExternalEgressPolicySourceV1, UnconfiguredAiExternalEgressPolicySource>();
+        // AI-D78: the masker's company lists and the image inspector. Both closed until the owner read ports and a local
+        // inspector exist: free text and images are then not sent (fail-closed).
+        services.TryAddScoped<IAiPersonalDataDictionarySourceV1, UnconfiguredAiPersonalDataDictionarySource>();
+        services.TryAddSingleton<IAiImagePersonalDataInspectorV1, UnavailableAiImagePersonalDataInspector>();
         services.TryAddScoped<ExternalAiModelProvider>();
         services.TryAddScoped<IAiModelProviderV1>(ResolveModelProvider);
         // Y-A1 / WP-A4: the platform-owned knowledge READ tools over the packaged (API content) knowledge files. Registration
@@ -60,6 +66,10 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAiOwnerToolV1, ReleaseKnowledgeLookupAiTool>());
         services.AddScoped<AiToolCatalog>();
         services.AddScoped<AiCapabilityService>();
+        // AI-D81/AI-D82: first-wave role cards and per-agent flags. Nothing is enabled by default; an agent without a
+        // recorded passed security run stays closed and every screen keeps its normal form.
+        services.AddOptions<Agents.AiAgentOptions>().Bind(configuration.GetSection(Agents.AiAgentOptions.SectionName));
+        services.AddScoped<Agents.AiAgentAvailabilityService>();
         // WP-A1 gateway: the Settings-owned policy port and usage ledger come from the Settings module. Only the in-process
         // Fake composers are registered (one per placement); the runtime never admits the Fake kind in Production, and no
         // external or local composer exists until the provider and hardware decisions (OPEN-020, OPEN-014).

@@ -45,4 +45,7 @@ internal sealed class OutgoingMoneyEventReversalRow : IFinanceTenantRow
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>FNS-D206: the reversed payment's <see cref="TreasuryKinds"/>, copied from the original event.</summary>
+    public int TreasuryKind { get; set; }
 }

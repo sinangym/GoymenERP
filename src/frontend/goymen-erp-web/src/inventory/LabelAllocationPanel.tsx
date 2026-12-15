@@ -71,8 +71,8 @@ interface ReleaseDraft {
 
 type Draft = ChangeDraft | ReleaseDraft
 
-const UNKNOWN_TEXT = 'Tahsis değişikliğinin sonucu bilinmiyor. Aynı anahtar ve içerikle yeniden gönderin; yeni bir işlem başlatmayın.'
-const RELEASE_UNKNOWN_TEXT = 'Tahsis serbest bırakmanın sonucu bilinmiyor. Aynı anahtar ve içerikle yeniden gönderin; yeni bir işlem başlatmayın.'
+const UNKNOWN_TEXT = 'Tahsis değişikliğinin sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
+const RELEASE_UNKNOWN_TEXT = 'Tahsis serbest bırakmanın sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
 const ABANDON_NOTE = 'Bırakırsanız tahsisler yeniden okunur. Önceki gönderim kaydedildiyse listede görünür; aynı değişiklik ikinci kez uygulanmaz.'
 
 function newId(): string { return globalThis.crypto.randomUUID() }
@@ -305,7 +305,7 @@ export function LabelAllocationPanel({ labelId, companyId, namespace, routeEntry
         <p role="alert">{attempt.pending.kind === 'change' ? UNKNOWN_TEXT : RELEASE_UNKNOWN_TEXT}</p>
         <p>{ABANDON_NOTE}</p>
         <div className={styles.actions}>
-          <button type="button" onClick={() => void send(attempt.pending)}>Aynı anahtarla yeniden gönder</button>
+          <button type="button" onClick={() => void send(attempt.pending)}>Yeniden gönder</button>
           <button type="button" onClick={abandon}>Denemeyi bırak</button>
         </div>
       </div>

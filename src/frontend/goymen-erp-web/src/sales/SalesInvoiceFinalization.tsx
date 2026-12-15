@@ -1,5 +1,6 @@
 import { SalesOfficialInvoiceCancellationPanel } from './SalesOfficialInvoiceCancellationPage'
 import { InvoiceKilogramPrices } from './SalesKilogramPrices'
+import { InvoiceLinesTable, InvoiceTotals, InvoiceVatGroupsTable } from './SalesInvoiceContent'
 /**
  * API-09 / API-36 (PR #986): the S-04 "Faturalar" tab — the order's invoices (`GET …/drafts/{id}/invoices`, under the draft
  * read) — and, per invoice, the finalization panel (`GET /sales/invoices/{id}`, under the invoice read and the price read).
@@ -262,6 +263,9 @@ export function SalesInvoiceFinalizationPanel({
           <div><dt>{T.paymentAllocationWarning}</dt><dd>{detail.paymentAllocationWarning}</dd></div>
         )}
       </dl>
+      <InvoiceLinesTable lines={detail.lines} />
+      <InvoiceVatGroupsTable groups={detail.vatGroups} />
+      <InvoiceTotals totals={detail.totals} functionalTotals={detail.functionalTotals} exchangeRate={detail.exchangeRate} />
       {detail.kilogramPrices === undefined ? null : (
         <InvoiceKilogramPrices prices={detail.kilogramPrices} lines={detail.lines} currencyId={detail.currencyId} companyId={companyId}
           businessDate={detail.businessDate} />

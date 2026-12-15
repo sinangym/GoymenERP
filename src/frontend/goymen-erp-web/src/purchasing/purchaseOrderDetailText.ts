@@ -96,7 +96,7 @@ export const PURCHASE_ORDER_DETAIL_TEXT = {
   approvalApplied: 'Sipariş onaylandı ve yeniden okundu.',
   approvalFailed: (code: string | number) => `Onay kaydedilmedi (${code}). Kayıt yeniden okundu.`,
   approvalRefused: (text: string, code: string) => `Onay kaydedilmedi: ${text} (${code}). Kayıt yeniden okundu.`,
-  approvalUnknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar ve sürümle yeniden gönderin.',
+  approvalUnknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   approvalSending: 'Gönderiliyor…',
   approvalRetry: 'Aynı onayı yeniden gönder',
   approve: 'Onayla',
@@ -111,3 +111,21 @@ export const ORDER_APPROVAL_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   // AK-3 (SAT-D437): a piece line's product has no theoretical kg per piece on its card; fail-closed until the card has one.
   purchasing_theoretical_kilograms_missing: 'Adetli satırın ürün kartında teorik kg/adet kaynağı yok; kart tamamlanmadan sipariş onaylanamaz.',
 }
+
+/**
+ * WP13 (DALGA_PLANI_v2 1.14): "PDF indir" on the purchase order detail. The server prints the order as it reads it now and
+ * decides by the caller's price read whether prices and totals appear; every refusal has its own text.
+ */
+export const PURCHASE_ORDER_PDF_TEXT = {
+  download: 'PDF indir',
+  preparing: 'PDF hazırlanıyor…',
+  saved: (fileName: string) => `PDF indirildi: ${fileName}`,
+  note: 'Siparişin güncel hâli indirilir. Fiyat ve toplamlar yalnız fiyat görme yetkiniz varsa yer alır.',
+  forbidden: "Bu siparişin PDF'ini indirme yetkiniz yok.",
+  notFound: 'Sipariş bu şirkette bulunamadı; PDF indirilemedi.',
+  changed: "Sipariş bu sırada değişti. PDF'i yeniden indirin.",
+  tooLarge: "Sipariş tek bir PDF'e sığmayacak kadar uzun (sayfa sınırı aşılıyor). Yeniden denemek sonucu değiştirmez; destek ekibine bildirin.",
+  failed: 'PDF oluşturulamadı. Bağlantınızı kontrol edip yeniden deneyin.',
+  retry: 'Yeniden dene',
+  fallbackFileName: (documentNumber: string | null) => `Satin_Alma_Siparisi_${documentNumber ?? 'taslak'}.pdf`,
+} as const

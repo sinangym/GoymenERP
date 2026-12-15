@@ -23,6 +23,28 @@ const SOFT = ":root[data-goy-glass='soft']"
  */
 const GLASS_MIN_ALPHA = { light: 0.73, dark: 0.59, bordo: 0.86 } as const
 const TEXT_BEARING_GLASS = ['--goy-ds-glass-l1-bg', '--goy-ds-glass-l2-bg', '--goy-ds-glass-l3-bg', '--goy-ds-glass-nav-bg']
+
+/**
+ * A colour's opacity, read strictly: `rgb()/rgba()` with a number or percentage alpha, an opaque `rgb()`, or a hex with
+ * or without alpha. Anything else (a variable, color-mix, a keyword) is NaN, so a threshold check on it fails instead
+ * of passing as opaque (#1358 review).
+ */
+function colourAlpha(value: string): number {
+  const text = value.trim()
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text)
+  if (hex !== null) {
+    const digits = hex[1]
+    if (digits.length === 3 || digits.length === 6) return 1
+    const alpha = digits.length === 4 ? digits[3] + digits[3] : digits.slice(6)
+    return parseInt(alpha, 16) / 255
+  }
+  const modern = /^rgba?\(\s*[\d.]+%?\s+[\d.]+%?\s+[\d.]+%?\s*(?:\/\s*([\d.]+)(%?))?\s*\)$/i.exec(text)
+  const legacy = /^rgba?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?\s*(?:,\s*([\d.]+)(%?))?\s*\)$/i.exec(text)
+  const match = modern ?? legacy
+  if (match === null) return Number.NaN
+  if (match[1] === undefined) return 1
+  return match[2] === '%' ? Number(match[1]) / 100 : Number(match[1])
+}
 const FALLBACK_AT_RULES = [
   '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
   '@supports not (backdrop-filter: blur(1px))',
@@ -157,19 +179,41 @@ describe('C-PG2 per-theme glass threshold (KLN-D135)', () => {
   it('every themed glass block keeps its text-bearing surfaces at or above that theme\'s threshold', () => {
     for (const file of themeFiles) {
       const css = read(`src/ui/themes/${file}`)
-      // A colour theme is selected as :root[data-goy-theme='<name>'] (with or without the glass attribute).
-      for (const [, theme, body] of css.matchAll(/data-goy-theme=['"]([\w-]+)['"][^{]*\{([^{}]*)\}/g)) {
-        expect(Object.keys(GLASS_MIN_ALPHA), `${file}: theme '${theme}' has no KLN-D135 threshold`).toContain(theme)
+      // Every innermost rule (an @media/@supports wrapper is passed through), with every theme its selector list names:
+      // quoted or not, with or without a case flag, one or several. A rule naming several themes is held to the
+      // strictest of their thresholds. Fail-closed (#1379 review): a theme selector this test cannot read (another
+      // operator such as ~=, or a nested `&` rule whose theme sits in the outer rule) fails instead of being skipped.
+      for (const [, prelude, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        expect(prelude.includes('&'), `${file}: nested rule '${prelude.trim()}' is not read by this check`).toBe(false)
+        const named = prelude.match(/data-goy-theme/g)?.length ?? 0
+        const themes = [...prelude.matchAll(/data-goy-theme\s*=\s*(['"]?)([\w-]+)\1(?:\s+[iIsS])?\s*\]/g)]
+          .map((match) => match[2])
+        expect(themes.length, `${file}: theme selector not read in '${prelude.trim()}'`).toBe(named)
+        if (themes.length === 0) continue
+        for (const theme of themes) {
+          expect(Object.keys(GLASS_MIN_ALPHA), `${file}: theme '${theme}' has no KLN-D135 threshold`).toContain(theme)
+        }
+        const minimum = Math.max(...themes.map((theme) => GLASS_MIN_ALPHA[theme as keyof typeof GLASS_MIN_ALPHA]))
         const tokens = declarations(body)
         for (const name of TEXT_BEARING_GLASS) {
           const value = tokens.get(name)
           if (value === undefined) continue
-          const alpha = Number(/\/\s*([\d.]+)\s*\)$/.exec(value)?.[1] ?? 1)
-          expect(alpha, `${file} ${theme} ${name}`).toBeGreaterThanOrEqual(GLASS_MIN_ALPHA[theme as keyof typeof GLASS_MIN_ALPHA])
+          expect(colourAlpha(value), `${file} ${themes.join(',')} ${name}: ${value}`).toBeGreaterThanOrEqual(minimum)
         }
       }
     }
     // Today only the light theme exists (glass.css has no data-goy-theme block); its surfaces are held by the A-PG2
     // test above. This rule bites the moment a dark or bordo theme block is added.
+  })
+
+  it('reads a colour\'s opacity strictly and fails on anything it cannot read (#1358 review)', () => {
+    expect(colourAlpha('rgb(120 20 40 / 0.86)')).toBe(0.86)
+    expect(colourAlpha('rgb(120 20 40 / 86%)')).toBe(0.86)
+    expect(colourAlpha('rgba(120, 20, 40, 0.8)')).toBe(0.8)
+    expect(colourAlpha('rgb(120, 20, 40)')).toBe(1)
+    expect(colourAlpha('#7a1428')).toBe(1)
+    expect(colourAlpha('#7a1428cc')).toBeCloseTo(0.8, 2)
+    expect(Number.isNaN(colourAlpha('color-mix(in srgb, red 80%, transparent)'))).toBe(true)
+    expect(Number.isNaN(colourAlpha('var(--goy-ds-color-surface)'))).toBe(true)
   })
 })

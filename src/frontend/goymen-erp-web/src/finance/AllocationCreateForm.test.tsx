@@ -216,7 +216,7 @@ describe('AllocationCreateFields', () => {
       onSource={vi.fn()} onBatch={vi.fn()} onOpenItem={vi.fn()} onAmount={vi.fn()} onReason={vi.fn()} onEconomicDate={vi.fn()}
       onSubmit={vi.fn()}
     />)
-    expect((screen.getByRole('button', { name: 'Aynı anahtarla yeniden dene' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: 'Aynı isteği yeniden dene' }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByRole('button', { name: /vazgeç|iptal|sıfırla/i })).toBeNull()
     expect((screen.getByLabelText('Dağıtım tutarı') as HTMLInputElement).disabled).toBe(true)
   })
@@ -495,7 +495,7 @@ describe('AllocationCreateForm', () => {
     await waitFor(() => expect(approvedListReads).toBeGreaterThan(approvedReadsBeforeClose))
     expect((screen.getByLabelText(DATE.create) as HTMLInputElement).value).toBe('2026-11-30')
     expect((screen.getByLabelText(DATE.create) as HTMLInputElement).disabled).toBe(true)
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden dene' }))
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1))
     expect(posts).toHaveLength(2)
     expect(posts[1]).toEqual(posts[0])

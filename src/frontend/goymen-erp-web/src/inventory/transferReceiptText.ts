@@ -24,7 +24,7 @@ export const TRANSFER_RECEIPT_TEXT = {
   noTransit: 'Kabul veya kayıp talebi açılabilecek yoldaki satır yok.', noRenewal: 'Yeniden talep açılabilecek reddedilmiş fazla teslim yok.',
   makerChecker: 'Hazırlayan ve onaylayan ayrılığı sunucuda doğrulanır. Ekranda karar seçmek tek başına onay oluşturmaz.',
   invalid: 'Gerçek satırı veya belgeyi seçin; kg, zaman ve gerekli açıklamaları kontrol edin.', pending: 'Kabul işlemi gönderiliyor…',
-  saved: 'Kabul işlemi kaydedildi.', replayed: 'Önceki kabul işleminin kayıtlı sonucu doğrulandı.', unknown: 'İşlemin sonucu kesinleşmedi. Yeni işlem açmadan aynı isteği aynı anahtarla tekrar gönderin.',
+  saved: 'Kabul işlemi kaydedildi.', replayed: 'Önceki kabul işleminin kayıtlı sonucu doğrulandı.', unknown: 'Sonuç belirsiz. Bu ekrandaki “Aynı kabul isteğini tekrar gönder” düğmesini kullanın; yeni işlem açmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı kabul isteğini tekrar gönder', otherPending: 'Başka bir transferin kabul işlemi henüz kesinleşmedi. Önce o transferde aynı isteği sonuçlandırın.',
   physicalPending: 'Sevk veya sevk iptalinin sonucu kesinleşmedi. Önce aynı panelde bekleyen isteği sonuçlandırın.',
   refused: 'Kabul isteği reddedildi. Güncel bilgileri ve gerekçeyi kontrol edin.', stale: 'Seçili belge veya iş bilgisi değişti. Bilgileri yenileyip yeniden seçin.',

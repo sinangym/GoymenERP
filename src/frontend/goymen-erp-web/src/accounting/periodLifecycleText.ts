@@ -5,7 +5,7 @@ export const PERIOD_LIFECYCLE_TEXT = {
   closed: 'Kapanış tarihi', count: 'Devir fişindeki bakiye sayısı', reversed: 'Devir terslendi', target: 'Hedef dönem',
   propose: 'Yeniden açmayı öner', approve: 'Yeniden açmayı onayla', reason: 'Yeniden açma gerekçesi',
   pending: 'Farklı yetkilinin onayı bekleniyor.', own: 'Hazırladığınız öneriyi onaylayamazsınız.',
-  unknown: 'İşlemin sonucu bilinmiyor. Aynı istek ve anahtarla sonucu doğrulayın.', resend: 'Aynı isteği yeniden gönder',
+  unknown: 'İşlemin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden göndererek sonucu doğrulayın. Böylece işlem iki kez kaydedilmez.', resend: 'Aynı isteği yeniden gönder',
   refused: 'İşlem uygulanmadı. Güncel dönem ve yetki bilgisini kontrol edin.', applied: 'İşlem kaydedildi; dönem yeniden okunuyor.',
   invalid: '1–1000 karakterlik gerekçe yazın.', noAuthority: 'Bu işlem için dönem yetkiniz yok.',
 } as const

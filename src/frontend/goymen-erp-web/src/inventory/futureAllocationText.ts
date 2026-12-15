@@ -8,7 +8,7 @@ export const FUTURE_ALLOCATION_TEXT = {
   available: 'Ayrılabilir', openDemand: 'Satış satırının açık miktarı', unit: 'Birim', sourceOrder: 'Alış siparişini aç',
   more: 'Sonraki alış satırları', first: 'İlk alış satırlarına dön', empty: 'Bu ürün için açık satınalma satırı yok.',
   busy: 'İşlem kaydediliyor…', retry: 'Aynı istekle yeniden dene',
-  unknown: 'Sonuç doğrulanamadı. Yeni bir işlem başlatmadan aynı anahtar ve içerikle yeniden deneyin.',
+  unknown: 'Sonuç belirsiz. Bu ekrandaki “Aynı istekle yeniden dene” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   invalid: 'Bir alış satırı, pozitif miktar ve en fazla 1000 karakterlik gerekçe girin.',
   changed: 'İşlem kaydedildi. Liste yeniden okunuyor.', replayed: 'Önceki kayıtlı sonuç doğrulandı. Liste yeniden okunuyor.',
   conflict: 'Kayıt veya ayrılabilir miktar değişti. Güncel listeyi inceleyip yeni bir istek hazırlayın.',
