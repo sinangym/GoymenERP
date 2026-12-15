@@ -135,6 +135,26 @@ class SyntheticTreeTests(unittest.TestCase):
         self.assertNotIn("salesRoutes.tsx", errors)
         self.assertNotIn("NewPanel.test.tsx", errors)
 
+    def test_parent_folder_route_import_and_pages_suffix_are_screens(self) -> None:
+        self._write(
+            CHECKER.FRONTEND_ROOT + "/shell/logisticsRoutes.tsx",
+            "import { DeliveryPanel } from '../logistics/DeliveryPanel'\n"
+            "import { Outside } from '../../outside/Outside'\n",
+        )
+        self._write(CHECKER.FRONTEND_ROOT + "/logistics/DeliveryPanel.tsx", "export {}\n")
+        self._write(CHECKER.FRONTEND_ROOT + "/logistics/DeliveryPages.tsx", "export {}\n")
+        self._write("src/frontend/goymen-erp-web/outside/Outside.tsx", "export {}\n")
+        errors = "\n".join(CHECKER.check(self.root))
+        self.assertIn("ekran logistics/DeliveryPanel.tsx", errors)
+        self.assertIn("ekran logistics/DeliveryPages.tsx", errors)
+        self.assertNotIn("Outside", errors)
+
+    def test_empty_or_malformed_paths_fail_closed(self) -> None:
+        for document in ({"paths": {}}, {"paths": []}, {"paths": {"/api/v1/a": ["get"]}}):
+            self._write(CHECKER.OPENAPI_PATH, json.dumps(document))
+            with self.subTest(document=document), self.assertRaises(CHECKER.CoverageError):
+                CHECKER.check(self.root)
+
     def test_every_http_method_counts_and_unknown_path_item_key_fails_closed(self) -> None:
         self._write_openapi({"/api/v1/a": ["get", "head", "options", "trace"]})
         errors = "\n".join(CHECKER.check(self.root))

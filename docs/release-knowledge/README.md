@@ -18,15 +18,20 @@ Kurallar:
 
 ## Yeni ekran ve uç nokta kapısı (AI-D86)
 
-Yeni ekran veya uç nokta ekleyen her PR, `KAPSAM.csv`'ye bir satır yazar. Ekran: `*Page.tsx`/`*Page.jsx` dosyası (harf
-büyüklüğü fark etmez) ya da bir rota dosyasının (`*Routes.tsx`) kendi klasöründen içe aktardığı `.tsx`/`.jsx` modülü.
+Yeni ekran veya uç nokta ekleyen her PR, `KAPSAM.csv`'ye bir satır yazar. Ekran: `*Page`/`*Pages` `.tsx`/`.jsx` dosyası
+(harf büyüklüğü fark etmez) ya da bir rota dosyasının (`*Routes.tsx`) göreli yolla (`./X`, `../klasör/X`) içe aktardığı
+`.tsx`/`.jsx` modülü. Bir sayfanın içine gömülen panel o ekranın parçasıdır; çağırdığı yeni uç nokta yine satır ister.
 Uç nokta: OpenAPI sözleşmesindeki her işlem (sekiz HTTP metodu; tanınmayan anahtar hata verir). Satır:
 `tur,anahtar,not_kimligi,arac`. `tur` `ekran` ya da `uc-nokta`dır; `anahtar` ekran için `src/frontend/goymen-erp-web/src`
 altındaki yol, uç nokta için `<METOT> <yol>`dur (`--print-inventory` çıktısındaki biçim). `not_kimligi` bu klasördeki
 bir `RK-*.md` notudur; `arac` `contracts/ai/tool-catalog-v1.json` içindeki bir `toolId` ya da bilerek araçsızsa `-`'dir.
 `tools/check_ai_knowledge_coverage.py` CI'da çalışır; satırı olmayan yeni öğe ve artık var olmayan öğenin satırı PR'ı
 kırmızı yapar. Araç satırın gösterdiği notun var olduğunu denetler; notun yeni öğeyi gerçekten anlatıp anlatmadığını
-ve kataloğun güncelliğini PR review'u doğrular. `KAPSAM_TABANI.txt` AI-D86'dan önce var olan öğelerin donmuş listesidir ve özeti araçta sabitlenmiştir;
+ve kataloğun güncelliğini PR review'u doğrular (ASSUMPTION-AID86-1, geri alınabilir uygulama ayrıntısı).
+
+CI bağlantısı `ci.yml`'de ayrı bir adım olarak görünmez: "AI knowledge base integrity preflight" adımının koştuğu
+`tests/ai_decision_index` içindeki `test_ai_d86_knowledge_gate.py`, `load_tests` ile `tests/ai_release_knowledge` ve
+`tests/ai_knowledge_coverage` gruplarını aynı adıma ekler (iş gövdeleri sabitlendiği için `ci.yml` değişmedi). `KAPSAM_TABANI.txt` AI-D86'dan önce var olan öğelerin donmuş listesidir ve özeti araçta sabitlenmiştir;
 yeni öğe tabana değil `KAPSAM.csv`'ye yazılır.
 
 Biçim:

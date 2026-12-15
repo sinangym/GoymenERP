@@ -79,6 +79,7 @@ ekran logistics/InstructionDetailPage.tsx
 ekran logistics/InstructionListPage.tsx
 ekran logistics/OperationsWorkPage.tsx
 ekran logistics/PlanExcessApprovalPage.tsx
+ekran logistics/SubcontractDeliveryPages.tsx
 ekran logistics/TransferDeparturePage.tsx
 ekran manufacturing/OrderDetailPage.tsx
 ekran manufacturing/OrderListPage.tsx
@@ -167,6 +168,7 @@ ekran settings/WorkApprovalDurationPage.tsx
 ekran settings/WorkCenterCapacityPage.tsx
 ekran shell/CapabilityRoute.tsx
 ekran shell/SettingsCategoryPage.tsx
+ekran shell/StateBlock.tsx
 ekran work/ApprovalFollowUpPage.tsx
 ekran work/ApprovalInboxPages.tsx
 ekran work/AssistantMemoryPage.tsx
