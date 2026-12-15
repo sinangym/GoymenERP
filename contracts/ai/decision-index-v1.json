@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "144723a5e94dedef2dcc37436829856beaccd319fa2d5af7ff7d6c778fb7ae47",
+ "source_set_sha256": "868d16d4997174f87df6b7c1d3cbcee3127bb10a55ad12e50ec0d874ccb7524d",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1068,7 +1068,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
    "kind": "sinan_kararlari",
-   "sha256": "b8b40397f72718e7607c1d1fa9a2a244a94f063e385ad6915222b177e4d5aa4c"
+   "sha256": "dd3515afe0c9f04a2fbde998e0d5427e530957727636c8ebeae93fecb821e92c"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -1086,11 +1086,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1915,
+  "record_count": 1918,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1886,
+   "kilitli": 1889,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1099,7 +1099,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1770,
+   "sinan_karari": 1773,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1107,7 +1107,7 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1618,
+   "bulut_uygun_aday": 1621,
    "yerel_kalir": 297
   }
  },
@@ -63019,14 +63019,14 @@
    "id": "FNS-D220",
    "kind": "sinan_karari",
    "title": "Virman muhasebe olayının zamanı (K16)",
-   "text": "Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse FNS-D213/D215 ret ters kaydıyla birlikte, ret gününe ters muhasebe olayı yayımlanır (kasa tahsilatı reddiyle aynı yöntem).",
+   "text": "Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse, FNS-D213/D215 ret ters kaydıyla aynı kayıtta ve ret gününe, ters muhasebe olayı yayımlanır (yeni sürümlü olay sözleşmesi). Ortak olan, ret gününe ters kayıt yöntemidir (FNS-D214/D215); Muhasebe modülünün kendi fiş onayı (FNS-D14/D24) değişmez.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
-    "line": 23
+    "line": 29
    },
    "also_seen_in": [],
    "scope": {
@@ -63035,7 +63035,10 @@
    },
    "references": [
     "FNS-D213",
-    "FNS-D215"
+    "FNS-D215",
+    "FNS-D214",
+    "FNS-D14",
+    "FNS-D24"
    ],
    "relations": [],
    "superseded_by": [],
@@ -63050,19 +63053,19 @@
   {
    "id": "FNS-D221",
    "kind": "sinan_karari",
-   "title": "Döviz bozdurma virmanının onayı (K17)",
-   "text": "FNS-D208 dört göz kuralı (kaydeden ≠ onaylayan, ret ters kaydı, FNS-D213/D215/D220) farklı para birimli hesaplar arasındaki döviz bozdurma virmanına da uygulanır. Ters kayıt, ilk kayıttaki tutarları ve kuru aynen ters çevirir; yeni kur veya kur farkı hesabı bu kararla seçilmez (`NEEDS-SINAN` gerekirse ayrıca sorulur).",
+   "title": "Döviz bozdurma virmanının onayı (K17, K19)",
+   "text": "FNS-D208 dört göz kuralı (kaydeden ≠ onaylayan, ret ters kaydı, FNS-D213/D215/D220) farklı para birimli hesaplar arasındaki döviz bozdurma virmanına da uygulanır. Ret ters kaydı iki tarafın döviz tutarlarını aynen geri verir ve ilk kayıttaki işlem kuru ve TL karşılıklarıyla birebir aynadır; kur farkı oluşmaz (K19).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
-    "line": 24
+    "line": 30
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Döviz bozdurma virmanının onayı (K17)",
+    "area": "Döviz bozdurma virmanının onayı (K17, K19)",
     "affected": "Virman, döviz bozdurma"
    },
    "references": [
@@ -63085,19 +63088,110 @@
    "id": "FNS-D222",
    "kind": "sinan_karari",
    "title": "Eski virmanlar (K18)",
-   "text": "Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır.",
+   "text": "Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır. Uygulama ayrıntısı: eski kayda onaylayan kişi uydurulmaz.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
-    "line": 25
+    "line": 31
    },
    "also_seen_in": [],
    "scope": {
     "area": "Eski virmanlar (K18)",
     "affected": "Virman, migration"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D223",
+   "kind": "sinan_karari",
+   "title": "Muhasebesi onaylanmış virmanın reddi (K20)",
+   "text": "Virmanın muhasebe fişi onaylanmış veya döviz bozdurmada defter değeri onaylanmış olsa da virman reddedilebilir. Ret kasa/bankayı ret günü geri alır; muhasebeye ret gününe ters fiş gider ve Muhasebe kendi onayıyla ayrıca onaylar. Onaylanmış fiş ve defter değeri kararı silinmez, karşı kayıtla düzelir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Muhasebesi onaylanmış virmanın reddi (K20)",
+    "affected": "Virman, muhasebe, defter değeri"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D224",
+   "kind": "sinan_karari",
+   "title": "Masraf ödemesi muhasebe olayının zamanı (K21)",
+   "text": "Nakit masraf ödemesinin muhasebe olayı bugünkü gibi kayıtta yayımlanır; reddedilirse FNS-D213/D215 ret ters kaydıyla aynı kayıtta ret gününe ters muhasebe olayı yayımlanır (FNS-D220 ile aynı yöntem).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Masraf ödemesi muhasebe olayının zamanı (K21)",
+    "affected": "Masraf ödemesi, muhasebe olayı"
+   },
+   "references": [
+    "FNS-D213",
+    "FNS-D215",
+    "FNS-D220"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D225",
+   "kind": "sinan_karari",
+   "title": "Eski masraf ödemeleri (K22)",
+   "text": "Bu değişiklikten önce kaydedilmiş masraf ödemeleri onaylı sayılır ve Onaylarım'a düşmez; onaylayan kişi uydurulmaz, kayıt \"kural öncesi\" olarak görünür.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Eski masraf ödemeleri (K22)",
+    "affected": "Masraf ödemesi, migration"
    },
    "references": [],
    "relations": [],
