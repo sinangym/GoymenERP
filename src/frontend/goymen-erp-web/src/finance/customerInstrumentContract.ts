@@ -234,8 +234,10 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   }
   if ((v.status === 'Endorsed' || v.status === 'EndorsementSettled') && !endorsee) return FAIL
   if ((v.status === 'InPortfolio' || v.status === 'AtBankForCollection' || collected) && endorsee) return FAIL
-  // P2-e3: a settled dishonoured opening instrument holds no bank, collection or endorsee (CK_CustomerInstruments_State).
-  if (v.status === 'DishonouredSettled' && endorsee) return FAIL
+  // P2-e3 / P2-e3c (#1365 review B P1-1): a settled dishonoured instrument holds no bank or collection (checked above);
+  // CK_CustomerInstruments_State lets it keep an endorsee only when the opening closed its receivable (opening status 1, 2
+  // or 7: it came back from an endorsement), never for an opening 4 / 5 or a live one. The opening status is not on the
+  // wire, so the decoder accepts an endorsee on a settled instrument and the database holds the rest of the rule.
   const amount = decodeAmount(v.amount, v.currencyId)
   if (amount === null) return FAIL
   return ok({
@@ -392,6 +394,11 @@ export interface CustomerInstrumentRiskView {
   readonly companyAccountId: string | null
   readonly customers: readonly CustomerInstrumentRiskLine[]
   readonly totals: readonly CustomerInstrumentRiskTotal[]
+  /**
+   * SINAN-CEVAP 7699654748: the view shows a live dishonoured cheque / note with no item link of its own at its whole face
+   * value — the dated view never applies the Sales risk's open-receivable cap (SINAN-CEVAP 7697199223 item 3).
+   */
+  readonly uncappedDishonoured: boolean
 }
 
 export interface CustomerInstrumentRiskRequest {
@@ -433,9 +440,10 @@ function decodeFigures(value: unknown, currencyId: string): CustomerInstrumentRi
 }
 
 export function decodeCustomerInstrumentRisk(value: unknown, companyId: string): Decoded<CustomerInstrumentRiskView> {
-  const keys = ['companyId', 'asOf', 'partyId', 'companyAccountId', 'customers', 'totals']
+  const keys = ['companyId', 'asOf', 'partyId', 'companyAccountId', 'customers', 'totals', 'uncappedDishonoured']
   if (!isRecord(value) || !hasExactKeys(value, keys)) return FAIL
-  if (value.companyId !== companyId || !isDate(value.asOf) || !isNullableUuid(value.partyId)
+  if (value.companyId !== companyId || !isDate(value.asOf) || typeof value.uncappedDishonoured !== 'boolean'
+    || !isNullableUuid(value.partyId)
     || !isNullableUuid(value.companyAccountId) || (value.partyId === null) !== (value.companyAccountId === null)
     || !Array.isArray(value.customers) || !Array.isArray(value.totals)) {
     return FAIL
@@ -466,6 +474,7 @@ export function decodeCustomerInstrumentRisk(value: unknown, companyId: string):
     companyAccountId: value.companyAccountId,
     customers,
     totals,
+    uncappedDishonoured: value.uncappedDishonoured,
   })
 }
 

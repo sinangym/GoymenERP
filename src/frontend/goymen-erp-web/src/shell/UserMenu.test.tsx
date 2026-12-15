@@ -1,4 +1,4 @@
-// A-PG4: the user menu and its "Görünüm: Cam efekti" switch (off by default; visible to everyone).
+// A-PG4: the user menu and its "Görünüm: Cam efekti" switch (visible to everyone; on by default since #1189 7699096055 md.4).
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -15,7 +15,7 @@ afterEach(() => {
 const glassAttribute = () => document.documentElement.getAttribute('data-goy-glass')
 
 describe('A-PG4 user menu', () => {
-  it('shows the user name as a closed disclosure button; the switch is off by default', async () => {
+  it('shows the user name as a closed disclosure button; the switch is on by default', async () => {
     render(<UserMenu displayName="SENTETIK Kullanıcı" />)
     const button = screen.getByRole('button', { name: T.button('SENTETIK Kullanıcı') })
     // The name shows on wide screens; the short label replaces it on the phone bar (CSS), and both live in the name.
@@ -28,7 +28,7 @@ describe('A-PG4 user menu', () => {
     const panel = screen.getByRole('group', { name: T.panelLabel })
     expect(button.getAttribute('aria-controls')).toBe(panel.id)
     const glass = screen.getByRole('switch', { name: T.glassSwitch })
-    expect(glass.getAttribute('aria-checked')).toBe('false')
+    expect(glass.getAttribute('aria-checked')).toBe('true')
     expect(glass.getAttribute('aria-describedby')).toBe(screen.getByText(T.glassHint).id)
     expect(glassAttribute()).toBeNull()
   })
@@ -37,23 +37,24 @@ describe('A-PG4 user menu', () => {
     render(<UserMenu displayName="SENTETIK Kullanıcı" />)
     await userEvent.click(screen.getByTestId('shell-user-menu'))
     const glass = screen.getByRole('switch', { name: T.glassSwitch })
-    await userEvent.click(glass)
     expect(glass.getAttribute('aria-checked')).toBe('true')
-    expect(glassAttribute()).toBe('soft')
-    expect(window.localStorage.getItem(GLASS_PREFERENCE_KEY)).toBe('soft')
-    expect(glass.textContent).toContain(T.glassOn)
-    await userEvent.keyboard(' ')
+    await userEvent.click(glass)
     expect(glass.getAttribute('aria-checked')).toBe('false')
     expect(glassAttribute()).toBeNull()
     expect(window.localStorage.getItem(GLASS_PREFERENCE_KEY)).toBe('off')
     expect(glass.textContent).toContain(T.glassOff)
+    await userEvent.keyboard(' ')
+    expect(glass.getAttribute('aria-checked')).toBe('true')
+    expect(glassAttribute()).toBe('soft')
+    expect(window.localStorage.getItem(GLASS_PREFERENCE_KEY)).toBe('soft')
+    expect(glass.textContent).toContain(T.glassOn)
   })
 
-  it('starts from the saved choice', async () => {
-    window.localStorage.setItem(GLASS_PREFERENCE_KEY, 'soft')
+  it('starts from the saved choice: a saved off stays off', async () => {
+    window.localStorage.setItem(GLASS_PREFERENCE_KEY, 'off')
     render(<UserMenu displayName="SENTETIK Kullanıcı" />)
     await userEvent.click(screen.getByTestId('shell-user-menu'))
-    expect(screen.getByRole('switch', { name: T.glassSwitch }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('switch', { name: T.glassSwitch }).getAttribute('aria-checked')).toBe('false')
   })
 
   it('closes with Escape (focus back on the button) and with a click outside', async () => {

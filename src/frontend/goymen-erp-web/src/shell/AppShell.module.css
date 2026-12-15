@@ -297,23 +297,44 @@
    hung from its right edge would leave the screen (#1304 review P2). */
 .userMenu {
   position: static;
+  flex-shrink: 0;
 }
 .userMenuShort {
   display: none;
 }
+/* Ekran kontrolü 14 Aralık: the name stays on one line in the top bar, and the control looks like a button
+   (visible border and a disclosure mark) on wide screens and on the phone's short "Hesap" label alike. */
 .userMenuButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
   min-height: 36px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
+  padding: 6px 10px;
+  border: 1px solid var(--goy-ds-color-border-control);
   border-radius: 6px;
-  background: transparent;
+  background: var(--goy-ds-color-surface);
   color: #55607a;
   font: inherit;
   font-size: 0.9rem;
+  white-space: nowrap;
   cursor: pointer;
 }
+.userMenuButton::after {
+  content: '';
+  flex-shrink: 0;
+  width: 0;
+  height: 0;
+  border-top: 5px solid currentColor;
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+}
+.userMenuName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .userMenuButton:hover {
-  border-color: var(--shell-border);
+  border-color: var(--goy-ds-color-border-hover);
 }
 .userMenuButton:focus-visible,
 .glassSwitch:focus-visible {

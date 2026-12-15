@@ -78,10 +78,20 @@ public sealed class AiExternalEgressGateTests
     }
 
     [Fact]
-    public void A_closed_text_type_refuses_every_text_body()
+    public void A_closed_type_refuses_only_a_body_that_still_holds_a_recognizable_value()
     {
         using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
             new AiEgressContentSwitchesV1([AiEgressContentTypeV1.Margin], "SENTETIK-POLICY"));
+
+        Assert.False(AiExternalEgressGateV1.IsClean("{\"q\":\"SENTETIK marj %12\"}", new AiEgressClearanceV1(session)));
+        Assert.True(AiExternalEgressGateV1.IsClean("{\"q\":\"SENTETIK 40 adet\"}", new AiEgressClearanceV1(session)));
+    }
+
+    [Fact]
+    public void A_closed_free_text_type_refuses_every_text_body()
+    {
+        using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.FreeText], "SENTETIK-POLICY"));
 
         Assert.False(AiExternalEgressGateV1.IsClean("{\"q\":\"SENTETIK 40 adet\"}", new AiEgressClearanceV1(session)));
     }

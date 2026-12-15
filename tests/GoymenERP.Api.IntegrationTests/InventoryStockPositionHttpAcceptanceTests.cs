@@ -240,6 +240,41 @@ public sealed class InventoryStockPositionHttpAcceptanceTests(GoymenErpApiFactor
     }
 
     [Fact]
+    public async Task Length_filters_are_strictly_parsed_and_forwarded_as_server_query_state()
+    {
+        var owner = new StubPositions(Positions());
+        using var host = CreateHost(new ControlledAuthority(), owner);
+        using var client = CreateClient(host);
+
+        using var request = ProductDisplayRequest(InventoryStockPositionApiV1.PositionsPath
+            + "?lengthMinMm=2000&lengthMaxMm=3000.5");
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var query = Assert.Single(owner.Queries);
+        Assert.Equal(((decimal?)null, 2000m, 3000.5m), (query.LengthMm, query.LengthMinMm, query.LengthMaxMm));
+    }
+
+    [Theory]
+    [InlineData("lengthMm=0")]
+    [InlineData("lengthMm=2500.0001")]
+    [InlineData("lengthMm=2500&lengthMinMm=2000")]
+    [InlineData("lengthMinMm=3000&lengthMaxMm=2000")]
+    [InlineData("lengthMm=2,5")]
+    public async Task Invalid_length_filters_are_400_before_the_owner_is_called(string queryString)
+    {
+        var owner = new StubPositions(Positions());
+        using var host = CreateHost(new ControlledAuthority(), owner);
+        using var client = CreateClient(host);
+
+        using var request = ProductDisplayRequest(InventoryStockPositionApiV1.PositionsPath + "?" + queryString);
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(owner.Queries);
+    }
+
+    [Fact]
     public async Task Location_display_contract_batches_the_distinct_page_locations_once_and_returns_owner_identity()
     {
         var product = new StubProductDisplays(ProductDisplays());

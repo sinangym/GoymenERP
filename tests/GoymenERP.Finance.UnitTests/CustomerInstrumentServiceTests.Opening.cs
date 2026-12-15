@@ -177,6 +177,117 @@ public sealed partial class CustomerInstrumentServiceTests
     }
 
     [Fact]
+    public async Task A_past_days_risk_view_notes_a_linked_dishonoured_cheque_without_changing_its_figure_and_today_needs_no_note()
+    {
+        // SINAN-CEVAP 7711195449 (extends 7699654748 item 1): the note covers linked dishonoured instruments too — only the text
+        // changes. An opening cheque bounced live (re-opened item 1000), nothing else: a past day shows 1000 with the note,
+        // today's (and later) view shows the same 1000 from the shared rule and needs no note.
+        await using var run = new Run();
+        var id = await SeedOpeningAsync(run, CustomerInstrumentStatus.InPortfolio);
+        await using (var clerk = run.Instruments("clerk", Company))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("note-linked-bounce"),
+                Change(id, "1", CustomerInstrumentTransition.Dishonour, null), CancellationToken.None)).Outcome);
+        }
+
+        async Task<CustomerInstrumentRiskView> ViewAsync(DateOnly asOf)
+        {
+            await using var reader = run.Instruments("reader", Company);
+            return (await reader.Service.RiskAuthorizedAsync(reader.Context, new CustomerInstrumentRiskRequest(asOf, Party, Account),
+                CancellationToken.None)).Resource!;
+        }
+
+        var past = await ViewAsync(new DateOnly(2026, 12, 10));
+        Assert.True(past.UncappedDishonoured);
+        Assert.Equal((1, "1000.00"), (Assert.Single(past.Customers).Figures.Dishonoured.Count,
+            past.Customers[0].Figures.Dishonoured.Amount.Money!.Amount));
+        var today = await ViewAsync(new DateOnly(2099, 12, 31));
+        Assert.False(today.UncappedDishonoured);
+        Assert.Equal((1, "1000.00"), (Assert.Single(today.Customers).Figures.Dishonoured.Count,
+            today.Customers[0].Figures.Dishonoured.Amount.Money!.Amount));
+        // Before the dishonour it was in the portfolio: no note.
+        Assert.False((await ViewAsync(new DateOnly(2026, 9, 20))).UncappedDishonoured);
+    }
+
+    /// <summary>
+    /// #1416 review P3-1 (SINAN-CEVAP 7711195449): (a) an opening 4/5 cheque linked to its KarsiliksizEvrak line raises the
+    /// note on a past day; (b) one fully collected by that day drops out of the view and raises none (before the collection's
+    /// day it still shows and raises it).
+    /// </summary>
+    [Fact]
+    public async Task A_past_days_note_covers_a_KarsiliksizEvrak_linked_cheque_and_not_one_collected_by_that_day()
+    {
+        await using var run = new Run();
+        var open = await SeedOpeningAsync(run, CustomerInstrumentStatus.Bounced);
+        await SeedKarsiliksizEvrakAsync(run, open, outstanding: "1000.00", collectedOn: null);
+
+        async Task<CustomerInstrumentRiskView> ViewAsync(DateOnly asOf)
+        {
+            await using var reader = run.Instruments("reader", Company);
+            return (await reader.Service.RiskAuthorizedAsync(reader.Context, new CustomerInstrumentRiskRequest(asOf, Party, Account),
+                CancellationToken.None)).Resource!;
+        }
+
+        var past = await ViewAsync(new DateOnly(2026, 12, 10));
+        Assert.True(past.UncappedDishonoured);
+        Assert.Equal((1, "1000.00"), (Assert.Single(past.Customers).Figures.Dishonoured.Count,
+            past.Customers[0].Figures.Dishonoured.Amount.Money!.Amount));
+
+        await using var collectedRun = new Run();
+        var settled = await SeedOpeningAsync(collectedRun, CustomerInstrumentStatus.Bounced);
+        await SeedKarsiliksizEvrakAsync(collectedRun, settled, outstanding: "0", collectedOn: new DateOnly(2026, 11, 15));
+        async Task<CustomerInstrumentRiskView> CollectedViewAsync(DateOnly asOf)
+        {
+            await using var reader = collectedRun.Instruments("reader", Company);
+            return (await reader.Service.RiskAuthorizedAsync(reader.Context, new CustomerInstrumentRiskRequest(asOf, Party, Account),
+                CancellationToken.None)).Resource!;
+        }
+
+        var afterCollection = await CollectedViewAsync(new DateOnly(2026, 12, 10));
+        Assert.False(afterCollection.UncappedDishonoured);
+        // Its only instrument left the view: no line at all.
+        Assert.Empty(afterCollection.Customers);
+        Assert.True((await CollectedViewAsync(new DateOnly(2026, 11, 10))).UncappedDishonoured);
+    }
+
+    /// <summary>A SENTETIK KarsiliksizEvrak item (1000) linked to the opening cheque, optionally collected by one allocation.</summary>
+    private static async Task SeedKarsiliksizEvrakAsync(Run run, Guid instrumentId, string outstanding, DateOnly? collectedOn)
+    {
+        await using var db = run.Context(Company);
+        var now = DateTimeOffset.UtcNow;
+        var item = new FinanceOpenItemRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, SourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable,
+            Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
+            SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('e', 64),
+            PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = "1000.00",
+            OutstandingAmountText = outstanding, Status = outstanding == "0" ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open,
+            Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
+        };
+        db.OpenItems.Add(item);
+        db.OpenItemOpeningBatchLines.Add(new FinanceOpenItemOpeningBatchLineRow
+        {
+            CompanyId = Company, BatchId = Guid.NewGuid(), LineNumber = 2, SourceSystem = "MIKRO", SourceId = $"KE-{Guid.NewGuid():N}",
+            PartyCodeAsWritten = "CAR-SNT", PartyCode = "CAR-SNT", LegalName = "SENTETIK", PartyId = Party, CompanyAccountId = Account,
+            ItemKind = FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument,
+            OpenItemSourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable, DocumentNumber = "SENTETIK-KE-NOT",
+            DocumentDate = OpeningDay, DueOn = new DateOnly(2026, 10, 15), CurrencyId = Currency, CurrencyCode = "TRY",
+            OriginalAmountText = "1000.00", OutstandingAmountText = "1000.00", OpenItemId = item.Id, LinkedInstrumentId = instrumentId,
+        });
+        if (collectedOn is { } day)
+        {
+            db.Allocations.Add(new FinanceAllocationRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, SourceId = Guid.NewGuid(), OpenItemId = item.Id, CurrencyId = Currency,
+                AmountText = "1000.00", Reason = "SENTETIK tahsilat", Status = FinanceAllocationStatuses.Active, Version = 1,
+                CreatedBy = "SENTETIK", CreatedAtUtc = now, EconomicDate = day,
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
     public async Task A_plain_instrument_dishonour_writes_no_open_item()
     {
         await using var run = new Run();
@@ -211,7 +322,10 @@ public sealed partial class CustomerInstrumentServiceTests
     public async Task An_opening_bounced_cheque_moves_no_balance_and_stays_in_the_documentary_risk_with_its_open_receivable()
     {
         await using var run = new Run();
-        await run.SeedOpenItemAsync("1000.00");
+        // An opening bounced cheque the receivables file did not link keeps its whole face value: the open-receivable cap of
+        // SINAN-CEVAP 7697199223 item 3 is for live dishonoured instruments only. The receivable is seeded as a kind the Sales
+        // risk reads (an opening receivable invoice) so that the risk's receivable figure is readable as well.
+        await run.SeedOpenItemAsync("1000.00", FinanceOpenItemSourceKinds.OpeningReceivableInvoice);
         await SeedOpeningAsync(run, CustomerInstrumentStatus.Bounced);
 
         // SINAN-CEVAP 7555933914 item 6: the receivable stays open as the receivables opening file carries it; the

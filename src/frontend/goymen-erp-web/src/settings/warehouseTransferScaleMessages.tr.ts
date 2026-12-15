@@ -10,7 +10,7 @@ export const WAREHOUSE_TRANSFER_SCALE_TEXT = {
   chooseValue: 'Kaydedilecek değeri seçin', reason: 'Değişiklik gerekçesi', save: 'Ayarı kaydet',
   pending: 'Kaydediliyor.', saved: 'Depo ayarı kaydedildi. Güncel kaynak yeniden okunuyor.', replayed: 'Önceki işlem sonucu alındı. Güncel kaynak yeniden okunuyor.',
   required: 'Açık veya kapalı değerini ve en fazla 4000 karakterlik, tek satırlık gerekçeyi belirtin.',
-  unknown: 'İşlem sonucu belirsiz. Aynı isteği aynı anahtarla tekrar gönderin; yeni değişiklik yapmayın.',
+  unknown: 'İşlem sonucu belirsiz. Yeni değişiklik yapmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı isteği tekrar gönder', refused: 'İstek reddedildi. Güncel ayarı ve girişleri kontrol edin.',
   refresh: 'Ayarı yenile', history: 'Depo ayarı sürümleri', version: 'Sürüm', who: 'Kaydeden', when: 'Kayıt zamanı',
   noHistory: 'Kaydedilmiş ayar sürümü yok.',

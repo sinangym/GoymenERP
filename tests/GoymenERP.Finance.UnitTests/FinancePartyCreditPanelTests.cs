@@ -62,6 +62,53 @@ public sealed class FinancePartyCreditPanelTests
         AssertAmount(view.DocumentaryRisk, Lira, "300");
     }
 
+    [Theory]
+    [InlineData("100.00", "100")]
+    [InlineData("70.00", "70")]
+    public async Task The_panel_shows_the_same_capped_documentary_risk_as_the_Sales_risk_for_a_live_bounced_cheque(
+        string outstanding, string expected)
+    {
+        // SINAN-CEVAP 7697199223 item 3 and 7699654748: invoice 100 + live bounced cheque 100 -> 100; the customer pays 30 -> 70.
+        // One rule (FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync) answers both.
+        await using var run = new Run();
+        var invoice = OpenItem("100.00");
+        invoice.OutstandingAmountText = outstanding;
+        await run.SeedOpenItemAsync(invoice);
+        await run.SeedInstrumentAsync(CustomerInstrumentStatus.Bounced, "100.00");
+
+        var panel = (await run.GetAsync(new AllowOnly(Everything), Catalog("80"))).Resource!;
+        var sales = await run.SalesRiskAsync();
+
+        AssertAmount(panel.DocumentaryRisk, Lira, expected);
+        Assert.Equal([new GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskAmountV1(Lira,
+                decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture))],
+            sales.DocumentaryRisk!.Amounts);
+        Assert.Equal(decimal.Parse(Assert.Single(panel.DocumentaryRisk.Amounts).Amount, System.Globalization.CultureInfo.InvariantCulture),
+            Assert.Single(sales.DocumentaryRisk.Amounts).Amount);
+    }
+
+    [Fact]
+    public async Task The_panel_and_the_Sales_risk_take_a_covering_portfolio_cheque_off_a_live_bounced_cheques_pool_alike()
+    {
+        // SINAN-CEVAP 7704604342 item 1: invoice 100, live bounced cheque 100, portfolio cheque 100 -> 100 (not 200), and with
+        // a portfolio cheque of 60 -> 60 + 40 = 100. One rule answers both.
+        foreach (var (portfolio, expected) in new[] { ("100.00", "100"), ("60.00", "100") })
+        {
+            await using var run = new Run();
+            await run.SeedOpenItemAsync(OpenItem("100.00"));
+            await run.SeedInstrumentAsync(CustomerInstrumentStatus.Bounced, "100.00");
+            await run.SeedInstrumentAsync(CustomerInstrumentStatus.InPortfolio, portfolio);
+
+            var panel = (await run.GetAsync(new AllowOnly(Everything), Catalog("80"))).Resource!;
+            var sales = await run.SalesRiskAsync();
+
+            AssertAmount(panel.DocumentaryRisk, Lira, expected);
+            Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+                Assert.Single(sales.DocumentaryRisk!.Amounts).Amount);
+            Assert.Equal(Assert.Single(sales.DocumentaryRisk.Amounts).Amount, Assert.Single(sales.DocumentaryRiskCovering!.Amounts).Amount);
+        }
+    }
+
     [Fact]
     public async Task Without_the_Settings_catalog_the_weighted_collateral_and_the_utilization_cannot_be_calculated()
     {
@@ -365,6 +412,15 @@ public sealed class FinancePartyCreditPanelTests
             return await service.GetAsync(
                 new FinanceContext(requestCompany ?? companyId, Reader, "SENTETIK-correlation", null),
                 party ?? Party, account ?? Account, CancellationToken.None);
+        }
+
+        /// <summary>The Sales risk port over the same store (company A).</summary>
+        public async Task<GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskReadAnswerV1> SalesRiskAsync()
+        {
+            await using var context = Memory(CompanyA);
+            var company = new CompanyContext();
+            company.Set(CompanyA);
+            return await new FinanceSalesPartyRiskReadPortV1(context, company).ReadPartyRiskAsync(Party, Account);
         }
 
         public async ValueTask DisposeAsync()

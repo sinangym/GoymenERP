@@ -14,7 +14,11 @@
  * navigate: the first to the approved sales orders with the label code carried into the chosen order's allocation search,
  * the second to the new loading instruction narrowed to the label's product. The user still chooses the order line and the
  * command is the same server command as from the order line (authority, quantity, ownership and company rules unchanged).
- * NOT offered — transfer / external processing and quality block (no screens).
+ * E-10: "Etiket bas" opens ST-02 at its label print panel (the label PDF runs under the label read the row already needs), and
+ * "Transfer planla" opens the transfer planning screen (B-22; `inventory.stock-transfer.write`) with the row's label code as
+ * the plan's label search and, when it is the one candidate with that exact code, already ticked. The user still chooses the
+ * destination and sends; the plan command and its checks are the screen's own.
+ * NOT offered — external processing and quality block (no screens).
  */
 import { LOGISTICS_CAPABILITY, instructionCreateFromLabelPath } from '../logistics/capabilities'
 import { MANUFACTURING_CAPABILITY, planCreateFromLabelPath } from '../manufacturing/capabilities'
@@ -28,6 +32,8 @@ import {
   INVENTORY_STOCK_POSITIONS_ROUTE,
   INVENTORY_STOCK_SCRAP_APPROVE_CAPABILITY,
   INVENTORY_STOCK_SCRAP_RECORD_CAPABILITY,
+  INVENTORY_TRANSFER_PLANNING_CAPABILITY,
+  inventoryTransferPlanFromLabelPath,
 } from './capabilities'
 import { inventoryLabelDetailPath } from './labelDetailRoute'
 
@@ -47,6 +53,8 @@ export const ROW_ACTION_TARGET = {
   transformation: 'bol-birlestir',
   /** The allocation panel with the release form of the row's one active allocation open. */
   release: 'serbest-birak',
+  /** E-10: the label print panel. */
+  print: 'etiket-bas',
 } as const
 
 export type RowActionTarget = (typeof ROW_ACTION_TARGET)[keyof typeof ROW_ACTION_TARGET]
@@ -59,10 +67,12 @@ export const PLAN_PRODUCTION_ACTION_ID = 'uretim-planla' as const
 export const SALES_ALLOCATION_ACTION_ID = 'satisa-tahsis' as const
 /** KLN-D117: the row action that leaves Inventory for the new loading instruction (narrowed to the label's product). */
 export const LOADING_INSTRUCTION_ACTION_ID = 'yukleme-talimati' as const
+/** E-10: the row action that leaves ST-01 for the transfer planning screen (the label code carried into its search). */
+export const TRANSFER_PLAN_ACTION_ID = 'transfer-planla' as const
 
 export interface StockRowAction {
   readonly id: 'label' | RowActionTarget | typeof PLAN_PRODUCTION_ACTION_ID | typeof SALES_ALLOCATION_ACTION_ID
-    | typeof LOADING_INSTRUCTION_ACTION_ID
+    | typeof LOADING_INSTRUCTION_ACTION_ID | typeof TRANSFER_PLAN_ACTION_ID
   readonly label: string
   /** Any ONE of these capabilities offers the action (e.g. a count reader may record OR approve). */
   readonly anyOf: readonly string[]
@@ -85,6 +95,8 @@ export interface StockRowContext {
 /** The decided row actions, in the order §25.4 lists them. */
 export const STOCK_ROW_ACTIONS: readonly StockRowAction[] = [
   { id: 'label', label: 'Etiket 360’ı aç', anyOf: [INVENTORY_STOCK_POSITIONS_CAPABILITY], target: null },
+  // E-10: the ST-02 print panel is drawn under the label read; the label PDF endpoint re-measures the same reads.
+  { id: ROW_ACTION_TARGET.print, label: 'Etiket bas', anyOf: [INVENTORY_STOCK_POSITIONS_CAPABILITY], target: ROW_ACTION_TARGET.print },
   {
     id: ROW_ACTION_TARGET.allocations, label: 'Tahsisi görüntüle / revize et',
     anyOf: [INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY], target: ROW_ACTION_TARGET.allocations,
@@ -106,6 +118,11 @@ export const STOCK_ROW_ACTIONS: readonly StockRowAction[] = [
   {
     id: LOADING_INSTRUCTION_ACTION_ID, label: 'Yükleme talimatı oluştur',
     anyOf: [LOGISTICS_CAPABILITY.instructionsCreate], target: null,
+  },
+  {
+    // E-10: the planning route opens on the transfer write, which the plan command re-measures.
+    id: TRANSFER_PLAN_ACTION_ID, label: 'Transfer planla',
+    anyOf: [INVENTORY_TRANSFER_PLANNING_CAPABILITY], target: null,
   },
   {
     id: ROW_ACTION_TARGET.count, label: 'Sayım / fark',
@@ -141,6 +158,7 @@ export function stockRowActionHref(action: StockRowAction, row: StockRowContext)
   if (action.id === PLAN_PRODUCTION_ACTION_ID) return planCreateFromLabelPath(row.labelId, row.labelCode)
   if (action.id === SALES_ALLOCATION_ACTION_ID) return salesAllocationFromLabelPath(row.labelCode)
   if (action.id === LOADING_INSTRUCTION_ACTION_ID) return instructionCreateFromLabelPath(row.labelCode, row.productId)
+  if (action.id === TRANSFER_PLAN_ACTION_ID) return inventoryTransferPlanFromLabelPath(row.labelCode)
   return stockRowActionPath(row.labelId, action.target)
 }
 

@@ -2,38 +2,30 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
 import { fetchCounterparties } from '../cari/api'
 import type { CounterpartyListItem, CounterpartyPage } from '../cari/contract'
-import { StateBlock } from '../shell/StateBlock'
-import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
+import { PartyPicker } from '../cari/PartyPicker'
+import type { ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { LEDGER_QUERY, partyLedgerPath } from './capabilities'
 import { isBoundUuid } from './contract'
 import { OpenPartyAccounts, PartyAccountOpenItems } from './PartyAccounts'
 import { PartyLedger, type PartyLedgerRange } from './PartyLedger'
 import { RealizedExchangeReport } from './RealizedExchangeReport'
-import {
-  WORKSPACE_ACCOUNTS_LOADING,
-  WORKSPACE_ACCOUNTS_PARTIAL,
-  WORKSPACE_ACCOUNTS_SUBJECT,
-  WORKSPACE_NO_ACCOUNTS,
-  WORKSPACE_PICK,
-  WORKSPACE_PICK_HINT,
-  WORKSPACE_PICK_LABEL,
-} from './partyLedgerText'
+import { WORKSPACE_PICK_HINT, WORKSPACE_PICK_LABEL } from './partyLedgerText'
 import styles from './Finance.module.css'
 
-/** Page size asked per read and how many pages the picker follows; beyond that the list says it is partial. */
-const PICKER_PAGE_SIZE = 100
-const PICKER_MAX_PAGES = 5
+/** Page size asked per read and how many pages the Muhasebe name read follows; beyond that a row shows a reference. */
+const NAMES_PAGE_SIZE = 100
+const NAMES_MAX_PAGES = 5
 
-interface PickerAccount {
+interface NamedAccount {
   readonly key: string
   readonly partyId: string
   readonly companyAccountId: string
   readonly label: string
 }
 
-interface PickerList {
-  readonly accounts: readonly PickerAccount[]
+interface NameList {
+  readonly accounts: readonly NamedAccount[]
   readonly partial: boolean
 }
 
@@ -43,9 +35,13 @@ interface PickerList {
  * master. The chosen party account and the date range live in the address (`LEDGER_QUERY`), so reopening the address
  * shows the same ledger and a row's source can be opened and come back.
  *
+ * The account is chosen in Cari's search-and-choose box (`PartyPicker`): the server searches the whole authorized list,
+ * so no account is out of reach behind a bounded page.
+ *
  * M-03 (`openAccounts`, Muhasebe > Cari Hesaplar only): above the picker, the company's party accounts with open
  * items and their open receivable / open payable per currency; under the chosen ledger, that account's open items.
- * FX-E (`openAccounts` only): at the foot, the company's realized exchange difference report, read when asked.
+ * FX-E (`openAccounts` only): at the foot, the company's realized exchange difference report, read when asked. Those
+ * tables name their accounts from a bounded read of the Cari list; an account beyond it is shown by reference.
  */
 export function PartyLedgerWorkspacePage({
   companyId,
@@ -61,35 +57,26 @@ export function PartyLedgerWorkspacePage({
   const navigate = useNavigate()
   const [search] = useSearchParams()
   const boundary = useAuthBoundary()
-  const counterparties = useQuery({
-    queryKey: ['finance', companyId, 'party-ledger-workspace-counterparties'],
-    queryFn: async ({ signal }): Promise<ViewOutcome<PickerList>> => {
+  const names = useQuery({
+    queryKey: ['finance', companyId, 'party-ledger-workspace-names'],
+    enabled: openAccounts,
+    queryFn: async ({ signal }): Promise<ViewOutcome<NameList>> => {
       // The bindings are captured before the first read, so a late 401/403 of a departed actor is discarded.
       const snapshot = boundary.capture()
-      const outcome = await readPickerList(companyId, signal)
+      const outcome = await readNameList(companyId, signal)
       if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
         boundary.report(outcome.status, snapshot)
       }
       return outcome
     },
   })
-  const state = (counterparties.isPending
-    ? { kind: 'initial-loading' }
-    : classifyOutcome(counterparties.data ?? { type: 'malformed' })) as RemoteViewState<PickerList>
-  const list = state.kind === 'ready' ? state.data : null
-  const accounts = list?.accounts ?? []
+  const accounts = names.data?.type === 'ok-single' ? names.data.data.accounts : []
   const partyId = single(search, LEDGER_QUERY.party)
   const companyAccountId = single(search, LEDGER_QUERY.account)
   const chosen = isBoundUuid(partyId) && isBoundUuid(companyAccountId)
   const from = single(search, LEDGER_QUERY.from)
   const to = single(search, LEDGER_QUERY.to)
   const range: PartyLedgerRange = from === null && to === null ? defaultRange() : { from: from ?? '', to: to ?? '' }
-
-  const pick = (key: string) => {
-    const account = accounts.find((item) => item.key === key)
-    if (account !== undefined) navigate(partyLedgerPath(account.partyId, account.companyAccountId, undefined, base))
-  }
-  const chosenKey = chosen ? accountKey(partyId, companyAccountId) : ''
   const labels = new Map(accounts.map((account) => [account.key, account.label]))
 
   return (
@@ -97,22 +84,13 @@ export function PartyLedgerWorkspacePage({
       <h1 id="finance-party-ledger-workspace-title">{title}</h1>
       <p className={styles.notice}>{WORKSPACE_PICK_HINT}</p>
       {openAccounts ? <OpenPartyAccounts companyId={companyId} base={base} labels={labels} /> : null}
-      {state.kind === 'initial-loading' ? <p role="status">{WORKSPACE_ACCOUNTS_LOADING}</p> : null}
-      {state.kind !== 'ready' && state.kind !== 'initial-loading' ? (
-        <StateBlock state={state} subject={WORKSPACE_ACCOUNTS_SUBJECT} onRetry={() => { void counterparties.refetch() }} />
-      ) : null}
-      {list !== null && accounts.length === 0 ? <p role="status">{WORKSPACE_NO_ACCOUNTS}</p> : null}
-      {list?.partial === true ? <p role="status">{WORKSPACE_ACCOUNTS_PARTIAL}</p> : null}
-      {accounts.length > 0 ? (
-        <p>
-          <label htmlFor="party-ledger-workspace-party">{WORKSPACE_PICK_LABEL}</label>{' '}
-          <select id="party-ledger-workspace-party" value={accounts.some((item) => item.key === chosenKey) ? chosenKey : ''}
-            onChange={(event) => pick(event.target.value)}>
-            <option value="">{WORKSPACE_PICK}</option>
-            {accounts.map((account) => <option key={account.key} value={account.key}>{account.label}</option>)}
-          </select>
-        </p>
-      ) : null}
+      <PartyPicker id="party-ledger-workspace-party" companyId={companyId} label={WORKSPACE_PICK_LABEL}
+        value={chosen ? { partyId, companyAccountId } : null}
+        knownLabel={chosen ? labels.get(accountKey(partyId, companyAccountId)) ?? null : null}
+        onChange={(choice) => navigate(choice === null
+          ? base
+          : partyLedgerPath(choice.partyId, choice.companyAccountId, undefined, base))}
+        testId="party-ledger-workspace-picker" />
       {chosen ? (
         <PartyLedger partyId={partyId} companyAccountId={companyAccountId} range={range}
           onRange={(next) => navigate(partyLedgerPath(partyId, companyAccountId, next, base))} />
@@ -126,23 +104,23 @@ export function PartyLedgerWorkspacePage({
 }
 
 /**
- * Follows the opaque cursor up to `PICKER_MAX_PAGES`; a page that fails ends the read with that failure, and a list the
+ * Follows the opaque cursor up to `NAMES_MAX_PAGES`; a page that fails ends the read with that failure, and a list the
  * server says has more beyond the bound is returned as partial rather than silently cut.
  */
-async function readPickerList(companyId: string, signal: AbortSignal): Promise<ViewOutcome<PickerList>> {
+async function readNameList(companyId: string, signal: AbortSignal): Promise<ViewOutcome<NameList>> {
   const items: CounterpartyListItem[] = []
   const seen = new Set<string>()
   let cursor: string | undefined
-  for (let pageNumber = 0; pageNumber < PICKER_MAX_PAGES; pageNumber += 1) {
+  for (let pageNumber = 0; pageNumber < NAMES_MAX_PAGES; pageNumber += 1) {
     const outcome = await fetchCounterparties(
       { mode: 'single', companyId },
       {
         partyState: 'active', accountState: 'active', sort: 'legalName', direction: 'asc',
-        pageSize: PICKER_PAGE_SIZE, cursor,
+        pageSize: NAMES_PAGE_SIZE, cursor,
       },
       signal,
     )
-    if (outcome.type !== 'ok-single') return outcome as ViewOutcome<PickerList>
+    if (outcome.type !== 'ok-single') return outcome as ViewOutcome<NameList>
     const page: CounterpartyPage = outcome.data
     for (const item of page.items) {
       // A party that repeats across pages means the continuation is broken: fail closed.
@@ -157,7 +135,7 @@ async function readPickerList(companyId: string, signal: AbortSignal): Promise<V
   return { type: 'ok-single', data: { accounts: toAccounts(items), partial: true } }
 }
 
-function toAccounts(items: readonly CounterpartyListItem[]): PickerAccount[] {
+function toAccounts(items: readonly CounterpartyListItem[]): NamedAccount[] {
   return items.filter((item) => item.isActive).flatMap((item) => {
     // Single-company mode decodes to exactly one account per party (a second one is a malformed response), so one
     // active account is one option; a party never has an account here that is silently left out.

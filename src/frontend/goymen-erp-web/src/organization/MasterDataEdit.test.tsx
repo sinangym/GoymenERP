@@ -177,7 +177,7 @@ describe('location edit (ORG-02)', () => {
     await screen.findByText(/sonuç bilinmiyor/)
     expect((screen.getByLabelText('Ad') as HTMLInputElement).readOnly).toBe(true)
     expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Aynı işlem anahtarıyla tekrar gönder' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aynı işlemi tekrar gönder' }))
 
     expect(await screen.findByText('Aynı işlem zaten kaydedilmişti')).toBeTruthy()
     const [first, second] = writes(recorded)

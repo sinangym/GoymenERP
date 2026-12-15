@@ -70,8 +70,10 @@ describe('S-07 Sevkiyat / İrsaliyeler', () => {
     expect(within(table).getByRole('link', { name: 'Sipariş SO-2026-000007 / 1' }).getAttribute('href')).toBe(
       '/satis/siparisler/c3c3c3c3-0000-4000-8000-000000000001',
     )
-    // The invoicing side is "not tracked yet", never a guessed state; no amount, no invoice command.
-    expect(screen.getByText(T.common.invoicingNoSource)).toBeTruthy()
+    // E-05: the list says it does not show the invoicing state and where issued invoices are seen — never a guessed state
+    // and no longer "there is no invoice record in this version"; no amount, no invoice command.
+    expect(screen.getByText(T.common.invoicingNotShown)).toBeTruthy()
+    expect(screen.queryByText(/bu sürümde/)).toBeNull()
     expect(screen.queryByText(/TL|₺|Fatura Kes/)).toBeNull()
     expect(screen.queryByRole('button', { name: /fatura/i })).toBeNull()
     // Both tabs, the current one marked.
@@ -160,6 +162,10 @@ describe('S-08 Faturaya Hazır', () => {
     expect(within(shares).getByText('GYM2026000000003')).toBeTruthy()
     expect(within(shares).getByText('1.5 kg')).toBeTruthy()
     expect(screen.getByText(T.common.noAmounts)).toBeTruthy()
+    // E-05: invoicing exists; the list says an invoiced share may still be listed and the server refuses invoicing it twice.
+    expect(screen.getByText(T.common.invoicingNotShown)).toBeTruthy()
+    expect(screen.getByText(T.candidates.alreadyInvoicedNote)).toBeTruthy()
+    expect(screen.queryByText(/bu sürümde/)).toBeNull()
     expect(screen.queryByRole('button', { name: /fatura/i })).toBeNull()
     expect(screen.queryByTestId('sales-invoice-candidates-truncated')).toBeNull()
     expect(fetch.calls).toHaveLength(1)

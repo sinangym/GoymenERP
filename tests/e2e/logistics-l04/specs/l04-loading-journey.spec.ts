@@ -1187,7 +1187,7 @@ test('L04-10 a delivered share returns to its original label once, by a differen
     await decisionPanel.getByLabel('Karar notu').fill('SENTETIK farklı aktör kabulü')
     await decisionPanel.getByRole('button', { name: 'Onayla' }).click()
     const [approvedRequest, capturedApproval] = await Promise.all([approveRequest, committedApproval])
-    await expect(decisionPanel).toContainText('Sonuç belirsiz. Yeni işlem oluşturmayın; aynı işlem anahtarıyla yeniden deneyin.')
+    await expect(decisionPanel).toContainText('Sonuç belirsiz. Yeni işlem oluşturmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.')
     await expect(decisionPanel).toContainText('Bekliyor')
     await expect(decisionPanel).not.toContainText('Onaylandı')
     await expect(decisionPanel.getByRole('button', { name: 'Onayla' })).toBeDisabled()

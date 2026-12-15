@@ -260,6 +260,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureSupplierReturns(modelBuilder);
         ConfigureReceiptAdjustments(modelBuilder);
         ConfigureSupplierRevisions(modelBuilder);
+        ConfigureOrderRejections(modelBuilder);
         ConfigureIncomingInvoices(modelBuilder);
         ConfigureInvoiceImports(modelBuilder);
         ConfigureServiceOrders(modelBuilder);
@@ -965,6 +966,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         GuardInvoiceServiceLineBindings();
         GuardUnorderedServiceControls();
         GuardUnorderedMaterialShareBindings();
+        GuardApprovalReturnHistory();
         foreach (var entry in ChangeTracker.Entries<IPurchasingTenantRow>())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -1015,6 +1017,9 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
                         nameof(PurchaseOrderRow.DocumentNumberCancelledAtUtc),
                         nameof(PurchaseOrderRow.SupplierRevisionHistoryJson), nameof(PurchaseOrderRow.CurrentPreparedBy),
                         nameof(PurchaseOrderRow.SupplierPartyId), nameof(PurchaseOrderRow.CompanyAccountId),
+                        // KLN-D130: the rejection mark and its append-only replay history (GuardApprovalReturnHistory).
+                        nameof(PurchaseOrderRow.RejectedBy), nameof(PurchaseOrderRow.RejectedAtUtc), nameof(PurchaseOrderRow.RejectionReason),
+                        nameof(PurchaseOrderRow.ApprovalReturnHistoryJson),
                     ],
                     PurchaseOrderLineRow =>
                     [

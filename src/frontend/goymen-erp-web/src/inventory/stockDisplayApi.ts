@@ -50,10 +50,10 @@ export interface StockOwnerFilter {
 }
 
 /**
- * The two nominal measures the server filters on (#690). The nominal length is read and shown (`4.0`), but the server
- * publishes no length filter, so none is offered or sent.
+ * The nominal measures the server filters on (#690; H-10 adds the length). A product whose template has no length
+ * (coil, strip) never matches a length filter: the server decides that, the screen only sends the value.
  */
-export const STOCK_MEASURES = ['thickness', 'width'] as const
+export const STOCK_MEASURES = ['thickness', 'width', 'length'] as const
 export type StockMeasure = (typeof STOCK_MEASURES)[number]
 
 /**
@@ -73,6 +73,9 @@ export interface StockPositionFilters {
   readonly widthMm: string | null
   readonly widthMinMm: string | null
   readonly widthMaxMm: string | null
+  readonly lengthMm: string | null
+  readonly lengthMinMm: string | null
+  readonly lengthMaxMm: string | null
 }
 
 export const NO_STOCK_FILTERS: StockPositionFilters = {
@@ -80,6 +83,7 @@ export const NO_STOCK_FILTERS: StockPositionFilters = {
   productFamilyId: null,
   thicknessMm: null, thicknessMinMm: null, thicknessMaxMm: null,
   widthMm: null, widthMinMm: null, widthMaxMm: null,
+  lengthMm: null, lengthMinMm: null, lengthMaxMm: null,
 }
 
 /** The server's own measure grammar (`TryReadOptionalMeasure`): plain digits, at most three fraction digits. */
@@ -128,7 +132,9 @@ export function stockMeasureInputText(wire: string | null): string {
 function measureKeys(measure: StockMeasure) {
   return measure === 'thickness'
     ? { exact: 'thicknessMm', min: 'thicknessMinMm', max: 'thicknessMaxMm' } as const
-    : { exact: 'widthMm', min: 'widthMinMm', max: 'widthMaxMm' } as const
+    : measure === 'width'
+      ? { exact: 'widthMm', min: 'widthMinMm', max: 'widthMaxMm' } as const
+      : { exact: 'lengthMm', min: 'lengthMinMm', max: 'lengthMaxMm' } as const
 }
 
 export interface StockMeasureFilter {
@@ -201,7 +207,8 @@ export function stockPositionQuery(filters: StockPositionFilters, cursor: string
     query.set('ownerId', filters.owner.id)
   }
   if (filters.productFamilyId !== null) query.set('productFamilyId', filters.productFamilyId)
-  for (const name of ['thicknessMm', 'thicknessMinMm', 'thicknessMaxMm', 'widthMm', 'widthMinMm', 'widthMaxMm'] as const) {
+  for (const name of ['thicknessMm', 'thicknessMinMm', 'thicknessMaxMm', 'widthMm', 'widthMinMm', 'widthMaxMm',
+    'lengthMm', 'lengthMinMm', 'lengthMaxMm'] as const) {
     const value = filters[name]
     if (value !== null) query.set(name, value)
   }

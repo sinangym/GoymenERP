@@ -299,7 +299,7 @@ export const PORT_MISSING_DETAIL = 'Finans servisi bu ortamda bağlı değil.'
 // F-02 route pages (FIN-UI-1b)
 export const RECEIPTS_TITLE = 'Tahsilat taslakları'
 export const RECEIPTS_NOTICE =
-  'Taslaklar para etkisi taşımaz. Yeni bir tahsilat taslağı ilgili cari hesabın ekranından başlatılır.'
+  'Taslaklar para etkisi taşımaz. Yeni bir tahsilat taslağı cari hesabın ekranından veya aşağıda cari hesap seçilerek başlatılır.'
 export const RECEIPT_DRAFT_TITLE = 'Yeni tahsilat taslağı'
 export const RECEIPT_DRAFT_NEEDS_PARTY =
   'Tahsilat taslağı bir cari hesaptan başlatılır. Cari hesabın ekranındaki "Tahsilat taslağı" bağlantısını kullanın.'

@@ -6,7 +6,7 @@ export const BASE_TRANSFER_TEXT = {
   at: 'Plan zamanı', submit: 'Temel birimli transfer planla', invalid: 'Güncel etiket, aynı kaynak konum, farklı hedef ve geçerli plan zamanını seçin.',
   mixed: 'Bu etiket birden fazla kaynak konumda bulunuyor; bu formdan tek kaynak seçilemez.', allocated: 'Etikette etkin tahsis bulunuyor. Sevkte mevcut stok kontrolleri uygulanır.',
   stale: 'Seçimlerin kaynak sürümü değişti. Kaynakları yenileyin.', refresh: 'Kaynakları yenile', pending: 'İşlem kaydediliyor…',
-  unknown: 'İşlem sonucu doğrulanamadı. Aynı anahtar ve içerikle sonucu sorgulayarak yeniden deneyin.', retry: 'Özgün işlemi yeniden dene',
+  unknown: 'Sonuç belirsiz. Bu ekrandaki “Özgün işlemi yeniden dene” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.', retry: 'Özgün işlemi yeniden dene',
   saved: 'Transfer planı kaydedildi.', detail: 'Temel birimli transfer kaydı', sourceVersion: 'Kaynak sürümü', buckets: 'Gerçek sevk payları',
   accepted: 'Kabul edilen miktar', remaining: 'Yoldaki miktar', readUnavailable: 'Güncel transfer kaydı okunamadı.',
   actionSaved: 'İşlem kaydedildi. Güncel kaynak yeniden okunuyor.', actionInvalid: 'Güncel kaynakları, işlem zamanını ve gerekli gerekçeyi kontrol edin.',
