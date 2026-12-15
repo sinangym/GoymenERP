@@ -384,6 +384,9 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sevkiyat 2027-01-15 50 palet")]
     [InlineData("15.01.2027 1250 TL ödeme")]
     [InlineData("KUTU-40, 1.250,50 TL")]
+    [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
+    [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
+    [InlineData("12,50 13,40 14,30 TL")]
     [InlineData("Miktar 1.250 2.500 adet")]
     [InlineData("Ağırlık 12,5 13,4 14,3 kg")]
     [InlineData("Yükleme 15.01.2027 08:30")]
@@ -616,10 +619,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("16.01.27 1250 adet")]
     [InlineData("Miktarlar 1.250 2.500 3.750")]
     [InlineData("Fiyatlar 1.250,00 2.400,00 3.150,00")]
-    [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
-    [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
     [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
-    [InlineData("12,50 13,40 14,30 TL")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

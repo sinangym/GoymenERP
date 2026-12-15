@@ -6,6 +6,8 @@ namespace GoymenERP.Ai.UnitTests;
 /// AI-D78 property test for the hard invariant of number runs: a contact or identity number, cut into two to five groups
 /// with any separator and written next to a date, an amount, a unit, a currency or a label, is always masked or caught by
 /// the residual check. Synthetic values only (SENTETIK); every composition is generated, none is hand-picked.
+/// The one exception is Sinan's decision (Issue #1189, 7731948908, P2-1 option A): three or more formatted amounts
+/// followed by a unit or currency word go whatever their length. Those combinations are counted, not asserted.
 /// </summary>
 public sealed class AiPersonalDataNumberPropertyTests
 {
@@ -32,17 +34,23 @@ public sealed class AiPersonalDataNumberPropertyTests
     {
         var escaped = new List<string>();
         var checkedCount = 0;
+        var exemptCount = 0;
         foreach (var number in Numbers)
         {
             foreach (var groups in Compositions(number.Length))
             {
                 var parts = Cut(number, groups);
-                foreach (var separator in Separators)
+                foreach (var written in Writings(parts))
                 {
-                    var written = string.Join(separator, parts);
                     foreach (var (prefix, suffix) in Contexts)
                     {
                         var text = "SENTETIK " + prefix + written + suffix;
+                        if (suffix is " adet" or " TL" && IsAcceptedAmountList(written))
+                        {
+                            exemptCount++;
+                            continue;
+                        }
+
                         checkedCount++;
                         using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
                             AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
@@ -56,7 +64,30 @@ public sealed class AiPersonalDataNumberPropertyTests
         }
 
         Assert.True(checkedCount > 10_000, $"only {checkedCount} combinations");
-        Assert.True(escaped.Count == 0, $"{escaped.Count} of {checkedCount} escaped, e.g. {string.Join(" | ", escaped.Take(5))}");
+        Assert.True(exemptCount > 0, "the accepted list form was never generated");
+        Assert.True(escaped.Count == 0,
+            $"{escaped.Count} of {checkedCount} escaped ({exemptCount} accepted lists not asserted), e.g. {string.Join(" | ", escaped.Take(5))}");
+    }
+
+    /// <summary>
+    /// The groups written with each separator, plus two formatted families separated by spaces: every group as a
+    /// comma-decimal amount ("5,32") and every group as a thousands amount ("5.321"), where the group length allows it.
+    /// </summary>
+    private static IEnumerable<string> Writings(string[] parts)
+    {
+        foreach (var separator in Separators) yield return string.Join(separator, parts);
+        if (parts.All(part => part.Length >= 3))
+            yield return string.Join(" ", parts.Select(part => part[..^2] + "," + part[^2..]));
+        if (parts.All(part => part.Length is >= 4 and <= 6))
+            yield return string.Join(" ", parts.Select(part => part[..^3] + "." + part[^3..]));
+    }
+
+    /// <summary>Sinan's accepted form: three or more groups, each a formatted amount.</summary>
+    private static bool IsAcceptedAmountList(string written)
+    {
+        var groups = written.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return groups.Length >= 3 && groups.All(group =>
+            System.Text.RegularExpressions.Regex.IsMatch(group, @"\A[0-9]{1,3}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2})\z"));
     }
 
     /// <summary>Every way to cut a length into two to five non-empty groups.</summary>

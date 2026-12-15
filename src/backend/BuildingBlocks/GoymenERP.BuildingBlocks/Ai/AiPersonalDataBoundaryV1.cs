@@ -460,6 +460,10 @@ public static partial class AiPersonalDataPatternsV1
     [GeneratedRegex(@"\A[0-9]{1,3}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2})\z", RegexOptions.CultureInvariant)]
     private static partial Regex ProperAmountPattern();
 
+    /// <summary>A formatted amount: thousands dots and/or a one- or two-digit decimal part, never a bare digit group.</summary>
+    [GeneratedRegex(@"\A[0-9]{1,3}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FormattedAmountPattern();
+
     /// <summary>The minutes of a clock time right after a run ("08" + ":30"); the run itself never holds the colon.</summary>
     [GeneratedRegex(@"\A:[0-5][0-9](?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex ClockMinutesPattern();
@@ -574,6 +578,8 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// Whether a digit run may leave as it is. The rules run in this order (README "Number runs" shows the same table):
+    /// A. (Sinan, Issue #1189 7731948908) three or more formatted amounts followed by a unit or currency word go,
+    ///    whatever their length;
     /// H. from ten digits on the run is a number, whatever its context, except exactly one 2000–2099 calendar date with
     ///    a single other group of fewer than seven digits; every rule below applies only to shorter runs;
     /// 0. a count, a comma and a space, then one amount, below ten digits ("40, 1.250,50");
@@ -594,6 +600,10 @@ public static partial class AiPersonalDataPatternsV1
         // The hard invariant, before every other rule: from an identity length on a run is a number. No date, clock, unit,
         // currency or list context overrides it. The only exception is exactly one calendar date (four-digit year in
         // the business range) whose run holds fewer than a contact length of other digits ("15.01.2027 12500 adet").
+        // Sinan's decision (Issue #1189, 7731948908, P2-1 option A): a list of at least three formatted amounts ending
+        // with a unit or currency word is prices or quantities and goes whatever its length; the risk of a number
+        // deliberately written that way is accepted.
+        if (followedByMeasure && IsMeasuredAmountList(run)) return true;
         var runDigits = run.Count(char.IsAsciiDigit);
         if (runDigits >= IdentityLengthDigits) return IsOneDateAndAShortRest(run, runDigits);
 
@@ -607,6 +617,13 @@ public static partial class AiPersonalDataPatternsV1
             return true;
 
         return IsBenignRunPart(run, followedByMeasure, followedByClockMinutes);
+    }
+
+    /// <summary>At least three groups, each a formatted amount (thousands dots and/or a decimal part).</summary>
+    internal static bool IsMeasuredAmountList(string run)
+    {
+        var groups = run.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(token => token.Trim(',', ';')).ToArray();
+        return groups.Length >= PriceListMinimumAmounts && groups.All(group => FormattedAmountPattern().IsMatch(group));
     }
 
     private static bool IsOneDateAndAShortRest(string run, int runDigits)
