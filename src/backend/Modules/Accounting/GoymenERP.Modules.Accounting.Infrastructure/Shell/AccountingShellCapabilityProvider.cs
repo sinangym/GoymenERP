@@ -210,11 +210,11 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
         var journalDetail = Declaration(JournalDetailCapabilityId, JournalDetailRouteId, JournalDetailRoutePath,
             JournalDetailScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
             [AccountingPermissionManifestV1.JournalsRead], available: true);
-        // The actual owner is composed; financial browser acceptance remains a separate staged gate.
+        // The actual owner is composed; published by IP-27 (1.25) after its SQL and browser acceptance.
         var sourceVouchers = Declaration(SourceVouchersCapabilityId, SourceVouchersCapabilityId, SourceVouchersRoutePath,
-            "M-04-SOURCE", ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: false);
+            "M-04-SOURCE", ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: true);
         var mappings = Declaration(PostingMappingsReadCapabilityId, PostingMappingsReadCapabilityId, PostingMappingsRoutePath,
-            "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static, [AccountingPostingAccountMappingPermissionNamesV1.Read], available: false);
+            "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static, [AccountingPostingAccountMappingPermissionNamesV1.Read], available: true);
         return
         [
             Declaration(InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareRoutePath,
@@ -267,7 +267,7 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
             // synthetic posted-journal fixture, ACC01-09). Its real read route exists.
             journalDetail,
             // The reversal proposal is a CONTROL of the detail: its route, screen and scope, plus the propose name.
-            // Staged until acc01 walks it.
+            // IP-27 (1.25): published after the acc01 walk and the real-SQL grant matrix.
             journalDetail with
             {
                 CapabilityId = JournalReversalProposeCapabilityId,
@@ -276,13 +276,13 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
                 [
                     AccountingPermissionManifestV1.JournalsRead, AccountingJournalReversalPermissionNamesV1.Propose,
                 ],
-                ImplementationAvailable = false,
+                ImplementationAvailable = true,
             },
-            // Staged: the approval screen reopens a proposal by id, and the owner read it stands on
-            // (GET /accounting/journal-reversal-proposals/{id}) does not exist yet.
+            // IP-27 (1.25): the approval screen reopens a proposal by id through the owner read
+            // GET /accounting/journal-reversal-proposals/{id} (IAccountingJournalReversalProposalReadV1), now published.
             Declaration(JournalReversalApproveCapabilityId, JournalReversalApproveRouteId, JournalReversalApproveRoutePath,
                 JournalReversalApproveScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
-                [AccountingJournalReversalPermissionNamesV1.Approve], available: false),
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
             Declaration(NormalDraftCreateCapabilityId, NormalDraftCreateRouteId, NormalDraftCreateRoutePath,
                 NormalDraftCreateScreenId, ShellCapabilityRoutePrecedence.Static,
                 [NormalJournalPermissionNamesV1.DraftCreate], available: true),
@@ -334,14 +334,14 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead], available: true),
             Declaration(FiscalClassificationManageCapabilityId, FiscalClassificationManageCapabilityId, FiscalClassificationRoutePath,
                 "M-FISCAL-CLASSIFICATION", ShellCapabilityRoutePrecedence.Static,
-                [AccountingFiscalClassificationPermissionNamesV1.Manage], available: false),
+                [AccountingFiscalClassificationPermissionNamesV1.Manage], available: true),
             // M-06 Mizan: the real read route and screen exist (#456); walked by acc01 ACC01-09 over the fixture journal.
             Declaration(TrialBalanceCapabilityId, TrialBalanceRouteId, TrialBalanceRoutePath, TrialBalanceScreenId,
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: true),
-            // FIN-S16 M-05 Hesap Planı: the real read route and screen exist; staged until a browser walk accepts it
-            // (the staged-then-flip order), and its read name is registered, not granted.
+            // FIN-S16 M-05 Hesap Planı: the real read route and screen exist; published by IP-27 (1.25) after the browser
+            // walk; its read name is registered, not granted.
             Declaration(AccountPlanCapabilityId, AccountPlanRouteId, AccountPlanRoutePath, AccountPlanScreenId,
-                ShellCapabilityRoutePrecedence.Static, [AccountPlanPermissionNamesV1.Read], available: false),
+                ShellCapabilityRoutePrecedence.Static, [AccountPlanPermissionNamesV1.Read], available: true),
             // Source-complete routes stay staged until the train's final SQL/browser acceptance. No grants or production activation.
             Declaration(CostDifferencePrepareCapabilityId, CostDifferencePrepareCapabilityId, CostDifferencePrepareRoutePath,
                 "M-01-COST-PREPARE", ShellCapabilityRoutePrecedence.Static,
