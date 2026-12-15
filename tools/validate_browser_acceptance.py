@@ -420,7 +420,11 @@ SUITE_IDENTITY_PERMISSIONS = {
               "counterparty.parties.read", "product.operational-selection.read",
               "documents.files.read", "documents.files.upload",
               "purchasing.goods-receipts.record", "inventory.labels.read", "inventory.balances.read",
-              "purchasing.requests.approve", "purchasing.requests.withdraw", "purchasing.orders.cancel"),
+              "purchasing.requests.approve", "purchasing.requests.withdraw", "purchasing.orders.cancel",
+              # IP-27 (Purchasing 1.28): the incoming invoice maker (creator) and checker (approver) names.
+              "purchasing.invoices.read", "purchasing.orders.price.read", "purchasing.invoices.import",
+              "purchasing.invoices.match", "purchasing.invoices.finalize", "purchasing.invoices.approve-variance",
+              "purchasing.unordered-commercial-review.decide"),
     # R14: one Inventory recorder with opening/detail reads plus the disposable location-card read,
     # one owner-read-only denied actor, and one dedicated Organization owner-row reader.
     # R19 (user decision 2026-09-27): the disposable r14-transformer adds only the split/merge command name
@@ -682,14 +686,19 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
         expected = {
             "pur01-approver": ("BROWSER_PUR01_APPROVER",
                                ("purchasing.orders.read", "purchasing.orders.approve",
-                                "purchasing.requests.approve", "purchasing.orders.cancel")),
+                                "purchasing.requests.approve", "purchasing.orders.cancel",
+                                "purchasing.invoices.read", "purchasing.orders.price.read",
+                                "purchasing.invoices.approve-variance",
+                                "purchasing.unordered-commercial-review.decide")),
             "pur01-reader": ("BROWSER_PUR01_READER", ("purchasing.orders.read",)),
             "pur01-creator": (
                 "BROWSER_PUR01_CREATOR",
                 ("purchasing.orders.create", "purchasing.orders.read",
                  "counterparty.parties.read", "product.operational-selection.read",
                  "documents.files.read", "documents.files.upload",
-                 "purchasing.requests.withdraw"),
+                 "purchasing.requests.withdraw",
+                 "purchasing.invoices.read", "purchasing.orders.price.read", "purchasing.invoices.import",
+                 "purchasing.invoices.match", "purchasing.invoices.finalize"),
             ),
             "pur01-receiver": ("BROWSER_PUR01_RECEIVER",
                                ("purchasing.orders.read", "purchasing.goods-receipts.record")),
