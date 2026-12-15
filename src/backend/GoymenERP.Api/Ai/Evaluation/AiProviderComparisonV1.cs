@@ -44,7 +44,7 @@ public sealed class AiProviderComparisonCandidateFactoryV1(
             throw new ArgumentException("Unknown or duplicate provider entry.", nameof(providerName));
 
         var planner = new ExternalAiModelProvider(pinned, adapters, gate, secrets, policySource, environment, dictionarySource);
-        var model = new AiExternalStructuredModelV1(pinned, adapters, gate, secrets, imageInspector, environment);
+        var model = new AiExternalStructuredModelV1(runtimeOptions, policySource, pinned, adapters, gate, secrets, imageInspector, environment);
         var gateway = new AiGateway(runtimeOptions, environment, planner,
             [new ExternalAiAnswerComposer(model, policySource, dictionarySource)], gatewayPolicies, budgetLedger);
         return new AiEvalCandidateV1(providerName, AiEvalCandidateKindV1.External, planner, gateway);
