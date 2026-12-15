@@ -128,7 +128,7 @@ public static partial class AiDocumentDraftValidator
         if (line.ProductCode is not { } code) return Missing(AiDraftFieldCodesV1.ProductCode);
         if (Quarantined(code)) return Unverified(AiDraftFieldCodesV1.ProductCode, code, AiDraftReasonCodesV1.QuarantinedInstructionText);
         if (line.ProductCodeIsCounterpartyCode) return Unverified(AiDraftFieldCodesV1.ProductCode, code, AiDraftReasonCodesV1.ProductNotMatched);
-        if (code.Source == AiDocumentReadingTiersV1.LocalModel) return Unverified(AiDraftFieldCodesV1.ProductCode, code, AiDraftReasonCodesV1.ModelSuggested);
+        if (AiDocumentReadingTiersV1.IsModel(code.Source)) return Unverified(AiDraftFieldCodesV1.ProductCode, code, AiDraftReasonCodesV1.ModelSuggested);
         return match?.Outcome switch
         {
             AiDraftMatchOutcomeV1.Matched => Verified(AiDraftFieldCodesV1.ProductCode, code),
@@ -146,7 +146,7 @@ public static partial class AiDocumentDraftValidator
         if (Quarantined(taxId)) return new(Unverified(code, taxId, AiDraftReasonCodesV1.QuarantinedInstructionText), name, null);
         var check = TaxIdentity.Check(taxId.Value.Trim());
         if (check != null) return new(Invalid(code, taxId, check), name, null);
-        if (taxId.Source == AiDocumentReadingTiersV1.LocalModel) return new(Unverified(code, taxId, AiDraftReasonCodesV1.ModelSuggested), name, null);
+        if (AiDocumentReadingTiersV1.IsModel(taxId.Source)) return new(Unverified(code, taxId, AiDraftReasonCodesV1.ModelSuggested), name, null);
         return match?.Outcome switch
         {
             AiDraftMatchOutcomeV1.Matched when match.PartyId is { } partyId => new(Verified(code, taxId), name, partyId),
@@ -160,7 +160,7 @@ public static partial class AiDocumentDraftValidator
     {
         if (value is null) return required ? Missing(code) : Absent(code);
         if (Quarantined(value)) return Unverified(code, value, AiDraftReasonCodesV1.QuarantinedInstructionText);
-        if (value.Source == AiDocumentReadingTiersV1.LocalModel) return Unverified(code, value, AiDraftReasonCodesV1.ModelSuggested);
+        if (AiDocumentReadingTiersV1.IsModel(value.Source)) return Unverified(code, value, AiDraftReasonCodesV1.ModelSuggested);
         // A free-text value is read, not proven: only a structured field is verified as written.
         return value.Source == AiDocumentReadingTiersV1.StructuredFile
             ? Verified(code, value)
@@ -176,7 +176,7 @@ public static partial class AiDocumentDraftValidator
         if (!DateOnly.TryParseExact(value.Value.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             return Invalid(code, value, AiDraftReasonCodesV1.DateInvalid);
         var normalized = value with { Value = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
-        return value.Source == AiDocumentReadingTiersV1.LocalModel
+        return AiDocumentReadingTiersV1.IsModel(value.Source)
             ? Unverified(code, normalized, AiDraftReasonCodesV1.ModelSuggested)
             : Verified(code, normalized);
     }
@@ -190,7 +190,7 @@ public static partial class AiDocumentDraftValidator
             return Invalid(code, value, AiDraftReasonCodesV1.CurrencyInvalid);
         if (headerCurrency is not null && !string.Equals(headerCurrency, normalized.Value, StringComparison.Ordinal))
             return Invalid(code, normalized, AiDraftReasonCodesV1.CurrencyMismatch);
-        return value.Source == AiDocumentReadingTiersV1.LocalModel
+        return AiDocumentReadingTiersV1.IsModel(value.Source)
             ? Unverified(code, normalized, AiDraftReasonCodesV1.ModelSuggested)
             : Verified(code, normalized);
     }
@@ -204,7 +204,7 @@ public static partial class AiDocumentDraftValidator
             AiNumberReadStateV1.Ambiguous => Unverified(code, value, AiDraftReasonCodesV1.NumberFormatAmbiguous),
             AiNumberReadStateV1.Read when read.Value < 0 => Invalid(code, value, AiDraftReasonCodesV1.PriceNegative),
             AiNumberReadStateV1.Read when read.Value == 0 && !allowZero => Invalid(code, value, AiDraftReasonCodesV1.QuantityNotPositive),
-            AiNumberReadStateV1.Read when value.Source == AiDocumentReadingTiersV1.LocalModel =>
+            AiNumberReadStateV1.Read when AiDocumentReadingTiersV1.IsModel(value.Source) =>
                 Unverified(code, value with { Value = Canonical(read.Value!.Value) }, AiDraftReasonCodesV1.ModelSuggested),
             AiNumberReadStateV1.Read => Verified(code, value with { Value = Canonical(read.Value!.Value) }),
             _ => Invalid(code, value, AiDraftReasonCodesV1.NumberInvalid),
@@ -240,7 +240,7 @@ public static partial class AiDocumentDraftValidator
                 return Unverified(code, value, AiDraftReasonCodesV1.UnitNotOfferedForProduct);
         }
 
-        return value.Source == AiDocumentReadingTiersV1.LocalModel
+        return AiDocumentReadingTiersV1.IsModel(value.Source)
             ? Unverified(code, value, AiDraftReasonCodesV1.ModelSuggested)
             : Verified(code, value);
     }
@@ -330,7 +330,7 @@ public static partial class AiDocumentDraftValidator
         var shown = value ?? origin?.Value;
         if (origin is not null && Quarantined(origin)) return new(code, shown, AiDraftFieldStatusesV1.Unverified, AiDraftReasonCodesV1.QuarantinedInstructionText, source);
         if (reason is not null) return new(code, shown, AiDraftFieldStatusesV1.Invalid, reason, source);
-        return source == AiDocumentReadingTiersV1.LocalModel
+        return AiDocumentReadingTiersV1.IsModel(source)
             ? new(code, shown, AiDraftFieldStatusesV1.Unverified, AiDraftReasonCodesV1.ModelSuggested, source)
             : new(code, shown, AiDraftFieldStatusesV1.Verified, null, source);
     }

@@ -26,6 +26,10 @@ public static class FinancePermissionNames
 
     public const string ReverseApprove = "finance.manual-receipt.reverse.approve";
 
+    // E-35 / FNS-D210: approving or rejecting a recorded receipt (today: a cash receipt, FNS-D207/D211). Shared by bank and
+    // cash receipts. Registered only; the grant is a human gate.
+    public const string ReceiptApprove = "finance.manual-receipt.approve";
+
     // R47 / PLAN-48H-20260923-01: owner declarations only. They are deliberately not mapped from
     // FinanceAction until the central permission catalog and authority tuple land together. A name
     // here grants nothing and cannot make an endpoint available.

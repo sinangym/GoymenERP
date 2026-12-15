@@ -72,6 +72,39 @@ public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTe
     }
 
     [SqlServerFact]
+    public async Task Cash_receipt_and_cash_payment_numbers_use_their_own_series_and_the_cash_series_Down_refuses_52588_while_in_use()
+    {
+        // FNS-D209 (E-35): the cash series are apart from the bank ones; each company records its own prefix (no seed).
+        await using var run = await HostRun.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddCashDocumentNumberSeries().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SettingsDocumentNumberSeriesPermissionsV1.Manage);
+        using var editor = run.Client(subject, CompanyA);
+        foreach (var (series, prefix) in new[] { (SettingsDocumentSeriesV1.FinanceReceipt, "MAK"), (SettingsDocumentSeriesV1.FinanceVoucher, "DEK"),
+                     (SettingsDocumentSeriesV1.FinanceCashReceipt, "KTA"), (SettingsDocumentSeriesV1.FinanceCashVoucher, "KTE") })
+            await run.CommandAsync(editor, "/api/v1/settings/company-policies/document-number-series/versions", "SENTETIK-format-" + prefix,
+                new RecordSettingsDocumentNumberFormatV1(series, "0", prefix, 6, "SENTETIK açık format"));
+        foreach (var (purpose, permission, expected) in new[]
+                 {
+                     (SettingsFinanceDocumentPurposeV1.CashReceiptRecord, ErpPermissions.FinanceManualReceiptRecord, "KTA-2026-000001"),
+                     (SettingsFinanceDocumentPurposeV1.CashPaymentRecord, ErpPermissions.FinanceManualBankPaymentRecord, "KTE-2026-000001"),
+                     (SettingsFinanceDocumentPurposeV1.ManualReceiptRecord, ErpPermissions.FinanceManualReceiptRecord, "MAK-2026-000001"),
+                     (SettingsFinanceDocumentPurposeV1.ManualBankPaymentRecord, ErpPermissions.FinanceManualBankPaymentRecord, "DEK-2026-000001"),
+                 })
+        {
+            await using var port = run.Numbers(CompanyA, new NumberAuthority { OnlyPermission = permission });
+            await using var tx = await port.Database.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var result = await port.Value.ReserveFinanceNumberAsync(tx.GetDbTransaction(), CompanyA, purpose, Guid.NewGuid(),
+                new(2026, 12, 14), NumberMetadata("SENTETIK-cash-series-key"));
+            Assert.Equal(expected, result.Number);
+            await tx.CommitAsync();
+        }
+        Assert.Equal(4, await run.CountAsync("SELECT COUNT(*) FROM settings.DocumentNumberCounters"));
+        Assert.Equal(52588, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(2, await run.CountAsync("SELECT COUNT(*) FROM settings.DocumentNumberReservations WHERE Series IN (7, 8)"));
+    }
+
+    [SqlServerFact]
     public async Task Finance_number_reservation_has_no_implicit_format_and_a_caller_rollback_preserves_its_annual_counter_and_audit()
     {
         await using var run = await HostRun.StartAsync();

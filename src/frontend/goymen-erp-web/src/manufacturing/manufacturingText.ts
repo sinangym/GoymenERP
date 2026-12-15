@@ -167,7 +167,7 @@ export const ORDER_DETAIL_TEXT = {
   outstandingTitle: 'Sonucu bilinmeyen bir olgunuz var',
   outstandingDetail:
     'Gönderdiğiniz olgunun sonucu hâlâ belirsiz ve emir şu an okunamıyor. Olgu kendiliğinden tekrarlanmadı. ' +
-    'Emir yeniden okunduğunda aynı işlem anahtarıyla devam edebilirsiniz.',
+    'Emir yeniden okunduğunda aynı olguyu yeniden gönderebilirsiniz; yeni olgu girmeyin, böylece olgu iki kez kaydedilmez.',
   summary: 'Emir özeti',
   order: 'Emir',
   status: 'Durum',
@@ -264,7 +264,7 @@ export const CLOSE_TEXT = {
   exceptionReasonRequired: 'Onay gerekçesi zorunludur.',
   exceptionConfirm: 'Gerekçeyle onayla ve kapat',
   sending: 'Gönderiliyor…',
-  resend: 'Aynı işlem anahtarıyla yeniden gönder',
+  resend: 'Aynı işlemi yeniden gönder',
   appliedTitle: 'Emir kapatıldı',
   appliedDetail: 'Emir kapatıldı; yukarıdaki değerler emrin yeniden okunmuş hâlidir.',
   replayedTitle: 'Emir zaten kapatılmıştı',
@@ -272,7 +272,7 @@ export const CLOSE_TEXT = {
   refusedTitle: 'Emir kapatılmadı',
   unknownTitle: 'Kapanışın sonucu bilinmiyor',
   unknownHelp:
-    'Aynı kapanışı aynı işlem anahtarıyla yeniden gönderin: kapanmışsa ikinci bir kapanış oluşmaz.',
+    'Aynı kapanışı yeniden gönderin, sayfayı yenilemeyin: kapanmışsa ikinci bir kapanış oluşmaz.',
   closedAt: 'Kapanış zamanı',
 } as const
 
@@ -310,7 +310,7 @@ export const OUTPUT_CORRECTION_TEXT = {
   confirm: 'Evet, düzeltmeyi kaydet',
   cancel: 'Vazgeç',
   sending: 'Gönderiliyor…',
-  resend: 'Aynı işlem anahtarıyla yeniden gönder',
+  resend: 'Aynı işlemi yeniden gönder',
   appliedTitle: 'Düzeltme kaydedildi',
   appliedDetail: 'Ters kayıt yazıldı; yukarıdaki değerler emrin yeniden okunmuş hâlidir.',
   replayedTitle: 'Düzeltme zaten kayıtlıydı',
@@ -318,7 +318,7 @@ export const OUTPUT_CORRECTION_TEXT = {
   refusedTitle: 'Düzeltme kaydedilmedi',
   unknownTitle: 'Düzeltmenin sonucu bilinmiyor',
   unknownHelp:
-    'Aynı düzeltmeyi aynı işlem anahtarıyla yeniden gönderin: kaydedildiyse ikinci bir ters kayıt oluşmaz. Yeni bir ' +
+    'Bu ekrandaki “Aynı işlemi yeniden gönder” düğmesini kullanın; sayfayı yenilemeyin. Kaydedildiyse ikinci bir ters kayıt oluşmaz. Yeni bir ' +
     'düzeltme, bu çözülene kadar gönderilemez.',
 } as const
 
@@ -339,14 +339,14 @@ export const ORDER_CANCEL_TEXT = {
   cancel: 'Vazgeç',
   notOpen: 'Emir açık değil; iptal edilemez.',
   sending: 'Gönderiliyor…',
-  resend: 'Aynı işlem anahtarıyla yeniden gönder',
+  resend: 'Aynı işlemi yeniden gönder',
   appliedTitle: 'Emir iptal edildi',
   appliedDetail: 'Emir iptal edildi; yukarıdaki değerler emrin yeniden okunmuş hâlidir.',
   replayedTitle: 'Emir zaten iptal edilmişti',
   replayedDetail: 'Bu iptal sunucuda zaten kayıtlıydı; ikinci bir iptal oluşmadı.',
   refusedTitle: 'Emir iptal edilmedi',
   unknownTitle: 'İptalin sonucu bilinmiyor',
-  unknownHelp: 'Aynı iptali aynı işlem anahtarıyla yeniden gönderin: iptal edildiyse ikinci bir iptal oluşmaz.',
+  unknownHelp: 'Bu ekrandaki “Aynı işlemi yeniden gönder” düğmesini kullanın; sayfayı yenilemeyin. İptal edildiyse ikinci bir iptal oluşmaz.',
 } as const
 
 export const APPLIED_TITLE = 'Kaydedildi'
@@ -474,7 +474,7 @@ export function failureText(failure: FactFailure): string {
     case 'version-conflict':
       return 'Emir siz formu doldururken değişti. Güncel hâli yeniden okundu; değerleri kontrol edip yeniden gönderin.'
     case 'idempotency-conflict':
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış. Yeni bir gönderim olarak yeniden deneyin.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Yeni bir gönderim olarak yeniden deneyin.'
     case 'concurrent-change':
       return 'Aynı anda başka bir kayıt işlendi; bu olgu kaydedilmedi. Emir yeniden okundu; yeniden gönderin.'
     case 'label-version-conflict':
@@ -558,7 +558,7 @@ export function unknownText(unknown: FactUnknown): string {
 }
 
 export const UNKNOWN_ACTION_HELP =
-  'Aynı olguyu aynı işlem anahtarıyla yeniden gönderin: kaydedildiyse ikinci bir kayıt oluşmaz. Yeni bir olgu, bu çözülene kadar gönderilemez.'
+  'Aynı olguyu yeniden gönderin, sayfayı yenilemeyin: kaydedildiyse ikinci bir kayıt oluşmaz. Yeni bir olgu, bu çözülene kadar gönderilemez.'
 
 
 export const PLAN_REAPPROVAL_TEXT = {
@@ -567,7 +567,7 @@ export const PLAN_REAPPROVAL_TEXT = {
   chooseAll: 'Her plan girdisinin etiketi açıkça seçilmelidir.',
   submit: 'Seçilen etiketlerle yeniden onayla',
   resend: 'Aynı isteği tekrar gönder',
-  pending: 'Yeniden onay sonucu bilinmiyor. Aynı istek ve anahtarla tekrar deneyin.',
+  pending: 'Yeniden onay sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   applied: 'Plan yeniden onaylandı; güncel plan okunuyor.',
   refused: 'Yeniden onay reddedildi.',
   changedSettings: 'Ayarlar ilk onaydan bu yana değişti; plan iptal edilip yeni plan hazırlanmalıdır.',
@@ -592,7 +592,7 @@ export const PLAN_QUEUE_TEXT = {
   processed: 'İşlenen kg', remaining: 'Kalan kg', status: 'Durum', target: 'Bu plan', noDueDate: 'Termin yok',
   queued: 'Kuyrukta', preview: 'Önizleme', overPlanned: 'Planı aştı', currentPriority: 'Güncel öncelik puanı', revision: 'Revizyon',
   score: 'Yeni öncelik puanı', reason: 'Değişiklik gerekçesi', save: 'Önceliği kaydet', resend: 'Aynı denemenin sonucunu sor', refresh: 'Kuyruğu yenile',
-  invalid: 'Tam sayı öncelik puanı ve gerekçe girin.', unknown: 'Kaydın sonucu bilinmiyor. Yeni deneme açmadan aynı anahtarla sonucunu sorun.',
+  invalid: 'Tam sayı öncelik puanı ve gerekçe girin.', unknown: 'Kaydın sonucu belirsiz. Yeni deneme açmayın, sayfayı yenilemeyin; aynı denemenin sonucunu sorun. Böylece işlem iki kez kaydedilmez.',
   conflict: 'Plan veya öncelik değişti. Güncel kaydı okuyup yeni bir deneme hazırlayın.', refused: 'Öncelik kaydedilemedi.',
   applied: 'Öncelik kaydedildi; güncel kuyruk yeniden okunuyor.',
 } as const

@@ -787,7 +787,7 @@ test('ORG-ME-04 a committed site create whose answer is lost stays frozen, repla
   await expect(form.getByRole('button', { name: 'Kaydet', exact: true })).toHaveCount(0)
 
   const replayAnswer = page.waitForResponse((response) => isCall(response, 'POST', SITES_API))
-  await form.getByRole('button', { name: 'Aynı işlem anahtarıyla tekrar gönder', exact: true }).click()
+  await form.getByRole('button', { name: 'Aynı işlemi tekrar gönder', exact: true }).click()
   const replay = await replayAnswer
   expect(replay.status()).toBe(201)
   expect(replay.headers()['idempotency-replayed']).toBe('true')

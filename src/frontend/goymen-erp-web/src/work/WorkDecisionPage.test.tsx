@@ -1612,7 +1612,7 @@ it('mounts dispatch as the 25th native purpose under its exact standalone capabi
  expect(route?.path).toBe(`onaylarim/${dispatchKind}/:approvalId`)
  const element=route?.element as ReactElement<{capability:readonly string[];children:ReactElement<{kind:string}>}>
  expect(element.props.capability).toEqual([dispatchCap]);expect(element.props.children.type).toBe(WorkDecisionPage);expect(element.props.children.props.kind).toBe(dispatchKind)
- expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(64)
+ expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(65)
 })
 it.each([{companyId:COMPANY_B},{logisticsDispatchNote:{...dispatchProof,dispatchNoteId:COMPANY_A}},{rejectionSupported:true}])('does not expose malformed/foreign dispatch proof %j',async(delta)=>{
  installFetch({capabilities:[dispatchCap],respond:url=>url.includes(dispatchPath)?json({...dispatchPreview,...delta}):undefined});mountDispatchPurpose()
@@ -1686,7 +1686,7 @@ it('mounts the customer return purpose under its exact standalone capability amo
  expect(route?.path).toBe(`onaylarim/${customerKind}/:approvalId`)
  expect(route).toBeDefined()
  expect((route!.element as ReactElement<{capability:readonly string[]}>).props.capability).toEqual([customerCap])
- expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(64)
+ expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(65)
 })
 it('does not restore a customer-return unknown attempt under another authentication session',async()=>{
  Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-return-old'})
@@ -1838,6 +1838,29 @@ it('clears manual payment approval when a fresh server 403 removes its standalon
  expect(calls.filter(call=>call.method==='POST')).toHaveLength(1)
 })
 
+
+const cashReceiptKind='finance.cash-receipt.v1',cashReceiptCap='finance.cash-receipt.work-decision'
+const cashReceiptPath=`/work/decisions/${cashReceiptKind}/${id}`
+const cashReceiptPreview={...preview,kind:cashReceiptKind,documentLabel:'SENTETIK kasa tahsilatı',rejectionSupported:true,approvalReasonRequired:false,
+ references:['manual-receipt','party','company-account','cash-account','currency'].map((role,index)=>({role,recordId:index===0?id:`eeeeeeee-0000-4000-8000-00000000000${index}`,label:'SENTETIK '+role,link:null})),
+ rules:[{ruleCode:'finance.cash-receipt-approval-required',threshold:null,actual:'123.45',deviation:null,unit:null}]}
+it('rejects a cash receipt with a reason and no date and tells the reversal lands on the rejection day (FNS-D214)',async()=>{
+ const calls=installFetch({capabilities:[cashReceiptCap],respond:(url,init)=>url.includes(cashReceiptPath)?init?.method==='POST'
+  ?json({companyId:COMPANY_A,kind:cashReceiptKind,itemId:id,state:'Rejected',replayed:false,originalCorrelationId:'SENTETIK-cash'}):json(cashReceiptPreview):undefined})
+ mount(`/onaylarim/${cashReceiptKind}/${id}`,true);await screen.findByRole('button',{name:T.reject})
+ expect(screen.getByText(T.cashReceiptRejectionDay)).toBeTruthy();expect(document.querySelector('input[type="date"]')).toBeNull()
+ // #1423 review P3-2: no delegation lease exists for this purpose, so no delegation is offered.
+ expect(screen.queryByRole('checkbox',{name:T.delegation})).toBeNull()
+ expect((screen.getByRole('textbox',{name:T.reason}) as HTMLTextAreaElement).maxLength).toBe(1000)
+ fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:'  SENTETIK sayım tutmadı  '}})
+ fireEvent.click(screen.getByRole('button',{name:T.reject}));await screen.findByText(T.done)
+ const sent=calls.filter(call=>call.method==='POST');expect(sent).toHaveLength(1);expect(sent[0]!.body).toEqual({expectedVersion:'7',approve:false,reason:'SENTETIK sayım tutmadı',delegationId:null})
+ expect(calls.some(call=>call.url.includes('/finance/'))).toBe(false)
+})
+it.each([{capabilities:[]},{capabilities:['finance.manual-receipt.approve']},{capabilities:['finance.receipts.detail']}])('does not read a cash receipt approval without its standalone purpose %j',async({capabilities})=>{
+ const calls=installFetch({capabilities,respond:url=>url.includes(cashReceiptPath)?json(cashReceiptPreview):undefined});mount(`/onaylarim/${cashReceiptKind}/${id}`,true)
+ await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull());expect(calls.some(call=>call.url.includes(cashReceiptPath))).toBe(false)
+})
 
 const ibanKind='finance.bank-account-iban-change.v1',ibanCap='finance.bank-account-iban-change.work-decision'
 const ibanPath=`/work/decisions/${ibanKind}/${id}`

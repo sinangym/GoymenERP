@@ -1,0 +1,176 @@
+using GoymenERP.BuildingBlocks.Ai;
+
+namespace GoymenERP.Ai.UnitTests;
+
+/// <summary>
+/// AI-D78 property test for the hard invariant of number runs: a contact or identity number, cut into two to five groups
+/// with any separator and written next to a date, an amount, a unit, a currency or a label, is always masked or caught by
+/// the residual check. Synthetic values only (SENTETIK); every composition is generated, none is hand-picked.
+/// The one exception is Sinan's decision (Issue #1189, 7731948908, P2-1 option A): three or more formatted amounts
+/// followed by a unit or currency word go whatever their length; so do a calendar date and formatted amounts below ten
+/// digits followed by a unit or currency word (the README's residual risk). Those combinations are counted, not asserted;
+/// for every other one no seven-digit stretch of the number may survive masking.
+/// </summary>
+public sealed class AiPersonalDataNumberPropertyTests
+{
+    private static readonly string[] Numbers =
+    [
+        "5321234567", // mobile
+        "05321234567", // mobile with trunk zero
+        "2125551234", // landline
+        "02125551234", // landline with trunk zero
+        "12345678950", // national-id length
+        "905321234567", // country code
+        "1234567890", // tax-number length
+    ];
+
+    private static readonly string[] Separators =
+    [
+        " ", ".", ",", "/", "-", ", ", " - ",
+        // Every other punctuation separator, with and without spaces around it.
+        ":", ";", "|", "*", "+", "~", "#", "\\", "=", "'", "\"", "!", "?", "&", "%", " : ", " | ",
+    ];
+
+    private static readonly (string Prefix, string Suffix)[] Contexts =
+    [
+        ("", ""), ("", " adet"), ("", " TL"), (DateSample + " ", ""), (DateSample + " ", " TL"), ("", " " + DateSample + " TL"), ("1.250,00 ", ""), ("Tel: ", ""),
+    ];
+
+    private const int ContactWindowDigits = 7;
+    private const string DateSample = "15.01.2027";
+
+    [Fact]
+    public void Every_grouping_of_a_number_in_every_context_is_masked_or_caught()
+    {
+        var escaped = new List<string>();
+        var checkedCount = 0;
+        var exemptCount = 0;
+        foreach (var number in Numbers)
+        {
+            foreach (var groups in Compositions(number.Length))
+            {
+                var parts = Cut(number, groups);
+                foreach (var written in Writings(parts))
+                {
+                    foreach (var (prefix, suffix) in Contexts)
+                    {
+                        var text = "SENTETIK " + prefix + written + suffix;
+                        var dated = prefix.Contains(DateSample, StringComparison.Ordinal) || suffix.Contains(DateSample, StringComparison.Ordinal);
+                        var measured = suffix.EndsWith(" adet", StringComparison.Ordinal) || suffix.EndsWith(" TL", StringComparison.Ordinal);
+                        if (measured && ((!dated && IsAcceptedAmountList(written)) || (dated && IsAcceptedDatedAmounts(written))))
+                        {
+                            exemptCount++;
+                            continue;
+                        }
+
+                        checkedCount++;
+                        using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+                            AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
+                        var caught = !session.Inspect(text).IsClean;
+                        var masked = session.MaskFreeText(text);
+                        var hidden = masked is null || !Windows(number).Any(window =>
+                            Digits(masked).Contains(window, StringComparison.Ordinal));
+                        if (!caught || !hidden) escaped.Add(text);
+                    }
+                }
+            }
+        }
+
+        Assert.True(checkedCount > 10_000, $"only {checkedCount} combinations");
+        Assert.True(exemptCount > 0, "the accepted list form was never generated");
+        Assert.True(escaped.Count == 0,
+            $"{escaped.Count} of {checkedCount} escaped ({exemptCount} accepted lists not asserted), e.g. {string.Join(" | ", escaped.Take(5))}");
+    }
+
+    /// <summary>
+    /// The groups written with each separator, plus two formatted families separated by spaces: every group as a
+    /// comma-decimal amount ("5,32") and every group as a thousands amount ("5.321"), where the group length allows it.
+    /// </summary>
+    private static IEnumerable<string> Writings(string[] parts)
+    {
+        foreach (var separator in Separators) yield return string.Join(separator, parts);
+        if (parts.All(part => part.Length >= 3))
+            yield return string.Join(" ", parts.Select(part => part[..^2] + "," + part[^2..]));
+        if (parts.All(part => part.Length is >= 4 and <= 6))
+            yield return string.Join(" ", parts.Select(part => part[..^3] + "." + part[^3..]));
+    }
+
+    /// <summary>Sinan's accepted form: three or more groups, each a formatted amount.</summary>
+    private static bool IsAcceptedAmountList(string written)
+    {
+        var groups = written.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return groups.Length >= 3 && groups.All(IsProperAmount);
+    }
+
+    /// <summary>
+    /// The documented residual risk: a calendar date, then formatted amounts and a unit, below ten digits together or
+    /// three or more of them (Sinan's list form). Two dated amounts reaching ten digits are asserted like any other run.
+    /// </summary>
+    private static bool IsAcceptedDatedAmounts(string written)
+    {
+        var groups = written.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return groups.All(IsProperAmount)
+            && (groups.Sum(group => group.Count(char.IsAsciiDigit)) < 10 || groups.Length >= 3);
+    }
+
+    /// <summary>
+    /// A properly written amount, decided here without the production pattern: a whole-number part of one to three digits
+    /// not led by zero (a lone "0" only before a decimal part), then thousands groups of three after dots and an optional one- or two-digit comma decimal,
+    /// or only a one- or two-digit comma decimal, or only a two-digit dot decimal.
+    /// </summary>
+    private static bool IsProperAmount(string group)
+    {
+        var comma = group.Split(',');
+        if (comma.Length > 2) return false;
+        if (comma.Length == 2 && !(comma[1].Length is 1 or 2 && comma[1].All(char.IsAsciiDigit))) return false;
+        var chunks = comma[0].Split('.');
+        var head = chunks[0];
+        if (head.Length is < 1 or > 3 || !head.All(char.IsAsciiDigit) || (head.Length > 1 && head[0] == '0')) return false;
+        if (chunks.Length == 1) return comma.Length == 2;
+        if (head == "0" && !(comma.Length == 1 && chunks.Length == 2 && chunks[1].Length == 2)) return false;
+        if (comma.Length == 1 && chunks.Length == 2 && chunks[1].Length == 2 && chunks[1].All(char.IsAsciiDigit)) return true;
+        return chunks.Skip(1).All(chunk => chunk.Length == 3 && chunk.All(char.IsAsciiDigit));
+    }
+
+    /// <summary>Every seven-digit stretch of the number: none may survive masking, not only the whole number.</summary>
+    private static IEnumerable<string> Windows(string number) =>
+        Enumerable.Range(0, number.Length - ContactWindowDigits + 1).Select(start => number.Substring(start, ContactWindowDigits));
+
+    /// <summary>Every way to cut a length into two to five non-empty groups.</summary>
+    private static IEnumerable<int[]> Compositions(int length)
+    {
+        for (var count = 2; count <= 5; count++)
+        {
+            foreach (var composition in Compose(length, count)) yield return composition;
+        }
+    }
+
+    private static IEnumerable<int[]> Compose(int remaining, int parts)
+    {
+        if (parts == 1)
+        {
+            yield return [remaining];
+            yield break;
+        }
+
+        for (var first = 1; first <= remaining - parts + 1; first++)
+        {
+            foreach (var rest in Compose(remaining - first, parts - 1)) yield return [first, .. rest];
+        }
+    }
+
+    private static string[] Cut(string number, int[] sizes)
+    {
+        var parts = new string[sizes.Length];
+        var position = 0;
+        for (var index = 0; index < sizes.Length; index++)
+        {
+            parts[index] = number.Substring(position, sizes[index]);
+            position += sizes[index];
+        }
+
+        return parts;
+    }
+
+    private static string Digits(string text) => new(text.Where(char.IsAsciiDigit).ToArray());
+}

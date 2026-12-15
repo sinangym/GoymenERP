@@ -62,7 +62,8 @@ interface Call {
 type Answer = (call: Call) => Response | Promise<Response>
 
 /** Reads answer from `reads` by path; every POST goes to `command`. */
-function serve(reads: { account?: Answer; history?: Answer; types?: Answer; currencies?: Answer; banks?: Answer }, command?: Answer) {
+function serve(reads: { account?: Answer; history?: Answer; types?: Answer; currencies?: Answer; banks?: Answer;
+  counterparties?: Answer }, command?: Answer) {
   const calls: Call[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const headers = (init.headers ?? {}) as Record<string, string>
@@ -75,6 +76,7 @@ function serve(reads: { account?: Answer; history?: Answer; types?: Answer; curr
     }
     calls.push(call)
     if (call.method === 'POST') return command === undefined ? new Response(null, { status: 503 }) : command(call)
+    if (url.includes('/counterparties')) return (reads.counterparties ?? (() => jsonResponse(counterpartyPage())))(call)
     if (url.endsWith('/type-candidates')) return (reads.types ?? (() => jsonResponse(typeCandidates())))(call)
     if (url.endsWith('/currency-candidates')) return (reads.currencies ?? (() => jsonResponse(currencyCandidates())))(call)
     if (url.endsWith('/bank-candidates')) return (reads.banks ?? (() => jsonResponse({ companyId: CO_COMPANY, items: [] })))(call)
@@ -100,9 +102,20 @@ function renderPage(canRecord = false) {
   return render(<QueryClientProvider client={client}><CollateralPage canRecord={canRecord} /></QueryClientProvider>)
 }
 
-async function openAccount(user: ReturnType<typeof userEvent.setup>, id: string = CO_ACCOUNT) {
-  await user.type(screen.getByLabelText(T.companyAccountId), id)
-  await user.click(screen.getByRole('button', { name: T.show }))
+const PARTY_LABEL = 'C-100 - SENTETIK Musteri'
+
+const counterpartyPage = () => ({
+  items: [{
+    id: CO_PARTY, code: 'C-100', kind: 1, legalName: 'SENTETIK Musteri', tradeName: null, isActive: true, version: 1,
+    companyAccounts: [{ id: CO_ACCOUNT, companyId: CO_COMPANY, roles: 1, isActive: true, version: 1 }],
+  }],
+  nextCursor: null, hasMore: false, totalCount: null, countScope: null,
+})
+
+/** The account is chosen in the Cari search box, never typed. */
+async function openAccount(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('combobox', { name: T.party }))
+  await user.click(await screen.findByRole('option', { name: PARTY_LABEL }))
   return screen.findByTestId('finance-collateral-account')
 }
 
@@ -135,15 +148,20 @@ describe('CollateralPage reads', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('refuses an account id that is not an identity and reads no account', async () => {
+  it('offers no typed identity and reads no account until a Cari account is chosen in the search box', async () => {
     const user = userEvent.setup()
     const calls = serve({})
     renderPage()
-    await user.type(screen.getByLabelText(T.companyAccountId), 'not-an-account')
-    await user.click(screen.getByRole('button', { name: T.show }))
-    expect(await screen.findByText(T.identityInvalid)).not.toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await waitFor(() => expect(calls.some((call) => call.url.includes('/counterparties') && call.company === CO_COMPANY))
+      .toBe(true))
     expect(accountReads(calls)).toHaveLength(0)
     expect(screen.queryByTestId('finance-collateral-account')).toBeNull()
+
+    const detail = await openAccount(user)
+    expect(within(detail).getByRole('heading', { level: 2 }).textContent).toBe(`${T.heldHeading} — ${PARTY_LABEL}`)
+    await waitFor(() => expect(accountReads(calls).length).toBeGreaterThan(0))
+    expect(accountReads(calls).every((call) => call.url.includes(CO_ACCOUNT))).toBe(true)
   })
 
   it('shows the held collaterals and the weighted collateral and documentary risk as two separate figures', async () => {

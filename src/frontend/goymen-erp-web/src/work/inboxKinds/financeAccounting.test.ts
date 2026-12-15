@@ -37,7 +37,7 @@ describe('WP5 Finance and Accounting inbox kinds', () => {
       if (NO_SCREEN.includes(entry.kind)) expect(entry.capability).toBe(entry.kind.replace('.v1', '.work-decision'))
       else expect(WORK_INBOX_CAPABILITIES).toContain(entry.capability)
     }
-    expect(FINANCE_INBOX_KINDS).toHaveLength(18)
+    expect(FINANCE_INBOX_KINDS).toHaveLength(19)
     expect(ACCOUNTING_INBOX_KINDS).toHaveLength(13)
     expect(inboxModuleText('accounting')).toBe('Muhasebe')
   })
@@ -82,6 +82,11 @@ it('maps IBAN approval to one standalone purpose without adding a bank read perm
 it.each(['finance.manual-bank-payment-reversal.v1','finance.manual-receipt-reversal.v1'])('maps one reversal purpose without changing native permission words: %s',kind=>{
  expect(FINANCE_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'finance',capability:kind.replace('.v1','.work-decision')}])
  expect(inboxPermissionText(kind==='finance.manual-bank-payment-reversal.v1'?'finance.manual-bank-payment.reverse.approve':'finance.manual-receipt.reverse.approve')).not.toContain('.approve')
+})
+
+it('maps the cash receipt approval to one standalone purpose with the receipt approval words',()=>{
+ expect(FINANCE_INBOX_KINDS.filter(row=>row.kind==='finance.cash-receipt.v1')).toEqual([{kind:'finance.cash-receipt.v1',module:'finance',capability:'finance.cash-receipt.work-decision'}])
+ expect(inboxPermissionText('finance.manual-receipt.approve')).not.toBe('finance.manual-receipt.approve');expect(inboxRuleText('finance.cash-receipt-approval-required')).not.toBeNull()
 })
 
 it('maps the expense approval only to its standalone purpose while retaining native permission words',()=>{

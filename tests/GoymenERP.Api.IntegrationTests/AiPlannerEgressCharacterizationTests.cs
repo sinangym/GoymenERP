@@ -208,10 +208,11 @@ public sealed class AiPlannerEgressCharacterizationTests
         public ExternalAiModelProvider Provider() => new(
             new StaticOptionsMonitor<AiExternalOptions>(Options),
             [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
-            Transport,
+            new AiExternalEgressGateV1(Transport),
             Secrets,
             new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
-            new TestHostEnvironment(Environments.Development));
+            new TestHostEnvironment(Environments.Development),
+            new FixedDictionarySource(AiPersonalDataDictionaryV1.Empty));
     }
 
     private sealed class RecordingTransport : IAiExternalTransportV1
@@ -242,6 +243,11 @@ public sealed class AiPlannerEgressCharacterizationTests
     private sealed class FixedPolicySource(AiExternalEgressPolicyV1 policy) : IAiExternalEgressPolicySourceV1
     {
         public AiExternalEgressPolicyV1 Current() => policy;
+    }
+
+    private sealed class FixedDictionarySource(AiPersonalDataDictionaryV1? dictionary) : IAiPersonalDataDictionarySourceV1
+    {
+        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(dictionary);
     }
 
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T>

@@ -772,6 +772,7 @@ public sealed partial class AiDocumentDraftServiceTests
     private sealed class Harness
     {
         public IAiAnswerReceiptWriterV1? Receipts { get; set; } = new DocumentReceiptFake();
+        public IAiDocumentExternalReaderV1? ExternalReader { get; set; }
         public CapturedTestCompany Context { get; } = new();
         public TestUser User { get; } = new(Actor, Company);
         public Harness() => Context.Set(Company);
@@ -818,7 +819,7 @@ public sealed partial class AiDocumentDraftServiceTests
                 Counterparties,
                 Products,
                 new FixedTime(Now),
-                NullLogger<AiDocumentDraftService>.Instance, Receipts);
+                NullLogger<AiDocumentDraftService>.Instance, Receipts, ExternalReader);
         }
     }
 

@@ -6,7 +6,7 @@
  * gösterilir; hiçbir içerik işaretleme/bağlantı olarak çizilmez.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { useShellState } from '../shell/shellContext'
@@ -30,6 +30,7 @@ import {
   type DraftInvalidField,
   type DraftKind,
   type DraftLine,
+  type DraftQuestion,
   type DraftRequest,
   type DraftScreenCode,
   type DraftTextSource,
@@ -38,12 +39,14 @@ import {
   DRAFT_FIELD_LABEL,
   DRAFT_FINDING_LABEL,
   DRAFT_KIND_LABEL,
+  DRAFT_QUESTION_SOURCE_LABEL,
   DRAFT_REASON_LABEL,
   DRAFT_STATUS_LABEL,
   DRAFT_TEXT,
   DRAFT_TEXT_SOURCE_LABEL,
   DRAFT_TIER_LABEL,
   DRAFT_UNREADABLE_LABEL,
+  draftQuestionText,
 } from './documentDraftText'
 import styles from './AiPanel.module.css'
 
@@ -103,6 +106,17 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
   const [localInvalid, setLocalInvalid] = useState<readonly DraftInvalidField[]>([])
   const [view, setView] = useState<DraftView>({ kind: 'idle' })
   const inFlight = useRef<AbortController | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+
+  // One chosen file across the three ways in (file, photo, drop): picking one clears the other input, so re-picking the
+  // same file there fires a change again; an empty pick (a cancelled chooser) keeps the current choice.
+  const choose = (chosen: File | undefined, other: HTMLInputElement | null) => {
+    if (chosen === undefined) return
+    if (other !== null) other.value = ''
+    setFile(chosen)
+    setLocalInvalid([])
+  }
 
   useEffect(() => () => inFlight.current?.abort(), [])
 
@@ -136,6 +150,7 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
   const invalidFields = view.kind === 'invalid' ? [...localInvalid, ...view.fields] : localInvalid
   const isInvalid = (field: DraftInvalidField) => invalidFields.includes(field)
   const pending = view.kind === 'pending'
+  const fileInvalid = isInvalid('content') || isInvalid('mediaType')
 
   return (
     <div className={styles.ask} data-ai-section="document-draft">
@@ -163,15 +178,44 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
         </fieldset>
         {mode === 'file' ? (
           <>
-            <label className={styles.field}>
-              {DRAFT_TEXT.fileLabel}
-              <input
-                type="file"
-                accept=".xml,.csv,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff"
-                aria-invalid={isInvalid('content') || isInvalid('mediaType') || undefined}
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              />
-            </label>
+            {/* AI-D82/AI-D84: one box takes a dropped file, a chosen file or a phone photo; dictation stays the phone's own. */}
+            <div
+              className={styles.dropZone}
+              data-ai-draft-drop="true"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault()
+                const dropped = event.dataTransfer.files?.[0]
+                if (dropped === undefined) return
+                if (fileInput.current !== null) fileInput.current.value = ''
+                choose(dropped, photoInput.current)
+              }}
+            >
+              <label className={styles.field}>
+                {DRAFT_TEXT.fileLabel}
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".xml,.csv,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff"
+                  aria-invalid={fileInvalid || undefined}
+                  onChange={(event) => choose(event.target.files?.[0], photoInput.current)}
+                />
+              </label>
+              <label className={styles.field}>
+                {DRAFT_TEXT.photoLabel}
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  capture="environment"
+                  aria-invalid={fileInvalid || undefined}
+                  onChange={(event) => choose(event.target.files?.[0], fileInput.current)}
+                />
+              </label>
+              <p className={styles.hint}>{DRAFT_TEXT.dropHint}</p>
+              {/* Always rendered so a screen reader announces the change, not only a newly added node. */}
+              <p className={styles.chosenFile} role="status">{file === null ? '' : `${DRAFT_TEXT.chosenFile}: ${file.name}`}</p>
+            </div>
             {isInvalid('content') ? <p className={styles.fieldError}>{DRAFT_TEXT.fileInvalid}</p> : null}
             {isInvalid('mediaType') ? <p className={styles.fieldError}>{DRAFT_TEXT.mediaTypeInvalid}</p> : null}
           </>
@@ -264,8 +308,11 @@ function DraftView({ draft, companyId }: { readonly draft: DocumentDraft; readon
       <h4>{DRAFT_TEXT.headerHeading}</h4>
       <FieldTable fields={header} caption={DRAFT_TEXT.headerHeading} />
       {draft.counterparty.matchedPartyId !== null ? <p className={styles.hint}>{DRAFT_TEXT.matchedParty}</p> : null}
+      {draft.counterparty.matchedPartyId === null && draft.suggestedCounterpartyPartyId !== undefined
+        ? <p className={styles.hint}>{DRAFT_TEXT.suggestedParty}</p> : null}
       <h4>{DRAFT_TEXT.linesHeading}</h4>
       {draft.lines.length === 0 ? <p>{DRAFT_TEXT.linesEmpty}</p> : draft.lines.map((line) => <LineView key={line.lineNumber} line={line} />)}
+      {draft.questions !== undefined && draft.questions.length > 0 ? <QuestionList questions={draft.questions} /> : null}
       <p className={styles.hint}>{`${DRAFT_TEXT.sourceLabel}: ${draft.source.sha256.slice(0, 12)}`}</p>
       {canOpen ? (
         <button
@@ -278,6 +325,30 @@ function DraftView({ draft, companyId }: { readonly draft: DocumentDraft; readon
       ) : (
         <p className={styles.hint}>{DRAFT_TEXT.openInUnavailable}</p>
       )}
+    </section>
+  )
+}
+
+/** AI-D83: read-only guidance — the user picks on the owner form; a control here would write nothing. */
+function QuestionList({ questions }: { readonly questions: readonly DraftQuestion[] }) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} data-ai-draft-questions="true">
+      <h4 id={headingId}>{DRAFT_TEXT.questionsHeading}</h4>
+      <p className={styles.hint}>{DRAFT_TEXT.questionsIntro}</p>
+      <ul>
+        {questions.map((question) => {
+          const label = DRAFT_FIELD_LABEL[question.fieldCode] ?? question.fieldCode
+          const where = question.lineNumber === null ? '' : ` (${DRAFT_TEXT.questionLine} ${question.lineNumber})`
+          return (
+            <li key={`${question.fieldCode}:${question.lineNumber ?? 'header'}`} data-ai-draft-question={question.fieldCode}>
+              <p>{`${draftQuestionText(label)}${where}`}</p>
+              <p>{`${DRAFT_TEXT.questionOptions}: ${question.options.join(', ')}`}</p>
+              <p className={styles.hint}>{DRAFT_QUESTION_SOURCE_LABEL[question.optionSource] ?? question.optionSource}</p>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

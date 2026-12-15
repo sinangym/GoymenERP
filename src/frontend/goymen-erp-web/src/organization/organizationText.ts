@@ -165,9 +165,9 @@ export function failureText(failure: CommandFailure): { title: string; detail: s
       }
     case 'idempotency-conflict':
       return {
-        title: 'Bu işlem anahtarı farklı bir istekle kullanılmış',
+        title: 'Bu işlem farklı içerikle daha önce gönderilmiş',
         detail:
-          'Aynı anahtar başka bir içerikle daha önce kullanıldığı için istek reddedildi; ' +
+          'Aynı işlem daha önce başka bir içerikle gönderildiği için istek reddedildi; ' +
           'bu değişiklik uygulanmadı. Güncel kaydı yükleyip yeni bir işlem başlatın.',
       }
     case 'unsupported-media':
@@ -222,8 +222,8 @@ export function conflictVersionsText(
 export function unknownText(reason: CommandUnknown): { title: string; detail: string } {
   const shared =
     'İstek sunucuya ulaşmış ve uygulanmış olabilir. Kendiliğinden tekrar gönderilmedi. ' +
-    'Aynı işlem anahtarıyla yeniden gönderebilir veya güncel kaydı yükleyip durumu ' +
-    'kontrol edebilirsiniz.'
+    'Aynı işlemi yeniden gönderebilir veya güncel kaydı yükleyip durumu kontrol edebilirsiniz; ' +
+    'yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
   switch (reason.kind) {
     case 'offline':
       return { title: 'Bağlantı yok — sonuç bilinmiyor', detail: shared }
@@ -304,7 +304,7 @@ export const MASTER_TEXT = {
   choose: 'Seçin',
   save: 'Kaydet',
   cancel: 'Vazgeç',
-  resend: 'Aynı işlem anahtarıyla tekrar gönder',
+  resend: 'Aynı işlemi tekrar gönder',
   reload: 'Güncel kaydı yükle',
   codeMax: 64,
   nameMax: 200,
@@ -314,8 +314,8 @@ export const MASTER_TEXT = {
   typeRequired: 'Tür seçilmelidir.',
   help: 'Kaydedilen değişiklik gerekçesiyle birlikte audit kaydına yazılır.',
   frozenHelp:
-    'Sonucu bilinmeyen bir kayıt işlemi var. Çözülene kadar alanlar değiştirilemez; aynı işlem anahtarıyla ' +
-    'tekrar gönderebilir veya vazgeçip güncel kaydı kontrol edebilirsiniz.',
+    'Sonucu bilinmeyen bir kayıt işlemi var. Çözülene kadar alanlar değiştirilemez; aynı işlemi ' +
+    'tekrar gönderebilir veya vazgeçip güncel kaydı kontrol edebilirsiniz. Sayfayı yenilemeyin; böylece işlem iki kez kaydedilmez.',
   fixedFacts:
     'Tür ve bağlı olduğu kayıt oluşturulurken belirlenir; burada yalnız kod ve ad değiştirilir.',
   externalFromSite:

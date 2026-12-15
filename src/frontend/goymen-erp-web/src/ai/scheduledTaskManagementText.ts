@@ -7,5 +7,5 @@ export const MANAGED_SCHEDULED_TASK_TEXT = {
   lastRun: 'Son çalışma zamanı (UTC)',
   refresh: 'Görevleri yeniden oku', previous: 'Önceki', next: 'Sonraki',
   unavailable: 'Zamanlı görev yönetimi kapalı veya kullanılamıyor.',
-  retry: 'Aynı kapatma işlemini yeniden dene', pending: 'Sonuç doğrulanamadı. Aynı kayıt ve anahtarla yeniden deneyin.',
+  retry: 'Aynı kapatma işlemini yeniden dene', pending: 'Sonuç belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı kaydı yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
 } as const

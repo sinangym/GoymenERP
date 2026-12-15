@@ -8,7 +8,7 @@ export const SERVICE_ORDER_TEXT = {
   physical: 'Fason sipariş malzemesinin mülkiyeti şirketimizde kalır. Fiziksel gönderim ve dönüş Stok sahibinin ayrı işlemidir; bu ekran stok hareketi oluşturmaz.',
   noCatalog: 'Etkin hizmet tipi bulunamadı. Ayarlar sahibi hizmet tipi listesini düzenlemelidir.', window: 'En çok 100 hizmet siparişi gösterilir.',
   noPrice: 'Fiyat bekliyor', withheld: 'Fiyat okuma yetkiniz yok.', invalid: 'Tedarikçi, tarih, hizmet tipi, birim, miktar ve gerekçeyi tamamlayın.',
-  noSources: 'Kaynak seçimi tamamlanmadı.', unknown: 'Sonuç doğrulanamadı. Aynı içerik ve anahtarla yeniden deneyin.', retry: 'Aynı isteği yeniden dene',
+  noSources: 'Kaynak seçimi tamamlanmadı.', unknown: 'Sonuç doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı isteği yeniden dene',
   busy: 'Kaydediliyor…', saved: 'İşlem kaydedildi.', refused: 'İşlem uygulanmadı. Kaynakları, güncel sürümü ve yetkilerinizi kontrol edin.',
   conflict: 'Kayıt veya kaynak sürümü değişti. Güncel kaydı okuyup yeniden hazırlayın.', sameActor: 'Siparişi hazırlayan kişi onaylayamaz.',
   emptyMaterials: 'Gönderilecek etiket ve beklenen çıktı seçilmelidir.', references: 'Hizmet kaynakları', sourcesSearch: 'Etiket veya ürün adı/kodu',

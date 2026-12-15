@@ -150,7 +150,7 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   credit_limit_opening_batch_already_decided: 'Dosya için karar zaten verilmiş.',
   credit_limit_opening_batch_self_decision: 'Dosyayı hazırlayan kişi karar veremez.',
   credit_limit_opening_batch_reason_required: 'Gerekçe zorunlu.',
-  credit_limit_opening_batch_idempotency_conflict: 'Bu istek anahtarı başka bir içerikle kullanılmış.',
+  credit_limit_opening_batch_idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   credit_limit_opening_batch_stale: 'Onaydan önceki kontrol bazı satırları reddetti; hiçbir şey değişmedi.',
   credit_limit_opening_batch_apply_refused: 'Onay verildi ama bazı satırlar kaydedilemedi; bekleyen satırlara bakın.',
   credit_limit_opening_batch_not_incomplete: 'Dosyanın uygulanacak satırı kalmadı.',

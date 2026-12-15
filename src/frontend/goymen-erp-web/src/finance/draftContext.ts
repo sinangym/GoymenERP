@@ -27,11 +27,16 @@
 import { isDateOnly } from './dateOnly'
 import { isBoundUuid, isOpaqueVersion, isPositiveInt64Text, type BankAccountView, type Decoded, type ProfileReference } from './contract'
 
+/** E-35 / FNS-D206: the book of the chosen account. A bank request omits it: the exact #261 request. */
+export type DraftTreasuryKind = 'Bank' | 'Cash'
+
 export interface DraftContextRequest {
   readonly treasuryAccountId: string
   readonly partyId: string
   readonly companyAccountId: string
   readonly occurredOn: string
+  /** Only `Cash` is ever sent; a bank context has no member (and no query parameter). */
+  readonly treasuryKind?: 'Cash'
 }
 
 export interface DraftEffectiveProfile {
@@ -64,6 +69,8 @@ export interface DraftContext {
   readonly bankAccount: BankAccountView
   readonly currency: DraftCurrencyContext
   readonly party: DraftPartyLabel
+  /** E-35: present only on a cash context; `bankAccount` then carries the chosen cash account. */
+  readonly treasuryKind?: 'Cash'
 }
 
 const FAIL = { ok: false } as const
@@ -163,14 +170,18 @@ function decodeParty(value: unknown, request: DraftContextRequest): DraftPartyLa
 }
 
 export function decodeDraftContext(value: unknown, companyId: string, request: DraftContextRequest): Decoded<DraftContext> {
-  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'occurredOn', 'bankAccount', 'currency', 'party'])) return FAIL
-  if (value.companyId !== companyId || value.occurredOn !== request.occurredOn) return FAIL
+  // E-35: a cash request is answered by a cash context (and only then does `treasuryKind` appear); a bank answer to a
+  // cash request, or the reverse, is not this request's answer.
+  const cash = request.treasuryKind === 'Cash'
+  const keys = ['companyId', 'occurredOn', 'bankAccount', 'currency', 'party', ...(cash ? ['treasuryKind'] : [])]
+  if (!isRecord(value) || !hasExactKeys(value, keys)) return FAIL
+  if (value.companyId !== companyId || value.occurredOn !== request.occurredOn || (cash && value.treasuryKind !== 'Cash')) return FAIL
   const bankAccount = decodeBank(value.bankAccount, companyId, request)
   if (bankAccount === null) return FAIL
   const currency = decodeCurrency(value.currency, bankAccount, request.occurredOn)
   const party = decodeParty(value.party, request)
   if (currency === null || party === null) return FAIL
-  return { ok: true, value: { companyId, occurredOn: request.occurredOn, bankAccount, currency, party } }
+  return { ok: true, value: { companyId, occurredOn: request.occurredOn, bankAccount, currency, party, ...(cash ? { treasuryKind: 'Cash' as const } : {}) } }
 }
 
 /** A request is only made for a complete, well-formed selection. */
@@ -178,12 +189,14 @@ export function draftContextRequestFor(
   treasuryAccountId: string,
   party: { readonly partyId: string; readonly companyAccountId: string },
   occurredOn: string,
+  treasuryKind: DraftTreasuryKind = 'Bank',
 ): DraftContextRequest | null {
   const date = occurredOn.trim()
   if (!isBoundUuid(treasuryAccountId) || !isBoundUuid(party.partyId) || !isBoundUuid(party.companyAccountId) || !isDateOnly(date)) {
     return null
   }
-  return { treasuryAccountId, partyId: party.partyId, companyAccountId: party.companyAccountId, occurredOn: date }
+  return { treasuryAccountId, partyId: party.partyId, companyAccountId: party.companyAccountId, occurredOn: date,
+    ...(treasuryKind === 'Cash' ? { treasuryKind: 'Cash' as const } : {}) }
 }
 
 /** The label a person reads for the chosen Cari account. Server text only. */

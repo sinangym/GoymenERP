@@ -14,7 +14,8 @@ internal static class FinanceDocumentNumbersSqlFixture
             const string actor = "SENTETIK-number-fixture-editor";
             await using var owner = new PurchaseDocumentNumberSqlTestOwner(host, company,
                 new PurchaseDocumentNumberSqlTestOwner.FixedActor(company, actor), new PurchaseDocumentNumberSqlTestOwner.DirectStoreAuthority());
-            foreach (var (series, prefix) in new[] { (SettingsDocumentSeriesV1.FinanceReceipt, "MAK"), (SettingsDocumentSeriesV1.FinanceVoucher, "DEK") })
+            foreach (var (series, prefix) in new[] { (SettingsDocumentSeriesV1.FinanceReceipt, "MAK"), (SettingsDocumentSeriesV1.FinanceVoucher, "DEK"),
+                         (SettingsDocumentSeriesV1.FinanceCashReceipt, "KTA"), (SettingsDocumentSeriesV1.FinanceCashVoucher, "KTE") })
             {
                 if ((await owner.Administration.GetFormatHistoryAsync(series)).Versions.Count != 0) continue;
                 var answer = await owner.Administration.RecordFormatAsync(new(series, "0", prefix, 6, "SENTETIK açık test biçimi"),

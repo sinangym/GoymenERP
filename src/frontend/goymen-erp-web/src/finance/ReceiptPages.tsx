@@ -24,8 +24,14 @@ import {
   FINANCE_ROUTE,
   LEDGER_QUERY,
   partyLedgerPath,
+  RECEIPT_INSTRUMENT_CHEQUE,
+  RECEIPT_INSTRUMENT_QUERY,
   receiptDetailPath,
+  receiptDraftPath,
 } from './capabilities'
+import { PartyPicker, type PartyPickerChoice } from '../cari/PartyPicker'
+import { RECEIPT_NEW_ENTRY_TEXT } from './partyFinanceEntryText'
+import { Button } from '../ui/Button'
 import { useFinanceBinding, useFinanceRead } from './financePort'
 import { attemptStoreKey, recallSlot } from './receiptCommand'
 import { PartyLedger, type PartyLedgerRange } from './PartyLedger'
@@ -121,13 +127,45 @@ function SourcePartyLedgerLink({ sourceId }: { readonly sourceId: string }) {
 export function ReceiptListPage() {
   const navigate = useNavigate()
   const [search] = useSearchParams()
+  const shell = useShellState()
+  const companyId = !capabilityFailClosed(shell) && shell.activeContext?.scopeMode === 'single'
+    ? shell.activeContext.companyId : null
+  const canDraft = hasCapability(shell, FINANCE_CAPABILITY.receiptsDraft)
   if (search.has(LEDGER_QUERY.party) || search.has(LEDGER_QUERY.account)) return <PartyLedgerPage search={search} />
   return (
     <section aria-labelledby="finance-receipts-title">
       <h1 id="finance-receipts-title">{RECEIPTS_TITLE}</h1>
       <p className={styles.notice}>{RECEIPTS_NOTICE}</p>
+      {canDraft && companyId !== null ? <ReceiptNewEntry companyId={companyId} /> : null}
       <FinanceSourceList onOpen={(sourceId) => navigate(receiptDetailPath(sourceId))} />
     </section>
+  )
+}
+
+/**
+ * "Yeni" on the receipt list: the customer account is chosen in Cari's search box, then the draft page opens for it
+ * exactly as from the Cari account screen (`receiptDraftPath`). Offered only under the draft route's own capability.
+ */
+function ReceiptNewEntry({ companyId }: { readonly companyId: string }) {
+  const navigate = useNavigate()
+  const [chosen, setChosen] = useState<PartyPickerChoice | null>(null)
+  const [error, setError] = useState(false)
+  return (
+    <form className={styles.form} aria-labelledby="finance-receipt-new-title" data-form="receipt-new" noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (chosen === null) { setError(true); return }
+        navigate(receiptDraftPath(chosen.partyId, chosen.companyAccountId))
+      }}>
+      <h2 id="finance-receipt-new-title">{RECEIPT_NEW_ENTRY_TEXT.heading}</h2>
+      <p className={styles.hint}>{RECEIPT_NEW_ENTRY_TEXT.hint}</p>
+      <PartyPicker id="finance-receipt-new-party" companyId={companyId} value={chosen}
+        error={error ? RECEIPT_NEW_ENTRY_TEXT.partyRequired : null}
+        onChange={(choice) => { setChosen(choice); if (choice !== null) setError(false) }} />
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary">{RECEIPT_NEW_ENTRY_TEXT.open}</Button>
+      </div>
+    </form>
   )
 }
 
@@ -156,7 +194,9 @@ function ReceiptDraftEntry({ search, companyId }: { readonly search: URLSearchPa
   const partyId = search.get('partyId')
   const companyAccountId = search.get('companyAccountId')
   const [saved, setSaved] = useState<SourceDetail | null>(null)
-  const [instrument, setInstrument] = useState<'transfer' | 'instrument'>('transfer')
+  // The Cari card's "Çek/senet al" opens the same page on the cheque / note form (DEC-FIN-016).
+  const [instrument, setInstrument] = useState<'transfer' | 'instrument'>(() =>
+    search.get(RECEIPT_INSTRUMENT_QUERY) === RECEIPT_INSTRUMENT_CHEQUE ? 'instrument' : 'transfer')
   const party =
     isBoundUuid(partyId) && isBoundUuid(companyAccountId) ? { partyId, companyAccountId } : independent ? createdParty : null
 

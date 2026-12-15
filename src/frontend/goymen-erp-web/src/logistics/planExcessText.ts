@@ -15,7 +15,7 @@ export const PLAN_EXCESS_TEXT = {
   useNote: 'Yalnız bu satırın onaylı kaydını seçin ve kullanılacak miktarı girin. Kullanılabilir miktarı sunucu verir.',
   noApproved: 'Bu satır için onaylı kullanılabilir istisna yok.', invalid: 'Pozitif bir miktar ve geçerli gerekçe girin.',
   invalidUse: 'Onaylı istisnayı seçin ve pozitif kullanım miktarı girin.', refresh: 'Yenile', next: 'Sonraki sayfa', previous: 'İlk sayfa',
-  sending: 'İşlem gönderiliyor.', unknown: 'İşlemin sonucu bilinmiyor. Aynı isteği aynı anahtarla yeniden deneyin.',
+  sending: 'İşlem gönderiliyor.', unknown: 'İşlemin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   completed: 'İşlem kaydedildi.', replayed: 'Önceki işlemin sonucu gösteriliyor.', retry: 'Aynı isteği yeniden dene',
   abandon: 'Bu denemeden ayrıl', refused: 'İşlem kabul edilmedi.',
 } as const

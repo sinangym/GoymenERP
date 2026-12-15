@@ -18,7 +18,7 @@ export const GOODS_RECEIPT_TEXT = {
   save: 'Mal kabulünü kaydet',
   retry: 'Aynı kabulü yeniden gönder',
   sending: 'Mal kabulü gönderiliyor…',
-  unknown: 'Sonuç bilinmiyor; kabul kaydedilmiş olabilir. Aynı anahtar ve içerikle yeniden deneyin. Yeni kabul başlatılmadı.',
+  unknown: 'Sonuç bilinmiyor; kabul kaydedilmiş olabilir. Yeni kabul başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece kabul iki kez kaydedilmez.',
   saved: 'Mal kabulü kaydedildi. Sipariş ve kabul kayıtları yeniden okunuyor.',
   replayed: 'Önceki mal kabulü yeniden gösterildi; ikinci stok girişi oluşturulmadı.',
   failed: 'Mal kabulü reddedildi. Güncel kaydı ve kaynak seçeneklerini kontrol edin.',

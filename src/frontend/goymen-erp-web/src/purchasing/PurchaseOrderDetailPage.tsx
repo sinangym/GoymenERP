@@ -40,6 +40,7 @@ import type { PurchaseKgPrice, PurchaseOrderCurrency, PurchaseOrderLine, Purchas
 import { PurchaseOrderQuantityTotals } from './PurchaseOrderQuantities'
 import { ADDITIONAL_COST_CAPABILITY, additionalCostPath } from './additionalCostContract'
 import { ADDITIONAL_COST_TEXT } from './additionalCostText'
+import { PurchaseOrderPdfAction } from './PurchaseOrderPdfAction'
 
 const HEADING_ID = 'purchase-order-detail-heading'
 
@@ -215,6 +216,8 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
   const canEditSchedule = hasCapability(shell, PURCHASING_CAPABILITY.orderLineScheduleWrite)
   const canReadSourceRequest = hasCapability(shell, PURCHASING_CAPABILITY.requestDetail)
   const canOpenParty = hasCapability(shell, CAPABILITY.cariPartiesDetail)
+  // WP13: GET …/orders/{id}/pdf runs under the order read; without it there is no button (the server still answers 403).
+  const canDownloadPdf = hasCapability(shell, PURCHASING_CAPABILITY.orderDetail)
   const storeKey = pendingApprovalKey(shell.sessionEpoch, actorId, companyId, orderId ?? '')
   // BLG-01: the receipt attempt's identity, NOT the query namespace — see goodsReceiptAttempt.ts.
   const receiptAttempt = receiptAttemptBinding(shell)
@@ -314,6 +317,9 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
   return frame(<>
     {isCurrentDetail && hasCapability(shell, ADDITIONAL_COST_CAPABILITY.read)
       ? <Link to={additionalCostPath('GoodsOrder', order.id)}>{ADDITIONAL_COST_TEXT.title}</Link> : null}
+    {/* WP13: the server-rendered order PDF, offered under the order read that the PDF endpoint itself re-measures. */}
+    {isCurrentDetail && canDownloadPdf
+      ? <PurchaseOrderPdfAction orderId={order.id} companyId={companyId} documentNumber={order.documentNumber ?? null} /> : null}
     <section className={styles.section} aria-labelledby="purchase-order-summary-heading" data-testid="purchase-order-summary">
       <h2 id="purchase-order-summary-heading">{T.summaryHeading}</h2>
       <dl className={styles.facts} data-testid="purchase-order-status-facts">

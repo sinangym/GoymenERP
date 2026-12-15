@@ -75,6 +75,27 @@ public sealed partial class ReversalProposalService(
                 Issue("sourceId", "finance_reversal_source_not_original_receipt"));
         }
 
+        // E-35 / FNS-D207/D211: a cash receipt waiting for its approval is decided by approval or rejection, not by a
+        // reversal proposal; a rejected one is already reversed by its rejection.
+        if (original.ApprovalStatus == ReceiptApprovalStatuses.Pending)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("sourceId", ReceiptDraftService.CashApprovalPendingCode));
+        }
+
+        if (original.ApprovalStatus == ReceiptApprovalStatuses.Rejected)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("sourceId", "finance_source_already_reversed"));
+        }
+
+        // FNS-D216 / FNS-D217: a cash receipt's reversal moves the cash book, so it is not dated after today's business
+        // day (not terminal: the key stays free).
+        if (original.TreasuryKind == TreasuryKinds.Cash
+            && FinanceCashMovementDate.Refusal(request.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         ReversalProposalRow proposal;
         try
         {
@@ -182,6 +203,13 @@ public sealed partial class ReversalProposalService(
         }
 
         var now = timeProvider.GetUtcNow();
+        // FNS-D216 / FNS-D217: the reversal is booked now, on the proposal's date: never on a later cash book day.
+        if (original.TreasuryKind == TreasuryKinds.Cash
+            && FinanceCashMovementDate.Refusal(proposal.OccurredOn, now) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         var period = await periodRule.CheckAsync(context, proposal.OccurredOn, null, now, cancellationToken);
         if (await FenceAsync(context, FinanceAction.ApproveReversal, proposal.Id, cancellationToken) is { } afterPeriod)
         {
@@ -209,7 +237,9 @@ public sealed partial class ReversalProposalService(
         try
         {
             balance = await (balanceGuard ?? new UnavailableTreasuryBalanceGuard()).CheckOutgoingAsync(context,
-                ExpensePaymentSourceKind.Bank, original.TreasuryAccountId,
+                // E-35 / FNS-D11: a cash receipt's reversal takes money out of the CASH book.
+                original.TreasuryKind == TreasuryKinds.Cash ? ExpensePaymentSourceKind.Cash : ExpensePaymentSourceKind.Bank,
+                original.TreasuryAccountId,
                 new MoneyText(originalEvent.PosBankNetAmountText ?? originalEvent.AmountText, original.CurrencyId),
                 cancellationToken);
         }

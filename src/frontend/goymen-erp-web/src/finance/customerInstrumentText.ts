@@ -161,7 +161,7 @@ export const ACTION_FORM = {
 
 export const MESSAGE = {
   invalid: 'Alanları kontrol edin.',
-  unknown: 'Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   denied: 'Bu işlem için yetkiniz yok.',
   unavailable: 'Servis şu anda kullanılamıyor.',
   conflict: 'Kayıt başka bir işlemle değişti; yeniden açıp tekrar deneyin.',
@@ -218,10 +218,12 @@ export const RISK_AS_OF = 'Tarih itibarıyla'
 export const RISK_EMPTY = 'Çek/senet riski yok.'
 export const RISK_UNAVAILABLE = 'Çek/senet riski şu anda alınamıyor.'
 export const RISK_CUSTOMERS = 'Carilere göre'
-// SINAN-CEVAP 7699654748: shown only when the server says a live dishonoured instrument is shown at its whole face value.
+// SINAN-CEVAP 7699654748, 7711195449: shown only when the server says a dishonoured instrument (linked or not) is shown
+// without the Sales risk's open-receivable cap.
 export const RISK_UNCAPPED_NOTE =
-  'Kendi açık kalemi olmayan karşılıksız/protestolu çek ve senetler bu görünümde tam tutarıyla gösterilir: geçmiş bir '
-  + 'tarihte açık alacak sınırı uygulanmaz. Satış riskinde bu evraklar müşterinin açık alacağıyla sınırlanır.'
+  'Karşılıksız/protestolu çek ve senetler bu görünümde geçmiş bir tarihte açık alacak sınırı uygulanmadan gösterilir: '
+  + 'kendi açık kalemi olanlar o günkü kalanıyla, olmayanlar tam tutarıyla. Satış riskinde açık alacakla sınırlanan bu '
+  + 'evraklar, bugünkü görünümde de aynı sınırla gösterilir.'
 
 export const RISK_LABEL: Readonly<Record<CustomerInstrumentRiskBucketName, string>> = {
   inPortfolioNotDue: 'Portföyde — vadesi gelmemiş',

@@ -309,9 +309,9 @@ function OfficialInvoiceImportApprovalsPageState({ client, context,
       )}
       {settled === null && detail === null && recovery !== null ? (
         <article className={styles.command} aria-label={`Sonucu bilinmeyen fatura onayı ${recovery.batch.batchId}`}>
-          <p role="status">Önceki onayın sonucu bilinmiyor; pending listesine güvenmeden aynı anahtarla yeniden okuyun.</p>
+          <p role="status">Önceki onayın sonucu bilinmiyor. Bekleyenler listesine güvenmeyin, yeni onay vermeyin; aynı onayın sonucunu yeniden okuyun.</p>
           <button type="button" disabled={phase === 'submitting'} onClick={() => retryRecovery(recovery)}>
-            Aynı onay anahtarıyla sonucu yeniden oku
+            Aynı onayın sonucunu yeniden oku
           </button>
         </article>
       ) : null}
@@ -351,8 +351,8 @@ function OfficialInvoiceImportApprovalsPageState({ client, context,
           </div>
           <OfficialInvoiceTaxWarningList warnings={detail.preview.taxWarnings ?? []} />
           {detail.batch.uploadedBy === context.actorId ? <p role="status">Bu kaynağı siz yüklediniz; başka bir yetkili onaylamalı.</p> : null}
-          {phase === 'unknown' ? <div role="status"><p>Sonuç bilinmiyor; aynı anahtarla yeniden gönderin.</p>
-            <button type="button" onClick={() => approve(true)}>Aynı anahtarla yeniden gönder</button></div> : null}
+          {phase === 'unknown' ? <div role="status"><p>Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.</p>
+            <button type="button" onClick={() => approve(true)}>Aynı isteği yeniden gönder</button></div> : null}
           {phase === 'conflicted' ? <div role="status"><p>Kayıt değişti; ayrıntıyı yeniden okuyun.</p>
             <button type="button" onClick={() => fetchDetail(detail.batch.batchId)}>Kaydı yeniden oku</button></div> : null}
           {phase === 'refused' ? <div role="status">{issues.map((issue) => <p key={`${issue.field}-${issue.code}`}>{issue.code}</p>)}</div> : null}
