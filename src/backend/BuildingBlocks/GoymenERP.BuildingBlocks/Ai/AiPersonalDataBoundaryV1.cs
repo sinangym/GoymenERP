@@ -136,6 +136,9 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     private readonly AiEgressContentSwitchesV1 switches;
     private readonly Dictionary<(AiPersonalDataKindV1 Kind, string Folded), string> tokensByValue = new();
     private readonly Dictionary<string, string> valuesByToken = new(StringComparer.Ordinal);
+
+    /// <summary>Stands in for an issued token while number runs are masked: a private-use mark, never a digit or a sign.</summary>
+    private const string IssuedTokenShield = "\uE001";
     private readonly Dictionary<string, Guid> partiesByCode = new(StringComparer.Ordinal);
     private readonly Dictionary<AiPersonalDataKindV1, int> counters = new();
     private readonly List<string> rawValues = [];
@@ -213,7 +216,8 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(outboundText);
         var normalized = AiTurkishTextV1.Normalize(outboundText);
-        var findings = new SortedSet<AiPersonalDataKindV1>(AiPersonalDataPatternsV1.Detect(normalized, switches, structuralTerms));
+        var findings = new SortedSet<AiPersonalDataKindV1>(
+            AiPersonalDataPatternsV1.Detect(normalized, switches, structuralTerms, valuesByToken.Keys));
         var folded = AiTurkishTextV1.Fold(normalized);
         var digitsOnly = new string(normalized.Where(char.IsAsciiDigit).ToArray());
         if (rawValues.Any(raw => AiTurkishTextV1.ContainsTerm(folded, AiTurkishTextV1.Fold(raw))))
@@ -330,12 +334,22 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
             AiPersonalDataPatternsV1.IsIban(match.Value) ? Token(AiPersonalDataKindV1.Iban, match.Value) : match.Value);
         foreach (var entry in dictionary.Counterparties.Where(entry => entry.PersonalTaxId is { Length: > 0 }))
             result = result.Replace(entry.PersonalTaxId!, Token(AiPersonalDataKindV1.PersonalTaxId, entry.PersonalTaxId!), StringComparison.Ordinal);
+        // Tokens issued so far are shielded while number runs are judged: a token's own digits and brackets never join
+        // a run, and every square bracket left in the text is raw text that separates digit groups like any other sign.
+        var shielded = new Queue<string>();
+        result = AiPersonalDataPatternsV1.TokenPattern().Replace(result, match =>
+        {
+            if (!valuesByToken.ContainsKey(match.Value)) return match.Value;
+            shielded.Enqueue(match.Value);
+            return IssuedTokenShield;
+        });
         var beforeNumbers = result;
         result = AiPersonalDataPatternsV1.NumberRunPattern().Replace(result, match =>
             AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value,
                 AiPersonalDataPatternsV1.FollowedByMeasure(beforeNumbers, match.Index + match.Length)) is { } kind
                 ? Token(kind, match.Value)
                 : match.Value);
+        result = string.Concat(result.Split(IssuedTokenShield).Select((part, index) => index == 0 ? part : shielded.Dequeue() + part));
 
         foreach (var (entry, alias) in dictionary.Counterparties
                      .SelectMany(entry => AiTurkishTextV1.TitleAliases(entry.Title).Select(alias => (entry, alias)))
@@ -407,8 +421,6 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>Stands in for a masked closed value during detection: neither a letter nor a digit.</summary>
     private const string ClosedValueMarker = "\uE000";
 
-    /// <summary>The last hour of a day on a 24-hour clock.</summary>
-
     /// <summary>A single count next to a calendar date and followed by a unit word may have this many digits.</summary>
     private const int DateMeasuredCountMaximumDigits = 5;
 
@@ -430,16 +442,29 @@ public static partial class AiPersonalDataPatternsV1
     private const int IbanMinimumDigits = 12;
 
     /// <summary>
-    /// Any other punctuation or symbol (Unicode P and S classes, currency signs included) between digit groups:
-    /// everything except the dashes, dots, slashes, commas, brackets and middle dots the run already treats as its own
-    /// separators, and the doubled square brackets that delimit a masked token ("[[telefon:1]]"); a single square bracket
-    /// is a separator like any other.
+    /// Any other punctuation or symbol (Unicode P and S classes, currency signs and square brackets included) between
+    /// digit groups: everything except the dashes, dots, slashes, commas, brackets and middle dots the run already treats
+    /// as its own separators. Issued tokens are shielded before runs are judged (masking) or taken out (inspection), so a
+    /// square bracket that reaches a run is raw text.
     /// </summary>
-    private const string OtherSeparatorClass =
-        @"(?:[\p{P}\p{S}-[\-\p{Pd}./(),_\u00B7\u2219\u22C5\[\]]]|(?<!\[)\[(?!\[)|(?<!\])\](?!\]))";
+    private const string OtherSeparatorClass = @"[\p{P}\p{S}-[\-\p{Pd}./(),_\u00B7\u2219\u22C5]]";
 
-    /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
-    [GeneratedRegex(@"(?:[0-9](?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")*){7,}", RegexOptions.CultureInvariant)]
+    /// <summary>The run's own separators: dashes, dots, slashes, brackets, commas, underscores and middle dots.</summary>
+    private const string RunSeparatorClass = @"[\-\p{Pd}./(),_\u00B7\u2219\u22C5]";
+
+    /// <summary>Whitespace and edge punctuation trimmed off a run before it is judged, in any order.</summary>
+    private static readonly char[] RunEdgeCharacters = [' ', '\t', '\u00A0', '-', '/', '.', '(', ')', ',', '_'];
+
+    [GeneratedRegex(@"\p{Sc}[^\S\r\n]*[0-9][0-9.,]*\s*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CurrencyBeforeLastValuePattern();
+
+    /// <summary>
+    /// The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).
+    /// Separators count only between two digits (a sign after the last digit is not part of the run), and every square
+    /// bracket left after the issued tokens are taken out counts as a separator, so digits split by a bracket pair fail
+    /// closed.
+    /// </summary>
+    [GeneratedRegex(@"[0-9](?:(?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5\[\]]|" + OtherSeparatorClass + @")*[0-9]){6,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -457,14 +482,14 @@ public static partial class AiPersonalDataPatternsV1
     /// punctuation or symbol (<see cref="OtherSeparatorClass"/>), optionally after a plus sign. No letter boundary: a
     /// number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")[^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|(?:[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @"))+[^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
 
     /// <summary>
     /// Another punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", quotes, "×" …).
     /// Inside a run it only splits groups; the colon of a clock time ("08:30") is kept by <see cref="SplitOtherSeparators"/>.
     /// </summary>
-    [GeneratedRegex(@"(?<=[0-9])[^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<=[0-9])(?:[^\S\r\n]*" + RunSeparatorClass + @")*(?:[^\S\r\n]*" + OtherSeparatorClass + @")(?:[^\S\r\n]*(?:" + RunSeparatorClass + "|" + OtherSeparatorClass + @"))*[^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex OtherSeparatorPattern();
 
     /// <summary>
@@ -499,7 +524,6 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     [GeneratedRegex(@"\A(?:0(?:,[0-9]{1,2}|\.[0-9]{2})|[1-9][0-9]{0,2}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2}))\z", RegexOptions.CultureInvariant)]
     private static partial Regex FormattedAmountPattern();
-
 
     /// <summary>A clock time ("08.30", "14:05").</summary>
     [GeneratedRegex(@"\A(?:[01][0-9]|2[0-3])[.:][0-5][0-9]\z", RegexOptions.CultureInvariant)]
@@ -559,17 +583,20 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// Every personal-data shape still present in <paramref name="text"/> (kinds only), and any recognizable value of a
-    /// content type the administrator closed. With free text closed, every non-empty text is a finding.
+    /// content type the administrator closed. With free text closed, every non-empty text is a finding. With
+    /// <paramref name="issuedTokens"/>, only the tokens a session really issued are taken out before the check; any other
+    /// token-shaped text is raw text, and its digits count.
     /// </summary>
     public static IReadOnlyList<AiPersonalDataKindV1> Detect(string text, AiEgressContentSwitchesV1 switches,
-        IReadOnlyCollection<string>? structuralTerms = null)
+        IReadOnlyCollection<string>? structuralTerms = null, IReadOnlyCollection<string>? issuedTokens = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(switches);
         var normalized = AiTurkishTextV1.Normalize(text);
         // A masked closed value stays visible to the number-run context (a masked unit word still follows a list).
         var stripped = TokenPattern().Replace(normalized, match =>
-            match.Value.StartsWith("[[kapali-deger:", StringComparison.Ordinal) ? ClosedValueMarker : " ");
+            issuedTokens is not null && !issuedTokens.Contains(match.Value) ? match.Value
+            : match.Value.StartsWith("[[kapali-deger:", StringComparison.Ordinal) ? ClosedValueMarker : " ");
         var findings = new SortedSet<AiPersonalDataKindV1>();
         if (switches.FreeTextClosed && !string.IsNullOrWhiteSpace(stripped.Replace(ClosedValueMarker, " ", StringComparison.Ordinal)))
             findings.Add(AiPersonalDataKindV1.ClosedContentValue);
@@ -631,8 +658,9 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     private static bool IsBenignRun(string run, bool followedByMeasure)
     {
-        // A currency sign inside the run marks its values as amounts, like a currency word after it.
-        followedByMeasure |= run.Any(character => char.GetUnicodeCategory(character) == UnicodeCategory.CurrencySymbol);
+        // A currency sign written right before the last value marks the list as amounts, like a currency word after it
+        // ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle of the run does not.
+        followedByMeasure |= CurrencyBeforeLastValuePattern().IsMatch(run);
         run = SplitOtherSeparators(run);
         // Rule A, Sinan's decision (Issue #1189, 7731948908, P2-1 option A): a list of at least three formatted amounts
         // ending with a unit or currency word is prices or quantities and goes whatever its length; the risk of a number
@@ -704,7 +732,7 @@ public static partial class AiPersonalDataPatternsV1
 
     private static bool IsBenignRunPart(string run, bool followedByMeasure)
     {
-        var trimmed = run.Trim().Trim('-', '/', '.', '(', ')', ',', '_');
+        var trimmed = run.Trim(RunEdgeCharacters);
         var digits = trimmed.Count(char.IsAsciiDigit);
         // Rule 1.
         if (digits < ContactNumberMinimumDigits) return true;

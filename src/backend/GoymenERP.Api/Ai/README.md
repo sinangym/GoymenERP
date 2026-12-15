@@ -59,18 +59,25 @@ range written with a hyphen ("15.01.2027-20.01.2027"), a date next to an amount 
 or currency word ("15.01.2027 1.250.000"), two clock times without a date ("Vardiya 08:30-17:30", "08:30 17:30 arası"),
 digit groups joined by other punctuation reaching seven digits: calculation lines without a unit ("1.250 + 2.500 =
 3.750", "12 * 1.250 = 15.000", "2*1.250,00=2.500,00 TL"), dimensions ("Ölçü 1200*800*150 mm", "Ölçü 120*80*60 cm"),
-a clock time with seconds or a clock range after a date ("15.01.2027 08:30:00", "15.01.2027 08:30-17:30 arası"), and
-document numbers listed with ";", "#" or "|"
+a clock time with seconds or a clock range after a date ("15.01.2027 08:30:00", "15.01.2027 08:30-17:30 arası"),
+values joined by an arrow, a comparison or another sign ("Sipariş 4512 → 1.250 adet", "Fiyat 12.500 → 13.750",
+"Stok 1.250 < 2.500", "Fırın 180° 1.250 adet", "15.01.2027 08:30 → 16.01.2027 17:00", "12,50 € * 2 = 25,00 €"),
+"Sipariş [4512] 1.250 adet" (masked as "[[[numara:1]] adet": the opening bracket stays), two large amounts each with a
+leading currency sign ("₺1.250.000 ₺2.400.000"), an amount followed by ", " and a count ("Toplam 1.250.000, 40 adet"),
+and document numbers listed with ";", "#" or "|"
 ("Siparişler 4512; 4513; 4514", "Sipariş #4512 #4513"); a calculation line of three or more formatted amounts ending
 with a unit goes under rule A ("1.250 + 2.500 = 3.750 adet"), and document numbers written with digit groups ("SP-2027-0145").
 Any Unicode punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", "@", quotes, "×",
-"°", currency signs, a single square bracket and the rest of the P and S classes, as well as dashes, dots, slashes and
-commas) joins them into one run; only the doubled square brackets that delimit a masked token ("[[telefon:1]]") do
-not, and digits split by them stay a residual risk of the same class as digits split by letters. A currency sign inside
-a run marks its values as amounts, like a currency word after it. The colon of a two-digit clock time ("08:30") stays a
+"°", currency signs, square brackets and the rest of the P and S classes, as well as dashes, dots, slashes and commas)
+joins them into one run, also when several signs follow each other ("1.250 € - 2.500 €"). Tokens this session issued
+are shielded while runs are masked and taken out before the last check; any other token-shaped text is raw text whose
+brackets and digits count. A sign after the last digit is not part of the run, so "Toplam 1.250.000 €" or
+"Tutar 1.250.000,00 (KDV dahil)" goes and is never refused. A currency sign right before the last value marks the run
+as amounts ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle does not. The colon of a two-digit clock time ("08:30") stays a
 clock time unless the clock is glued to more digits by another sign. One clock time right after a date belongs to the
-date when, with it, the other value stays below ten digits ("15.01.2027 08:30 100 adet", "15.01.2027 08:30, 1.250
-adet"). A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
+date when, with it, one other value or two or more formatted amounts stay below ten digits ("15.01.2027 08:30 100
+adet", "15.01.2027 08:30, 1.250 adet"); three or more formatted amounts followed by a unit go as Sinan's list (rule A),
+the clock not counted, the same accepted risk. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
 ("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
 risk. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
@@ -78,12 +85,14 @@ unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a n
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
 decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
 ", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
-grouping of seven sample numbers (two to five groups, forty-one separators, comma-decimal and thousands forms, and
-the first two groups written as a clock time, eight contexts, with the date before or after the values): 816 696
+grouping of seven sample numbers (two to five groups, forty-five separators (two of them square bracket pairs), comma-decimal and thousands forms, and
+the first two groups written as a clock time, eight contexts, with the date before or after the values): 896 088
 combinations must be masked or caught, with no
 seven-digit stretch of the number left; the 120
 combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the
-test itself, not copied from the production pattern). Identifiers the server writes itself (tool ids, versions, field
+test itself, not copied from the production pattern). A second property test fixes the other side: ordinary amounts
+of seven to nine digits with a currency sign, a bracket, a dash or a closing mark after them, and price pairs joined by
+signs, are never refused and go unchanged. Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 
