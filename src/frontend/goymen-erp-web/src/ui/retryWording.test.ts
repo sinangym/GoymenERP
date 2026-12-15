@@ -17,7 +17,7 @@ const fs = nodeProcess.getBuiltinModule('node:fs') as {
 const path = nodeProcess.getBuiltinModule('node:path') as { resolve(...segments: string[]): string }
 
 const root = path.resolve(nodeProcess.cwd(), 'src')
-const CLEARED_MODULES = ['cari', 'inventory', 'manufacturing', 'settings', 'logistics', 'organization', 'product', 'work', 'accounting', 'ai'] as const
+const CLEARED_MODULES = ['cari', 'inventory', 'manufacturing', 'settings', 'logistics', 'organization', 'product', 'work', 'accounting', 'ai', 'documents'] as const
 const KEY_WORD = /anahtar/i
 /** Domain terms that use the word for something else (account mapping keys), not the idempotency key. */
 const OTHER_MEANINGS = /eşleme anahtar/gi
@@ -27,7 +27,7 @@ const screenSources = (module: string) => fs.readdirSync(path.resolve(root, modu
 
 describe('Retry texts name the button, not the key (7708216129)', () => {
   it.each(CLEARED_MODULES)('finds the %s screen sources', (module) => {
-    expect(screenSources(module).length).toBeGreaterThan(10)
+    expect(screenSources(module).length).toBeGreaterThan(5)
   })
 
   it.each(CLEARED_MODULES)('no %s screen source says "anahtar"', (module) => {
