@@ -40,7 +40,7 @@ kabulü tamamlanınca aynı runbook'la eklenir (YOL-D56).
 | 21–30 Aralık 2026 | UAT (önce prova-1 verisiyle) | YOL-D88 |
 | En geç 23 Aralık 2026 | Gerçek Mikro dökümleri gelir | YOL-D89 |
 | 26–27 Aralık 2026 | Prova-2 (gerçek döküm, Mikro mutabakatı). Merge yok. | YOL-D87, YOL-D94, YOL-D140 |
-| 27 Aralık 2026 (prova-2 dökümünden sonra) | Yeni cari/ürün kartı açma dondurulur; zorunlu kartlar istisna listesine | SINAN-CEVAP 7737949198 md. 4 |
+| 27 Aralık 2026'dan sonra | Yeni cari/ürün kartı açma dondurulur; zorunlu kartlar istisna listesine | SINAN-CEVAP 7737949198 md. 4 |
 | 28–29 Aralık 2026 | Gerekirse düzeltilmiş prova-3 (GM seçer) | YOL-D94 |
 | 28–30 Aralık 2026 | Yalnız prova-2 bulgularının düzeltmesi | YOL-D140 |
 | 30 Aralık 2026 | Yedek geçici istisnasının son tarihi | YOL-D90, YOL-D97 |
@@ -70,7 +70,7 @@ paketindedir (ROL-D30) ve depo dışındadır.
 | Rol | Bu runbook'taki görevi |
 |---|---|
 | Proje sahibi | Takvim, UAT son kararı, canlı (production) aktivasyonu, rol paketi onayı, `OPEN-*` kapatma, bütün insan kapıları (YOL-D67, ROL-D30) |
-| Proje sorumlusu | Prova raporlarını hazırlar ve imzalar (SINAN-CEVAP 7737898818 md. 3); geçici istisna listesini tutar (aynı yanıt md. 8). Proje sahibiyle aynı kişi olabilir; eşleme depo dışındadır. |
+| Proje sorumlusu | Prova raporlarını hazırlar ve imzalar (SINAN-CEVAP 7737898818 md. 3); geçici istisna listesini tutar (aynı yanıt md. 8). Kişi eşlemesi depo dışındadır. |
 | Genel Müdür (GM) | Cari ve stok açılış dosyası onayı; prova "tamam" kararı (SINAN-CEVAP 7737898818 md. 3); prova-2 başarısızsa erteleme/prova-3 seçimi; 3 Ocak "devam/dur"; destek döneminde durdurma (ROL-D32, YOL-D94, YOL-D87) |
 | Finans Müdürü (FINM) | Finans açılış onayı; cari ve stok açılış dosyasında GM'nin yedek onaycısı (ROL-D41, ROL-D45, FNS-D23) |
 | Muhasebe Müdürü (MUHM) | Cari açılış dosyasını hazırlar ve yükler; maliyet dosyasında onaycı (hazırlayan değilse) (ROL-D41) |
@@ -130,7 +130,7 @@ ayrıntısı (geri alınabilir)**'dır; gerçek atama ROL-D30 paketindedir.
 | K1 | Finans açılış dönemi açık | Ayarlar › Finans açılış dönemi (`/ayarlar/finans-acilis-donemi`) | FINM | Kasa, banka ve cari açılış bakiyesi yalnız dönem açıkken girilir (FNS-D23). Dönem açık değilse sistem `opening_period_unavailable` / `opening_period_closed` ile reddeder. Bekleyen öneri varken dönem değiştirilmez: onay `opening_period_version_changed` ile reddedilir. |
 | K2 | Muhasebe dönemi açık | Muhasebe › Dönemler (`/muhasebe/donemler`, öneri `/muhasebe/donemler/yeni`) | MUH → MUHM | 150/153 açılış fişinin tarihine düşen dönem önerilir ve onaylanır. |
 | K3 | S-3 hesap eşlemesi etkin | Muhasebe › Hesap eşlemeleri (`/muhasebe/hesap-eslemeleri`) | MUH + mali müşavir → MUHM | Eşleme onaylı etkinleştirmeyle devreye girer; değişiklik aynı ekrandan yapılır (KLN-D7). |
-| K4 | Kasa ve banka hesapları tanımlı | Finans › Kasa/banka hesapları, tek tek öner + onayla | FIN → FINM | Bakiye dosyasından önce (YOL-D83); kısa hesap kodu verilir (YOL-D127). |
+| K4 | Kasa ve banka hesapları tanımlı | Finans › Banka hesapları (`/finans/banka-hesaplari`, öneri `/finans/banka-hesaplari/yeni`) ve Kasa hesapları (`/finans/kasa-hesaplari`; ekran tren-12 ile gelir), tek tek öner + onayla | FIN → FINM | Bakiye dosyasından önce (YOL-D83); kısa hesap kodu verilir (YOL-D127). |
 
 **Finans açılış döneminin kapanışı (Uygulama ayrıntısı, geri alınabilir):** canlıda dönemi FINM kapatır. Kapatma,
 ilk hafta tek tek girilen açılış işleri (§12) ve geç devir penceresi (15 Ocak) bittikten sonra yapılır; tarih ve
@@ -158,7 +158,7 @@ uygulama ayrıntısıdır; gerçek atama ROL-D30 paketindedir.
 | 10 | Kasa/banka bakiyesi | Finans › Açılış bakiyeleri, tek tek | FIN → FINM | Cari için tek tutarlı bakiye girilmez (YOL-D113); FNS-D23 |
 | 11 | Müşteri kredi limiti (`Limitler`) | Finans › Kredi limitleri (`/finans/kredi-limitleri`) | Hazırlayan → yetkili onaycı | `creditLimit = 0` satırı kayıt yazmaz, limit tanımsız demektir (YOL-D76, YOL-D85) |
 | 12 | Muhasebe açılış fişi (150/153) | Muhasebe › Normal fiş (`/muhasebe/normal-fisler/yeni`) | MUH → MUHM | §4.1 K2 şartı; stok değeriyle karşılaştırılır (YOL-D92) |
-| 13 | Teminatlar | Cari kartı Finans paneli, tek tek | FIN | Geçiş hafta sonu, Pazar (YOL-D79). `/finans/teminatlar` listesi yalnız kontrol için kullanılır (Uygulama ayrıntısı). |
+| 13 | Teminatlar | Finans › Teminatlar (`/finans/teminatlar`), tek tek; cari kartının Finans paneli salt okunurdur ve bu ekrana bağlantı verir | FIN | Geçiş hafta sonu, Pazar (YOL-D79: cari kartı üzerinden, panelin bağlantısıyla açılan ekranda). |
 | 14 | Banka kredileri | Finans › Krediler (`/finans/krediler`), tek tek | FIN → FINM | Canlının ilk haftası (YOL-D93). Açılış tarihli, eski kullandırımlı kayıt desteği doğrulanmadı: §14 A5 |
 
 Dış depo stoku (`Dis_Depo`) sistem kabul edene kadar yüklenmez (şablon README'si). Toplu geçişte girilemeyen
@@ -197,20 +197,26 @@ python3 tools/migration/reconcile_opening_totals.py --source kaynak_toplamlar.cs
 |---|---|---|---|---|
 | Cari sayısı | Araç: `counterparties` / `count` | Fark 0 | MUHM | KIM-D110 |
 | Ürün kartı sayısı | Araç: `products` / `count` | Fark 0 | Süreç sahibi | KIM-D90 |
-| Stok kg | Araç: `stock-opening-count` / `kg` (anahtar lokasyon × Mikro kodu) | Kantar politikasına göre; Ayarlar değeri açık (§15 md. 12). Değer gelene kadar her fark incelenir ve kayda yazılır. | OPM | YOL-D64, KIM-D90 |
+| Stok kg | Araç: `stock-opening-count` / `kg` (anahtar lokasyon × Mikro kodu) | Kantar politikasına göre; Ayarlar değeri açık (§15 md. 12). Değer gelene kadar araç `--tolerances` dosyası olmadan çalışır; kg farkında çıkış kodu 1 olur, her fark incelenir, kayda yazılır ve aşamayı geçip geçmeme kararı GM'ye gider (Uygulama ayrıntısı, geri alınabilir). | OPM | YOL-D64, KIM-D90 |
 | Stok adet ve etiket | Araç: `stock-opening-count` / `pieces`, `labels` | Fark 0 | OPM | YOL-D64 |
 | Stok kg maliyeti | Araç: `stock-opening-cost` / `unitCostPerKg` | Fark 0 | MUH | YOL-D80, KIM-D100 |
 | Cari bakiyeleri | Araç: `receivables`, `payables` / `count`, `outstandingAmount` (cari × kalem türü × para birimi) | Fark 0 | FIN | YOL-D52, YOL-D107, YOL-D110 |
 | Çek portföyü | Araç: `cheques-notes` / `count`, `amount` (yön × durum × para birimi) | Fark 0 | FIN | YOL-D53, YOL-D107 |
 | Kasa/banka | Araç: `cash-bank-opening` / `amount` (hesap × para birimi) | Fark 0 | FIN | YOL-D64 |
-| Kredi limiti | Araç: `customer-credit-limits` / `count`, `creditLimit`. Kaynak tarafa **yalnız `creditLimit > 0` satırlar** sayılır. | Fark 0 | Hazırlayan | YOL-D76 |
+| Kredi limiti | Araç: `customer-credit-limits` / `count`, `creditLimit`. Kaynak tarafa **yalnız `creditLimit > 0` satırlar** sayılır. | Fark 0 | Hazırlayan; onaycı kontrol eder | YOL-D76 |
 | Banka kredileri | Araç: `credits` / `principalOutstanding` (ilk hafta girişinden sonra) | Fark 0 | FIN | YOL-D93 |
 | Mizan ↔ alt defter | **Elle** (araç İP-08, henüz yok): Muhasebe › Mizan (`/muhasebe/mizan`) kontrol hesapları ↔ cari, banka, stok alt defter toplamları | Fark 0. Kanıt: MUHM imzalı karşılaştırma tablosu | MUHM | YOL-D67, İP-08 |
 | Stok değeri ↔ 150/153 | **Elle** (sistem kontrolü henüz yok, §14 A4): Σ(kg × kg maliyeti) ↔ 150/153 açılış fişi tutarı | Fark 0 (YOL-D92 tolerans değeri 0). Kanıt: MUH hesap tablosu, MUHM imzası | MUH → MUHM | YOL-D92, KIM-D100 |
 | Dövizli kalem TL karşılığı | **Elle:** önizleme ekranındaki TL uyarı satırları (ERP TL ↔ dosyadaki Mikro TL) | Uyarı verir; her uyarı incelenir ve gerekçesi yazılır. Kanıt: FIN imzalı uyarı listesi | FIN | YOL-D105, FNS-D164 |
 
-Bir aşama ancak araç satırlarının hepsinde çıkış kodu `0` ve elle satırların hepsinde imzalı kanıt varsa tamam
-sayılır.
+Bir aşama ancak o aşamada koşan araç satırlarının hepsinde çıkış kodu `0` (stok kg satırı için yukarıdaki GM kararı)
+ve elle satırların hepsinde imzalı kanıt varsa tamam sayılır. Aşamaya göre koşmayan satırlar (Uygulama ayrıntısı,
+geri alınabilir):
+
+- Prova-1: `cheques-notes` (çekler prova-1'de yüklenmez) ve `stock-opening-cost` (maliyet giriş ekranı yok, §14
+  A3) koşmaz; prova raporunda "koşmadı" ve nedeni yazılır.
+- Prova-2 ve cutover: `credits` satırı canlının ilk haftasındaki kredi girişinden sonra koşar (YOL-D93); cutover
+  çıkışında "ilk haftaya kaldı" diye kayda yazılır.
 
 **Fark çıkarsa:**
 
@@ -259,8 +265,8 @@ akış provası" sayılır; Mikro mutabakatlı başarılı prova sayılmaz (YOL-
 12. Proje sorumlusu: prova raporunu yazar ve imzalar (süreler, hatalar, mutabakat sonucu, açık bulgular)
     (SINAN-CEVAP 7737898818 md. 3).
 
-**Çıkış kriterleri:** bütün dosyalar onaydan geçti (maliyet ekranı yoksa bu kayıtlı); §5 araç satırlarında çıkış
-kodu 0; geri yükleme başarılı; bulgular hata listesinde sahibiyle.
+**Çıkış kriterleri:** bütün dosyalar onaydan geçti (maliyet ekranı yoksa bu kayıtlı); §5'te prova-1'de koşan araç
+satırlarında çıkış kodu 0; geri yükleme başarılı; bulgular hata listesinde sahibiyle.
 
 **Kanıt/kayıt:** imzalı prova raporu, mutabakat raporu, geri yükleme süresi, hata listesi.
 
@@ -318,7 +324,7 @@ sorusudur ve GM'ye prova raporuyla gider.
 6. BT sorumlusu: geri yükleme denemesi yapar (yedek istisnasının kapanması için de gereklidir; YOL-D90, YOL-D97).
 7. Süreç sahipleri: kritik UAT senaryolarını (para, stok, yetki) prova-2 verisiyle yeniden koşar (YOL-D88).
 8. Proje sorumlusu: prova-2 raporunu yazar, imzalar ve GM'ye verir (SINAN-CEVAP 7737898818 md. 3).
-9. Prova-2 dökümü alındıktan sonra (27 Aralık) yeni kart açma dondurulur (§9.2).
+9. 27 Aralık'tan sonra yeni kart açma dondurulur (§9.2).
 
 **Çıkış kriterleri:** para ve adette fark 0; kg kantar politikasına uygun; stok değeri ↔ 150/153 farkı 0; geri
 yükleme başarılı; açık P0/P1 yok.
@@ -366,8 +372,8 @@ listesi; günlük toplantı notları.
 **Amaç:** Prova-2 dökümünden sonra değişen veriyi canlı dosyalarına almak. Açılış verisi tek kesimle geçer
 (DEC-GOV-005, YOL-D58).
 
-**Kart dondurma (SINAN-CEVAP 7737949198 md. 4):** 27 Aralık'taki prova-2 dökümünden sonra Mikro'da ve mevcut
-sistemde yeni cari ve ürün kartı açılmaz. Zorunlu olanlar istisna listesine yazılır ve 31 Aralık delta
+**Kart dondurma (SINAN-CEVAP 7737949198 md. 4):** 27 Aralık'tan sonra Mikro'da ve mevcut sistemde yeni cari ve
+ürün kartı açılmaz. Zorunlu olanlar istisna listesine yazılır ve 31 Aralık delta
 yüklemesinde ERP'ye de açılır. Liste, proje sorumlusunun tuttuğu paylaşımlı Excel'de ayrı bir sayfadır (Uygulama
 ayrıntısı, geri alınabilir).
 
@@ -378,15 +384,18 @@ duyurulmuş.
 
 1. Dosya sahipleri: dondurmadan sonra istisnayla açılan kartları istisna listesinden alır; her kartı ilgili
    canlı şablona işler.
-2. MUH + mali müşavir: prova-2'de düzeltilen eşlemeleri canlıda Muhasebe › Hesap eşlemeleri ekranına işler; MUHM
+2. Dosya sahipleri: prova-2 dökümünün alındığı an ile 27 Aralık dondurması arasında Mikro'da ve mevcut sistemde
+   açılan kartları (oluşturma tarihine göre) çıkarır ve canlı şablona işler.
+3. MUH + mali müşavir: prova-2'de düzeltilen eşlemeleri canlıda Muhasebe › Hesap eşlemeleri ekranına işler; MUHM
    etkinleştirir.
-3. BT sorumlusu: 31.12.2026 kesimli final dökümlerin alınma saatini ve sorumlusunu kayda yazar.
-4. Claude şeridi: prova-2 bulgularının düzeltmelerini 28–30 Aralık'ta bitirir (YOL-D140).
+4. BT sorumlusu: 31.12.2026 kesimli final dökümlerin alınma saatini ve sorumlusunu kayda yazar.
+5. Claude şeridi: prova-2 bulgularının düzeltmelerini 28–30 Aralık'ta bitirir (YOL-D140).
 
-**Çıkış kriterleri:** istisna listesindeki her kart canlı şablonda; listede şablona işlenmemiş satır yok; canlı
+**Çıkış kriterleri:** istisna listesindeki her kart ve prova-2 dökümü ile 27 Aralık arasında açılan her kart canlı
+şablonda; listede şablona işlenmemiş satır yok; canlı
 eşleme onaylı ve etkin; final döküm saati ve sorumlusu kayıtlı.
 
-**Kanıt/kayıt:** kart istisna listesi (her satırda şablona işlendi işareti), eşleme onay kaydı, final döküm kaydı.
+**Kanıt/kayıt:** kart istisna listesi (her satırda şablona işlendi işareti), döküm–dondurma arası açılan kartlar listesi, eşleme onay kaydı, final döküm kaydı.
 
 ### 9.3 Geçiş / cutover (31 Aralık 2026 akşamı – 3 Ocak 2027)
 
@@ -414,7 +423,8 @@ Geçiş hafta sonunda dosya sahibi roller (MUHM, OPM, FIN, MUH, FINM), SYS yede�
    tutanağını imzalar (SINAN-CEVAP 7737898818 md. 2). OPM sayımı dosyaya işler.
 4. Dosya sahipleri: §4.2 sırasıyla canlıya yükler; onaycılar onaylar. Her dosyada tarih 31.12.2026'dır (YOL-D83).
 5. Dosya sahipleri + MUHM: §5 mutabakatını depo dışında çalıştırır; farkları kapatır (YOL-D125).
-6. FIN (Pazar): teminatları cari kartından tek tek girer (YOL-D79).
+6. FIN (Pazar): teminatları Finans › Teminatlar (`/finans/teminatlar`) ekranından, cari kartındaki bağlantıyla
+   tek tek girer (YOL-D79).
 7. BT sorumlusu: yüklemeden sonra tam yedek alır; yedeği `infra/backup/sql/30_verify_backup_file.sql`
    (`RESTORE VERIFYONLY`) ile doğrular ve sonucu kayda yazar (yedek runbook'u §3, §5.1).
 8. Süreç sahipleri: duman testi yapar (giriş, şirket ayrımı, yetki, sipariş, stok, finans; CUTOVER_RUNBOOK md. 6).
@@ -422,7 +432,8 @@ Geçiş hafta sonunda dosya sahibi roller (MUHM, OPM, FIN, MUH, FINM), SYS yede�
    verir.
 10. GM (3 Ocak akşamı): "devam/dur" kararını verir ve kayda yazdırır (YOL-D87).
 
-**Çıkış kriterleri:** §5'teki bütün kontroller tamam (araç satırları çıkış kodu 0, elle satırlar imzalı); kritik
+**Çıkış kriterleri:** §5'teki bütün kontroller tamam (araç satırları çıkış kodu 0, elle satırlar imzalı; `credits`
+satırı ilk haftaya kaldı diye kayıtlı); kritik
 yetki ihlali yok; yedek doğrulaması geçti; açılış onayları tamam; kalan eksikler geçici istisna kaydında.
 
 **Kanıt/kayıt:** geçiş kaydı (kim, ne zaman, hangi dosya, hangi batch kimliği), imzalı sayım tutanağı, mutabakat
@@ -482,7 +493,7 @@ ikinci kez yazılmaz; kopya hareket üretilmez (AGENTS.md mimari değişmezler, 
 
 Geçiş sırasında (4 Ocak'tan önce) durdurulursa ERP kullanıma girmediği için bu tablonun çoğu boş çıkmalıdır; boş
 olduğu yine de kontrol edilir ve kayda yazılır. 15 Ocak'tan sonra geri dönüş yoktur (SINAN-CEVAP 7737949198
-md. 5); o tarihten sonra çıkan sorun ERP içinde düzeltilir.
+md. 5); o tarihten sonra çıkan sorun ERP içinde düzeltilir (Uygulama ayrıntısı, geri alınabilir).
 
 ### 10.3 Geri yükleme (restore) gerekirse
 
