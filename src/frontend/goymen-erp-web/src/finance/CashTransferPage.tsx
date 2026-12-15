@@ -398,7 +398,7 @@ function TransferDetail({ companyId, transferId, binding, codes, names, onClose 
   </section>
 }
 
-/** FNS-D208: a virman's approval state; a transfer outside the rule (an exchange or an older virman) needs none. */
+/** FNS-D208/D221: a virman's approval state (same currency or exchange); a transfer recorded before the rule needs none. */
 function approvalShown(transfer: CashTransferView): string {
   return transfer.approval === undefined ? T.approvalNotRequired : T.approvalStatus[transfer.approval.status]
 }
