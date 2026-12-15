@@ -46,6 +46,8 @@ public sealed class FinancePermissionPort(
         FinanceAction.Record => FinancePermissionNames.Record,
         FinanceAction.ProposeReversal => FinancePermissionNames.ReversePropose,
         FinanceAction.ApproveReversal => FinancePermissionNames.ReverseApprove,
+        // E-35 / FNS-D210: the approval after record (registered, granted to nobody).
+        FinanceAction.ApproveRecordedReceipt => FinancePermissionNames.ReceiptApprove,
         FinanceAction.WriteAllocation => FinancePermissionNames.AllocationWrite,
         FinanceAction.ReadAllocation => FinancePermissionNames.AllocationRead,
         // FI04 has independent metadata and amount disclosures. These declarations grant nothing; until the

@@ -62,6 +62,26 @@ public sealed class CashTreasuryMovementPersistenceTests
         Assert.Contains("[ApprovalStatus] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_cash_receipt_rejection_is_its_own_unique_checked_record_and_its_migration_refuses_Down_first_while_one_exists()
+    {
+        using var context = Context();
+        var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ReceiptRejectionRow))!;
+        Assert.Equal(("finance", "ReceiptRejections"), (entity.GetSchema(), entity.GetTableName()));
+        Assert.Equal(FinanceDbContext.ReceiptRejectionCheck,
+            Assert.Single(entity.GetCheckConstraints(), constraint => constraint.Name == "CK_ReceiptRejections_Shape").Sql);
+        Assert.Contains("[RejectedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2",
+            FinanceDbContext.ReceiptRejectionCheck, StringComparison.Ordinal);
+        foreach (var name in new[] { "UX_ReceiptRejections_Original", "UX_ReceiptRejections_Reversal" })
+            Assert.True(Assert.Single(entity.GetIndexes(), index => index.GetDatabaseName() == name).IsUnique);
+        Assert.Equal(FinanceDbContext.IdentityCollation, entity.FindProperty(nameof(ReceiptRejectionRow.RejectedBy))!.GetCollation());
+
+        var migration = new AddCashReceiptRejections();
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52589", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[finance].[ReceiptRejections]", guard.Sql, StringComparison.Ordinal);
+    }
+
     private static FinanceDbContext Context()
     {
         var company = new CompanyContext();

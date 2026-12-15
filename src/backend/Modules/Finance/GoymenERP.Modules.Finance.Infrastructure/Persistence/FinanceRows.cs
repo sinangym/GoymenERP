@@ -58,8 +58,8 @@ internal sealed class ReceiptDraftRow : IFinanceNumberedSource
 
     /// <summary>
     /// FNS-D207: a recorded cash receipt waits for a second person (<see cref="ReceiptApprovalStatuses"/>); null for a bank
-    /// receipt, a draft and a generated reversal source. Approved carries who and when; a rejection is decided by the
-    /// reversal it creates (its proposal row holds the decider and the reason).
+    /// receipt, a draft and a generated reversal source. Approved carries who and when; a rejection writes its own reversal
+    /// and its <see cref="ReceiptRejectionRow"/> holds the rejecter, the reason and that reversal.
     /// </summary>
     public int? ApprovalStatus { get; set; }
     public string? ApprovedBy { get; set; }
@@ -726,4 +726,23 @@ internal sealed class CreditAccountCommandRow : IFinanceTenantRow
 internal sealed class OrganizationCompanyReference
 {
     public Guid Id { get; set; }
+}
+
+/// <summary>
+/// E-35 / FNS-D211: the rejection of a recorded cash receipt by its approver, with the reversal it wrote in the same save.
+/// One decision by one person (no proposal, no third person); the rejecter is never the recorder (FNS-D204). Immutable:
+/// never updated or deleted. Readers find a rejected receipt's reversal here as they find an approved reversal proposal.
+/// </summary>
+internal sealed class ReceiptRejectionRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid OriginalSourceId { get; set; }
+    public Guid ReversalSourceId { get; set; }
+    public DateOnly OccurredOn { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string RecordedBy { get; set; } = string.Empty;
+    public string RejectedBy { get; set; } = string.Empty;
+    public DateTimeOffset RejectedAtUtc { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
 }
