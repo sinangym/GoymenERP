@@ -1340,7 +1340,8 @@ SINAN-CEVAP 7655514554:
   duran bağlı kalem bu hesabın havuzunda sayılır; müşteriye iade edilmiş (`ReturnedToCustomer`) açılış evrakının hâlâ açık
   yeniden açılan kalemi bir evrakı karşılamadığı için havuzda kalır (bağlı sayılan kalemler yalnız 4/5'teki evrakınkilerdir).
   Tarihli risk görünümünde "bugün" kuralı: istenen gün şirket iş günü bugün veya sonrasıysa sınır uygulanır, öncesiyse
-  uygulanmaz (iş günü okunamazsa uygulanmaz ve not çıkar).
+  uygulanmaz (iş günü okunamazsa uygulanmaz ve not çıkar). ASSUMPTION-RISKNOT-1 (#1189 7726879927): bağlanmamış açılış 4/5
+  karşılıksız evrakı geçmiş tarihli risk notunu açmaz (satış riskinde zaten tam tutar; sınır uygulanmaz).
 - **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
   (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
   Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda

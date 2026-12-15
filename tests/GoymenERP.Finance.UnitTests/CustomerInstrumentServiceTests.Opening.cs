@@ -209,6 +209,84 @@ public sealed partial class CustomerInstrumentServiceTests
         Assert.False((await ViewAsync(new DateOnly(2026, 9, 20))).UncappedDishonoured);
     }
 
+    /// <summary>
+    /// #1416 review P3-1 (SINAN-CEVAP 7711195449): (a) an opening 4/5 cheque linked to its KarsiliksizEvrak line raises the
+    /// note on a past day; (b) one fully collected by that day drops out of the view and raises none (before the collection's
+    /// day it still shows and raises it).
+    /// </summary>
+    [Fact]
+    public async Task A_past_days_note_covers_a_KarsiliksizEvrak_linked_cheque_and_not_one_collected_by_that_day()
+    {
+        await using var run = new Run();
+        var open = await SeedOpeningAsync(run, CustomerInstrumentStatus.Bounced);
+        await SeedKarsiliksizEvrakAsync(run, open, outstanding: "1000.00", collectedOn: null);
+
+        async Task<CustomerInstrumentRiskView> ViewAsync(DateOnly asOf)
+        {
+            await using var reader = run.Instruments("reader", Company);
+            return (await reader.Service.RiskAuthorizedAsync(reader.Context, new CustomerInstrumentRiskRequest(asOf, Party, Account),
+                CancellationToken.None)).Resource!;
+        }
+
+        var past = await ViewAsync(new DateOnly(2026, 12, 10));
+        Assert.True(past.UncappedDishonoured);
+        Assert.Equal((1, "1000.00"), (Assert.Single(past.Customers).Figures.Dishonoured.Count,
+            past.Customers[0].Figures.Dishonoured.Amount.Money!.Amount));
+
+        await using var collectedRun = new Run();
+        var settled = await SeedOpeningAsync(collectedRun, CustomerInstrumentStatus.Bounced);
+        await SeedKarsiliksizEvrakAsync(collectedRun, settled, outstanding: "0", collectedOn: new DateOnly(2026, 11, 15));
+        async Task<CustomerInstrumentRiskView> CollectedViewAsync(DateOnly asOf)
+        {
+            await using var reader = collectedRun.Instruments("reader", Company);
+            return (await reader.Service.RiskAuthorizedAsync(reader.Context, new CustomerInstrumentRiskRequest(asOf, Party, Account),
+                CancellationToken.None)).Resource!;
+        }
+
+        var afterCollection = await CollectedViewAsync(new DateOnly(2026, 12, 10));
+        Assert.False(afterCollection.UncappedDishonoured);
+        // Its only instrument left the view: no line at all.
+        Assert.Empty(afterCollection.Customers);
+        Assert.True((await CollectedViewAsync(new DateOnly(2026, 11, 10))).UncappedDishonoured);
+    }
+
+    /// <summary>A SENTETIK KarsiliksizEvrak item (1000) linked to the opening cheque, optionally collected by one allocation.</summary>
+    private static async Task SeedKarsiliksizEvrakAsync(Run run, Guid instrumentId, string outstanding, DateOnly? collectedOn)
+    {
+        await using var db = run.Context(Company);
+        var now = DateTimeOffset.UtcNow;
+        var item = new FinanceOpenItemRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, SourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable,
+            Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
+            SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('e', 64),
+            PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = "1000.00",
+            OutstandingAmountText = outstanding, Status = outstanding == "0" ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open,
+            Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
+        };
+        db.OpenItems.Add(item);
+        db.OpenItemOpeningBatchLines.Add(new FinanceOpenItemOpeningBatchLineRow
+        {
+            CompanyId = Company, BatchId = Guid.NewGuid(), LineNumber = 2, SourceSystem = "MIKRO", SourceId = $"KE-{Guid.NewGuid():N}",
+            PartyCodeAsWritten = "CAR-SNT", PartyCode = "CAR-SNT", LegalName = "SENTETIK", PartyId = Party, CompanyAccountId = Account,
+            ItemKind = FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument,
+            OpenItemSourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable, DocumentNumber = "SENTETIK-KE-NOT",
+            DocumentDate = OpeningDay, DueOn = new DateOnly(2026, 10, 15), CurrencyId = Currency, CurrencyCode = "TRY",
+            OriginalAmountText = "1000.00", OutstandingAmountText = "1000.00", OpenItemId = item.Id, LinkedInstrumentId = instrumentId,
+        });
+        if (collectedOn is { } day)
+        {
+            db.Allocations.Add(new FinanceAllocationRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, SourceId = Guid.NewGuid(), OpenItemId = item.Id, CurrencyId = Currency,
+                AmountText = "1000.00", Reason = "SENTETIK tahsilat", Status = FinanceAllocationStatuses.Active, Version = 1,
+                CreatedBy = "SENTETIK", CreatedAtUtc = now, EconomicDate = day,
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
     [Fact]
     public async Task A_plain_instrument_dishonour_writes_no_open_item()
     {
