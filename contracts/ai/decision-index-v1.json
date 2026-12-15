@@ -3,17 +3,17 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "3849b2158bc16fcc2542452edc87bfa9065001b7ee71de79d99efc89d885084c",
+ "source_set_sha256": "19fedf01af6aaba3abefa1e7c03d4d7d72adcc786423755b6b637f4ad7b0884e",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
    "kind": "sicil",
-   "sha256": "45e29019cda0e75200a1bd6bca0e9634ca4bf87b81ba9af9dbf223685b8fe1f1"
+   "sha256": "ecf5db04b75dba7ed5003640a9a18bd8204e358b8c435dc53cb7a6a67657aba3"
   },
   {
    "path": "docs/decisions/KARAR_SICILI.csv",
    "kind": "sicil",
-   "sha256": "1ffc5d66271b1f3fcbc2fc83073dab3cda73e0da7a1290ec8b5c4d2dfc25b01c"
+   "sha256": "c54c6066a14e00eddc5e7497783509d0fa5d92b7103cbe98baf67bcdf7cf6810"
   },
   {
    "path": "docs/decisions/ACIK_KARARLAR.md",
@@ -1046,6 +1046,11 @@
    "sha256": "ef956b2cdeeec2c0217b027899a0aeb7dff4c7cc6b4665041acfaa3a0fa17c72"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+   "kind": "sinan_kararlari",
+   "sha256": "dfd858f1b4a87efa75653b720b48f976ad16c38c03d6524038ce612b566c8cf8"
+  },
+  {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
    "kind": "sinan_kararlari",
    "sha256": "79a964a055d181ed2f63895fb7f64b804276f9ab72525d3b6d182e4636be6054"
@@ -1071,11 +1076,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1904,
+  "record_count": 1910,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1875,
+   "kilitli": 1881,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1084,16 +1089,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1759,
+   "sinan_karari": 1765,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 275,
-  "masked_record_count": 275,
+  "personal_data_candidate_count": 278,
+  "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1610,
-   "yerel_kalir": 294
+   "bulut_uygun_aday": 1613,
+   "yerel_kalir": 297
   }
  },
  "records": [
@@ -3617,7 +3622,7 @@
    "id": "DEC-AI-004",
    "kind": "sicil_karari",
    "title": "Hassas finans, cari ve şirket belgeleri varsayılan yerel/kapalı ortamda;",
-   "text": "Hassas finans, cari ve şirket belgeleri varsayılan yerel/kapalı ortamda; bulut yalnız veri sınıfı ve yönetici politikasıyla kullanılır.",
+   "text": "Hassas finans, cari ve şirket belgeleri varsayılan yerel/kapalı ortamda; bulut yalnız veri sınıfı ve yönetici politikasıyla kullanılır. Güncelleme: kişisel veri yerelde maskelenir ve buluta gitmez; kişi adı, şahıs firması unvanı ve cari/tedarikçi unvanları (tüzel kişi dahil) koda çevrilir (uygulama ayrıntısı: kod istek başına), eşleme şirket içinde kalır; tutar, miktar, oran, marj ve sözleşme fiyatı dahil içeriğin geri kalanı dış AI'a gider; müşteri ve tedarikçi sözleşmelerinin fiyat dışı metni \"Belge\" anahtarıyla gider; Ayarlar'daki veri türü anahtarları 1 Ocak 2027'de açık gelir, yönetici bir türü kapatabilir; kapalı türde serbest metindeki yalnız tanınan değer maskelenir, belge fotoğrafı (\"Görüntü\" anahtarı ve kişisel veri denetimiyle) ve biçimli fiyat/miktar listesi gider (AI-D78 — `SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md`; AI-D93…AI-D97 — `SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md`).",
    "status": "kilitli",
    "status_basis": "KARAR_SICILI Durum=KILITLI",
    "effective_date": null,
@@ -3631,7 +3636,14 @@
     "area": "AI",
     "affected": null
    },
-   "references": [],
+   "references": [
+    "AI-D93",
+    "AI-D94",
+    "AI-D95",
+    "AI-D96",
+    "AI-D97",
+    "AI-D78"
+   ],
    "relations": [],
    "superseded_by": [
     {
@@ -4531,7 +4543,7 @@
    "id": "DEC-AI-009",
    "kind": "sicil_karari",
    "title": "AI ve yerel OCR kolay kullanımın temel, sürekli erişilebilir UX katmanı olarak tasarlanır;",
-   "text": "AI ve yerel OCR kolay kullanımın temel, sürekli erişilebilir UX katmanı olarak tasarlanır; ERP verisi kullanıcı tarafında/on-prem kalır. AI yetki, onay, formül veya kesin iş doğrusu değildir ve kesintisi deterministik ERP akışlarını bloke etmez. Bulut AI yalnız ayrı sağlayıcı, sözleşme, KVKK/veri sınıfı ve aktivasyon kararıyla açılabilir; aksi halde default-deny kapalıdır.",
+   "text": "AI ve yerel OCR kolay kullanımın temel, sürekli erişilebilir UX katmanı olarak tasarlanır; ERP verisi kullanıcı tarafında/on-prem kalır. AI yetki, onay, formül veya kesin iş doğrusu değildir ve kesintisi deterministik ERP akışlarını bloke etmez. Bulut AI yalnız ayrı sağlayıcı, sözleşme, KVKK/veri sınıfı ve aktivasyon kararıyla açılabilir; aksi halde default-deny kapalıdır. Güncelleme: dış AI (Anthropic ve OpenAI) AI-D78 veri sınırıyla kullanılır ve 1 Ocak 2027'de dört güvenceyle açık başlar; canlıda açma, sağlayıcı anahtarı ve sözleşme insan kapısı olarak kalır; ERP veritabanı şirket içinde kalır, AI yalnız şemalı backend araçlarını kullanır (AI-D78, AI-D80, AI-D81 — `SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md`; AI-D92 — `SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md`).",
    "status": "kilitli",
    "status_basis": "KARAR_SICILI Durum=KILITLI",
    "effective_date": null,
@@ -4545,7 +4557,12 @@
     "area": "AI / Yerel Çalışma",
     "affected": null
    },
-   "references": [],
+   "references": [
+    "AI-D78",
+    "AI-D80",
+    "AI-D81",
+    "AI-D92"
+   ],
    "relations": [],
    "superseded_by": [
     {
@@ -18347,6 +18364,30 @@
    "superseded_by": [
     {
      "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D93",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D94",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D95",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D97",
      "type": "gunceller",
      "confidence": "acik",
      "extent": "kismi"
@@ -33981,6 +34022,12 @@
    "relations": [],
    "superseded_by": [
     {
+     "by": "AI-D92",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
      "by": "ROL-D16",
      "type": "yerine_gecer",
      "confidence": "acik",
@@ -46213,7 +46260,14 @@
      "target_known": true
     }
    ],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D92",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -60610,7 +60664,26 @@
      "target_known": true
     }
    ],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D94",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D95",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D96",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -62492,6 +62565,286 @@
      "extent": "kismi"
     }
    ],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D92",
+   "kind": "sinan_karari",
+   "title": "AI'ın canlıda açık başlaması, eski \"kapalı başlar\" hükümleri (S5; #1189 7708715365 serbest mesajı; AI-D81)",
+   "text": "AI-D81'deki \"AI 1 Ocak 2027'de açık başlar\" hükmü, AI-D62 dışında iki eski kararda geçen aynı kuralı da kapsar. Bu karar AI-D8'in (4) maddesindeki \"`Ai:Enabled=false` başlar\" kuralını ve ROL-D16'nın \"yapay zekâ canlıda kapalı başlar\" kuralını günceller. Yeni kural AI-D81'dekidir. Açma kapısı insanda kalır: canlıda bayrağı açmak ve `ai.panel.use` grant'ı [KİŞİ]'dadır (AI-D6, AI-D81, AI-D87).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "AI'ın canlıda açık başlaması, eski \"kapalı başlar\" hükümleri (S5; #1189 7708715365 serbest mesajı; AI-D81)",
+    "affected": "AI ayarları, rol–yetki taslağı"
+   },
+   "references": [
+    "AI-D81",
+    "AI-D62",
+    "AI-D8",
+    "ROL-D16",
+    "AI-D6",
+    "AI-D87"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D8",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 33,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "ROL-D16",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 33,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D93",
+   "kind": "sinan_karari",
+   "title": "Koda çevrilen kişi adı ve takma adlı kişisel veri (S1, S11; AI-D78)",
+   "text": "Bu karar AI-D4'ün \"takma adlı kişisel veri de KVKK'da kişisel veridir\" kuralını, şirket içinde koda çevrilen kişi adı ve şahıs firması unvanı için günceller: ad dış AI'a gitmez, yerine kod gider. Kod ile ad arasındaki eşleme şirket içinde kalır ve dışarı çıkmaz. OPEN-020 bu kararla kapanmaz, çünkü kişisel verinin gönderilmesi açılmaz: ad gitmez, yerine kod gider. OPEN-020'nin diğer kalemleri (yerel model PoC, sağlayıcı sözleşmesi, ayrı aktivasyon onayı, IBAN takma ad yolu için güvenlik/KVKK review'u) açıktır ve `OPEN-*` kapatmak insan kapısıdır. Telefon, e-posta, TCKN, IBAN ve adres bu kararın kapsamı dışındadır; AI-D78'e göre maskelenir ve gönderilmez. Liste biçimindeki kalıntı risk AI-D96'dadır. [KİŞİ] S1'de \"avukat şartı doğmaz\", S11'de \"eski 'kişi adı maskeli olsa da gitmez' kuralı kalkar\" seçeneklerini gördü ve seçti. Uygulama ayrıntısı (geri alınabilir): kod istek başına üretilir ve istek bitince atılır, kalıcı bir kişi kimliği olarak kullanılmaz ve kayda yazılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Koda çevrilen kişi adı ve takma adlı kişisel veri (S1, S11; AI-D78)",
+    "affected": "AI ağ geçidi, dış çıkış denetimi"
+   },
+   "references": [
+    "AI-D4",
+    "OPEN-020",
+    "AI-D78",
+    "AI-D96"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D4",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 34,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D94",
+   "kind": "sinan_karari",
+   "title": "Kapalı veri türünde serbest metin (S23)",
+   "text": "Bu karar AI-D78'in ve AI-D4'ün veri türü anahtarı hükmünü serbest metin için daraltır: kapalı türün değeri yalnız tanınabildiği yerde maskelenir. Bir veri türü Ayarlar'da kapalıyken serbest metinde o türün değerleri yalnız tanınabildiği yerde maskelenir: para birimi işaretli tutar, % işaretli oran ve tür sözcüğünün yanındaki sayı. Metnin geri kalanı dış AI'a gider; tanınamayan bir değerin gidebilmesi riski kabul edilmiştir. Kişisel veri maskesi ve dış çıkış kapısı aynen uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kapalı veri türünde serbest metin (S23)",
+    "affected": "AI ağ geçidi, dış çıkış denetimi"
+   },
+   "references": [
+    "AI-D78",
+    "AI-D4"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "AI-D78",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 35,
+     "target_known": true
+    },
+    {
+     "type": "daraltir",
+     "target": "AI-D4",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 35,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D95",
+   "kind": "sinan_karari",
+   "title": "Kapalı türde belge fotoğrafı (S24)",
+   "text": "[KİŞİ]'ın cevabı serbest metindir: \"Bence her türlü gitsin\". Bu karar AI-D78'in ve AI-D4'ün veri türü anahtarı hükmünü belge fotoğrafı için daraltır. Okuma (geri alınabilir uygulama ayrıntısı; bu kararın bütünü [KİŞİ]'ın serbest metninin okunuşudur): tutar, bakiye, marj, sözleşme fiyatı, miktar veya ürün türü kapalı olsa da belge fotoğrafı dış AI'a gider; Ayarlar'daki \"Görüntü\" anahtarı yöneticinin ayrı seçimi olarak kalır (S10); fotoğraftaki kişisel veri denetimi AI-D78'deki gibidir ve denetleyici kurulmadan hiçbir fotoğraf gitmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 36
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kapalı türde belge fotoğrafı (S24)",
+    "affected": "AI ağ geçidi, belge okuma"
+   },
+   "references": [
+    "AI-D78",
+    "AI-D4"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "AI-D78",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 36,
+     "target_known": true
+    },
+    {
+     "type": "daraltir",
+     "target": "AI-D4",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 36,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D96",
+   "kind": "sinan_karari",
+   "title": "Biçimli fiyat/miktar listesi (S25)",
+   "text": "Bu karar AI-D78'in fail-closed hükmünü birim veya para birimiyle biten fiyat/miktar listesi için daraltır. Birim veya para birimiyle biten fiyat/miktar listesi hane sayısına bakılmadan dış AI'a gider. Kasıtlı olarak bu biçimde yazılmış bir numaranın da gidebileceği kalıntı risk kabul edilmiştir ve README'de yazılı kalır. Normal yazılmış telefon, TCKN, VKN ve IBAN maskesi aynen uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 37
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Biçimli fiyat/miktar listesi (S25)",
+    "affected": "AI ağ geçidi, dış çıkış denetimi"
+   },
+   "references": [
+    "AI-D78"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "AI-D78",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 37,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D97",
+   "kind": "sinan_karari",
+   "title": "Müşteri ve tedarikçi sözleşmesinin fiyat dışı metni (S26)",
+   "text": "Bu karar AI-D4'ün sözleşme sınıflamasını müşteri ve tedarikçi sözleşmeleri için günceller: bu sözleşmelerin fiyat dışı metni şirket belgesi sayılır ve dış AI'a gider. Diğer sözleşme türleri (ör. personel, kira) AI-D4'teki gibi kalır. Metin Ayarlar'daki \"Belge\" (şirket belgesi) anahtarına tabidir ve yönetici bu anahtarı kapatabilir. Kişisel veri maskesi aynen uygulanır; sözleşme fiyatı S12 ile gider.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_AI_DIJITAL_EKIP_EK1.md",
+    "line": 38
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri ve tedarikçi sözleşmesinin fiyat dışı metni (S26)",
+    "affected": "AI ayarları, AI ağ geçidi"
+   },
+   "references": [
+    "AI-D4"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D4",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 38,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
