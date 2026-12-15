@@ -15,22 +15,23 @@
 #                                         e.g. gpt.sh run gpt-6.2-sol low HEAD "$SCRATCH/out_scan.md" "List ..."
 #   gpt.sh review <model> <effort> <base> <head> <out.md> "<brief>"
 #                                         like run on <head>, plus ../PR.diff (git diff <base>...<head>) beside the copy
-#   exit: 0 answer released · 2 usage/unknown commit · 3 withheld by the secret check · 4 Codex failed ·
-#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file or lock wait);
-#         any other code is a setup error before GPT ran (no summary line)
+#   exit: 0 answer released · 2 usage/unknown commit or base · 3 withheld by the secret check · 4 Codex failed ·
+#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root or lock wait);
+#         any other code is an unexpected error (setup before GPT ran, or copying a released file; no summary line)
 set -euo pipefail
 
 GPT_USER=codexgpt
 GPT_HOME=/home/$GPT_USER
 GPT_CA=$GPT_HOME/ca-bundle.crt
 CODEX_VERSION=0.177.4
+WORKROOT=/var/tmp/gpt-subagent   # work directories (root-owned 755; see run|review)
 
 # Exit 0 only if no file contains a value from codexgpt's ChatGPT login (also base64, hex, reversed, or split by
 # whitespace/quotes), a known token shape, or a long opaque mixed string. Fails closed when the login file cannot be
 # read. The login file is read as codexgpt (with a timeout), never by root. Prints nothing secret. A deterministic check cannot catch every transformation: the poster still reads the
 # released text before posting (SKILL.md).
 secret_check() {
-  as_gpt timeout 10 cat -- "$GPT_HOME/.codex/auth.json" 2>/dev/null | python3 -I -S /dev/fd/3 "$@" 3<<'PY'
+  as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" 2>/dev/null | python3 -I -S /dev/fd/3 "$@" 3<<'PY'
 import base64, json, os, re, sys
 vals = set()
 def walk(x):
@@ -72,11 +73,12 @@ def opaque(text):
         if (len(re.findall('[A-Z]', t)) / n >= 0.25 and len(re.findall('[a-z]', t)) / n >= 0.25
                 and len(re.findall('[0-9]', t)) >= 3):
             hits.add(t)
-    repo, sha = os.environ.get('GPT_REPO'), os.environ.get('GPT_SHA')
-    if hits and repo and sha:   # searched in git's objects for the commit, never in files codexgpt controls
-        import subprocess
-        hits = {t for t in hits if subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-e', t, sha],
-                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0}
+    repo, shas = os.environ.get('GPT_REPO'), os.environ.get('GPT_SHA', '').split()
+    for sha in shas:   # the commit (and a review's base); searched in git's objects, never in files codexgpt controls
+        if hits and repo:
+            import subprocess
+            hits = {t for t in hits if subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-e', t, sha],
+                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0}
     return bool(hits)
 for path in sys.argv[1:]:
     text = open(path, errors='replace').read()
@@ -202,7 +204,7 @@ case "${1:-}" in
     as_gpt codex logout   # e.g. when a leak of the ChatGPT login is suspected; Sinan then signs in again
     ;;
   run|review)
-    base=""
+    base=""; base_sha=""
     if [ "$1" = review ]; then
       [ $# -eq 7 ] || { echo "usage: gpt.sh review <model> <effort> <base> <head> <out.md> \"<brief>\"" >&2; exit 2; }
       model=$2; effort=$3; base=$4; commit=$5; out=$6; brief=$7
@@ -213,6 +215,10 @@ case "${1:-}" in
     rm -f -- "$out" "$out.log"   # before any check: a failed call never leaves an older answer under this name
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
+    if [ "$1" = review ]; then   # a review always gets ../PR.diff: an empty or unknown base is a usage error
+      [ -n "$base" ] && base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || {
+        echo "gpt.sh: unknown base '$base'" >&2; exit 2; }
+    fi
     [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
     # A review runs alone (exclusive lock); other runs may share (they could otherwise read each other's copies).
     [ "$(codex --version 2>/dev/null | awk '{print $NF}')" = "$CODEX_VERSION" ] || {
@@ -221,13 +227,17 @@ case "${1:-}" in
     [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock -o -L /run/gpt-subagent.lock ] && {
       echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; }
     exec 9>> /run/gpt-subagent.lock   # /run is root-only writable, so no other user can plant a link here
+    # Work directories live only in WORKROOT, a root-owned 755 directory: only root (i.e. gpt.sh) can create entries
+    # there, so everything in it is a gpt.sh work directory. A missing WORKROOT is created; anything else there is refused.
+    [ -e "$WORKROOT" ] || mkdir -m 755 "$WORKROOT"
+    [ -d "$WORKROOT" ] && [ ! -L "$WORKROOT" ] && [ "$(stat -c %u:%a -- "$WORKROOT")" = 0:755 ] || {
+      echo "gpt.sh: $WORKROOT is not a root-owned 755 directory" >&2; exit 5; }
     if [ "$1" = review ]; then
       flock -w 7200 -x 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
-      # no other GPT run is active now: remove copies and answers left by earlier runs, so this review cannot read them
-      # only root-owned real directories, i.e. made by gpt.sh's mktemp; anything else under that name is left alone
-      for old in /tmp/gptwork.*; do
-        if [ -d "$old" ] && [ ! -L "$old" ] && [ "$(stat -c %u -- "$old")" = 0 ]; then rm -rf -- "$old"; fi
-      done
+      # no other GPT run is active now: end leftover codexgpt processes (also a pending `login`) and remove the work
+      # directories of earlier runs, so this review cannot be read by, or read, anything left from them
+      pkill -KILL -u "$GPT_USER" 2>/dev/null || true
+      find "$WORKROOT" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
     else
       flock -w 7200 -s 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
     fi
@@ -237,7 +247,7 @@ case "${1:-}" in
     # PR.diff lies beside the copy in root's $top (the copy stays exactly the commit, whatever it contains),
     # and GPT's answer is read back as codexgpt, so a symlink there cannot expose root-only files.
     umask 077   # files root creates (run.log, out.md) stay root-only until the secret check passes
-    top=$(mktemp -d /tmp/gptwork.XXXXXX)
+    top=$(mktemp -d "$WORKROOT/work.XXXXXX")
     trap 'rm -rf -- "$top"' EXIT   # rm does not follow symlinks; the copy and GPT's files go with it
     chmod 755 "$top"   # listable, so repository tools that scan parent directories work; its files are 600
     work=$top/repo
@@ -245,23 +255,22 @@ case "${1:-}" in
     mkdir -m 755 "$work"
     mkdir -m 700 "$res"
     extract_tree "$repo" "$sha" "$work" 2>/dev/null
-    if [ -n "$base" ]; then
-      base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || { echo "gpt.sh: unknown base $base" >&2; exit 2; }
-      git -C "$repo" diff "$base_sha...$sha" > "$top/PR.diff"
+    if [ "$1" = review ]; then
+      git -C "$repo" diff --no-ext-diff --no-textconv "$base_sha...$sha" > "$top/PR.diff"
       chmod 644 "$top/PR.diff"
     fi
     chown -R "$GPT_USER:$GPT_USER" "$work" "$res"
     codex_exit=0
     # `-c model_reasoning_effort` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check on upgrade.
     lockdown_args
-    as_gpt timeout 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null || true
-    export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha"
-    as_gpt timeout 2h codex exec "${LOCKDOWN[@]}" -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
+    as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null || true
+    export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha${base_sha:+ $base_sha}"
+    as_gpt timeout -k 1m 2h codex exec "${LOCKDOWN[@]}" -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
       --skip-git-repo-check \
       -C "$work" -o "$res/out.md" "$brief" < /dev/null > "$top/run.log" 2>&1 || codex_exit=$?
     # exit: 0 released · 2 usage · 3 withheld by the secret check · 4 Codex failed (log released if it passes the check)
     status=0
-    if [ "$codex_exit" -eq 0 ] && as_gpt timeout 30 cat -- "$res/out.md" > "$top/out.md"; then
+    if [ "$codex_exit" -eq 0 ] && as_gpt timeout -k 5 30 cat -- "$res/out.md" > "$top/out.md"; then
       # the answer decides the exit; the log (everything GPT read) is only kept locally, and only if it passes too
       # the answer is released only if both the answer and the log (everything GPT read and did) pass the check;
       # a log that fails means GPT handled a login value, so the answer is withheld too
@@ -275,6 +284,7 @@ case "${1:-}" in
       status=4
       if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; fi
     fi
+    if [ "$1" = review ]; then pkill -KILL -u "$GPT_USER" 2>/dev/null || true; fi   # nothing outlives a review
     echo "commit=$sha model=$model effort=$effort codex_exit=$codex_exit exit=$status out=$out log=$out.log"
     exit "$status"
     ;;

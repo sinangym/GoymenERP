@@ -79,21 +79,24 @@ not log yours in. `"$G" status` shows the login.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file
   (also some encoded forms), a known token shape or a long random-looking string that does not occur in the commit
-  (checked with `git grep` on the commit's objects, not on GPT's copy); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
+  (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage or unknown
   commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check), 5 lockdown or lock cannot be
-  verified (Codex version, feature list, lock file, or no lock within 2 h); any other code is a setup error before GPT ran. An older `<out>`/`<out>.log` is removed first.
+  verified (Codex version, feature list, lock file, work root, or no lock within 2 h); 2 also for a review with an
+  empty or unknown base; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to
   sign in again with a new device code.
 - One output file per task (`<out>` and `<out>.log`), so parallel runs (`&` + `wait`) never overwrite each other.
   All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/gpt-subagent.lock`, in the
-  root-only `/run`): no other GPT run can read its copy or answer while it runs, and it first removes copies and
-  answers left by earlier runs (only root-owned directories, never links); `run` tasks share the lock and still run in
-  parallel. A lock wait and a Codex run each stop after 2 hours. Open file descriptors are closed before switching to
+  root-only `/run`): no other GPT run can read its copy or answer while it runs, and it first ends leftover `codexgpt`
+  processes (a pending `login` too) and empties the work root `/var/tmp/gpt-subagent` (root-owned 755, so only
+  `gpt.sh` creates entries there; anything else at that path stops the run with exit 5), and ends leftover
+  processes again when it finishes; `run` tasks share the lock and still run in parallel. A lock wait and a Codex run
+  each stop after 2 hours (Codex is killed a minute after the stop signal if it does not exit). Open file descriptors are closed before switching to
   `codexgpt`.
 - GPT can read any world-readable path, such as the session checkout (with uncommitted changes and `.git`) and other
   users' public files; it cannot read root-only files. The brief points only at the copy, and a review reads only
@@ -101,7 +104,7 @@ not log yours in. `"$G" status` shows the login.
 - GPT may read its own ChatGPT login into the model's context; that only sends OpenAI its own token. The risk is
   publication, which the secret check and the read-before-posting rule below cover.
 - Root never follows a path that the commit or `codexgpt` controls: the copy and GPT's output directory are
-  subdirectories of a fresh root-owned `/tmp/gptwork.*`, the run log and `PR.diff` stay beside them (the copy
+  subdirectories of a fresh root-owned `/var/tmp/gpt-subagent/work.*`, the run log and `PR.diff` stay beside them (the copy
   is exactly the commit, even if it contains its own `PR.diff`), each directory is checked not to be a link before
   it is created, and the answer is read back as `codexgpt` (only when Codex exits 0), so a
   planted symlink cannot copy a root-only file into the output. The work directory is removed when `gpt.sh` exits.
