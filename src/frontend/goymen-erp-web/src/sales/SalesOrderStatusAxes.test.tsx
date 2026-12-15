@@ -139,6 +139,26 @@ describe('S-04 order status axes (DEC-SAL-001 / API-08 / UI-15)', () => {
       .toBe(T.readyToClose.noSourceNote(`${T.axis.source}, ${T.axis.invoicing}, ${T.axis.financialClosure}`))
   })
 
+  it('shows the owner axes as the server answers them: Completed, Partial and Unreadable, each as a word and its own note', async () => {
+    const body = status()
+    body.source.state = 'Completed'
+    body.invoicing.state = 'Partial'
+    body.financialClosure.state = 'Unreadable'
+    installFetch({ onDetail: () => json(detail()), onStatus: () => json(body) })
+    renderSalesApp(PATH)
+
+    const section = await loaded()
+    const list = within(section).getByTestId('sales-status-axes-list')
+    const source = within(list).getByRole('listitem', { name: `${T.axis.source} ${T.ownerless.Completed}` })
+    expect(source.textContent).not.toContain(T.ownerlessNote.source)
+    const invoicing = within(list).getByRole('listitem', { name: `${T.axis.invoicing} ${T.ownerless.Partial} ${T.invoicingGate.Open}` })
+    expect(invoicing.textContent).not.toContain(T.ownerlessNote.invoicing)
+    const closure = within(list).getByRole('listitem', { name: `${T.axis.financialClosure} ${T.ownerless.Unreadable}` })
+    expect(closure.textContent).toContain(T.ownerlessUnreadableNote)
+    // Only the axis that is unread (not the open one) is named as "not reported or unreadable".
+    expect(screen.getByTestId('sales-status-ready-note').textContent).toBe(T.readyToClose.noSourceNote(T.axis.financialClosure))
+  })
+
   it('shows the tolerance band it was judged with and "Tamamlandı + uyarı işareti" on the warn-band line (SAT-D29)', async () => {
     installFetch({ onDetail: () => json(detail()), onStatus: () => json(status()) })
     renderSalesApp(PATH)

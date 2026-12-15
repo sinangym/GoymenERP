@@ -359,3 +359,37 @@
   outline: 2px solid var(--goy-ds-color-accent);
   outline-offset: 2px;
 }
+
+/* E-06: the document number with its copy control, and the order-level cards folded under the tabs. */
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--goy-ds-space-2);
+  min-width: 0;
+}
+
+.copyControl {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--goy-ds-space-2);
+  min-width: 0;
+}
+
+.copyStatus {
+  color: var(--goy-ds-color-text-secondary);
+  font-size: var(--goy-ds-font-size-sm);
+}
+
+.orderCards {
+  display: grid;
+  gap: var(--goy-ds-space-3);
+  min-width: 0;
+}
+
+.orderCards > summary {
+  cursor: pointer;
+  inline-size: fit-content;
+  font-weight: var(--goy-ds-font-weight-semibold);
+}

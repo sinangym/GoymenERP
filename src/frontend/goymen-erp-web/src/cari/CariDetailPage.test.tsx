@@ -342,6 +342,29 @@ describe('C-03 core summary (spec §5.1)', () => {
     }, CHAIN)
   })
 
+  it('offers the Finance entries for this company account only under their own capabilities', async () => {
+    installFetch({
+      capabilities: [CAPABILITY.cariPartiesDetail, CAPABILITY.financeReceiptsDraft, CAPABILITY.financeManualBankPaymentsCreate],
+    })
+    renderAt(`/cari/${PARTY}`)
+    await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
+    const actions = screen.getByRole('navigation', { name: 'Finans işlemleri' })
+    expect(document.querySelector('[data-section="account"]')?.contains(actions)).toBe(true)
+    expect(screen.getByRole('link', { name: 'Tahsilat taslağı' }).getAttribute('href'))
+      .toBe(`/finans/tahsilatlar/yeni?partyId=${PARTY}&companyAccountId=${ACC}`)
+    expect(screen.getByRole('link', { name: 'Çek/senet al' }).getAttribute('href'))
+      .toBe(`/finans/tahsilatlar/yeni?partyId=${PARTY}&companyAccountId=${ACC}&arac=cek`)
+    expect(screen.getByRole('link', { name: 'Giden ödeme' }).getAttribute('href'))
+      .toBe(`/finans/odemeler/yeni?partyId=${PARTY}&companyAccountId=${ACC}`)
+    expect(screen.queryByRole('link', { name: 'Verilen çek' })).toBeNull()
+
+    cleanup()
+    installFetch({ capabilities: [CAPABILITY.cariPartiesDetail] })
+    renderAt(`/cari/${PARTY}`)
+    await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
+    expect(screen.queryByRole('navigation', { name: 'Finans işlemleri' })).toBeNull()
+  })
+
   it('does not advertise the ledger without the party-ledger (Cari) capability', async () => {
     installFetch({ capabilities: [CAPABILITY.cariPartiesDetail] })
     renderAt(`/cari/${PARTY}`)

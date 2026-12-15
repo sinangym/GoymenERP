@@ -26,10 +26,8 @@ export const COLLATERAL_TEXT = {
     'tek adımda hemen geçerli olur; her değişiklik eski ve yeni değerleriyle geçmişte kalır. Çek ve senet teminat türü ' +
     'değildir; evraklı risk ayrı gösterilir.',
   lookupHeading: 'Cari hesap seç',
-  lookupHint: 'Teminatlarını görmek istediğiniz cari hesabın kimliğini girin.',
-  companyAccountId: 'Cari hesap kimliği',
-  partyId: 'Cari kimliği',
-  identityInvalid: 'Geçerli bir kimlik girin.',
+  lookupHint: 'Teminatlarını görmek istediğiniz cari hesabı arayıp seçin.',
+  party: 'Cari hesap',
   show: 'Göster',
   close: 'Kapat',
   heldHeading: 'Tutulan teminatlar',

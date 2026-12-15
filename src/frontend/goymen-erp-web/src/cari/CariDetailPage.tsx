@@ -57,6 +57,7 @@ import { DocumentsPanel } from '../documents/DocumentsPanel'
 import { OWNER_KIND } from '../documents/contract'
 import { FINANCE_ROUTE, partyLedgerPath } from '../finance/capabilities'
 import { CreditPanel } from '../finance/CreditPanel'
+import { PartyFinanceActions } from '../finance/PartyFinanceActions'
 import { Cari360Tabs } from './Cari360Tabs'
 import { useAccountStatusFlow, type AccountStatusApplied } from './useAccountStatusFlow'
 import type { CounterpartyDetail } from './detailContract'
@@ -609,6 +610,11 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
           <Link className={styles.action} to={partyLedgerPath(detail.id, account.id, undefined, FINANCE_ROUTE.partyLedgerCari)}>
             {CARD.openLedger}
           </Link>
+        ) : null}
+        {/* Finance's own entries for this account (receipt draft, cheque / note in and out, outgoing payment), each
+            offered only under its own Finance route capability and opened with this account chosen. */}
+        {activeCompanyId !== null && account.companyId === activeCompanyId ? (
+          <PartyFinanceActions partyId={detail.id} companyAccountId={account.id} linkClassName={styles.action} />
         ) : null}
 
         {/**

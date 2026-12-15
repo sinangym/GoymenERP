@@ -100,6 +100,8 @@ const ICON_PATHS: Record<NavGroupId | 'home' | 'menu' | 'close' | 'chevron', str
   cari: 'M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5a5.5 5.5 0 0 1 3 5.5',
   finance: 'M4.5 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM9.4 12a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0M6 9.5v5M18 9.5v5',
   accounting: 'M5 3.5h10.5L19 7v13.5H5zM15 3.5V7h4M8.5 11h7M8.5 14.5h7M8.5 18h4',
+  // A bar chart: axis and three bars.
+  reports: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6',
   settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M13 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   menu: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6L6 18',

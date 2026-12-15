@@ -4,7 +4,7 @@
  * exactly the screens the sidebar draws, never a screen the sidebar would hide (DEC-GOV-007, ERP-000K §8.1).
  */
 
-import { hasCapability, type ShellState } from './shellState'
+import { capabilityFailClosed, hasCapability, type ShellState } from './shellState'
 import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE } from '../product/priceLists/capabilities'
 import { PRICE_LIST_TEXT } from '../product/priceLists/priceListText'
 import { CAPABILITY_ROUTE } from './capabilities'
@@ -13,17 +13,20 @@ import {
   NAV_GROUPS,
   NAV_PURPOSE_CAPABILITIES,
   NAV_HUBS,
+  REPORTS_NAV_LABEL,
   WORK_NAV_LABEL,
   hubEntry,
   type NavEntryId,
   type NavGroup,
   type NavHub,
+  type ReportsNavEntry,
   type SettingsCategory,
   type SettingsCategoryNavEntry,
   type WorkNavEntry,
 } from './navigation'
 import { WORK_MY_TASKS_CAPABILITIES, WORK_NAV_PATH, WORK_QUEUE_CAPABILITIES } from '../work/workNav'
 import type { DrawnGroup, NavLeaf } from './activeGroup'
+import { REPORTING_ROUTE } from '../reporting/reportingContract'
 
 const WORK_NAV_ROUTE: Readonly<Record<WorkNavEntry, string>> = {
   'work.nav.approvals': WORK_NAV_PATH.approvals,
@@ -32,6 +35,13 @@ const WORK_NAV_ROUTE: Readonly<Record<WorkNavEntry, string>> = {
 }
 
 const isWorkNavEntry = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_ROUTE
+
+const REPORTS_NAV_ROUTE: Readonly<Record<ReportsNavEntry, string>> = { 'reports.nav.center': REPORTING_ROUTE.center }
+
+const isReportsNavEntry = (entry: NavEntryId): entry is ReportsNavEntry => entry in REPORTS_NAV_ROUTE
+
+/** SINAN-CEVAP 7708216129 md.1: drawn for every signed-in actor whose capability snapshot is readable; no permission. */
+const reportsEntryGranted = (state: ShellState): boolean => !capabilityFailClosed(state)
 
 const CATEGORY_BY_ENTRY: ReadonlyMap<NavEntryId, SettingsCategory> =
   new Map(NAV_HUBS.map((category) => [hubEntry(category.id), category]))
@@ -69,6 +79,7 @@ function workEntryGranted(entry: WorkNavEntry, state: ShellState): boolean {
 
 function leafOf(entry: NavEntryId): NavLeaf {
   if (isWorkNavEntry(entry)) return { key: entry, path: WORK_NAV_ROUTE[entry], label: WORK_NAV_LABEL[entry] }
+  if (isReportsNavEntry(entry)) return { key: entry, path: REPORTS_NAV_ROUTE[entry], label: REPORTS_NAV_LABEL[entry] }
   if (isCategoryEntry(entry)) {
     const category = CATEGORY_BY_ENTRY.get(entry) as SettingsCategory
     return { key: entry, path: category.path, label: category.label }
@@ -95,6 +106,8 @@ function grantedLeaves(group: NavGroup, state: ShellState): NavLeaf[] {
     let childPaths: readonly string[] | undefined
     if (isWorkNavEntry(entry)) {
       if (!workEntryGranted(entry, state)) continue
+    } else if (isReportsNavEntry(entry)) {
+      if (!reportsEntryGranted(state)) continue
     } else if (isCategoryEntry(entry)) {
       const children = hubLeaves(CATEGORY_BY_ENTRY.get(entry) as SettingsCategory, state)
       if (children.length === 0) continue
