@@ -293,6 +293,9 @@ SUITE_IDENTITY_PERMISSIONS = {
         "manufacturing.orders.read",
         "manufacturing.orders.close",
         "manufacturing.orders.close-exception.approve",
+        # IP-27 (Manufacturing 1.16): the disposable closer's reopen control names.
+        "manufacturing.orders.reopen",
+        "accounting.periods.read",
         "organization.work-centers.read",
         "inventory.labels.read",
         "inventory.balances.read",
@@ -385,7 +388,12 @@ SUITE_IDENTITY_PERMISSIONS = {
     "acc01": ("accounting.periods.read", "accounting.periods.propose", "accounting.periods.approve",
               "accounting.periods.close", "accounting.journals.read", "accounting.posting-queues.read",
               "finance.manual-receipt.draft.read", "finance.manual-receipt.amount.read",
-              "accounting.normal-journal.draft.create", "accounting.normal-journal.draft.approve"),
+              "accounting.normal-journal.draft.create", "accounting.normal-journal.draft.approve",
+              # IP-27 (Accounting 1.24): the stock cost maker (preparer) and checker (approver) names.
+              "accounting.journal.reverse.propose", "accounting.account-plan.read", "accounting.journal.reverse.approve",
+              # IP-27 (Accounting 1.25): the setup route names of the disposable preparer.
+              "accounting.fiscal-classifications.manage", "accounting.posting-mappings.read",
+              "accounting.posting-mappings.prepare"),
     # LOG-4a's three Logistics names; the Sales names stay on the two Sales seed actors (the preparer holds none:
     # the picker reads the price-free Logistics approved-lines read under the create name, Sinan §4).
     # ... and the Cari party read the preparer needs to see the customer by name at all: the price-free
@@ -402,7 +410,9 @@ SUITE_IDENTITY_PERMISSIONS = {
             "inventory.physical-allocation.write", "product.operational-selection.read",
             # AT-025: the disposable l04-operations reader and the seed-only l04-purchase-approver.
             "logistics.operations-work.sales.read", "logistics.operations-work.purchase.read",
-            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve"),
+            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve",
+            # IP-27 (Logistics 1.18): plan excess approval (preparer) and weighing correction (loader).
+            "logistics.shipments.plan-excess.approve", "logistics.weighings.correct"),
     # PUR-01: the complete union of the disposable creator, approver and reader grants. The creator's
     # two owner-read names are the same intersection the real Purchasing create command already uses;
     # this closed list grants nothing outside the disposable normal profile.

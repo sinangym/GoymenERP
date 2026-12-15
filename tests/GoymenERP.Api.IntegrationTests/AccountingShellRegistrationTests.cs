@@ -64,6 +64,7 @@ public sealed class AccountingShellRegistrationTests
         // The twelve native WP8 purpose routes are published alongside the original owner routes;
         // classification is declared but remains staged under its own narrow, ungranted permission.
         Assert.Equal(43, accounting.Length);
+        // IP-27 (Accounting 1.24) adds the ten stock cost routes to the published set.
         // Keep the exact published set: registration is not a grant, and staged declarations
         // must not become available merely because a new native purpose route was added.
         string[] published =
@@ -71,11 +72,19 @@ public sealed class AccountingShellRegistrationTests
             "accounting.approved-source-catalog.work-decision",
             "accounting.inventory-cost-cancellation.work-decision",
             "accounting.invoice-line-cogs-correction.work-decision",
+            "accounting.invoice-line-cogs.approve",
+            "accounting.invoice-line-cogs.prepare",
             "accounting.invoiced-shipment-cost.work-decision",
+            "accounting.invoiced-shipment-costs.approve",
+            "accounting.invoiced-shipment-costs.prepare",
+            "accounting.invoiced-shipment-costs.reverse",
+            "accounting.invoiced-shipment-costs.reverse-approve",
             "accounting.journal-reversal.work-decision",
             "accounting.journals.detail",
             "accounting.journals.list",
             "accounting.manufacturing-cost-difference.work-decision",
+            "accounting.manufacturing-cost-differences.approve",
+            "accounting.manufacturing-cost-differences.prepare",
             "accounting.normal-journal-draft.work-decision",
             "accounting.normal-journal-drafts.approve",
             "accounting.normal-journal-drafts.create",
@@ -90,30 +99,41 @@ public sealed class AccountingShellRegistrationTests
             "accounting.posting-mapping.work-decision",
             "accounting.posting-queues",
             "accounting.purchase-cost-difference.work-decision",
+            "accounting.purchase-cost-differences.approve",
+            "accounting.purchase-cost-differences.prepare",
             "accounting.source-voucher.work-decision",
             "accounting.trial-balance",
         ];
-        Assert.Equal(published, accounting.Where(item => item.Declaration.ImplementationAvailable)
-            .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
+        // IP-27 (Accounting 1.25): the remaining nine declarations are published too; nothing stays staged.
+        string[] ip27Setup =
+        [
+            "accounting.account-plan", "accounting.fiscal-classifications.manage", "accounting.journal-reversals.approve",
+            "accounting.journal-reversals.propose", "accounting.posting-mappings.activate", "accounting.posting-mappings.prepare",
+            "accounting.posting-mappings.read", "accounting.source-vouchers.approve", "accounting.source-vouchers.list",
+        ];
+        Assert.Equal(published.Concat(ip27Setup).Order(StringComparer.Ordinal).ToArray(),
+            accounting.Where(item => item.Declaration.ImplementationAvailable)
+                .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(accounting, item => !item.Declaration.ImplementationAvailable);
         // ACC-REV-UI phase 1: M-04-DETAIL and M-06 are published because acc01 now walks them (ACC01-09: the
         // seed's posted journal opened from M-04, closed and reopened; M-06 totals against its lines). The
-        // reversal propose control and approval route stay STAGED until ACC-REV-READ-01 and a propose grant.
+        // reversal propose control and approval route are published by IP-27 (1.25) with the owner read GET.
         var journalDetail = Assert.Single(accounting,
             item => item.Declaration.CapabilityId == AccountingShellCapabilityProvider.JournalDetailCapabilityId);
         Assert.True(journalDetail.Declaration.ImplementationAvailable);
         var trialBalance = Assert.Single(accounting,
             item => item.Declaration.CapabilityId == AccountingShellCapabilityProvider.TrialBalanceCapabilityId);
         Assert.True(trialBalance.Declaration.ImplementationAvailable);
-        Assert.False(Assert.Single(accounting, item => item.Declaration.CapabilityId
+        Assert.True(Assert.Single(accounting, item => item.Declaration.CapabilityId
             == AccountingShellCapabilityProvider.JournalReversalProposeCapabilityId).Declaration.ImplementationAvailable);
-        Assert.False(Assert.Single(accounting, item => item.Declaration.CapabilityId
+        Assert.True(Assert.Single(accounting, item => item.Declaration.CapabilityId
             == AccountingShellCapabilityProvider.JournalReversalApproveCapabilityId).Declaration.ImplementationAvailable);
-        // FIN-S16: M-05 stays staged until a browser walk accepts it; its read name is registered, not granted.
-        Assert.False(Assert.Single(accounting, item => item.Declaration.CapabilityId
+        // FIN-S16: M-05 is published by IP-27 (1.25); its read name is registered, not granted.
+        Assert.True(Assert.Single(accounting, item => item.Declaration.CapabilityId
             == AccountingShellCapabilityProvider.AccountPlanCapabilityId).Declaration.ImplementationAvailable);
         var classification = Assert.Single(accounting, item => item.Declaration.CapabilityId
             == AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId).Declaration;
-        Assert.False(classification.ImplementationAvailable);
+        Assert.True(classification.ImplementationAvailable);
         Assert.Null(classification.ParentCapabilityId);
         Assert.Equal([AccountingFiscalClassificationPermissionNamesV1.Manage], classification.RequiredPermissions);
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, classification.ContextRequirement);

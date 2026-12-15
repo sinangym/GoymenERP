@@ -115,6 +115,7 @@ public sealed class LogisticsPermissionAndShellRegistrationTests
         // The list, the new-instruction workspace and the detail are published; each still requires its owner permission.
         // AT-025: plus the operations work list's two separate sections (L-01 sales, L-09 purchase), each behind its own name.
         Assert.Equal(27, logistics.Length);
+        // IP-27 (Logistics 1.18): the subcontract delivery and plan excess declarations are published too.
         string[] published =
         [
             "logistics.customer-return.work-decision",
@@ -131,7 +132,17 @@ public sealed class LogisticsPermissionAndShellRegistrationTests
             "logistics.operations-work.purchase",
             "logistics.operations-work.sales",
             "logistics.plan-excess.work-decision",
+            "logistics.shipments.plan-excess.approve",
+            "logistics.shipments.plan-excess.prepare",
             "logistics.shipments.record",
+            "logistics.subcontract-deliveries.create",
+            "logistics.subcontract-deliveries.detail",
+            "logistics.subcontract-deliveries.issue",
+            "logistics.subcontract-deliveries.list",
+            "logistics.subcontract-deliveries.load",
+            "logistics.subcontract-deliveries.ship",
+            "logistics.subcontract-deliveries.weigh",
+            "logistics.subcontract-deliveries.weighing-correct",
             "logistics.transfer-departures.record",
             "logistics.weighing-difference.work-decision",
         ];

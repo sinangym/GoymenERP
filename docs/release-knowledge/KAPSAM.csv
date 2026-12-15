@@ -1,2 +1,3 @@
 tur,anahtar,not_kimligi,arac
+uc-nokta,GET /api/v1/accounting/journal-reversal-proposals/{proposalId},RK-MUHASEBE-TERS-KAYIT-ONAY,-
 uc-nokta,GET /api/v1/ai/agents,RK-AI-DIJITAL-EKIP,-

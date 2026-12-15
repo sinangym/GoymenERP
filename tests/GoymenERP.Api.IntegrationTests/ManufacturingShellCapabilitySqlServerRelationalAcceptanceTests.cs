@@ -30,7 +30,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// record beside a company-wide read still opens only the order screen.</item>
 /// </list>
 /// </summary>
-public sealed class ManufacturingShellCapabilitySqlServerRelationalAcceptanceTests
+public sealed partial class ManufacturingShellCapabilitySqlServerRelationalAcceptanceTests
 {
     // Ordinal order, as the snapshot projection sorts them: close < close-exception < detail < facts < list.
     private const string Close = "manufacturing.orders.close";
