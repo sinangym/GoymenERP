@@ -56,9 +56,14 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// <para>1.21 (WP8): source voucher approval has a standalone Work route with the existing normal journal approval permission.</para>
     /// <para>1.20 (WP8): inventory cost cancellation approval has its standalone Work route with the existing reversal approval permission.</para>
     /// <para>1.19 (WP8): both inventory cost approvals have standalone Work routes with their existing native permissions.</para>
+    /// <para>1.24 (IP-27; Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): the ten stock cost routes are
+    /// published with ids, routes, screens, permissions, context and scope unchanged: invoiced shipment cost prepare,
+    /// approve, reverse and reverse-approve; purchase cost difference prepare and approve; manufacturing cost difference
+    /// prepare and approve; invoice line COGS prepare and approve. No role or user receives any name here.</para>
     /// </summary>
     // 1.23: staged narrow classification route; no broad queue read or automatic grant.
-    public const string OwnerContractVersion = "1.23";
+    // 1.24 IP-27: the ten stock cost routes are published; registration grants nothing.
+    public const string OwnerContractVersion = "1.24";
 
     public const string InvoicedShipmentPrepareCapabilityId = "accounting.invoiced-shipment-costs.prepare";
     public const string InvoicedShipmentPrepareRoutePath = "/muhasebe/sevk-smm-hazirla";
@@ -218,17 +223,17 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
         return
         [
             Declaration(InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareRoutePath,
-                "M-04-INVOICEDSHIPMENTPREPARE", ShellCapabilityRoutePrecedence.Static, [NormalJournalPermissionNamesV1.DraftCreate], available: false),
+                "M-04-INVOICEDSHIPMENTPREPARE", ShellCapabilityRoutePrecedence.Static, [NormalJournalPermissionNamesV1.DraftCreate], available: true),
             Declaration(InvoicedShipmentApproveCapabilityId, InvoicedShipmentApproveCapabilityId, InvoicedShipmentApproveRoutePath,
-                "M-04-INVOICEDSHIPMENTAPPROVE", ShellCapabilityRoutePrecedence.Static, [NormalJournalPermissionNamesV1.DraftApprove], available: false),
+                "M-04-INVOICEDSHIPMENTAPPROVE", ShellCapabilityRoutePrecedence.Static, [NormalJournalPermissionNamesV1.DraftApprove], available: true),
             Declaration(InvoicedShipmentReverseCapabilityId, InvoicedShipmentReverseCapabilityId, InvoicedShipmentReverseRoutePath,
-                "M-04-INVOICEDSHIPMENTREVERSE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Propose], available: false),
+                "M-04-INVOICEDSHIPMENTREVERSE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Propose], available: true),
             Declaration(InvoicedShipmentReverseApproveCapabilityId, InvoicedShipmentReverseApproveCapabilityId, InvoicedShipmentReverseApproveRoutePath,
-                "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Approve], available: false),
+                "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
             Declaration(PurchaseCostPrepareCapabilityId, PurchaseCostPrepareCapabilityId, PurchaseCostPrepareRoutePath,
-                "M-04-PURCHASECOSTPREPARE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Propose], available: false),
+                "M-04-PURCHASECOSTPREPARE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Propose], available: true),
             Declaration(PurchaseCostApproveCapabilityId, PurchaseCostApproveCapabilityId, PurchaseCostApproveRoutePath,
-                "M-04-PURCHASECOSTAPPROVE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Approve], available: false),
+                "M-04-PURCHASECOSTAPPROVE", ShellCapabilityRoutePrecedence.Static, [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
             mappings,
             mappings with { CapabilityId = PostingMappingsPrepareCapabilityId, ParentCapabilityId = PostingMappingsReadCapabilityId,
                 RequiredPermissions = [AccountingPostingAccountMappingPermissionNamesV1.Read, AccountingPostingAccountMappingPermissionNamesV1.Prepare] },
@@ -342,19 +347,19 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
             // (the staged-then-flip order), and its read name is registered, not granted.
             Declaration(AccountPlanCapabilityId, AccountPlanRouteId, AccountPlanRoutePath, AccountPlanScreenId,
                 ShellCapabilityRoutePrecedence.Static, [AccountPlanPermissionNamesV1.Read], available: false),
-            // Source-complete routes stay staged until the train's final SQL/browser acceptance. No grants or production activation.
+            // IP-27 (1.24): published after their real-SQL grant matrix and browser acceptance. No grants or production activation.
             Declaration(CostDifferencePrepareCapabilityId, CostDifferencePrepareCapabilityId, CostDifferencePrepareRoutePath,
                 "M-01-COST-PREPARE", ShellCapabilityRoutePrecedence.Static,
-                [AccountingJournalReversalPermissionNamesV1.Propose, AccountingPermissionManifestV1.PeriodsRead, AccountPlanPermissionNamesV1.Read], available: false),
+                [AccountingJournalReversalPermissionNamesV1.Propose, AccountingPermissionManifestV1.PeriodsRead, AccountPlanPermissionNamesV1.Read], available: true),
             Declaration(CostDifferenceApproveCapabilityId, CostDifferenceApproveCapabilityId, CostDifferenceApproveRoutePath,
                 "M-01-COST-APPROVE", ShellCapabilityRoutePrecedence.Static,
-                [AccountingJournalReversalPermissionNamesV1.Approve], available: false),
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
             Declaration(InvoiceLineCogsPrepareCapabilityId, InvoiceLineCogsPrepareCapabilityId, InvoiceLineCogsPrepareRoutePath,
                 "M-04-LINE-COGS-PREPARE", ShellCapabilityRoutePrecedence.Static,
-                [AccountingJournalReversalPermissionNamesV1.Propose], available: false),
+                [AccountingJournalReversalPermissionNamesV1.Propose], available: true),
             Declaration(InvoiceLineCogsApproveCapabilityId, InvoiceLineCogsApproveCapabilityId, InvoiceLineCogsApproveRoutePath,
                 "M-04-LINE-COGS-APPROVE", ShellCapabilityRoutePrecedence.Static,
-                [AccountingJournalReversalPermissionNamesV1.Approve], available: false),
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
         ];
     }
 
