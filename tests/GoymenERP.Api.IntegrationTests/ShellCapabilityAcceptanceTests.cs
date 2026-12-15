@@ -69,6 +69,9 @@ public sealed class ShellCapabilityAcceptanceTests(
                 // P2-c: the seeded group admin holds counterparty.parties.create and .read in CompanyA, so the opening
                 // batch preparer's screen (single company) is published there; the approver's screen is not, because
                 // nobody holds counterparty.opening-batches.approve.
+                // IP-27 PR6 (Counterparty 1.12): the account link workspace is published; the seeded group admin holds
+                // counterparty.accounts.create and the link's read permissions in CompanyA (single company only).
+                CounterpartyShellCapabilityProvider.LinkCapabilityId,
                 CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId,
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
@@ -184,7 +187,7 @@ public sealed class ShellCapabilityAcceptanceTests(
     }
 
     [Fact]
-    public async Task PublishedCounterpartyCapabilities_AreReturnedWhileLinkRemainsStaged()
+    public async Task PublishedCounterpartyCapabilities_AreReturnedIncludingTheAccountLink()
     {
         using var client = factory.CreateClientFor(
             TestUsers.GroupAdmin,
@@ -204,6 +207,9 @@ public sealed class ShellCapabilityAcceptanceTests(
                 // P2-c: the seeded group admin holds counterparty.parties.create and .read in CompanyA, so the opening
                 // batch preparer's screen (single company) is published there; the approver's screen is not, because
                 // nobody holds counterparty.opening-batches.approve.
+                // IP-27 PR6 (Counterparty 1.12): the account link workspace is published; the seeded group admin holds
+                // counterparty.accounts.create and the link's read permissions in CompanyA (single company only).
+                CounterpartyShellCapabilityProvider.LinkCapabilityId,
                 CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId,
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
@@ -223,7 +229,7 @@ public sealed class ShellCapabilityAcceptanceTests(
         Assert.Contains(
             CounterpartyShellCapabilityProvider.CreateCapabilityId,
             capabilities);
-        Assert.DoesNotContain(
+        Assert.Contains(
             CounterpartyShellCapabilityProvider.LinkCapabilityId,
             capabilities);
         Assert.DoesNotContain(

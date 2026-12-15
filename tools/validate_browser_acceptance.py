@@ -360,6 +360,20 @@ SUITE_IDENTITY_PERMISSIONS = {
         "accounting.normal-journal.draft.create",
         "accounting.normal-journal.draft.approve",
         "finance.party-balance-transfers.record",
+        # IP-27 PR6 (Settings 1.23, Counterparty 1.12): the settings maker (proposer) and checker (approver) names and
+        # the Cari account link create, held only by these disposable personas.
+        "settings.policies.prepare",
+        "settings.policies.publish",
+        "settings.policies.publish-critical",
+        "documents.company-branding.manage",
+        "documents.templates.sales.prepare",
+        "documents.templates.sales.publish",
+        "documents.templates.inventory.prepare",
+        "documents.templates.inventory.publish",
+        "documents.templates.logistics.prepare",
+        "documents.templates.logistics.publish",
+        "counterparty.accounts.create",
+        "purchasing.orders.approve",
     ),
     # SALES-A1's approval axis: the preparer creates and reads, the approver approves and reads, the reader reads.
     # SALES-A2a: the preparer reaches the Cari owner's contact information through its OWN party read.
@@ -652,6 +666,14 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
                 "finance.credits.approve",
                 "finance.official-sales-invoices.approve",
                 "accounting.normal-journal.draft.approve",
+                # IP-27 PR6: the settings checker names.
+                "settings.policies.prepare",
+                "settings.policies.publish",
+                "settings.policies.publish-critical",
+                "documents.templates.sales.publish",
+                "documents.templates.inventory.publish",
+                "documents.templates.logistics.publish",
+                "sales.orders.approve",
             ),
             "fin01-sales-preparer": ("sales.drafts.create", "sales.drafts.read"),
             "fin01-sales-approver": ("sales.drafts.read", "sales.orders.approve"),

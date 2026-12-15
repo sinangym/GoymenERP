@@ -136,6 +136,14 @@ services:
       IdentitySeed__Roles__5__Permissions__22: finance.official-sales-invoices.withdraw
       IdentitySeed__Roles__5__Permissions__23: accounting.normal-journal.draft.create
       IdentitySeed__Roles__5__Permissions__24: finance.party-balance-transfers.record
+      # IP-27 PR6 (Settings 1.23, Counterparty 1.12): the settings maker pages and the Cari account link.
+      IdentitySeed__Roles__5__Permissions__25: settings.policies.prepare
+      IdentitySeed__Roles__5__Permissions__26: documents.company-branding.manage
+      IdentitySeed__Roles__5__Permissions__27: documents.templates.sales.prepare
+      IdentitySeed__Roles__5__Permissions__28: documents.templates.inventory.prepare
+      IdentitySeed__Roles__5__Permissions__29: documents.templates.logistics.prepare
+      IdentitySeed__Roles__5__Permissions__30: counterparty.accounts.create
+      IdentitySeed__Roles__5__Permissions__31: purchasing.orders.approve
       IdentitySeed__Roles__6__Id: b3000000-0000-4000-8000-00000000f102
       IdentitySeed__Roles__6__Code: BROWSER_FIN01_APPROVER
       IdentitySeed__Roles__6__Name: SENTETIK FIN01 Approver
@@ -157,6 +165,14 @@ services:
       IdentitySeed__Roles__6__Permissions__14: finance.credits.approve
       IdentitySeed__Roles__6__Permissions__15: finance.official-sales-invoices.approve
       IdentitySeed__Roles__6__Permissions__16: accounting.normal-journal.draft.approve
+      # IP-27 PR6 (Settings 1.23): the policy publish controls and the template publish pages.
+      IdentitySeed__Roles__6__Permissions__17: settings.policies.prepare
+      IdentitySeed__Roles__6__Permissions__18: settings.policies.publish
+      IdentitySeed__Roles__6__Permissions__19: settings.policies.publish-critical
+      IdentitySeed__Roles__6__Permissions__20: documents.templates.sales.publish
+      IdentitySeed__Roles__6__Permissions__21: documents.templates.inventory.publish
+      IdentitySeed__Roles__6__Permissions__22: documents.templates.logistics.publish
+      IdentitySeed__Roles__6__Permissions__23: sales.orders.approve
       IdentitySeed__Roles__7__Id: b3000000-0000-4000-8000-00000000f103
       IdentitySeed__Roles__7__Code: BROWSER_FIN01_ALLOCATION_READER
       IdentitySeed__Roles__7__Name: SENTETIK FIN01 Allocation reader
