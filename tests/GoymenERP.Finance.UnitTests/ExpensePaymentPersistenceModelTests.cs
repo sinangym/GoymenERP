@@ -118,6 +118,24 @@ public sealed class ExpensePaymentPersistenceModelTests
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
 
+    [Theory]
+    [InlineData(null, ExpensePaymentRecordApprovals.AwaitingRecord)]
+    [InlineData(ExpensePaymentRecordApprovals.AwaitingRecord, null)]
+    public void A_draft_cannot_switch_between_the_two_orders_at_the_save_guard(int? from, int? to)
+    {
+        // #1445 review B P2-1: RecordApproval is a concurrency token, yet a draft edit that changes it is still refused.
+        using var context = Context();
+        var row = Draft();
+        row.RecordApproval = from;
+        context.ExpensePayments.Attach(row);
+        row.RecordApproval = to;
+        row.Version = 2;
+
+        // The message pins the save guard: an unreachable test server also throws InvalidOperationException.
+        var refused = Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        Assert.StartsWith("Masraf ödemesi yalnız taslak", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Expense_payment_migration_is_discoverable_and_snapshot_matches_the_model()
     {

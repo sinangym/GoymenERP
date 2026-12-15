@@ -3242,8 +3242,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             return false;
         }
 
+        // Only Version is left out by name: RecordApproval is a concurrency token too (#1445), but a change to it must
+        // still be named by the transition below, so a draft can never flip between the two orders (#1445 review B P2-1).
         var modified = entry.Properties
-            .Where(property => property.IsModified && !property.Metadata.IsConcurrencyToken)
+            .Where(property => property.IsModified
+                && !string.Equals(property.Metadata.Name, nameof(ExpensePaymentRow.Version), StringComparison.Ordinal))
             .Select(property => property.Metadata.Name)
             .ToHashSet(StringComparer.Ordinal);
         bool Only(params string[] names) => modified.All(names.Contains);
