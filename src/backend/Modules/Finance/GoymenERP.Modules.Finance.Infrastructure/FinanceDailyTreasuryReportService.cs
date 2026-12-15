@@ -283,9 +283,12 @@ public sealed class FinanceDailyTreasuryReportService(
         IReadOnlyDictionary<Guid, Detail> Instruments,
         IReadOnlyDictionary<Guid, Detail> Credits)
     {
-        public string? Number(FinanceTreasuryLedgerEntry entry) => entry.DocumentNumber ?? Lookup(entry)?.Number;
+        // A blank (empty or whitespace-only) stored text is no text: the answer carries null, never a blank string.
+        public string? Number(FinanceTreasuryLedgerEntry entry) => Text(entry.DocumentNumber) ?? Text(Lookup(entry)?.Number);
 
-        public string? Description(FinanceTreasuryLedgerEntry entry) => entry.Description ?? Lookup(entry)?.Text;
+        public string? Description(FinanceTreasuryLedgerEntry entry) => Text(entry.Description) ?? Text(Lookup(entry)?.Text);
+
+        private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
         private Detail? Lookup(FinanceTreasuryLedgerEntry entry) => entry.Source switch
         {

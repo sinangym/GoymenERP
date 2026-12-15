@@ -202,6 +202,41 @@ public sealed class FinanceDailyTreasuryReportServiceTests
         Assert.Empty(cash.Movements);
     }
 
+    [Fact]
+    public async Task Blank_document_numbers_and_descriptions_are_answered_as_null_never_as_blank_text()
+    {
+        var (db, company) = await SeedAsync();
+        var receiptSource = Guid.NewGuid();
+        db.ReceiptDrafts.Add(new ReceiptDraftRow { Id = receiptSource, CompanyId = Company, PartyId = Party,
+            TreasuryAccountId = Cash, CurrencyId = Try, AmountText = "10", DocumentNumber = "   ", DocumentNumberFormatVersion = "1",
+            Stage = ReceiptStages.Recorded, Description = "", OccurredOn = Day, TreasuryKind = TreasuryKinds.Cash });
+        db.MoneyEvents.Add(new MoneyEventRow { Id = Guid.NewGuid(), CompanyId = Company, SourceId = receiptSource,
+            Kind = MoneyEventKinds.ManualBankReceiptRecorded, PartyId = Party, TreasuryAccountId = Cash, CurrencyId = Try,
+            AmountText = "10", OccurredOn = Day, TreasuryKind = TreasuryKinds.Cash, RecordedBy = "SENTETIK" });
+        var transfer = Transfer(Bank, Cash, "3", Day, "SENTETIK-VR-0002");
+        transfer.Description = " \t ";
+        db.CashTransfers.Add(transfer);
+        var expense = Expense(Bank, "2", Day, "SENTETIK-MO-0003");
+        expense.Description = "  ";
+        db.ExpensePayments.Add(expense);
+        await db.SaveChangesAsync();
+
+        var report = (await Service(db, company, new Permissions(PermissionDecision.Allowed))
+            .ReadAuthorizedAsync(Context(), Day, default)).Report!;
+
+        var movements = report.Accounts.SelectMany(account => account.Movements).ToList();
+        Assert.Equal(4, movements.Count);
+        Assert.All(movements, movement =>
+        {
+            Assert.Null(movement.Description);
+            Assert.True(movement.DocumentNumber is null || movement.DocumentNumber.Trim().Length > 0);
+        });
+        var receipt = Assert.Single(movements, movement => movement.Source == FinanceDailyTreasuryMovementSourceV1.Receipt);
+        Assert.Null(receipt.DocumentNumber);
+        Assert.Equal(["SENTETIK-MO-0003", "SENTETIK-VR-0002", "SENTETIK-VR-0002"],
+            movements.Where(movement => movement.DocumentNumber is not null).Select(movement => movement.DocumentNumber!).Order(StringComparer.Ordinal));
+    }
+
     private static FinanceDailyTreasuryReportService Service(FinanceDbContext db, CompanyContext company, Permissions permissions) =>
         new(db, company, new User(), permissions, new FixedClock(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero)));
 
