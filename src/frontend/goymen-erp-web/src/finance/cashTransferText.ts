@@ -152,7 +152,7 @@ const ISSUE_MESSAGE: Readonly<Record<string, string>> = {
   settings_provider_unavailable: 'Para profili şu anda okunamıyor.',
   settings_access_denied: 'Para profili için yetkiniz yok.',
   concurrent_change: 'Kayıt aynı anda başka bir işlemle değişti.',
-  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }
 

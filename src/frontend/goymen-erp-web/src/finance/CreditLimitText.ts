@@ -144,7 +144,7 @@ export const CREDIT_LIMIT_ISSUE: Readonly<Record<string, string>> = {
   finance_value_does_not_fit: 'Değer izin verilen uzunluğu aşıyor.',
   finance_approver_is_proposer: 'Kendi önerinize karar veremezsiniz.',
   version_conflict: 'Kayıt siz bakarken değişti.',
-  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   settings_decimal_scale_exceeded: 'Tutarın ondalık basamak sayısı izin verilenden fazla.',
 }
 

@@ -137,7 +137,7 @@ const ISSUE_MESSAGE: Readonly<Record<string, string>> = {
   finance_operation_mapping_unavailable: 'Para işlemi ayarı tanımlı değil.',
   finance_treasury_balance_unavailable: 'Hesabın güncel bakiyesi okunamadı; kesin kayıt yapılamaz.',
   finance_treasury_balance_insufficient: 'Hesabın güncel bakiyesi bu ödeme için yetmiyor.',
-  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }
 

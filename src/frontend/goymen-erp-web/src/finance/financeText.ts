@@ -209,7 +209,7 @@ export const UNKNOWN_REASON: Readonly<Record<UnknownReason, string>> = {
 export const RESEND_SAME = 'Aynı işlemi tekrar gönder'
 export const ABANDON = 'Bu girişimi bırak'
 export const UNKNOWN_FROZEN =
-  'Sonuç netleşene kadar alanlar kilitli. Tekrar gönderim aynı işlemi yeniden gönderir; yeni kayıt açmaz.'
+  'Sonuç netleşene kadar alanlar kilitli. Tekrar gönderim ilk işlemin içeriğini kullanır; yeni kayıt açmaz.'
 
 export const CONFLICT_TITLE = 'Bu işlem daha önce farklı içerikle gönderilmiş'
 export const CONFLICT_TEXT =
@@ -275,7 +275,7 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   finance_allocation_state_invalid: 'Dağıtım durumu tutarsız; ters kayıt onayı kapalı.',
   finance_permission_mapping_unavailable: 'Yetki eşlemesi doğrulanamadı; işlem kapalı.',
   concurrent_change: 'Bu kaynak başka bir işlemle değişti; güncel durumu yeniden okuyun.',
-  idempotency_key_invalid: 'İşlem bilgileri geçersiz; gönderim yapılmadı.',
+  idempotency_key_invalid: 'İşlem bilgileri geçersiz; kayıt yapılmadı.',
   settings_number_series_format_missing: 'Bu şirketin belge numara biçimi henüz tanımlanmamış. Ayarlar yetkilisi makbuz ve dekont serilerini açıkça kaydetmelidir.',
   settings_number_series_unavailable: 'Belge numarası kaynağı okunamadı; kesin kayıt tamamlanmadı. Yeni işlem başlatmayın; aynı işlemi yeniden deneyin.',
   settings_number_series_version_conflict: 'Belge numara biçimi değişti; kayıt tamamlanmadı. Güncel ayarla tekrar deneyin.',

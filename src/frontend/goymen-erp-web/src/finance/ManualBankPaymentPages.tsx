@@ -122,7 +122,7 @@ export function ManualBankPaymentCreatePage({
       .catch(() => ({ kind: 'no-reply' } as const))
     setBusy(false)
     if (reply.kind === 'no-reply') {
-      setMessage('Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden doğrulayın.')
+      setMessage('Sonuç bilinmiyor. Alanları değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
       return
     }
     const decoded = decodeManualBankPaymentCommandResult(reply.body, companyId)

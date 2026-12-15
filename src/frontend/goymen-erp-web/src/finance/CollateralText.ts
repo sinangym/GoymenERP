@@ -97,7 +97,7 @@ export const COLLATERAL_TEXT = {
   unknownTitle: 'Sonuç bilinmiyor',
   unknownBody: 'İsteğin sonucu alınamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Sunucu ilk denemenin sonucunu verir; işlem iki kez kaydedilmez.',
   unknownRecordWarning:
-    'Bu denemeyi bırakmadan önce cari hesabın teminatlarını yeniden yükleyip kaydın oluşup oluşmadığını kontrol edin; ' +
+    'Bu denemeyi bırakmadan önce cari hesabın teminatlarını ekranda yeniden okuyup kaydın oluşup oluşmadığını kontrol edin; ' +
     'aksi hâlde aynı teminat iki kez kaydedilebilir.',
   resend: 'Aynı isteği yeniden gönder',
   abandon: 'Bu denemeyi bırak',
@@ -184,7 +184,7 @@ export const COLLATERAL_ISSUE: Readonly<Record<string, string>> = {
   finance_value_does_not_fit: 'Değer izin verilen uzunluğu aşıyor.',
   version_conflict: 'Teminat siz bakarken değişti.',
   concurrent_change: 'Aynı anda başka bir değişiklik kaydedildi; güncel hâli yükleyip yeniden deneyin.',
-  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   settings_decimal_scale_exceeded: 'Tutarın ondalık basamak sayısı izin verilenden fazla.',
   settings_access_denied: 'Ayarlar kaydını okuma yetkiniz yok.',
   finance_permission_mapping_unavailable: 'Yetki eşlemesi şu anda okunamıyor.',

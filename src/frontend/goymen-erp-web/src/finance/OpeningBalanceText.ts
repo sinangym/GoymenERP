@@ -191,7 +191,7 @@ export const OPENING_BALANCE_ISSUE: Readonly<Record<string, string>> = {
   finance_value_does_not_fit: 'Değer izin verilen uzunluğu aşıyor.',
   version_conflict: 'Açılış bakiyesi siz bakarken değişti.',
   concurrent_change: 'Aynı anda başka bir değişiklik kaydedildi; güncel hâli yükleyip yeniden deneyin.',
-  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   settings_access_denied: 'Ayarlar kaydını okuma yetkiniz yok.',
   finance_permission_mapping_unavailable: 'Yetki eşlemesi şu anda okunamıyor.',
 }

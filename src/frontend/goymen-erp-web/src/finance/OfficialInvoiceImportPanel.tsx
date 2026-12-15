@@ -415,7 +415,7 @@ function OfficialInvoiceImportPanelState({
       )}
       {current.phase === 'unknown' ? (
         <div className={styles.attempt} role="status">
-          <p>Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı dosyayı yeniden gönderin. Böylece işlem iki kez kaydedilmez.</p>
+          <p>Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.</p>
           <button type="button" onClick={apply}>Aynı isteği yeniden gönder</button>
         </div>
       ) : null}
