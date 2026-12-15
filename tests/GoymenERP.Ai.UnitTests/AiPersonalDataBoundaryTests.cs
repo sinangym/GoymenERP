@@ -500,6 +500,9 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("123 45.678 901")]
     [InlineData("532 1.234 567")]
     [InlineData("12.345 67 89")]
+    [InlineData("45.67.8901 234")]
+    [InlineData("123 45.67")]
+    [InlineData("31.12.2026 5321 234")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

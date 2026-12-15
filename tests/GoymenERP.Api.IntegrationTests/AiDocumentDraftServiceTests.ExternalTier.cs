@@ -193,10 +193,13 @@ public sealed partial class AiDocumentDraftServiceTests
     [InlineData("Cari - 9")]
     [InlineData("[[ kisi:9 ]]")]
     [InlineData("[[KISI : 9]]")]
+    [InlineData("CARİ-9")]
+    [InlineData("cari \u2013 9")]
     public void A_token_variant_is_never_used_as_a_value(string value)
     {
         Assert.True(ExternalModelAiDocumentReader.HoldsUnknownToken(value));
         Assert.False(ExternalModelAiDocumentReader.HoldsUnknownToken("SENTETIK KUTU-40"));
+        Assert.False(ExternalModelAiDocumentReader.HoldsUnknownToken("SENTETIK ticari - 3 kalem"));
     }
 
     [Fact]

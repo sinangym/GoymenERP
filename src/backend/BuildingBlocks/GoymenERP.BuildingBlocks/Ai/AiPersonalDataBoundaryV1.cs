@@ -541,16 +541,30 @@ public static partial class AiPersonalDataPatternsV1
 
             consecutivePlainDigits = 0;
             if (!IsFormattedValue(token)) return false;
-            // A date stays a date; only amount-shaped groups count toward a number length.
-            if (!DateShapePattern().IsMatch(token)) amountDigits += token.Count(char.IsAsciiDigit);
+            // Only a real calendar date stays out of the count; anything else formatted counts toward a number length.
+            if (!IsCalendarDate(token)) amountDigits += token.Count(char.IsAsciiDigit);
         }
 
         if (plainGroups == 0) return true;
-        // One short count next to a date or an amount ("12.01.2027 5", "1.250,00 3") is not a number, unless the whole
-        // run reaches an identity length.
-        if (plainGroups == 1 && plainDigits <= ShortCountMaximumDigits && digits < IdentityLengthDigits) return true;
-        // Otherwise plain groups mixed with amount-shaped ones reaching a contact length read as a contact or account number.
+        // From an identity length on, a run holding a plain group is never an amount or a count, dates included.
+        if (digits >= IdentityLengthDigits) return false;
+        // One short count written after a date or an amount ("12.01.2027 5", "1.250,00 3") is a quantity. A number's
+        // prefix comes first, so a short plain group in front is not exempt.
+        if (plainGroups == 1 && plainDigits <= ShortCountMaximumDigits && tokens[^1].All(char.IsAsciiDigit)) return true;
+        // Otherwise plain groups mixed with formatted ones reaching a contact length read as a contact or account number.
         return plainDigits + amountDigits < ContactNumberMinimumDigits;
+    }
+
+    /// <summary>A date shape whose day and month are in range (day.month.year or year-month-day).</summary>
+    private static bool IsCalendarDate(string token)
+    {
+        if (!DateShapePattern().IsMatch(token)) return false;
+        var parts = token.Split(['.', '/', '-']);
+        if (parts.Length != 3) return false;
+        var yearFirst = parts[0].Length == 4;
+        var day = int.Parse(yearFirst ? parts[2] : parts[0], CultureInfo.InvariantCulture);
+        var month = int.Parse(parts[1], CultureInfo.InvariantCulture);
+        return day is >= 1 and <= 31 && month is >= 1 and <= 12;
     }
 
     /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>

@@ -131,7 +131,7 @@ public static partial class AiClosedContentRecognizersV1
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(switches);
-        var folded = Hidden(text, structuralTerms);
+        var folded = Hidden(text, structuralTerms, blankJsonEscapes: true);
         return Order.Where(switches.Closed.Contains)
             .Any(type => Recognizers(type).Any(recognizer => recognizer.Pattern.IsMatch(folded)));
     }
@@ -176,12 +176,13 @@ public static partial class AiClosedContentRecognizersV1
     /// when it holds a letter: a short
     /// number such as a version never hides a value the user wrote.
     /// </summary>
-    private static string Hidden(string text, IReadOnlyCollection<string>? structuralTerms)
+    private static string Hidden(string text, IReadOnlyCollection<string>? structuralTerms, bool blankJsonEscapes = false)
     {
         var hidden = AiPersonalDataPatternsV1.TokenPattern().Replace(text, match => new string('#', match.Length));
-        // JSON escape sequences (an emoji, a line break) are encoding, not content; the gate inspects every decoded string
-        // separately, so here they only blank out (same length) instead of reading as a code.
-        hidden = JsonEscapePattern().Replace(hidden, match => new string(' ', match.Length));
+        // In the residual check only: JSON escape sequences (an emoji, a line break) are encoding, not content; the gate
+        // inspects every decoded string separately, so there they blank out (same length) instead of reading as a code.
+        // Masking works on decoded text, where a backslash the user typed stays content.
+        if (blankJsonEscapes) hidden = JsonEscapePattern().Replace(hidden, match => new string(' ', match.Length));
         var folded = AiTurkishTextV1.Fold(hidden);
         if (structuralTerms is not { Count: > 0 }) return folded;
         foreach (var term in structuralTerms.Where(term => !string.IsNullOrWhiteSpace(term) && term.Any(char.IsLetter))
