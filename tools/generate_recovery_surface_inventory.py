@@ -158,12 +158,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # E-35 cash receipt (+1 migration with designer, the cash approval partial): helper measured 2138 risky inputs.
 # E-35 #1414 review fixes (FNS-D214 dating, fences; same file set): helper measured 2138 risky inputs.
 # E-35 cash receipt on the tren-12 combined tree (with #1407/#1411/#1413): measured 2138 risky inputs, 460 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2138
+# E-35 Onaylarım (+2 Work inbox source files) and FNS-D216 (cash date check): helper measured 2140 risky inputs, 460 migrations.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2140
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '00bd3c3a47a11b5a9d5b780b562b8c606fa6159131341e21f2cf385181793d9f'
+    '45e89584b2ea68a718b5aaa2d4ec0c76ae9c9b632fbd36d707ef9a5864041e84'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1780,7 +1781,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs",
         "DraftSaveAsync",
-    ): "07b227571eb85c2537392c83346a91c7d768a84418edbc6645e755c7270c10ff",
+    ): "d284425614db4449b9345b4e89795093e087c6e17105d5de83c3352df103f0ee",
     (
         "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs",
         "FlushAsync",
@@ -1973,7 +1974,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanySetupInboxConsumer.cs": '189e07903bbbc13b01140f5c435ad55c873ed6eec72330245ffd9a18949a5c52',
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Deactivation.cs": "6f44d4f0d467bf3f80f95e84f4d63eb662cbec25a18282fbbf050d211314d827",
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": '5c336a2483f6b84d8bcc25d02da50f3eaf712e2937d6d1f7cf51229811dcbfbf',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": '74a355d274940c7d71bdaa51d2ed9a93a1f55cfcc744a85bcd7353d135b73d88',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": '8fd7e6a93b8899fe6ad23fc741c83a505710c4073e350b953a00f32dfaf3b43b',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCollateralService.cs": '8c763c8d7a6990c901e50488981ab36e46b79004c4cff89e6b20f4e8d686467e',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Bootstrap/FounderBootstrapService.cs": "4c377e3caa4740adbc809ddbb3b5e09dff96f11f623e5088908a70a426db5be0",
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityAccessAssignmentService.Plumbing.cs": '9e4f99bc9c1f85f4bd576015d88a1b73b3665b6c1f2e753f4fa3e3b097aba1fb',
@@ -1992,7 +1993,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": '63a301d01b6fb2e59131ae33feb15ae870bffa89d14f5b9360eb82bb83bbe77f',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '45eb13f2ed5f7203578cc8a34b50bcde02cae945259093710f58600921d5e229',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": '0a8b89ea421dda77cd72d5e0d6563f6431dce1e7408caca33e271865377b95c3',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": '038ae8354c6177cf898e88ecd9fb1207733a0e15dbe05879c2144ed2008dcbc6',
     "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs": "5ecf927a5505ff79b5d2f3d79e436dc674d1b98aa05db28c8ae6e6669ac9b301",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs": "ca795e60b1f96876e19951c26d81b578611ab4874a0dbef879b8470036a631b0",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs": "ea94f274a36a2705794833b55b97d6003a9bbdcc09101e3670192ac350af852b",
