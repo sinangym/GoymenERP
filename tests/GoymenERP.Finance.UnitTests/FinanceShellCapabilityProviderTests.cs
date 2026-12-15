@@ -17,7 +17,7 @@ public sealed class FinanceShellCapabilityProviderTests
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(75, declarations.Count);
+        Assert.Equal(76, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
             && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
@@ -62,7 +62,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.36", provider.ContractVersion);
+        Assert.Equal("1.37", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
@@ -258,6 +258,9 @@ public sealed class FinanceShellCapabilityProviderTests
             // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
             ("finance.treasury-desk.view", "finance.treasury-desk.view", "/finans/hazine-masasi", "F-05-TREASURY-DESK",
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
+            // 1.37 (H-3; FNS-D204): the daily cash and bank report under the same treasury ledger balance read.
+            ("finance.daily-treasury-report.view", "finance.daily-treasury-report.view", "/finans/gunluk-kasa-banka-raporu",
+                "F-06-DAILY-TREASURY-REPORT", ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
         ];
 
         Assert.Equal(expected.Select(item => item.Capability).Order(StringComparer.Ordinal), byId.Keys.Order(StringComparer.Ordinal));
@@ -396,6 +399,21 @@ public sealed class FinanceShellCapabilityProviderTests
     }
 
     [Fact]
+    public void Daily_treasury_report_route_uses_only_the_existing_treasury_balance_read_name()
+    {
+        var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
+        var report = Assert.Single(declarations,
+            row => row.CapabilityId == FinanceShellCapabilityProvider.DailyTreasuryReportCapabilityId);
+        Assert.True(report.ImplementationAvailable);
+        Assert.Null(report.ParentCapabilityId);
+        Assert.Equal("/finans/gunluk-kasa-banka-raporu", report.RoutePath);
+        Assert.Equal([ErpPermissions.FinanceTreasuryBalanceRead], report.RequiredPermissions);
+        // The report is a read: no control hangs under it.
+        Assert.DoesNotContain(declarations,
+            row => row.ParentCapabilityId == FinanceShellCapabilityProvider.DailyTreasuryReportCapabilityId);
+    }
+
+    [Fact]
     public void Cash_account_master_route_uses_the_existing_read_name_and_grants_no_decision()
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
@@ -460,7 +478,7 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-02-OFFICIAL-INVOICE-APPROVALS", "F-02-OFFICIAL-INVOICE-UPLOAD",
                 "F-02-PAYMENT-DETAIL", "F-02-PAYMENT-NEW",
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",
-                "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-05-TREASURY-DESK", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
+                "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-05-TREASURY-DESK", "F-06-DAILY-TREASURY-REPORT", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
                 "F-25-EXPENSE-PAYMENTS", "F-30-CASH-ACCOUNTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
                 "F-32-PARTY-BALANCE-TRANSFER", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
                 "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",

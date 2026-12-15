@@ -128,6 +128,7 @@ public static partial class FinanceEndpoints
         MapBankAccountEndpoints(endpoints);
         MapCashAccountEndpoints(endpoints);
         MapTreasuryBalanceEndpoints(endpoints);
+        MapDailyTreasuryReportEndpoints(endpoints);
         MapCreditLimitEndpoints(endpoints);
         MapCollateralEndpoints(endpoints);
         MapOpeningBalanceEndpoints(endpoints);

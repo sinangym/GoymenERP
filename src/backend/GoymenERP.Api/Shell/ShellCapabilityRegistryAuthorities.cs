@@ -73,14 +73,16 @@ internal static class ShellCapabilityRegistryAuthorities
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:IoPl6h0InZl817JlJ4ZCDR65WSd0-qFo0aeubsuwpXE";
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:Yk6NQcPp-AI1rHHDvU2iSDCD1aSlSOlMDbe42mWqiDI";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:_JKClB4AT68ktdNAcVJ_u5QoFkz4Yz4Cm7wV36Vk7Yk";
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:U2UFJzcB4dX9uWhF0R_MixtcwIcUCfdHUbwaHMZabn4";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -247,8 +249,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15AndPublishedFinanceV15 =
-        "sha256:KVzH0zSdjMAf4U3jbGz3aE3aGpxCqVPznhCGsvj13SQ";
+        "sha256:WZFL7xZcuUVu60Ji2mjz72tjdiBkvZKFAKRdK3KVnNk";
 
     // FIN-UI-1c: ... + Manufacturing 1.0 staged: the normal host (C+O+P+S(published)+F(published)+M(staged)).
     // Computed by the ComputeRevision reproduction and, independently, by ORG (DATA ONLY); pinned by test.
@@ -311,8 +314,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15PublishedFinanceV15AndPublishedManufacturingV15 =
-        "sha256:m12s3DCafdujzQ9Esl8U_20f3Y9GskESoLOULf0K6wU";
+        "sha256:vlvTKH6RokflPEMUvA8Fb36yu_82sOZF7vSwU3h0YGI";
 
     // LOG-PUBLISH: ... + Logistics 1.1 PUBLISHED (the loading-instruction routes plus shipment/delivery actions,
     // master v3 §27.8): the normal host (C+O+P+S(published)+F(published)+M(published)+L(published)). Computed by
@@ -596,8 +600,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15AndPublishedLogisticsV13 =
-        "sha256:mc_I7UTD61hcMWO4WE42HOlpcZK0XelxcKH_kRrCSfk";
+        "sha256:KQ3CnoXad1GgwGI5zpV0CoCwLgUc5_yMuej6Ppq1Kdk";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -628,8 +633,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:QRFB3N0NkQF6q9flGcXCPh27fCRVcmiWjIg2mSFC6bQ";
+        "sha256:SQXn-32u__YXuhcmn_iWZBIp_zBUk2aYbi6RzW6z92g";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -660,8 +666,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:D_xrK74OAp9EpnNdjE5oJ-8SUB8PpvYOBs61AZxOo0s";
+        "sha256:dwrjOrQ8pSTIpuS4bN1GuN35zHCOpvc-niT7dJilP1o";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -692,8 +699,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:-tyzUfqIyYYip3i-1V8ZYx7IjmNyPMgNwaS3UqDnzHk";
+        "sha256:CWEsESNV9hG9l-7Ka1drWUX59iGmS1SGUjZcIAgLfh4";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -727,8 +735,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:uswBeT0nGqLIK5j6MkrsXLkKtkH7_5FVCXxIHsyOlcw";
+        "sha256:VVwDY2eC2-76lr6dOsSTP0jTPXKYnKYH9JzxUefSQEc";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -762,8 +771,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:SY_zBLBK_iaLyyNZfqcszWAwpXPKvRUltAEEfcR6TU4";
+        "sha256:GFdcCDT8JC5ZT9k2sTVZc9hXntxGNriHVxzQCJWLKOw";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -810,8 +820,9 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // P2-f1b (FNS-D134): Finance 1.34 adds the given-instrument list route (finance.given-instrument.read, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-18 (API-30): Finance 1.35 adds the cash account master route and its three proposal controls (existing finance.cash-account.read / .propose / .passivation.propose / .reactivation.propose, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // H-3 (FNS-D204): Finance 1.37 adds the daily cash/bank report route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:kGOV6_rlyyZSN47QRBPMjGgr1tweOgoLFA57udgnV-0"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:moB2mkt9-b61-t_sEj5TzapSh1l5A7XIq-KKAO6Scx4"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";

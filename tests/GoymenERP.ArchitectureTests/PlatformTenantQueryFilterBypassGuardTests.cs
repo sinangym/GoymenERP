@@ -414,7 +414,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35: +3 cash payment SQL facts (record/Down guard, bank-only Down, HTTP), ordinal-sorted; re-measured on the tren-12 combined tree (a76534a5 -> c57a5091).
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
-                "45c4b68882584c4eb86f1bb76687e4724ccf25980029397507e5fdcc3f00f278",
+                // H-3 (FNS-D204): +1 daily treasury report SQL fact, ordinal-sorted; value from guard_fingerprint.py (45c4b688 -> ee0b7311).
+                "ee0b73114cfdf966a030c860bfe26ebab0d1af1467405bf644914f1c202156f1",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1450,6 +1451,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCashAccountWorkInboxSourcesV1.cs"] = ("FinanceDbContext", 1),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceTreasuryBalanceReadService.cs"] = ("FinanceDbContext", 7),
+                // H-3 (FNS-D204): native owner result DTO construction (AccountFacts record), not new DbContext; exact site and source fingerprint, K3 pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceDailyTreasuryReportService.cs"] = ("FinanceDbContext", 1),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceSalesInvoiceSettlementReaderV1.cs"] = ("FinanceDbContext", 9),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
@@ -1813,6 +1816,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCashAccountWorkInboxSourcesV1.cs"] = new("03c481adf66f2615ddccfb2d0044b6cf20dbeb345f45ba771052bfe530250a85", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceTreasuryBalanceReadService.cs"] = new("8f4ba8edb41992b78d935bbbf16219d434ccc59da7d199b19c37d9f545482fa1", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // H-3 (FNS-D204): native owner target-typed DTO sites only; no executable direct database API; K3 pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceDailyTreasuryReportService.cs"] = new("9452c3f32571f8228d035bf6507c0835af0054da5d0c17e26a600e1c44c0aca1", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // Measured closure source: a2a5adbf -> b275eb31; existing API counts retained; full K3 pending.
                 // FX-D (FNS-D159): the receipt side in the receipt's currency, the item side (currency, amount) in the item's (b275eb31 -> d426e6ce).
@@ -2653,7 +2658,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (682a5ee3… -> dd1a498e…).
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
-                        "5f03863d350e3d0a3d824dedac1f06383b410fb62d75731e2705ed35e2e48f0e",
+                        // H-3 (FNS-D204): registers the read-only daily treasury report service; token counts unchanged (5f03863d -> 9d838ce5).
+                        "9d838ce5da6616f0048094f9f599c894db9174b6481ccf0dfab01c4b4a1ff30e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

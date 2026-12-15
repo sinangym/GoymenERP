@@ -133,6 +133,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'finance.bank-accounts.list',
   'finance.cash-accounts.list',
   'finance.treasury-desk.view',
+  'finance.daily-treasury-report.view',
   /**
    * Listed together with the routes that serve them (ACC-V0b). Each renders only where the server's
    * snapshot carries the capability — staged until the acc01 acceptance — and the propose screen and
@@ -358,6 +359,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.opening-balances.list': 'Açılış bakiyeleri',
   'finance.cash-accounts.list': 'Kasa hesapları',
   'finance.treasury-desk.view': 'Hazine masası',
+  'finance.daily-treasury-report.view': 'Günlük kasa/banka raporu',
   'finance.manual-bank-payment.work-decision': '',
   'price-lists.price-list-version.work-decision': '',
   'price-lists.package-standard-version.work-decision': '',
@@ -856,6 +858,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.bank-accounts.list',
       'finance.cash-accounts.list',
       'finance.treasury-desk.view',
+      'finance.daily-treasury-report.view',
       'finance.customer-instruments.list',
       'finance.given-instruments.list',
       'finance.open-items.list',
