@@ -291,19 +291,30 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         switch (node)
         {
             case JsonObject obj:
+                // Containers are restored in place; only a replaced leaf is assigned back (a node keeps one parent).
                 foreach (var name in obj.Select(pair => pair.Key).ToArray())
-                    obj[name] = RestoreNode(obj[name], ref unknown);
+                {
+                    var child = obj[name];
+                    var restored = RestoreNode(child, ref unknown);
+                    if (!ReferenceEquals(restored, child)) obj[name] = restored;
+                }
+
                 return obj;
             case JsonArray array:
                 for (var index = 0; index < array.Count; index++)
-                    array[index] = RestoreNode(array[index], ref unknown);
+                {
+                    var child = array[index];
+                    var restored = RestoreNode(child, ref unknown);
+                    if (!ReferenceEquals(restored, child)) array[index] = restored;
+                }
+
                 return array;
             case JsonValue value when value.GetValueKind() == JsonValueKind.String:
                 var result = Restore(value.GetValue<string>());
                 unknown += result.UnknownTokenCount;
                 return JsonValue.Create(result.Text);
             default:
-                return node?.DeepClone();
+                return node;
         }
     }
 
