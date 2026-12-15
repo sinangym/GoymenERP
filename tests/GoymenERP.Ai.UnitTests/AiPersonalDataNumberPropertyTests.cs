@@ -97,7 +97,8 @@ public sealed class AiPersonalDataNumberPropertyTests
     private static readonly string[] AmountSuffixes =
     [
         "", " €", "€", " ₺", " $", " £", " (KDV dahil)", " - KDV dahil", "!", "\"", " % değil", " °C", ".",
-        " TL", " TL (KDV dahil)",
+        " TL", " TL (KDV dahil)", " € (KDV dahil)", " $ (yaklaşık)", " ₺ (onaylı)", " £ (güncel)", " € - (KDV hariç)",
+        " % (yıllık)",
     ];
 
     private static readonly string[] PriceJoiners = [" ", " - ", " + ", ", ", " / "];

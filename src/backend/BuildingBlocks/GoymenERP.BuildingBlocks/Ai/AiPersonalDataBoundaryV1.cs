@@ -137,7 +137,11 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     private readonly Dictionary<(AiPersonalDataKindV1 Kind, string Folded), string> tokensByValue = new();
     private readonly Dictionary<string, string> valuesByToken = new(StringComparer.Ordinal);
 
-    /// <summary>Stands in for an issued token while number runs are masked: a private-use mark, never a digit or a sign.</summary>
+    /// <summary>
+    /// Stands in for an issued token while number runs are masked: a private-use mark, never a digit or a sign, so it
+    /// splits runs. Inspection takes issued tokens out with a space (which joins runs, the stricter side) except a masked
+    /// closed value, whose own mark keeps the unit context after a list (see Detect).
+    /// </summary>
     private const string IssuedTokenShield = "\uE001";
     private readonly Dictionary<string, Guid> partiesByCode = new(StringComparer.Ordinal);
     private readonly Dictionary<AiPersonalDataKindV1, int> counters = new();
@@ -482,7 +486,7 @@ public static partial class AiPersonalDataPatternsV1
     /// punctuation or symbol (<see cref="OtherSeparatorClass"/>), optionally after a plus sign. No letter boundary: a
     /// number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|(?:[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @"))+[^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|(?:[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @"))+[^\S\r\n]*(?=[0-9]|\([^\S\r\n]*[0-9])|[^\S\r\n]+(?=[0-9]|\([^\S\r\n]*[0-9]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
 
     /// <summary>

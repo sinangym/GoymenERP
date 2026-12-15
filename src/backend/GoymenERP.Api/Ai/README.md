@@ -79,7 +79,7 @@ date when, with it, one other value or two or more formatted amounts stay below 
 adet", "15.01.2027 08:30, 1.250 adet"); three or more formatted amounts followed by a unit go as Sinan's list (rule A),
 the clock not counted, the same accepted risk. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
 ("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
-risk. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
+risk. Residual risk (S10/S12): digits deliberately split by letters (or by token-shaped text that this session did not issue, whose letters split it the same way) stay separate groups; a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
 2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts of fewer than ten digits
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
