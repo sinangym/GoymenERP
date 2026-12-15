@@ -15,21 +15,28 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed class AiAgentFlagTests
 {
-    public static TheoryData<Exception, string> FailureKinds => new()
-    {
-        { new TimeoutException(), "timeout" },
-        { new TaskCanceledException("SENTETIK", new TimeoutException()), "timeout" },
-        { new OperationCanceledException(), "cancelled" },
-        { new HttpRequestException(), "transport" },
-        { new System.Text.Json.JsonException(), "payload" },
-        { new InvalidOperationException(), "state" },
-        { new ArgumentException(), "other" },
-    };
-
+    // Rows are plain strings so test discovery lists one case per row (the verifier binds discovery to execution).
     [Theory]
-    [MemberData(nameof(FailureKinds))]
-    public void A_failure_is_logged_as_a_fixed_kind_without_reflection_or_content(Exception exception, string kind)
+    [InlineData("timeout", "timeout")]
+    [InlineData("cancelled-by-timeout", "timeout")]
+    [InlineData("cancelled", "cancelled")]
+    [InlineData("transport", "transport")]
+    [InlineData("payload", "payload")]
+    [InlineData("state", "state")]
+    [InlineData("other", "other")]
+    public void A_failure_is_logged_as_a_fixed_kind_without_reflection_or_content(string failure, string kind)
     {
+        Exception exception = failure switch
+        {
+            "timeout" => new TimeoutException(),
+            "cancelled-by-timeout" => new TaskCanceledException("SENTETIK", new TimeoutException()),
+            "cancelled" => new OperationCanceledException(),
+            "transport" => new HttpRequestException(),
+            "payload" => new System.Text.Json.JsonException(),
+            "state" => new InvalidOperationException(),
+            _ => new ArgumentException(),
+        };
+
         Assert.Equal(kind, AiNormalFormFallbackV1.FailureKindOf(exception));
     }
 
