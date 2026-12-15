@@ -390,7 +390,10 @@ SUITE_IDENTITY_PERMISSIONS = {
               "finance.manual-receipt.draft.read", "finance.manual-receipt.amount.read",
               "accounting.normal-journal.draft.create", "accounting.normal-journal.draft.approve",
               # IP-27 (Accounting 1.24): the stock cost maker (preparer) and checker (approver) names.
-              "accounting.journal.reverse.propose", "accounting.account-plan.read", "accounting.journal.reverse.approve"),
+              "accounting.journal.reverse.propose", "accounting.account-plan.read", "accounting.journal.reverse.approve",
+              # IP-27 (Accounting 1.25): the setup route names of the disposable preparer.
+              "accounting.fiscal-classifications.manage", "accounting.posting-mappings.read",
+              "accounting.posting-mappings.prepare"),
     # LOG-4a's three Logistics names; the Sales names stay on the two Sales seed actors (the preparer holds none:
     # the picker reads the price-free Logistics approved-lines read under the create name, Sinan §4).
     # ... and the Cari party read the preparer needs to see the customer by name at all: the price-free

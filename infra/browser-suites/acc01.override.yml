@@ -53,6 +53,10 @@ services:
       # IP-27 (Accounting 1.24): the stock cost maker names, on this disposable preparer only.
       IdentitySeed__Roles__5__Permissions__9: accounting.journal.reverse.propose
       IdentitySeed__Roles__5__Permissions__10: accounting.account-plan.read
+      # IP-27 (Accounting 1.25): the setup route names, on this disposable preparer only.
+      IdentitySeed__Roles__5__Permissions__11: accounting.fiscal-classifications.manage
+      IdentitySeed__Roles__5__Permissions__12: accounting.posting-mappings.read
+      IdentitySeed__Roles__5__Permissions__13: accounting.posting-mappings.prepare
       IdentitySeed__Roles__6__Id: b3000000-0000-4000-8000-00000000ac02
       IdentitySeed__Roles__6__Code: BROWSER_ACC01_APPROVER
       IdentitySeed__Roles__6__Name: SENTETIK ACC01 Approver

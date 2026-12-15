@@ -78,7 +78,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:H81AhH-3off1SY0zTKptKDv0vG9L4QNO-yBzfGKMmp8";
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:GgCEYHGKU2j3X_sjZWZTUdFCvXklGwD4q7r2hrp6LSE";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -90,7 +91,8 @@ internal static class ShellCapabilityRegistryAuthorities
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:TJSo4-MVFhFFfrmXGOJTS2EbUsvar-EWWGJFpxqY9gw";
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:ZMFtlWlM0QHT-haDDWIe8XyXlGwVm8EvcMDrKFSDjX8";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -687,8 +689,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:8HZEpwxPZPOxbfryfAHnHdKutUzl_8D3LKfQl-gCo0g";
+        "sha256:tvpkz8Js3ym7zBdk6m2sVfR09itxlDq4XpmJS4SatAE";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -724,8 +727,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:56ez_n05C8B7RfMP4Q60gpab94bNYQHpwjZJTz0aDOU";
+        "sha256:jZl6rlxuve5nwSEw_GLnyNmEQ0v69NApeCzNwK3bPbw";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -764,8 +768,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:CLSRxjHrtiy7jtux9ighz81mq7-0GVP6aRO1V1oXTFA";
+        "sha256:C5XwajfATCrJlBfKHTmU3dOZHy8sZnEkPRBcLa0zfDo";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -804,8 +809,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:FQpAHwRPA1AVglQzlQzodjiSzEfvI8ekQyQPPOn4dA8";
+        "sha256:Ri3URFirnk1r_DHgVFseEoCtl5Qsx1MiYMrirnx_5oE";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -857,8 +863,9 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // IP-27 PR2: Purchasing 1.28 publishes its seven incoming invoice declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR3: Accounting 1.24 publishes its ten stock cost routes (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // IP-27 PR4: Logistics 1.18 publishes its subcontract delivery and plan excess declarations and Manufacturing 1.16 the order reopen control (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // IP-27 PR5: Accounting 1.25 publishes its account plan, fiscal classification, posting mapping, source voucher and journal reversal declarations (ids, routes, permissions unchanged; ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:kfT_-dnotl_jU-2zQ5L-Bjo5gYSCrRZBORUyB6nldzM"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:1IMMAoxdvztX7SQcOwmC3EPBEtIXd5-345ZYR-PtveI"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
         "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";

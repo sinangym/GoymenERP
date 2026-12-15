@@ -9,6 +9,8 @@
  */
 
 import { expect, test, type BrowserContext, type Page, type Response, type Route } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { apiAs, readJournals } from '../src/arrange.js'
 import { readEnvironment } from '../src/env.js'
 
 const env = readEnvironment()
@@ -94,5 +96,62 @@ test.describe.serial('IP-27 Accounting 1.24 stock cost routes (real API, real SQ
     } finally {
       await ungranted.close()
     }
+  })
+})
+
+/**
+ * IP-27 PR5 (Accounting 1.25): the setup routes and the journal reversal approval screen, which reopens its proposal
+ * through the new owner read GET /api/v1/accounting/journal-reversal-proposals/{proposalId}. The disposable preparer
+ * proposes one reversal of the seed's posted journal through the real API (the maker); the disposable approver opens
+ * the approval screen by the proposal id, the owner read answers 200 and the screen shows the stored reason; the
+ * preparer, who holds no approve name, sees that route as not found. No approval is sent.
+ */
+test.describe.serial('IP-27 Accounting 1.25 setup routes and reversal approval reopen (real API, real SQL)', () => {
+  const SETUP = ['/muhasebe/hesap-plani', '/muhasebe/mali-siniflandirma', '/muhasebe/hesap-eslemeleri', '/muhasebe/kaynak-fisler'] as const
+  const REASON = `SENTETIK IP-27 onay ekranı okuma ${Date.now()}`
+  let proposalId = ''
+
+  test('IP27-ACC-04 the preparer opens the setup routes it holds', async ({ page, context }) => {
+    await asActor(context, env.seed.preparerActor)
+    const seen = watch(page)
+    for (const route of SETUP) await expectOpen(page, route)
+    expect(seen.refused, 'no Accounting read of a published route is refused or failed').toEqual([])
+    expect(seen.writes, 'the walk sends no Accounting command').toEqual([])
+  })
+
+  test('IP27-ACC-05 the approver reopens a real reversal proposal on the published approval screen', async ({ page, context }) => {
+    const maker = await apiAs(env, env.seed.preparerActor, env.seed.companyId)
+    try {
+      const journals = await readJournals(env, env.seed.preparerActor)
+      expect(journals.length).toBeGreaterThan(0)
+      proposalId = randomUUID()
+      const proposed = await maker.post('/api/v1/accounting/journal-reversal-proposals', {
+        data: {
+          proposalId, sourceJournalId: journals[0].journalId, periodId: env.seed.openPeriodId,
+          transactionDate: env.seed.normalOccurredOn, accountingDate: env.seed.normalOccurredOn, valueDate: null, reason: REASON,
+        },
+        headers: { 'Idempotency-Key': `acc01-ip27-propose-${proposalId}` },
+      })
+      expect(proposed.status(), `propose: ${await proposed.text()}`).toBe(201)
+    } finally {
+      await maker.dispose()
+    }
+
+    await asActor(context, env.seed.approverActor)
+    const seen = watch(page)
+    const read = page.waitForResponse((response) => new URL(response.url()).pathname
+      === `/api/v1/accounting/journal-reversal-proposals/${proposalId}` && response.request().method() === 'GET')
+    await page.goto(`/muhasebe/ters-kayit-onay/${proposalId}`)
+    expect((await read).status(), 'the owner read answers the approver').toBe(200)
+    await expect(page.getByRole('heading', { level: 1, name: 'Ters kayıt onayı', exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(REASON, { exact: true })).toBeVisible()
+    expect(seen.refused).toEqual([])
+    expect(seen.writes, 'opening the approval screen sends no command').toEqual([])
+  })
+
+  test('IP27-ACC-06 the preparer without the approve name sees the approval route as not found', async ({ page, context }) => {
+    expect(proposalId).not.toBe('')
+    await asActor(context, env.seed.preparerActor)
+    await expectNotFound(page, `/muhasebe/ters-kayit-onay/${proposalId}`)
   })
 })
