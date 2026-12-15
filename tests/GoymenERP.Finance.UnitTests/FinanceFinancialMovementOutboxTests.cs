@@ -70,27 +70,101 @@ public sealed class FinanceFinancialMovementOutboxTests
     }
 
     [Fact]
-    public void A_virman_under_the_approval_rule_is_published_only_by_its_approval_by_another_person()
+    public void A_waiting_virman_is_published_by_its_recorder_and_a_decided_one_is_never_published_as_recorded()
     {
-        // FNS-D208: recorded by "SENTETIK-treasurer", waiting, then approved or rejected by the context actor.
+        // FNS-D220: the recorded event leaves with the record, while the virman waits (Pending); never again later.
         using var db = Database();
-        var recorded = Transfer() with { RecordedBy = "SENTETIK-treasurer" };
-        var pending = recorded with { Approval = new(CashTransferApprovalStatusV1.Pending, null, null, null, null) };
-        var rejected = recorded with { Version = "2", Approval = new(CashTransferApprovalStatusV1.Rejected, Context.ActorId,
+        var pending = Transfer() with { Approval = new(CashTransferApprovalStatusV1.Pending, null, null, null, null) };
+        var approved = pending with { Approval = new(CashTransferApprovalStatusV1.Approved, "SENTETIK-checker",
+            RecordedAt.AddHours(1), null, null) };
+        var rejected = pending with { Approval = new(CashTransferApprovalStatusV1.Rejected, "SENTETIK-checker",
             RecordedAt.AddHours(1), "SENTETIK ret", new DateOnly(2026, 11, 18)) };
-        var approvedByRecorder = recorded with { Version = "2", Approval = new(CashTransferApprovalStatusV1.Approved,
-            "SENTETIK-treasurer", RecordedAt.AddHours(1), null, null) };
-        foreach (var source in new[] { pending, rejected, approvedByRecorder })
+        foreach (var source in new[] { approved, rejected })
             Assert.Throws<InvalidOperationException>(() => FinanceFinancialMovementOutboxV1.Transfer(db, Context, source));
         Assert.Empty(db.ChangeTracker.Entries());
 
-        var approved = recorded with { Version = "2", Approval = new(CashTransferApprovalStatusV1.Approved, Context.ActorId,
-            RecordedAt.AddHours(1), null, null) };
-        FinanceFinancialMovementOutboxV1.Transfer(db, Context, approved);
+        FinanceFinancialMovementOutboxV1.Transfer(db, Context, pending);
         var row = Assert.Single(db.OutboxMessages.Local);
-        // The event keeps the record's own time; the approval only releases it.
-        Assert.Equal((approved.Id, 2L, RecordedAt), (row.AggregateId, row.AggregateVersion, row.OccurredAtUtc));
-        Assert.Equal(approved, JsonSerializer.Deserialize<FinanceCashTransferRecordedV1>(row.PayloadJson, Json)!.Source);
+        Assert.Equal((pending.Id, 1L, RecordedAt, FinanceFinancialMovementEventsV1.CashTransferRecorded),
+            (row.AggregateId, row.AggregateVersion, row.OccurredAtUtc, row.EventType));
+        Assert.Equal(pending, JsonSerializer.Deserialize<FinanceCashTransferRecordedV1>(row.PayloadJson, Json)!.Source);
+    }
+
+    [Fact]
+    public void A_rejected_same_currency_virman_publishes_one_counter_event_with_its_recorded_legs_and_this_contract_refuses_an_exchange()
+    {
+        // FNS-D220: recorded by "SENTETIK-treasurer", rejected by the context actor; the counter event is the aggregate's
+        // second fact at the decision instant and carries the recorded legs. A rejected exchange has its own contract.
+        using var db = Database();
+        var decidedAt = RecordedAt.AddDays(1);
+        var recorded = Transfer() with { RecordedBy = "SENTETIK-treasurer" };
+        var rejected = recorded with { Approval = new(CashTransferApprovalStatusV1.Rejected, Context.ActorId, decidedAt,
+            "SENTETIK ret", new DateOnly(2026, 11, 18)) };
+        foreach (var source in new[]
+                 {
+                     recorded with { Approval = new(CashTransferApprovalStatusV1.Pending, null, null, null, null) },
+                     recorded with { Approval = new(CashTransferApprovalStatusV1.Approved, Context.ActorId, decidedAt, null, null) },
+                     recorded,
+                     rejected with { Approval = rejected.Approval! with { DecidedBy = "SENTETIK-treasurer" } },
+                     rejected with { RecordedBy = Context.ActorId },
+                     rejected with { Approval = rejected.Approval! with { ReversalOccurredOn = new DateOnly(2026, 11, 16) } },
+                     rejected with { TransferConfirmed = false },
+                     rejected with { CompanyId = Guid.NewGuid() },
+                     rejected with { Preparation = rejected.Preparation with { Rate = "2" } },
+                     Exchange() with { RecordedBy = "SENTETIK-treasurer", Approval = rejected.Approval },
+                 })
+            Assert.Throws<InvalidOperationException>(() =>
+                FinanceFinancialMovementOutboxV1.TransferRejectionReversed(db, Context, source));
+        Assert.Empty(db.ChangeTracker.Entries());
+
+        FinanceFinancialMovementOutboxV1.TransferRejectionReversed(db, Context, rejected);
+        var row = Assert.Single(db.OutboxMessages.Local);
+        Assert.Equal((rejected.Id, 2L, decidedAt, FinanceFinancialMovementEventsV1.CashTransferRejectionReversed),
+            (row.AggregateId, row.AggregateVersion, row.OccurredAtUtc, row.EventType));
+        var payload = JsonSerializer.Deserialize<FinanceCashTransferRejectionReversedV1>(row.PayloadJson, Json)!;
+        Assert.Equal(row.Id, payload.EventId);
+        Assert.Equal(rejected, payload.Source);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rejected_exchange_publishes_one_counter_event_with_its_recorded_rate_and_TL_references_and_its_approved_book_value(
+        bool withBookValue)
+    {
+        // FNS-D221/D223: the exchange's counter event mirrors the recorded legs, rate and TL references (no new rate, no
+        // exchange difference) and names the approved book value that the same rejection turned around.
+        using var db = Database();
+        var decidedAt = RecordedAt.AddDays(1);
+        var recorded = Exchange() with { RecordedBy = "SENTETIK-treasurer" };
+        var rejected = recorded with { Approval = new(CashTransferApprovalStatusV1.Rejected, Context.ActorId, decidedAt,
+            "SENTETIK ret", new DateOnly(2026, 11, 18)) };
+        var bookValue = new CashExchangeBookValueViewV1(Guid.NewGuid(), Company, rejected.Id, "1", new string('a', 64), "1000.00",
+            new CashExchangeBookValueEvidenceV1(Guid.NewGuid(), 1, new string('d', 64)), "SENTETIK defter", "SENTETIK-maker",
+            RecordedAt, CashExchangeBookValueStatusV1.Approved, "2", "SENTETIK-checker", decidedAt, null);
+        foreach (var (source, value) in new (CashTransferView, CashExchangeBookValueViewV1?)[]
+                 {
+                     (recorded with { Approval = new(CashTransferApprovalStatusV1.Pending, null, null, null, null) }, null),
+                     (rejected with { Approval = rejected.Approval! with { DecidedBy = "SENTETIK-treasurer" } }, null),
+                     (rejected with { Exchange = null }, null),
+                     (Transfer() with { RecordedBy = "SENTETIK-treasurer", Approval = rejected.Approval }, null),
+                     (rejected, bookValue with { Status = CashExchangeBookValueStatusV1.Pending }),
+                     (rejected, bookValue with { TransferId = Guid.NewGuid() }),
+                     (rejected, bookValue with { CompanyId = Guid.NewGuid() }),
+                 })
+            Assert.Throws<InvalidOperationException>(() =>
+                FinanceFinancialMovementOutboxV1.ExchangeRejectionReversed(db, Context, source, value));
+        Assert.Empty(db.ChangeTracker.Entries());
+
+        FinanceFinancialMovementOutboxV1.ExchangeRejectionReversed(db, Context, rejected, withBookValue ? bookValue : null);
+        var row = Assert.Single(db.OutboxMessages.Local);
+        Assert.Equal((rejected.Id, 2L, decidedAt, FinanceFinancialMovementEventsV1.CashExchangeRejectionReversed),
+            (row.AggregateId, row.AggregateVersion, row.OccurredAtUtc, row.EventType));
+        var payload = JsonSerializer.Deserialize<FinanceCashExchangeRejectionReversedV1>(row.PayloadJson, Json)!;
+        Assert.Equal(row.Id, payload.EventId);
+        Assert.Equal(rejected, payload.Source);
+        Assert.Equal(recorded.Exchange, payload.Source.Exchange);
+        Assert.Equal(withBookValue ? bookValue : null, payload.ReversedBookValue);
     }
 
     [Fact]
@@ -115,6 +189,26 @@ public sealed class FinanceFinancialMovementOutboxTests
             new("SENTETIK-source-profile", "7"), CashTransferAccountKind.Cash, TargetAccount, new("1250.50", Currency),
             new("SENTETIK-target-profile", "9"), null, new(2026, 11, 17), null, null, "SENTETIK virman"),
         Context.ActorId, RecordedAt, true, "1");
+    private static readonly Guid Euro = Guid.Parse("c0280000-0000-4000-8000-000000000006");
+
+    private static CashTransferView Exchange()
+    {
+        var transfer = Transfer();
+        MoneyText source = new("1000.00", Currency), target = new("25.00", Euro);
+        var comparison = new CashTransferComparisonSourceV1(Euro, "40.000000", new DateOnly(2026, 11, 17), "Tcmb",
+            Guid.Parse("c0280000-0000-4000-8000-000000000007"), "1", new DateOnly(2026, 11, 16), "SENTETIK-tcmb");
+        var identity = new CashTransferComparisonSourceV1(Currency, "1", new DateOnly(2026, 11, 17), "FunctionalCurrency",
+            null, null, null, null);
+        var snapshot = CashTransferExchangeCalculatorV1.Calculate(Company, new DateOnly(2026, 11, 17), source, target,
+            new("SENTETIK-source-profile", "7"), new("SENTETIK-target-profile", "9"), identity, comparison);
+        return transfer with
+        {
+            Preparation = transfer.Preparation with { Kind = CashTransferKind.CurrencyExchange, SourceMoney = source,
+                TargetMoney = target, Rate = "40" },
+            Exchange = snapshot,
+        };
+    }
+
     private static FinanceDbContext Database()
     {
         var company = new CompanyContext(); company.Set(Company);

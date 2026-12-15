@@ -42,7 +42,7 @@ public sealed class FinanceCashTransferWorkInboxSourceV1Tests : FinanceWorkInbox
             db.CashTransferDecisions.Add(Decision(decided, decision));
         }
 
-        // A virman recorded before the rule, and a currency exchange: neither waits.
+        // A virman and a currency exchange recorded before the rule (FNS-D222): neither waits.
         var legacy = Transfer(company, at, Maker, "100");
         legacy.RequiresApproval = false;
         var exchange = Transfer(company, at, Maker, "100");
@@ -96,7 +96,34 @@ public sealed class FinanceCashTransferWorkInboxSourceV1Tests : FinanceWorkInbox
     }
 
     [Fact]
-    public async Task The_decision_read_offers_a_waiting_virman_keeps_a_decided_one_for_its_replay_and_ignores_an_exchange()
+    public async Task A_waiting_currency_exchange_is_offered_with_its_source_amount_and_names_its_target_currency()
+    {
+        // FNS-D221: an exchange recorded under the rule waits as well; the rule's actual is the source leg's amount.
+        var euro = Guid.Parse("c0280000-0000-4000-8000-0000000000e1");
+        var exchange = Transfer(Company, Start, Maker, "1000.00");
+        exchange.Kind = CashTransferKinds.CurrencyExchange;
+        exchange.TargetCurrencyId = euro;
+        exchange.TargetAmountText = "25.00";
+        exchange.RateText = "40";
+        var sameCurrencyBroken = Transfer(Company, Start.AddMinutes(1), Maker, "10");
+        sameCurrencyBroken.TargetCurrencyId = euro;
+
+        // A same-currency row whose legs differ in currency is unreadable: the source fails closed.
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Unavailable,
+            (await ListAnyAsync(db => db.CashTransfers.Add(sameCurrencyBroken))).Outcome);
+
+        var result = await ListAsync(db => db.CashTransfers.Add(exchange));
+
+        var item = Assert.Single(result.Items!);
+        Assert.Equal(exchange.Id, item.ItemId);
+        Assert.Equal("1000", Assert.Single(item.Rules).Actual);
+        Assert.Equal(["cash-transfer", "source-account", "target-account", "currency", "target-currency"],
+            item.References.Select(reference => reference.Role));
+        Assert.Equal((Try, euro), (item.References[3].RecordId, item.References[4].RecordId));
+    }
+
+    [Fact]
+    public async Task The_decision_read_offers_a_waiting_virman_keeps_a_decided_one_for_its_replay_and_ignores_a_legacy_exchange()
     {
         var database = $"finance-cash-transfer-inbox-{Guid.NewGuid():N}";
         var pending = Transfer(Company, Start, Maker, "10");

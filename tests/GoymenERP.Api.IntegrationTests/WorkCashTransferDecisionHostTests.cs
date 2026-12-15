@@ -22,7 +22,7 @@ public sealed class WorkCashTransferDecisionHostTests
         new(CashTransferKind.SameCurrency, CashTransferAccountKind.Bank, SourceAccount, new("125.00", Currency),
             new("SENTETIK", "1"), CashTransferAccountKind.Cash, TargetAccount, new("125.00", Currency), new("SENTETIK", "1"),
             null, OccurredOn, null, null, "SENTETIK virman"),
-        Maker, At, true, "2",
+        Maker, At, true, "1",
         Approval: new(approve ? CashTransferApprovalStatusV1.Approved : CashTransferApprovalStatusV1.Rejected, Actor,
             At.AddHours(1), approve ? null : Reason, approve ? null : new DateOnly(2026, 12, 15)));
 
@@ -58,9 +58,36 @@ public sealed class WorkCashTransferDecisionHostTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_currency_exchange_is_decided_when_the_owner_legs_match_the_item_and_its_target_currency(bool matches)
+    {
+        // FNS-D221: an exchange waits like a same-currency virman; the item names its target currency as a fifth reference.
+        var run = new Rig();
+        var euro = Guid.NewGuid();
+        run.Source.TargetCurrency = matches ? euro : Guid.NewGuid();
+        var v = Value(approve: true);
+        v = v with { Preparation = v.Preparation with { Kind = CashTransferKind.CurrencyExchange, TargetMoney = new("3.10", euro),
+            Rate = "40" } };
+        run.Owner.Answer = new(CommandOutcome.Succeeded, v, false, "SENTETIK-work", []);
+
+        if (matches)
+        {
+            var result = await run.Host.DecideAsync(run.Source.Kind, Id, new("1", true, null), "key", default);
+            Assert.Equal(("Approved", false), (result.State, result.Replayed));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<WorkDecisionException>(() =>
+                run.Host.DecideAsync(run.Source.Kind, Id, new("1", true, null), "key", default));
+            Assert.Equal(503, error.Status);
+        }
+    }
+
+    [Theory]
     [InlineData("company")] [InlineData("id")] [InlineData("kind")] [InlineData("status")] [InlineData("actor")]
     [InlineData("recorder")] [InlineData("time")] [InlineData("version")] [InlineData("source")] [InlineData("target")]
-    [InlineData("amount")] [InlineData("reversal")] [InlineData("reason")] [InlineData("correlation")]
+    [InlineData("amount")] [InlineData("reversal")] [InlineData("reason")] [InlineData("correlation")] [InlineData("currency")]
     public async Task An_unproven_owner_answer_never_becomes_a_work_rejection_success(string fault)
     {
         var run = new Rig();
@@ -74,7 +101,9 @@ public sealed class WorkCashTransferDecisionHostTests
             "actor" => v with { Approval = v.Approval! with { DecidedBy = "SENTETIK-other" } },
             "recorder" => v with { RecordedBy = Actor },
             "time" => v with { Approval = v.Approval! with { DecidedAtUtc = At.AddDays(-1) } },
-            "version" => v with { Version = "1" },
+            "version" => v with { Version = "2" },
+            "currency" => v with { Preparation = v.Preparation with { SourceMoney = new("125.00", Guid.NewGuid()),
+                TargetMoney = new("125.00", Guid.NewGuid()) } },
             "source" => v with { Preparation = v.Preparation with { SourceAccountId = Guid.NewGuid() } },
             "target" => v with { Preparation = v.Preparation with { TargetAccountId = Guid.NewGuid() } },
             "amount" => v with { Preparation = v.Preparation with { SourceMoney = new("126", Currency) } },
@@ -162,6 +191,7 @@ public sealed class WorkCashTransferDecisionHostTests
     {
         public bool Pending = true;
         public string Version = "1";
+        public Guid? TargetCurrency;
         public string Permission = FinancePermissionNames.CashTransferApprove;
         public string Module => "finance";
         public string Kind => WorkDecisionHostV1.CashTransfer;
@@ -176,6 +206,8 @@ public sealed class WorkCashTransferDecisionHostTests
                         new("source-account", "SENTETIK banka", SourceAccount, null),
                         new("target-account", "SENTETIK kasa", TargetAccount, null),
                         new("currency", "SENTETIK", Currency, null),
+                        .. (TargetCurrency is { } target ? [new WorkApprovalReferenceV1("target-currency", "SENTETIK", target, null)]
+                            : Array.Empty<WorkApprovalReferenceV1>()),
                     ]), Version, Pending));
 
         public Task<WorkInboxSourceResultV1> ListPendingAsync(WorkInboxSourceContextV1 c, int max, CancellationToken t) =>

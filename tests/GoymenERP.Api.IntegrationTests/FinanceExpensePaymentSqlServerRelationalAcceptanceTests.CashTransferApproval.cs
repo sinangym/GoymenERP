@@ -58,16 +58,74 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
 
         Assert.Equal(2, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.CashTransferDecisions WHERE Decision = 3 AND ReversalOccurredOn IS NOT NULL"));
-        // The transfers stay on their own day; nothing is published for a rejected virman.
+        // The transfers stay on their own day. FNS-D220: each kept its recorded event (version 1) and each rejection added its
+        // counter event (version 2) in the save that booked the reversal; the refused first attempt added none.
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransfers WHERE OccurredOn = @day",
             ("@day", OccurredOn.ToDateTime(TimeOnly.MinValue))));
-        Assert.Equal(0, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-transfer.recorded.v1'"));
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-transfer.recorded.v1' AND AggregateVersion = 1"));
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-transfer.rejection-reversed.v1' AND AggregateVersion = 2"));
         // A holds its funded 1000 again and B nothing: B cannot pay one kurus.
         await using var probe = run.OpenTransferApprovals(Approver);
         Assert.Equal(TreasuryBalanceOutcome.Sufficient, await probe.CheckAsync(first, "1000"));
         Assert.Equal(TreasuryBalanceOutcome.Insufficient, await probe.CheckAsync(first, "1000.01"));
         Assert.Equal(TreasuryBalanceOutcome.Insufficient, await probe.CheckAsync(second, "0.01"));
+    }
+
+    [SqlServerFact]
+    public async Task A_rejected_currency_exchange_mirrors_both_legs_at_the_recorded_rate_and_counters_its_approved_book_value()
+    {
+        // FNS-D221/D223: the exchange waits as well; its rejection turns the recorded legs, rate and TL references around
+        // exactly (no exchange difference), writes the counter record of its approved book value (the original stays) and
+        // publishes one counter event naming that book value.
+        await using var run = await Run.StartAsync();
+        var recorded = await run.RecordBookValueExchangeAsync();
+        Assert.Equal(CashTransferApprovalStatusV1.Pending, recorded.Approval!.Status);
+        var source = recorded.Preparation.SourceAccountId;
+        var target = recorded.Preparation.TargetAccountId;
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await run.ExchangeBalanceAsync(source, ExchangeUsd, "50.01")).Outcome);
+        CashExchangeBookValueViewV1 approved;
+        await using (var maker = run.OpenBookValue("SENTETIK-book-maker"))
+            approved = (await maker.Service.ProposeAsync(maker.Context, Key("reject-book"), BookRequest(recorded), default)).Resource!;
+        await using (var bookChecker = run.OpenBookValue("SENTETIK-book-checker"))
+            approved = (await bookChecker.Service.DecideAsync(bookChecker.Context, Key("reject-book-approve"),
+                new(approved.Id, "1", true, null), default)).Resource!;
+        Assert.Equal(CashExchangeBookValueStatusV1.Approved, approved.Status);
+
+        CashTransferView rejected;
+        await using (var checker = run.OpenTransferApprovals(Approver))
+        {
+            var result = await checker.Service.RejectAsync(checker.Context, Key("exchange-reject"),
+                new(recorded.Id, recorded.Version, "SENTETIK yanlış kur"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+            rejected = result.Resource!;
+        }
+        Assert.Equal((CashTransferApprovalStatusV1.Rejected, recorded.Version, recorded.Exchange, recorded.Preparation),
+            (rejected.Approval!.Status, rejected.Version, rejected.Exchange, rejected.Preparation));
+
+        // The source holds its 150 USD again and the target its 0 TRY.
+        Assert.Equal(TreasuryBalanceOutcome.Sufficient, (await run.ExchangeBalanceAsync(source, ExchangeUsd, "150")).Outcome);
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await run.ExchangeBalanceAsync(target, ExchangeTry, "0.01")).Outcome);
+        // The approved book value stays; its counter record names it and the rejection.
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions WHERE ProposalId = @id AND Approved = 1", ("@id", approved.Id)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CashExchangeBookValueReversals r JOIN finance.CashTransferDecisions d "
+            + "ON d.Id = r.TransferDecisionId AND d.TransferId = r.TransferId WHERE r.ProposalId = @id AND d.Decision = 3 "
+            + "AND r.ReversalOccurredOn = d.ReversalOccurredOn AND r.ReversedBy = d.DecidedBy", ("@id", approved.Id)));
+        var owner = new CompanyContext(); owner.Set(CompanyA);
+        await using var verify = OutboxDatabase(run, owner);
+        var events = await verify.OutboxMessages.Where(row => row.AggregateId == recorded.Id)
+            .OrderBy(row => row.AggregateVersion).ToListAsync();
+        Assert.Equal([(FinanceFinancialMovementEventsV1.CashExchangeRecorded, 1L),
+                (FinanceFinancialMovementEventsV1.CashExchangeRejectionReversed, 2L)],
+            events.Select(row => (row.EventType, row.AggregateVersion)));
+        var counter = System.Text.Json.JsonSerializer.Deserialize<FinanceCashExchangeRejectionReversedV1>(events[1].PayloadJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal(recorded.Exchange, counter.Source.Exchange);
+        Assert.Equal(recorded.Preparation, counter.Source.Preparation);
+        Assert.Equal(approved, counter.ReversedBookValue);
     }
 
     [SqlServerFact]
@@ -95,6 +153,11 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             "SELECT COUNT(*) FROM finance.CashTransferCommands WHERE CommandName = N'finance.cash-transfer.reject'"));
         Assert.Equal(0, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.cash-transfer.rejected.v1'"));
+        // The counter event rolls back with the reversal (FNS-D220); the recorded event stays.
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-transfer.rejection-reversed.v1'"));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-transfer.recorded.v1'"));
     }
 
     [SqlServerFact]

@@ -40,7 +40,7 @@ public sealed class CashTransferApprovalServiceTests
     private static readonly DateOnly Today = new(2026, 12, 1);
 
     [Fact]
-    public async Task A_recorded_virman_waits_for_approval_publishes_nothing_yet_and_an_exchange_or_legacy_transfer_never_waits()
+    public async Task A_recorded_virman_waits_for_approval_publishes_its_recorded_event_at_once_and_a_legacy_transfer_never_waits()
     {
         await using var run = await Run.StartAsync();
         var virman = await run.RecordAsync("record");
@@ -50,8 +50,10 @@ public sealed class CashTransferApprovalServiceTests
         await using (var db = run.Context())
         {
             Assert.True((await db.CashTransfers.SingleAsync()).RequiresApproval);
-            // FNS-D208: a virman that may still be rejected is never published to Accounting.
-            Assert.Empty(await db.OutboxMessages.ToListAsync());
+            // FNS-D220: the recorded event is published when the virman is recorded, at the recorded version.
+            var recorded = Assert.Single(await db.OutboxMessages.ToListAsync());
+            Assert.Equal((virman.Id, FinanceFinancialMovementEventsV1.CashTransferRecorded, 1L),
+                (recorded.AggregateId, recorded.EventType, recorded.AggregateVersion));
             Assert.Empty(await db.CashTransferDecisions.ToListAsync());
         }
 
@@ -76,7 +78,7 @@ public sealed class CashTransferApprovalServiceTests
     }
 
     [Fact]
-    public async Task Another_person_approves_once_with_one_decision_one_audit_and_the_source_event_and_the_key_replays()
+    public async Task Another_person_approves_once_with_one_decision_and_one_audit_publishes_nothing_new_and_the_key_replays()
     {
         await using var run = await Run.StartAsync();
         var virman = await run.RecordAsync("record");
@@ -86,7 +88,8 @@ public sealed class CashTransferApprovalServiceTests
         await using (var approvals = run.Approvals(Checker))
             approved = await approvals.Service.ApproveAsync(approvals.Context, Key("approve"), request, CancellationToken.None);
 
-        Assert.Equal((CommandOutcome.Succeeded, false, "2"), (approved.Outcome, approved.IsReplay, approved.Resource!.Version));
+        // The decision keeps the recorded version (the recorded event and the journal binding name it).
+        Assert.Equal((CommandOutcome.Succeeded, false, "1"), (approved.Outcome, approved.IsReplay, approved.Resource!.Version));
         Assert.Equal((CashTransferApprovalStatusV1.Approved, Checker, (string?)null, (DateOnly?)null),
             (approved.Resource.Approval!.Status, approved.Resource.Approval.DecidedBy, approved.Resource.Approval.RejectionReason,
                 approved.Resource.Approval.ReversalOccurredOn));
@@ -95,13 +98,17 @@ public sealed class CashTransferApprovalServiceTests
         await using (var again = run.Approvals(Checker))
         {
             var replay = await again.Service.ApproveAsync(again.Context, Key("approve"), request, CancellationToken.None);
-            Assert.Equal((CommandOutcome.Succeeded, true, approved.OriginalCorrelationId, "2"),
+            Assert.Equal((CommandOutcome.Succeeded, true, approved.OriginalCorrelationId, "1"),
                 (replay.Outcome, replay.IsReplay, replay.OriginalCorrelationId, replay.Resource!.Version));
-            // A new key on the decided virman is a stale version: refused, and its own replay answers the same refusal.
-            var stale = await again.Service.ApproveAsync(again.Context, Key("approve-again"), request, CancellationToken.None);
-            Assert.Equal((CommandOutcome.VersionConflict, "version_conflict"), (stale.Outcome, Assert.Single(stale.Issues).Code));
-            var staleReplay = await again.Service.ApproveAsync(again.Context, Key("approve-again"), request,
+            // A new key on the decided virman is refused: it no longer waits (one decision only).
+            var again2 = await again.Service.ApproveAsync(again.Context, Key("approve-again"), request, CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, CashTransferApprovalService.NotPendingCode),
+                (again2.Outcome, Assert.Single(again2.Issues).Code));
+            var stale = await again.Service.ApproveAsync(again.Context, Key("approve-stale"), request with { ExpectedVersion = "2" },
                 CancellationToken.None);
+            Assert.Equal((CommandOutcome.VersionConflict, "version_conflict"), (stale.Outcome, Assert.Single(stale.Issues).Code));
+            var staleReplay = await again.Service.ApproveAsync(again.Context, Key("approve-stale"),
+                request with { ExpectedVersion = "2" }, CancellationToken.None);
             Assert.Equal((CommandOutcome.VersionConflict, true), (staleReplay.Outcome, staleReplay.IsReplay));
         }
 
@@ -109,9 +116,10 @@ public sealed class CashTransferApprovalServiceTests
         var decision = await db.CashTransferDecisions.SingleAsync();
         Assert.Equal((CashTransferDecisions.Approved, Maker, Checker, (DateOnly?)null, (string?)null),
             (decision.Decision, decision.RecordedBy, decision.DecidedBy, decision.ReversalOccurredOn, decision.Reason));
+        // FNS-D220: only the recorded event (published at record); the approval adds none.
         var sourceEvent = await db.OutboxMessages.SingleAsync();
-        Assert.Equal((virman.Id, FinanceFinancialMovementEventsV1.CashTransferRecorded),
-            (sourceEvent.AggregateId, sourceEvent.EventType));
+        Assert.Equal((virman.Id, FinanceFinancialMovementEventsV1.CashTransferRecorded, 1L),
+            (sourceEvent.AggregateId, sourceEvent.EventType, sourceEvent.AggregateVersion));
         var audit = await db.Set<AuditEvent>().SingleAsync(row => row.EventType == "finance.cash-transfer.approved.v1");
         Assert.Equal(Checker, audit.ActorId);
         Assert.Contains($"\"recordedBy\":\"{Maker}\"", audit.ApprovalContextJson, StringComparison.Ordinal);
@@ -140,7 +148,7 @@ public sealed class CashTransferApprovalServiceTests
     }
 
     [Fact]
-    public async Task A_rejection_writes_its_reversal_on_the_Istanbul_business_day_of_the_server_clock_and_is_never_published()
+    public async Task A_rejection_writes_its_reversal_on_the_Istanbul_business_day_of_the_server_clock_and_publishes_its_counter_event()
     {
         await using var run = await Run.StartAsync();
         var virman = await run.RecordAsync("record");
@@ -154,7 +162,7 @@ public sealed class CashTransferApprovalServiceTests
                 new(virman.Id, virman.Version, "  SENTETIK yanlis kasa  "), CancellationToken.None);
 
         Assert.Equal(CommandOutcome.Succeeded, rejected.Outcome);
-        Assert.Equal((CashTransferApprovalStatusV1.Rejected, "SENTETIK yanlis kasa", (DateOnly?)istanbulDay, "2"),
+        Assert.Equal((CashTransferApprovalStatusV1.Rejected, "SENTETIK yanlis kasa", (DateOnly?)istanbulDay, "1"),
             (rejected.Resource!.Approval!.Status, rejected.Resource.Approval.RejectionReason,
                 rejected.Resource.Approval.ReversalOccurredOn, rejected.Resource.Version));
         // FNS-D215 + FNS-D11: the target account pays the reversal; its balance is checked on the rejection day.
@@ -166,7 +174,18 @@ public sealed class CashTransferApprovalServiceTests
             (decision.Decision, decision.ReversalOccurredOn, decision.Reason, decision.RecordedBy, decision.DecidedBy));
         // The transfer itself is untouched: its own day keeps its money (past days do not change).
         Assert.Equal(OccurredOn, (await db.CashTransfers.SingleAsync()).OccurredOn);
-        Assert.Empty(await db.OutboxMessages.ToListAsync());
+        // FNS-D220: the recorded event stays; the counter event is the aggregate's second fact, at the decision instant, and
+        // carries the recorded legs with the rejection.
+        var events = await db.OutboxMessages.OrderBy(row => row.AggregateVersion).ToListAsync();
+        Assert.Equal([(FinanceFinancialMovementEventsV1.CashTransferRecorded, 1L),
+                (FinanceFinancialMovementEventsV1.CashTransferRejectionReversed, 2L)],
+            events.Select(row => (row.EventType, row.AggregateVersion)));
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 22, 30, 0, TimeSpan.Zero), events[1].OccurredAtUtc);
+        var counter = System.Text.Json.JsonSerializer.Deserialize<FinanceCashTransferRejectionReversedV1>(events[1].PayloadJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal((virman.Id, virman.Preparation.SourceMoney, virman.Preparation.TargetMoney, (DateOnly?)istanbulDay, Checker),
+            (counter.Source.Id, counter.Source.Preparation.SourceMoney, counter.Source.Preparation.TargetMoney,
+                counter.Source.Approval!.ReversalOccurredOn, counter.Source.Approval.DecidedBy));
         var audit = await db.Set<AuditEvent>().SingleAsync(row => row.EventType == "finance.cash-transfer.rejected.v1");
         Assert.Contains("\"reversalOccurredOn\":\"2026-12-02\"", audit.ApprovalContextJson, StringComparison.Ordinal);
     }
@@ -352,6 +371,17 @@ public sealed class CashTransferApprovalServiceTests
             .IsUnique);
         Assert.Equal(FinanceDbContext.IdentityCollation, decision.FindProperty(nameof(CashTransferDecisionRow.DecidedBy))!
             .GetCollation());
+        // FNS-D223: the book value counter record, one per approved book value and one per transfer and rejection.
+        var reversal = model.FindEntityType(typeof(CashExchangeBookValueReversalRow))!;
+        Assert.Equal(("finance", "CashExchangeBookValueReversals"), (reversal.GetSchema(), reversal.GetTableName()));
+        Assert.Equal(FinanceDbContext.CashExchangeBookValueReversalCheck,
+            Assert.Single(reversal.GetCheckConstraints(), check => check.Name == "CK_CashExchangeBookValueReversals_Shape").Sql);
+        Assert.Equal([nameof(CashExchangeBookValueReversalRow.CompanyId), nameof(CashExchangeBookValueReversalRow.ProposalId)],
+            reversal.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.All(new[] { "UX_CashExchangeBookValueReversals_Transfer", "UX_CashExchangeBookValueReversals_TransferDecision" },
+            name => Assert.True(Assert.Single(reversal.GetIndexes(), index => index.GetDatabaseName() == name).IsUnique));
+        Assert.Equal([typeof(CashExchangeBookValueDecisionRow), typeof(CashTransferDecisionRow)],
+            reversal.GetForeignKeys().Select(key => key.PrincipalEntityType.ClrType).OrderBy(type => type.Name));
 
         var migration = new AddCashTransferApprovals();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
@@ -362,13 +392,16 @@ public sealed class CashTransferApprovalServiceTests
         Assert.Contains("THROW 52590", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[finance].[CashTransferDecisions]", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[RequiresApproval] = 1", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[finance].[CashExchangeBookValueReversals]", guard.Sql, StringComparison.Ordinal);
     }
 
     private static async Task AssertUndecidedAsync(Run run)
     {
         await using var db = run.Context();
         Assert.Empty(await db.CashTransferDecisions.ToListAsync());
-        Assert.Empty(await db.OutboxMessages.ToListAsync());
+        // Only the event published when the virman was recorded (FNS-D220); no counter event.
+        Assert.All(await db.OutboxMessages.ToListAsync(),
+            row => Assert.Equal(FinanceFinancialMovementEventsV1.CashTransferRecorded, row.EventType));
         Assert.Empty(await db.CashTransferCommands.Where(row => row.CommandName != CashTransferService.CommitCommand)
             .ToListAsync());
         Assert.DoesNotContain(await db.Set<AuditEvent>().Select(row => row.EventType).ToListAsync(),
