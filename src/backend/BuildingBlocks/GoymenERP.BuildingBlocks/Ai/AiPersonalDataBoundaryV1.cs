@@ -432,11 +432,12 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>
     /// A line holding a Turkish address marker, matched on FOLDED text (lower case, Turkish letters to ASCII): mahalle,
     /// cadde, sokak, bulvar, apartman, site and their common abbreviations, door/floor/flat numbers ("no:", "d:", except
-    /// right after a document word such as "sipariş no:"), postal code. The
+    /// right after a document word such as "sipariş no:"; "no 45" without a colon right after a road word such as
+    /// "Ankara Yolu No 45"), postal code. The
     /// whole line is masked: a partial address is still personal data (fail-closed).
     /// </summary>
     [GeneratedRegex(
-        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<=(?:yolu|yol|cadde(?:si)?|sokag?i|bulvari|caddesi)\s+)no\.?\s*(?=[0-9])|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
         RegexOptions.CultureInvariant)]
     internal static partial Regex AddressLinePattern();
 

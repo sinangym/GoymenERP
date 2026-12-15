@@ -319,6 +319,15 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 40 liradır", "40")]
     [InlineData("SENTETIK 40 liraydı", "40")]
     [InlineData("SENTETIK 40 dolardı", "40")]
+    [InlineData("SENTETIK 40 eurodur", "40")]
+    [InlineData("SENTETIK 40 TLydi", "40")]
+    [InlineData("SENTETIK 40 liraymış", "40")]
+    [InlineData("SENTETIK 40 liralığına", "40")]
+    [InlineData("SENTETIK 40 liralıktı", "40")]
+    [InlineData("SENTETIK 40 liram kaldı", "40")]
+    [InlineData("SENTETIK 40 liramız kaldı", "40")]
+    [InlineData("SENTETIK 40 liranız kaldı", "40")]
+    [InlineData("SENTETIK 40 Türk Lirasıdır", "40")]
     public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -355,6 +364,8 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("SENTETIK 12.01.2027 5 adet")]
     [InlineData("SENTETIK 1.250,00 3 kalem")]
+    [InlineData("SENTETIK 7 bin 3 kalem")]
+    [InlineData("SENTETIK 12.500 40")]
     public void A_short_count_next_to_a_date_or_an_amount_is_not_a_number(string text)
     {
         using var session = Session();
@@ -460,6 +471,7 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("Ankara Yolu No: 45 D: 3")]
     [InlineData("Ornek Koyu no:12")]
+    [InlineData("Ankara Yolu No 45 Bursa")]
     public void Door_and_flat_markers_are_still_an_address(string text)
     {
         using var session = Session();
@@ -473,6 +485,7 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("Sipariş No: 4512")]
     [InlineData("fatura no: 77")]
+    [InlineData("Sipariş No 45")]
     public void A_document_number_marker_is_not_an_address(string text)
     {
         using var session = Session();

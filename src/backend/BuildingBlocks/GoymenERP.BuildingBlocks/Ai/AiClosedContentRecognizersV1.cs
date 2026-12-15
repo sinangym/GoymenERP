@@ -24,8 +24,12 @@ public static partial class AiClosedContentRecognizersV1
     private const string CurrencySuffix =
         @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|ligi|lugu|liga|luga|ligin|lugun|lik|luk|yla|yle|la|le|nin|nun|sini|sunu|sina|suna|sinda|sunda|sindan|sundan|siyla|suyla|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|ydi|ydu|ymis|ymus|dir|dur|tir|tur|di|du|ti|tu|mis|mus|in|un|i|u|e|a)){0,3}";
 
+    /// <remarks>
+    /// A short code takes only the listed endings (so "tl" never swallows another word); a currency name takes any ending
+    /// ("liramız", "liralığına", "Türk Lirasıdır"), since it is only matched right next to a number.
+    /// </remarks>
     private const string CurrencyWord =
-        @"(?:y?tl|try|usd|eur|gbp|(?:turk\s+)?lira|dolar|euro|avro|sterlin)" + CurrencySuffix + @"(?![\p{L}])";
+        @"(?:(?:y?tl|try|usd|eur|gbp)" + CurrencySuffix + @"|(?:turk\s+)?(?:lira|dolar|euro|avro|sterlin)\p{L}*)(?![\p{L}])";
 
     private const string Currency = @"(?:[₺$€£]|(?<![\p{L}])" + CurrencyWord + ")";
 
