@@ -3,8 +3,16 @@
  "schema": "contracts/ai/release-knowledge-v1.schema.json",
  "generator": "tools/generate_ai_release_knowledge.py",
  "source_root": "docs/release-knowledge",
- "source_set_sha256": "8fa6f432cd511b8f97bf43dbfb16a7e85b7f93ab7178a0d28dd27c14cfc42517",
+ "source_set_sha256": "73a2bda0b7ed815ef3f19342bb2dd632582f39660d859620fd35f4d0b69a61f5",
  "sources": [
+  {
+   "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
+   "sha256": "a16950daf31f171a1cfb6fe32af00b3120dbe0dbd5007371d5013f115018abfa"
+  },
+  {
+   "path": "docs/release-knowledge/RK-AI-DIJITAL-EKIP.md",
+   "sha256": "4b7b9c9b352b19bd261611b5adbf40dab54dd5d53edf68ea01de153f6ad243df"
+  },
   {
    "path": "docs/release-knowledge/RK-AI-KAYNAK-ONAY-EKRANI.md",
    "sha256": "cdba698619e22a314ee62042f06092178f1bcbc23f7cde6333d0ce31ac98bb18"
@@ -23,7 +31,7 @@
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
   "note_count": 2,
-  "excluded_count": 1,
+  "excluded_count": 3,
   "masked_note_count": 0,
   "cloud_eligibility_counts": {
    "bulut_uygun_aday": 2,
@@ -87,6 +95,22 @@
   }
  ],
  "excluded": [
+  {
+   "id": "RK-AI-BELGEDEN-TASLAK-DIS-MODEL",
+   "reason": "uygulanmadi",
+   "source": {
+    "path": "docs/release-knowledge/RK-AI-BELGEDEN-TASLAK-DIS-MODEL.md",
+    "line": 1
+   }
+  },
+  {
+   "id": "RK-AI-DIJITAL-EKIP",
+   "reason": "uygulanmadi",
+   "source": {
+    "path": "docs/release-knowledge/RK-AI-DIJITAL-EKIP.md",
+    "line": 1
+   }
+  },
   {
    "id": "RK-AI-KAYNAK-ONAY-EKRANI",
    "reason": "uygulanmadi",

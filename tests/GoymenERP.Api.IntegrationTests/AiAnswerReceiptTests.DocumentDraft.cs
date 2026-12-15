@@ -116,3 +116,24 @@ public sealed partial class AiAnswerReceiptTests
             AiDocumentDraftService.OpenIn(AiDocumentDraftKindsV1.IncomingInvoice), false);
     }
 }
+
+public sealed partial class AiAnswerReceiptTests
+{
+    [Fact]
+    public async Task A_draft_read_by_the_external_model_tier_is_recorded_like_any_other_tier()
+    {
+        var store = new Capture();
+        var writer = new AiAnswerReceiptWriterV1(store, new Clock());
+        var draft = Document();
+        draft = draft with
+        {
+            ReadingTier = AiDocumentReadingTiersV1.ExternalModel,
+            Currency = draft.Currency with { Source = AiDocumentReadingTiersV1.ExternalModel },
+        };
+
+        var id = await writer.RecordDocumentDraftAsync(Company, "SENTETIK-actor", "SENTETIK-correlation", draft, "7", _ => Task.CompletedTask);
+
+        Assert.NotNull(id);
+        Assert.NotNull(AiAnswerReceiptWriterV1.DocumentDraftHash(Company, "7", draft));
+    }
+}

@@ -44,8 +44,14 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiExternalProtocolAdapterV1, OpenAiChatCompletionsProtocolAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiExternalProtocolAdapterV1, AnthropicMessagesProtocolAdapter>());
         services.TryAddSingleton<IAiExternalTransportV1, NoEgressAiExternalTransport>();
+        // AI-D78: the single last gate is the only service that holds the wire; every external caller receives the gate.
+        services.TryAddSingleton<AiExternalEgressGateV1>();
         services.TryAddSingleton<IErpSecretReaderV1, EnvironmentErpSecretReader>();
         services.TryAddScoped<IAiExternalEgressPolicySourceV1, UnconfiguredAiExternalEgressPolicySource>();
+        // AI-D78: the masker's company lists and the image inspector. Both closed until the owner read ports and a local
+        // inspector exist: free text and images are then not sent (fail-closed).
+        services.TryAddScoped<IAiPersonalDataDictionarySourceV1, UnconfiguredAiPersonalDataDictionarySource>();
+        services.TryAddSingleton<IAiImagePersonalDataInspectorV1, UnavailableAiImagePersonalDataInspector>();
         services.TryAddScoped<ExternalAiModelProvider>();
         services.TryAddScoped<IAiModelProviderV1>(ResolveModelProvider);
         // Y-A1 / WP-A4: the platform-owned knowledge READ tools over the packaged (API content) knowledge files. Registration
@@ -69,6 +75,12 @@ public static class AiRuntimeServiceCollectionExtensions
         // external or local composer exists until the provider and hardware decisions (OPEN-020, OPEN-014).
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.Cloud));
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises));
+        // AI-D80: the external composer (Cloud placement) and the shared structured-output caller. Selected only when
+        // Ai:Provider is External and a provider is ready; every call is AI-D78-masked and goes through the egress gate.
+        services.TryAddScoped<AiExternalStructuredModelV1>();
+        services.AddScoped<IAiAnswerComposerV1, ExternalAiAnswerComposer>();
+        // AI-D80: the provider comparison candidates (test environment only; refused in Production).
+        services.TryAddScoped<Evaluation.AiProviderComparisonCandidateFactoryV1>();
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<ScheduledTasks.AiScheduledTaskBackgroundGatewayV1>();
         services.AddScoped<AiAskService>();
@@ -197,6 +209,8 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddSingleton<IAiDocumentCounterpartyMatcherV1, UnconfiguredAiDocumentCounterpartyMatcher>();
         services.TryAddScoped<IAiDocumentProductMatcherV1, ProductCandidatesAiDocumentProductMatcher>();
         services.TryAddScoped<IAiDocumentSourceStoreV1, ObjectStoreAiDocumentSourceStore>();
+        // AI-D78/AI-D83 external tier: available only with a ready external provider and Ai:DocumentDrafts:ExternalModelEnabled.
+        services.TryAddScoped<IAiDocumentExternalReaderV1, ExternalModelAiDocumentReader>();
         services.AddScoped<AiDocumentDraftService>();
         // WP-C1: the approved write pipeline. Closed: Ai:Commands:Enabled is false, no command tool is allowlisted, the
         // SQL ledger persists state, but no command is enabled. YOL-D27: second approval with password re-entry.

@@ -83,7 +83,7 @@ class IndependentProvenanceRecomputeTests(unittest.TestCase):
             result["decisionRegistry"]["statusHistogram"],
         )
         self.assertEqual(
-            "01ced8e23d2b9479289423262a9fccce9048671beeaee8718afa58fe2c97222d",
+            "235a2f574fed80e55eea2df12e3463518bb0ac5a803579ffca437ae0c328ec08",
             result["decisionRegistry"]["canonicalRowsSha256"],
         )
         self.assertEqual(

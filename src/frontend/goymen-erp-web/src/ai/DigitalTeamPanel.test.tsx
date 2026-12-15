@@ -8,7 +8,8 @@ import { shellRoutes } from '../shell/router'
 import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { AI_PANEL_CAPABILITY } from './aiCapabilities'
 import { AI_TEXT } from './aiText'
-import { DIGITAL_TEAM_STATUS_LABEL, DIGITAL_TEAM_TEXT as T } from './digitalTeamText'
+import { DIGITAL_TEAM_STATUS_LABEL, DIGITAL_TEAM_TEXT as T, DIGITAL_TEAM_TRIGGER_LABEL } from './digitalTeamText'
+import { DIGITAL_TEAM_PAGE_SIZE } from './digitalTeamPaging'
 
 const A_ID = 'aaaaaaaa-0000-0000-0000-000000000001'
 const USER_A = '11111111-1111-1111-1111-111111111111'
@@ -90,12 +91,15 @@ describe('AI-D82 Dijital Ekip', () => {
     const panel = await openTeam()
     expect(await within(panel).findByText(T.empty)).toBeTruthy()
     expect(within(panel).queryByRole('listitem')).toBeNull()
+    expect(within(panel).queryByRole('navigation', { name: T.pagerLabel })).toBeNull()
   })
 
   it('says AI is off when it is', async () => {
     installFetch(() => json({ contractVersion: 'ai-agents.v1', aiOn: false, agents: [agent({ status: 'ai_off' })] }))
     const panel = await openTeam()
     expect(await within(panel).findByText(T.aiOff)).toBeTruthy()
+    const desk = within(panel).getByRole('listitem', { name: 'Satış Sipariş Asistanı' })
+    expect(within(desk).getByText(DIGITAL_TEAM_STATUS_LABEL.ai_off)).toBeTruthy()
   })
 
   it('a malformed answer shows the malformed state, not cards', async () => {
@@ -112,5 +116,86 @@ describe('AI-D82 Dijital Ekip', () => {
     expect(await within(panel).findByText(/Servis geçici olarak kullanılamıyor/)).toBeTruthy()
     expect(within(panel).getByRole('button', { name: 'Tekrar dene' })).toBeTruthy()
     expect(within(panel).queryByRole('listitem')).toBeNull()
+  })
+
+  describe('office view (15 Dec 2026)', () => {
+    const desks = (count: number, over: (index: number) => Record<string, unknown> = () => ({})) =>
+      Array.from({ length: count }, (_, index) => agent({
+        agentId: `agent-${String(index + 1).padStart(2, '0')}`, displayName: `SENTETIK Ajan ${index + 1}`, ...over(index),
+      }))
+    const team = (agents: unknown[]) => () => json({ contractVersion: 'ai-agents.v1', aiOn: true, agents })
+
+    it('shows one page and no pager when the held agents fit on a page', async () => {
+      installFetch(team(desks(DIGITAL_TEAM_PAGE_SIZE)))
+      const panel = await openTeam()
+      const floor = await within(panel).findByRole('list', { name: T.heading })
+      expect(within(floor).getAllByRole('listitem')).toHaveLength(DIGITAL_TEAM_PAGE_SIZE)
+      expect(within(panel).queryByRole('navigation', { name: T.pagerLabel })).toBeNull()
+      expect(within(panel).queryByText(T.pageStatus(1, 1))).toBeNull()
+    })
+
+    it('pages the desks with Önceki / Sonraki, disabled at the ends', async () => {
+      const total = DIGITAL_TEAM_PAGE_SIZE * 2 + 2
+      installFetch(team(desks(total)))
+      const panel = await openTeam()
+      const floor = await within(panel).findByRole('list', { name: T.heading })
+      const pager = within(panel).getByRole('navigation', { name: T.pagerLabel })
+      const previous = within(pager).getByRole('button', { name: T.previousPage }) as HTMLButtonElement
+      const next = within(pager).getByRole('button', { name: T.nextPage }) as HTMLButtonElement
+      expect(within(pager).getByText(T.pageStatus(1, 3))).toBeTruthy()
+      expect(previous.disabled).toBe(true)
+      expect(next.disabled).toBe(false)
+      expect(within(floor).getAllByRole('listitem')).toHaveLength(DIGITAL_TEAM_PAGE_SIZE)
+      expect(within(floor).getByRole('listitem', { name: 'SENTETIK Ajan 1' })).toBeTruthy()
+
+      await userEvent.click(next)
+      expect(within(pager).getByText(T.pageStatus(2, 3))).toBeTruthy()
+      expect(within(floor).queryByRole('listitem', { name: 'SENTETIK Ajan 1' })).toBeNull()
+      expect(within(floor).getByRole('listitem', { name: `SENTETIK Ajan ${DIGITAL_TEAM_PAGE_SIZE + 1}` })).toBeTruthy()
+      expect(previous.disabled).toBe(false)
+
+      await userEvent.click(next)
+      expect(within(pager).getByText(T.pageStatus(3, 3))).toBeTruthy()
+      expect(within(floor).getAllByRole('listitem')).toHaveLength(2)
+      expect(next.disabled).toBe(true)
+
+      await userEvent.click(previous)
+      await userEvent.click(previous)
+      expect(within(pager).getByText(T.pageStatus(1, 3))).toBeTruthy()
+      expect(previous.disabled).toBe(true)
+      expect(within(pager).getByText(T.pageStatus(1, 3)).getAttribute('aria-live')).toBe('polite')
+    })
+
+    it('filters by heldByCurrentUser before paging', async () => {
+      // Twelve agents, half of them not held: the six held ones fit on one page and the others never appear.
+      installFetch(team(desks(DIGITAL_TEAM_PAGE_SIZE * 2, (index) => ({ heldByCurrentUser: index % 2 === 0 }))))
+      const panel = await openTeam()
+      const floor = await within(panel).findByRole('list', { name: T.heading })
+      expect(within(floor).getAllByRole('listitem')).toHaveLength(DIGITAL_TEAM_PAGE_SIZE)
+      expect(within(panel).queryByRole('navigation', { name: T.pagerLabel })).toBeNull()
+      expect(within(floor).getByRole('listitem', { name: 'SENTETIK Ajan 1' })).toBeTruthy()
+      expect(within(floor).queryByRole('listitem', { name: 'SENTETIK Ajan 2' })).toBeNull()
+    })
+
+    it('every desk carries its own status lamp label, permission and details', async () => {
+      // With AI on the server sends open / agent_off / security_tests_missing (ai_off is covered by the AI-off test).
+      const statuses = ['open', 'agent_off', 'security_tests_missing'] as const
+      installFetch(team(desks(statuses.length, (index) => ({ status: statuses[index], useNormalForm: statuses[index] !== 'open' }))))
+      const panel = await openTeam()
+      const floor = await within(panel).findByRole('list', { name: T.heading })
+      statuses.forEach((status, index) => {
+        const desk = within(floor).getByRole('listitem', { name: `SENTETIK Ajan ${index + 1}` })
+        expect(desk.getAttribute('data-agent-status')).toBe(status)
+        expect(within(desk).getByText(DIGITAL_TEAM_STATUS_LABEL[status])).toBeTruthy()
+        expect(within(desk).getByText('sales.drafts.create')).toBeTruthy()
+        const details = desk.querySelector('details')
+        expect(details).not.toBeNull()
+        expect(within(details!).getByText(T.details)).toBeTruthy()
+        expect(within(details!).getByText(DIGITAL_TEAM_TRIGGER_LABEL.UserMessage)).toBeTruthy()
+        expect(within(details!).getByText('sales.order-draft.v1')).toBeTruthy()
+        // Read-only: no control on a desk.
+        expect(within(desk).queryAllByRole('button')).toHaveLength(0)
+      })
+    })
   })
 })

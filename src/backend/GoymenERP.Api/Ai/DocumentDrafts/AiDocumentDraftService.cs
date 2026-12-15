@@ -42,7 +42,8 @@ public sealed class AiDocumentDraftService(
     IAiDocumentProductMatcherV1 productMatcher,
     TimeProvider timeProvider,
     ILogger<AiDocumentDraftService> logger,
-    IAiAnswerReceiptWriterV1? answerReceipts = null)
+    IAiAnswerReceiptWriterV1? answerReceipts = null,
+    IAiDocumentExternalReaderV1? externalReader = null)
 {
     public const string ModelToolCallRefusedFinding = "model_tool_call_refused";
 
@@ -130,6 +131,7 @@ public sealed class AiDocumentDraftService(
         }
 
         Reading reading;
+        AiDocumentExternalReadingV1? externalReading = null;
         try
         {
             reading = await GuardedAsync(() => ReadAsync(input, limits, cancellationToken), Fence);
@@ -141,8 +143,20 @@ public sealed class AiDocumentDraftService(
         }
         catch (AiDocumentUnreadableException exception)
         {
-            logger.LogInformation("AI document draft unreadable. Kind {DraftKind}, media {MediaType}, code {Code}.", kind, input.MediaType, exception.Code);
-            return new AiDocumentDraftResultV1(AiDocumentDraftStatusV1.Unreadable, null, [exception.Code]);
+            // AI-D78/AI-D83: a photo with no local OCR may be read by the external tier when the local inspector clears it.
+            var photo = input.MediaType is AiDocumentMediaTypesV1.Png or AiDocumentMediaTypesV1.Jpeg;
+            var external = photo && ExternalTierOn(limits)
+                ? await ExternalReadAsync(new AiDocumentExternalInputV1(kind, null,
+                    new External.AiStructuredImageInputV1(input.MediaType, input.Bytes)), Fence, cancellationToken)
+                : null;
+            if (external is null)
+            {
+                logger.LogInformation("AI document draft unreadable. Kind {DraftKind}, media {MediaType}, code {Code}.", kind, input.MediaType, exception.Code);
+                return new AiDocumentDraftResultV1(AiDocumentDraftStatusV1.Unreadable, null, [exception.Code]);
+            }
+
+            reading = new Reading(AiDocumentReadingTiersV1.ExternalModel, Bounded(external.Document, limits), [], null);
+            externalReading = external;
         }
 
         var extraFindings = new List<string>();
@@ -167,6 +181,26 @@ public sealed class AiDocumentDraftService(
                     if (open.Contains(field, StringComparer.Ordinal) && !string.IsNullOrWhiteSpace(value) && value.Length <= limits.MaxCellCharacters)
                         reading.Document.TryFillHeader(field, new AiExtractedValueV1(value.Trim(), AiDocumentReadingTiersV1.LocalModel));
                 }
+            }
+        }
+
+        // AI-D78/AI-D83 external tier: after the deterministic tiers, only for what is still open. The text is external
+        // data; the reader masks it and every value it gives stays "doğrulanmadı". A failure leaves the draft as it is.
+        if (externalReading is null && ExternalTierOn(limits) && reading.Text is { } externalText
+            && (reading.Document.OpenHeaderFields().Count > 0 || reading.Document.Lines.Count == 0))
+        {
+            externalReading = await ExternalReadAsync(
+                new AiDocumentExternalInputV1(kind, externalText.ReadAsData(), null), Fence, cancellationToken);
+            if (externalReading is not null)
+            {
+                foreach (var field in reading.Document.OpenHeaderFields())
+                {
+                    if (ExternalHeader(externalReading.Document, field) is { Value.Length: > 0 } value && value.Value.Length <= limits.MaxCellCharacters)
+                        reading.Document.TryFillHeader(field, value);
+                }
+
+                if (reading.Document.Lines.Count == 0)
+                    reading.Document.Lines.AddRange(Bounded(externalReading.Document, limits).Lines);
             }
         }
 
@@ -207,6 +241,19 @@ public sealed class AiDocumentDraftService(
             return new AiDocumentDraftResultV1(AiDocumentDraftStatusV1.Unreadable, null, ["parse_timeout"]);
         }
         if (extraFindings.Count != 0) draft = draft with { QuarantineFindings = [.. draft.QuarantineFindings, .. extraFindings] };
+        if (limits.ExternalTier is { } externalLimits)
+        {
+            var productUnits = matches.ProductsByLine
+                .Where(pair => pair.Value.Outcome == AiDraftMatchOutcomeV1.Matched)
+                .ToDictionary(pair => pair.Key, pair => pair.Value.UnitCodes);
+            var questions = AiDraftQuestionBuilderV1.Build(draft, productUnits, externalReading?.Questions ?? [], externalLimits,
+                limits.MaxCellCharacters);
+            draft = draft with
+            {
+                Questions = questions.Count == 0 ? null : questions,
+                SuggestedCounterpartyPartyId = draft.Counterparty.MatchedPartyId is null ? externalReading?.CounterpartyPartyId : null,
+            };
+        }
         // AI-D40 retention metadata of the stored source (hash and dates only, never content). No passivation job reads
         // it yet: that owner-side mechanism is a separate technical task.
         logger.LogInformation("AI document draft prepared. Kind {DraftKind}, tier {Tier}, lines {Lines}, findings {Findings}, "
@@ -236,6 +283,62 @@ public sealed class AiDocumentDraftService(
             ? AiDocumentDraftResultV1.Drafted(draft with { AnswerId = recorded })
             : AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Unavailable);
     }
+
+    /// <summary>AI-D81 (3): an external-tier failure never fails the draft; the deterministic reading stands.</summary>
+    private async Task<AiDocumentExternalReadingV1?> ExternalReadAsync(AiDocumentExternalInputV1 input, Func<Task> fence,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await GuardedAsync(() => externalReader!.ReadAsync(input, cancellationToken), fence);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException
+            and not CapturedAuthorityRefused and not CapturedAuthorityUnavailable)
+        {
+            logger.LogWarning("AI document draft external tier failed; the deterministic reading stands.");
+            return null;
+        }
+    }
+
+    /// <summary>The external reading under the same bounds as every other tier: line count and cell length.</summary>
+    private static AiExtractedDocumentV1 Bounded(AiExtractedDocumentV1 document, AiDocumentDraftLimits limits)
+    {
+        AiExtractedValueV1? Cell(AiExtractedValueV1? value) => value is null || value.Value.Length > limits.MaxCellCharacters ? null : value;
+        var bounded = new AiExtractedDocumentV1();
+        foreach (var field in new[]
+                 {
+                     AiDraftFieldCodesV1.DocumentNumber, AiDraftFieldCodesV1.DocumentDate, AiDraftFieldCodesV1.Currency,
+                     AiDraftFieldCodesV1.CounterpartyTaxId, AiDraftFieldCodesV1.CounterpartyName, AiDraftFieldCodesV1.PayableAmount,
+                 })
+        {
+            if (Cell(ExternalHeader(document, field)) is { } value) bounded.TryFillHeader(field, value);
+        }
+
+        foreach (var line in document.Lines.Take(limits.MaxLines))
+        {
+            bounded.Lines.Add(new AiExtractedLineV1
+            {
+                ProductCode = Cell(line.ProductCode), Description = Cell(line.Description), Quantity = Cell(line.Quantity),
+                Unit = Cell(line.Unit), UnitPrice = Cell(line.UnitPrice), LineAmount = Cell(line.LineAmount),
+            });
+        }
+
+        return bounded;
+    }
+
+    private bool ExternalTierOn(AiDocumentDraftLimits limits) =>
+        limits.ExternalTier is not null && externalReader is { IsAvailable: true };
+
+    private static AiExtractedValueV1? ExternalHeader(AiExtractedDocumentV1 document, string field) => field switch
+    {
+        AiDraftFieldCodesV1.DocumentNumber => document.DocumentNumber,
+        AiDraftFieldCodesV1.DocumentDate => document.DocumentDate,
+        AiDraftFieldCodesV1.Currency => document.Currency,
+        AiDraftFieldCodesV1.CounterpartyTaxId => document.CounterpartyTaxId,
+        AiDraftFieldCodesV1.CounterpartyName => document.CounterpartyName,
+        AiDraftFieldCodesV1.PayableAmount => document.PayableAmount,
+        _ => null,
+    };
 
     /// <summary>Panel + draft capability + the owner's own permission for the kind (the draft never exceeds it).</summary>
     public static IReadOnlyList<string> RequiredPermissions(string kind) =>
@@ -326,7 +429,7 @@ public sealed class AiDocumentDraftService(
     {
         var role = kind == AiDocumentDraftKindsV1.SalesOrder ? AiDraftCounterpartyRoleV1.Customer : AiDraftCounterpartyRoleV1.Supplier;
         AiCounterpartyMatchV1? counterparty = null;
-        if (document.CounterpartyTaxId is { Source: not AiDocumentReadingTiersV1.LocalModel } taxId
+        if (document.CounterpartyTaxId is { } taxId && !AiDocumentReadingTiersV1.IsModel(taxId.Source)
             && AiDocumentDraftValidator.TaxIdentity.Check(taxId.Value.Trim()) is null
             && AiExternalContentQuarantineV1.Screen(taxId.Value).Count == 0)
         {
@@ -338,7 +441,7 @@ public sealed class AiDocumentDraftService(
         for (var index = 0; index < document.Lines.Count; index++)
         {
             var line = document.Lines[index];
-            if (line.ProductCode is not { } code || line.ProductCodeIsCounterpartyCode || code.Source == AiDocumentReadingTiersV1.LocalModel
+            if (line.ProductCode is not { } code || line.ProductCodeIsCounterpartyCode || AiDocumentReadingTiersV1.IsModel(code.Source)
                 || AiExternalContentQuarantineV1.Screen(code.Value).Count != 0)
             {
                 continue;
