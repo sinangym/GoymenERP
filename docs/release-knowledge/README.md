@@ -16,6 +16,16 @@ Kurallar:
 - Paket, araçta kullanılmadan önce `ai.knowledge.approve` iznine sahip bir kişinin onayını ister (AI-D32 "onaylı
   kaynak"); izin hiçbir role verilmez.
 
+## Yeni ekran ve uç nokta kapısı (AI-D86)
+
+Yeni ekran (`*Page.tsx`) veya uç nokta (OpenAPI işlemi) ekleyen her PR, `KAPSAM.csv`'ye bir satır yazar:
+`tur,anahtar,not_kimligi,arac`. `tur` `ekran` ya da `uc-nokta`dır; `anahtar` ekran için `src/frontend/goymen-erp-web/src`
+altındaki yol, uç nokta için `<METOT> <yol>`dur (`--print-inventory` çıktısındaki biçim). `not_kimligi` bu klasördeki
+bir `RK-*.md` notudur; `arac` `contracts/ai/tool-catalog-v1.json` içindeki bir `toolId` ya da bilerek araçsızsa `-`'dir.
+`tools/check_ai_knowledge_coverage.py` CI'da çalışır; satırı olmayan yeni öğe ve artık var olmayan öğenin satırı PR'ı
+kırmızı yapar. `KAPSAM_TABANI.txt` AI-D86'dan önce var olan öğelerin donmuş listesidir ve özeti araçta sabitlenmiştir;
+yeni öğe tabana değil `KAPSAM.csv`'ye yazılır.
+
 Biçim:
 
 ```
