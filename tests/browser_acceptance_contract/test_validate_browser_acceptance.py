@@ -592,6 +592,8 @@ class WorkflowTests(unittest.TestCase):
                 "manufacturing.orders.read",
                 "manufacturing.orders.close",
                 "manufacturing.orders.close-exception.approve",
+                "manufacturing.orders.reopen",
+                "accounting.periods.read",
                 "organization.work-centers.read",
                 "inventory.labels.read",
                 "inventory.balances.read",
@@ -1063,6 +1065,8 @@ class WorkflowTests(unittest.TestCase):
                 "purchasing.orders.read",
                 "purchasing.goods-receipts.record",
                 "purchasing.orders.approve",
+                "logistics.shipments.plan-excess.approve",
+                "logistics.weighings.correct",
             ),
             validator.SUITE_IDENTITY_PERMISSIONS["l04"],
         )

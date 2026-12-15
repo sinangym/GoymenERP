@@ -293,6 +293,9 @@ SUITE_IDENTITY_PERMISSIONS = {
         "manufacturing.orders.read",
         "manufacturing.orders.close",
         "manufacturing.orders.close-exception.approve",
+        # IP-27 (Manufacturing 1.16): the disposable closer's reopen control names.
+        "manufacturing.orders.reopen",
+        "accounting.periods.read",
         "organization.work-centers.read",
         "inventory.labels.read",
         "inventory.balances.read",
@@ -404,7 +407,9 @@ SUITE_IDENTITY_PERMISSIONS = {
             "inventory.physical-allocation.write", "product.operational-selection.read",
             # AT-025: the disposable l04-operations reader and the seed-only l04-purchase-approver.
             "logistics.operations-work.sales.read", "logistics.operations-work.purchase.read",
-            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve"),
+            "purchasing.orders.read", "purchasing.goods-receipts.record", "purchasing.orders.approve",
+            # IP-27 (Logistics 1.18): plan excess approval (preparer) and weighing correction (loader).
+            "logistics.shipments.plan-excess.approve", "logistics.weighings.correct"),
     # PUR-01: the complete union of the disposable creator, approver and reader grants. The creator's
     # two owner-read names are the same intersection the real Purchasing create command already uses;
     # this closed list grants nothing outside the disposable normal profile.
