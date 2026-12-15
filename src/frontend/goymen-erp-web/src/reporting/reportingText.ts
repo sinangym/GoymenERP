@@ -110,7 +110,7 @@ export const REPORTING_TEXT = {
     reporting_saved_view_limit: 'Bu rapor için görünüm sınırına ulaştınız.',
     reporting_saved_view_passive: 'Görünüm pasif.',
     reporting_version_mismatch: 'Görünüm başka bir yerde değişti; listeyi yenileyin.',
-    reporting_same_key_payload_mismatch: 'Aynı işlem anahtarı başka içerikle kullanıldı.',
+    reporting_same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
     reporting_concurrent_change: 'Eşzamanlı değişiklik oldu; yeniden deneyin.',
     reporting_command_metadata_invalid: 'İstek bilgisi eksik.',
   } as Record<string, string>,
