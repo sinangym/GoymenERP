@@ -139,6 +139,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     private readonly Dictionary<string, Guid> partiesByCode = new(StringComparer.Ordinal);
     private readonly Dictionary<AiPersonalDataKindV1, int> counters = new();
     private readonly List<string> rawValues = [];
+    private readonly HashSet<string> structuralTerms = new(StringComparer.Ordinal);
     private bool disposed;
 
     public AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1 dictionary, AiEgressContentSwitchesV1 switches)
@@ -148,6 +149,21 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     }
 
     public AiEgressContentSwitchesV1 Switches => switches;
+
+    /// <summary>
+    /// Declares identifiers the server itself writes into a request (tool ids, versions, field names). They are not
+    /// content: the closed-content-type recognizers skip them, as the gate skips the configured model name. Personal
+    /// data detection still sees them.
+    /// </summary>
+    public void DeclareStructuralTerms(IEnumerable<string?> terms)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(terms);
+        foreach (var term in terms)
+        {
+            if (!string.IsNullOrWhiteSpace(term)) structuralTerms.Add(term.Trim());
+        }
+    }
 
     /// <summary>How many values this session masked, per kind (counts only, for the security-event record).</summary>
     public IReadOnlyDictionary<AiPersonalDataKindV1, int> MaskedCounts
@@ -197,7 +213,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(outboundText);
         var normalized = AiTurkishTextV1.Normalize(outboundText);
-        var findings = new SortedSet<AiPersonalDataKindV1>(AiPersonalDataPatternsV1.Detect(normalized, switches));
+        var findings = new SortedSet<AiPersonalDataKindV1>(AiPersonalDataPatternsV1.Detect(normalized, switches, structuralTerms));
         var folded = AiTurkishTextV1.Fold(normalized);
         var digitsOnly = new string(normalized.Where(char.IsAsciiDigit).ToArray());
         if (rawValues.Any(raw => AiTurkishTextV1.ContainsTerm(folded, AiTurkishTextV1.Fold(raw))))
@@ -264,6 +280,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         partiesByCode.Clear();
         counters.Clear();
         rawValues.Clear();
+        structuralTerms.Clear();
         disposed = true;
     }
 
@@ -321,7 +338,8 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
 
         result = AiPersonalDataPatternsV1.MaskNameShapes(result, original => Token(AiPersonalDataKindV1.PersonName, original));
         // Closed content types last: what is recognizable is masked, the rest of the text leaves (P2-a, option B).
-        return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original));
+        return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original),
+            structuralTerms);
     }
 
     private string Token(AiPersonalDataKindV1 kind, string raw, Guid? partyId = null)
@@ -336,7 +354,8 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
             : $"[[{AiPersonalDataPatternsV1.TokenName(kind)}:{number}]]";
         tokensByValue[key] = token;
         valuesByToken[token] = raw;
-        rawValues.Add(raw);
+        // A closed content value is not personal: the recognizers find it again, so it is not a name candidate.
+        if (kind != AiPersonalDataKindV1.ClosedContentValue) rawValues.Add(raw);
         if (partyId is { } id) partiesByCode[token] = id;
         return token;
     }
@@ -399,11 +418,12 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// A line holding a Turkish address marker, matched on FOLDED text (lower case, Turkish letters to ASCII): mahalle,
-    /// cadde, sokak, bulvar, apartman, site and their common abbreviations, door/floor/flat numbers, postal code. The
+    /// cadde, sokak, bulvar, apartman, site and their common abbreviations, door/floor/flat numbers ("no:", "d:", except
+    /// right after a document word such as "sipariş no:"), postal code. The
     /// whole line is masked: a partial address is still personal data (fail-closed).
     /// </summary>
     [GeneratedRegex(
-        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
         RegexOptions.CultureInvariant)]
     internal static partial Regex AddressLinePattern();
 
@@ -412,7 +432,7 @@ public static partial class AiPersonalDataPatternsV1
     private static partial Regex WordPattern();
 
     /// <summary>Honorifics on FOLDED text: one or two words before bey/hanim/bay/bayan, or sayin/sn. before a name.</summary>
-    [GeneratedRegex(@"(?:(?<![\p{L}])\p{L}+(?:[\s\-]+\p{L}+)?\s+(?:bey|hanim|bay|bayan)(?![\p{L}]))|(?:(?<![\p{L}])(?:sayin|sn)\.?\s*(?:(?:dr|prof|doc|av|muh|uzm|op|ecz)\.?\s*)*[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?\p{L}+(?:[\s\-]+\p{L}+)?[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<![\p{L}])\p{L}+(?:[\s\-]+\p{L}+)?\s+(?:bey|hanim|bay|bayan)(?![\p{L}]))|(?:(?<![\p{L}])(?:sayin|sn)(?:\.\s*|\s+)(?:(?:dr|prof|doc|av|muh|uzm|op|ecz)\.?\s*)*[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?\p{L}+(?:[\s\-]+\p{L}+)?[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?)", RegexOptions.CultureInvariant)]
     private static partial Regex HonorificPattern();
 
     /// <summary>Common Turkish given names (public, generic; not people of this company). A hit only masks more.</summary>
@@ -433,7 +453,8 @@ public static partial class AiPersonalDataPatternsV1
     /// Every personal-data shape still present in <paramref name="text"/> (kinds only), and any recognizable value of a
     /// content type the administrator closed. With free text closed, every non-empty text is a finding.
     /// </summary>
-    public static IReadOnlyList<AiPersonalDataKindV1> Detect(string text, AiEgressContentSwitchesV1 switches)
+    public static IReadOnlyList<AiPersonalDataKindV1> Detect(string text, AiEgressContentSwitchesV1 switches,
+        IReadOnlyCollection<string>? structuralTerms = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(switches);
@@ -441,7 +462,7 @@ public static partial class AiPersonalDataPatternsV1
         var stripped = TokenPattern().Replace(normalized, " ");
         var findings = new SortedSet<AiPersonalDataKindV1>();
         if (switches.FreeTextClosed && !string.IsNullOrWhiteSpace(stripped)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
-        if (AiClosedContentRecognizersV1.ContainsClosedValue(normalized, switches)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
+        if (AiClosedContentRecognizersV1.ContainsClosedValue(normalized, switches, structuralTerms)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
         if (EmailPattern().IsMatch(stripped)) findings.Add(AiPersonalDataKindV1.Email);
         if (IbanPattern().Matches(stripped).Any(match => IsIban(match.Value))) findings.Add(AiPersonalDataKindV1.Iban);
         foreach (Match match in NumberRunPattern().Matches(stripped))
@@ -489,11 +510,13 @@ public static partial class AiPersonalDataPatternsV1
         var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length < 2) return false;
         var consecutivePlainDigits = 0;
+        var hasPlainGroup = false;
         foreach (var token in tokens)
         {
             if (token.All(char.IsAsciiDigit))
             {
                 if (token.Length > 1 && token[0] == '0') return false;
+                hasPlainGroup = true;
                 consecutivePlainDigits += token.Length;
                 if (consecutivePlainDigits >= ContactNumberMinimumDigits) return false;
                 continue;
@@ -503,7 +526,8 @@ public static partial class AiPersonalDataPatternsV1
             if (!IsFormattedValue(token)) return false;
         }
 
-        return true;
+        // A plain group mixed with formatted ones reaching an identity length reads as a contact or account number.
+        return !(hasPlainGroup && digits >= IdentityLengthDigits);
     }
 
     /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>
@@ -659,22 +683,22 @@ public static class AiTurkishTextV1
         ArgumentNullException.ThrowIfNull(text);
         var composed = text.Normalize(NormalizationForm.FormKC);
         var builder = new StringBuilder(composed.Length);
-        foreach (var character in composed)
+        foreach (var rune in composed.EnumerateRunes())
         {
-            var category = CharUnicodeInfo.GetUnicodeCategory(character);
+            var category = Rune.GetUnicodeCategory(rune);
             if (category == UnicodeCategory.Format) continue;
             // A combining mark or variation selector that does not sit on a letter only hides what is around it.
             if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark
                 && (builder.Length == 0 || !char.IsLetter(builder[^1])))
                 continue;
-            // Decimal digits of every script count as digits for the detectors (they leave as ASCII digits).
-            if (category == UnicodeCategory.DecimalDigitNumber && !char.IsAsciiDigit(character))
+            // Decimal digits of every script, supplementary planes included, leave as ASCII digits.
+            if (category == UnicodeCategory.DecimalDigitNumber && !(rune.IsAscii && Rune.IsDigit(rune)))
             {
-                builder.Append((char)('0' + (int)CharUnicodeInfo.GetNumericValue(character)));
+                builder.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
                 continue;
             }
 
-            builder.Append(character);
+            builder.Append(rune.ToString());
         }
 
         return builder.ToString();

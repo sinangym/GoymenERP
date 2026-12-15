@@ -123,10 +123,15 @@ public sealed class ExternalAiModelProvider(
         using var session = new AiPersonalDataMaskingSessionV1(
             dictionary ?? throw new AiExternalEgressRefusedException(), policy.ContentSwitches);
         var question = ReleaseQuestion(request.Question, policy, session);
+        // The tool catalog is written by the server, not by the user: it is structure, not a closed content value.
+        IReadOnlyList<AiModelToolV1> tools = request.AvailableTools ?? [];
+        session.DeclareStructuralTerms(tools
+            .SelectMany(tool => new[] { tool.ToolId, tool.Version }.Concat(tool.FieldAllowlist ?? []))
+            .Concat(["question", "tools", "toolId", "version", "fields"]));
         var adapter = adapters.Single(candidate => string.Equals(candidate.Protocol, config.Protocol, StringComparison.Ordinal));
         var apiKey = secrets.TryRead(config.ApiKeySecretName)
             ?? throw new AiExternalProviderException(AiExternalProviderFailuresV1.NotReady);
-        var outbound = adapter.BuildRequest(config, apiKey, SystemInstruction, BuildUserContent(question, request.AvailableTools))
+        var outbound = adapter.BuildRequest(config, apiKey, SystemInstruction, BuildUserContent(question, tools))
             with { Clearance = new AiEgressClearanceV1(session) };
 
         AiExternalHttpResponseV1 response;
