@@ -45,7 +45,7 @@ export const PLAN_EDIT_TEXT = {
   noChange: 'Düzenleme planda hiçbir şeyi değiştirmiyor.',
   applied: (version: number) => `Plan güncellendi (sürüm ${version}); güncel kayıt ve geçmiş yeniden okundu.`,
   appliedRefreshPending: 'Plan güncellendi; güncel kayıt henüz yeniden okunamadı.',
-  unknown: 'Düzenlemenin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.',
+  unknown: 'Düzenlemenin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   historyHeading: 'Plan geçmişi',
   historyEmpty: 'Plan oluşturulduğundan beri düzenlenmedi.',
   historyUnreadable: 'Plan geçmişi okunamadı.',

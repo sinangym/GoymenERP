@@ -250,7 +250,8 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// read (no partial sum).
     /// </summary>
     private static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReceivableItemSumsAsync(FinanceDbContext dbContext,
-        Guid companyId, Guid partyId, Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken)
+        Guid companyId, Guid partyId, Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken,
+        IDictionary<Guid, FinanceExactDecimalText>? excludedShares = null)
     {
         var open = FinanceOpenItemStatuses.Open;
         // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
@@ -268,7 +269,6 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var row in rows)
         {
-            if (excludedItemIds?.Contains(row.Id) == true) continue;
             // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
             // customer's credit exposure: it is neither added nor netted off (like a payable).
             if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
@@ -292,6 +292,13 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             {
                 // A stored row Finance cannot read (or an open-item source whose tax basis is not known here): no partial sum.
                 return null;
+            }
+
+            // An excluded item is left out of the sums; its share of this account (the same transfer rule) is handed back.
+            if (excludedItemIds?.Contains(row.Id) == true)
+            {
+                excludedShares?.Add(row.Id, outstanding);
+                continue;
             }
 
             sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
@@ -443,10 +450,15 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// opening <c>KarsiliksizEvrak</c> link, P2-e3, and — SINAN-CEVAP 7696971544 item 1 — the re-opened receivable of an
     /// instrument whose receivable the opening closed) counts only what is not yet collected on that item. A LIVE bounced /
     /// protested instrument (no opening status: a plain live cheque, a live endorsed one that came back unpaid; SINAN-CEVAP
-    /// 7697199223 item 3, "Açık alacakla sınırla") counts at most the account's open receivable in its currency: the pool is
-    /// the open receivable items <see cref="OpenReceivablesAsync"/> counts (same kinds and transfer shares) less the items a
-    /// linked instrument already holds, shared out oldest first (dishonour day, then due date, then id), each taking min(face value, what is left).
-    /// The same capped amount is its documentary and covering part. No status step follows from it; a 0 is a 0.
+    /// 7697199223 item 3, "Açık alacakla sınırla") counts at most the account's open receivable in its currency. SINAN-CEVAP
+    /// 7704604342 item 1 and 7708109041 ("Açılış ve canlı aynı davranır"): ONE pool per currency, never below zero = the
+    /// unlinked open receivable items <see cref="OpenReceivablesAsync"/> counts (same kinds and transfer shares) + every linked
+    /// instrument's remaining amount (face value − collected on its item) − the face values of the same customer's covering
+    /// portfolio / bank instruments. It is shared out in two passes, each oldest first (dishonour day, then due date, then id):
+    /// the linked instruments first, each min(its remaining, what is left), then the live unlinked ones, each min(face value,
+    /// what is left) — so without covering every amount is exactly what it was before (the pool is U + Σ remaining). The same
+    /// amount is the documentary and the covering part. It changes no status (a linked instrument's 4/5 ↔ 10 step follows
+    /// its item alone); a 0 is a 0. See <see cref="DocumentaryInstrumentsAsync"/>.
     /// </para>
     /// </summary>
     internal async Task<(SalesPartyRiskFigureV1 Documentary, SalesPartyRiskFigureV1 Covering)> DocumentaryRiskAsync(
@@ -489,22 +501,17 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// The ONE documentary-risk amount rule, read by the Sales risk (<see cref="DocumentaryRiskAsync"/>) and the Finance credit
     /// panel / collateral view (<see cref="FinancePartyCollateralService.PortfolioAsync"/>) so both show the same figure: every
     /// instrument of the account in the portfolio, at the bank, bounced, protested or endorsed, with the amount it counts
-    /// (P2-e3 / P2-e3c linked items, SINAN-CEVAP 7697199223 item 3 cap — see <see cref="DocumentaryRiskAsync"/>). A null
-    /// <paramref name="partyId"/> reads the account's instruments whatever their party (the collateral view); the cap's pool is
-    /// then the one party the live dishonoured instruments name (two parties → null). Null when anything cannot be read.
+    /// (P2-e3 / P2-e3c linked items, SINAN-CEVAP 7697199223 item 3 cap, 7704604342 item 1 and 7708109041 one pool for linked
+    /// and live dishonoured instruments — see <see cref="DocumentaryRiskAsync"/>). A null <paramref name="partyId"/> reads the
+    /// account's instruments whatever their party (the collateral view); the pool is then the one party the dishonoured
+    /// instruments it shares out name (two parties → null). Null when anything cannot be read, the pool included.
     /// </summary>
     internal static async Task<List<DocumentaryInstrument>?> DocumentaryInstrumentsAsync(FinanceDbContext dbContext,
         Guid companyId, Guid? partyId, Guid companyAccountId, CancellationToken cancellationToken)
     {
-        const int inPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
-        const int atBank = (int)CustomerInstrumentStatus.AtBankForCollection;
-        const int bounced = (int)CustomerInstrumentStatus.Bounced;
-        const int protested = (int)CustomerInstrumentStatus.Protested;
-        const int endorsed = (int)CustomerInstrumentStatus.Endorsed;
+        var inRisk = DocumentaryRow.RiskStatuses;
         var query = dbContext.CustomerInstruments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId
-                && (row.Status == inPortfolio || row.Status == atBank || row.Status == bounced || row.Status == protested
-                    || row.Status == endorsed));
+            .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId && inRisk.Contains(row.Status));
         if (partyId is { } party) query = query.Where(row => row.PartyId == party);
         var rows = await query
             .Select(row => new DocumentaryRow(row.Id, row.PartyId, row.Status, row.CurrencyId, row.AmountText, row.OpeningStatus,
@@ -517,9 +524,18 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     internal sealed record DocumentaryRow(Guid Id, Guid PartyId, int Status, Guid CurrencyId, string AmountText, int? OpeningStatus,
         DateOnly DueOn, DateOnly StatusChangedOn)
     {
-        /// <summary>In the documentary risk: in the portfolio, at the bank, bounced, protested or endorsed.</summary>
-        internal bool InRisk => Status is (int)CustomerInstrumentStatus.InPortfolio or (int)CustomerInstrumentStatus.AtBankForCollection
-            or (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested or (int)CustomerInstrumentStatus.Endorsed;
+        /// <summary>
+        /// The statuses in the documentary risk, the one list the query filter and <see cref="InRisk"/> read: in the portfolio,
+        /// at the bank, bounced, protested or endorsed.
+        /// </summary>
+        internal static readonly int[] RiskStatuses =
+        [
+            (int)CustomerInstrumentStatus.InPortfolio, (int)CustomerInstrumentStatus.AtBankForCollection,
+            (int)CustomerInstrumentStatus.Bounced, (int)CustomerInstrumentStatus.Protested, (int)CustomerInstrumentStatus.Endorsed,
+        ];
+
+        /// <summary>In the documentary risk (<see cref="RiskStatuses"/>).</summary>
+        internal bool InRisk => RiskStatuses.Contains(Status);
     }
 
     /// <summary>
@@ -540,34 +556,60 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         // DishonouredSettled one is not read at all).
         var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Status))
             .Select(row => row.Id).ToList();
-        var claimed = new HashSet<Guid>();
-        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimed) is not { } collected)
+        var claimedItems = new Dictionary<Guid, Guid>();
+        if (await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken, claimedItems) is not { } collected)
         {
             return null;
         }
 
-        // SINAN-CEVAP 7697199223 item 3: a live dishonoured instrument (no opening status, so no item of its own) is capped by the
-        // open receivable pool, oldest first. An opening instrument left unlinked keeps its whole face value (README P2-e3,
-        // #1325 review B P3-1: the cautious side), and so does one whose re-opened item cannot be found.
+        // SINAN-CEVAP 7697199223 item 3, 7704604342 item 1, 7708109041: ONE pool per currency (never below zero) = the unlinked
+        // open receivable items (U, this account's share) + every linked instrument's pooled part s = min(r, its item's share
+        // of this account) (r = face − collected; the same transfer rule as U) − the covering portfolio / bank instruments' face
+        // values; shared out in two passes, each oldest first: the linked ones (min(s, left) + (r − s): the part of its item a
+        // balance transfer moved to another customer is never this customer's receivable, so this account's cheques never
+        // cover it and it counts whole, like an unlinked opening instrument — #1384 review A P2-1), then the live unlinked ones
+        // (min(face, left)). Without covering the pool is U + Σs, so every linked one keeps s + (r − s) = r and the unlinked
+        // ones share U — exactly the amounts before, whatever the order or a balance transfer. An opening instrument left
+        // unlinked keeps its whole face value outside the pool (README P2-e3, #1325 review B P3-1: the cautious side), and so
+        // does one whose re-opened item cannot be found.
+        var remaining = new Dictionary<Guid, FinanceExactDecimalText>();
+        foreach (var row in rows.Where(row => collected.ContainsKey(row.Id)))
+        {
+            if (!FinanceDishonouredInstrumentLink.TryRemaining(row.AmountText, collected[row.Id], out var left)) return null;
+            remaining[row.Id] = left;
+        }
+
+        var linkedShare = rows.Where(row => remaining.ContainsKey(row.Id)).ToList();
         var unlinked = rows.Where(row => row.Status is bounced or protested && row.OpeningStatus is null
             && !collected.ContainsKey(row.Id)).ToList();
         var capped = new Dictionary<Guid, FinanceExactDecimalText>();
-        if (unlinked.Count > 0)
+        if (linkedShare.Count + unlinked.Count > 0)
         {
-            var parties = unlinked.Select(row => row.PartyId).Distinct().ToList();
+            var parties = linkedShare.Concat(unlinked).Select(row => row.PartyId).Distinct().ToList();
+            var shares = new Dictionary<Guid, FinanceExactDecimalText>();
             if (parties.Count != 1
-                || await ReceivableItemSumsAsync(dbContext, companyId, parties[0], companyAccountId, claimed, cancellationToken)
-                    is not { } pool)
+                || await ReceivableItemSumsAsync(dbContext, companyId, parties[0], companyAccountId, claimedItems.Keys.ToHashSet(),
+                    cancellationToken, shares) is not { } pool)
             {
                 return null;
             }
 
-            // SINAN-CEVAP 7704604342 item 1 (extends 7699654748): the receivable a live cheque / note of the same customer in the
-            // portfolio or at the bank (not yet collected) already covers is not there for a dishonoured one too. These are the
-            // covering part's portfolio / bank instruments (an endorsed one, or one whose receivable the opening closed, covers
-            // nothing): their face values come off the pool, per currency, down to zero — before the oldest-first share-out.
-            // Sales deducts the covering part once from the balance (SAT-D492): risk = max(0, balance − covering) + documentary;
-            // a dishonoured cheque's capped amount is in both, so it never exceeds the receivable the other cheques leave.
+            var itemOf = claimedItems.ToDictionary(pair => pair.Value, pair => pair.Key);
+            var pooled = new Dictionary<Guid, FinanceExactDecimalText>();
+            foreach (var row in linkedShare)
+            {
+                // Its item's share of this account (none when the item is no longer open here or moved away entirely).
+                var r = remaining[row.Id];
+                var share = itemOf.TryGetValue(row.Id, out var itemId) && shares.TryGetValue(itemId, out var here) ? here : r.Subtract(r);
+                var s = share.CompareTo(r) < 0 ? share : r;
+                pooled[row.Id] = s;
+                pool[row.CurrencyId] = pool.TryGetValue(row.CurrencyId, out var open) ? open.Add(s) : s;
+            }
+
+            // The covering part's portfolio / bank instruments of the same customer (an endorsed one, or one whose receivable the
+            // opening closed, covers nothing): the receivable they already cover is not there for a dishonoured one too. Sales
+            // deducts the covering part once from the balance (SAT-D492): risk = max(0, balance − covering) + documentary; a
+            // dishonoured instrument's pooled amount is in both, so the same receivable is never counted twice.
             foreach (var row in rows.Where(row => row.PartyId == parties[0] && row.Status is inPortfolio or atBank
                          && !CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus)))
             {
@@ -579,8 +621,17 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             }
 
             // The dishonour day: a bounced / protested instrument's status date is the day of the step that made it so (no user
-            // step leaves 4 / 5 for another dishonoured status), the same date its dishonour movement carries.
-            foreach (var row in unlinked.OrderBy(row => row.StatusChangedOn).ThenBy(row => row.DueOn).ThenBy(row => row.Id))
+            // step leaves 4 / 5 for another dishonoured status), the same date its dishonour movement carries. Linked ones
+            // first (#1376 follow-up: an older unlinked cheque never takes a linked instrument's own receivable), then the rest.
+            foreach (var row in Oldest(linkedShare))
+            {
+                var s = pooled[row.Id];
+                var fromPool = FinanceDishonouredInstrumentLink.Capped(s, pool.GetValueOrDefault(row.CurrencyId), out var left);
+                capped[row.Id] = fromPool.Add(remaining[row.Id].Subtract(s));
+                pool[row.CurrencyId] = left;
+            }
+
+            foreach (var row in Oldest(unlinked))
             {
                 if (!FinanceDishonouredInstrumentLink.TryCapped(row.AmountText, pool.GetValueOrDefault(row.CurrencyId), out var amount,
                         out var left))
@@ -608,6 +659,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
 
         return result;
     }
+
+    private static IEnumerable<DocumentaryRow> Oldest(IEnumerable<DocumentaryRow> rows) =>
+        rows.OrderBy(row => row.StatusChangedOn).ThenBy(row => row.DueOn).ThenBy(row => row.Id);
 
     /// <summary>Exact per-currency sums as an available figure (taxes included), or Unavailable when one does not fit a decimal.</summary>
     private static SalesPartyRiskFigureV1 Figure(SortedDictionary<Guid, FinanceExactDecimalText> sums, string source, string unreadable)

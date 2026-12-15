@@ -452,14 +452,14 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
           ) : retryOffered ? (
             <p>
               Daha önce gönderilen işlemin sonucu belirsiz kaldı ve bu ekranda korunuyor.
-              Sayfayı yenilemeyin; aşağıdaki “{retryLabel}” düğmesini kullanın — aynı işlem
-              anahtarı korunur.
+              Sayfayı yenilemeyin; aşağıdaki “{retryLabel}” düğmesini kullanın. Böylece işlem
+              iki kez kaydedilmez.
             </p>
           ) : (
             <p>
               Daha önce gönderilen işlemin sonucu belirsiz kaldı ve bu ekranda korunuyor;
               bilgileri değiştirdiğiniz için o işlemin yeniden deneme seçeneği şu an
-              gösterilmiyor. Sayfayı yenilemeyin — yenilerseniz o işlem ve anahtarı kaybolur.
+              gösterilmiyor. Sayfayı yenilemeyin — yenilerseniz bekleyen işlem kaybolur.
               Önceki işlemi yeniden denemek için alanları eski değerlerine geri getirin.
             </p>
           )}

@@ -166,7 +166,7 @@ export function exchangeRateRefusalText(status: number, code: string | null): st
     case EXCHANGE_RATE_PROBLEM.versionConflict:
       return EXCHANGE_RATE_TEXT.conflict
     case EXCHANGE_RATE_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açın.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açın.'
     case EXCHANGE_RATE_PROBLEM.dayNotPublished:
       return 'Bu gün için yayımlanmış resmî bülten yok; kur yalnız yayımlanmış günde düzeltilebilir.'
     case EXCHANGE_RATE_PROBLEM.halfDayDetermined:

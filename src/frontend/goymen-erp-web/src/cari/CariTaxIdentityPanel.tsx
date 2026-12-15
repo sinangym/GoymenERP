@@ -334,7 +334,7 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
   const visibleNotice = unresolved && retainedAttempt !== null
     ? {
         tone: 'error' as const,
-        text: T.unknownOutcome,
+        text: retryAllowed ? T.unknownOutcome : T.unknownOutcomeNoRetry,
         retry: retryAllowed ? () => void retryCurrentAttempt(true) : undefined,
       }
     : notice
