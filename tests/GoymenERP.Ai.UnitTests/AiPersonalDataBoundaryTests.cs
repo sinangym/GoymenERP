@@ -349,6 +349,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK dolarda kur yükseldi")]
     [InlineData("SENTETIK 3 ayda biter")]
     [InlineData("SENTETIK 5 ya da 6 kalem")]
+    [InlineData("SENTETIK kalem 40\n\nTL cinsinden")]
     public void A_currency_word_without_a_number_or_a_number_without_a_currency_still_goes(string text)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -377,6 +378,38 @@ public sealed class AiPersonalDataBoundaryTests
 
     [Theory]
     [InlineData("SENTETIK 12.01.2027 5 adet")]
+    [InlineData("Teslim 15.01.2027 100 adet")]
+    [InlineData("Sevk 15.01.2027 120 koli")]
+    [InlineData("12.01.2027 15 adet eksik geldi")]
+    [InlineData("Sevkiyat 2027-01-15 50 palet")]
+    [InlineData("15.01.2027 1250 TL ödeme")]
+    [InlineData("KUTU-40, 1.250,50 TL")]
+    [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
+    [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
+    [InlineData("12,50 13,40 14,30 TL")]
+    [InlineData("Miktar 1.250 2.500 adet")]
+    [InlineData("Ağırlık 12,5 13,4 14,3 kg")]
+    [InlineData("Yükleme 15.01.2027 08:30")]
+    [InlineData("2027-01-15 08:30 yükleme")]
+    [InlineData("Yükleme 15.01.2027 08.30")]
+    [InlineData("15.01.2027 12500 adet")]
+    [InlineData("Ödeme 15.01.2027 12.500,00 TL")]
+    [InlineData("Fatura tarihi 15.01.2027 1.250.000,00 TL")]
+    [InlineData("12.01.2027 2.000.000 TL kredi")]
+    [InlineData("15.01.2027 1.250.000 adet")]
+    [InlineData("Vadeler 15.01.2027 15.02.2027")]
+    [InlineData("Taksitler 15.01.2027 15.02.2027 15.03.2027")]
+    [InlineData("2027-01-01 2027-12-31 dönemi")]
+    [InlineData("15.01.2027 1.250 2.500 adet")]
+    [InlineData("08:30, 1.250 adet")]
+    [InlineData("15.01.2027 saat 08:30")]
+    [InlineData("Saat 08:30 ile 17:30 arası")]
+    [InlineData("%18 KDV ile 1.250 TL")]
+    [InlineData("Oran 1:2")]
+    [InlineData("Sipariş #1234 için 40 adet")]
+    [InlineData("15.01.2027 08:30 yükleme 1.250 adet")]
+    [InlineData("Fiyat 12,50 TL + %18 KDV")]
+    [InlineData("Teslim 15.01.27 100 adet")]
     [InlineData("SENTETIK 1.250,00 3 kalem")]
     [InlineData("SENTETIK 7 bin 3 kalem")]
     [InlineData("SENTETIK 12.500 40")]
@@ -473,6 +506,21 @@ public sealed class AiPersonalDataBoundaryTests
         }
     }
 
+    [Theory]
+    [InlineData("Teslim 15.01.2027 12500 adet", "12500")]
+    [InlineData("Miktar 1.250 2.500 adet", "2.500")]
+    public void A_masked_unit_still_counts_as_the_unit_after_a_list(string text, string number)
+    {
+        using var session = Session(AiEgressContentTypeV1.Unit);
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.Contains(number, masked, StringComparison.Ordinal);
+        Assert.DoesNotContain("adet", masked, StringComparison.Ordinal);
+        Assert.Empty(session.Inspect(masked).Findings);
+    }
+
     [Fact]
     public void A_masked_closed_value_seen_again_is_not_reported_as_a_name()
     {
@@ -488,6 +536,8 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Ankara Yolu No 45 Bursa")]
     [InlineData("Ankara Yolu, No 45 Bursa")]
     [InlineData("Bursa Asfaltı No 45")]
+    [InlineData("Ankara Yolu,No 45")]
+    [InlineData("Ankara Caddesi Kapı No 12")]
     public void Door_and_flat_markers_are_still_an_address(string text)
     {
         using var session = Session();
@@ -502,6 +552,9 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sipariş No: 4512")]
     [InlineData("fatura no: 77")]
     [InlineData("Sipariş No 45")]
+    [InlineData("Depo kapı no 3'ten yükleme")]
+    [InlineData("Rampa/kapı no 4 sevk")]
+    [InlineData("Çelik kapı no 12 model 40 adet")]
     public void A_document_number_marker_is_not_an_address(string text)
     {
         using var session = Session();
@@ -542,6 +595,52 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("12.01.2027 12 345")]
     [InlineData("555 12.34")]
     [InlineData("555 1.234")]
+    [InlineData("532.123 456.789")]
+    [InlineData("53.212.345 67.89")]
+    [InlineData("12.12.202 5321 234")]
+    [InlineData("532,12 34,56")]
+    [InlineData("53.21 23.45.67")]
+    [InlineData("5.321 234.567")]
+    [InlineData("Tel 532.123 45.67")]
+    [InlineData("31.12.2026 5.321 234.567")]
+    [InlineData("5.3.2123 4567")]
+    [InlineData("05.3.2123 4567")]
+    [InlineData("2.12.5551 234")]
+    [InlineData("12.3.4567 8901")]
+    [InlineData("10.11.12 3456")]
+    [InlineData("05.03.21 2345")]
+    [InlineData("2.1.2456 7890")]
+    [InlineData("555 1.11.2233")]
+    [InlineData("5321 15.01.27")]
+    [InlineData("Tel 5321 15.01.27")]
+    [InlineData("532 11.5.0127")]
+    [InlineData("53 2115-01-27")]
+    [InlineData("532,12 345,67")]
+    [InlineData("53,21 23,45 67,89")]
+    [InlineData("5,32 12,34 56,78")]
+    [InlineData("212,45 678,90")]
+    [InlineData("555,11 122,33")]
+    [InlineData("5.321,23 4.567,89")]
+    [InlineData("0,53 212.345,67")]
+    [InlineData("5.3.21 23.4567")]
+    [InlineData("9.05.32 123.4567")]
+    [InlineData("532 123, 45 67")]
+    [InlineData("532, 123 45 67")]
+    [InlineData("532 12, 34 567")]
+    [InlineData("53, 2.123.456")]
+    [InlineData("15.01.2027 05.32 12.34 56.78")]
+    [InlineData("15.01.2027 08.30 12.34 56.78")]
+    [InlineData("05.32 12.34 56.78 15.01.2027")]
+    [InlineData("Vardiya 08.30 17.30")]
+    [InlineData("16.01.27 1250 adet")]
+    [InlineData("Miktarlar 1.250 2.500 3.750")]
+    [InlineData("Fiyatlar 1.250,00 2.400,00 3.150,00")]
+    [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
+    [InlineData("1250, 2500, 3750 adet")]
+    [InlineData("Vade 15.01.2027-20.01.2027")]
+    [InlineData("05,32 123,45 678,90 TL")]
+    [InlineData("0.532.123 456,78 90,00 adet")]
+    [InlineData("15.01.2027 05,32 123,45 TL")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();
@@ -605,7 +704,6 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("12.01.2027 2.000 adet")]
     [InlineData("1.250.000,00 TL")]
-    [InlineData("12,50 13,40 14,30 TL")]
     public void The_conscious_exceptions_are_formatted_amounts_and_dates(string text)
     {
         using var session = Session();
