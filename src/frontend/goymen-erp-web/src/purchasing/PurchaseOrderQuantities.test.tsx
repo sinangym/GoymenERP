@@ -58,4 +58,11 @@ describe('H-12 purchase order quantities', () => {
     render(<PurchaseOrderQuantityTotals totals={undefined} receiptState={undefined} />)
     expect(screen.queryByTestId('purchase-order-quantity-totals')).toBeNull()
   })
+
+  it('draws nothing unless both fields are there: totals without a receipt state, or a receipt state without totals (#1372 review)', () => {
+    const { rerender } = render(<PurchaseOrderQuantityTotals totals={[total(KG, 'Kilogram', '10')]} receiptState={undefined} />)
+    expect(screen.queryByTestId('purchase-order-quantity-totals')).toBeNull()
+    rerender(<PurchaseOrderQuantityTotals totals={undefined} receiptState="Complete" />)
+    expect(screen.queryByTestId('purchase-order-quantity-totals')).toBeNull()
+  })
 })
