@@ -160,7 +160,7 @@ public sealed partial class ExternalModelAiDocumentReader(
     /// </summary>
     internal static bool HoldsUnknownToken(string text) => UnknownTokenPattern().IsMatch(text);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\[\[?\s*[\p{L}-]+\s*:\s*[0-9]+\s*\]\]?|(?<![\p{L}\p{N}])car[iıİI][\s\-_\u2010-\u2015]*[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[\[?\s*[\p{L}-]+\s*:\s*[0-9]+\s*\]\]?|(?<![\p{L}\p{N}])car[iıİI][\s\-_\u2010-\u2015\u2212\uFE63\uFF0D]*[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex UnknownTokenPattern();
 
     /// <summary>Strict schema: every property required, nullable strings, no extra properties (both providers accept it).</summary>

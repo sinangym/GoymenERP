@@ -32,7 +32,7 @@ dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing 
 amount counts as signed with a currency symbol, code or word before or after it ("TL 1.250", "500 dolar", "5 bin TL"),
 and the type word may stand before or after the number. An address line is recognized by its markers, including a door
 number written without a colon right after a road word ("Ankara Yolu No 45"); after a document word ("Sipariş No 45")
-it is a document number. Identifiers the server writes itself (tool ids, versions, field
+it is a document number. A door number written only as "Numara 45" is not recognized (residual risk, S10/S12). Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 

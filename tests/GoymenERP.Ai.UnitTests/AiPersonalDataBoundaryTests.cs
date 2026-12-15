@@ -377,6 +377,11 @@ public sealed class AiPersonalDataBoundaryTests
 
     [Theory]
     [InlineData("SENTETIK 12.01.2027 5 adet")]
+    [InlineData("Teslim 15.01.2027 100 adet")]
+    [InlineData("Sevk 15.01.2027 120 koli")]
+    [InlineData("12.01.2027 15 adet eksik geldi")]
+    [InlineData("Sevkiyat 2027-01-15 50 palet")]
+    [InlineData("15.01.2027 1250 TL ödeme")]
     [InlineData("SENTETIK 1.250,00 3 kalem")]
     [InlineData("SENTETIK 7 bin 3 kalem")]
     [InlineData("SENTETIK 12.500 40")]
@@ -488,6 +493,8 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Ankara Yolu No 45 Bursa")]
     [InlineData("Ankara Yolu, No 45 Bursa")]
     [InlineData("Bursa Asfaltı No 45")]
+    [InlineData("Ankara Yolu,No 45")]
+    [InlineData("Kapı No 12 Bursa")]
     public void Door_and_flat_markers_are_still_an_address(string text)
     {
         using var session = Session();
@@ -542,6 +549,9 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("12.01.2027 12 345")]
     [InlineData("555 12.34")]
     [InlineData("555 1.234")]
+    [InlineData("532.123 456.789")]
+    [InlineData("53.212.345 67.89")]
+    [InlineData("12.12.202 5321 234")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

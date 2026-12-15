@@ -391,6 +391,9 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>A lone count of at most this many digits beside a date or an amount is a quantity, not part of a number.</summary>
     private const int ShortCountMaximumDigits = 3;
 
+    /// <summary>A single count of at most this many digits next to a calendar date is a quantity ("15.01.2027 1250").</summary>
+    private const int DateCountMaximumDigits = 4;
+
     /// <summary>From this many digits a run is never treated as an amount or quantity (phone and identity lengths).</summary>
     private const int IdentityLengthDigits = 10;
 
@@ -425,6 +428,10 @@ public static partial class AiPersonalDataPatternsV1
     [GeneratedRegex(@"\A(?:[0-9]{1,3}(?:([., ])[0-9]{3})(?:\1[0-9]{3})*(?:[.,][0-9]{1,4})?|(?:0|[1-9][0-9]{0,8})(?:[.,][0-9]{1,4})?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex AmountShapePattern();
 
+    /// <summary>An amount with a Turkish decimal part ("12,50", "1.250,00"): a price, never a digit group of a number.</summary>
+    [GeneratedRegex(@"\A[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DecimalAmountPattern();
+
     /// <summary>A calendar date shape (day.month.year, year-month-day). Dates go out (AI-D78).</summary>
     [GeneratedRegex(@"\A(?:[0-9]{1,2}[./\-][0-9]{1,2}[./\-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})\z", RegexOptions.CultureInvariant)]
     private static partial Regex DateShapePattern();
@@ -437,7 +444,7 @@ public static partial class AiPersonalDataPatternsV1
     /// whole line is masked: a partial address is still personal data (fail-closed).
     /// </summary>
     [GeneratedRegex(
-        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<=(?:yolu|yol|cadde(?:si)?|sokag?i|bulvari|caddesi|asfalti|asfalt|cevre\s+yolu|otoyolu)\s*,?\s+)no\.?\s*(?=[0-9])|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<=(?:yolu|yol|cadde(?:si)?|sokag?i|bulvari|caddesi|asfalti|asfalt|cevre\s+yolu|otoyolu|kapi)\s*,?\s*)no\.?\s*(?=[0-9])|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
         RegexOptions.CultureInvariant)]
     internal static partial Regex AddressLinePattern();
 
@@ -527,6 +534,8 @@ public static partial class AiPersonalDataPatternsV1
         var plainGroups = 0;
         var plainDigits = 0;
         var amountDigits = 0;
+        var calendarDates = 0;
+        var decimalAmountsOnly = true;
         foreach (var token in tokens)
         {
             if (token.All(char.IsAsciiDigit))
@@ -542,10 +551,21 @@ public static partial class AiPersonalDataPatternsV1
             consecutivePlainDigits = 0;
             if (!IsFormattedValue(token)) return false;
             // Only a real calendar date stays out of the count; anything else formatted counts toward a number length.
-            if (!IsCalendarDate(token)) amountDigits += token.Count(char.IsAsciiDigit);
+            if (IsCalendarDate(token))
+            {
+                calendarDates++;
+                continue;
+            }
+
+            amountDigits += token.Count(char.IsAsciiDigit);
+            if (!DecimalAmountPattern().IsMatch(token)) decimalAmountsOnly = false;
         }
 
-        if (plainGroups == 0) return true;
+        // Formatted groups only: a price list ("12,50 13,40 14,30") goes; any other shape reaching an identity length
+        // without the dates is a number written with separators.
+        if (plainGroups == 0) return amountDigits < IdentityLengthDigits || decimalAmountsOnly;
+        // A date and one count written next to it ("15.01.2027 100 adet", "2027-01-15 1250") is a date and a quantity.
+        if (calendarDates > 0 && amountDigits == 0 && plainGroups == 1 && plainDigits <= DateCountMaximumDigits) return true;
         // From an identity length on, a run holding a plain group is never an amount or a count, dates included.
         if (digits >= IdentityLengthDigits) return false;
         // One short count written after a date or an amount ("12.01.2027 5", "1.250,00 3") is a quantity. A number's
@@ -555,13 +575,14 @@ public static partial class AiPersonalDataPatternsV1
         return plainDigits + amountDigits < ContactNumberMinimumDigits;
     }
 
-    /// <summary>A date shape whose day and month are in range (day.month.year or year-month-day).</summary>
+    /// <summary>A date shape whose day and month are in range and whose year has two or four digits.</summary>
     private static bool IsCalendarDate(string token)
     {
         if (!DateShapePattern().IsMatch(token)) return false;
         var parts = token.Split(['.', '/', '-']);
         if (parts.Length != 3) return false;
         var yearFirst = parts[0].Length == 4;
+        if ((yearFirst ? parts[0] : parts[2]).Length is not (2 or 4)) return false;
         var day = int.Parse(yearFirst ? parts[2] : parts[0], CultureInfo.InvariantCulture);
         var month = int.Parse(parts[1], CultureInfo.InvariantCulture);
         return day is >= 1 and <= 31 && month is >= 1 and <= 12;
