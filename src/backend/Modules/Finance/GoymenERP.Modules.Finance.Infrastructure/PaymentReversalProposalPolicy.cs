@@ -90,6 +90,8 @@ internal static class PaymentReversalProposalPolicy
             RecordedAtUtc = recordedAtUtc,
             RecordedBy = actorId,
             CorrelationId = correlationId,
+            // FNS-D206: the reversal returns the amount to the book it left (bank or cash).
+            TreasuryKind = original.TreasuryKind,
         };
 
         proposal.Status = ReversalProposalStatuses.Approved;

@@ -58,6 +58,10 @@ internal sealed class SettingsDocumentNumberSeriesV1(SettingsDbContext database,
             SettingsFinanceDocumentPurposeV1.ManualBankPaymentRecord => (SettingsDocumentSeriesV1.FinanceVoucher, ErpPermissions.FinanceManualBankPaymentRecord),
             SettingsFinanceDocumentPurposeV1.ExpensePaymentRecord => (SettingsDocumentSeriesV1.FinanceVoucher, ErpPermissions.FinanceExpensePaymentRecord),
             SettingsFinanceDocumentPurposeV1.CashTransferCommit => (SettingsDocumentSeriesV1.FinanceVoucher, ErpPermissions.FinanceCashTransfersCommit),
+            // FNS-D206/D209: a cash receipt and a cash payment use the manual receipt / manual payment record permission and
+            // their own cash series.
+            SettingsFinanceDocumentPurposeV1.CashReceiptRecord => (SettingsDocumentSeriesV1.FinanceCashReceipt, ErpPermissions.FinanceManualReceiptRecord),
+            SettingsFinanceDocumentPurposeV1.CashPaymentRecord => (SettingsDocumentSeriesV1.FinanceCashVoucher, ErpPermissions.FinanceManualBankPaymentRecord),
             _ => throw new ArgumentOutOfRangeException(nameof(purpose)),
         };
         ValidateMetadata(companyId, metadata);

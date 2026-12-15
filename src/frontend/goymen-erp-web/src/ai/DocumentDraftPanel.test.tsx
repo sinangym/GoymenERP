@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter } from 'react-router'
@@ -9,7 +9,7 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { AI_TEXT } from './aiText'
 import { AI_PANEL_CAPABILITY } from './aiCapabilities'
 import { AI_FEEDBACK_TEXT as FEEDBACK } from './aiFeedbackText'
-import { DRAFT_FINDING_LABEL, DRAFT_REASON_LABEL, DRAFT_STATUS_LABEL, DRAFT_TEXT, DRAFT_UNREADABLE_LABEL } from './documentDraftText'
+import { DRAFT_FIELD_LABEL, DRAFT_FINDING_LABEL, DRAFT_QUESTION_SOURCE_LABEL, DRAFT_REASON_LABEL, DRAFT_STATUS_LABEL, DRAFT_TEXT, DRAFT_TIER_LABEL, DRAFT_UNREADABLE_LABEL, draftQuestionText } from './documentDraftText'
 import { draftBody } from '../test/aiDocumentDraftFixture'
 
 const A_ID = 'aaaaaaaa-0000-0000-0000-000000000001'
@@ -158,6 +158,88 @@ describe('WP-B3 — belgeden taslak', () => {
     await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
 
     expect(await within(panel).findByRole('button', { name: DRAFT_TEXT.openIn })).toBeTruthy()
+  })
+
+  it('shows the AI-D83 questions as read-only guidance and the suggested party as unverified', async () => {
+    installFetch([], {
+      capabilities: () => json(READY_NO_TOOLS),
+      draft: () => json(draftBody({
+        draftKind: 'sales-order', readingTier: 'external-model', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' },
+        questions: [{ fieldCode: 'unit', lineNumber: 1, options: ['C62', 'KGM'], optionSource: 'product-units' }],
+        suggestedCounterpartyPartyId: 'eeeeeeee-0000-4000-8000-000000000001',
+      })),
+    })
+    renderShell()
+    const panel = await openDraftSection()
+    await userEvent.click(within(panel).getByRole('radio', { name: DRAFT_TEXT.modeText }))
+    await userEvent.type(within(panel).getByRole('textbox', { name: DRAFT_TEXT.textLabel }), 'SENTETIK 10 adet 40lık')
+    await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
+
+    const questions = await within(panel).findByRole('region', { name: DRAFT_TEXT.questionsHeading })
+    expect(within(questions).getByText(`${draftQuestionText(DRAFT_FIELD_LABEL.unit)} (${DRAFT_TEXT.questionLine} 1)`)).toBeTruthy()
+    expect(within(questions).getByText(`${DRAFT_TEXT.questionOptions}: C62, KGM`)).toBeTruthy()
+    expect(within(questions).getByText(DRAFT_QUESTION_SOURCE_LABEL['product-units'])).toBeTruthy()
+    // Read-only: picking happens on the owner form; nothing here could write a value.
+    expect(within(questions).queryAllByRole('button')).toHaveLength(0)
+    expect(within(questions).queryAllByRole('radio')).toHaveLength(0)
+    expect(within(panel).getByText(DRAFT_TEXT.suggestedParty)).toBeTruthy()
+    expect(within(panel).getByText(`${DRAFT_TEXT.tierLabel}: ${DRAFT_TIER_LABEL['external-model']}`)).toBeTruthy()
+  })
+
+  it.each([
+    ['no suggestion', {}],
+    ['a verified match', { counterparty: { taxId: { code: 'counterpartyTaxId', value: '9990001119', status: 'verified', reasonCode: null, source: 'structured-file' },
+      name: { code: 'counterpartyName', value: null, status: 'unverified', reasonCode: 'missing', source: 'structured-file' },
+      matchedPartyId: 'eeeeeeee-0000-4000-8000-000000000002' }, suggestedCounterpartyPartyId: 'eeeeeeee-0000-4000-8000-000000000001' }],
+  ])('shows no suggested-party note with %s, and no questions section without questions', async (_name, over) => {
+    installFetch([], {
+      capabilities: () => json(READY_NO_TOOLS),
+      draft: () => json(draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' }, ...over })),
+    })
+    renderShell()
+    const panel = await openDraftSection()
+    await userEvent.click(within(panel).getByRole('radio', { name: DRAFT_TEXT.modeText }))
+    await userEvent.type(within(panel).getByRole('textbox', { name: DRAFT_TEXT.textLabel }), 'SENTETIK 10 adet')
+    await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
+    expect(await within(panel).findByText(DRAFT_TEXT.headerHeading, { selector: 'h4' })).toBeTruthy()
+    expect(within(panel).queryByText(DRAFT_TEXT.suggestedParty)).toBeNull()
+    expect(within(panel).queryByRole('region', { name: DRAFT_TEXT.questionsHeading })).toBeNull()
+  })
+
+  it('takes a dropped file or a phone photo in the same box and sends the chosen file (AI-D82/AI-D84)', async () => {
+    const sent: { body: unknown; companyId: string | null }[] = []
+    installFetch([], {
+      capabilities: () => json(READY_NO_TOOLS),
+      draft: (body, companyId) => {
+        sent.push({ body, companyId })
+        return json(draftBody({ draftKind: 'sales-order', readingTier: 'ocr', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } }))
+      },
+    })
+    renderShell()
+    const panel = await openDraftSection()
+    const photo = within(panel).getByLabelText(DRAFT_TEXT.photoLabel) as HTMLInputElement
+    expect(photo.getAttribute('capture')).toBe('environment')
+    expect(photo.getAttribute('accept')).toBe('image/jpeg,image/png')
+    expect(within(panel).getByText(DRAFT_TEXT.dropHint)).toBeTruthy()
+
+    const image = new File(['SENTETIK'], 'SENTETIK-siparis.png', { type: 'image/png' })
+    // jsdom's File has no arrayBuffer(); the panel reads the bytes with it.
+    Object.defineProperty(image, 'arrayBuffer', { value: async () => new TextEncoder().encode('SENTETIK').buffer })
+    const zone = panel.querySelector('[data-ai-draft-drop="true"]') as HTMLElement
+    // dragover must be cancelled, or a real browser opens the file instead of firing drop.
+    expect(fireEvent.dragOver(zone)).toBe(false)
+    fireEvent.drop(zone, { dataTransfer: { files: [image] } })
+    expect(await within(panel).findByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-siparis.png`)).toBeTruthy()
+    await userEvent.click(within(panel).getByRole('button', { name: DRAFT_TEXT.submit }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]?.body).toEqual({ draftKind: 'sales-order', mediaType: 'image/png', contentBase64: btoa('SENTETIK') })
+
+    const other = new File(['X'], 'SENTETIK-foto.jpg', { type: 'image/jpeg' })
+    await userEvent.upload(photo, other)
+    expect(await within(panel).findByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-foto.jpg`)).toBeTruthy()
+    // A cancelled chooser (empty list) keeps the current choice.
+    fireEvent.change(within(panel).getByLabelText(DRAFT_TEXT.fileLabel), { target: { files: [] } })
+    expect(within(panel).getByText(`${DRAFT_TEXT.chosenFile}: SENTETIK-foto.jpg`)).toBeTruthy()
   })
 
   it('boş metin gönderilmez', async () => {

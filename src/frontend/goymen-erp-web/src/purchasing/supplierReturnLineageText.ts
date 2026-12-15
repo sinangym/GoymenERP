@@ -52,7 +52,7 @@ export const SUPPLIER_RETURN_LINEAGE_TEXT = {
   manualCostNote: 'Maliyeti okunamayan pay elle girilen maliyetle onay bekler; giren kişi kendi iadesini onaylayamaz ve onaydan önce stok çıkmaz.',
   save: 'Başka etiketten iadeyi kaydet',
   sending: 'İade gönderiliyor…',
-  unknown: 'İadenin sonucu henüz doğrulanamadı. Yeni iade başlatmayın; aynı içeriği aynı anahtarla yeniden gönderin.',
+  unknown: 'İadenin sonucu henüz doğrulanamadı. Yeni iade başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece iade iki kez kaydedilmez.',
   retry: 'Aynı iadeyi yeniden gönder',
   saved: 'İade kaydedildi; her kabul için stok çıkışı yapıldı.',
   replayed: 'Önceki iadenin sonucu alındı.',

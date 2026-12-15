@@ -17,7 +17,7 @@ public sealed class FinanceShellCapabilityProviderTests
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(70, declarations.Count);
+        Assert.Equal(75, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
             && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
@@ -62,7 +62,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.34", provider.ContractVersion);
+        Assert.Equal("1.36", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
@@ -243,6 +243,21 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-32-CASH-TRANSFERS", ShellCapabilityRoutePrecedence.Static,
                 [FinancePermissionNames.CashTransferRead, FinancePermissionNames.CashTransferCommit,
                     ErpPermissions.AccountingPeriodsRead]),
+            // 1.35 (E-18; API-30): the cash account master; the three proposals are controls of the one route.
+            ("finance.cash-accounts.list", "finance.cash-accounts.list", "/finans/kasa-hesaplari", "F-30-CASH-ACCOUNTS",
+                ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCashAccountRead]),
+            ("finance.cash-accounts.propose", "finance.cash-accounts.list", "/finans/kasa-hesaplari", "F-30-CASH-ACCOUNTS",
+                ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountPropose]),
+            ("finance.cash-accounts.passivation.propose", "finance.cash-accounts.list", "/finans/kasa-hesaplari",
+                "F-30-CASH-ACCOUNTS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountPassivationPropose]),
+            ("finance.cash-accounts.reactivation.propose", "finance.cash-accounts.list", "/finans/kasa-hesaplari",
+                "F-30-CASH-ACCOUNTS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountReactivationPropose]),
+            // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
+            ("finance.treasury-desk.view", "finance.treasury-desk.view", "/finans/hazine-masasi", "F-05-TREASURY-DESK",
+                ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
         ];
 
         Assert.Equal(expected.Select(item => item.Capability).Order(StringComparer.Ordinal), byId.Keys.Order(StringComparer.Ordinal));
@@ -348,6 +363,10 @@ public sealed class FinanceShellCapabilityProviderTests
                      (FinanceShellCapabilityProvider.OpeningBalanceListCapabilityId,
                          [FinanceShellCapabilityProvider.OpeningBalanceProposeCapabilityId,
                              FinanceShellCapabilityProvider.OpeningBalanceApproveCapabilityId]),
+                     (FinanceShellCapabilityProvider.CashAccountListCapabilityId,
+                         [FinanceShellCapabilityProvider.CashAccountProposeCapabilityId,
+                             FinanceShellCapabilityProvider.CashAccountPassivationProposeCapabilityId,
+                             FinanceShellCapabilityProvider.CashAccountReactivationProposeCapabilityId]),
                  })
         {
             var parent = Assert.Single(declarations, item => item.CapabilityId == parentId);
@@ -359,7 +378,36 @@ public sealed class FinanceShellCapabilityProviderTests
                     control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
             }
         }
-        Assert.Equal(22, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(25, declarations.Count(item => item.ParentCapabilityId is not null));
+    }
+
+    [Fact]
+    public void Treasury_desk_route_uses_only_the_existing_treasury_balance_read_name()
+    {
+        var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
+        var desk = Assert.Single(declarations, row => row.CapabilityId == FinanceShellCapabilityProvider.TreasuryDeskCapabilityId);
+        Assert.True(desk.ImplementationAvailable);
+        Assert.Null(desk.ParentCapabilityId);
+        Assert.Equal("/finans/hazine-masasi", desk.RoutePath);
+        Assert.Equal([ErpPermissions.FinanceTreasuryBalanceRead], desk.RequiredPermissions);
+        Assert.Equal("finance.treasury-balance.read", ErpPermissions.FinanceTreasuryBalanceRead);
+        // The desk is a read: no control hangs under it.
+        Assert.DoesNotContain(declarations, row => row.ParentCapabilityId == FinanceShellCapabilityProvider.TreasuryDeskCapabilityId);
+    }
+
+    [Fact]
+    public void Cash_account_master_route_uses_the_existing_read_name_and_grants_no_decision()
+    {
+        var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
+        var list = Assert.Single(declarations, row => row.CapabilityId == FinanceShellCapabilityProvider.CashAccountListCapabilityId);
+        Assert.True(list.ImplementationAvailable); Assert.Null(list.ParentCapabilityId);
+        Assert.Equal([ErpPermissions.FinanceCashAccountRead], list.RequiredPermissions);
+        var cashRows = declarations.Where(row => row.CapabilityId.StartsWith("finance.cash-accounts.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(4, cashRows.Length);
+        // The approve names stay only on the Work inbox decision routes; the master offers proposals only.
+        Assert.All(cashRows, row => Assert.DoesNotContain(row.RequiredPermissions, permission =>
+            permission is ErpPermissions.FinanceCashAccountApprove or ErpPermissions.FinanceCashAccountPassivationApprove
+                or ErpPermissions.FinanceCashAccountReactivationApprove));
     }
 
     [Fact]
@@ -412,8 +460,8 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-02-OFFICIAL-INVOICE-APPROVALS", "F-02-OFFICIAL-INVOICE-UPLOAD",
                 "F-02-PAYMENT-DETAIL", "F-02-PAYMENT-NEW",
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",
-                "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
-                "F-25-EXPENSE-PAYMENTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
+                "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-05-TREASURY-DESK", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
+                "F-25-EXPENSE-PAYMENTS", "F-30-CASH-ACCOUNTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
                 "F-32-PARTY-BALANCE-TRANSFER", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
                 "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION", "F-OPENING-BALANCE-WORK-DECISION", "F-PARTY-CREDIT-LIMIT-WORK-DECISION", "M-03", "W-FIN-CASH-ACCOUNT-01",

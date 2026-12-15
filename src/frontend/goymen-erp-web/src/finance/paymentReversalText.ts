@@ -20,8 +20,8 @@ export const PAYMENT_REVERSAL = {
   approved: 'Öneri onaylandı; ödemenin karşı hareketi oluşturuldu.',
   rejected: 'Öneri reddedildi; para olayı oluşturulmadı.',
   sending: 'İşlem gönderiliyor…',
-  unknown: 'İşlemin sonucu bilinmiyor; yeni işlem üretmeden aynı anahtarla yeniden gönderebilirsiniz.',
-  conflicted: 'İşlem anahtarı farklı içerikle çakıştı; ödemeyi ve öneriyi yeniden okuyun.',
+  unknown: 'İşlemin sonucu bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
+  conflicted: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Ödemeyi ve öneriyi yeniden okuyun.',
   proposalLabel: (id: string) => `Ödeme ters kayıt önerisi ${id}`,
   occurredOn: (date: string) => `İşlem tarihi: ${date}`,
 } as const

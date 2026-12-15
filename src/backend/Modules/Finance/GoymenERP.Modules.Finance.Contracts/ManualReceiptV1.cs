@@ -31,7 +31,42 @@ public sealed record FinanceDocumentNumberV1(string Number, string FormatVersion
 public sealed record ReceiptPreparation(Guid PartyId, Guid CompanyAccountId, Guid TreasuryAccountId,
     MoneyText Money, ProfileReference Profile, DateOnly OccurredOn, DateOnly? ValueOn,
     string? BankReference, string? Description,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosCollectionInput? Pos = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosCollectionInput? Pos = null,
+    // E-35 / FNS-D206: null or Bank is a bank receipt (the bank payload keeps null and its hash); Cash names a cash account
+    // and carries no bank reference and no POS facts. A cash receipt is recorded first and approved afterwards (FNS-D207).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceTreasuryAccountKindV1? TreasuryKind = null);
+
+/// <summary>E-35 / FNS-D207: where a recorded cash receipt stands in its post-record approval.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CashReceiptApprovalStatusV1>))]
+public enum CashReceiptApprovalStatusV1 { Pending = 1, Approved = 2, Rejected = 3 }
+
+/// <summary>
+/// E-35 (FNS-D207/D211): a recorded cash receipt's approval. The decider is never the recorder. A rejection writes its own
+/// reversal (its source id is <see cref="SourceDetail.ReversalSourceId"/>) and keeps its reason.
+/// </summary>
+public sealed record CashReceiptApprovalView(CashReceiptApprovalStatusV1 Status, string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc, string? RejectionReason);
+
+/// <summary>E-35 / FNS-D207: another person approves a recorded cash receipt at its current version.</summary>
+public sealed record ApproveCashReceiptRequest(Guid SourceId, string ExpectedVersion);
+
+/// <summary>
+/// E-35 / FNS-D211: another person rejects a recorded cash receipt; the receipt is reversed in the same save. FNS-D214: the
+/// reversal is booked on the rejection's day, the company business day of the server clock at the decision;
+/// <paramref name="OccurredOn"/> only states that day and any other date is refused (<c>cash_receipt_rejection_not_business_day</c>),
+/// never moved. That day must not be before the receipt and must be in an open period. A distributed receipt is refused until
+/// its distribution is released (FNS-D212).
+/// </summary>
+public sealed record RejectCashReceiptRequest(Guid SourceId, string ExpectedVersion, DateOnly OccurredOn, string Reason);
+
+/// <summary>E-35: approve / reject a recorded cash receipt. Each answer is the receipt's detail.</summary>
+public interface ICashReceiptApprovalService
+{
+    Task<CommandResult> ApproveAsync(FinanceContext context, CommandMetadata metadata, ApproveCashReceiptRequest request,
+        CancellationToken cancellationToken);
+    Task<CommandResult> RejectAsync(FinanceContext context, CommandMetadata metadata, RejectCashReceiptRequest request,
+        CancellationToken cancellationToken);
+}
 
 // Save replaces the complete draft; optional nulls clear fields. No patch semantics.
 public sealed record DraftSaveRequest(Guid? DraftId, string? ExpectedVersion, ReceiptPreparation Preparation);
@@ -143,6 +178,8 @@ public enum FinanceAction
     // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): giving or changing a bank account's short code in one step.
     // It maps onto the EXISTING finance.bank-account.propose name: "banka hesabı önerme yetkisi olan kişi" decides it.
     SetBankAccountCode,
+    // E-35 / FNS-D210: approving or rejecting a RECORDED receipt (FNS-D207/D211); finance.manual-receipt.approve.
+    ApproveRecordedReceipt,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 
@@ -164,7 +201,10 @@ public sealed record PartyAccountEligibility(Guid PartyId, Guid CompanyAccountId
     DraftPartyLabel? Label = null, bool IsPartyActive = false);
 public sealed record SourceSummary(Guid Id, Guid CompanyId, string SourceNumber, string Version,
     SourceStage Stage, Guid PartyId, Guid CompanyAccountId, Guid TreasuryAccountId, Guid CurrencyId,
-    DateOnly OccurredOn, DateOnly? ValueOn, AmountView Amount);
+    DateOnly OccurredOn, DateOnly? ValueOn, AmountView Amount,
+    // E-35: a cash receipt says so, with its approval state; a bank receipt omits both (its list shape is unchanged).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceTreasuryAccountKindV1? TreasuryKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashReceiptApprovalStatusV1? CashApprovalStatus = null);
 // DEC-FIN-014: Pos is present only on a customer POS collection (omitted when null, so a bank-transfer detail and every
 // stored ADR-011 result keep the #258 shape). The gross is Source.Amount; Unallocated is measured from that gross.
 public sealed record SourceDetail(SourceSummary Source, ProfileReference Profile, string? BankReference,
@@ -172,7 +212,8 @@ public sealed record SourceDetail(SourceSummary Source, ProfileReference Profile
     UnallocatedView Unallocated,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosCollectionView? Pos = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FinanceAllocationPositionV1>? AllocationPositions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashReceiptApprovalView? CashApproval = null);
 /// <summary>Exact available amount held by the original account or by an explicit, bounded balance transfer.</summary>
 public sealed record FinanceAllocationPositionV1(Guid PartyId, Guid CompanyAccountId, string AvailableAmount,
     string AssignmentVersion, Guid? TransferId);

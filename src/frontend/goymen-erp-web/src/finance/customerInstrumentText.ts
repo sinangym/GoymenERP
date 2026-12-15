@@ -161,7 +161,7 @@ export const ACTION_FORM = {
 
 export const MESSAGE = {
   invalid: 'Alanları kontrol edin.',
-  unknown: 'Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   denied: 'Bu işlem için yetkiniz yok.',
   unavailable: 'Servis şu anda kullanılamıyor.',
   conflict: 'Kayıt başka bir işlemle değişti; yeniden açıp tekrar deneyin.',
