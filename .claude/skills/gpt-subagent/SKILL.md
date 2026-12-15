@@ -29,7 +29,7 @@ mechanically (compare with `find`/`grep`, run tests, compile).
 | `gpt-6-luna` | trivial bulk work |
 
 Measured 15 Dec: a read-only scan of 27 `*AiTool.cs` classes took Sol 26 s and Astra 33 s, both 27/27 correct after
-Claude's check; Astra reviews of PR #1412 took 45–65 s and found real P1/P2s (see that PR's review history).
+Claude's check; an Astra review of a governance PR took 45–65 s.
 
 ## Setup (once per container)
 
@@ -98,7 +98,8 @@ not log yours in. `"$G" status` shows the login.
   root-only `/run`): no other GPT run can read its copy or answer while it runs, and it first ends leftover `codexgpt`
   processes (a pending `login` too) and empties the work root `/var/tmp/gpt-subagent` (root-owned 755, so only
   `gpt.sh` creates entries there; anything else at that path stops the run with exit 5), and ends leftover
-  processes again when it finishes; `run` tasks share the lock and still run in parallel. A lock wait and a Codex run
+  processes again when it finishes; `login`/`logout` also take it exclusively (the
+  login file must not change while a run's secret check depends on it); `run` tasks share the lock and still run in parallel. A lock wait and a Codex run
   each stop after 2 hours (Codex is killed a minute after the stop signal if it does not exit). Open file descriptors are closed before switching to
   `codexgpt`.
 - GPT can read any world-readable path, such as the session checkout (with uncommitted changes and `.git`) and other
@@ -123,11 +124,14 @@ not log yours in. `"$G" status` shows the login.
 
 The other review is a Claude reviewer as before. The GPT review must not carry the author's context (SAT-D13):
 
-1. Prefer that a session other than the PR author (coordinator/review session) runs it. If the author runs it, use
-   only the standard brief below, unchanged except for the placeholders.
-2. Fetch the PR's base branch first (`git fetch -q origin <pr-base>`), then run it on the exact head: `"$G" review gpt-6.3-astra medium origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
+1. Prefer that a session other than the PR author (coordinator/review session) runs it. `gpt.sh review` builds the
+   standard brief itself, so neither the author nor the poster can add a view to it.
+2. Fetch the PR's base branch first (`git fetch -q origin <pr-base>`), then run it on the exact head:
+   `"$G" review gpt-6.3-astra medium origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
-   copy, then holds `git diff origin/<pr-base>...<head-sha>`).
+   copy, then holds `git diff origin/<pr-base>...<head-sha>`). The answer is released only if its last line is
+   `<K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <head-sha>`; otherwise the run ends 4 (no verdict). Codex
+   does not load the commit's `AGENTS.md` as instructions (`project_doc_max_bytes=0`); GPT reads it as a file.
 3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
    signature line exactly as it wrote it (`DOCS-REVIEW-2 APPROVE <sha>` or `K3-REVIEW-B …`, the exact format);
    second line: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`; then the brief and the
@@ -142,17 +146,7 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
 
-Standard brief (fill `<…>` only):
-
-```
-You are an independent reviewer of GöymenERP PR #<n>, exact head <sha>, class <K3|DOCS>. This directory is that
-commit. Read AGENTS.md, .claude/skills/review-signatures/SKILL.md and the skills it points to for this kind of change.
-The change under review is ../PR.diff (one level above this directory); read the changed files in full. Report concrete problems
-only, each with severity P0-P3, file:line and one sentence, in Turkish. Start a finding that describes an AI security
-gap with "AI-D75" (it is kept out of the public PR). End with exactly one line:
-<K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <sha>
-Approve only if no P0/P1/P2 remains.
-```
+The standard brief is the `brief=` text in `gpt.sh` (review mode); quote it from the run log in the posted review.
 
 In K1/K2 PRs (one review) GPT is a second opinion only; whether it may replace that review is `NEEDS-SINAN`.
 
