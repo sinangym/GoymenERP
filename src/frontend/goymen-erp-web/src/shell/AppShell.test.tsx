@@ -663,7 +663,7 @@ describe('M01.3 server session binding', () => {
  * the passive SESSION_RESET effect runs; an answer with the same pair (token-refresh equivalent) changes nothing.
  */
 describe('M01.3 r6 render-time session-pair gate', () => {
-  const RETRY = 'Aynı istek ve anahtarla yeniden gönder'
+  const RETRY = 'Aynı isteği yeniden gönder'
   const BLOCKED = /bekleyen bir komut kaydı okunamadı/
   const EDITOR = [MANUFACTURING_CAPABILITY.planDetail, MANUFACTURING_CAPABILITY.planEdit]
   const PENDING_KEY = '40000000-0000-4000-8000-000000000001'
