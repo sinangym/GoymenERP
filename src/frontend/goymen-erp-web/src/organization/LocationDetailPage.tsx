@@ -389,7 +389,7 @@ function OutstandingCommandBanner({ storeKey }: { readonly storeKey: string | nu
       <p>
         Daha önce gönderdiğiniz durum değişikliğinin sonucu hâlâ belirsiz ve kayıt şu an
         okunamıyor. İşlem kendiliğinden tekrarlanmadı ve iptal edilmedi. Kayıt yeniden
-        okunduğunda aynı işlem anahtarıyla devam edebilirsiniz.
+        okunduğunda aynı işlemi yeniden gönderebilirsiniz; yeni işlem başlatmayın.
       </p>
     </div>
   )
@@ -966,7 +966,7 @@ function Outcome({
       <div className={styles.actions}>
         {/* Same snapshot, same key — the server replays rather than writing twice. */}
         <button type="button" className={styles.primary} onClick={onResend}>
-          Aynı işlem anahtarıyla tekrar gönder
+          Aynı işlemi tekrar gönder
         </button>
         {/* Refreshes the READ ONLY. The unresolved key and snapshot are kept. */}
         <button type="button" className={styles.secondary} onClick={onRefreshOnly}>

@@ -347,7 +347,7 @@ describe('B-15 calendar edit', () => {
     expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull()
     expect((screen.getByLabelText('Gerekçe') as HTMLTextAreaElement).readOnly).toBe(true)
 
-    await userEvent.click(within(alert).getByRole('button', { name: 'Aynı işlem anahtarıyla tekrar gönder' }))
+    await userEvent.click(within(alert).getByRole('button', { name: 'Aynı işlemi tekrar gönder' }))
     await waitFor(() => expect(calendarWrites(recorded)).toHaveLength(2))
     const [first, second] = calendarWrites(recorded)
     expect(second.headers['Idempotency-Key']).toBe(first.headers['Idempotency-Key'])
@@ -385,7 +385,7 @@ describe('B-15 calendar edit', () => {
     expect(calendarWrites(recorded)).toHaveLength(1)
     expect(screen.queryByLabelText('Gerekçe')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı işlem anahtarıyla tekrar gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Aynı işlemi tekrar gönder' })).toBeNull()
   })
 })
 
