@@ -6,8 +6,10 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Shell;
 public sealed partial class SettingsShellCapabilityProvider
 {
     /// <summary>STK-S29 Ayarlar routes use the Documents owner's registered permissions.
-    /// A module's prepare and publish capabilities remain independent; the frontend uses a purpose gateway.
-    /// Source declaration only: runtime acceptance must precede publishing these new screens.</summary>
+    /// IP-27 (1.23; Sinan, Issue #1189 comment 7740303026 item 4, "Her iş ayrı sayfa"): preparing and publishing a
+    /// module's template are SEPARATE pages, each opened by its own permission alone; publishing still does not require
+    /// preparing and preparing does not imply publishing. The former permission-neutral shared workspace is removed, so
+    /// no published declaration is without a permission. The company branding page keeps its own manage permission.</summary>
     private static IReadOnlyCollection<ShellCapabilityDeclaration> DocumentTemplateDeclarations()
     {
         var declarations = new List<ShellCapabilityDeclaration>
@@ -17,13 +19,8 @@ public sealed partial class SettingsShellCapabilityProvider
                    (ErpPermissions.DocumentsInventoryTemplatePrepare, ErpPermissions.DocumentsInventoryTemplatePublish, "stok", "AY-BS-STK"),
                    (ErpPermissions.DocumentsLogisticsTemplatePrepare, ErpPermissions.DocumentsLogisticsTemplatePublish, "lojistik", "AY-BS-LOJ") })
         {
-            var route = TemplateRoute(prepare, "/ayarlar/belge-sablonlari/" + segment, screen);
-            // A staged, permission-neutral parent describes the shared workspace only.
-            // Each purpose retains its own permission; publishing does not require preparing.
-            var workspace = "settings.document-templates." + segment;
-            declarations.Add(route with { CapabilityId = workspace, RequiredPermissions = [] });
-            declarations.Add(route with { ParentCapabilityId = workspace });
-            declarations.Add(route with { CapabilityId = publish, RequiredPermissions = [publish], ParentCapabilityId = workspace });
+            declarations.Add(TemplateRoute(prepare, "/ayarlar/belge-sablonlari/" + segment + "/hazirla", screen + "-HAZIRLA"));
+            declarations.Add(TemplateRoute(publish, "/ayarlar/belge-sablonlari/" + segment + "/yayimla", screen + "-YAYIMLA"));
         }
         return declarations.AsReadOnly();
     }
@@ -31,5 +28,5 @@ public sealed partial class SettingsShellCapabilityProvider
     private static ShellCapabilityDeclaration TemplateRoute(string permission, string path, string screen) => new(
         permission, permission, path, screen, ShellCapabilityRoutePrecedence.Static,
         ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-        [permission], ImplementationAvailable: false);
+        [permission], ImplementationAvailable: true);
 }

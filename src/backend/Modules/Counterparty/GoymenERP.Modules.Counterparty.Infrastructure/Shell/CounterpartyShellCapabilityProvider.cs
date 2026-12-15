@@ -7,7 +7,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/CARI";
-    public const string OwnerContractVersion = "1.11";
+    // 1.12 IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): the cari.accounts.link workspace is
+    // published with its route, permissions (accounts create + parties read), context and scope unchanged; no grant.
+    public const string OwnerContractVersion = "1.12";
     public const string ListCapabilityId = "cari.parties.list";
     public const string ListRouteId = "cari.list";
     public const string ListRoutePath = "/cari";
@@ -112,7 +114,8 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
                     ErpPermissions.CounterpartyAccountsCreate,
                     ErpPermissions.CounterpartyPartiesRead,
                 ],
-                ImplementationAvailable: false),
+                // IP-27 (1.12): published after its c02 browser acceptance and the real-SQL grant matrix.
+                ImplementationAvailable: true),
             new ShellCapabilityDeclaration(TaxIdentityWorkDecisionCapabilityId, "cari.tax-identity-change.work-decision",
                 TaxIdentityWorkDecisionRoutePath, "CARI-TAXIDENTITY-WORK-DECISION-001",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,

@@ -347,12 +347,31 @@ public sealed class ShellCapabilitySqlServerRelationalAcceptanceTests
         }
     }
 
+    /// <summary>
+    /// IP-27: no real provider keeps a staged declaration any more (cari.accounts.link is published by Counterparty 1.12),
+    /// so the rule "a staged declaration is never published, whatever the actor holds" is measured on a SYNTHETIC staged
+    /// provider registered beside the real Counterparty provider, under an authority computed for exactly those two.
+    /// The published Counterparty screens and the now published link workspace keep following the real permissions.
+    /// </summary>
     [SqlServerFact]
-    public async Task StagedCounterpartyCapability_RemainsHiddenAndTracksPermissionRevision()
+    public async Task StagedCapability_RemainsHiddenAndTracksPermissionRevision()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable(
             SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-        var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+        IShellCapabilityProvider[] providers = [new CounterpartyShellCapabilityProvider(), new SyntheticStagedProvider()];
+        var authorityRevision = ShellCapabilityRegistry.ComputeCandidateRevision(providers);
+        var factory = new SqlServerRelationalApiFactory(
+            baseConnectionString,
+            services =>
+            {
+                services.RemoveAll<ShellCapabilityAuthorityCatalog>();
+                services.RemoveAll<IShellCapabilityProvider>();
+                services.AddSingleton(new ShellCapabilityAuthorityCatalog([authorityRevision]));
+                foreach (var provider in providers)
+                {
+                    services.AddSingleton(provider);
+                }
+            });
 
         try
         {
@@ -377,8 +396,13 @@ public sealed class ShellCapabilitySqlServerRelationalAcceptanceTests
             Assert.Contains(
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 granted.Capabilities);
-            Assert.DoesNotContain(
+            // Published since Counterparty 1.12: the administrator holds accounts create + parties read.
+            Assert.Contains(
                 CounterpartyShellCapabilityProvider.LinkCapabilityId,
+                granted.Capabilities);
+            // The staged declaration stays hidden although the administrator holds its permission.
+            Assert.DoesNotContain(
+                SyntheticStagedProvider.CapabilityId,
                 granted.Capabilities);
             Assert.Contains(
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
@@ -391,6 +415,9 @@ public sealed class ShellCapabilitySqlServerRelationalAcceptanceTests
                 operatorSnapshot.Capabilities);
             Assert.DoesNotContain(
                 CounterpartyShellCapabilityProvider.LinkCapabilityId,
+                operatorSnapshot.Capabilities);
+            Assert.DoesNotContain(
+                SyntheticStagedProvider.CapabilityId,
                 operatorSnapshot.Capabilities);
             Assert.DoesNotContain(
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
@@ -420,6 +447,9 @@ public sealed class ShellCapabilitySqlServerRelationalAcceptanceTests
                 revoked.Capabilities);
             Assert.DoesNotContain(
                 CounterpartyShellCapabilityProvider.LinkCapabilityId,
+                revoked.Capabilities);
+            Assert.DoesNotContain(
+                SyntheticStagedProvider.CapabilityId,
                 revoked.Capabilities);
             Assert.DoesNotContain(
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
@@ -1098,6 +1128,30 @@ public sealed class ShellCapabilitySqlServerRelationalAcceptanceTests
                     ErpPermissions.OrganizationLocationsStatusUpdate,
                 ],
                 ImplementationAvailable: true),
+        ];
+    }
+
+    /// <summary>A synthetic owner with one STAGED declaration on a permission the seeded administrator holds.</summary>
+    private sealed class SyntheticStagedProvider : IShellCapabilityProvider
+    {
+        public const string CapabilityId = "test.staged-screen";
+
+        public string Owner => "TEST-STAGED";
+
+        public string ContractVersion => "1.0";
+
+        public IReadOnlyCollection<ShellCapabilityDeclaration> GetDeclarations() =>
+        [
+            new ShellCapabilityDeclaration(
+                CapabilityId,
+                "test.staged-screen",
+                "/test/staged-screen",
+                "TEST-STAGED-01",
+                ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide,
+                [ErpPermissions.CounterpartyPartiesRead],
+                ImplementationAvailable: false),
         ];
     }
 

@@ -12,7 +12,7 @@ public sealed partial class SettingsShellCapabilityProvider
     public const string BankInstitutionsCapabilityId = "settings.bank-institutions.prepare";
     public const string CollateralRatePolicyCapabilityId = "settings.collateral-rate-policies.prepare";
 
-    // No133 records names only. These staged routes use the existing company-wide policy purposes.
+    // No133 records names only. These routes use the existing company-wide policy purposes; published by IP-27 (1.23).
     private static IReadOnlyCollection<ShellCapabilityDeclaration> FinancePolicyDeclarations()
     {
         var prepare = FinancePolicyRoute(FinancePolicyPrepareCapabilityId, "/ayarlar/finans-onay-politikalari", "AY-FOP-01");
@@ -41,5 +41,5 @@ public sealed partial class SettingsShellCapabilityProvider
     private static ShellCapabilityDeclaration FinancePolicyRoute(string capability, string path, string screen) => new(
         capability, capability, path, screen, ShellCapabilityRoutePrecedence.Static,
         ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-        [ErpPermissions.SettingsPoliciesPrepare], ImplementationAvailable: false);
+        [ErpPermissions.SettingsPoliciesPrepare], ImplementationAvailable: true);
 }

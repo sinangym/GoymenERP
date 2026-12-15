@@ -16,23 +16,29 @@ import { beginBrandingFlight, brandingAttempt, endBrandingFlight, refusalSettles
   } from './brandingAttempt'
 import { BRANDING_TEXT as T } from './brandingText'
 
-export function CompanyDocumentBrandingPage() { return <BrandingRoute module={null} /> }
-export function DocumentTemplatePage({ module }: { readonly module: TemplateModule }) { return <BrandingRoute module={module} /> }
+/** IP-27 (#1189 7740303026 item 4): a template page is either the prepare page or the publish page, never both. */
+export type TemplatePageMode = 'prepare' | 'publish'
 
-function BrandingRoute({ module }: { readonly module: TemplateModule | null }) {
+export function CompanyDocumentBrandingPage() { return <BrandingRoute module={null} mode={null} /> }
+export function DocumentTemplatePage({ module, mode }: { readonly module: TemplateModule; readonly mode: TemplatePageMode }) {
+  return <BrandingRoute module={module} mode={mode} />
+}
+
+function BrandingRoute({ module, mode }: { readonly module: TemplateModule | null; readonly mode: TemplatePageMode | null }) {
   const shell = useShellState(), key = contextKey(shell)
   const company = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   if (key === null || company === null) return <StateBlock subject={T.subject} state={{ kind: 'no-authorized-company' }} />
-  const allowed = module === null ? hasCapability(shell, BRANDING_MANAGE)
-    : hasCapability(shell, TEMPLATE_CATALOG[module].prepare) || hasCapability(shell, TEMPLATE_CATALOG[module].publish)
+  const allowed = module === null || mode === null ? hasCapability(shell, BRANDING_MANAGE)
+    : hasCapability(shell, TEMPLATE_CATALOG[module][mode])
   if (!allowed) return <StateBlock subject={T.subject} state={{ kind: 'forbidden' }} />
   const namespace = contextKeyString(key)
-  return <BrandingEditor key={JSON.stringify([namespace, shell.sessionEpoch, shell.routeEntryGeneration, module])}
-    shell={shell} company={company} module={module} namespace={namespace} />
+  return <BrandingEditor key={JSON.stringify([namespace, shell.sessionEpoch, shell.routeEntryGeneration, module, mode])}
+    shell={shell} company={company} module={module} mode={mode} namespace={namespace} />
 }
 
-function BrandingEditor({ shell, company, module, namespace }: {
-  readonly shell: ShellState; readonly company: string; readonly module: TemplateModule | null; readonly namespace: string
+function BrandingEditor({ shell, company, module, mode, namespace }: {
+  readonly shell: ShellState; readonly company: string; readonly module: TemplateModule | null
+  readonly mode: TemplatePageMode | null; readonly namespace: string
 }) {
   const boundary = useAuthBoundary()
   const binding = JSON.stringify([DOCUMENTS_API_BASE, namespace, shell.activeContext?.userId, shell.sessionEpoch, company, module])
@@ -59,8 +65,9 @@ function BrandingEditor({ shell, company, module, namespace }: {
   const policy = module === null ? (current as BrandingCurrent | null)?.uploadPolicy ?? null : null
   const picked = selection ?? { logo: ref(branding?.logo), letterhead: ref(branding?.letterhead) }
   const locked = pending !== null || query.isFetching
-  const canPrepare = module !== null && hasCapability(shell, TEMPLATE_CATALOG[module].prepare)
-  const canPublish = module !== null && hasCapability(shell, TEMPLATE_CATALOG[module].publish)
+  // Each page offers only its own purpose's action, under its own permission (the server measures it again).
+  const canPrepare = module !== null && mode === 'prepare' && hasCapability(shell, TEMPLATE_CATALOG[module].prepare)
+  const canPublish = module !== null && mode === 'publish' && hasCapability(shell, TEMPLATE_CATALOG[module].publish)
   const maker = template?.draft?.preparedBy === shell.activeContext?.userId
 
   async function execute() {

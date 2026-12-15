@@ -33,7 +33,7 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed class SettingsShellAuthorityTests
 {
     [Fact]
-    public void Template_publishing_preserves_its_independent_permission_under_a_staged_workspace()
+    public void Template_prepare_and_publish_are_separate_published_pages_each_under_its_own_permission()
     {
         var provider = new SettingsShellCapabilityProvider();
         _ = ShellCapabilityRegistry.ComputeCandidateRevision([provider]);
@@ -47,18 +47,25 @@ public sealed class SettingsShellAuthorityTests
         {
             var preparation = Assert.Single(declarations, item => item.CapabilityId == prepare);
             var publication = Assert.Single(declarations, item => item.CapabilityId == publish);
+            // IP-27 (#1189 7740303026 item 4, "Her iş ayrı sayfa"): two pages, each opened by its own permission
+            // alone; no permission-neutral shared workspace remains.
             Assert.Equal([prepare], preparation.RequiredPermissions);
             Assert.Equal([publish], publication.RequiredPermissions);
-            Assert.Equal(preparation.ParentCapabilityId, publication.ParentCapabilityId);
-            var workspace = Assert.Single(declarations, item => item.CapabilityId == preparation.ParentCapabilityId);
-            Assert.Null(workspace.ParentCapabilityId);
-            Assert.Empty(workspace.RequiredPermissions);
-            Assert.All(new[] { workspace, preparation, publication }, item => Assert.False(item.ImplementationAvailable));
+            Assert.Null(preparation.ParentCapabilityId);
+            Assert.Null(publication.ParentCapabilityId);
+            Assert.NotEqual(preparation.RoutePath, publication.RoutePath);
+            Assert.NotEqual(preparation.ScreenId, publication.ScreenId);
+            Assert.EndsWith("/hazirla", preparation.RoutePath, StringComparison.Ordinal);
+            Assert.EndsWith("/yayimla", publication.RoutePath, StringComparison.Ordinal);
+            Assert.All(new[] { preparation, publication }, item => Assert.True(item.ImplementationAvailable));
         }
+
+        Assert.DoesNotContain(declarations, item => item.RequiredPermissions.Count == 0);
+        Assert.DoesNotContain(declarations, item => item.CapabilityId.StartsWith("settings.document-templates.", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Finance_policy_routes_use_registered_prepare_and_publish_purposes_without_enabling_staged_screens()
+    public void Finance_policy_routes_use_registered_prepare_and_publish_purposes_and_are_published()
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
         var ids = new[]
@@ -73,7 +80,7 @@ public sealed class SettingsShellAuthorityTests
             var route = Assert.Single(declarations, candidate => candidate.CapabilityId == id);
             Assert.Equal([ErpPermissions.SettingsPoliciesPrepare], route.RequiredPermissions);
             Assert.Null(route.ParentCapabilityId);
-            Assert.False(route.ImplementationAvailable);
+            Assert.True(route.ImplementationAvailable); // IP-27 (Settings 1.23)
             Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, route.ContextRequirement);
             Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, route.ScopeRequirement);
         }
@@ -92,7 +99,7 @@ public sealed class SettingsShellAuthorityTests
             Assert.Equal(item.Item2, control.RequiredPermissions);
             Assert.Equal(prepare.CapabilityId, control.ParentCapabilityId);
             Assert.Equal((prepare.RoutePath, prepare.ScreenId), (control.RoutePath, control.ScreenId));
-            Assert.False(control.ImplementationAvailable);
+            Assert.True(control.ImplementationAvailable); // IP-27 (Settings 1.23)
             Assert.DoesNotContain(ErpPermissions.SettingsPoliciesApprove, control.RequiredPermissions);
         }
     }
@@ -116,7 +123,7 @@ public sealed class SettingsShellAuthorityTests
             Assert.DoesNotContain(screen.CapabilityId, screen.RequiredPermissions);
             Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, screen.ContextRequirement);
             Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, screen.ScopeRequirement);
-            Assert.False(screen.ImplementationAvailable);
+            Assert.True(screen.ImplementationAvailable); // IP-27 (Settings 1.23)
         }
     }
 
@@ -192,7 +199,7 @@ public sealed class SettingsShellAuthorityTests
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
         Assert.Equal(52, declarations.Count);
-        Assert.Equal("1.22", new SettingsShellCapabilityProvider().ContractVersion);
+        Assert.Equal("1.23", new SettingsShellCapabilityProvider().ContractVersion);
         var declaration = Assert.Single(declarations,
             candidate => candidate.CapabilityId == SettingsShellCapabilityProvider.TaxMasterCapabilityId);
 

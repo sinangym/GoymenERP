@@ -229,9 +229,13 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'settings.sales-subcontract-tax-default.manage',
   'settings.purchasing-subcontract-tax-default.manage',
   'documents.company-branding.manage',
+  // IP-27 (#1189 7740303026 item 4): prepare and publish are separate pages, each its own entry and permission.
   'documents.templates.sales.prepare',
+  'documents.templates.sales.publish',
   'documents.templates.inventory.prepare',
+  'documents.templates.inventory.publish',
   'documents.templates.logistics.prepare',
+  'documents.templates.logistics.publish',
   'settings.manufacturing-parameter-profiles.read',
   'settings.manufacturing-tolerance-profiles.read',
   /** URT-D89: the Settings work center capacity screen, drawn only where the server granted its one name. */
@@ -429,12 +433,12 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'settings.sales-subcontract-tax-default.manage': 'Satış fason vergi varsayılanı',
   'settings.purchasing-subcontract-tax-default.manage': 'Alış fason vergi varsayılanı',
   'documents.company-branding.manage': 'Şirket logosu ve anteti',
-  'documents.templates.sales.prepare': 'Satış belge şablonu',
-  'documents.templates.sales.publish': '',
-  'documents.templates.inventory.prepare': 'Stok etiket şablonu',
-  'documents.templates.inventory.publish': '',
-  'documents.templates.logistics.prepare': 'Lojistik belge şablonu',
-  'documents.templates.logistics.publish': '',
+  'documents.templates.sales.prepare': 'Satış belge şablonu hazırla',
+  'documents.templates.sales.publish': 'Satış belge şablonu yayımla',
+  'documents.templates.inventory.prepare': 'Stok etiket şablonu hazırla',
+  'documents.templates.inventory.publish': 'Stok etiket şablonu yayımla',
+  'documents.templates.logistics.prepare': 'Lojistik belge şablonu hazırla',
+  'documents.templates.logistics.publish': 'Lojistik belge şablonu yayımla',
   'settings.tax-master.manage': 'Vergi (KDV / tevkifat)',
   'settings.exchange-rates.read': 'Kurlar',
   'settings.sales-delivery-tolerances.manage': 'Teslim toleransı',
@@ -612,8 +616,11 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       'organization.company.tax-id',
       'documents.company-branding.manage',
       'documents.templates.sales.prepare',
+      'documents.templates.sales.publish',
       'documents.templates.inventory.prepare',
+      'documents.templates.inventory.publish',
       'documents.templates.logistics.prepare',
+      'documents.templates.logistics.publish',
       'settings.document-number-series.manage',
     ],
   },
@@ -715,13 +722,9 @@ export const WORK_AREA_HUBS: readonly NavHub[] = [
 /** Anything a sidebar group may hold: a shell capability from `NAV_CAPABILITIES`, the price list, a Work page or an Ayarlar category. */
 export type NavEntryId = CapabilityId | PriceListNavEntry | WorkNavEntry | ReportsNavEntry | SettingsCategoryNavEntry
 
-/** One workspace entry per module; either existing action capability can open its fresh route gate.
- * The page and its owner API separately authorize preparation and publication. */
-export const NAV_PURPOSE_CAPABILITIES: Readonly<Partial<Record<NavEntryId, readonly CapabilityId[]>>> = {
-  'documents.templates.sales.prepare': ['documents.templates.sales.prepare', 'documents.templates.sales.publish'],
-  'documents.templates.inventory.prepare': ['documents.templates.inventory.prepare', 'documents.templates.inventory.publish'],
-  'documents.templates.logistics.prepare': ['documents.templates.logistics.prepare', 'documents.templates.logistics.publish'],
-}
+/** Entries opened by more than their own capability. IP-27 (#1189 7740303026 item 4): the document template prepare and
+ * publish pages are separate entries, each opened by its own capability alone, so none remains here. */
+export const NAV_PURPOSE_CAPABILITIES: Readonly<Partial<Record<NavEntryId, readonly CapabilityId[]>>> = {}
 
 export type NavGroupId =
   | 'work'

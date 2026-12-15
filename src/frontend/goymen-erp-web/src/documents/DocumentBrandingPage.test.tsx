@@ -26,9 +26,9 @@ beforeEach(() => {
     publication: null, currentBranding: branding } })
 })
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()) })
-function mount(template = false) {
+function mount(template: false | 'prepare' | 'publish' = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }); clients.push(client)
-  return render(<QueryClientProvider client={client}>{template ? <DocumentTemplatePage module={2} /> : <CompanyDocumentBrandingPage />}</QueryClientProvider>)
+  return render(<QueryClientProvider client={client}>{template ? <DocumentTemplatePage module={2} mode={template} /> : <CompanyDocumentBrandingPage />}</QueryClientProvider>)
 }
 describe('Documents branding management UI source', () => {
   it('shows a genuine initial empty company and actual upload denial without fabricating assets', async () => {
@@ -37,10 +37,29 @@ describe('Documents branding management UI source', () => {
   })
   it('keeps maker publish disabled and does not require the branding manage capability on the module page', async () => {
     currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: [TEMPLATE_CATALOG[2].prepare, TEMPLATE_CATALOG[2].publish] } }
-    mount(true); expect(await screen.findByText(T.maker)).toBeTruthy()
+    mount('publish'); expect(await screen.findByText(T.maker)).toBeTruthy()
     expect((screen.getByRole('button', { name: T.publish }) as HTMLButtonElement).disabled).toBe(true)
     expect(fetchBranding).not.toHaveBeenCalled()
   })
+  // IP-27 (#1189 7740303026 item 4, "Her iş ayrı sayfa"): each page offers only its own purpose, under its own capability.
+  it('the prepare page offers only preparing and the publish page only publishing, even for a holder of both', async () => {
+    mount('prepare'); expect(await screen.findByText(T.maker)).toBeTruthy()
+    expect(screen.getByRole('button', { name: T.prepare })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: T.publish })).toBeNull()
+    cleanup()
+    mount('publish'); expect(await screen.findByText(T.maker)).toBeTruthy()
+    expect(screen.getByRole('button', { name: T.publish })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: T.prepare })).toBeNull()
+  })
+  it.each([['prepare', 'publish'], ['publish', 'prepare']] as const)(
+    'the %s page refuses a holder of only the other purpose and reads nothing', async (mode, other) => {
+      currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: [TEMPLATE_CATALOG[2][other]] } }
+      mount(mode)
+      await waitFor(() => expect(document.querySelector('[data-state="forbidden"]')).not.toBeNull())
+      expect(screen.queryByRole('button', { name: T.prepare })).toBeNull()
+      expect(screen.queryByRole('button', { name: T.publish })).toBeNull()
+      expect(fetchTemplate).not.toHaveBeenCalled()
+    })
   it('freezes the exact command and key after 503 and retries it instead of starting a new write', async () => {
     vi.mocked(writeBranding).mockResolvedValueOnce({ type: 'unknown', reason: 'service-unavailable' })
       .mockResolvedValueOnce({ type: 'refused', status: 409, code: 'document_branding_version_conflict' })
