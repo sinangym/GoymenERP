@@ -554,7 +554,7 @@ test.describe.serial('FIN01 official invoice import (real API, real SQL, real Ch
     await allocationForm.getByLabel('Dağıtım tutarı', { exact: true }).fill(amount.replace('.', ','))
     await allocationForm.getByLabel('Dağıtım nedeni', { exact: true }).fill('SENTETIK FIN01 aynı kayıt kapama')
     await allocationForm.getByRole('button', { name: 'Dağıtım oluştur', exact: true }).click()
-    await expect(allocationForm.getByRole('button', { name: 'Aynı anahtarla yeniden dene', exact: true }))
+    await expect(allocationForm.getByRole('button', { name: 'Aynı isteği yeniden dene', exact: true }))
       .toBeVisible({ timeout: 30_000 })
 
     expect(hiddenAllocation.status, JSON.stringify(hiddenAllocation.body)).toBe(200)
@@ -604,7 +604,7 @@ test.describe.serial('FIN01 official invoice import (real API, real SQL, real Ch
       new URL(response.url()).pathname === ALLOCATIONS && response.request().method() === 'GET')
     const allocationDetailAnswer = checker.waitForResponse((response) =>
       new URL(response.url()).pathname === allocationDetailPath && response.request().method() === 'GET')
-    await allocationForm.getByRole('button', { name: 'Aynı anahtarla yeniden dene', exact: true }).click()
+    await allocationForm.getByRole('button', { name: 'Aynı isteği yeniden dene', exact: true }).click()
     const replaySent = await replayPost
     expect(replaySent.headers()['idempotency-key']).toBe(allocationKey)
     expect(replaySent.postDataJSON()).toEqual(allocationBody)

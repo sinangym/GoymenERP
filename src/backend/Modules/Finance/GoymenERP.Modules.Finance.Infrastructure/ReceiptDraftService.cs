@@ -53,7 +53,7 @@ public sealed record FinanceAuditEnvelope(
 /// List (FIN-T04b) pages the company's drafts newest first under <c>ReadSources</c>. Record and
 /// Reverse are not part of this slice and answer <see cref="CommandOutcome.Unavailable"/>.
 /// </summary>
-public sealed class ReceiptDraftService(
+public sealed partial class ReceiptDraftService(
     FinanceDbContext dbContext,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -69,7 +69,10 @@ public sealed class ReceiptDraftService(
     IFinanceRecordPeriodRule? periodRule = null,
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IManualReceiptService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    FinanceAuditEnvelope? approvalEnvelope = null,
+    IFinanceTreasuryBalanceGuard? balanceGuard = null,
+    IFinanceReversalAllocationGate? allocationGate = null) : IManualReceiptService, ICashReceiptApprovalService
 {
     public const string SaveDraftCommand = "finance.manual-receipt.draft.save";
 
@@ -136,6 +139,11 @@ public sealed class ReceiptDraftService(
             return Refused(context, CommandOutcome.ValidationFailed, [.. fit]);
         }
 
+        if (CashShapeIssue(preparation) is { } cashShape)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, cashShape);
+        }
+
         var operation = binding.MoneyOperation;
         if (string.IsNullOrWhiteSpace(operation))
         {
@@ -169,22 +177,11 @@ public sealed class ReceiptDraftService(
         }
 
         // Owner reads, each followed by a fresh authority fence before its answer is used.
-        var bankRead = await banks.GetAuthorizedAsync(context, preparation.TreasuryAccountId, cancellationToken);
-        if (await FenceAsync(context, FinanceAction.SaveDraft, request.DraftId, cancellationToken) is { } afterBank)
+        var (treasury, treasuryRefusal) = await ReadTreasuryAsync(context, FinanceAction.SaveDraft, request.DraftId,
+            IsCash(preparation), preparation.TreasuryAccountId, preparation.Money.CurrencyId, cancellationToken);
+        if (treasuryRefusal is not null)
         {
-            return afterBank;
-        }
-
-        switch (bankRead.Outcome)
-        {
-            case ReadOutcome.Denied:
-                return Refused(context, CommandOutcome.Denied);
-            case ReadOutcome.NotFound:
-                return Refused(context, CommandOutcome.ValidationFailed, Issue("treasuryAccountId", "bank_account_ineligible"));
-            case ReadOutcome.Found when bankRead.Resource is not null:
-                break;
-            default:
-                return Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", "bank_account_unavailable"));
+            return treasuryRefusal;
         }
 
         var partyRead = await parties.GetAuthorizedAsync(context, preparation.PartyId, preparation.CompanyAccountId, cancellationToken);
@@ -209,7 +206,7 @@ public sealed class ReceiptDraftService(
         try
         {
             issues = await new SettingsReceiptPrerequisites(settings).ValidatePreparationAsync(context,
-                operation, preparation, bankRead.Resource, partyRead.Resource, cancellationToken);
+                operation, preparation, treasury!, partyRead.Resource, cancellationToken);
         }
         catch (SettingsPrerequisiteException exception)
         {
@@ -308,6 +305,7 @@ public sealed class ReceiptDraftService(
         var amount = await permissions.CheckAsync(context, FinanceAction.ReadAmount, request.SourceId, cancellationToken);
         Guid? reversalSourceId = null;
         Guid? reversesSourceId = null;
+        ReceiptRejectionRow? rejection = null;
         string? unallocatedText = null;
         if (row is not null)
         {
@@ -326,6 +324,12 @@ public sealed class ReceiptDraftService(
                     && proposal.ReversalSourceId == row.Id)
                 .Select(proposal => (Guid?)proposal.OriginalSourceId)
                 .SingleOrDefaultAsync(cancellationToken);
+            // E-35 / FNS-D211: a cash receipt's rejection is its reversal.
+            rejection = await dbContext.ReceiptRejections.AsNoTracking()
+                .SingleOrDefaultAsync(found => found.OriginalSourceId == row.Id || found.ReversalSourceId == row.Id,
+                    cancellationToken);
+            if (rejection is not null && rejection.OriginalSourceId == row.Id) reversalSourceId ??= rejection.ReversalSourceId;
+            if (rejection is not null && rejection.ReversalSourceId == row.Id) reversesSourceId ??= rejection.OriginalSourceId;
         }
         IReadOnlyList<FinanceAllocationPositionV1>? positions = null;
         if (row is { Stage: ReceiptStages.Recorded } && reversalSourceId is null && reversesSourceId is null
@@ -351,7 +355,7 @@ public sealed class ReceiptDraftService(
         return row is null
             ? new ReadResult<SourceDetail>(ReadOutcome.NotFound, null)
             : new ReadResult<SourceDetail>(ReadOutcome.Found,
-                Detail(row, Disclosure(amount), reversalSourceId, reversesSourceId, unallocatedText) with
+                Detail(row, Disclosure(amount), reversalSourceId, reversesSourceId, unallocatedText, rejection) with
                 { AllocationPositions = amount == PermissionDecision.Allowed ? positions : null });
     }
 
@@ -409,6 +413,13 @@ public sealed class ReceiptDraftService(
                 .Select(proposal => new ApprovedListReversal(
                     proposal.OriginalSourceId, proposal.ReversalSourceId))
                 .ToListAsync(cancellationToken);
+        // E-35 / FNS-D211: a cash receipt's rejection links the receipt and its reversal like an approved proposal.
+        if (pageIds.Length > 0)
+            approvedReversals = [.. approvedReversals, .. await dbContext.ReceiptRejections.AsNoTracking()
+                .Where(found => found.CompanyId == context.CompanyId
+                    && (pageIds.Contains(found.OriginalSourceId) || pageIds.Contains(found.ReversalSourceId)))
+                .Select(found => new ApprovedListReversal(found.OriginalSourceId, found.ReversalSourceId))
+                .ToListAsync(cancellationToken)];
         var reversalByOriginal = approvedReversals
             .Where(reversal => reversal.ReversalSourceId is not null && pageIds.Contains(reversal.OriginalSourceId))
             .ToDictionary(reversal => reversal.OriginalSourceId, reversal => reversal.ReversalSourceId);
@@ -538,24 +549,15 @@ public sealed class ReceiptDraftService(
         // The stored preparation, exactly as saved, re-checked against the owners' CURRENT answers.
         var preparation = new ReceiptPreparation(row.PartyId, row.CompanyAccountId, row.TreasuryAccountId,
             new MoneyText(row.AmountText, row.CurrencyId), new ProfileReference(row.ProfileId, row.ProfileVersion),
-            row.OccurredOn, row.ValueOn, row.BankReference, row.Description, PosInput(row));
+            row.OccurredOn, row.ValueOn, row.BankReference, row.Description, PosInput(row),
+            row.TreasuryKind == TreasuryKinds.Cash ? FinanceTreasuryAccountKindV1.Cash : null);
+        var cashReceipt = row.TreasuryKind == TreasuryKinds.Cash;
 
-        var bankRead = await banks.GetAuthorizedAsync(context, row.TreasuryAccountId, cancellationToken);
-        if (await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is { } afterBank)
+        var (treasury, treasuryRefusal) = await ReadTreasuryAsync(context, FinanceAction.Record, row.Id, cashReceipt,
+            row.TreasuryAccountId, row.CurrencyId, cancellationToken);
+        if (treasuryRefusal is not null)
         {
-            return afterBank;
-        }
-
-        switch (bankRead.Outcome)
-        {
-            case ReadOutcome.Denied:
-                return Refused(context, CommandOutcome.Denied);
-            case ReadOutcome.NotFound:
-                return Refused(context, CommandOutcome.ValidationFailed, Issue("treasuryAccountId", "bank_account_ineligible"));
-            case ReadOutcome.Found when bankRead.Resource is not null:
-                break;
-            default:
-                return Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", "bank_account_unavailable"));
+            return treasuryRefusal;
         }
 
         var partyRead = await parties.GetAuthorizedAsync(context, row.PartyId, row.CompanyAccountId, cancellationToken);
@@ -580,7 +582,7 @@ public sealed class ReceiptDraftService(
         try
         {
             issues = await new SettingsReceiptPrerequisites(settings).ValidatePreparationAsync(context,
-                operation, preparation, bankRead.Resource, partyRead.Resource, cancellationToken);
+                operation, preparation, treasury!, partyRead.Resource, cancellationToken);
         }
         catch (SettingsPrerequisiteException exception)
         {
@@ -632,24 +634,31 @@ public sealed class ReceiptDraftService(
         }
 
         // POS bank evidence binds the retained native NET, while the customer's credit keeps its GROSS.
+        // E-35: a cash receipt has no bank transaction to claim.
         var bankAmount = row.PosBankNetAmountText ?? row.AmountText;
-        if (!FinanceExactDecimalText.TryParseNonNegative(bankAmount, out var actualBankAmount))
-            return Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", FinanceBankTransactionClaimV1.UnavailableCode));
-        if (actualBankAmount.Unscaled.Sign > 0)
+        if (!cashReceipt)
         {
-            var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
-                bankAmount, row.OccurredOn, FinanceBankDirectionV1.Incoming, FinanceBankSourceV1.Receipt, row.Id);
-            var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
-                async () => await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is null, cancellationToken);
-            if (await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
-            if (claim != FinanceBankClaimOutcomeV1.Staged)
-                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+            if (!FinanceExactDecimalText.TryParseNonNegative(bankAmount, out var actualBankAmount))
+                return Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", FinanceBankTransactionClaimV1.UnavailableCode));
+            if (actualBankAmount.Unscaled.Sign > 0)
+            {
+                var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
+                    bankAmount, row.OccurredOn, FinanceBankDirectionV1.Incoming, FinanceBankSourceV1.Receipt, row.Id);
+                var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+                    async () => await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is null, cancellationToken);
+                if (await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
+                if (claim != FinanceBankClaimOutcomeV1.Staged)
+                    return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                        Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                            ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+            }
         }
         var before = DraftAudit(row);
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
-            recordEnvelope ?? envelope, SettingsFinanceDocumentPurposeV1.ManualReceiptRecord, row.Id, row.OccurredOn, cancellationToken);
+            recordEnvelope ?? envelope,
+            // FNS-D209: a cash receipt is numbered from the cash receipt series.
+            cashReceipt ? SettingsFinanceDocumentPurposeV1.CashReceiptRecord : SettingsFinanceDocumentPurposeV1.ManualReceiptRecord,
+            row.Id, row.OccurredOn, cancellationToken);
         if (await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is { } afterNumber) return afterNumber;
         if (numbering.Number is not { } number) return Refused(context,
             numbering.Denied ? CommandOutcome.Denied : CommandOutcome.Unavailable,
@@ -662,6 +671,8 @@ public sealed class ReceiptDraftService(
         row.RecordedAtUtc = now;
         row.RecordedBy = context.ActorId;
         row.Version = checked(row.Version + 1);
+        // FNS-D207: a recorded cash receipt waits for another person's approval; the money is already in the book.
+        if (cashReceipt) row.ApprovalStatus = ReceiptApprovalStatuses.Pending;
         dbContext.MoneyEvents.Add(new MoneyEventRow
         {
             Id = Guid.NewGuid(),
@@ -684,6 +695,7 @@ public sealed class ReceiptDraftService(
             PosCommissionAmountText = row.PosCommissionAmountText,
             PosBankNetAmountText = row.PosBankNetAmountText,
             PosCommissionBearer = row.PosCommissionBearer,
+            TreasuryKind = row.TreasuryKind,
         });
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadAmount, row.Id, cancellationToken);
@@ -859,6 +871,7 @@ public sealed class ReceiptDraftService(
         row.ValueOn = preparation.ValueOn;
         row.BankReference = preparation.BankReference;
         row.Description = preparation.Description;
+        row.TreasuryKind = IsCash(preparation) ? TreasuryKinds.Cash : TreasuryKinds.Bank;
         // DEC-FIN-014: the validator already refused a commission that is not below the gross, so the net exists. If
         // it does not, that is a broken invariant, never a reason to store the collection as a bank transfer.
         if (preparation.Pos is { } pos)
@@ -913,7 +926,8 @@ public sealed class ReceiptDraftService(
     }
 
     private static SourceDetail Detail(ReceiptDraftRow row, AmountDisclosure disclosure,
-        Guid? reversalSourceId = null, Guid? reversesSourceId = null, string? unallocatedText = null)
+        Guid? reversalSourceId = null, Guid? reversesSourceId = null, string? unallocatedText = null,
+        ReceiptRejectionRow? rejection = null)
     {
         AmountView Shown(string text) => disclosure == AmountDisclosure.Visible
             ? new AmountView(AmountDisclosure.Visible, new MoneyText(text, row.CurrencyId))
@@ -922,7 +936,9 @@ public sealed class ReceiptDraftService(
         var recorded = row.Stage == ReceiptStages.Recorded;
         var summary = new SourceSummary(row.Id, row.CompanyId, row.DocumentNumber ?? row.Id.ToString("D"), VersionText(row.Version),
             reversalSourceId is not null ? SourceStage.Reversed : recorded ? SourceStage.Recorded : SourceStage.Draft,
-            row.PartyId, row.CompanyAccountId, row.TreasuryAccountId, row.CurrencyId, row.OccurredOn, row.ValueOn, amount);
+            row.PartyId, row.CompanyAccountId, row.TreasuryAccountId, row.CurrencyId, row.OccurredOn, row.ValueOn, amount,
+            TreasuryKind: row.TreasuryKind == TreasuryKinds.Cash ? FinanceTreasuryAccountKindV1.Cash : null,
+            CashApprovalStatus: row.ApprovalStatus is { } approval ? (CashReceiptApprovalStatusV1)approval : null);
         // A draft has no allocation fact: unknown, never 0. A recorded source's unallocated amount is exact: its F-03
         // allocation state when one exists, otherwise the source amount - 0 active allocations (card #66 5743678389 §2).
         // For a POS collection that amount is the GROSS (DEC-FIN-014): the customer's debt closes at it.
@@ -935,8 +951,21 @@ public sealed class ReceiptDraftService(
             : null;
         return new SourceDetail(summary, new ProfileReference(row.ProfileId, row.ProfileVersion), row.BankReference,
             row.Description, RecordedAtUtc: row.RecordedAtUtc, ReversalSourceId: reversalSourceId,
-            ReversesSourceId: reversesSourceId, unallocated, pos, DocumentNumber: FinanceDocumentNumbering.View(row));
+            ReversesSourceId: reversesSourceId, unallocated, pos, DocumentNumber: FinanceDocumentNumbering.View(row),
+            CashApproval: CashApprovalView(row, rejection));
     }
+
+    /// <summary>E-35 / FNS-D207/D211: the approval of a recorded cash receipt; the rejecter comes from its rejection record.</summary>
+    internal static CashReceiptApprovalView? CashApprovalView(ReceiptDraftRow row, ReceiptRejectionRow? rejection) =>
+        row.ApprovalStatus switch
+        {
+            ReceiptApprovalStatuses.Pending => new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Pending, null, null, null),
+            ReceiptApprovalStatuses.Approved => new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Approved, row.ApprovedBy, row.ApprovedAtUtc, null),
+            ReceiptApprovalStatuses.Rejected when rejection is not null && rejection.OriginalSourceId == row.Id =>
+                new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Rejected, rejection.RejectedBy, rejection.RejectedAtUtc, rejection.Reason),
+            ReceiptApprovalStatuses.Rejected => new CashReceiptApprovalView(CashReceiptApprovalStatusV1.Rejected, null, null, null),
+            _ => null,
+        };
 
     /// <summary>Applies a FRESH amount decision to a result, so a replay never discloses more than now allowed.</summary>
     private static CommandResult Disclose(CommandResult result, PermissionDecision amount)
@@ -1025,6 +1054,57 @@ public sealed class ReceiptDraftService(
 
     private static bool IsCanonical(string? value) =>
         !string.IsNullOrWhiteSpace(value) && string.Equals(value, value.Trim(), StringComparison.Ordinal);
+
+    // E-35 / FNS-D206: the cash receipt's own refusals; the cash account is eligible like the cash payment's.
+    public const string TreasuryKindInvalidCode = "receipt_treasury_kind_invalid";
+    public const string CashBankReferenceNotAllowedCode = "cash_receipt_bank_reference_not_allowed";
+    public const string CashPosNotAllowedCode = "cash_receipt_pos_not_allowed";
+
+    internal static bool IsCash(ReceiptPreparation preparation) => preparation.TreasuryKind == FinanceTreasuryAccountKindV1.Cash;
+
+    private static ValidationIssue? CashShapeIssue(ReceiptPreparation preparation)
+    {
+        if (preparation.TreasuryKind is { } kind && !Enum.IsDefined(kind))
+            return Issue("treasuryKind", TreasuryKindInvalidCode);
+        if (!IsCash(preparation)) return null;
+        if (preparation.BankReference is not null) return Issue("bankReference", CashBankReferenceNotAllowedCode);
+        return preparation.Pos is not null ? Issue("pos", CashPosNotAllowedCode) : null;
+    }
+
+    /// <summary>
+    /// The receipt's treasury account under a fresh fence: a bank through the bank-account owner, a cash account (E-35) read
+    /// here: approved, the receipt's currency, and no passivation waiting for approval (FNS-D34/FNS-D50).
+    /// </summary>
+    private async Task<(BankAccountView? View, CommandResult? Refusal)> ReadTreasuryAsync(FinanceContext context,
+        FinanceAction action, Guid? sourceId, bool cash, Guid treasuryAccountId, Guid currencyId,
+        CancellationToken cancellationToken)
+    {
+        if (cash)
+        {
+            var account = await dbContext.CashAccounts.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == treasuryAccountId, cancellationToken);
+            if (await FenceAsync(context, action, sourceId, cancellationToken) is { } cashFenced) return (null, cashFenced);
+            // The cash payment's own rule (one place), then the receipt's currency.
+            var refusal = ManualBankPaymentService.CashAccountRefusal(account)
+                ?? (account?.CurrencyId != currencyId ? ManualBankPaymentService.CashAccountIneligibleCode : null);
+            if (refusal is not null || account is null)
+                return (null, Refused(context, CommandOutcome.ValidationFailed,
+                    Issue("treasuryAccountId", refusal ?? ManualBankPaymentService.CashAccountIneligibleCode)));
+            return (new BankAccountView(account.Id, account.CompanyId, account.CurrencyId, account.DisplayName,
+                IsActive: true, IsUsableForReceipt: true, VersionText(account.Version)), null);
+        }
+
+        var bankRead = await banks.GetAuthorizedAsync(context, treasuryAccountId, cancellationToken);
+        if (await FenceAsync(context, action, sourceId, cancellationToken) is { } afterBank) return (null, afterBank);
+        return bankRead.Outcome switch
+        {
+            ReadOutcome.Denied => (null, Refused(context, CommandOutcome.Denied)),
+            ReadOutcome.NotFound => (null, Refused(context, CommandOutcome.ValidationFailed,
+                Issue("treasuryAccountId", "bank_account_ineligible"))),
+            ReadOutcome.Found when bankRead.Resource is not null => (bankRead.Resource, null),
+            _ => (null, Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", "bank_account_unavailable"))),
+        };
+    }
 
     private static ValidationIssue Issue(string field, string code) => new ValidationIssue(field, code);
 

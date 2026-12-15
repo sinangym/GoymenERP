@@ -16,7 +16,10 @@ public sealed record ManualBankPaymentPreparation(
     DateOnly? ValueOn,
     string? BankReference,
     string? Description,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManualBankPaymentPurpose? Purpose = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManualBankPaymentPurpose? Purpose = null,
+    // E-35 / FNS-D206: null or Bank is a bank payment (the bank payload keeps null and its hash); Cash is a cash payment
+    // (kasa tediye) from an approved, active cash account.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceTreasuryAccountKindV1? TreasuryKind = null);
 
 /// <summary>
 /// SINAN-CEVAP 7545246157 (#1189; SAT-D492, SAT-D494): what the part of an outgoing payment that is NOT linked to an invoice

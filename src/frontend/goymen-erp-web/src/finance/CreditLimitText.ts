@@ -82,7 +82,7 @@ export const CREDIT_LIMIT_TEXT = {
   rejectReasonRequired: 'Ret gerekçesi yazın.',
   submitting: 'Gönderiliyor…',
   unknownTitle: 'Sonuç bilinmiyor',
-  unknownBody: 'İsteğin sonucu alınamadı. Aynı isteği aynı anahtarla yeniden gönderin; sunucu ilk denemenin sonucunu verir.',
+  unknownBody: 'İsteğin sonucu alınamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Sunucu ilk denemenin sonucunu verir; işlem iki kez kaydedilmez.',
   resend: 'Aynı isteği yeniden gönder',
   abandon: 'Bu denemeyi bırak',
   blocked: 'Sonucu bilinmeyen bir deneme var; önce onu yeniden gönderin veya bırakın.',
@@ -98,7 +98,7 @@ export const CREDIT_LIMIT_TEXT = {
   refusedOther: 'İstek reddedildi.',
   outcome: {
     VersionConflict: 'Hesabın limiti siz bakarken değişti; güncel hâli yükleyip yeniden deneyin.',
-    IdempotencyConflict: 'Aynı anahtarla farklı bir istek gönderilmiş; işlem uygulanmadı.',
+    IdempotencyConflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
     ValidationFailed: 'İstek kabul edilmedi.',
     Denied: 'Bu işlem için yetkiniz yok.',
     Unavailable: 'Hizmet şu anda yanıt veremiyor.',
@@ -144,7 +144,7 @@ export const CREDIT_LIMIT_ISSUE: Readonly<Record<string, string>> = {
   finance_value_does_not_fit: 'Değer izin verilen uzunluğu aşıyor.',
   finance_approver_is_proposer: 'Kendi önerinize karar veremezsiniz.',
   version_conflict: 'Kayıt siz bakarken değişti.',
-  idempotency_key_invalid: 'İstek anahtarı geçersiz.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   settings_decimal_scale_exceeded: 'Tutarın ondalık basamak sayısı izin verilenden fazla.',
 }
 

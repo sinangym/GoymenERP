@@ -122,7 +122,7 @@ export function ManualBankPaymentCreatePage({
       .catch(() => ({ kind: 'no-reply' } as const))
     setBusy(false)
     if (reply.kind === 'no-reply') {
-      setMessage('Sonuç bilinmiyor. Aynı anahtarla tekrar doğrulanmalıdır.')
+      setMessage('Sonuç bilinmiyor. Alanları değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
       return
     }
     const decoded = decodeManualBankPaymentCommandResult(reply.body, companyId)
@@ -393,7 +393,7 @@ function ManualBankPaymentDetailContent({
     const decoded = reply.kind === 'no-reply' ? null : decodeManualBankPaymentCommandResult(reply.body, companyId)
     if (decoded === null || decoded.ok && isCodeLessUnavailable(decoded.value)) {
       setUnknownEdit(true)
-      setMessage('Sonuç bilinmiyor. Aynı anahtar ve değişmeyen alanlarla tekrar deneyin.')
+      setMessage('Sonuç bilinmiyor. Alanları değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.')
       return
     }
 
@@ -491,7 +491,7 @@ function ManualBankPaymentDetailContent({
           </select></label>
         <button type="submit" disabled={busy}>{busy
           ? 'Kaydediliyor'
-          : unknownEdit ? 'Aynı anahtarla tekrar dene' : 'Değişiklikleri kaydet'}</button>
+          : unknownEdit ? 'Aynı isteği tekrar dene' : 'Değişiklikleri kaydet'}</button>
         <button type="button" disabled={busy || unknownEdit} onClick={() => {
           editAttempt.current = null
           setEditing(false)

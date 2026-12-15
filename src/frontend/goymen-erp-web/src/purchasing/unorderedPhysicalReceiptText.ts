@@ -17,7 +17,7 @@ export const UNORDERED_PHYSICAL_TEXT = {
   loading: 'Kayıtlı kaynak ve uygun konumlar doğrulanıyor.',
   invalid: 'Konum, etiket, gerçek kg ve varsa pozitif tam adedi kontrol edin.',
   sending: 'Fiziksel stok kabulü gönderiliyor.',
-  unknown: 'İşlem sonucu belirsiz. Kaynak, kimlikler ve ilk anahtar korunarak aynı işlem yeniden denenmelidir.',
+  unknown: 'İşlem sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı fiziksel kabulü yeniden dene',
   refused: 'Fiziksel kabul uygulanmadı; kaynak, miktar, birim veya konum koşullarını kontrol edin.',
   done: 'Fiziksel stok kabulü doğrulandı. Maliyet henüz değerlenmedi; fatura ve ödeme ayrı işlemlerdir.',

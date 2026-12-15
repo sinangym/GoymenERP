@@ -193,7 +193,7 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   open_item_opening_batch_already_decided: 'Dosya için karar zaten verilmiş.',
   open_item_opening_batch_self_decision: 'Dosyayı hazırlayan kişi karar veremez.',
   open_item_opening_batch_reason_required: 'Gerekçe zorunlu.',
-  open_item_opening_batch_idempotency_conflict: 'Bu istek anahtarı başka bir içerikle kullanılmış.',
+  open_item_opening_batch_idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   open_item_opening_batch_page_invalid: 'Sayfa geçersiz.',
   open_item_opening_batch_validation_failed: 'İstek geçersiz.',
   open_item_opening_batch_source_already_loaded: 'Bu kayıtlardan biri başka bir dosyada; yeniden önizleyin.',

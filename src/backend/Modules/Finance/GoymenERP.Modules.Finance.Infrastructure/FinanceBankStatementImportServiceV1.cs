@@ -545,8 +545,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         DateOnly through, Guid? recordId, CancellationToken cancellationToken)
     {
         var result = new List<FinanceStatementMovement>();
+        // E-35: only bank events are statement candidates; a cash receipt or cash payment never matches a bank line.
         var receipts = await database.MoneyEvents.AsNoTracking()
-            .Where(x => x.TreasuryAccountId == bankAccountId && x.OccurredOn >= from && x.OccurredOn <= through
+            .Where(x => x.TreasuryKind == TreasuryKinds.Bank && x.TreasuryAccountId == bankAccountId && x.OccurredOn >= from && x.OccurredOn <= through
                 && (recordId == null || x.SourceId == recordId)
                 && (x.Kind == MoneyEventKinds.ManualBankReceiptRecorded || x.Kind == MoneyEventKinds.CustomerInstrumentCollected))
             .Select(x => new { x.SourceId, x.PartyId, x.OccurredOn, x.AmountText, x.PosBankNetAmountText }).ToListAsync(cancellationToken);
@@ -554,7 +555,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
             x.OccurredOn, FinanceBankStatementDirectionV1.Inflow, x.PosBankNetAmountText ?? x.AmountText, x.PartyId, null)));
 
         var payments = await database.OutgoingMoneyEvents.AsNoTracking()
-            .Where(x => x.TreasuryAccountId == bankAccountId && x.OccurredOn >= from && x.OccurredOn <= through
+            .Where(x => x.TreasuryKind == TreasuryKinds.Bank && x.TreasuryAccountId == bankAccountId && x.OccurredOn >= from && x.OccurredOn <= through
                 && (recordId == null || x.PaymentId == recordId))
             .Select(x => new { x.PaymentId, x.PartyId, x.OccurredOn, x.AmountText }).ToListAsync(cancellationToken);
         result.AddRange(payments.Select(x => new FinanceStatementMovement(FinanceBankStatementCandidateKindV1.Payment, x.PaymentId,

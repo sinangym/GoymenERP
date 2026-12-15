@@ -14,8 +14,14 @@ internal sealed class SyntheticFinanceRecordNumbers : IFinanceDocumentNumberRese
         CancellationToken cancellationToken)
     {
         var next = Interlocked.Increment(ref sequence);
-        var series = purpose is SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
-            ? SettingsDocumentSeriesV1.FinanceReceipt : SettingsDocumentSeriesV1.FinanceVoucher;
+        var series = purpose switch
+        {
+            SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
+                => SettingsDocumentSeriesV1.FinanceReceipt,
+            SettingsFinanceDocumentPurposeV1.CashReceiptRecord => SettingsDocumentSeriesV1.FinanceCashReceipt,
+            SettingsFinanceDocumentPurposeV1.CashPaymentRecord => SettingsDocumentSeriesV1.FinanceCashVoucher,
+            _ => SettingsDocumentSeriesV1.FinanceVoucher,
+        };
         return Task.FromResult(new SettingsDocumentNumberReservationV1(context.CompanyId, series, sourceId,
             businessDate, $"SENTETIK-{businessDate.Year:D4}-{next:D6}", "1", next, false));
     }

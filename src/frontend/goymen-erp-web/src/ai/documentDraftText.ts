@@ -13,6 +13,9 @@ export const DRAFT_TEXT = {
   modeFile: 'Dosya',
   modeText: 'Metin yapıştır',
   fileLabel: 'Dosya (e-fatura XML, CSV, XLSX, PDF veya taranmış görüntü)',
+  photoLabel: 'Fotoğraf çek (telefonda kamera açılır)',
+  dropHint: 'Dosyayı bu alana sürükleyip bırakabilirsiniz.',
+  chosenFile: 'Seçilen dosya',
   fileInvalid: 'Bu dosya türü desteklenmiyor veya dosya izin verilen boyutu aşıyor.',
   textLabel: 'Metin',
   textInvalid: 'Metin boş olamaz veya izin verilen uzunluğu aşamaz.',
@@ -37,6 +40,11 @@ export const DRAFT_TEXT = {
   lineLabel: 'Satır',
   emptyValue: '—',
   matchedParty: 'Cari eşlendi',
+  suggestedParty: 'Kendi cari listenizde olası bir eşleşme bulundu; doğrulanmadı. Cariyi açılan formda siz seçin.',
+  questionsHeading: 'Eksik veya doğrulanmamış bilgiler',
+  questionsIntro: 'Aşağıdaki seçenekler yalnız öneridir. Seçiminizi açılan formda siz yapın; burada hiçbir değer kaydedilmez.',
+  questionOptions: 'Seçenekler',
+  questionLine: 'Satır',
   matchedProduct: 'Ürün eşlendi',
   openIn: 'Sahip ekranda devam et',
   openInUnavailable: 'Sahip ekranı açma yetkiniz yok; taslağı yalnız inceleyebilirsiniz.',
@@ -65,6 +73,7 @@ export const DRAFT_TIER_LABEL: Readonly<Record<string, string>> = {
   ocr: 'Taranmış görüntü (OCR)',
   'pasted-text': 'Yapıştırılan metin',
   'local-model': 'Yerel model önerisi',
+  'external-model': 'Dış AI modeli önerisi (kişisel veri çıkarıldıktan sonra)',
 }
 
 export const DRAFT_STATUS_LABEL: Readonly<Record<string, string>> = {
@@ -94,7 +103,7 @@ export const DRAFT_FIELD_LABEL: Readonly<Record<string, string>> = {
 export const DRAFT_REASON_LABEL: Readonly<Record<string, string>> = {
   missing: 'Belgede yok',
   quarantined_instruction_text: 'Talimat benzeri içerik; uygulanmadı',
-  model_suggested: 'Yerel model önerisi; kendiniz doğrulayın',
+  model_suggested: 'Model önerisi; kendiniz doğrulayın',
   number_format_ambiguous: 'Sayı biçimi belirsiz (binlik mi ondalık mı?)',
   number_invalid: 'Sayı okunamadı',
   quantity_not_positive: 'Miktar sıfırdan büyük olmalı',
@@ -135,4 +144,12 @@ export const DRAFT_UNREADABLE_LABEL: Readonly<Record<string, string>> = {
   no_fields_found: 'Belgede tanınan alan yok.',
   table_header_unknown: 'Tablonun başlık satırı tanınmıyor (ör. urun_kodu, miktar, birim).',
   pdf_invalid: 'PDF dosyası okunamadı.',
+}
+
+/** AI-D83: one short question per field; the field label comes from DRAFT_FIELD_LABEL. */
+export const draftQuestionText = (fieldLabel: string) => `${fieldLabel} hangisi?`
+
+export const DRAFT_QUESTION_SOURCE_LABEL: Readonly<Record<string, string>> = {
+  'product-units': 'Ürünün tanımlı birimleri',
+  'model-suggestion': 'Model önerisi; doğrulanmadı',
 }

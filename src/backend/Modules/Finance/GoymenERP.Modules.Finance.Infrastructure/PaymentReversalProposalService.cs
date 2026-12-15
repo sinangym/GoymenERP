@@ -162,6 +162,25 @@ public sealed partial class PaymentReversalProposalService(
                 Issue("paymentId", "finance_reversal_has_allocations"));
         }
 
+        // E-35 / FNS-D34 / FNS-D65: the reversal of a cash payment puts the money back into its cash account, so a passive
+        // account (which must stay at zero) or one whose passivation waits for a decision never receives it. Not terminal:
+        // the same approval may be asked again once the account is active.
+        if (payment.TreasuryKind == TreasuryKinds.Cash)
+        {
+            var cash = await dbContext.CashAccounts.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == payment.TreasuryAccountId, cancellationToken);
+            if (await FenceAsync(context, FinanceAction.ApprovePaymentReversal, proposal.Id, cancellationToken)
+                is { } afterCash)
+            {
+                return afterCash;
+            }
+
+            if (ManualBankPaymentService.CashAccountRefusal(cash) is { } cashCode)
+            {
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("treasuryAccountId", cashCode));
+            }
+        }
+
         var now = timeProvider.GetUtcNow();
         var period = await periodRule.CheckAsync(context, proposal.OccurredOn, null, now, cancellationToken);
         if (await FenceAsync(context, FinanceAction.ApprovePaymentReversal, proposal.Id, cancellationToken)

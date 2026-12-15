@@ -1504,6 +1504,12 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             ExpensePaymentSourceKind sourceKind, Guid treasuryAccountId, MoneyText money,
             CancellationToken cancellationToken) =>
             Task.FromResult(new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Sufficient, null));
+
+        // FNS-D214: the dated check of a cash receipt rejection answers the same synthetic sufficiency.
+        public Task<TreasuryBalanceAnswer> CheckOutgoingOnAsync(FinanceContext context,
+            ExpensePaymentSourceKind sourceKind, Guid treasuryAccountId, MoneyText money, DateOnly day,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Sufficient, null));
     }
 
     /// <summary>Explicit HTTP-mapping test input; real period policy is covered by the relational FIN-T05/T06 cases.</summary>
