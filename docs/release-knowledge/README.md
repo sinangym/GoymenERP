@@ -25,8 +25,10 @@ yolla (`./X`, `../klasör/X`, `./X.tsx`, `./klasör` → `index.tsx`) içe aktar
 sayılmaz. Bir sayfanın içine gömülen panel o ekranın parçasıdır; çağırdığı yeni uç nokta yine satır ister.
 Bilinen sınırlar (ASSUMPTION-AID86-1 kapsamında, review tamamlar): rota dosyasının içe aktardığı yardımcı bileşenler de
 (ör. `StateBlock`, `CapabilityRoute`) ekran sayılır, bu fazla sayımdır ve satır ister; takma adlı (`@/…`) yollar,
-rota dosyası dışından yapılan tembel yüklemeler ve araya giren ara modüller (barrel) taranmaz. Bu yollarla gelen yeni
-ekranı review yakalar.
+rota dosyası dışından yapılan tembel yüklemeler, araya giren ara modüller (barrel), yorumlu ya da
+ters tırnaklı dinamik import (`import(/* … */ './X')`, `` import(`./X`) ``), `.js` uzantılı import, yan etki importu
+(`import './X'`) ve tekil `*Route.tsx` dosyaları taranmaz. #1430 review'una göre bugün bu biçimlerle gelen bir ekran
+yoktur (mevcut `*Route.tsx` dosyaları sarmalayıcı ya da sabittir). Bu yollarla gelen yeni ekranı review yakalar.
 Uç nokta: OpenAPI sözleşmesindeki her işlem (sekiz HTTP metodu; tanınmayan anahtar hata verir). Satır:
 `tur,anahtar,not_kimligi,arac`. `tur` `ekran` ya da `uc-nokta`dır; `anahtar` ekran için `src/frontend/goymen-erp-web/src`
 altındaki yol, uç nokta için `<METOT> <yol>`dur (`--print-inventory` çıktısındaki biçim). `not_kimligi` bu klasördeki
