@@ -415,6 +415,22 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.False(session.Inspect("SENTETIK " + run).IsClean);
     }
 
+    [Fact]
+    public void Restore_json_walks_objects_inside_arrays_and_objects()
+    {
+        using var session = Session();
+        var masked = session.MaskFreeText("Sayın Örnekoğlu");
+        Assert.NotNull(masked);
+
+        var json = "{\"items\":[{\"name\":\"" + masked + "\",\"n\":null,\"q\":[1,{\"x\":\"" + masked + "\"}]}],\"o\":{\"k\":true}}";
+        var restored = System.Text.Json.Nodes.JsonNode.Parse(session.RestoreJson(json, out var unknown))!;
+
+        Assert.Equal(0, unknown);
+        Assert.Equal("Sayın Örnekoğlu", restored["items"]![0]!["name"]!.GetValue<string>());
+        Assert.Equal("Sayın Örnekoğlu", restored["items"]![0]!["q"]![1]!["x"]!.GetValue<string>());
+        Assert.True(restored["o"]!["k"]!.GetValue<bool>());
+    }
+
     [Theory]
     [MemberData(nameof(GeneratedDigitRuns))]
     public void The_gate_is_never_looser_than_the_legacy_digit_screen_outside_amounts_and_dates(string run)
