@@ -13,8 +13,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// in the same Serializable save, its own reversal: an immutable counter-source and counter-event in the cash book, checked
 /// with the fail-closed balance guard on the cash kind (FNS-D11), plus the <see cref="ReceiptRejectionRow"/> that links the
 /// receipt to that reversal. A distributed receipt is refused until its distribution is released (FNS-D212, the reversal's
-/// existing gate). Both commands run under <c>finance.manual-receipt.approve</c>, with an expected version, an idempotency key
-/// (ADR-011) and an audit event; a refusal writes nothing unless it is the key's terminal answer.
+/// existing gate). FNS-D214: the reversal is booked on the rejection's own day — the company business day of the server clock
+/// at the decision (<see cref="FinanceBusinessDay"/>), never a date the client chooses; past days' cash balances and reports do
+/// not change, and FNS-D11 is checked on the cash balance of that day. Both commands run under
+/// <c>finance.manual-receipt.approve</c>, with an expected version, an idempotency key (ADR-011) and an audit event; a refusal
+/// writes nothing unless it is the key's terminal answer, and the authority is fenced again right before the save and, for
+/// the rejection, again before its Serializable transaction commits.
 /// </summary>
 public sealed partial class ReceiptDraftService
 {
@@ -23,6 +27,7 @@ public sealed partial class ReceiptDraftService
     public const string CashApprovalPendingCode = "cash_receipt_approval_pending";
     public const string CashNotPendingCode = "cash_receipt_not_pending";
     public const string DeciderIsRecorderCode = "finance_approver_is_recorder";
+    public const string RejectionNotBusinessDayCode = "cash_receipt_rejection_not_business_day";
     private const int RejectionReasonMaximumLength = 1000;
 
     public Task<CommandResult> ApproveAsync(FinanceContext context, CommandMetadata metadata, ApproveCashReceiptRequest request,
@@ -41,19 +46,19 @@ public sealed partial class ReceiptDraftService
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(request);
-        // The balance guard reads under SERIALIZABLE: the rejection takes money out of the cash book.
+        // The balance guard reads under SERIALIZABLE: the rejection takes money out of the cash book. The authority is fenced
+        // once more before the commit (canCommit), so a permission lost during the save rolls the whole decision back: no
+        // reversal, no money event and no stored Succeeded answer (FinanceCashAccountService's pattern).
+        const FinanceAction action = FinanceAction.ApproveRecordedReceipt;
         return FinanceTreasuryTransaction.ExecuteAsync(dbContext,
-            async () =>
-            {
-                var result = await DecideAsync(context, metadata, RejectCashCommand, request.SourceId, request.ExpectedVersion,
-                    Hash(request), request, cancellationToken);
-                return result.Outcome == CommandOutcome.Succeeded
-                    ? await FenceAsync(context, FinanceAction.ApproveRecordedReceipt, request.SourceId, cancellationToken)
-                        ?? result
-                    : result;
-            },
-            () => Task.FromResult(Refused(context, CommandOutcome.Unavailable)), auditOwner, cancellationToken,
-            result => result.Outcome == CommandOutcome.Succeeded);
+            () => DecideAsync(context, metadata, RejectCashCommand, request.SourceId, request.ExpectedVersion, Hash(request),
+                request, cancellationToken),
+            async () => await FenceAsync(context, action, request.SourceId, cancellationToken)
+                ?? Refused(context, CommandOutcome.Unavailable),
+            auditOwner, cancellationToken,
+            result => result.Outcome == CommandOutcome.Succeeded,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded
+                || await FenceAsync(context, action, request.SourceId, cancellationToken) is null);
     }
 
     private async Task<CommandResult> DecideAsync(FinanceContext context, CommandMetadata metadata, string commandName,
@@ -148,25 +153,41 @@ public sealed partial class ReceiptDraftService
             rejection is null
                 ? "Kasa tahsilatı kaydedenden farklı bir kişi tarafından onaylandı"
                 : "Kasa tahsilatı reddedildi; ret kendi ters kaydını yazdı");
+
+        // The last fence that can still prevent the write (the amount read above is an await), as Record does.
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
+        {
+            dbContext.ChangeTracker.Clear();
+            return beforeSave;
+        }
+
         if (await SaveAsync(context, commandName, action, keyHash, payloadHash, cancellationToken) is { } lost) return lost;
         return Disclose(result, amountDecision);
     }
 
     /// <summary>
-    /// FNS-D211/D212: the rejection's own reversal. Refused (nothing written) when the date is before the receipt or not in an
-    /// open period, when the receipt is distributed, or when the cash book cannot cover the outflow.
+    /// FNS-D211/D212/D214: the rejection's own reversal, dated the company business day of the decision. Refused (nothing
+    /// written) when the request's date is not that day, when that day is before the receipt or not in an open period, when
+    /// the receipt is distributed, or when the cash book cannot cover the outflow on that day.
     /// </summary>
     private async Task<(ReceiptRejectionRow? Rejection, CommandResult? Refusal)> RejectionReversalAsync(FinanceContext context,
         ReceiptDraftRow row, RejectCashReceiptRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
         const FinanceAction action = FinanceAction.ApproveRecordedReceipt;
-        try { ReversalProposalPolicy.EnsureNotBeforeReceipt(request.OccurredOn, row); }
+        // FNS-D214: the day is the server's; the request's date only states it (a stale screen or another day is refused,
+        // nothing is moved to another date silently). No zone, no guess: unavailable (FNS-D75).
+        if (!FinanceBusinessDay.TryDateOf(now, out var today))
+            return (null, Refused(context, CommandOutcome.Unavailable,
+                Issue("occurredOn", FinanceBusinessDay.BusinessDayUnavailable)));
+        if (request.OccurredOn != today)
+            return (null, Refused(context, CommandOutcome.ValidationFailed, Issue("occurredOn", RejectionNotBusinessDayCode)));
+        try { ReversalProposalPolicy.EnsureNotBeforeReceipt(today, row); }
         catch (ReversalPolicyException)
         {
             return (null, Refused(context, CommandOutcome.ValidationFailed, Issue("occurredOn", "finance_reversal_before_receipt")));
         }
 
-        var period = await _periodRule.CheckAsync(context, request.OccurredOn, null, now, cancellationToken);
+        var period = await _periodRule.CheckAsync(context, today, null, now, cancellationToken);
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterPeriod) return (null, afterPeriod);
         if (period.Outcome != RecordPeriodOutcome.Open)
             return (null, Refused(context, CommandOutcome.ValidationFailed,
@@ -189,8 +210,9 @@ public sealed partial class ReceiptDraftService
         TreasuryBalanceAnswer? balance;
         try
         {
-            balance = await (balanceGuard ?? new UnavailableTreasuryBalanceGuard()).CheckOutgoingAsync(context,
-                ExpensePaymentSourceKind.Cash, row.TreasuryAccountId, new MoneyText(row.AmountText, row.CurrencyId),
+            // FNS-D214 + FNS-D11: the cash balance of the rejection day (and the latest one) must cover the reversal.
+            balance = await (balanceGuard ?? new UnavailableTreasuryBalanceGuard()).CheckOutgoingOnAsync(context,
+                ExpensePaymentSourceKind.Cash, row.TreasuryAccountId, new MoneyText(row.AmountText, row.CurrencyId), today,
                 cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException) { balance = null; }
@@ -234,7 +256,7 @@ public sealed partial class ReceiptDraftService
         }
 
         var reason = request.Reason.Trim();
-        var rows = ReversalProposalPolicy.ReversalRows(row, Guid.NewGuid(), Guid.NewGuid(), request.OccurredOn, reason,
+        var rows = ReversalProposalPolicy.ReversalRows(row, Guid.NewGuid(), Guid.NewGuid(), today, reason,
             context.ActorId, context.CorrelationId, now);
         await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt, row.Id, cancellationToken);
         dbContext.ReceiptDrafts.Add(rows.Source);
@@ -245,7 +267,7 @@ public sealed partial class ReceiptDraftService
             CompanyId = context.CompanyId,
             OriginalSourceId = row.Id,
             ReversalSourceId = rows.Source.Id,
-            OccurredOn = request.OccurredOn,
+            OccurredOn = today,
             Reason = reason,
             RecordedBy = row.RecordedBy!,
             RejectedBy = context.ActorId,

@@ -2987,12 +2987,13 @@ public sealed partial class OpenApiContractGenerationTests
             ["ReadCriticalRequestCapabilityPrerequisitesV1"] = "ref:AiRoleCapabilityImpactV1",
             ["ReadRoleFormCapabilityPrerequisitesV1"] = "ref:AiRoleCapabilityImpactV1",
             ["GetCompanySetupStatusV1"] = "ref:CompanySetupStatusV1",
-            // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
+            // E-35 (FNS-D207/D211/D214): a recorded cash receipt's approval and rejection.
             ["ApproveFinanceCashReceiptV1"] = "ref:CommandResult",
+            ["RejectFinanceCashReceiptV1"] = "ref:CommandResult",
+            // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
             ["GetMyWorkInboxNotificationsV1"] = "ref:WorkInboxNotificationPageV1",
             ["MarkWorkInboxNotificationReadV1"] = "ref:WorkInboxNotificationReadResponseV1",
             ["PassivateWorkNoteV1"] = "ref:WorkNoteViewV1",
-            ["RejectFinanceCashReceiptV1"] = "ref:CommandResult",
             ["SearchWorkPeopleV1"] = "ref:WorkPeoplePageV1",
             ["GetWorkRecordNotesV1"] = "ref:WorkNotePageV1",
             ["AddWorkRecordNoteV1"] = "ref:WorkNoteViewV1",
@@ -3902,9 +3903,11 @@ public sealed partial class OpenApiContractGenerationTests
         "PreviewRoleAssignmentHumanFormV1",
         "ReadCriticalRequestCapabilityPrerequisitesV1",
         "ReadRoleFormCapabilityPrerequisitesV1",
+        // E-35 (FNS-D207/D211/D214): a recorded cash receipt's approval and rejection.
+        "ApproveFinanceCashReceiptV1",
+        "RejectFinanceCashReceiptV1",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
-        "ApproveFinanceCashReceiptV1",
         "CancelWorkTaskV1",
         "CompleteFinanceRealizedExchangeDifferencesV1",
         "CompleteWorkTaskV1",
@@ -3915,7 +3918,6 @@ public sealed partial class OpenApiContractGenerationTests
         "GetWorkRecordTasksV1",
         "MarkWorkInboxNotificationReadV1",
         "PassivateWorkNoteV1",
-        "RejectFinanceCashReceiptV1",
         "SearchWorkPeopleV1",
         "AcceptPurchaseServiceV1",
         "ActivateAccountingApprovedSourceCatalogV1",
@@ -4790,9 +4792,10 @@ public sealed partial class OpenApiContractGenerationTests
 
         "ProposeAccountingFiscalCorrectionV1",
         "DecideAccountingFiscalCorrectionV1",
+        // E-35 (FNS-D207/D211/D214): a recorded cash receipt's approval and rejection.
+        "ApproveFinanceCashReceiptV1",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
-        "ApproveFinanceCashReceiptV1",
         "CancelWorkTaskV1",
         "CompleteFinanceRealizedExchangeDifferencesV1",
         "CompleteWorkTaskV1",
@@ -5260,9 +5263,10 @@ public sealed partial class OpenApiContractGenerationTests
         {
             ["ProposeAccountingFiscalCorrectionV1"] = [200, 409],
             ["DecideAccountingFiscalCorrectionV1"] = [200, 409],
+            // E-35 (FNS-D207/D211/D214): a recorded cash receipt's approval and rejection.
+            ["ApproveFinanceCashReceiptV1"] = [200, 409, 422],
             // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
             ["AddWorkRecordNoteV1"] = [201, 409],
-            ["ApproveFinanceCashReceiptV1"] = [200, 409, 422],
             ["CancelWorkTaskV1"] = [200, 409],
             ["CompleteWorkTaskV1"] = [200, 409],
             ["CreateWorkTaskV1"] = [201, 409],
@@ -5748,9 +5752,10 @@ public sealed partial class OpenApiContractGenerationTests
         "ExecuteOwnApprovedAiWorkCommandV1",
         "RejectOwnAiWorkCommandPreviewV1",
         "GetCompanySetupStatusV1",
+        // E-35 (FNS-D207/D211/D214): a recorded cash receipt's approval and rejection.
+        "ApproveFinanceCashReceiptV1",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
-        "ApproveFinanceCashReceiptV1",
         "CancelWorkTaskV1",
         "CompleteFinanceRealizedExchangeDifferencesV1",
         "CompleteWorkTaskV1",

@@ -2053,8 +2053,9 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
-        // E-35 (FNS-D211, FNS-D212): the rejection of a recorded cash receipt writes its own reversal in the cash book on the
-        // request's date, under the cash balance guard (FNS-D11); a distributed receipt is refused until it is unallocated.
+        // E-35 (FNS-D211, FNS-D212, FNS-D214): the rejection of a recorded cash receipt writes its own reversal in the cash book on
+        // the company business day of the decision (a request date other than that day is a 422), under the cash balance guard of
+        // that day (FNS-D11); a distributed receipt is refused until it is unallocated.
         endpoints.MapPost(ManualReceiptsPath + "/{sourceId:guid}/cash-rejection", async (
                 Guid sourceId,
                 HttpContext httpContext,

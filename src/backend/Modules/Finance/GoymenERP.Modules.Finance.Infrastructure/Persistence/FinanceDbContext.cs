@@ -391,7 +391,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     /// <summary>
     /// FNS-D207: no approval state (a bank receipt, a draft, a generated reversal source), or a recorded cash receipt that is
-    /// pending, approved by someone other than its recorder, or rejected (decided by the reversal proposal it created).
+    /// pending, approved by someone other than its recorder, or rejected (the rejecter, the reason and the reversal are on its
+    /// ReceiptRejections row; the database does not tie Rejected to that row, the service writes both in one save).
     /// </summary>
     internal const string ReceiptApprovalCheck =
         "([ApprovalStatus] IS NULL AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR "

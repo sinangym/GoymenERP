@@ -1059,9 +1059,6 @@ public sealed partial class ReceiptDraftService(
     public const string TreasuryKindInvalidCode = "receipt_treasury_kind_invalid";
     public const string CashBankReferenceNotAllowedCode = "cash_receipt_bank_reference_not_allowed";
     public const string CashPosNotAllowedCode = "cash_receipt_pos_not_allowed";
-    private const int ApprovedCashAccountStatus = 2;
-    private const int CashAccountPassivationChange = 1;
-    private const int CashAccountChangePending = 1;
 
     internal static bool IsCash(ReceiptPreparation preparation) => preparation.TreasuryKind == FinanceTreasuryAccountKindV1.Cash;
 
@@ -1087,12 +1084,12 @@ public sealed partial class ReceiptDraftService(
             var account = await dbContext.CashAccounts.AsNoTracking()
                 .SingleOrDefaultAsync(candidate => candidate.Id == treasuryAccountId, cancellationToken);
             if (await FenceAsync(context, action, sourceId, cancellationToken) is { } cashFenced) return (null, cashFenced);
-            if (account is null || account.Status != ApprovedCashAccountStatus || account.CurrencyId != currencyId)
+            // The cash payment's own rule (one place), then the receipt's currency.
+            var refusal = ManualBankPaymentService.CashAccountRefusal(account)
+                ?? (account?.CurrencyId != currencyId ? ManualBankPaymentService.CashAccountIneligibleCode : null);
+            if (refusal is not null || account is null)
                 return (null, Refused(context, CommandOutcome.ValidationFailed,
-                    Issue("treasuryAccountId", ManualBankPaymentService.CashAccountIneligibleCode)));
-            if (account.ChangeKind == CashAccountPassivationChange && account.ChangeStatus == CashAccountChangePending)
-                return (null, Refused(context, CommandOutcome.ValidationFailed,
-                    Issue("treasuryAccountId", ManualBankPaymentService.CashAccountPassivationPendingCode)));
+                    Issue("treasuryAccountId", refusal ?? ManualBankPaymentService.CashAccountIneligibleCode)));
             return (new BankAccountView(account.Id, account.CompanyId, account.CurrencyId, account.DisplayName,
                 IsActive: true, IsUsableForReceipt: true, VersionText(account.Version)), null);
         }

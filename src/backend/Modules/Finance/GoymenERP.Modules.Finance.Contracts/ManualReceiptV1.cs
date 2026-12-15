@@ -51,9 +51,11 @@ public sealed record CashReceiptApprovalView(CashReceiptApprovalStatusV1 Status,
 public sealed record ApproveCashReceiptRequest(Guid SourceId, string ExpectedVersion);
 
 /// <summary>
-/// E-35 / FNS-D211: another person rejects a recorded cash receipt; the receipt is reversed on <paramref name="OccurredOn"/>
-/// (not before the receipt, in an open period) in the same save. A distributed receipt is refused until its distribution is
-/// released (FNS-D212).
+/// E-35 / FNS-D211: another person rejects a recorded cash receipt; the receipt is reversed in the same save. FNS-D214: the
+/// reversal is booked on the rejection's day, the company business day of the server clock at the decision;
+/// <paramref name="OccurredOn"/> only states that day and any other date is refused (<c>cash_receipt_rejection_not_business_day</c>),
+/// never moved. That day must not be before the receipt and must be in an open period. A distributed receipt is refused until
+/// its distribution is released (FNS-D212).
 /// </summary>
 public sealed record RejectCashReceiptRequest(Guid SourceId, string ExpectedVersion, DateOnly OccurredOn, string Reason);
 

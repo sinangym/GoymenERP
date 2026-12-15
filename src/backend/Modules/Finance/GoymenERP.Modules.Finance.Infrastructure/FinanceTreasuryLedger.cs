@@ -262,10 +262,35 @@ public sealed class InternalLedgerTreasuryBalanceGuard(
             return new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode);
         var balance = await new FinanceTreasuryLedger(dbContext, companyContext)
             .ReadAsync(context.CompanyId, sourceKind, treasuryAccountId, money.CurrencyId, cancellationToken);
-        return balance is null
-            ? new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode)
-            : balance.Covers(amount)
-                ? new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Sufficient, null)
-                : new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Insufficient, TreasuryBalanceAnswer.InsufficientCode);
+        return Answer(balance is null ? null : balance.Covers(amount));
     }
+
+    /// <summary>
+    /// FNS-D214: the outflow is dated <paramref name="day"/>; the balance through that day and the balance with every
+    /// recorded movement (a later-dated one included) must both cover it, under the same SERIALIZABLE read.
+    /// </summary>
+    public async Task<TreasuryBalanceAnswer> CheckOutgoingOnAsync(
+        FinanceContext context, ExpensePaymentSourceKind sourceKind, Guid treasuryAccountId,
+        MoneyText money, DateOnly day, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (money is null || day == default || !dbContext.Database.IsRelational()
+            || dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable
+            || !FinanceExactDecimalText.TryParseNonNegative(money.Amount, out var amount))
+            return Answer(null);
+        var ledger = new FinanceTreasuryLedger(dbContext, companyContext);
+        var onDay = await ledger.ReadAsync(context.CompanyId, sourceKind, treasuryAccountId, money.CurrencyId,
+            cancellationToken, day);
+        if (onDay is null) return Answer(null);
+        var latest = await ledger.ReadAsync(context.CompanyId, sourceKind, treasuryAccountId, money.CurrencyId,
+            cancellationToken);
+        return Answer(latest is null ? null : onDay.Covers(amount) && latest.Covers(amount));
+    }
+
+    private static TreasuryBalanceAnswer Answer(bool? covers) => covers switch
+    {
+        null => new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode),
+        true => new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Sufficient, null),
+        false => new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Insufficient, TreasuryBalanceAnswer.InsufficientCode),
+    };
 }
