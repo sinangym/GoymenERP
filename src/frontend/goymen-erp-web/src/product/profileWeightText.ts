@@ -61,7 +61,7 @@ export const PROFILE_WEIGHT_TEXT = {
   fileInvalid: 'Dosya okunamadı veya biçime uymuyor.',
   fileRejected: 'Belge kasası dosyayı kabul etmedi (izin verilmeyen tür veya temiz olmayan tarama).',
   vaultUnavailable: 'Belge kasası veya virüs taraması şu anda kullanılamıyor; dosya saklanamadığı için hiçbir şey içe aktarılmadı.',
-  idempotencyConflict: 'Bu işlem anahtarı farklı bir istekle kullanılmış; formu yeniden doldurun.',
+  idempotencyConflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yeniden doldurun.',
   refused: 'Metre ağırlığı tablosu içe aktarılamadı.',
   unknownOutcome: 'İşlemin sonucu bilinmiyor. Aynı işlemi yeniden deneyin; iki kez uygulanmaz.',
 } as const

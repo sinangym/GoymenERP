@@ -286,6 +286,13 @@ export const CAPABILITY = {
    * FIN-S9 (FNS-D23) Açılış Bakiyeleri. Its propose and approve are CONTROLS of this list, never routes.
    */
   financeOpeningBalancesList: 'finance.opening-balances.list',
+  /**
+   * E-18 (API-30) Kasa Hesapları. Its three proposals (new account, passivation, reactivation) are CONTROLS of this
+   * list, never routes; the decisions are the Work inbox routes below.
+   */
+  financeCashAccountsList: 'finance.cash-accounts.list',
+  /** H-2 (FNS-D204) Hazine masası: a read-only desk; no control hangs under it. */
+  financeTreasuryDesk: 'finance.treasury-desk.view',
   financeManualBankPaymentWorkDecision: 'finance.manual-bank-payment.work-decision',
   productPriceListWorkDecision: 'price-lists.price-list-version.work-decision',
   productPackageStandardWorkDecision: 'price-lists.package-standard-version.work-decision',
@@ -300,6 +307,7 @@ export const CAPABILITY = {
   financeExpensePaymentWorkDecision: 'finance.expense-payment.work-decision',
   financeManualBankPaymentReversalWorkDecision: 'finance.manual-bank-payment-reversal.work-decision',
   financeManualReceiptReversalWorkDecision: 'finance.manual-receipt-reversal.work-decision',
+  financeCashReceiptWorkDecision: 'finance.cash-receipt.work-decision',
   financeOfficialSalesInvoiceWorkDecision: 'finance.official-sales-invoice.work-decision',
   financeOfficialInvoiceImportWorkDecision: 'finance.official-invoice-import.work-decision',
   financeCashAccountWorkDecision: 'finance.cash-account.work-decision',
@@ -632,6 +640,8 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeCreditLimitsList]: '/finans/kredi-limitleri',
   [CAPABILITY.financeCollateralsList]: '/finans/teminatlar',
   [CAPABILITY.financeOpeningBalancesList]: '/finans/acilis-bakiyeleri',
+  [CAPABILITY.financeCashAccountsList]: '/finans/kasa-hesaplari',
+  [CAPABILITY.financeTreasuryDesk]: '/finans/hazine-masasi',
   [CAPABILITY.financeManualBankPaymentWorkDecision]: '/onaylarim/finance.manual-bank-payment.v1/:approvalId',
   [CAPABILITY.productPriceListWorkDecision]: '/onaylarim/product.price-list-version.v1/:approvalId',
   [CAPABILITY.productPackageStandardWorkDecision]: '/onaylarim/product.package-standard-version.v1/:approvalId',
@@ -646,6 +656,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeExpensePaymentWorkDecision]: '/onaylarim/finance.expense-payment.v1/:approvalId',
   [CAPABILITY.financeManualBankPaymentReversalWorkDecision]: '/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId',
   [CAPABILITY.financeManualReceiptReversalWorkDecision]: '/onaylarim/finance.manual-receipt-reversal.v1/:approvalId',
+  [CAPABILITY.financeCashReceiptWorkDecision]: '/onaylarim/finance.cash-receipt.v1/:approvalId',
   [CAPABILITY.financeOfficialSalesInvoiceWorkDecision]: '/onaylarim/finance.official-sales-invoice.v1/:approvalId',
   [CAPABILITY.financeOfficialInvoiceImportWorkDecision]: '/onaylarim/finance.official-invoice-import.v1/:approvalId',
   [CAPABILITY.financeCashAccountWorkDecision]: '/onaylarim/finance.cash-account.v1/:approvalId',

@@ -52,6 +52,33 @@ internal sealed class ReceiptDraftRow : IFinanceNumberedSource
     public string? PosCommissionAmountText { get; set; }
     public string? PosBankNetAmountText { get; set; }
     public int? PosCommissionBearer { get; set; }
+
+    /// <summary>FNS-D206/D207: <see cref="TreasuryKinds"/>; a cash receipt carries no bank reference and no POS fact.</summary>
+    public int TreasuryKind { get; set; }
+
+    /// <summary>
+    /// FNS-D207: a recorded cash receipt waits for a second person (<see cref="ReceiptApprovalStatuses"/>); null for a bank
+    /// receipt, a draft and a generated reversal source. Approved carries who and when; a rejection writes its own reversal
+    /// and its <see cref="ReceiptRejectionRow"/> holds the rejecter, the reason and that reversal.
+    /// </summary>
+    public int? ApprovalStatus { get; set; }
+    public string? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAtUtc { get; set; }
+}
+
+/// <summary>FNS-D206: the stored treasury kind of a receipt, a payment and their money events (default Bank).</summary>
+internal static class TreasuryKinds
+{
+    public const int Bank = 0;
+    public const int Cash = 1;
+}
+
+/// <summary>FNS-D207: the second-person state of a recorded cash receipt.</summary>
+internal static class ReceiptApprovalStatuses
+{
+    public const int Pending = 1;
+    public const int Approved = 2;
+    public const int Rejected = 3;
 }
 
 /// <summary>The stored stage of a manual receipt source.</summary>
@@ -95,6 +122,9 @@ internal sealed class MoneyEventRow : IFinanceTenantRow
     public string? PosCommissionAmountText { get; set; }
     public string? PosBankNetAmountText { get; set; }
     public int? PosCommissionBearer { get; set; }
+
+    /// <summary>FNS-D206: the source's <see cref="TreasuryKinds"/>, copied once; the ledger reads each kind's own book.</summary>
+    public int TreasuryKind { get; set; }
 }
 
 /// <summary>The stored values of <c>PosCommissionBearer</c> (the contract enum's own values).</summary>
@@ -155,6 +185,9 @@ internal sealed class ManualBankPaymentRow : IFinanceNumberedSource
 
     /// <summary>SINAN-CEVAP 7545246157: <see cref="ManualBankPaymentPurpose"/> as an int; null only for a payment saved before it.</summary>
     public int? Purpose { get; set; }
+
+    /// <summary>FNS-D206: <see cref="TreasuryKinds"/>; a cash payment (tediye) pays from an approved cash account.</summary>
+    public int TreasuryKind { get; set; }
 }
 
 internal static class ManualBankPaymentStatuses
@@ -185,6 +218,9 @@ internal sealed class OutgoingMoneyEventRow : IFinanceTenantRow
 
     /// <summary>The recorded payment's purpose, copied once at record (SINAN-CEVAP 7545246157); null for older events.</summary>
     public int? Purpose { get; set; }
+
+    /// <summary>FNS-D206: the payment's <see cref="TreasuryKinds"/>, copied once at record.</summary>
+    public int TreasuryKind { get; set; }
 }
 
 /// <summary>
@@ -690,4 +726,23 @@ internal sealed class CreditAccountCommandRow : IFinanceTenantRow
 internal sealed class OrganizationCompanyReference
 {
     public Guid Id { get; set; }
+}
+
+/// <summary>
+/// E-35 / FNS-D211: the rejection of a recorded cash receipt by its approver, with the reversal it wrote in the same save.
+/// One decision by one person (no proposal, no third person); the rejecter is never the recorder (FNS-D204). Immutable:
+/// never updated or deleted. Readers find a rejected receipt's reversal here as they find an approved reversal proposal.
+/// </summary>
+internal sealed class ReceiptRejectionRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid OriginalSourceId { get; set; }
+    public Guid ReversalSourceId { get; set; }
+    public DateOnly OccurredOn { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string RecordedBy { get; set; } = string.Empty;
+    public string RejectedBy { get; set; } = string.Empty;
+    public DateTimeOffset RejectedAtUtc { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
 }

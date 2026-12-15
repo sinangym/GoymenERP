@@ -61,8 +61,8 @@ public sealed class SettingsAiGatewayPersistenceModelTests
     {
         using var database = Create();
         Assert.Equal(["20261122202350_AddAiGatewayPolicyAndBudgetLedger", "20261122224127_Wp2WorkDigestTimes",
-                "20261128203148_AddAiScheduledMorningTaskPolicyLimit"],
-            database.Database.GetMigrations().TakeLast(3).ToArray());
+                "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries"],
+            database.Database.GetMigrations().TakeLast(4).ToArray());
         Assert.False(database.Database.HasPendingModelChanges());
         var migration = new AddAiGatewayPolicyAndBudgetLedger();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);

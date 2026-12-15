@@ -52,6 +52,9 @@ public sealed partial class ManualBankPaymentService(
 
     private const string EntityType = "Finance.ManualBankPayment";
     private const int ApprovedBankAccountStatus = 2;
+    private const int ApprovedCashAccountStatus = 2;
+    private const int CashAccountPassivationChange = 1;
+    private const int CashAccountChangePending = 1;
     private const int IdentityMaximumLength = 128;
     private const int PageSize = 50;
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
@@ -79,6 +82,10 @@ public sealed partial class ManualBankPaymentService(
         if (request.Preparation is { Purpose: { } given }
             && given is not (ManualBankPaymentPurpose.SupplierPayment or ManualBankPaymentPurpose.CustomerAdvanceRefund))
             return Refused(context, CommandOutcome.ValidationFailed, Issue("purpose", PurposeRequiredCode));
+        // E-35 / FNS-D206: an undefined treasury kind cannot be serialized into the payload hash either.
+        if (request.Preparation is { TreasuryKind: { } kind }
+            && kind is not (FinanceTreasuryAccountKindV1.Bank or FinanceTreasuryAccountKindV1.Cash))
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("treasuryKind", TreasuryKindInvalidCode));
         var payloadHash = Hash(request);
         if (await PriorAsync(context, DraftCommand, FinanceAction.SaveManualBankPaymentDraft, keyHash, payloadHash,
                 cancellationToken) is { } prior) return prior;
@@ -90,6 +97,14 @@ public sealed partial class ManualBankPaymentService(
         if (!ManualBankPaymentValidator.IsValidLinkedDocument(request.LinkedDocument))
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("linkedDocument", "finance_manual_bank_payment_document_invalid"));
+        // FNS-D206: a cash payment has no bank; a bank reference on it would be a fact that never happened.
+        if (IsCash(request.Preparation) && request.Preparation.BankReference is not null)
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("bankReference", CashBankReferenceNotAllowedCode));
+        // FNS-D216: a cash payment is not dated after today's business day (not terminal: the key stays free).
+        if (IsCash(request.Preparation)
+            && FinanceCashMovementDate.Refusal(request.Preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
 
         ManualBankPaymentRow? row = null;
         if (request.PaymentId is { } paymentId)
@@ -111,7 +126,7 @@ public sealed partial class ManualBankPaymentService(
         }
 
         var preparation = request.Preparation;
-        var bank = await ReadEligibleBankAsync(context, preparation, FinanceAction.SaveManualBankPaymentDraft,
+        var bank = await ReadEligibleTreasuryAsync(context, preparation, FinanceAction.SaveManualBankPaymentDraft,
             request.PaymentId, cancellationToken);
         if (bank.Result is { } bankFailure) return bankFailure;
         var party = await parties.GetAuthorizedAsync(context, preparation.PartyId, preparation.CompanyAccountId,
@@ -205,6 +220,19 @@ public sealed partial class ManualBankPaymentService(
             is { } afterRevisers) return afterRevisers;
         if (revisedByApprover)
             return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_approval_invalid"));
+        // FNS-D65 / FNS-D34 (as for an expense payment): while the paying cash account is passive or its passivation waits for
+        // a decision, no cash payment from it is approved. Not terminal: the same approval may be asked again later.
+        if (row.TreasuryKind == TreasuryKinds.Cash)
+        {
+            var cash = await dbContext.CashAccounts.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == row.TreasuryAccountId, cancellationToken);
+            if (await FenceAsync(context, FinanceAction.ApproveManualBankPayment, row.Id, cancellationToken)
+                is { } afterCash) return afterCash;
+            if (cash is null || cash.Status != ApprovedCashAccountStatus || PassivationPending(cash))
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("treasuryAccountId",
+                    cash is not null && cash.Status == ApprovedCashAccountStatus
+                        ? CashAccountPassivationPendingCode : CashAccountIneligibleCode));
+        }
 
         var before = AuditJson(row);
         var versionBefore = row.Version;
@@ -281,7 +309,7 @@ public sealed partial class ManualBankPaymentService(
         if (recordIssues.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. recordIssues]);
 
         var preparation = Preparation(row);
-        var bank = await ReadEligibleBankAsync(context, preparation, FinanceAction.RecordManualBankPayment, row.Id,
+        var bank = await ReadEligibleTreasuryAsync(context, preparation, FinanceAction.RecordManualBankPayment, row.Id,
             cancellationToken);
         if (bank.Result is { } bankFailure) return bankFailure;
         var party = await parties.GetAuthorizedAsync(context, row.PartyId, row.CompanyAccountId, cancellationToken);
@@ -305,11 +333,17 @@ public sealed partial class ManualBankPaymentService(
 
         // FNS-D87 (with FNS-D11 / FNS-D22): the bank account's CURRENT balance at record time must cover the payment; a
         // payment that would take the account below zero is refused, never clipped. Credit use is not a negative bank
-        // balance (it lives in separate credit accounts), so no overdraft exception applies here.
+        // balance (it lives in separate credit accounts), so no overdraft exception applies here. FNS-D11: a cash payment
+        // asks the cash account's own book (FNS-D6: in its own currency, never converted).
+        var cashPayment = row.TreasuryKind == TreasuryKinds.Cash;
+        // FNS-D216: the stored date is checked again at record: a cash payment is never recorded for a later day.
+        if (cashPayment && FinanceCashMovementDate.Refusal(row.OccurredOn, now) is { } cashDate)
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
         TreasuryBalanceAnswer? balance;
         try
         {
-            balance = await balanceGuard.CheckOutgoingAsync(context, ExpensePaymentSourceKind.Bank, row.TreasuryAccountId,
+            balance = await balanceGuard.CheckOutgoingAsync(context,
+                cashPayment ? ExpensePaymentSourceKind.Cash : ExpensePaymentSourceKind.Bank, row.TreasuryAccountId,
                 new MoneyText(row.AmountText, row.CurrencyId), cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -326,18 +360,24 @@ public sealed partial class ManualBankPaymentService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("money.amount", TreasuryBalanceAnswer.InsufficientCode));
 
-        var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
-            row.AmountText, row.OccurredOn, FinanceBankDirectionV1.Outgoing, FinanceBankSourceV1.ManualPayment, row.Id);
-        var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
-            async () => await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is null, cancellationToken);
-        if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
-        if (claim != FinanceBankClaimOutcomeV1.Staged)
-            return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                    ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        // A cash payment has no bank transaction to prove (as a cash expense payment).
+        if (!cashPayment)
+        {
+            var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
+                row.AmountText, row.OccurredOn, FinanceBankDirectionV1.Outgoing, FinanceBankSourceV1.ManualPayment, row.Id);
+            var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+                async () => await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is null, cancellationToken);
+            if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
+            if (claim != FinanceBankClaimOutcomeV1.Staged)
+                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        }
         var before = AuditJson(row);
+        // FNS-D209: a cash payment takes its number from the separate cash payment series.
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
-            envelopes.Record, SettingsFinanceDocumentPurposeV1.ManualBankPaymentRecord, row.Id, row.OccurredOn, cancellationToken);
+            envelopes.Record, cashPayment ? SettingsFinanceDocumentPurposeV1.CashPaymentRecord
+                : SettingsFinanceDocumentPurposeV1.ManualBankPaymentRecord, row.Id, row.OccurredOn, cancellationToken);
         if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is { } afterNumber) return afterNumber;
         if (numbering.Number is not { } number) return Refused(context,
             numbering.Denied ? CommandOutcome.Denied : CommandOutcome.Unavailable,
@@ -369,6 +409,7 @@ public sealed partial class ManualBankPaymentService(
             RecordedBy = context.ActorId,
             CorrelationId = context.CorrelationId,
             Purpose = row.Purpose,
+            TreasuryKind = row.TreasuryKind,
         });
         var result = Succeeded(context, row);
         AddCommand(context, RecordCommand, keyHash, payloadHash, row.Id, result, now);
@@ -429,17 +470,65 @@ public sealed partial class ManualBankPaymentService(
     /// <summary>A draft without a purpose (SINAN-CEVAP 7545246157).</summary>
     public const string PurposeRequiredCode = "manual_bank_payment_purpose_required";
 
+    /// <summary>E-35 / FNS-D206: a treasury kind outside Bank and Cash.</summary>
+    public const string TreasuryKindInvalidCode = "manual_payment_treasury_kind_invalid";
+
+    /// <summary>FNS-D206: a cash payment carries no bank reference.</summary>
+    public const string CashBankReferenceNotAllowedCode = "cash_payment_bank_reference_not_allowed";
+
+    /// <summary>FNS-D34 / FNS-D206: the cash account is not an approved, active cash account in the payment's currency.</summary>
+    public const string CashAccountIneligibleCode = "cash_account_ineligible";
+
+    /// <summary>FNS-D65: the cash account's passivation waits for a decision.</summary>
+    public const string CashAccountPassivationPendingCode = "cash_account_passivation_pending";
+
     internal static string Hash<T>(T request) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, Json))))
             .ToLowerInvariant();
 
-    private async Task<(BankAccountView? View, ManualBankPaymentCommandResult? Result)> ReadEligibleBankAsync(
+    private static bool IsCash(ManualBankPaymentPreparation preparation) =>
+        preparation.TreasuryKind == FinanceTreasuryAccountKindV1.Cash;
+
+    /// <summary>
+    /// FNS-D34 / FNS-D65: why a cash account may not take a movement now (null when it may): it is missing, not approved
+    /// (proposed, rejected or passive), or its passivation waits for a decision.
+    /// </summary>
+    internal static string? CashAccountRefusal(CashAccountRow? cash) =>
+        cash is null || cash.Status != ApprovedCashAccountStatus ? CashAccountIneligibleCode
+        : PassivationPending(cash) ? CashAccountPassivationPendingCode
+        : null;
+
+    /// <summary>FNS-D50: the cash account's passivation is proposed and not yet decided.</summary>
+    private static bool PassivationPending(CashAccountRow cash) =>
+        cash.ChangeKind == CashAccountPassivationChange && cash.ChangeStatus == CashAccountChangePending;
+
+    /// <summary>
+    /// The paying account: an eligible bank account, or (FNS-D206 / FNS-D34 / FNS-D65) an approved, active cash account in the
+    /// payment's currency whose passivation does not wait for a decision. Either answers the shared preparation validator's
+    /// account view.
+    /// </summary>
+    private async Task<(BankAccountView? View, ManualBankPaymentCommandResult? Result)> ReadEligibleTreasuryAsync(
         FinanceContext context,
         ManualBankPaymentPreparation preparation,
         FinanceAction action,
         Guid? paymentId,
         CancellationToken cancellationToken)
     {
+        if (IsCash(preparation))
+        {
+            var cash = await dbContext.CashAccounts.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == preparation.TreasuryAccountId, cancellationToken);
+            if (await FenceAsync(context, action, paymentId, cancellationToken) is { } cashFenced) return (null, cashFenced);
+            if (cash is null || cash.Status != ApprovedCashAccountStatus || cash.CurrencyId != preparation.Money.CurrencyId)
+                return (null, Refused(context, CommandOutcome.ValidationFailed,
+                    Issue("treasuryAccountId", CashAccountIneligibleCode)));
+            if (PassivationPending(cash))
+                return (null, Refused(context, CommandOutcome.ValidationFailed,
+                    Issue("treasuryAccountId", CashAccountPassivationPendingCode)));
+            return (new BankAccountView(cash.Id, cash.CompanyId, cash.CurrencyId, cash.DisplayName,
+                IsActive: true, IsUsableForReceipt: true, VersionText(cash.Version)), null);
+        }
+
         var row = await dbContext.BankAccounts.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.Id == preparation.TreasuryAccountId, cancellationToken);
         if (await FenceAsync(context, action, paymentId, cancellationToken) is { } fenced) return (null, fenced);
@@ -728,13 +817,16 @@ public sealed partial class ManualBankPaymentService(
         row.LinkedDocumentId = linkedDocument?.DocumentId;
         row.LinkedDocumentVersion = linkedDocument?.Version;
         row.Purpose = preparation.Purpose is { } purpose ? (int)purpose : null;
+        row.TreasuryKind = IsCash(preparation) ? TreasuryKinds.Cash : TreasuryKinds.Bank;
     }
 
     private static ManualBankPaymentPreparation Preparation(ManualBankPaymentRow row) => new ManualBankPaymentPreparation(
         row.PartyId, row.CompanyAccountId, row.TreasuryAccountId,
         new MoneyText(row.AmountText, row.CurrencyId), new ProfileReference(row.ProfileId, row.ProfileVersion),
         row.OccurredOn, row.ValueOn, row.BankReference, row.Description,
-        row.Purpose is { } purpose ? (ManualBankPaymentPurpose)purpose : null);
+        row.Purpose is { } purpose ? (ManualBankPaymentPurpose)purpose : null,
+        // The bank payload stays unchanged (null); only a cash payment names its kind.
+        row.TreasuryKind == TreasuryKinds.Cash ? FinanceTreasuryAccountKindV1.Cash : null);
 
     private static ManualBankPaymentView View(ManualBankPaymentRow row) => new ManualBankPaymentView(
         row.Id, row.CompanyId, ToStatus(row.Status), Preparation(row),
@@ -788,6 +880,7 @@ public sealed partial class ManualBankPaymentService(
         row.OccurredOn,
         row.ValueOn,
         purpose = row.Purpose,
+        treasuryKind = row.TreasuryKind,
         profile = new { row.ProfileId, row.ProfileVersion },
         row.PreparedBy,
         row.ApprovedBy,

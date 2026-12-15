@@ -725,6 +725,14 @@ public static class ErpPermissions
     public const string FinanceManualReceiptReverseApprove = "finance.manual-receipt.reverse.approve";
 
     /// <summary>
+    /// E-35 / FNS-D210: the approval AFTER a receipt is recorded (FNS-D207: a cash receipt is recorded first and another
+    /// person then approves it or rejects it, the rejection writing its own reversal, FNS-D211). One name shared by bank
+    /// and cash receipts; the bank receipt flow is unchanged by it. Registered, not granted: no seeded role and no user
+    /// receives it, and the grant is a human gate. Company-wide only. Not Critical.
+    /// </summary>
+    public const string FinanceManualReceiptApprove = "finance.manual-receipt.approve";
+
+    /// <summary>
     /// R47 manual outgoing bank payments. Registration makes these names measurable; it grants
     /// nothing. The records are company-wide and the service revalidates each action afresh.
     /// </summary>
@@ -2140,6 +2148,7 @@ public static class ErpPermissions
         FinanceManualReceiptRecord,
         FinanceManualReceiptReversePropose,
         FinanceManualReceiptReverseApprove,
+        FinanceManualReceiptApprove,
         FinanceManualBankPaymentDraftSave,
         FinanceManualBankPaymentDraftRead,
         FinanceManualBankPaymentApprove,
@@ -2483,6 +2492,7 @@ public static class ErpPermissions
         FinanceManualReceiptRecord,
         FinanceManualReceiptReversePropose,
         FinanceManualReceiptReverseApprove,
+        FinanceManualReceiptApprove,
         FinanceManualBankPaymentDraftSave,
         FinanceManualBankPaymentDraftRead,
         FinanceManualBankPaymentApprove,

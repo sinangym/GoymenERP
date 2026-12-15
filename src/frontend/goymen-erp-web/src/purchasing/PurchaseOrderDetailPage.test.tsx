@@ -25,6 +25,7 @@ const scenario = vi.hoisted(() => ({
   documentMounts: [] as Array<Record<string, unknown>>,
   supplierDisplay: undefined as unknown,
   pricing: undefined as undefined | Record<string, unknown>,
+  pdfMounts: [] as Array<Record<string, unknown>>,
 }))
 const COMPANY = '22222222-2222-4222-8222-222222222222'
 const ORDER = '11111111-1111-4111-8111-111111111111'
@@ -114,6 +115,9 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('./MixedServicePriceRevisionPanel', () => ({ MixedServicePriceRevisionPanel: (props: Record<string, unknown>) => { scenario.pricePanelMounts.push(props); return null } }))
 vi.mock('./AllocationLinkPanel', () => ({ AllocationLinkPanel: () => null }))
+vi.mock('./PurchaseOrderPdfAction', () => ({
+  PurchaseOrderPdfAction: (props: Record<string, unknown>) => { scenario.pdfMounts.push(props); return <div data-testid="purchase-order-pdf" /> },
+}))
 vi.mock('./api', () => ({ fetchPurchaseOrder: vi.fn() }))
 
 vi.mock('./approvalApi', () => ({
@@ -189,6 +193,7 @@ beforeEach(() => {
   scenario.lines = []
   scenario.acceptances = []
   scenario.documentMounts = []
+  scenario.pdfMounts = []
   scenario.supplierDisplay = supplier()
   sessionStorage.clear()
 })
@@ -637,6 +642,34 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
     // From 768 px the table scrolls inside its own area instead of widening the page.
     expect(rule(css, '.tableWrap')).toMatch(/overflow-x:\s*auto/)
+  })
+})
+
+describe('PurchaseOrderDetailPage PDF download (WP13)', () => {
+  it('offers "PDF indir" only under purchasing.orders.detail, bound to the exact order and company', () => {
+    const first = renderDetail()
+    expect(screen.queryByTestId('purchase-order-pdf')).toBeNull()
+    expect(scenario.pdfMounts).toHaveLength(0)
+    first.unmount()
+
+    scenario.capabilities = ['purchasing.orders.detail']
+    renderDetail()
+    expect(screen.getByTestId('purchase-order-pdf')).toBeTruthy()
+    expect(scenario.pdfMounts.at(-1)).toEqual({ orderId: ORDER, companyId: COMPANY, documentNumber: null })
+  })
+
+  it('offers no PDF for an answer about another order or company', () => {
+    scenario.capabilities = ['purchasing.orders.detail']
+    scenario.detailOrderId = OTHER_ORDER
+    const first = renderDetail()
+    expect(screen.queryByTestId('purchase-order-pdf')).toBeNull()
+    first.unmount()
+
+    scenario.detailOrderId = ORDER
+    scenario.detailCompanyId = OTHER_COMPANY
+    renderDetail()
+    expect(screen.queryByTestId('purchase-order-pdf')).toBeNull()
+    expect(scenario.pdfMounts).toHaveLength(0)
   })
 })
 

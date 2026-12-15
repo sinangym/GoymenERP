@@ -74,6 +74,8 @@ const ROUTED = [
   [CAPABILITY.financeCreditLimitsList, FINANCE_CAPABILITY.creditLimitsList, FINANCE_ROUTE.creditLimitsList],
   [CAPABILITY.financeCollateralsList, FINANCE_CAPABILITY.collateralsList, FINANCE_ROUTE.collateralsList],
   [CAPABILITY.financeOpeningBalancesList, FINANCE_CAPABILITY.openingBalancesList, FINANCE_ROUTE.openingBalancesList],
+  [CAPABILITY.financeCashAccountsList, FINANCE_CAPABILITY.cashAccountsList, FINANCE_ROUTE.cashAccountsList],
+  [CAPABILITY.financeTreasuryDesk, FINANCE_CAPABILITY.treasuryDesk, FINANCE_ROUTE.treasuryDesk],
 ] as const
 
 /**
@@ -110,6 +112,9 @@ const CONTROLS: readonly string[] = [
   FINANCE_CAPABILITY.openingBalancesPropose,
   FINANCE_CAPABILITY.openingBalancesApprove,
   FINANCE_CAPABILITY.allocationsWrite,
+  FINANCE_CAPABILITY.cashAccountsPropose,
+  FINANCE_CAPABILITY.cashAccountsPassivationPropose,
+  FINANCE_CAPABILITY.cashAccountsReactivationPropose,
 ]
 
 describe('shell ↔ Finance lane capability ids', () => {
@@ -264,6 +269,8 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.credit-limits.list': 'Kredi limitleri',
       'finance.collaterals.list': 'Müşteri teminatları',
       'finance.opening-balances.list': 'Açılış bakiyeleri',
+      'finance.cash-accounts.list': 'Kasa hesapları',
+      'finance.treasury-desk.view': 'Hazine masası',
     })
   })
 })
@@ -316,6 +323,15 @@ it.each([
  expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
  expect(native).not.toBe(capability);expect(CAPABILITY_ROUTE[nativeGate]).toBe(nativePath);expect(nativePath).not.toBe(path)
  expect(financeRoutes.filter(route=>route.path===nativePath.slice(1))).toHaveLength(1)
+})
+
+it('mounts one cash receipt approval purpose without opening a native cash receipt approval route',()=>{
+ const capability=CAPABILITY.financeCashReceiptWorkDecision,path='/onaylarim/finance.cash-receipt.v1/:approvalId'
+ expect(capability).toBe('finance.cash-receipt.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capability,path])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.cash-receipt.v1')).toEqual([{kind:'finance.cash-receipt.v1',module:'finance',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
 })
 
 it('mounts one expense approval purpose without opening its native workspace or Record control',()=>{

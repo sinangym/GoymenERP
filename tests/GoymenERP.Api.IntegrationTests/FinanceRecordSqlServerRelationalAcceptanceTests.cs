@@ -1795,7 +1795,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         }
 
         /// <summary>The real R47 manual bank payment service over real SQL, with the synthetic owners of this class.</summary>
-        public PaymentServiceScope PaymentService(Guid company, Owners owners, string actor)
+        public PaymentServiceScope PaymentService(Guid company, Owners owners, string actor, bool realLedger = false)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
@@ -1814,7 +1814,9 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                     new FinanceAuditEnvelope(ManualBankPaymentService.ApproveCommand, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(ManualBankPaymentService.RecordCommand, ["SENTETIK-FINANCE"], "Web")),
                 TimeProvider.System,
-                new SufficientBankBalance(), documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                // E-35: the real internal ledger guard when a test proves FNS-D11 against the stored book.
+                realLedger ? new InternalLedgerTreasuryBalanceGuard(dbContext, companyContext) : new SufficientBankBalance(),
+                documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new PaymentServiceScope(dbContext, service,
                 new FinanceContext(company, actor, $"r47-refund-{Guid.NewGuid():N}", null));
         }

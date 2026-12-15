@@ -102,9 +102,16 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.cash-account-passivation.work-decision", "W-FIN-CASH-ACCOUNT-PASSIVATION-01", null),
                 ("finance.cash-account-reactivation.work-decision", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", null),
                 ("finance.cash-account.work-decision", "W-FIN-CASH-ACCOUNT-01", null),
+                // E-18 (Finance 1.35, API-30): the cash account master; its three proposals are controls of the list.
+                ("finance.cash-accounts.list", "F-30-CASH-ACCOUNTS", null),
+                ("finance.cash-accounts.passivation.propose", "F-30-CASH-ACCOUNTS", "finance.cash-accounts.list"),
+                ("finance.cash-accounts.propose", "F-30-CASH-ACCOUNTS", "finance.cash-accounts.list"),
+                ("finance.cash-accounts.reactivation.propose", "F-30-CASH-ACCOUNTS", "finance.cash-accounts.list"),
                 ("finance.cash-exchange-book-value.work-decision", "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", null),
                 ("finance.cash-exchange-book-values.approve", "F-32-EXCHANGE-BOOK-APPROVE", null),
                 ("finance.cash-exchange-book-values.prepare", "F-32-EXCHANGE-BOOK-PREPARE", null),
+                // E-35 (Finance 1.35, FNS-D207/D210): the recorded cash receipt's Onaylarım decision.
+                ("finance.cash-receipt.work-decision", "F-CASH-RECEIPT-WORK-DECISION", null),
                 // FNS-D24 (Finance 1.11): one transfer is one transaction; the commit is a control of the workspace.
                 ("finance.cash-transfers.commit", "F-32-CASH-TRANSFERS", "finance.cash-transfers.workspace"),
                 ("finance.cash-transfers.workspace", "F-32-CASH-TRANSFERS", null),
@@ -164,6 +171,8 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.receipts.record", "F-02-DETAIL", "finance.receipts.detail"),
                 ("finance.receipts.reverse.approve", "F-02-REVERSAL-APPROVAL", null),
                 ("finance.receipts.reverse.propose", "F-02-DETAIL", "finance.receipts.detail"),
+                // H-2 (Finance 1.36, FNS-D204): the treasury desk under the existing treasury ledger balance read.
+                ("finance.treasury-desk.view", "F-05-TREASURY-DESK", null),
             ],
             registry.Registrations.Select(registration => (registration.Declaration.CapabilityId,
                 registration.Declaration.ScreenId, registration.Declaration.ParentCapabilityId)));
@@ -187,7 +196,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(70, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(76, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

@@ -11,7 +11,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams, type RouteObject } from 'react-router'
 import { CapabilityRoute } from '../shell/CapabilityRoute'
-import type { CapabilityId } from '../shell/capabilities'
+import { CAPABILITY, type CapabilityId } from '../shell/capabilities'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellState } from '../shell/shellContext'
 import { hasCapability } from '../shell/shellState'
@@ -51,6 +51,8 @@ import { CreditAccountsPage } from './CreditAccountsPage'
 import { OfficialSalesInvoicesPage } from './OfficialSalesInvoicesPage'
 import { CollateralPage } from './CollateralPage'
 import { OpeningBalancePage } from './OpeningBalancePage'
+import { CashAccountsPage } from './CashAccountsPage'
+import { TreasuryDeskPage } from './TreasuryDeskPage'
 import { EXPENSE_PAYMENT_TEXT } from './expensePaymentText'
 import { CashTransferPage } from './CashTransferPage'
 import { CashExchangeBookValuePage } from './CashExchangeBookValuePage'
@@ -157,6 +159,30 @@ function OpeningBalanceRoute() {
     canApprove={hasCapability(shell, FINANCE_CAPABILITY.openingBalancesApprove)} />
 }
 
+/**
+ * E-18 (API-30): the cash account master. The three proposals are controls; the decisions stay in the Work inbox, whose
+ * link is offered only where its decision capability would open it. The server checks every command anyway.
+ */
+function CashAccountsRoute() {
+  const shell = useShellState()
+  return <CashAccountsPage
+    canPropose={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPropose)}
+    canProposePassivation={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPassivationPropose)}
+    canProposeReactivation={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsReactivationPropose)}
+    canDecideOpening={hasCapability(shell, CAPABILITY.financeCashAccountWorkDecision)}
+    canDecidePassivation={hasCapability(shell, CAPABILITY.financeCashAccountPassivationWorkDecision)}
+    canDecideReactivation={hasCapability(shell, CAPABILITY.financeCashAccountReactivationWorkDecision)} />
+}
+
+/** H-2 (FNS-D204): the treasury desk; each account list is read only under its own list capability. */
+function TreasuryDeskRoute() {
+  const shell = useShellState()
+  return <TreasuryDeskPage
+    canReadBankAccounts={hasCapability(shell, FINANCE_CAPABILITY.bankAccountsList)}
+    canReadCashAccounts={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsList)}
+    canReadCurrencyCandidates={hasCapability(shell, FINANCE_CAPABILITY.cashAccountsPropose)} />
+}
+
 function ManualBankPaymentListRoute() {
   const context = usePaymentContext()
   const shell = useShellState()
@@ -181,12 +207,19 @@ function ManualBankPaymentCreateRoute() {
   const currencyId = one('currencyId')
   const profileId = one('profileId')
   const profileVersion = one('profileVersion')
+  // E-35: only a cash payment names its book in the entry query; a bank entry query is unchanged.
+  const treasuryKind = one('treasuryKind')
   if (context === null) {
     return <StateBlock state={{ kind: 'not-found' }} subject="giden ödeme başlangıç bağlamı" />
   }
-  const names = ['partyId', 'companyAccountId', 'treasuryAccountId', 'currencyId', 'profileId', 'profileVersion']
+  const names = ['partyId', 'companyAccountId', 'treasuryAccountId', 'currencyId', 'profileId', 'profileVersion', 'treasuryKind']
   const hasEntryQuery = names.some((name) => query.has(name))
-  if (!hasEntryQuery) {
+  // The Cari card opens the start page for one account (`manualBankPaymentStartPath`): only the party pair is named.
+  const partyOnly = names.slice(2).every((name) => !query.has(name)) && query.has('partyId') && query.has('companyAccountId')
+  if (!hasEntryQuery || partyOnly) {
+    if (partyOnly && (!isBoundUuid(partyId) || !isBoundUuid(companyAccountId))) {
+      return <StateBlock state={{ kind: 'not-found' }} subject="giden ödeme başlangıç bağlamı" />
+    }
     const continueWith = (entry: ManualBankPaymentEntryContext) => {
       const params = new URLSearchParams({
         partyId: entry.partyId,
@@ -195,19 +228,21 @@ function ManualBankPaymentCreateRoute() {
         currencyId: entry.currencyId,
         profileId: entry.profileId,
         profileVersion: entry.profileVersion,
+        ...(entry.treasuryKind === 'Cash' ? { treasuryKind: 'Cash' } : {}),
       })
       navigate(`${FINANCE_ROUTE.manualBankPaymentsCreate}?${params.toString()}`)
     }
-    return <ManualBankPaymentStartPage companyId={context.companyId} onContinue={continueWith} />
+    return <ManualBankPaymentStartPage key={query.toString()} companyId={context.companyId} onContinue={continueWith}
+      initialParty={partyOnly && isBoundUuid(partyId) && isBoundUuid(companyAccountId) ? { partyId, companyAccountId } : null} />
   }
   if (!isBoundUuid(partyId) || !isBoundUuid(companyAccountId)
     || !isBoundUuid(treasuryAccountId) || !isBoundUuid(currencyId) || !isBoundUuid(profileId)
-    || !isPositiveInt64Text(profileVersion)) {
+    || !isPositiveInt64Text(profileVersion) || (query.has('treasuryKind') && treasuryKind !== 'Cash')) {
     return <StateBlock state={{ kind: 'not-found' }} subject="giden ödeme başlangıç bağlamı" />
   }
   return <ManualBankPaymentCreatePage companyId={context.companyId}
     entry={{ partyId, companyAccountId, treasuryAccountId, currencyId,
-      profile: { profileId, version: profileVersion } }}
+      profile: { profileId, version: profileVersion }, ...(treasuryKind === 'Cash' ? { treasuryKind: 'Cash' as const } : {}) }}
     onOpen={(paymentId) => navigate(manualBankPaymentDetailPath(paymentId))} />
 }
 
@@ -331,6 +366,14 @@ export const financeRoutes: RouteObject[] = [
   {
     path: FINANCE_ROUTE.openingBalancesList.slice(1),
     element: gate(FINANCE_CAPABILITY.openingBalancesList, <OpeningBalanceRoute />),
+  },
+  {
+    path: FINANCE_ROUTE.cashAccountsList.slice(1),
+    element: gate(FINANCE_CAPABILITY.cashAccountsList, <CashAccountsRoute />),
+  },
+  {
+    path: FINANCE_ROUTE.treasuryDesk.slice(1),
+    element: gate(FINANCE_CAPABILITY.treasuryDesk, <TreasuryDeskRoute />),
   },
   { path: FINANCE_ROUTE.openItemsList.slice(1), element: gate(FINANCE_CAPABILITY.openItemsList, <OpenItemListPage />) },
   {

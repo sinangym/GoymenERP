@@ -277,6 +277,48 @@ public sealed partial class PaymentReversalProposalServiceTests
         Assert.Equal(ReadOutcome.NotFound, missing.Outcome);
     }
 
+    [Theory]
+    [InlineData(4, false, ManualBankPaymentService.CashAccountIneligibleCode)]
+    [InlineData(2, true, ManualBankPaymentService.CashAccountPassivationPendingCode)]
+    public async Task The_reversal_of_a_cash_payment_is_not_approved_into_a_passive_or_passivating_cash_account(
+        int cashStatus, bool passivationPending, string code)
+    {
+        // #1413 review P2-1 (FNS-D34 / FNS-D65): the reversal puts the money back into the cash account, which must stay at
+        // zero while passive; the approval refuses before any write and may be asked again later.
+        await using var run = await Run.StartAsync(cashStatus, passivationPending);
+        var proposalId = await run.ProposeAsync("maker");
+
+        await using (var checker = run.Scope("checker"))
+        {
+            var refused = await checker.Service.ApproveAsync(checker.Context, Key("approve-cash"),
+                new ApprovePaymentReversalRequest(proposalId, "1"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+            var issue = Assert.Single(refused.Issues);
+            Assert.Equal(("treasuryAccountId", code), (issue.Field, issue.Code));
+        }
+
+        await using var after = run.Context();
+        Assert.Empty(await after.OutgoingMoneyEventReversals.ToListAsync());
+        Assert.Equal(1L, (await after.PaymentReversalProposals.SingleAsync()).Version);
+    }
+
+    [Fact]
+    public async Task The_reversal_of_a_cash_payment_into_an_active_cash_account_is_written_to_the_cash_book()
+    {
+        await using var run = await Run.StartAsync(cashStatus: 2);
+        var proposalId = await run.ProposeAsync("maker");
+
+        await using (var checker = run.Scope("checker"))
+        {
+            var approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-cash-active"),
+                new ApprovePaymentReversalRequest(proposalId, "1"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        }
+
+        await using var after = run.Context();
+        Assert.Equal(TreasuryKinds.Cash, (await after.OutgoingMoneyEventReversals.SingleAsync()).TreasuryKind);
+    }
+
     private static CommandMetadata Key(string value) => new(value);
 
     private static ProposePaymentReversalRequest Propose(Run run) =>
@@ -288,10 +330,12 @@ public sealed partial class PaymentReversalProposalServiceTests
         public Guid EventId { get; } = Guid.NewGuid();
         public Guid CurrencyId { get; } = Guid.NewGuid();
 
-        public static async Task<Run> StartAsync()
+        /// <param name="cashStatus">E-35: a cash payment from a cash account in this status (null: a bank payment).</param>
+        public static async Task<Run> StartAsync(int? cashStatus = null, bool passivationPending = false)
         {
             var run = new Run($"finance-api23-{Guid.NewGuid():N}");
             await using var context = run.Context();
+            var treasuryKind = cashStatus is null ? TreasuryKinds.Bank : TreasuryKinds.Cash;
             var payment = new ManualBankPaymentRow
             {
                 Id = run.PaymentId, CompanyId = Company, Version = 3, PartyId = Guid.NewGuid(),
@@ -299,16 +343,28 @@ public sealed partial class PaymentReversalProposalServiceTests
                 AmountText = "1250.50", ProfileId = "SENTETIK-profile", ProfileVersion = "1",
                 OccurredOn = new DateOnly(2026, 11, 5), Status = ManualBankPaymentStatuses.Recorded,
                 PreparedBy = "preparer", PreparedAtUtc = At, ApprovedBy = "approver", ApprovedAtUtc = At,
-                RecordedBy = "recorder", RecordedAtUtc = At, BankResultConfirmed = true,
+                RecordedBy = "recorder", RecordedAtUtc = At, BankResultConfirmed = true, TreasuryKind = treasuryKind,
             };
             context.ManualBankPayments.Add(payment);
+            if (cashStatus is { } status)
+            {
+                context.CashAccounts.Add(new CashAccountRow
+                {
+                    Id = payment.TreasuryAccountId, CompanyId = Company, CurrencyId = run.CurrencyId,
+                    DisplayName = "SENTETIK kasa", Status = status, Version = 2, ProposedBy = "SENTETIK-cash-maker",
+                    ProposedAtUtc = At, DecidedBy = "SENTETIK-cash-checker", DecidedAtUtc = At,
+                    ChangeKind = passivationPending ? 1 : null, ChangeStatus = passivationPending ? 1 : null,
+                    ChangeProposedBy = passivationPending ? "SENTETIK-cash-maker" : null,
+                    ChangeProposedAtUtc = passivationPending ? At : null, UpdatedAtUtc = At,
+                });
+            }
             context.OutgoingMoneyEvents.Add(new OutgoingMoneyEventRow
             {
                 Id = run.EventId, CompanyId = Company, PaymentId = payment.Id, PartyId = payment.PartyId,
                 CompanyAccountId = payment.CompanyAccountId, TreasuryAccountId = payment.TreasuryAccountId,
                 CurrencyId = payment.CurrencyId, AmountText = payment.AmountText, ProfileId = payment.ProfileId,
                 ProfileVersion = payment.ProfileVersion, OccurredOn = payment.OccurredOn, RecordedAtUtc = At,
-                RecordedBy = "recorder", CorrelationId = "corr-0",
+                RecordedBy = "recorder", CorrelationId = "corr-0", TreasuryKind = treasuryKind,
             });
             await context.SaveChangesAsync();
             return run;
@@ -332,7 +388,7 @@ public sealed partial class PaymentReversalProposalServiceTests
                 .UseInMemoryDatabase(databaseName).Options, company);
         }
 
-        public Scope Scope(string actor, IFinancePermissionPort? permission = null)
+        public Scope Scope(string actor, IFinancePermissionPort? permission = null, TimeProvider? clock = null)
         {
             var company = new CompanyContext();
             company.Set(Company);
@@ -345,7 +401,7 @@ public sealed partial class PaymentReversalProposalServiceTests
                 new FinancePaymentReversalEnvelopes(
                     new FinanceAuditEnvelope(FinancePermissionNames.PaymentReversePropose, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinancePermissionNames.PaymentReverseApprove, ["SENTETIK-FINANCE"], "Web")),
-                TimeProvider.System);
+                clock ?? TimeProvider.System);
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"api23-{Guid.NewGuid():N}", null));
         }

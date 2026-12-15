@@ -16,6 +16,32 @@ Kurallar:
 - Paket, araçta kullanılmadan önce `ai.knowledge.approve` iznine sahip bir kişinin onayını ister (AI-D32 "onaylı
   kaynak"); izin hiçbir role verilmez.
 
+## Yeni ekran ve uç nokta kapısı (AI-D86)
+
+Yeni ekran veya uç nokta ekleyen her PR, `KAPSAM.csv`'ye bir satır yazar. Ekran: `*Page`/`*Pages` `.tsx`/`.jsx` dosyası
+(harf büyüklüğü fark etmez) ya da bir rota dosyasının (`*Routes.tsx`/`*Routes.ts`, kabuktaki `router.tsx`) göreli
+yolla (`./X`, `../klasör/X`, `./X.tsx`, `./klasör` → `index.tsx`) içe aktardığı, yeniden dışa aktardığı
+(`export … from`) ya da tembel yüklediği (`lazy(() => import('./X'))`) `.tsx`/`.jsx` modülü; `import type`/`export type`
+sayılmaz. Bir sayfanın içine gömülen panel o ekranın parçasıdır; çağırdığı yeni uç nokta yine satır ister.
+Bilinen sınırlar (ASSUMPTION-AID86-1 kapsamında, review tamamlar): rota dosyasının içe aktardığı yardımcı bileşenler de
+(ör. `StateBlock`, `CapabilityRoute`) ekran sayılır, bu fazla sayımdır ve satır ister; takma adlı (`@/…`) yollar,
+rota dosyası dışından yapılan tembel yüklemeler, araya giren ara modüller (barrel), yorumlu ya da
+ters tırnaklı dinamik import (`import(/* … */ './X')`, `` import(`./X`) ``), `.js` uzantılı import, yan etki importu
+(`import './X'`) ve tekil `*Route.tsx` dosyaları taranmaz. #1430 review'una göre bugün bu biçimlerle gelen bir ekran
+yoktur (mevcut `*Route.tsx` dosyaları sarmalayıcı ya da sabittir). Bu yollarla gelen yeni ekranı review yakalar.
+Uç nokta: OpenAPI sözleşmesindeki her işlem (sekiz HTTP metodu; tanınmayan anahtar hata verir). Satır:
+`tur,anahtar,not_kimligi,arac`. `tur` `ekran` ya da `uc-nokta`dır; `anahtar` ekran için `src/frontend/goymen-erp-web/src`
+altındaki yol, uç nokta için `<METOT> <yol>`dur (`--print-inventory` çıktısındaki biçim). `not_kimligi` bu klasördeki
+bir `RK-*.md` notudur; `arac` `contracts/ai/tool-catalog-v1.json` içindeki bir `toolId` ya da bilerek araçsızsa `-`'dir.
+`tools/check_ai_knowledge_coverage.py` CI'da çalışır; satırı olmayan yeni öğe ve artık var olmayan öğenin satırı PR'ı
+kırmızı yapar. Araç satırın gösterdiği notun var olduğunu denetler; notun yeni öğeyi gerçekten anlatıp anlatmadığını
+ve kataloğun güncelliğini PR review'u doğrular (ASSUMPTION-AID86-1, geri alınabilir uygulama ayrıntısı).
+
+CI bağlantısı `ci.yml`'de ayrı bir adım olarak görünmez: "AI knowledge base integrity preflight" adımının koştuğu
+`tests/ai_decision_index` içindeki `test_ai_d86_knowledge_gate.py`, `load_tests` ile `tests/ai_release_knowledge` ve
+`tests/ai_knowledge_coverage` gruplarını aynı adıma ekler (iş gövdeleri sabitlendiği için `ci.yml` değişmedi). `KAPSAM_TABANI.txt` AI-D86'dan önce var olan öğelerin donmuş listesidir ve özeti araçta sabitlenmiştir;
+yeni öğe tabana değil `KAPSAM.csv`'ye yazılır.
+
 Biçim:
 
 ```

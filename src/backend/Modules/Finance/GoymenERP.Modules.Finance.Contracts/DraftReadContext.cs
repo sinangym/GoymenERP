@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -15,16 +16,20 @@ public static class FinanceMoneyOperations
     public const string ExpensePaymentV1 = "finance.expense-payment.v1";
 }
 
+// E-35: TreasuryKind null or Bank reads a bank account; Cash reads an approved cash account (FNS-D206).
 public sealed record DraftReadContextRequest(Guid TreasuryAccountId, Guid PartyId,
-    Guid CompanyAccountId, DateOnly OccurredOn);
+    Guid CompanyAccountId, DateOnly OccurredOn, FinanceTreasuryAccountKindV1? TreasuryKind = null);
 public sealed record DraftPartyLabel(Guid PartyId, Guid CompanyAccountId, string Code,
     string LegalName, string? TradeName, string PartyVersion, string CompanyAccountVersion);
 public sealed record DraftEffectiveProfile(ProfileReference Reference, int Scale,
     DateOnly EffectiveFrom, DateOnly? EffectiveThrough);
 public sealed record DraftCurrencyContext(Guid CurrencyId, string DisplayCode, DraftEffectiveProfile Profile);
 // A preparation read response has no amount, balance, write permission or source identity.
+// E-35: a cash context carries TreasuryKind Cash and the approved cash account's id, currency, name and version in
+// BankAccount (the treasury account member of this V1 shape); a bank context omits TreasuryKind, so its JSON is unchanged.
 public sealed record DraftReadContextView(Guid CompanyId, DateOnly OccurredOn,
-    BankAccountView BankAccount, DraftCurrencyContext Currency, DraftPartyLabel Party);
+    BankAccountView BankAccount, DraftCurrencyContext Currency, DraftPartyLabel Party,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceTreasuryAccountKindV1? TreasuryKind = null);
 public enum DraftReadOutcome { Found, InvalidRequest, Denied, NotFound, Unavailable }
 public sealed record DraftReadContextResult(DraftReadOutcome Outcome, DraftReadContextView? Resource, string? Code);
 
@@ -35,7 +40,8 @@ public sealed record DraftReadContextResult(DraftReadOutcome Outcome, DraftReadC
 /// </summary>
 public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurrentUser currentUser,
     IFinancePermissionPort permissions, IFinanceBankAccountReader banks,
-    IFinancePartyAccountPort parties, ISettingsPrerequisiteProvider settings)
+    IFinancePartyAccountPort parties, ISettingsPrerequisiteProvider settings,
+    IFinanceCashAccountMaster? cashAccounts = null)
 {
     public async Task<DraftReadContextResult> GetAsync(DraftReadContextRequest request,
         string? acceptedMoneyOperation, string correlationId, CancellationToken cancellationToken = default)
@@ -43,7 +49,12 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
         cancellationToken.ThrowIfCancellationRequested();
         if (!HasCompanyAccess()) return Fail(DraftReadOutcome.Denied);
         var context = new FinanceContext(companyContext.CompanyId, currentUser.UserId!, correlationId, null);
-        var permission = await permissions.CheckAsync(context, FinanceAction.ReadBankAccounts, null, cancellationToken);
+        if (request.TreasuryKind is { } kind && !Enum.IsDefined(kind))
+            return Fail(DraftReadOutcome.InvalidRequest, "finance_draft_context_invalid");
+        var cash = request.TreasuryKind == FinanceTreasuryAccountKindV1.Cash;
+        // A cash context is read under the cash account read authority, a bank context under the bank one.
+        var readAction = cash ? FinanceAction.ReadCashAccounts : FinanceAction.ReadBankAccounts;
+        var permission = await permissions.CheckAsync(context, readAction, null, cancellationToken);
         if (permission != PermissionDecision.Allowed) return PermissionFailure(permission);
         // The permission check is itself an await: the first owner is only invoked for the
         // company/actor that decision was made for.
@@ -61,14 +72,16 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
         ReadResult<BankAccountView> bankResult;
         try
         {
-            bankResult = await banks.GetAuthorizedAsync(context, request.TreasuryAccountId, cancellationToken);
+            bankResult = cash
+                ? await CashAccountAsync(context, request.TreasuryAccountId, cancellationToken)
+                : await banks.GetAuthorizedAsync(context, request.TreasuryAccountId, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            if (await FenceAsync(context, cancellationToken) is { } fenced) return fenced;
+            if (await FenceAsync(context, readAction, cancellationToken) is { } fenced) return fenced;
             throw;
         }
-        if (await FenceAsync(context, cancellationToken) is { } afterBank) return afterBank;
+        if (await FenceAsync(context, readAction, cancellationToken) is { } afterBank) return afterBank;
         if (bankResult.Outcome == ReadOutcome.Denied) return Fail(DraftReadOutcome.Denied);
         if (bankResult.Outcome == ReadOutcome.NotFound) return Fail(DraftReadOutcome.NotFound);
         if (bankResult.Outcome != ReadOutcome.Found || bankResult.Resource is not { } bank)
@@ -86,10 +99,10 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            if (await FenceAsync(context, cancellationToken) is { } fenced) return fenced;
+            if (await FenceAsync(context, readAction, cancellationToken) is { } fenced) return fenced;
             throw;
         }
-        if (await FenceAsync(context, cancellationToken) is { } afterParty) return afterParty;
+        if (await FenceAsync(context, readAction, cancellationToken) is { } afterParty) return afterParty;
         if (partyResult.Outcome == ReadOutcome.Denied) return Fail(DraftReadOutcome.Denied);
         if (partyResult.Outcome == ReadOutcome.NotFound) return Fail(DraftReadOutcome.NotFound);
         if (partyResult.Outcome != ReadOutcome.Found || partyResult.Resource is not { } party)
@@ -111,18 +124,18 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
         }
         catch (SettingsPrerequisiteException exception)
         {
-            if (await FenceAsync(context, cancellationToken) is { } fenced) return fenced;
+            if (await FenceAsync(context, readAction, cancellationToken) is { } fenced) return fenced;
             return exception.Code == "settings_access_denied"
                 ? Fail(DraftReadOutcome.Denied)
                 : Fail(DraftReadOutcome.Unavailable, exception.Code);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            if (await FenceAsync(context, cancellationToken) is { } fenced) return fenced;
+            if (await FenceAsync(context, readAction, cancellationToken) is { } fenced) return fenced;
             throw;
         }
         // This fence is also the final disclosure check: nothing below awaits again.
-        if (await FenceAsync(context, cancellationToken) is { } afterSettings) return afterSettings;
+        if (await FenceAsync(context, readAction, cancellationToken) is { } afterSettings) return afterSettings;
         if (profile is null || profile.Profile is null || profile.Profile.ProfileId == Guid.Empty ||
             profile.Profile.Version <= 0 || profile.CompanyId != context.CompanyId ||
             profile.CurrencyId != bank.CurrencyId || profile.Operation != acceptedMoneyOperation ||
@@ -135,7 +148,25 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
             new(bank.CurrencyId, profile.CurrencyCode,
                 new(new(profile.Profile.ProfileId.ToString("D"), profile.Profile.Version.ToString(CultureInfo.InvariantCulture)),
                     profile.Scale, profile.EffectiveFrom, profile.EffectiveThrough)),
-            label), null);
+            label, cash ? FinanceTreasuryAccountKindV1.Cash : null), null);
+    }
+
+    /// <summary>
+    /// E-35: the cash account through its owner's read. Only an approved, active account with no pending passivation can
+    /// take a receipt (the same rule as the receipt's own DraftSave and Record); any other account is found but reads as not
+    /// usable (<c>IsActive</c> / <c>IsUsableForReceipt</c> false), and DraftSave and Record refuse it again. A host without the
+    /// cash owner is unavailable, never a fabricated account.
+    /// </summary>
+    private async Task<ReadResult<BankAccountView>> CashAccountAsync(FinanceContext context, Guid accountId,
+        CancellationToken cancellationToken)
+    {
+        if (cashAccounts is null) return new(ReadOutcome.Unavailable, null);
+        var read = await cashAccounts.GetAsync(context, accountId, cancellationToken);
+        if (read.Outcome != ReadOutcome.Found || read.Resource is not { } account) return new(read.Outcome, null);
+        var usable = account.Status == CashAccountStatus.Approved && account.IsActive
+            && account.PendingChange != CashAccountStateChange.Passivation;
+        return new(ReadOutcome.Found, new BankAccountView(account.Id, account.CompanyId, account.CurrencyId,
+            account.DisplayName, usable, usable, account.Version));
     }
 
     private bool HasCompanyAccess() => currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(currentUser.UserId) &&
@@ -149,10 +180,11 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
     /// A context change is Denied; a permission port that cannot answer stays its own Unavailable
     /// code and never the owner's stale outcome.
     /// </summary>
-    private async Task<DraftReadContextResult?> FenceAsync(FinanceContext context, CancellationToken cancellationToken)
+    private async Task<DraftReadContextResult?> FenceAsync(FinanceContext context, FinanceAction readAction,
+        CancellationToken cancellationToken)
     {
         if (!SameContext(context)) return Fail(DraftReadOutcome.Denied);
-        var permission = await permissions.CheckAsync(context, FinanceAction.ReadBankAccounts, null, cancellationToken);
+        var permission = await permissions.CheckAsync(context, readAction, null, cancellationToken);
         if (permission != PermissionDecision.Allowed) return PermissionFailure(permission);
         return SameContext(context) ? null : Fail(DraftReadOutcome.Denied);
     }

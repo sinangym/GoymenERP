@@ -85,11 +85,24 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.34 (P2-f1b; FNS-D134, SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register opens at
 /// <c>/finans/verilen-cek-senetleri</c> under <c>finance.given-instrument.read</c>. Issue, payment and return/cancel are
 /// the screen's own narrow permissions, measured by the endpoint; no role or user receives these names here.</para>
+/// <para>1.35 (E-18; API-30, FNS-D32, Issue #66 13 November 2026 passivation rules): the cash account (kasa) master
+/// opens at <c>/finans/kasa-hesaplari</c> under the existing <c>finance.cash-account.read</c>. Proposing an account,
+/// proposing its passivation and proposing its reactivation are three controls of that route under the existing
+/// <c>finance.cash-account.propose</c>, <c>finance.cash-account.passivation.propose</c> and
+/// <c>finance.cash-account.reactivation.propose</c>. The decisions stay the Work inbox routes above (a different actor,
+/// service and database). No new name; no role or user receives any of these names here.</para>
+/// <para>1.36 (H-2; FNS-D204): the treasury desk (hazine masası) opens at <c>/finans/hazine-masasi</c> under the existing
+/// <c>finance.treasury-balance.read</c>: each bank and cash account with its internal ledger balance in its own currency
+/// as of a chosen business date, never summed or converted across currencies (FNS-D6). The account lists stay under their
+/// own read names, measured by their endpoints. No new name; no role or user receives any name here.</para>
+/// <para>1.37 (E-35; FNS-D207, FNS-D210, FNS-D214): a recorded cash receipt is decided in Onaylarım at
+/// <c>/onaylarim/finance.cash-receipt.v1/:approvalId</c> under <c>finance.manual-receipt.approve</c> (registered, not granted;
+/// no role or user receives it here).</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.34";
+    public const string OwnerContractVersion = "1.37";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -171,6 +184,7 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string OpeningBalanceReversalWorkDecisionCapabilityId = "finance.opening-balance-reversal.work-decision";
     public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
     public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
+    public const string CashReceiptWorkDecisionCapabilityId = "finance.cash-receipt.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
     public const string ManualBankPaymentListScreenId = "F-02-PAYMENTS";
@@ -240,6 +254,17 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string CashTransferWorkspaceRouteId = "finance.cash-transfers.workspace";
     public const string CashTransferWorkspaceRoutePath = "/finans/virman";
     public const string CashTransferCommitCapabilityId = "finance.cash-transfers.commit";
+    public const string CashAccountListScreenId = "F-30-CASH-ACCOUNTS";
+    public const string CashAccountListCapabilityId = "finance.cash-accounts.list";
+    public const string CashAccountListRouteId = "finance.cash-accounts.list";
+    public const string CashAccountListRoutePath = "/finans/kasa-hesaplari";
+    public const string CashAccountProposeCapabilityId = "finance.cash-accounts.propose";
+    public const string CashAccountPassivationProposeCapabilityId = "finance.cash-accounts.passivation.propose";
+    public const string CashAccountReactivationProposeCapabilityId = "finance.cash-accounts.reactivation.propose";
+    public const string TreasuryDeskScreenId = "F-05-TREASURY-DESK";
+    public const string TreasuryDeskCapabilityId = "finance.treasury-desk.view";
+    public const string TreasuryDeskRouteId = "finance.treasury-desk.view";
+    public const string TreasuryDeskRoutePath = "/finans/hazine-masasi";
 
     public string Owner => OwnerId;
 
@@ -261,6 +286,8 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
         var cashTransfers = Declaration(CashTransferWorkspaceCapabilityId, CashTransferWorkspaceRouteId,
             CashTransferWorkspaceRoutePath, CashTransferWorkspaceScreenId, ShellCapabilityRoutePrecedence.Static,
             [FinancePermissionNames.CashTransferRead]);
+        var cashAccounts = Declaration(CashAccountListCapabilityId, CashAccountListRouteId, CashAccountListRoutePath,
+            CashAccountListScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCashAccountRead]);
         var creditLimits = Declaration(CreditLimitListCapabilityId, CreditLimitListRouteId, CreditLimitListRoutePath,
             CreditLimitListScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCreditLimitsRead]);
         var collaterals = Declaration(CollateralListCapabilityId, CollateralListRouteId, CollateralListRoutePath,
@@ -367,6 +394,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(ManualReceiptReversalWorkDecisionCapabilityId, "finance-manual-receipt-reversal-work-decision",
                 "/onaylarim/finance.manual-receipt-reversal.v1/:approvalId", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReverseApprove]),
+            Declaration(CashReceiptWorkDecisionCapabilityId, "finance-cash-receipt-work-decision",
+                "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
             Declaration(CreditMovementWorkDecisionCapabilityId, "finance-credit-movement-work-decision",
                 "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
@@ -543,6 +573,32 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
                     ErpPermissions.AccountingPeriodsRead,
                 ],
             },
+            // 1.35 (E-18; API-30): the cash account master; each proposal is a control of the list under its own
+            // existing narrow name. Approval and rejection stay the Work inbox decision routes below.
+            cashAccounts,
+            cashAccounts with
+            {
+                CapabilityId = CashAccountProposeCapabilityId,
+                ParentCapabilityId = CashAccountListCapabilityId,
+                RequiredPermissions = [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountPropose],
+            },
+            cashAccounts with
+            {
+                CapabilityId = CashAccountPassivationProposeCapabilityId,
+                ParentCapabilityId = CashAccountListCapabilityId,
+                RequiredPermissions =
+                    [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountPassivationPropose],
+            },
+            cashAccounts with
+            {
+                CapabilityId = CashAccountReactivationProposeCapabilityId,
+                ParentCapabilityId = CashAccountListCapabilityId,
+                RequiredPermissions =
+                    [ErpPermissions.FinanceCashAccountRead, ErpPermissions.FinanceCashAccountReactivationPropose],
+            },
+            // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
+            Declaration(TreasuryDeskCapabilityId, TreasuryDeskRouteId, TreasuryDeskRoutePath, TreasuryDeskScreenId,
+                ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
             Declaration("finance.credit-account.work-decision", "finance.credit-account-work-decision",
                 "/onaylarim/finance.credit-account.v1/:approvalId", "W-FIN-CREDIT-ACCOUNT-01",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),

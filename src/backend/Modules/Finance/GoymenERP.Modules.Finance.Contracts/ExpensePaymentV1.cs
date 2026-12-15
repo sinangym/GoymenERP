@@ -154,6 +154,25 @@ public interface IFinanceTreasuryBalanceGuard
         Guid treasuryAccountId,
         MoneyText money,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// FNS-D214 (with FNS-D11): an outflow booked on <paramref name="day"/> must be covered by the account's balance on that
+    /// day (every movement dated on or before it) and by its balance with every recorded movement, so neither that day's
+    /// cash book nor its latest balance goes below zero. The default answers <see cref="TreasuryBalanceOutcome.Unavailable"/>
+    /// (fail-closed) for a guard that cannot read a dated balance.
+    /// </summary>
+    Task<TreasuryBalanceAnswer> CheckOutgoingOnAsync(
+        FinanceContext context,
+        ExpensePaymentSourceKind sourceKind,
+        Guid treasuryAccountId,
+        MoneyText money,
+        DateOnly day,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable,
+            TreasuryBalanceAnswer.UnavailableCode));
+    }
 }
 
 /// <summary>

@@ -52,8 +52,15 @@ internal static class FinanceDocumentNumbering
         try
         {
             var result = await owner.ReserveAsync(context, metadata, envelope, purpose, sourceId, businessDate, token);
-            var expected = purpose is SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
-                ? SettingsDocumentSeriesV1.FinanceReceipt : SettingsDocumentSeriesV1.FinanceVoucher;
+            var expected = purpose switch
+            {
+                SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
+                    => SettingsDocumentSeriesV1.FinanceReceipt,
+                // FNS-D209: the cash receipt and cash payment series are separate from the bank ones.
+                SettingsFinanceDocumentPurposeV1.CashReceiptRecord => SettingsDocumentSeriesV1.FinanceCashReceipt,
+                SettingsFinanceDocumentPurposeV1.CashPaymentRecord => SettingsDocumentSeriesV1.FinanceCashVoucher,
+                _ => SettingsDocumentSeriesV1.FinanceVoucher,
+            };
             if (result.CompanyId != context.CompanyId || result.Series != expected || result.DocumentId != sourceId
                 || result.BusinessDate != businessDate || string.IsNullOrWhiteSpace(result.Number) || result.Number.Length > 64
                 || !long.TryParse(result.FormatVersion, System.Globalization.NumberStyles.None,

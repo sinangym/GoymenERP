@@ -82,6 +82,14 @@ public sealed partial class PaymentReversalProposalService(
                 : result;
         }
 
+        // FNS-D216 / FNS-D217: a cash payment's reversal moves the cash book, so it is not dated after today's business
+        // day (not terminal: the key stays free).
+        if (payment.TreasuryKind == TreasuryKinds.Cash
+            && FinanceCashMovementDate.Refusal(request.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         if (await CurrentRefusalAsync(context, payment.Id, cancellationToken) is { } current)
         {
             return current;
@@ -162,7 +170,33 @@ public sealed partial class PaymentReversalProposalService(
                 Issue("paymentId", "finance_reversal_has_allocations"));
         }
 
+        // E-35 / FNS-D34 / FNS-D65: the reversal of a cash payment puts the money back into its cash account, so a passive
+        // account (which must stay at zero) or one whose passivation waits for a decision never receives it. Not terminal:
+        // the same approval may be asked again once the account is active.
+        if (payment.TreasuryKind == TreasuryKinds.Cash)
+        {
+            var cash = await dbContext.CashAccounts.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == payment.TreasuryAccountId, cancellationToken);
+            if (await FenceAsync(context, FinanceAction.ApprovePaymentReversal, proposal.Id, cancellationToken)
+                is { } afterCash)
+            {
+                return afterCash;
+            }
+
+            if (ManualBankPaymentService.CashAccountRefusal(cash) is { } cashCode)
+            {
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("treasuryAccountId", cashCode));
+            }
+        }
+
         var now = timeProvider.GetUtcNow();
+        // FNS-D216 / FNS-D217: the reversal is booked now, on the proposal's date: never on a later cash book day.
+        if (payment.TreasuryKind == TreasuryKinds.Cash
+            && FinanceCashMovementDate.Refusal(proposal.OccurredOn, now) is { } cashDate)
+        {
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
+        }
+
         var period = await periodRule.CheckAsync(context, proposal.OccurredOn, null, now, cancellationToken);
         if (await FenceAsync(context, FinanceAction.ApprovePaymentReversal, proposal.Id, cancellationToken)
             is { } afterPeriod)
