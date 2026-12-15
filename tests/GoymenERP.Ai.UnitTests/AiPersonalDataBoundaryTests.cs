@@ -384,13 +384,10 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sevkiyat 2027-01-15 50 palet")]
     [InlineData("15.01.2027 1250 TL ödeme")]
     [InlineData("KUTU-40, 1.250,50 TL")]
-    [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
     [InlineData("Miktar 1.250 2.500 adet")]
     [InlineData("Ağırlık 12,5 13,4 14,3 kg")]
     [InlineData("Yükleme 15.01.2027 08:30")]
     [InlineData("2027-01-15 08:30 yükleme")]
-    [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
-    [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
     [InlineData("Yükleme 15.01.2027 08.30")]
     [InlineData("15.01.2027 12500 adet")]
     [InlineData("Teslim 15.01.27 100 adet")]
@@ -492,7 +489,7 @@ public sealed class AiPersonalDataBoundaryTests
 
     [Theory]
     [InlineData("Teslim 15.01.2027 12500 adet", "12500")]
-    [InlineData("Miktarlar 1.250 2.500 3.750 adet", "3.750")]
+    [InlineData("Miktar 1.250 2.500 adet", "2.500")]
     public void A_masked_unit_still_counts_as_the_unit_after_a_list(string text, string number)
     {
         using var session = Session(AiEgressContentTypeV1.Unit);
@@ -619,6 +616,10 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("16.01.27 1250 adet")]
     [InlineData("Miktarlar 1.250 2.500 3.750")]
     [InlineData("Fiyatlar 1.250,00 2.400,00 3.150,00")]
+    [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
+    [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
+    [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
+    [InlineData("12,50 13,40 14,30 TL")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();
@@ -682,7 +683,6 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("12.01.2027 2.000 adet")]
     [InlineData("1.250.000,00 TL")]
-    [InlineData("12,50 13,40 14,30 TL")]
     public void The_conscious_exceptions_are_formatted_amounts_and_dates(string text)
     {
         using var session = Session();

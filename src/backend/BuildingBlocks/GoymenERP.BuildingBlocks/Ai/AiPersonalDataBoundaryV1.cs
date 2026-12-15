@@ -574,6 +574,8 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// Whether a digit run may leave as it is. The rules run in this order (README "Number runs" shows the same table):
+    /// H. from ten digits on the run is a number, whatever its context, except exactly one 2000–2099 calendar date with
+    ///    a single other group of fewer than seven digits; every rule below applies only to shorter runs;
     /// 0. a count, a comma and a space, then one amount, below ten digits ("40, 1.250,50");
     /// 1. fewer than seven digits, or a single amount/date token;
     /// 2. consecutive plain groups reaching seven digits, a plain group led by zero, or an unformatted group: a number;
@@ -589,6 +591,12 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     private static bool IsBenignRun(string run, bool followedByMeasure, bool followedByClockMinutes = false)
     {
+        // The hard invariant, before every other rule: from an identity length on a run is a number. No date, clock, unit,
+        // currency or list context overrides it. The only exception is exactly one calendar date (four-digit year in
+        // the business range) whose run holds fewer than a contact length of other digits ("15.01.2027 12500 adet").
+        var runDigits = run.Count(char.IsAsciiDigit);
+        if (runDigits >= IdentityLengthDigits) return IsOneDateAndAShortRest(run, runDigits);
+
         // Rule 0, a count and a decimal price separated by a comma and a space ("KUTU-40, 1.250,50 TL"): judged as two values,
         // only in this exact shape and below an identity length. Any other comma-separated run is judged whole.
         var parts = run.Split(", ", StringSplitOptions.RemoveEmptyEntries);
@@ -599,6 +607,18 @@ public static partial class AiPersonalDataPatternsV1
             return true;
 
         return IsBenignRunPart(run, followedByMeasure, followedByClockMinutes);
+    }
+
+    private static bool IsOneDateAndAShortRest(string run, int runDigits)
+    {
+        var groups = run.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(token => token.Trim(',', ';'))
+            .Where(token => token.Any(char.IsAsciiDigit))
+            .ToArray();
+        var dates = groups.Where(token => IsCalendarDate(token, strict: true)).ToArray();
+        // Exactly one date and exactly one other group (one count, amount or clock hour) shorter than a contact number.
+        return dates.Length == 1 && groups.Length == 2
+            && runDigits - dates[0].Count(char.IsAsciiDigit) < ContactNumberMinimumDigits;
     }
 
     /// <summary>True when a unit or currency word (or a masked closed value) follows position <paramref name="end"/>.</summary>
