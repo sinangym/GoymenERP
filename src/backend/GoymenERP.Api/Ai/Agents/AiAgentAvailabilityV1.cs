@@ -1,6 +1,8 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.Ai.Agents;
@@ -97,9 +99,32 @@ public sealed class AiAgentAvailabilityService(
     IAiModelProviderV1 provider,
     ICurrentUser currentUser,
     ICompanyContext companyContext,
-    IErpAuthorizationService authorization)
+    IErpAuthorizationService authorization,
+    ILogger<AiAgentAvailabilityService>? logger = null)
 {
+    /// <summary>
+    /// The snapshot, or — when the flags cannot be read or an authority read fails — the closed answer (AI off, no
+    /// agent), which every screen reads as "use the normal form". Only the caller's own cancellation propagates.
+    /// </summary>
     public async Task<AiAgentsResponseV1> GetAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await EvaluateAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            (logger ?? NullLogger<AiAgentAvailabilityService>.Instance).LogWarning(
+                "AI agent flags could not be evaluated ({FailureType}); every agent is reported closed.", exception.GetType().Name);
+            return new AiAgentsResponseV1(AiAgentCatalogV1.ContractVersion, AiOn: false, []);
+        }
+    }
+
+    private async Task<AiAgentsResponseV1> EvaluateAsync(CancellationToken cancellationToken)
     {
         var aiOn = AiRuntimeStateEvaluator.Evaluate(runtimeOptions, environment, provider).IsReady;
         var companyReady = currentUser.IsAuthenticated && companyContext.IsResolved && companyContext.CompanyId != Guid.Empty
@@ -116,7 +141,7 @@ public sealed class AiAgentAvailabilityService(
             views.Add(new AiAgentViewV1(card.AgentId, card.DisplayName, card.CardVersion, card.ResponsiblePermission,
                 [.. card.Triggers.Select(trigger => trigger.ToString())], card.AllowedToolIds,
                 [.. card.Autonomy.Select(level => level.ToString())], status,
-                UseNormalForm: !AiAgentFlagRulesV1.IsOpen(status) || !held, HeldByCurrentUser: held));
+                UseNormalForm: !AiAgentFlagRulesV1.IsOpen(status), HeldByCurrentUser: held));
         }
 
         return new AiAgentsResponseV1(AiAgentCatalogV1.ContractVersion, aiOn, views);
@@ -138,7 +163,8 @@ public sealed class AiAgentAvailabilityService(
 /// </summary>
 public static class AiNormalFormFallbackV1
 {
-    public static async Task<T?> RunAsync<T>(Func<CancellationToken, Task<T?>> aiStep, CancellationToken cancellationToken)
+    public static async Task<T?> RunAsync<T>(Func<CancellationToken, Task<T?>> aiStep, CancellationToken cancellationToken,
+        ILogger? logger = null)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(aiStep);
@@ -150,8 +176,10 @@ public static class AiNormalFormFallbackV1
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            // Only the failure type is recorded; no content, value or provider body (AI-D75, AI-D78).
+            logger?.LogWarning("AI step failed ({FailureType}); continuing with the normal form.", exception.GetType().Name);
             return null;
         }
     }

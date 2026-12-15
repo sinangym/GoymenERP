@@ -70,7 +70,7 @@ public sealed class AiAgentFlagTests
     }
 
     [Fact]
-    public void The_first_wave_cards_are_the_four_decided_roles_with_unique_ids_and_bounded_autonomy()
+    public void The_first_wave_cards_are_the_decided_roles_with_unique_ids_and_bounded_autonomy()
     {
         var cards = AiAgentCatalogV1.FirstWave;
 
@@ -123,6 +123,32 @@ public sealed class AiAgentFlagTests
         Assert.Empty(noPanel.Agents);
     }
 
+    [Fact]
+    public async Task A_company_the_user_cannot_access_lists_no_agent()
+    {
+        var context = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000d7");
+        var other = Guid.Parse("bbbbbbbb-0000-4000-8000-0000000000d7");
+        var service = new AiAgentAvailabilityService(Options.Create(new AiRuntimeOptions()), new FixedMonitor(new AiAgentOptions()),
+            new Host(), new FakeAiModelProvider(), new User(other), new Company(context),
+            new Authorization(ErpPermissions.AiPanelUse, ErpPermissions.SalesDraftsCreate));
+
+        Assert.Empty((await service.GetAsync()).Agents);
+    }
+
+    [Fact]
+    public async Task A_failing_authority_read_returns_the_closed_answer_instead_of_an_error()
+    {
+        var company = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000d7");
+        var service = new AiAgentAvailabilityService(Options.Create(new AiRuntimeOptions()), new FixedMonitor(new AiAgentOptions()),
+            new Host(), new FakeAiModelProvider(), new User(company), new Company(company), new Authorization { Throw = true });
+
+        var answer = await service.GetAsync();
+
+        Assert.False(answer.AiOn);
+        Assert.Empty(answer.Agents);
+        Assert.Equal(AiAgentCatalogV1.ContractVersion, answer.ContractVersion);
+    }
+
     private static AiAgentAvailabilityService Service(Guid company, params string[] granted) => new(
         Options.Create(new AiRuntimeOptions()),
         new FixedMonitor(new AiAgentOptions()),
@@ -164,6 +190,8 @@ public sealed class AiAgentFlagTests
 
     private sealed class Authorization(params string[] granted) : IErpAuthorizationService
     {
+        public bool Throw { get; init; }
+
         public Task<AuthorizationSnapshot> GetAuthorizationSnapshotAsync(Guid companyId, IReadOnlyCollection<string> permissions,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
@@ -171,7 +199,7 @@ public sealed class AiAgentFlagTests
             Task.FromResult(granted.Contains(permission, StringComparer.Ordinal));
 
         public Task<PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(granted.Contains(permission, StringComparer.Ordinal)
+            Throw ? throw new InvalidOperationException("SENTETIK") : Task.FromResult(granted.Contains(permission, StringComparer.Ordinal)
                 ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
     }
