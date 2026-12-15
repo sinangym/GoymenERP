@@ -222,6 +222,20 @@ public sealed class AiExternalProviderTests
     }
 
     [Fact]
+    public async Task AI_D78_closed_product_and_unit_types_do_not_stop_a_plan_over_the_tool_catalog()
+    {
+        var harness = new Harness();
+        harness.Policy = new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY",
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Unit], "SENTETIK-POLICY"));
+        harness.Transport.Respond(200, OpenAiBody(PlanJson()));
+
+        await harness.Provider().PlanAsync(new AiModelRequestV1("SENTETIK stok durumu nedir",
+            [new AiModelToolV1("decisions.lookup.v1", "v1", AiDataClassV1.Internal, ["set", "kg"])], null));
+
+        Assert.Single(harness.Transport.Requests);
+    }
+
+    [Fact]
     public async Task A_dictionary_source_that_fails_is_a_refusal_and_nothing_is_sent()
     {
         var harness = new Harness { ThrowingNameLists = true };
