@@ -25,7 +25,7 @@ açıklamalarıyla aşağıdadır.
 | FNS-D228 | Banka kaynaklı masraf ödemesi (K25) | FNS-D224 banka kaynaklı masraf ödemesine de uygulanır: muhasebe olayı kayıtta oluşur; başka kişi reddederse ret gününde banka ters kaydı yazılır ve karşı olay yayımlanır (olay sözleşmesinin adı `finance.expense-payment.rejection-reversed.v1` uygulama ayrıntısıdır, geri alınabilir). | Masraf ödemesi (banka), Muhasebe olayı |
 | FNS-D229 | Masraf ödemesi reddinin ters fişi (K26) | FNS-D227'deki canlı öncesi Muhasebe dilimi masraf ödemesi reddinin karşı olayını da ters fiş taslağına çevirir; bu dilim bitmeden canlıya geçilmez ve canlıdan önce yayımlanmış masraf ödemesi ret olaylarını da tek seferlik yeniden okur. | Masraf ödemesi, Muhasebe, canlıya geçiş kapısı |
 | FNS-D230 | Muhasebe fişi onaylı masraf ödemesinin reddi (K27) | Muhasebe fişi onaylanmış masraf ödemesi de reddedilebilir; kasa/banka ters kaydı ret gününde yazılır; muhasebe ters fişi FNS-D229 dilimiyle Muhasebe'de onaya düşer (FNS-D223 ile aynı ilke). | Masraf ödemesi, Muhasebe |
-| FNS-D231 | Masraf ödemesinde onaylayan (K28) | Kayıt sonrası masraf ödemesinin onaylayanı hem kaydedenden hem hazırlayandan farklı kişidir (FNS-D208). Hazırlayanla kaydedenin farklı kişi olması bu kararla istenmez. | Masraf ödemesi, dört göz |
+| FNS-D231 | Masraf ödemesinde onaylayan (K28) | Kayıt sonrası masraf ödemesinin onaylayanı hem kaydedenden hem hazırlayandan farklı kişidir (FNS-D208). Hazırlayanla kaydedenin farklı kişi olması bu kararla istenmez. Taslağı giren ve değiştiren herkesin hazırlayan sayılıp onaylayamaması FNS-D118 ile zaten geçerlidir. | Masraf ödemesi, dört göz |
 
 ## Sınırlar
 
@@ -34,8 +34,6 @@ açıklamalarıyla aşağıdadır.
     sırayla tamamlanacağı. Kod bugün bunları eski "önce onay, sonra kayıt" sırasıyla tamamlar.
   - Kayıt sonrası masraf ödemesini hazırlayanın (ve taslağı düzeltenlerin) **reddedip** reddedemeyeceği. Kod bugün onay ve
     ret için aynı yolu kullanır ve hazırlayanın/düzeltenin reddini de geri çevirir.
-  - Onaylayanın taslağı düzeltenlerden de farklı olması (FNS-D118 ile ilişkisi): kod bugün düzeltenleri de onaydan
-    dışlar; FNS-D231 bunu ayrıca karara bağlamaz.
   - Eski virmanlarda "kural öncesi" görünümü (EK3/EK4'ten açık).
   - Retten sonra banka kanıtı/ekstre eşleşmesi; ters kaydın belge numarası; `finance.cash-transfers.approve` ve diğer onay
     yetkilerinin grant'ı.
