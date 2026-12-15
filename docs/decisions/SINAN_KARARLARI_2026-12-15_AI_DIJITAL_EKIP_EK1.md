@@ -16,8 +16,8 @@ kararlara adıyla bağlar; "Yazım açıklamaları" bölümü AI-D78–AI-D91'in
 
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
-| AI-D92 | AI'ın canlıda açık başlaması, eski "kapalı başlar" hükümleri (S5; AI-D81) | AI-D81'deki "AI 1 Ocak 2027'de açık başlar" hükmü, AI-D62 dışında iki eski kararda geçen aynı kuralı da kapsar. Bu karar AI-D8'in (4) maddesindeki "`Ai:Enabled=false` başlar" kuralını ve ROL-D16'nın "yapay zekâ canlıda kapalı başlar" kuralını günceller. Yeni kural AI-D81'dekidir. Açma kapısı insanda kalır: canlıda bayrağı açmak ve `ai.panel.use` grant'ı Sinan'dadır (AI-D6, AI-D81, AI-D87). | AI ayarları, rol–yetki taslağı |
-| AI-D93 | Koda çevrilen kişi adı ve takma adlı kişisel veri (S1, S11; AI-D78) | Bu karar AI-D4'ün "takma adlı kişisel veri de kişisel veridir ve gönderilmez" kuralını, şirket içinde koda çevrilen kişi adı ve şahıs firması unvanı için günceller: ad dış AI'a gitmez, yerine kod gider. Kod ile ad arasındaki eşleme şirket içinde kalır ve dışarı çıkmaz. OPEN-020 bu kararla kapanmaz. Telefon, e-posta, TCKN, IBAN ve adres koda çevrilmez, maskelenir ve gönderilmez. Sinan S1'de "avukat şartı doğmaz", S11'de "eski 'kişi adı maskeli olsa da gitmez' kuralı kalkar" seçeneklerini gördü ve seçti. Uygulama ayrıntısı (geri alınabilir): kod istek veya konuşma başına üretilir, kalıcı bir kişi kimliği olarak kullanılmaz ve kayda yazılmaz. | AI ağ geçidi, dış çıkış denetimi |
+| AI-D92 | AI'ın canlıda açık başlaması, eski "kapalı başlar" hükümleri (S5; #1189 7708715365 serbest mesajı; AI-D81) | AI-D81'deki "AI 1 Ocak 2027'de açık başlar" hükmü, AI-D62 dışında iki eski kararda geçen aynı kuralı da kapsar. Bu karar AI-D8'in (4) maddesindeki "`Ai:Enabled=false` başlar" kuralını ve ROL-D16'nın "yapay zekâ canlıda kapalı başlar" kuralını günceller. Yeni kural AI-D81'dekidir. Açma kapısı insanda kalır: canlıda bayrağı açmak ve `ai.panel.use` grant'ı Sinan'dadır (AI-D6, AI-D81, AI-D87). | AI ayarları, rol–yetki taslağı |
+| AI-D93 | Koda çevrilen kişi adı ve takma adlı kişisel veri (S1, S11; AI-D78) | Bu karar AI-D4'ün "takma adlı kişisel veri de KVKK'da kişisel veridir" kuralını, şirket içinde koda çevrilen kişi adı ve şahıs firması unvanı için günceller: ad dış AI'a gitmez, yerine kod gider. Kod ile ad arasındaki eşleme şirket içinde kalır ve dışarı çıkmaz. OPEN-020 bu kararla kapanmaz, çünkü kişisel verinin gönderilmesi açılmaz: ad gitmez, yerine kod gider. OPEN-020'nin diğer kalemleri (yerel model PoC, sağlayıcı sözleşmesi, ayrı aktivasyon onayı, IBAN takma ad yolu için güvenlik/KVKK review'u) açıktır ve `OPEN-*` kapatmak insan kapısıdır. Telefon, e-posta, TCKN, IBAN ve adres bu kararın kapsamı dışındadır; AI-D78'e göre maskelenir ve gönderilmez. Sinan S1'de "avukat şartı doğmaz", S11'de "eski 'kişi adı maskeli olsa da gitmez' kuralı kalkar" seçeneklerini gördü ve seçti. Uygulama ayrıntısı (geri alınabilir): kod istek başına üretilir ve istek bitince atılır, kalıcı bir kişi kimliği olarak kullanılmaz ve kayda yazılmaz. | AI ağ geçidi, dış çıkış denetimi |
 
 ## Yazım açıklamaları
 
@@ -29,12 +29,12 @@ Bu bölüm karar eklemez; AI-D78–AI-D91'in okunuşunu netleştirir.
 4. AI-D91, AI-D79'un yalnız eğitim kısmına dokunur. AI-D79'daki "eğitimde insanın onayladığı kayıtlar kullanılır"
    cümlesi AI-D91 ile birlikte okunur: set şimdi yalnız toplanır ve değerlendirmede kullanılır, eğitim ayrıca sorulur.
 5. S10'un seçenek açıklamasındaki örnek, #1189 7708897736'daki gibi "(ör. bakiye, marj)"dır.
-6. S18'in açıklama sütunundaki "canlıda açma onayı Sinan'da kalır" notu, kartın seçenek açıklamasındandır ve AI-D81 ile aynıdır.
+6. S18'in açıklama sütunundaki "canlıda açma onayı Sinan'da kalır" notu yazarın notudur (#1189 7716873431'deki S18 kaydında seçenek açıklaması yoktur) ve AI-D81 ile aynıdır.
 7. S22 `session_015Usc2n2T3yPYuZUxKYrnSV` oturumunda soruldu. Ana dosyanın Sınırlar bölümündeki "bu dosyadaki
    `NEEDS-SINAN` (a)–(e)" ifadesi, bu PR serisinde açılıp S12–S16 ile cevaplanan soruları anlatır.
-8. AI-D4'teki "sözleşme" kalemi: sözleşme fiyatları S12 ile gider. Fiyat dışındaki sözleşme metni, S1 ("kişisel veri
-   çıkar, gerisi gider") ile ve yöneticinin "şirket belgesi" veri türü anahtarı altında gider. Bu bir okumadır; Sinan
-   aksini söylerse düzeltilir.
+8. AI-D4'teki "sözleşme" kalemi: sözleşme fiyatları S12 ile gider. Fiyat dışındaki sözleşme metni S1 ("kişisel veri
+   çıkar, gerisi gider") ve AI-D78 ile gider. Bu metnin hangi veri türü anahtarıyla kapatılacağını bu dosya seçmez:
+   AI-D4 gereği bu sınıflama Sinan'ındır ve #1189'a `NEEDS-SINAN` olarak yazılır.
 9. AGENTS.md'deki ham SQL ve doğrudan veritabanı yasağı AI-D78–AI-D93'ten etkilenmez: AI yalnız şemalı backend
    araçlarını kullanır. DEC-AI-009'un "doğrudan SQL yok, onaysız yazma yok" kabul kanıtı da yürürlüktedir.
 
