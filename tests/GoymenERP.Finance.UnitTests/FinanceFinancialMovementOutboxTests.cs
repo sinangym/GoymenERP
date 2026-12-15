@@ -70,6 +70,30 @@ public sealed class FinanceFinancialMovementOutboxTests
     }
 
     [Fact]
+    public void A_virman_under_the_approval_rule_is_published_only_by_its_approval_by_another_person()
+    {
+        // FNS-D208: recorded by "SENTETIK-treasurer", waiting, then approved or rejected by the context actor.
+        using var db = Database();
+        var recorded = Transfer() with { RecordedBy = "SENTETIK-treasurer" };
+        var pending = recorded with { Approval = new(CashTransferApprovalStatusV1.Pending, null, null, null, null) };
+        var rejected = recorded with { Version = "2", Approval = new(CashTransferApprovalStatusV1.Rejected, Context.ActorId,
+            RecordedAt.AddHours(1), "SENTETIK ret", new DateOnly(2026, 11, 18)) };
+        var approvedByRecorder = recorded with { Version = "2", Approval = new(CashTransferApprovalStatusV1.Approved,
+            "SENTETIK-treasurer", RecordedAt.AddHours(1), null, null) };
+        foreach (var source in new[] { pending, rejected, approvedByRecorder })
+            Assert.Throws<InvalidOperationException>(() => FinanceFinancialMovementOutboxV1.Transfer(db, Context, source));
+        Assert.Empty(db.ChangeTracker.Entries());
+
+        var approved = recorded with { Version = "2", Approval = new(CashTransferApprovalStatusV1.Approved, Context.ActorId,
+            RecordedAt.AddHours(1), null, null) };
+        FinanceFinancialMovementOutboxV1.Transfer(db, Context, approved);
+        var row = Assert.Single(db.OutboxMessages.Local);
+        // The event keeps the record's own time; the approval only releases it.
+        Assert.Equal((approved.Id, 2L, RecordedAt), (row.AggregateId, row.AggregateVersion, row.OccurredAtUtc));
+        Assert.Equal(approved, JsonSerializer.Deserialize<FinanceCashTransferRecordedV1>(row.PayloadJson, Json)!.Source);
+    }
+
+    [Fact]
     public void Unrecorded_unapproved_other_company_and_unconfirmed_sources_cannot_stage_an_event()
     {
         using var db = Database();

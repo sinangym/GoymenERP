@@ -1,0 +1,222 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+/// <summary>
+/// FNS-D208, FNS-D213, FNS-D215 on real SQL Server: a virman recorded first and rejected by another person writes its reversal
+/// on the rejection day inside the SERIALIZABLE treasury transaction, under the real internal ledger guard; a reversal the
+/// target account can no longer cover is refused; a permission lost before the commit rolls the whole rejection back; the
+/// database refuses a decider who is the recorder and a second decision; the migration's Down refuses while data exists.
+/// Permission, period and settings ports are synthetic; the ledger, the transaction and the constraints are real.
+/// </summary>
+public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task A_rejected_virman_reverses_both_legs_on_the_rejection_day_and_a_target_that_already_paid_out_refuses()
+    {
+        await using var run = await Run.StartAsync();
+        var first = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK virman A");
+        var second = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK virman B");
+        await run.FundBankAsync(first, "1000");
+        var forward = await run.RecordVirmanAsync(first, second, "100.00", "virman-forward");
+        var back = await run.RecordVirmanAsync(second, first, "100.00", "virman-back");
+
+        // B received 100 and paid it back: rejecting the forward virman would take 100 out of B, which holds nothing.
+        await using (var checker = run.OpenTransferApprovals(Approver))
+        {
+            var refused = await checker.Service.RejectAsync(checker.Context, Key("reject-forward-1"),
+                new(forward.Id, forward.Version, "SENTETIK"), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, "targetMoney.amount", TreasuryBalanceAnswer.InsufficientCode),
+                (refused.Outcome, Assert.Single(refused.Issues).Field, refused.Issues[0].Code));
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransferDecisions"));
+
+        // Rejecting the way back first returns B's 100; then the forward virman can be rejected as well.
+        await using (var checker = run.OpenTransferApprovals(Approver))
+        {
+            var backRejected = await checker.Service.RejectAsync(checker.Context, Key("reject-back"),
+                new(back.Id, back.Version, "SENTETIK"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, backRejected.Outcome);
+        }
+        await using (var checker = run.OpenTransferApprovals(Approver))
+        {
+            var forwardRejected = await checker.Service.RejectAsync(checker.Context, Key("reject-forward-2"),
+                new(forward.Id, forward.Version, "SENTETIK"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, forwardRejected.Outcome);
+            Assert.True(FinanceBusinessDayProbe.Today(out var today));
+            Assert.Equal(today, forwardRejected.Resource!.Approval!.ReversalOccurredOn);
+        }
+
+        Assert.Equal(2, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CashTransferDecisions WHERE Decision = 3 AND ReversalOccurredOn IS NOT NULL"));
+        // The transfers stay on their own day; nothing is published for a rejected virman.
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransfers WHERE OccurredOn = @day",
+            ("@day", OccurredOn.ToDateTime(TimeOnly.MinValue))));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-transfer.recorded.v1'"));
+        // A holds its funded 1000 again and B nothing: B cannot pay one kurus.
+        await using var probe = run.OpenTransferApprovals(Approver);
+        Assert.Equal(TreasuryBalanceOutcome.Sufficient, await probe.CheckAsync(first, "1000"));
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, await probe.CheckAsync(first, "1000.01"));
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, await probe.CheckAsync(second, "0.01"));
+    }
+
+    [SqlServerFact]
+    public async Task A_permission_lost_during_the_virman_rejection_save_rolls_back_the_reversal_and_the_stored_answer()
+    {
+        await using var run = await Run.StartAsync();
+        var first = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK virman A");
+        var second = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK virman B");
+        await run.FundBankAsync(first, "1000");
+        var virman = await run.RecordVirmanAsync(first, second, "100.00", "virman-late");
+
+        var permissions = new LateLossPermissions();
+        await using (var checker = run.OpenTransferApprovals(Approver, permissions))
+        {
+            // The fence before the save passes; the one before the commit (canCommit) is refused.
+            permissions.DenyWhen = () => checker.Db.ChangeTracker.Entries<CashTransferDecisionRow>()
+                .Any(entry => entry.State == EntityState.Unchanged);
+            var reject = await checker.Service.RejectAsync(checker.Context, Key("reject-late"),
+                new(virman.Id, virman.Version, "SENTETIK"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Denied, reject.Outcome);
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransferDecisions"));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CashTransferCommands WHERE CommandName = N'finance.cash-transfer.reject'"));
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.cash-transfer.rejected.v1'"));
+    }
+
+    [SqlServerFact]
+    public async Task The_database_refuses_a_recorder_decision_and_a_second_decision_and_the_Down_guard_refuses_while_a_virman_waits()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddCashTransferApprovals().DownOperations[0]).Sql;
+        // An empty store rolls back freely: the guard passes.
+        await run.ExecuteAsync(guard);
+
+        var first = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK virman A");
+        var second = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK virman B");
+        await run.FundBankAsync(first, "1000");
+        var virman = await run.RecordVirmanAsync(first, second, "100.00", "virman-db");
+        var waiting = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52590, waiting.Number);
+
+        const string insert = """
+            INSERT INTO finance.CashTransferDecisions
+                (Id, CompanyId, TransferId, Decision, RecordedBy, DecidedBy, DecidedAtUtc, ReversalOccurredOn, Reason, CorrelationId)
+            VALUES (NEWID(), @company, @transfer, 2, @recorder, @decider, SYSUTCDATETIME(), NULL, NULL, N'SENTETIK')
+            """;
+        // FNS-D204: the recorder cannot decide (binary comparison).
+        var self = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(insert, ("@company", CompanyA),
+            ("@transfer", virman.Id), ("@recorder", Recorder), ("@decider", Recorder)));
+        Assert.Equal(547, self.Number);
+        await run.ExecuteAsync(insert, ("@company", CompanyA), ("@transfer", virman.Id), ("@recorder", Recorder),
+            ("@decider", Approver));
+        var twice = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(insert, ("@company", CompanyA),
+            ("@transfer", virman.Id), ("@recorder", Recorder), ("@decider", SecondApprover)));
+        Assert.Contains(twice.Number, new[] { 2601, 2627 });
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransferDecisions"));
+        Assert.Equal(52590, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+    }
+
+    private sealed partial class Run
+    {
+        public async Task<CashTransferView> RecordVirmanAsync(Guid from, Guid to, string amount, string key)
+        {
+            var company = new CompanyContext(); company.Set(CompanyA);
+            var audit = new AuditEventCollector();
+            await using var database = TransferDatabase(company, audit);
+            var service = new CashTransferService(database, company, new FixedCurrentUser(Recorder, CompanyA),
+                new SyntheticPermissions(), new InternalLedgerTreasuryBalanceGuard(database, company),
+                new UnavailableCurrencyExchangeRateRule(), new SyntheticSettings(CompanyA), new SyntheticOpenPeriod(), audit,
+                new(FinanceMoneyOperations.ManualBankPaymentV1),
+                new(Envelope(FinancePermissionNames.CashTransferCommit)), TimeProvider.System,
+                documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+            var answer = await service.CommitAsync(new(CompanyA, Recorder, Correlation, null), Key(key),
+                new CommitCashTransferRequest(new(CashTransferKind.SameCurrency,
+                    CashTransferAccountKind.Bank, from, new(amount, Currency), new(Profile.ToString("D"), "1"),
+                    CashTransferAccountKind.Bank, to, new(amount, Currency), new(Profile.ToString("D"), "1"),
+                    null, OccurredOn, null, "SENTETIK virman", null), true), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, answer.Outcome);
+            Assert.Equal(CashTransferApprovalStatusV1.Pending, answer.Resource!.Approval!.Status);
+            return answer.Resource;
+        }
+
+        public TransferApprovalScope OpenTransferApprovals(string actor, IFinancePermissionPort? permissions = null)
+        {
+            var company = new CompanyContext(); company.Set(CompanyA);
+            var audit = new AuditEventCollector();
+            var database = TransferDatabase(company, audit);
+            var guard = new InternalLedgerTreasuryBalanceGuard(database, company);
+            var service = new CashTransferApprovalService(database, company, new FixedCurrentUser(actor, CompanyA),
+                permissions ?? new SyntheticPermissions(), guard, new SyntheticOpenPeriod(), audit,
+                Envelope(FinancePermissionNames.CashTransferApprove), TimeProvider.System);
+            return new TransferApprovalScope(database, service, guard, new FinanceContext(CompanyA, actor, Correlation, null));
+        }
+
+        private FinanceDbContext TransferDatabase(CompanyContext company, AuditEventCollector audit) => new(
+            new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(Factory.DatabaseConnectionString,
+                    sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
+                .AddInterceptors(new AuditSaveChangesInterceptor(audit, company)).Options, company);
+    }
+
+    private sealed class TransferApprovalScope(FinanceDbContext db, ICashTransferApprovalService service,
+        InternalLedgerTreasuryBalanceGuard guard, FinanceContext context) : IAsyncDisposable
+    {
+        public ICashTransferApprovalService Service => service;
+        public FinanceContext Context => context;
+        public FinanceDbContext Db => db;
+
+        /// <summary>The real ledger guard inside its own SERIALIZABLE read (nothing is written).</summary>
+        public async Task<TreasuryBalanceOutcome> CheckAsync(Guid bank, string amount)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var answer = await guard.CheckOutgoingAsync(context, ExpensePaymentSourceKind.Bank, bank, new(amount, Currency),
+                CancellationToken.None);
+            await transaction.RollbackAsync();
+            return answer.Outcome;
+        }
+
+        public ValueTask DisposeAsync() => db.DisposeAsync();
+    }
+
+    /// <summary>SENTETIK: every Finance action is allowed until <see cref="DenyWhen"/> holds.</summary>
+    private sealed class LateLossPermissions : IFinancePermissionPort
+    {
+        public Func<bool>? DenyWhen { get; set; }
+
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(DenyWhen?.Invoke() == true ? PermissionDecision.Denied : PermissionDecision.Allowed);
+    }
+
+    /// <summary>The company business day the owner uses (Europe/Istanbul), read the same way, for the assertion only.</summary>
+    private static class FinanceBusinessDayProbe
+    {
+        public static bool Today(out DateOnly day)
+        {
+            try
+            {
+                var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+                day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
+                return true;
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                day = default;
+                return false;
+            }
+        }
+    }
+}

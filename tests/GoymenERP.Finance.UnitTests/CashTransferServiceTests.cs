@@ -76,9 +76,11 @@ public sealed class CashTransferServiceTests
             (row.Kind, row.SourceKind, row.TargetKind));
         Assert.Equal(("1000.00", "1000.00", (string?)null), (row.SourceAmountText, row.TargetAmountText, row.RateText));
         Assert.Equal(1, await verify.CashTransferCommands.CountAsync());
-        var sourceEvent = await verify.OutboxMessages.SingleAsync();
-        Assert.Equal((row.Id, row.Version, FinanceFinancialMovementEventsV1.CashTransferRecorded),
-            (sourceEvent.AggregateId, sourceEvent.AggregateVersion, sourceEvent.EventType));
+        // FNS-D208: a virman is recorded first and waits for another person's approval; its source event is published only
+        // when it is approved (CashTransferApprovalServiceTests), so a virman that may still be rejected never reaches Accounting.
+        Assert.True(row.RequiresApproval);
+        Assert.Equal(CashTransferApprovalStatusV1.Pending, committed.Resource.Approval!.Status);
+        Assert.Empty(await verify.OutboxMessages.ToListAsync());
         var audit = await verify.Set<AuditEvent>().SingleAsync();
         Assert.Equal("finance.cash-transfer.recorded.v1", audit.EventType);
     }

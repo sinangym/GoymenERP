@@ -125,8 +125,9 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
             "20261212183211_AddBankAccountCode",
             "20261214113014_AddReopenedReceivableInstrumentSettlement",
                 "20261214203721_AddCashTreasuryMovements",
-                "20261214230133_AddCashReceiptRejections" },
-            db.Database.GetMigrations().TakeLast(30));
+                "20261214230133_AddCashReceiptRejections",
+                "20261215111433_AddCashTransferApprovals" },
+            db.Database.GetMigrations().TakeLast(31));
         var legMigration = new ScopeBankStatementTransferMatchesToAccountLegs();
         Assert.Empty(legMigration.UpOperations.OfType<SqlOperation>());
         var legGuard = Assert.IsType<SqlOperation>(legMigration.DownOperations[0]).Sql;
