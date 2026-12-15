@@ -14,11 +14,11 @@
 ## v1.4.7 değişiklik özeti (15 Aralık 2026)
 
 Dayanak: AI-D81 (`SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md`) ve AI-D92 (`…_2026-12-15_AI_DIJITAL_EKIP_EK1.md`).
-AI-D92, ROL-D16'daki "yapay zekâ canlıda kapalı başlar" kuralını günceller; AI, AI-D81'in koşullarıyla (dört güvence,
-ajan başına bayrak, güvenlik testini geçmeyen ajanın açılmaması) 1 Ocak 2027'de açık başlar.
+AI-D92, ROL-D16'daki "yapay zekâ canlıda kapalı başlar" kuralını günceller; AI, AI-D81'in dört koruma şartıyla (ör.
+ajan başına bayrak: güvenlik testini geçmeyen ajan 1 Ocak'ta açılmaz) 1 Ocak 2027'de açık başlar.
 
 - Yalnız not ve gerekçe metinleri değişti: `ai.decisions.read` ve `settings.ai-gateway.manage` satırları (§2.3 ve CSV),
-  v1.3 özet tablosundaki `ai.decisions.read` satırı ve §2.4'teki `ai.panel.use` maddesi.
+  v1.3 özet tablosundaki `ai.decisions.read` satırı ve §4'teki `ai.panel.use` maddesi (#1431 ile).
 - Rol hücreleri, durum, Critical sınıfı, seed ve grant değişmez. Canlıda AI bayrağını açmak ve grant vermek insan
   kapısıdır (AI-D6, AI-D81, AI-D87). Sayılar v1.4.6 ile aynıdır.
 
