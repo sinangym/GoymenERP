@@ -628,6 +628,11 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Miktarlar 1.250 2.500 3.750")]
     [InlineData("Fiyatlar 1.250,00 2.400,00 3.150,00")]
     [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
+    [InlineData("1250, 2500, 3750 adet")]
+    [InlineData("Vade 15.01.2027-20.01.2027")]
+    [InlineData("05,32 123,45 678,90 TL")]
+    [InlineData("0.532.123 456,78 90,00 adet")]
+    [InlineData("15.01.2027 05,32 123,45 TL")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

@@ -7,7 +7,9 @@ namespace GoymenERP.Ai.UnitTests;
 /// with any separator and written next to a date, an amount, a unit, a currency or a label, is always masked or caught by
 /// the residual check. Synthetic values only (SENTETIK); every composition is generated, none is hand-picked.
 /// The one exception is Sinan's decision (Issue #1189, 7731948908, P2-1 option A): three or more formatted amounts
-/// followed by a unit or currency word go whatever their length. Those combinations are counted, not asserted.
+/// followed by a unit or currency word go whatever their length; so do a calendar date and formatted amounts below ten
+/// digits followed by a unit or currency word (the README's residual risk). Those combinations are counted, not asserted;
+/// for every other one no seven-digit stretch of the number may survive masking.
 /// </summary>
 public sealed class AiPersonalDataNumberPropertyTests
 {
@@ -26,8 +28,10 @@ public sealed class AiPersonalDataNumberPropertyTests
 
     private static readonly (string Prefix, string Suffix)[] Contexts =
     [
-        ("", ""), ("", " adet"), ("", " TL"), ("15.01.2027 ", ""), ("1.250,00 ", ""), ("Tel: ", ""),
+        ("", ""), ("", " adet"), ("", " TL"), ("15.01.2027 ", ""), ("15.01.2027 ", " TL"), ("1.250,00 ", ""), ("Tel: ", ""),
     ];
+
+    private const int ContactWindowDigits = 7;
 
     [Fact]
     public void Every_grouping_of_a_number_in_every_context_is_masked_or_caught()
@@ -45,7 +49,7 @@ public sealed class AiPersonalDataNumberPropertyTests
                     foreach (var (prefix, suffix) in Contexts)
                     {
                         var text = "SENTETIK " + prefix + written + suffix;
-                        if (suffix is " adet" or " TL" && IsAcceptedAmountList(written))
+                        if (suffix is " adet" or " TL" && (IsAcceptedAmountList(written) || IsAcceptedDatedAmounts(prefix, written)))
                         {
                             exemptCount++;
                             continue;
@@ -56,7 +60,8 @@ public sealed class AiPersonalDataNumberPropertyTests
                             AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
                         var caught = !session.Inspect(text).IsClean;
                         var masked = session.MaskFreeText(text);
-                        var hidden = masked is null || !Digits(masked).Contains(number, StringComparison.Ordinal);
+                        var hidden = masked is null || !Windows(number).Any(window =>
+                            Digits(masked).Contains(window, StringComparison.Ordinal));
                         if (!caught || !hidden) escaped.Add(text);
                     }
                 }
@@ -86,9 +91,38 @@ public sealed class AiPersonalDataNumberPropertyTests
     private static bool IsAcceptedAmountList(string written)
     {
         var groups = written.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return groups.Length >= 3 && groups.All(group =>
-            System.Text.RegularExpressions.Regex.IsMatch(group, @"\A[0-9]{1,3}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2})\z"));
+        return groups.Length >= 3 && groups.All(IsProperAmount);
     }
+
+    /// <summary>The documented residual risk: a calendar date, then formatted amounts below ten digits, then a unit.</summary>
+    private static bool IsAcceptedDatedAmounts(string prefix, string written)
+    {
+        var groups = written.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return prefix.Length > 0 && groups.All(group => IsProperAmount(group) && group.Count(char.IsAsciiDigit) < 10);
+    }
+
+    /// <summary>
+    /// A properly written amount, decided here without the production pattern: a whole-number part of one to three digits
+    /// not led by zero (a lone "0" only before a decimal part), then thousands groups of three after dots and an optional one- or two-digit comma decimal,
+    /// or only a one- or two-digit comma decimal, or only a two-digit dot decimal.
+    /// </summary>
+    private static bool IsProperAmount(string group)
+    {
+        var comma = group.Split(',');
+        if (comma.Length > 2) return false;
+        if (comma.Length == 2 && !(comma[1].Length is 1 or 2 && comma[1].All(char.IsAsciiDigit))) return false;
+        var chunks = comma[0].Split('.');
+        var head = chunks[0];
+        if (head.Length is < 1 or > 3 || !head.All(char.IsAsciiDigit) || (head.Length > 1 && head[0] == '0')) return false;
+        if (chunks.Length == 1) return comma.Length == 2;
+        if (head == "0" && !(comma.Length == 1 && chunks.Length == 2 && chunks[1].Length == 2)) return false;
+        if (comma.Length == 1 && chunks.Length == 2 && chunks[1].Length == 2 && chunks[1].All(char.IsAsciiDigit)) return true;
+        return chunks.Skip(1).All(chunk => chunk.Length == 3 && chunk.All(char.IsAsciiDigit));
+    }
+
+    /// <summary>Every seven-digit stretch of the number: none may survive masking, not only the whole number.</summary>
+    private static IEnumerable<string> Windows(string number) =>
+        Enumerable.Range(0, number.Length - ContactWindowDigits + 1).Select(start => number.Substring(start, ContactWindowDigits));
 
     /// <summary>Every way to cut a length into two to five non-empty groups.</summary>
     private static IEnumerable<int[]> Compositions(int length)

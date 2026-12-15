@@ -458,9 +458,10 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// A formatted amount: thousands dots and/or a decimal part ("1.250", "12,5", "12,50", "12.50"), never a bare digit
-    /// group.
+    /// group. The whole-number part is one to three digits not led by zero, or a lone "0" before a decimal part, so a
+    /// number led by its trunk zero is never an amount.
     /// </summary>
-    [GeneratedRegex(@"\A[0-9]{1,3}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?:0(?:,[0-9]{1,2}|\.[0-9]{2})|[1-9][0-9]{0,2}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2}))\z", RegexOptions.CultureInvariant)]
     private static partial Regex FormattedAmountPattern();
 
     /// <summary>The minutes of a clock time right after a run ("08" + ":30"); the run itself never holds the colon.</summary>
@@ -482,7 +483,7 @@ public static partial class AiPersonalDataPatternsV1
     private static partial Regex MeasureWordPattern();
 
     /// <summary>An amount with a Turkish decimal part ("12,50", "1.250,00"): a price, never a digit group of a number.</summary>
-    [GeneratedRegex(@"\A[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?:0|[1-9][0-9]{0,2}(?:\.[0-9]{3})*),[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalAmountPattern();
 
     /// <summary>A calendar date shape (day.month.year, year-month-day). Dates go out (AI-D78).</summary>
