@@ -81,6 +81,23 @@ public sealed partial class AiGatewayTests
     }
 
     [Fact]
+    public async Task The_answer_records_the_provider_and_model_that_actually_composed_it()
+    {
+        var store = new InMemoryAiGatewayStore(Company);
+        var composer = new CountingComposer(AiModelPlacementV1.OnPremises)
+        {
+            Text = "[1] SENTETIK talimat: 42 adet.", Cited = [1], Units = 9, ServedBy = "sentetik-yedek/sentetik-model",
+        };
+        var gateway = AiGatewayTestDoubles.Gateway(ReadyOptions(), store, [composer]);
+
+        var result = await gateway.ComposeAsync(Request(grounding: [Item("{\"bekleyenTalimat\":42}")]));
+
+        Assert.Equal(AiGatewayStatusV1.Answered, result.Status);
+        Assert.Equal("sentetik-yedek/sentetik-model", result.Answer!.ModelDeployment);
+        Assert.Equal(9, store.CommittedUnits);
+    }
+
+    [Fact]
     public async Task A_number_next_to_an_escaped_non_ascii_character_in_canonical_content_is_still_supported()
     {
         var store = new InMemoryAiGatewayStore(Company);
@@ -435,6 +452,7 @@ public sealed partial class AiGatewayTests
         public IReadOnlyList<int>? Cited { get; init; }
         public int Units { get; init; } = 11;
         public bool Fail { get; init; }
+        public string? ServedBy { get; init; }
 
         public string ProviderKind => AiProviderKindsV1.Fake;
 
@@ -446,7 +464,7 @@ public sealed partial class AiGatewayTests
             if (Fail) throw new InvalidOperationException("SENTETIK model failure");
             return Text is null
                 ? await inner.ComposeAsync(request, cancellationToken)
-                : new AiComposedTextV1(Text, Cited ?? [], Units);
+                : new AiComposedTextV1(Text, Cited ?? [], Units) { ServedBy = ServedBy };
         }
     }
 
