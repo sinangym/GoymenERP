@@ -11,6 +11,7 @@ import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from '../capabilit
 import { fixtureContext } from '../fixtures'
 import { capabilityFailClosed, initialShellState } from '../shellState'
 import { PRICE_LIST_CAPABILITY } from '../../product/priceLists/capabilities'
+import { REPORTS_NAV_LABEL } from '../navigation'
 import { CommandPalette } from './CommandPalette'
 import { PALETTE_CREATE_CAPABILITIES } from './paletteCommands'
 import { PALETTE_CREATE_LABEL, PALETTE_TEXT as T } from './paletteText'
@@ -147,9 +148,11 @@ describe('W1-B command palette in the shell', () => {
     expect(attr(input, 'aria-autocomplete')).toBe('list')
 
     const options = within(listbox).getAllByRole('option')
+    // Rapor merkezi is a sidebar screen for every signed-in actor (SINAN-CEVAP 7708216129 md.1), after the granted ones.
     expect(options.map(labelOf)).toEqual([
       CAPABILITY_NAV_LABEL[CAPABILITY.productItemsList],
       CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList],
+      REPORTS_NAV_LABEL['reports.nav.center'],
       PALETTE_CREATE_LABEL[CAPABILITY.cariPartiesCreate],
     ])
     expect(attr(input, 'aria-activedescendant')).toBe(options[0].id)
@@ -162,7 +165,7 @@ describe('W1-B command palette in the shell', () => {
     fireEvent.keyDown(input, { key: 'ArrowUp' })
     fireEvent.keyDown(input, { key: 'ArrowUp' })
     // Wraps to the last option.
-    expect(attr(input, 'aria-activedescendant')).toBe(options[2].id)
+    expect(attr(input, 'aria-activedescendant')).toBe(options[3].id)
     fireEvent.keyDown(input, { key: 'Tab' })
     expect(document.activeElement).toBe(input)
 
@@ -220,7 +223,9 @@ describe('W1-B command palette in the shell', () => {
       )
     }
     await mountShell(granted)
-    const allowed = new Set([CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList], PALETTE_CREATE_LABEL[CAPABILITY.salesDraftsCreate]])
+    // Rapor merkezi is offered to every signed-in actor (SINAN-CEVAP 7708216129 md.1); it opens no capability.
+    const allowed = new Set([CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList], PALETTE_CREATE_LABEL[CAPABILITY.salesDraftsCreate],
+      REPORTS_NAV_LABEL['reports.nav.center']])
     const denied = [
       ...Object.values(CAPABILITY)
         .filter((capability) => !granted.includes(capability))
@@ -249,11 +254,13 @@ describe('W1-B command palette in the shell', () => {
     }
   })
 
-  it('says so when the context grants no screen', async () => {
+  it('offers only Rapor merkezi when the context grants no screen (SINAN-CEVAP 7708216129 md.1)', async () => {
     await mountShell([])
     openWithKeyboard()
-    expect(optionLabels()).toEqual([])
-    expect(within(dialog()).getByText(T.noCommands).isConnected).toBe(true)
+    expect(optionLabels()).toEqual([REPORTS_NAV_LABEL['reports.nav.center']])
+    expect(within(dialog()).queryByText(T.noCommands)).toBeNull()
+    fireEvent.keyDown(combobox(), { key: 'Enter' })
+    expect(screen.getByTestId('page').textContent).toBe('/raporlar')
   })
 
   it('remembers the last screens opened in this tab, newest first, and shows them before the rest', async () => {
@@ -286,7 +293,7 @@ describe('W1-B command palette in the shell', () => {
     await act(() => router.navigate(CAPABILITY_ROUTE[CAPABILITY.cariPartiesList]))
     openWithKeyboard()
     expect(within(dialog()).queryByRole('group', { name: T.groupRecent })).toBeNull()
-    expect(optionLabels()).toEqual([CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList]])
+    expect(optionLabels()).toEqual([CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList], REPORTS_NAV_LABEL['reports.nav.center']])
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

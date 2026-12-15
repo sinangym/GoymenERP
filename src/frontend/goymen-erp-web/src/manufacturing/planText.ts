@@ -63,8 +63,8 @@ export const PLAN_CREATE_TEXT = {
     'Oturum bilginiz sunucudan alınamadı. Bekleyen bir plan kaydının bu oturuma ait olduğu doğrulanamayacağı '
     + 'için bu ekrandan yeni plan gönderilmez; kayıtlı planlar okunabilir.',
   notDurable:
-    'Plan, sayfa yenilense de aynı istek ve anahtarla yeniden gönderilebilecek biçimde saklanamadı; istek gönderilmedi.',
-  sendUnknown: 'Sonuç bilinmiyor. Aynı içerik ve anahtarla yeniden gönderin.',
+    'Plan, sayfa yenilense de aynı haliyle yeniden gönderilebilecek biçimde saklanamadı; istek gönderilmedi.',
+  sendUnknown: 'Sonuç belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   noContext: 'Yetkili tek şirket bağlamı seçilmeden plan oluşturulamaz.',
   savedTitle: 'Taslak plan kaydedildi',
   savedReference: (planId: string, version: number) => `${planId} · sürüm ${version}`,
@@ -72,7 +72,7 @@ export const PLAN_CREATE_TEXT = {
   reopen: 'Formu kapat ve planı yeniden aç',
   backToOrders: 'Üretim emirlerine dön',
   unresolvedNote: 'Önceki gönderim kesinleşmeden yeni plan oluşturulamaz.',
-  resend: 'Aynı anahtarla yeniden gönder',
+  resend: 'Yeniden gönder',
   closeForm: 'Formu kapat',
   preselectLoading: 'Stok pozisyonundan seçilen ana rulo aranıyor…',
   preselectAdded: (labelCode: string) =>
@@ -131,7 +131,7 @@ export const PLAN_DETAIL_TEXT = {
     'Oturum bilginiz sunucudan alınamadı. Bekleyen bir işlemin bu oturuma ait olduğu doğrulanamayacağı '
     + 'için bu ekrandan düzenleme, onay veya emir gönderilmez; plan yalnız okunabilir.',
   notDurable:
-    'Düzenleme, sayfa yenilense de aynı istek ve anahtarla yeniden gönderilebilecek biçimde saklanamadı; istek gönderilmedi.',
+    'Düzenleme, sayfa yenilense de aynı haliyle yeniden gönderilebilecek biçimde saklanamadı; istek gönderilmedi.',
   approvedRefreshed: 'Plan onaylandı ve güncel kayıt yeniden okundu.',
   approvedRefreshPending: 'Plan onaylandı; güncel kayıt henüz yeniden okunamadı.',
   conflictRefreshed: (failure: string) => `${failure} Güncel plan yeniden okundu.`,
@@ -165,7 +165,7 @@ export const PLAN_DETAIL_TEXT = {
   calculationHeading: 'Kayıtlı plan hesaplaması',
   noCalculation: 'Bu eski komut yanıtında kalıcı hesaplama projeksiyonu bulunmuyor.',
   nextHeading: 'Sonraki işlem',
-  resend: 'Aynı istek ve anahtarla yeniden gönder',
+  resend: 'Aynı isteği yeniden gönder',
   reread: 'Güncel planı yeniden oku',
   orderSuffix: (orderId: string) => ` Emir: ${orderId}`,
   approving: 'Plan onaylanıyor…',
@@ -248,5 +248,5 @@ export function lifecycleUnknownText(kind: LifecycleKind): string {
     : kind === 'reject' ? 'Plan reddinin'
       : kind === 'cancel' ? 'Plan iptalinin'
         : 'Emir oluşturmanın'
-  return `${subject} sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.`
+  return `${subject} sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.`
 }

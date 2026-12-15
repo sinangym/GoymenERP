@@ -149,7 +149,7 @@ describe('CariOpeningBatchApprovalPage (P2-c approver queue)', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Satır 3 seç' }))
     await user.type(screen.getByLabelText('Çıkarma gerekçesi'), ' SENTETIK elle çözülecek ')
     await user.click(screen.getByRole('button', { name: 'Seçili satırları çıkar ve kalanı uygula' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     expect(await screen.findByText(/1 satır gerekçeyle çıkarıldı; 2 satır carilere eşli\./)).toBeTruthy()
     const [first, second] = vi.mocked(excludeCariOpeningBatchLines).mock.calls
     expect([first[0], first[1], first[2]]).toEqual([COMPANY, BATCH,

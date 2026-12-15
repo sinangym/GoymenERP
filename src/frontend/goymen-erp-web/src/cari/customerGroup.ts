@@ -230,7 +230,7 @@ export const CUSTOMER_GROUP_TEXT = {
     [GROUP_PROBLEM_CODE.versionConflict]:
       'Kayıt siz düzenlerken başka biri tarafından değiştirildi. Güncel bilgiler yüklendi; değişikliğinizi yeniden yapın.',
     [GROUP_PROBLEM_CODE.notFound]: 'Kayıt bulunamadı veya bu şirkette kullanılamıyor.',
-    [GROUP_PROBLEM_CODE.idempotencyConflict]: 'Aynı işlem anahtarı farklı bir istekte kullanılmış. Yeniden deneyin.',
+    [GROUP_PROBLEM_CODE.idempotencyConflict]: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; bu istek kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [GROUP_PROBLEM_CODE.validationFailed]: 'Girilen bilgi geçersiz.',
   } as Readonly<Record<string, string>>,
 } as const
