@@ -45,7 +45,7 @@ public sealed class UnconfiguredAiExternalEgressPolicySource : IAiExternalEgress
 public sealed class ExternalAiModelProvider(
     IOptionsMonitor<AiExternalOptions> options,
     IEnumerable<IAiExternalProtocolAdapterV1> adapters,
-    IAiExternalTransportV1 transport,
+    AiExternalEgressGateV1 gate,
     IErpSecretReaderV1 secrets,
     IAiExternalEgressPolicySourceV1 policySource,
     IHostEnvironment environment,
@@ -76,7 +76,7 @@ public sealed class ExternalAiModelProvider(
             return resolution;
         }
 
-        if (!transport.EgressAvailable)
+        if (!gate.EgressAvailable)
         {
             return new AiExternalResolutionV1(AiExternalReadinessV1.EgressUnavailable, null);
         }
@@ -109,9 +109,17 @@ public sealed class ExternalAiModelProvider(
         }
 
         var policy = policySource.Current();
-        var dictionary = dictionarySource is null
-            ? null
-            : await dictionarySource.ReadAsync(cancellationToken);
+        AiPersonalDataDictionaryV1? dictionary;
+        try
+        {
+            dictionary = dictionarySource is null ? null : await dictionarySource.ReadAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The company lists could not be read: nothing may leave, and it is a refusal, not a provider failure.
+            throw new AiExternalEgressRefusedException();
+        }
+
         using var session = new AiPersonalDataMaskingSessionV1(
             dictionary ?? throw new AiExternalEgressRefusedException(), policy.ContentSwitches);
         var question = ReleaseQuestion(request.Question, policy, session);
@@ -120,7 +128,6 @@ public sealed class ExternalAiModelProvider(
             ?? throw new AiExternalProviderException(AiExternalProviderFailuresV1.NotReady);
         var outbound = adapter.BuildRequest(config, apiKey, SystemInstruction, BuildUserContent(question, request.AvailableTools))
             with { Clearance = new AiEgressClearanceV1(session) };
-        var gate = new AiExternalEgressGateV1(transport);
 
         AiExternalHttpResponseV1 response;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))

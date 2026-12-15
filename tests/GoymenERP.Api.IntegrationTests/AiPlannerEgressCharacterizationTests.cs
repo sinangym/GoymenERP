@@ -208,7 +208,7 @@ public sealed class AiPlannerEgressCharacterizationTests
         public ExternalAiModelProvider Provider() => new(
             new StaticOptionsMonitor<AiExternalOptions>(Options),
             [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
-            Transport,
+            new AiExternalEgressGateV1(Transport),
             Secrets,
             new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
             new TestHostEnvironment(Environments.Development),

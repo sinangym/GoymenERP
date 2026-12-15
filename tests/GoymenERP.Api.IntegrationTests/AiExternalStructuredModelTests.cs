@@ -188,7 +188,7 @@ public sealed class AiExternalStructuredModelTests
         public AiExternalStructuredModelV1 Model() => new(
             new StaticOptionsMonitor(Options),
             [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
-            Transport,
+            new AiExternalEgressGateV1(Transport),
             new FixedSecretReader(),
             new FixedImageInspector(imageOutcome),
             new TestHostEnvironment());

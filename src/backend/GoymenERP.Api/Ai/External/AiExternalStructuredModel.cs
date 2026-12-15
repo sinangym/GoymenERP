@@ -71,7 +71,7 @@ public sealed record AiStructuredExtractionResultV1(
 public sealed partial class AiExternalStructuredModelV1(
     IOptionsMonitor<AiExternalOptions> options,
     IEnumerable<IAiExternalProtocolAdapterV1> adapters,
-    IAiExternalTransportV1 transport,
+    AiExternalEgressGateV1 gate,
     IErpSecretReaderV1 secrets,
     IAiImagePersonalDataInspectorV1 imageInspector,
     IHostEnvironment environment)
@@ -87,7 +87,7 @@ public sealed partial class AiExternalStructuredModelV1(
         var current = options.CurrentValue;
         var resolution = AiExternalProviderResolver.ResolveNamed(current, providerName ?? current?.ActiveProvider, adapters);
         if (resolution.Readiness != AiExternalReadinessV1.Ready || resolution.Config is null) return resolution;
-        if (!transport.EgressAvailable) return new AiExternalResolutionV1(AiExternalReadinessV1.EgressUnavailable, null);
+        if (!gate.EgressAvailable) return new AiExternalResolutionV1(AiExternalReadinessV1.EgressUnavailable, null);
         if (environment.IsProduction() && string.IsNullOrWhiteSpace(current!.ProductionActivationRef))
             return new AiExternalResolutionV1(AiExternalReadinessV1.ProductionActivationMissing, null);
         return secrets.TryRead(resolution.Config.ApiKeySecretName) is null
@@ -154,7 +154,7 @@ public sealed partial class AiExternalStructuredModelV1(
                 timeout.CancelAfter(config.Timeout);
                 try
                 {
-                    response = await new AiExternalEgressGateV1(transport).SendAsync(outbound, timeout.Token);
+                    response = await gate.SendAsync(outbound, timeout.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
