@@ -1460,3 +1460,24 @@ kapsamında değildir ("kod verme veya değiştirme") ve sunulmaz. F-04 listesin
 | Migration `20261214230133_AddCashReceiptRejections` | `ReceiptRejections` (shape check, recorder ≠ rejecter under BIN2, composite foreign keys to `ReceiptDrafts`, two unique indexes). Pure DDL up. `Down` refuses with `THROW 52589` while any rejection exists (forward fix). E-35 took 52587, 52588 (Settings cash series) and 52589 from the 52580-52589 block first agreed for FX; each is used by no other migration |
 | Onaylarım (`finance.cash-receipt.v1`) | `FinanceCashReceiptWorkInboxSourceV1` lists pending cash receipts under `finance.manual-receipt.approve` with the rule `finance.cash-receipt-approval-required` (actual = amount) and the references receipt, party, company account, cash account (labelled with the cash account's name) and currency; approved and rejected receipts stay readable for replay. The Work host approves without a reason and rejects with a required reason and **no date**: `ICashReceiptApprovalService.RejectOnDecisionDayAsync` books the reversal on the Istanbul business day of the decision (FNS-D214). Known limit: the date is part of the rejection's idempotency payload, so a same-key retry after the business day changed answers 409 instead of a replay (no second reversal). No delegation lease is offered for this purpose (503 with a `delegationId`). Shell capability `finance.cash-receipt.work-decision` (Finance shell 1.37) |
 | No future date in the cash book (FNS-D216, FNS-D217, 15 December 2026) | Every write to the cash book is dated no later than the company business day (`FinanceBusinessDay`, Europe/Istanbul of the server clock) at the moment it is written (FNS-D217, Sinan: "kasaya yazan her işlem"). The paths: cash receipt draft save and record (`ReceiptDraftService`, the stored date checked again with the record clock); cash payment draft save and record (`ManualBankPaymentService`); cash expense payment draft save and record (`ExpensePaymentService`, `SourceKind` Cash); cash transfer preview and commit when either leg is cash (`CashTransferService`); the reversal of a cash receipt at proposal and at approval, when it is booked (`ReversalProposalService`); the reversal of a cash payment at proposal and at approval (`PaymentReversalProposalService`). A later date is refused with 422 `cash_movement_future_dated` on the date field before anything is written (not terminal: the idempotency key stays free); when the business day cannot be resolved the answer is 503 `finance_business_day_unavailable`. The cash receipt rejection (FNS-D214) is always booked on the decision's business day, and a cash opening balance already refuses an as-of date after today (FNS-D86, `opening_as_of_date_in_future`). Bank receipts, bank payments, bank expense payments, bank-only transfers and bank reversals keep their own date rule. `FinanceCashMovementDate` is the single check; its `Decide` seam pins the 503 branch in unit tests (the zone always resolves on the test hosts, so the `RejectOnDecisionDayAsync` 503 branch is covered by the same `FinanceBusinessDay` answer, not by a separate test) |
+
+## IP-27: yayında olmayan dokuz Finans bildiriminin açılması (Shell 1.38)
+
+Sinan kararı (Issue #1189 yorum 7739934987 madde 3, yorum 7740303026): koddaki staged (`ImplementationAvailable:
+false`) ekranlar kabul kanıtıyla normal sunucuda yayına alınır; izin verilmez. Finance 1.38 şu dokuz bildirimi kimlik,
+rota, ekran, izin, bağlam ve kapsam değiştirmeden yayımlar:
+
+| Ekran | Bildirim | İzin (hepsi şirket geneli) |
+|---|---|---|
+| F-47 Krediler `/finans/krediler` | `finance.credits.workspace`; kontroller `.propose`, `.approve` | `finance.credits.read` (+ `.propose` / `.approve`) |
+| F-005 Resmî satış faturaları `/finans/resmi-satis-faturalari` | `finance.official-sales-invoices.record`; kontrol `.withdraw` | `.record` (+ `.withdraw`) |
+| F-005 onay `/finans/resmi-satis-faturasi-onaylari` | `finance.official-sales-invoices.approve` | `.approve` |
+| F-32 döviz defter değeri hazırla / onay | `finance.cash-exchange-book-values.prepare` / `.approve` | `accounting.normal-journal.draft.create` / `.approve` |
+| F-32 cari bakiye devri `/finans/cari-bakiye-devri` | `finance.party-balance-transfers.record` | `.record` + `finance.party-ledger.read` + `.amount.read` |
+
+Kabul kanıtı: gerçek SQL izin matrisi
+`FinanceShellCapabilitySqlServerRelationalAcceptanceTests.The_published_IP27_Finance_screens_open_only_for_their_exact_company_wide_permission_sets`
+(her AND tarafı tek başına, şirket ayrımı, saha kapsamı) ve `fin01` tarayıcı suite'inde
+`fin01-ip27-published-screens.spec.ts` (hazırlayan/onaylayan ayrımı, yetkisiz persona için not-found). İzinler yalnız
+suite'in SENTETIK tek kullanımlık personalarındadır; gerçek rol, S-1a rol paketi (ROL-D30) veya üretim kullanıcısı
+bu PR'la izin almaz. Kredi kullanım/geri ödeme/tahakkuk akışı FIN-SC47'deki PARTIAL kapsamında kalır.

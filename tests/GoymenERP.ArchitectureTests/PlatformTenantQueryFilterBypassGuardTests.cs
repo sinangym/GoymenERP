@@ -415,8 +415,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
                 // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
-                // IP-27 Finance 1.38: +1 shell grant-matrix SQL fact and its note line, ordinal-sorted (919ab6da -> e2b48c27).
-                "e2b48c27f52c812f82495666be04bfb50a1ac1303b65289783add9c480d46656",
+                "919ab6da42e4e8e0ceeb129334876b968402c7ae55607985c2afb199cb9433f0",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).

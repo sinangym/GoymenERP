@@ -49,8 +49,11 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
     public const string OwnerId = "PURCHASING";
     public const string SupplierConfirmationCapabilityId = "purchasing.supplier-confirmation.record";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.27";
+    public const string OwnerContractVersion = "1.28";
     // 1.26 ALS-D133: independent service acceptance purpose route; registration grants nothing.
+    // 1.28 IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): the incoming invoice list and detail
+    // routes and their five controls (import, match, variance approval, finalization, unordered commercial review) are
+    // published with ids, routes, permissions, context and scope unchanged; no role or user receives any name here.
     public const string UnorderedServiceControlCapabilityId = "purchasing.unordered-service-control.decide";
     public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
     public const string UnorderedAcceptanceRecordCapabilityId = "purchasing.unordered-acceptances.record";
@@ -122,7 +125,7 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
         var invoiceDetail = new ShellCapabilityDeclaration(InvoiceDetailCapabilityId, InvoiceDetailCapabilityId,
             "/satinalma/faturalar/:invoiceId", "P-INV-DETAIL", ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
             ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-            [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead], ImplementationAvailable: false);
+            [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead], ImplementationAvailable: true);
         var invoiceList = invoiceDetail with { CapabilityId = InvoiceListCapabilityId, RouteId = InvoiceListCapabilityId,
             RoutePath = "/satinalma/faturalar", ScreenId = "P-INV-LIST", RoutePrecedence = ShellCapabilityRoutePrecedence.Static };
 

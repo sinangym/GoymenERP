@@ -35,9 +35,9 @@ public sealed partial class LogisticsShellCapabilityProvider
         ];
     }
 
-    // A declaration grants nothing; real SQL/browser/failure acceptance is still required.
+    // IP-27 (1.18): published after their real-SQL grant matrix and browser acceptance; a declaration grants nothing.
     private static ShellCapabilityDeclaration SubcontractDeclaration(string id, string path, string screen,
         ShellCapabilityRoutePrecedence precedence, IReadOnlyCollection<string> permissions) => new(id, id, path, screen,
             precedence, ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-            permissions, ImplementationAvailable: false);
+            permissions, ImplementationAvailable: true);
 }
