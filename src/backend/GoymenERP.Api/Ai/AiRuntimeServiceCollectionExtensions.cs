@@ -44,6 +44,8 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiExternalProtocolAdapterV1, OpenAiChatCompletionsProtocolAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiExternalProtocolAdapterV1, AnthropicMessagesProtocolAdapter>());
         services.TryAddSingleton<IAiExternalTransportV1, NoEgressAiExternalTransport>();
+        // AI-D78: the single last gate is the only service that holds the wire; every external caller receives the gate.
+        services.TryAddSingleton<AiExternalEgressGateV1>();
         services.TryAddSingleton<IErpSecretReaderV1, EnvironmentErpSecretReader>();
         services.TryAddScoped<IAiExternalEgressPolicySourceV1, UnconfiguredAiExternalEgressPolicySource>();
         // AI-D78: the masker's company lists and the image inspector. Both closed until the owner read ports and a local
