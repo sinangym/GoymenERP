@@ -40,7 +40,7 @@ The goymenerp environment allows `auth.openai.com`, `chatgpt.com`, `api.openai.c
 
 ```bash
 git fetch -q origin +refs/heads/main:refs/remotes/origin/main   # repository root; gpt.sh runs as root: main's copy,
-G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review
+G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review (except its selftest, below)
 git show refs/remotes/origin/main:.claude/skills/gpt-subagent/gpt.sh > "$G" && chmod 700 "$G"
 "$G" setup                                    # Codex CLI, user "codexgpt", public CA bundle copy
 "$G" login > "$SCRATCH/codex_login.log" 2>&1  # Bash tool with run_in_background; SCRATCH = your scratchpad
@@ -83,8 +83,8 @@ not log yours in. `"$G" status` shows the login.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file (also the identifiers inside its tokens, unless they occur in the commit)
   (also reversed, base64, hex, split by whitespace or quotes, and for values of 16+ characters with 8+ letters and digits split by any separators), a known token shape or a long random-looking string that does not occur in the commit
-  (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy; more than 50 such strings, or a lookup over 60 s, withholds); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
-  GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, and
+  (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy; more than 50 such strings, or a lookup over 60 s, withholds); it also withholds when the login file cannot be read. A log that fails withholds the answer too (GPT may
+  have handled a login value; a log with many random-looking strings, e.g. after reading a lockfile, also fails: give such a task a narrower brief). The login is read as `codexgpt` with a timeout (never by root) before and after the run, and
   values from both are checked. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
   commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit, or with a symlink that resolves outside the copy), 3 withheld, 4 Codex failed or its answer could not be read (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released; a no-verdict run keeps 6), 5 lockdown or lock cannot be
@@ -95,7 +95,9 @@ not log yours in. `"$G" status` shows the login.
   usage refusals (exit 2, each for its own reason; a selftest call that would reach the lock stops there), the
   signature line, and the secret check (plain, reversed, base64 and urlsafe base64 (both also caught by the separator-free comparison), upper and lower hex, split by
   spaces or dots, token claims, token shape, opaque string, unreadable login), each withheld by its own rule. Run it
-  after changing `gpt.sh` and record the result in the PR.
+  after changing `gpt.sh` and record the result in the PR: the changed copy's `selftest` is the one mode that may run
+  from a branch (copy the branch's file to the scratchpad and run only `selftest`; it calls no model, takes no lock and
+  uses a fake login); every other mode runs main's copy.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` (it waits at most 60 s for a running task and then ends 5: end that task or log out again; the ChatGPT-side step below works regardless), ask Sinan to end
