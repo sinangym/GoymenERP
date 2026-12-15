@@ -212,7 +212,12 @@ function ManualBankPaymentCreateRoute() {
   }
   const names = ['partyId', 'companyAccountId', 'treasuryAccountId', 'currencyId', 'profileId', 'profileVersion']
   const hasEntryQuery = names.some((name) => query.has(name))
-  if (!hasEntryQuery) {
+  // The Cari card opens the start page for one account (`manualBankPaymentStartPath`): only the party pair is named.
+  const partyOnly = names.slice(2).every((name) => !query.has(name)) && query.has('partyId') && query.has('companyAccountId')
+  if (!hasEntryQuery || partyOnly) {
+    if (partyOnly && (!isBoundUuid(partyId) || !isBoundUuid(companyAccountId))) {
+      return <StateBlock state={{ kind: 'not-found' }} subject="giden ödeme başlangıç bağlamı" />
+    }
     const continueWith = (entry: ManualBankPaymentEntryContext) => {
       const params = new URLSearchParams({
         partyId: entry.partyId,
@@ -224,7 +229,8 @@ function ManualBankPaymentCreateRoute() {
       })
       navigate(`${FINANCE_ROUTE.manualBankPaymentsCreate}?${params.toString()}`)
     }
-    return <ManualBankPaymentStartPage companyId={context.companyId} onContinue={continueWith} />
+    return <ManualBankPaymentStartPage key={query.toString()} companyId={context.companyId} onContinue={continueWith}
+      initialParty={partyOnly && isBoundUuid(partyId) && isBoundUuid(companyAccountId) ? { partyId, companyAccountId } : null} />
   }
   if (!isBoundUuid(partyId) || !isBoundUuid(companyAccountId)
     || !isBoundUuid(treasuryAccountId) || !isBoundUuid(currencyId) || !isBoundUuid(profileId)

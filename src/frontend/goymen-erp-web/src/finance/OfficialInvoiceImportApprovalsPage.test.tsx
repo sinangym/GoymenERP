@@ -101,7 +101,7 @@ describe('official invoice checker journey', () => {
       createIdempotencyKey={() => 'stable-key'} onApprovedSource={() => undefined} />)
     fireEvent.click(await screen.findByRole('button', { name: 'İncele' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     await waitFor(() => expect(approve).toHaveBeenCalledTimes(2))
     expect(approve.mock.calls[0]).toEqual([pending.batchId, '1', 'stable-key', expect.any(AbortSignal)])
@@ -186,10 +186,10 @@ describe('official invoice checker journey', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'İncele' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
 
-    expect(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Onaylanan kaynağı aktar' })).toBeNull()
     expect(selected).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     await waitFor(() => expect(approve).toHaveBeenCalledTimes(2))
     expect(approve.mock.calls[0]).toEqual([pending.batchId, '1', 'frozen-key', expect.any(AbortSignal)])
@@ -238,7 +238,7 @@ describe('official invoice checker journey', () => {
       createIdempotencyKey={() => 'reauth-key'} onApprovedSource={selected} />)
     fireEvent.click(await screen.findByRole('button', { name: 'İncele' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     await waitFor(() => expect(approve).toHaveBeenCalledTimes(2))
 
     view.rerender(<ApprovalPage client={client}
@@ -250,7 +250,7 @@ describe('official invoice checker journey', () => {
     expect(screen.queryByText('1250.50')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Onaylanan kaynağı aktar' })).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: 'İncele' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     await waitFor(() => expect(approve).toHaveBeenCalledTimes(3))
     for (const call of approve.mock.calls) {
@@ -274,7 +274,7 @@ describe('official invoice checker journey', () => {
       createIdempotencyKey={() => 'committed-lost-key'} onApprovedSource={selected} />)
     fireEvent.click(await screen.findByRole('button', { name: 'İncele' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
-    expect(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeTruthy()
 
     view.rerender(<ApprovalPage client={client}
       context={{ ...context, requestFenceGeneration: 6, capabilityGeneration: '12',
@@ -283,7 +283,7 @@ describe('official invoice checker journey', () => {
     expect(await screen.findByText('Onay bekleyen kaynak yok.')).toBeTruthy()
     expect(screen.getByTestId('approval-location').textContent).toBe(OFFICIAL_INVOICE_IMPORT_APPROVALS_ROUTE)
     expect(getPending).toHaveBeenCalledTimes(1)
-    const recover = await screen.findByRole('button', { name: 'Aynı onay anahtarıyla sonucu yeniden oku' })
+    const recover = await screen.findByRole('button', { name: 'Aynı onayın sonucunu yeniden oku' })
     fireEvent.click(recover)
 
     await waitFor(() => expect(approve).toHaveBeenCalledTimes(2))

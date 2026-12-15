@@ -32,7 +32,7 @@ export const CREDIT_TEXT = {
   legacy: 'Bu eski kaydın kaynak profili veya gerekli belge alanları eksik. Kayıt değiştirilmedi; kaynak incelenmeden yeni onay verilemez.',
   notDocumented: 'Belgede belirtilmemiş', tolerance: 'Sunucunun kullandığı para birimi en küçük birimi',
   totals: 'Sunucunun doğruladığı toplamlar', feesIncluded: 'Dahil masraf toplamı', feesSeparate: 'Ayrı masraf toplamı',
-  unknown: 'Komutun sonucu doğrulanamadı. Form kilitlendi; aynı anahtarla yeniden sorgulayın.', resend: 'Aynı isteği yeniden gönder',
+  unknown: 'Komutun sonucu doğrulanamadı. Form kilitlendi; sayfayı yenilemeyin, aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.', resend: 'Aynı isteği yeniden gönder',
   done: 'İşlem kaydedildi.', refused: 'İşlem uygulanmadı.', noCurrency: 'Bu işlem için tanımlı para profili bulunamadı. Ayarlar yetkilisi kaynak profili tanımlamalıdır.',
   sourcePlanNotice: 'Faiz, vergi ve taksit tutarları kaynaktan girilir. Ekran tutar veya tolerans hesaplamaz. Dahil ve ayrı masrafları belgedeki biçimiyle işaretleyin.',
 } as const

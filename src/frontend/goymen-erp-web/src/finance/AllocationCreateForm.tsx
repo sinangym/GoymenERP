@@ -128,7 +128,7 @@ export function AllocationCreateFields(props: AllocationCreateFieldsProps) {
         onChange={(event) => props.onReason(event.target.value)} />
     </label>
     <button type="submit" disabled={props.frozen ? !props.unknown : !props.canSubmit}>
-      {props.unknown ? 'Aynı anahtarla yeniden dene' : 'Dağıtım oluştur'}
+      {props.unknown ? 'Aynı isteği yeniden dene' : 'Dağıtım oluştur'}
     </button>
     {props.message === null ? null : <p role="status">{props.message}</p>}
   </form>
@@ -262,7 +262,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
       setAmount(body.amount.replace('.', ','))
       setReason(body.reason)
       setEconomicDate(body.economicDate ?? '')
-      setMessage('Önceki gönderimin sonucu bilinmiyor; yalnız aynı anahtar ve içerikle yeniden deneyebilirsiniz.')
+      setMessage('Önceki gönderimin sonucu bilinmiyor. İçeriği değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden deneyin.')
     }
   }, [slot])
 
@@ -297,7 +297,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
     }
     if (result.kind === 'settlement' && result.settlement.type === 'unknown') {
       setPending(markAllocationCreateAttemptUnknown(slot, attempt.snapshot.key))
-      setMessage('Sonuç bilinmiyor; aynı anahtar ve içerik korunuyor.')
+      setMessage('Sonuç bilinmiyor; aynı istek ve içerik korunuyor.')
       return
     }
     if (wasUnknown && ((result.kind === 'settlement' && result.settlement.type === 'refused'
