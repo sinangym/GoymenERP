@@ -142,7 +142,7 @@ export const ORDER_LIST_TEXT = {
   quantityUnavailable: '—',
 } as const
 
-/** hubvogal H-12: the receipt badge's one Turkish wording (tone: purchaseOrderReceipt.ts). */
+/** hubvogal H-12: the receipt badge's one Turkish wording (tone: `PURCHASE_ORDER_RECEIPT_TONE` in purchaseOrderStatus.ts). */
 export const PURCHASE_ORDER_RECEIPT_LABEL: Record<PurchaseOrderReceiptState, string> = {
   None: 'Kabul yok',
   Partial: 'Kısmi kabul',

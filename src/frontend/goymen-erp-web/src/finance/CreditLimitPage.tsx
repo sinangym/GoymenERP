@@ -35,6 +35,7 @@ import type {
   CreditLimitRecord,
 } from './CreditLimitContract'
 import { financePartyLabel } from './partyLabel'
+import { PartyPicker, type PartyPickerChoice } from '../cari/PartyPicker'
 import { useCreditLimitAttempt, type CreditLimitAttempt, type CreditLimitAttemptBinding } from './CreditLimitCommand'
 import {
   fetchCreditLimitAccount,
@@ -607,9 +608,9 @@ function ProposalDecision({ binding, scope, proposal, target }: {
 }
 
 /**
- * An account with no limit yet: Cari owns parties and accounts, so this screen offers no picker and names the two
- * identities as typed. The server checks that the account belongs to the party and may carry a limit; revision "0"
- * says "no limit was ever effective here".
+ * An account with no limit yet: the account is chosen in Cari's own search-and-choose box (`PartyPicker`, the Cari list
+ * read of the active company), never typed as identities. The server checks that the account belongs to the party and
+ * may carry a limit; revision "0" says "no limit was ever effective here".
  */
 function NewAccountLimit({ binding, scope, candidates, canApprove, onRetryCandidates, onClose }: {
   readonly binding: CreditLimitAttemptBinding
@@ -619,21 +620,18 @@ function NewAccountLimit({ binding, scope, candidates, canApprove, onRetryCandid
   readonly onRetryCandidates: () => void
   readonly onClose: () => void
 }) {
-  const [partyId, setPartyId] = useState('')
-  const [companyAccountId, setCompanyAccountId] = useState('')
+  const [chosen, setChosen] = useState<PartyPickerChoice | null>(null)
   const [target, setTarget] = useState<LimitTarget | null>(null)
   const [error, setError] = useState(false)
 
   const confirm = (event: FormEvent) => {
     event.preventDefault()
-    const party = partyId.trim().toLowerCase()
-    const account = companyAccountId.trim().toLowerCase()
-    if (!isBoundUuid(party) || !isBoundUuid(account)) {
+    if (chosen === null || !isBoundUuid(chosen.partyId) || !isBoundUuid(chosen.companyAccountId)) {
       setError(true)
       return
     }
     setError(false)
-    setTarget({ partyId: party, companyAccountId: account, revision: '0' })
+    setTarget({ partyId: chosen.partyId, companyAccountId: chosen.companyAccountId, revision: '0' })
   }
 
   return <section className={styles.detail} aria-labelledby={NEW_HEADING_ID} data-testid="finance-credit-limit-new">
@@ -641,17 +639,9 @@ function NewAccountLimit({ binding, scope, candidates, canApprove, onRetryCandid
     {target === null
       ? <form className={styles.form} onSubmit={confirm} noValidate>
           <p className={styles.hint}>{T.newHint}</p>
-          <div className={styles.field}>
-            <label htmlFor="credit-limit-new-party">{T.partyId}</label>
-            <input id="credit-limit-new-party" type="text" autoComplete="off" value={partyId}
-              onChange={(event) => setPartyId(event.target.value)} aria-invalid={error} />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="credit-limit-new-account">{T.companyAccountId}</label>
-            <input id="credit-limit-new-account" type="text" autoComplete="off" value={companyAccountId}
-              onChange={(event) => setCompanyAccountId(event.target.value)} aria-invalid={error} />
-          </div>
-          {error ? <p className={styles.error} role="alert">{T.identityInvalid}</p> : null}
+          <PartyPicker id="credit-limit-new-party" companyId={binding.companyId} label={T.party} value={chosen}
+            error={error ? T.partyRequired : null}
+            onChange={(choice) => { setChosen(choice); if (choice !== null) setError(false) }} />
           <div className={styles.actions}>
             <Button type="submit" variant="secondary">{T.open}</Button>
             <Button type="button" variant="ghost" onClick={onClose}>{T.close}</Button>

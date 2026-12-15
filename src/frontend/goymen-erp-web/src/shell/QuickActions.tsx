@@ -4,8 +4,8 @@
  * gate), so no new permission is added; the opened screen and the backend authorize again. With none, the row is not
  * drawn at all.
  *
- * "Raporlar" has no capability of its own (NEEDS-SINAN #1189): it is drawn while the server's report catalogue lists at
- * least one report for this actor — the same read the home charts already use.
+ * "Raporlar" has no capability of its own: like its sidebar entry it is drawn for every signed-in actor (SINAN-CEVAP
+ * 7708216129 md.1, #1189). The report centre lists only what the server lets this actor read and says so when nothing.
  */
 import { Link } from 'react-router'
 import { useShellState } from './shellContext'
@@ -16,7 +16,6 @@ import { useSalesPoolCapability } from '../sales/poolCapabilities'
 import { SALES_POOL_ROUTE } from '../sales/capabilities'
 import { APPROVAL_SOURCES, WORK_ROUTE } from '../work/workText'
 import { WORK_INBOX_CAPABILITIES } from '../work/workInboxKinds'
-import { useReportCatalog } from '../reporting/useReportCatalog'
 import { REPORTING_ROUTE } from '../reporting/reportingContract'
 import styles from './QuickActions.module.css'
 
@@ -29,7 +28,6 @@ interface QuickAction {
 export function QuickActions() {
   const shell = useShellState()
   const canCreateQuote = useSalesPoolCapability('quotesCreate')
-  const { catalog } = useReportCatalog()
   if (capabilityFailClosed(shell)) return null
 
   // Onaylarım: the same rule as the home page's own entry — a module approval list, else the Work inbox.
@@ -42,7 +40,7 @@ export function QuickActions() {
       ? [{ key: 'order', label: T.newOrder, path: CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate] }] : []),
     ...(approvalSources || inbox
       ? [{ key: 'approvals', label: T.approvals, path: approvalSources ? WORK_ROUTE.approvals : WORK_ROUTE.queue }] : []),
-    ...((catalog?.reports.length ?? 0) > 0 ? [{ key: 'reports', label: T.reports, path: REPORTING_ROUTE.center }] : []),
+    { key: 'reports', label: T.reports, path: REPORTING_ROUTE.center },
   ]
   if (actions.length === 0) return null
   return (

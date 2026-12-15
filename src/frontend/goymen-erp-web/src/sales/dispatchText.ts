@@ -26,9 +26,12 @@ export const DISPATCH_TEXT = {
     none: '—',
     identifier: 'Kimlik',
     filterAll: 'Tümü',
-    invoicingNoSource:
-      'Faturalanma durumu henüz izlenmiyor: fatura kaydı bu sürümde yok, bu yüzden bir pay faturalanmış ya da faturalanmamış gösterilmez.',
-    noAmounts: 'Tutar, KDV ve toplam bu ekranda gösterilmez; sipariş toplamları hesaplayıcısı geldiğinde sunucudan okunacak.',
+    invoicingNotShown:
+      'Bu listede bir sevk payının faturalanıp faturalanmadığı gösterilmez; sunucu bu liste için faturalanma durumunu bildirmiyor. ' +
+      'Kesilen faturalar “Satış faturaları” ekranında ve siparişin “Faturalar” sekmesinde görülür.',
+    noAmounts:
+      'Tutar, KDV ve toplam bu listede gösterilmez; fatura taslağı hazırlandığında sunucunun hesapladığı tutarlar fatura ' +
+      'ayrıntısında görülür.',
     nav: 'Satış irsaliye ve fatura ekranları',
     dispatchesTab: 'Sevkiyat / İrsaliyeler',
     candidatesTab: 'Faturaya Hazır',
@@ -59,6 +62,9 @@ export const DISPATCH_TEXT = {
     intro:
       'Onaylı irsaliyelerin sevk payları; aynı şirket ve cari hesapta para birimi, kur (sevk gününden önceki iş günü TCMB kuru; TL siparişte yok) ve vade tarihi aynı olanlar müşteri başına en büyük uyumlu grup olarak önerilir. Grubu bölmek ve kısmi miktar seçmek fatura taslağında yapılacak.',
     subject: 'faturaya hazır sevk payları',
+    alreadyInvoicedNote:
+      'Daha önce faturaya alınmış bir sevk payı bu listede de görünebilir; aynı pay ikinci kez faturaya alınmak istenirse sunucu ' +
+      'reddeder.',
     group: (index: number) => `Grup ${index}`,
     customer: 'Müşteri',
     currency: 'Para birimi',

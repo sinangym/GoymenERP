@@ -1308,18 +1308,40 @@ SINAN-CEVAP 7655514554:
   dağıtımdan önce. Altın örnek: fatura 100, karşılıksız çek 100, portföy çeki 100 → evraklı risk 100 (önceden 200). Çift
   düşme yoktur: satış riski = max(0, bakiye − karşılık) + evraklı; karşılıksız çekin sınırlı tutarı ikisinde de aynıdır ve
   portföy çeklerinin bıraktığı alacağı geçmez.
+  **SINAN-CEVAP 7708109041 ("Açılış ve canlı aynı davranır"):** bağlı karşılıksız evrak (açılış `KarsiliksizEvrak` bağı ve
+  #1365'in yeniden açılan kalemi) de aynı havuzdan pay alır. Havuz (döviz başına, en az 0) = bağsız açık kalemler (bu hesabın
+  payıyla) + her bağlı evrakın havuz payı s − karşılık kümesindeki portföy/banka yüzleri. s = min(r, kalemin bu hesaptaki devir
+  payı); r = evrakın kalanı (yüz − tahsil). Dağıtım iki geçiştir, her biri en eskiden: önce bağlı evrak min(s, havuz) + (r − s),
+  sonra bağsız canlı evrak min(yüz, havuz). Altın örnek: KarsiliksizEvrak 100 + açılış evrakı 100 + portföy çeki 100 → evraklı
+  risk 100 (önceden 200). Havuz durum adımı atmaz: bağlı evrakın 4/5 ↔ 10 adımı yalnız kaleminin kalanına bağlıdır. Bugünkü
+  risk görünümü bağlı evrakta da bu tutarı gösterir; geçmiş günün görünümü değişmez.
+  **SINAN-CEVAP 7709839625 madde 1 ("Karşılanmasın, risk tam kalsın"):** karşılıksız evrakın alacağı bakiye devriyle başka
+  cariye geçmişse, eski hesabın portföy/banka çeki o alacağı karşılamaz ve risk düşmez. Bağlı evrakta kalemin devredilen kısmı
+  (r − s) havuz dışında tam sayılır (örnek: yeniden açılan 100'ün tamamı devredilmiş, aynı hesapta portföy 100 → evrak 100,
+  evraklı risk 200; 40'ı devredilmiş → evrak 40, risk 140). Bağsız evrakın havuzu zaten yalnız bu hesabın payını içerir:
+  devredilen alacak havuzda yoktur, karşılık yalnız bu hesapta kalan alacağı düşürür. Devir yüzünden havuzun küçülmesi
+  karşılık değil, SINAN-CEVAP 7697199223 madde 3 sınırıdır.
+  **Değişmezlik:** karşılık yoksa her evrakın tutarı öncekiyle birebir aynıdır; bu, bakiye devriyle kalemi başka cariye geçmiş
+  bağlı evrak için de geçerlidir (s + (r − s) = r).
+  **ASSUMPTION-P2E3E-1, geri alınabilir uygulama ayrıntısı:** "önce bağlı, sonra bağsız" sırası. Tek karışık sırada toplam
+  değişmezdi, yalnız evrak başına bölüşüm değişirdi: eski bir bağsız çek, bağlı evrakın kendi kaleminin payını alabilirdi.
+  **Teminat hesabı görünümü (#1384 review A P3-1):** aynı hesapta iki carinin (bağlı ya da bağsız) karşılıksız evrakı varsa tek
+  havuz kurulamaz; evraklı risk okunamaz (`finance_documentary_risk_unreadable`) döner, tahmin edilmez.
   **SINAN-CEVAP 7699654748:** kredi paneli (ve teminat hesabı görünümü) evraklı riski satış riskiyle aynı kuralla
   (`FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync`, tek yer) gösterir; iki rakam aynıdır. Geçmiş tarihli
   çek/senet risk görünümü (`GET /api/v1/finance/customer-instruments/risk`) bağsız canlı karşılıksız evrakı tam tutarıyla
   gösterir ve böyle bir evrak gösterildiğinde yanıtta `uncappedDishonoured = true` döner; ekran (Çek/senet riski bloğu ve
   ana sayfa risk kartı) "geçmiş tarihte sınır uygulanmaz" notunu yalnız o zaman gösterir. Bugünkü satış riskinde sınır sürer.
+  SINAN-CEVAP 7711195449: not bağlı karşılıksız evrakı (`KarsiliksizEvrak` ve yeniden açılan kalem) da kapsar; geçmiş günde
+  o günkü kalanıyla, havuz uygulanmadan gösterilen bağlı evrak da bayrağı açar. Yalnız metin değişir, rakamlar aynı kalır.
   **Geri alınabilir uygulama ayrıntıları** (karar değil, değiştirilebilir): "en eski" sırası karşılıksız günü (`StatusChangedOn`),
   sonra vade, sonra kimliktir; bağlanmamış açılış 4/5 evrakı sınırsız ve tam tutarıyla kalır; havuz yalnız açık alacak
   kalemlerinden oluşur (dağıtılmamış tahsilat dağıtılana kadar düşmez); bakiye devriyle bu hesaba gelen ve evrakı başka hesapta
   duran bağlı kalem bu hesabın havuzunda sayılır; müşteriye iade edilmiş (`ReturnedToCustomer`) açılış evrakının hâlâ açık
   yeniden açılan kalemi bir evrakı karşılamadığı için havuzda kalır (bağlı sayılan kalemler yalnız 4/5'teki evrakınkilerdir).
   Tarihli risk görünümünde "bugün" kuralı: istenen gün şirket iş günü bugün veya sonrasıysa sınır uygulanır, öncesiyse
-  uygulanmaz (iş günü okunamazsa uygulanmaz ve not çıkar).
+  uygulanmaz (iş günü okunamazsa uygulanmaz ve not çıkar). ASSUMPTION-RISKNOT-1 (#1189 7726879927): bağlanmamış açılış 4/5
+  karşılıksız evrakı geçmiş tarihli risk notunu açmaz (satış riskinde zaten tam tutar; sınır uygulanmaz).
 - **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
   (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
   Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
