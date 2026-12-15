@@ -33,13 +33,51 @@ public sealed class AiPersonalDataBoundaryTests
         foreach (var written in new[] { "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL" })
         {
             var text = "SENTETIK " + written;
-            Assert.False(session.Inspect(text).IsClean);
             var masked = session.MaskFreeText(text);
             if (masked is null) continue;
             var digits = new string(masked.Replace(token, " ", StringComparison.Ordinal).Where(char.IsAsciiDigit).ToArray());
             Assert.DoesNotContain("3212345", digits, StringComparison.Ordinal);
             Assert.True(session.Inspect(masked).IsClean);
         }
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 40 adet 1.250,00 TL", "40", "1.250,00")]
+    [InlineData("SENTETIK 100 adet 25.000 TL", "100", "25.000")]
+    [InlineData("SENTETIK 500 kg 1.250.000 TL", "500", "1.250.000")]
+    [InlineData("SENTETIK 1.250 adet, 2.500 adet", "1.250", "2.500")]
+    [InlineData("SENTETIK 3 palet 2.400 kg 15.01.2027", "2.400", "15.01.2027")]
+    [InlineData("SENTETIK 1 adet 1.250,00 TL", "1", "1.250,00")]
+    public void With_the_unit_closed_an_order_line_goes_with_only_the_unit_masked_also_when_written_back(
+        string text, string first, string second)
+    {
+        using var session = Session(AiEgressContentTypeV1.Unit);
+
+        var masked = session.MaskFreeText(text);
+        Assert.NotNull(masked);
+        Assert.Contains(first, masked, StringComparison.Ordinal);
+        Assert.Contains(second, masked, StringComparison.Ordinal);
+        Assert.True(session.Inspect(masked).IsClean);
+
+        // The model writes the masked line back in a later call of the same session: it still goes.
+        var again = session.MaskFreeText(masked);
+        Assert.Equal(masked, again);
+        Assert.True(session.Inspect(again!).IsClean);
+    }
+
+    [Fact]
+    public void Plain_quantities_around_a_written_back_unit_are_masked_not_refused()
+    {
+        using var session = Session(AiEgressContentTypeV1.Unit);
+
+        var masked = session.MaskFreeText("SENTETIK 1250 adet 2500 adet");
+        Assert.NotNull(masked);
+        Assert.Contains("1250", masked, StringComparison.Ordinal);
+        // Written back, two plain groups around the unit read like one split number: masked (conscious loss), never refused.
+        var again = session.MaskFreeText(masked);
+        Assert.NotNull(again);
+        Assert.DoesNotContain("1250", again, StringComparison.Ordinal);
+        Assert.True(session.Inspect(again).IsClean);
     }
 
     [Fact]

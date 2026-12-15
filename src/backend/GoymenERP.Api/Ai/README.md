@@ -73,7 +73,12 @@ joins them into one run, also when several signs follow each other ("1.250 € -
 are shielded while runs are masked and taken out before the last check; any other token-shaped text is raw text whose
 brackets and digits count. A sign after the last digit is not part of the run, so "Toplam 1.250.000 €" or
 "Tutar 1.250.000,00 (KDV dahil)" goes and is never refused. A currency sign right before the last value marks the run
-as amounts ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle does not. The colon of a two-digit clock time ("08:30") stays a
+as amounts ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle does not. A masked closed value is a unit for the check (it splits runs like
+a unit word and keeps the unit context after a list). A closed-value token written back from an earlier call of the
+same session is judged when masking: digit groups around it are judged together when every side is a plain digit
+group (so a number split by it is masked, never sent), and apart otherwise, each with the unit after it ("100
+[[kapali-deger:1]] 25.000 TL" goes). Conscious loss: plain quantities around a written-back unit ("1250
+[[kapali-deger:1]] 2500") are masked in the later call. The colon of a two-digit clock time ("08:30") stays a
 clock time unless the clock is glued to more digits by another sign. One clock time right after a date belongs to the
 date when, with it, one other value or two or more formatted amounts stay below ten digits ("15.01.2027 08:30 100
 adet", "15.01.2027 08:30, 1.250 adet"); three or more formatted amounts followed by a unit go as Sinan's list (rule A),

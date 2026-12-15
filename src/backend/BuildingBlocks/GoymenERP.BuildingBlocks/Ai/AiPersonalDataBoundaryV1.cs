@@ -143,6 +143,8 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     /// closed value, whose own mark keeps the unit context after a list (see Detect).
     /// </summary>
     private const string IssuedTokenShield = "\uE001";
+
+    private const string ClosedValueTokenPrefix = "[[kapali-deger:";
     private readonly Dictionary<string, Guid> partiesByCode = new(StringComparer.Ordinal);
     private readonly Dictionary<AiPersonalDataKindV1, int> counters = new();
     private readonly List<string> rawValues = [];
@@ -340,20 +342,29 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
             result = result.Replace(entry.PersonalTaxId!, Token(AiPersonalDataKindV1.PersonalTaxId, entry.PersonalTaxId!), StringComparison.Ordinal);
         // Tokens issued so far are shielded while number runs are judged: a token's own digits and brackets never join
         // a run, and every square bracket left in the text is raw text that separates digit groups like any other sign.
+        // A closed-value token already in the text (written back from an earlier call) stands in for a unit word: it gets
+        // its own joiner mark, so digit groups around it are judged together when they read as one plain number and
+        // apart, each with its unit, otherwise ("100 [birim] 25.000 TL").
         var shielded = new Queue<string>();
+        var closedValues = new List<string>();
         result = AiPersonalDataPatternsV1.TokenPattern().Replace(result, match =>
         {
             if (!valuesByToken.ContainsKey(match.Value)) return match.Value;
+            if (match.Value.StartsWith(ClosedValueTokenPrefix, StringComparison.Ordinal)
+                && closedValues.Count < AiPersonalDataPatternsV1.ClosedValueJoinerCapacity)
+            {
+                closedValues.Add(match.Value);
+                return AiPersonalDataPatternsV1.ClosedValueJoiner(closedValues.Count - 1).ToString();
+            }
+
             shielded.Enqueue(match.Value);
             return IssuedTokenShield;
         });
-        var beforeNumbers = result;
-        result = AiPersonalDataPatternsV1.NumberRunPattern().Replace(result, match =>
-            AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value,
-                AiPersonalDataPatternsV1.FollowedByMeasure(beforeNumbers, match.Index + match.Length)) is { } kind
-                ? Token(kind, match.Value)
-                : match.Value);
+        result = MaskNumberRuns(result);
         result = string.Concat(result.Split(IssuedTokenShield).Select((part, index) => index == 0 ? part : shielded.Dequeue() + part));
+        result = string.Concat(result.Select(character => AiPersonalDataPatternsV1.ClosedValueJoinerIndex(character) is { } index
+            ? closedValues[index]
+            : character.ToString()));
 
         foreach (var (entry, alias) in dictionary.Counterparties
                      .SelectMany(entry => AiTurkishTextV1.TitleAliases(entry.Title).Select(alias => (entry, alias)))
@@ -372,6 +383,33 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         result = AiPersonalDataPatternsV1.MaskNameShapes(result, original => Token(AiPersonalDataKindV1.PersonName, original));
         // Closed content types last: what is recognizable is masked, the rest of the text leaves (P2-a, option B).
         return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original));
+    }
+
+    private string MaskNumberRuns(string text, bool measuredAtEnd = false)
+    {
+        var context = text;
+        return AiPersonalDataPatternsV1.NumberRunPattern().Replace(text, match =>
+        {
+            var end = match.Index + match.Length;
+            var measured = AiPersonalDataPatternsV1.FollowedByMeasure(context, end) || (measuredAtEnd && end == context.Length);
+            if (!match.Value.Any(AiPersonalDataPatternsV1.IsClosedValueJoiner))
+                return AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value, measured) is { } kind ? Token(kind, match.Value) : match.Value;
+            // Plain digit groups on every side of the written-back unit read as one number: judged together.
+            var parts = match.Value.Split(match.Value.Where(AiPersonalDataPatternsV1.IsClosedValueJoiner).Distinct().ToArray());
+            if (parts.All(part => part.Trim().Length > 0 && part.All(character => char.IsAsciiDigit(character) || char.IsWhiteSpace(character))))
+                return AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value, measured) is { } joined ? Token(joined, match.Value) : match.Value;
+            // Otherwise each part is judged with the unit after it; the last one keeps the run's own context.
+            var builder = new StringBuilder();
+            var cursor = 0;
+            foreach (var joiner in match.Value.Select((character, index) => (character, index))
+                         .Where(pair => AiPersonalDataPatternsV1.IsClosedValueJoiner(pair.character)))
+            {
+                builder.Append(MaskNumberRuns(match.Value[cursor..joiner.index], measuredAtEnd: true)).Append(joiner.character);
+                cursor = joiner.index + 1;
+            }
+
+            return builder.Append(MaskNumberRuns(match.Value[cursor..], measuredAtEnd: measured)).ToString();
+        });
     }
 
     private string Token(AiPersonalDataKindV1 kind, string raw, Guid? partyId = null)
@@ -453,6 +491,21 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     private const string OtherSeparatorClass = @"[\p{P}\p{S}-[\-\p{Pd}./(),_\u00B7\u2219\u22C5]]";
 
+    /// <summary>
+    /// Private-use marks that stand in, while number runs are masked, for closed-value tokens written back from an earlier
+    /// call: one mark per token, never a digit or a sign. Input text never holds them (normalization drops private use).
+    /// </summary>
+    private const char ClosedValueJoinerFirst = '\uE100';
+    internal const int ClosedValueJoinerCapacity = 0x800;
+
+    internal static char ClosedValueJoiner(int index) => (char)(ClosedValueJoinerFirst + index);
+
+    internal static bool IsClosedValueJoiner(char character) =>
+        character >= ClosedValueJoinerFirst && character < ClosedValueJoinerFirst + ClosedValueJoinerCapacity;
+
+    internal static int? ClosedValueJoinerIndex(char character) =>
+        IsClosedValueJoiner(character) ? character - ClosedValueJoinerFirst : null;
+
     /// <summary>The run's own separators: dashes, dots, slashes, brackets, commas, underscores and middle dots.</summary>
     private const string RunSeparatorClass = @"[\-\p{Pd}./(),_\u00B7\u2219\u22C5]";
 
@@ -466,10 +519,10 @@ public static partial class AiPersonalDataPatternsV1
     /// The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).
     /// Separators count only between two digits (a sign after the last digit is not part of the run), and every square
     /// bracket left after the issued tokens are taken out counts as a separator, so digits split by a bracket pair fail
-    /// closed. The mark of a masked closed value also joins digits here: it keeps the unit context after a list, but a
-    /// closed-value token written between two digit groups never splits a number.
+    /// closed. The mark of a masked closed value is a unit here (it splits runs like a unit word); a closed-value token
+    /// written back between digit groups is judged when masking (see MaskNumberRuns).
     /// </summary>
-    [GeneratedRegex(@"[0-9](?:(?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5\[\]\uE000]|" + OtherSeparatorClass + @")*[0-9]){6,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[0-9](?:(?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5\[\]]|" + OtherSeparatorClass + @")*[0-9]){6,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -487,7 +540,7 @@ public static partial class AiPersonalDataPatternsV1
     /// punctuation or symbol (<see cref="OtherSeparatorClass"/>), optionally after a plus sign. No letter boundary: a
     /// number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|(?:[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @"))+[^\S\r\n]*(?=[0-9]|\([^\S\r\n]*[0-9])|[^\S\r\n]+(?=[0-9]|\([^\S\r\n]*[0-9]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|(?:[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5\uE100-\uE8FF]|" + OtherSeparatorClass + @"))+[^\S\r\n]*(?=[0-9]|\([^\S\r\n]*[0-9])|[^\S\r\n]+(?=[0-9]|\([^\S\r\n]*[0-9]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
 
     /// <summary>
@@ -540,7 +593,7 @@ public static partial class AiPersonalDataPatternsV1
     /// administrator closes the unit type, the unit word is already a token and the check must judge the run as the
     /// masker did.
     /// </summary>
-    [GeneratedRegex(@"\A[ \t\u00A0]*(?:\uE000|[₺$€£]|(?:" + AiClosedContentRecognizersV1.UnitWords + @")(?![\p{L}])|"
+    [GeneratedRegex(@"\A[ \t\u00A0]*(?:\uE000|[\uE100-\uE8FF]|[₺$€£]|(?:" + AiClosedContentRecognizersV1.UnitWords + @")(?![\p{L}])|"
         + AiClosedContentRecognizersV1.CurrencyWord + ")", RegexOptions.CultureInvariant)]
     private static partial Regex MeasureWordPattern();
 
@@ -666,7 +719,7 @@ public static partial class AiPersonalDataPatternsV1
         // A currency sign written right before the last value marks the list as amounts, like a currency word after it
         // ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle of the run does not.
         followedByMeasure |= CurrencyBeforeLastValuePattern().IsMatch(run);
-        run = SplitOtherSeparators(run);
+        run = SplitOtherSeparators(new string([.. run.Select(character => IsClosedValueJoiner(character) ? ' ' : character)]));
         // Rule A, Sinan's decision (Issue #1189, 7731948908, P2-1 option A): a list of at least three formatted amounts
         // ending with a unit or currency word is prices or quantities and goes whatever its length; the risk of a number
         // deliberately written that way is accepted.
