@@ -220,6 +220,7 @@ export function useDraftContext(request: DraftContextRequest | null): DraftConte
       request?.partyId ?? '',
       request?.companyAccountId ?? '',
       request?.occurredOn ?? '',
+      request?.treasuryKind ?? 'Bank',
     ],
     enabled: port !== null && bound !== null && request !== null,
     queryFn: async ({ signal }): Promise<ContextTag> => {

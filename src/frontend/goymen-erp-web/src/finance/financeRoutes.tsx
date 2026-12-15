@@ -215,10 +215,12 @@ function ManualBankPaymentCreateRoute() {
   const currencyId = one('currencyId')
   const profileId = one('profileId')
   const profileVersion = one('profileVersion')
+  // E-35: only a cash payment names its book in the entry query; a bank entry query is unchanged.
+  const treasuryKind = one('treasuryKind')
   if (context === null) {
     return <StateBlock state={{ kind: 'not-found' }} subject="giden ödeme başlangıç bağlamı" />
   }
-  const names = ['partyId', 'companyAccountId', 'treasuryAccountId', 'currencyId', 'profileId', 'profileVersion']
+  const names = ['partyId', 'companyAccountId', 'treasuryAccountId', 'currencyId', 'profileId', 'profileVersion', 'treasuryKind']
   const hasEntryQuery = names.some((name) => query.has(name))
   // The Cari card opens the start page for one account (`manualBankPaymentStartPath`): only the party pair is named.
   const partyOnly = names.slice(2).every((name) => !query.has(name)) && query.has('partyId') && query.has('companyAccountId')
@@ -234,6 +236,7 @@ function ManualBankPaymentCreateRoute() {
         currencyId: entry.currencyId,
         profileId: entry.profileId,
         profileVersion: entry.profileVersion,
+        ...(entry.treasuryKind === 'Cash' ? { treasuryKind: 'Cash' } : {}),
       })
       navigate(`${FINANCE_ROUTE.manualBankPaymentsCreate}?${params.toString()}`)
     }
@@ -242,12 +245,12 @@ function ManualBankPaymentCreateRoute() {
   }
   if (!isBoundUuid(partyId) || !isBoundUuid(companyAccountId)
     || !isBoundUuid(treasuryAccountId) || !isBoundUuid(currencyId) || !isBoundUuid(profileId)
-    || !isPositiveInt64Text(profileVersion)) {
+    || !isPositiveInt64Text(profileVersion) || (query.has('treasuryKind') && treasuryKind !== 'Cash')) {
     return <StateBlock state={{ kind: 'not-found' }} subject="giden ödeme başlangıç bağlamı" />
   }
   return <ManualBankPaymentCreatePage companyId={context.companyId}
     entry={{ partyId, companyAccountId, treasuryAccountId, currencyId,
-      profile: { profileId, version: profileVersion } }}
+      profile: { profileId, version: profileVersion }, ...(treasuryKind === 'Cash' ? { treasuryKind: 'Cash' as const } : {}) }}
     onOpen={(paymentId) => navigate(manualBankPaymentDetailPath(paymentId))} />
 }
 

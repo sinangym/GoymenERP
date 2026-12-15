@@ -246,6 +246,7 @@ export const FINANCE_WORK_DECISION_CAPABILITIES = [
   ['finance.expense-payment.work-decision', '/onaylarim/finance.expense-payment.v1/:approvalId'],
   ['finance.manual-bank-payment-reversal.work-decision', '/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId'],
   ['finance.manual-receipt-reversal.work-decision', '/onaylarim/finance.manual-receipt-reversal.v1/:approvalId'],
+  ['finance.cash-receipt.work-decision', '/onaylarim/finance.cash-receipt.v1/:approvalId'],
   ['finance.official-sales-invoice.work-decision', '/onaylarim/finance.official-sales-invoice.v1/:approvalId'],
   ['finance.official-invoice-import.work-decision', '/onaylarim/finance.official-invoice-import.v1/:approvalId'],
   ['finance.party-credit-limit.work-decision', '/onaylarim/finance.party-credit-limit.v1/:approvalId'],

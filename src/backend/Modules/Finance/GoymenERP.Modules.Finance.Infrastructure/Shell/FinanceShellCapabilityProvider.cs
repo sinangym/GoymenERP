@@ -95,7 +95,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <c>finance.treasury-balance.read</c>: each bank and cash account with its internal ledger balance in its own currency
 /// as of a chosen business date, never summed or converted across currencies (FNS-D6). The account lists stay under their
 /// own read names, measured by their endpoints. No new name; no role or user receives any name here.</para>
-/// <para>1.37 (H-3; FNS-D204): the daily cash and bank report (günlük kasa/banka raporu) opens at
+/// <para>1.37 (E-35; FNS-D207, FNS-D210, FNS-D214): a recorded cash receipt is decided in Onaylarım at
+/// <c>/onaylarim/finance.cash-receipt.v1/:approvalId</c> under <c>finance.manual-receipt.approve</c> (registered, not granted;
+/// no role or user receives it here).</para>
+/// <para>1.38 (H-3; FNS-D204): the daily cash and bank report (günlük kasa/banka raporu) opens at
 /// <c>/finans/gunluk-kasa-banka-raporu</c> under the same existing <c>finance.treasury-balance.read</c>: each bank and cash
 /// account's opening balance, the day's incoming and outgoing movements and its closing balance for one business date, from
 /// the same internal ledger, totalled per kind and currency and per currency, never across currencies (FNS-D6). Read only;
@@ -104,7 +107,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.37";
+    public const string OwnerContractVersion = "1.38";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -186,6 +189,7 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string OpeningBalanceReversalWorkDecisionCapabilityId = "finance.opening-balance-reversal.work-decision";
     public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
     public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
+    public const string CashReceiptWorkDecisionCapabilityId = "finance.cash-receipt.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
     public const string ManualBankPaymentListScreenId = "F-02-PAYMENTS";
@@ -399,6 +403,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(ManualReceiptReversalWorkDecisionCapabilityId, "finance-manual-receipt-reversal-work-decision",
                 "/onaylarim/finance.manual-receipt-reversal.v1/:approvalId", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReverseApprove]),
+            Declaration(CashReceiptWorkDecisionCapabilityId, "finance-cash-receipt-work-decision",
+                "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
             Declaration(CreditMovementWorkDecisionCapabilityId, "finance-credit-movement-work-decision",
                 "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
@@ -601,7 +608,7 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
             Declaration(TreasuryDeskCapabilityId, TreasuryDeskRouteId, TreasuryDeskRoutePath, TreasuryDeskScreenId,
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
-            // 1.37 (H-3; FNS-D204): the daily cash and bank report under the same treasury ledger balance read.
+            // 1.38 (H-3; FNS-D204): the daily cash and bank report under the same treasury ledger balance read.
             Declaration(DailyTreasuryReportCapabilityId, DailyTreasuryReportRouteId, DailyTreasuryReportRoutePath,
                 DailyTreasuryReportScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
             Declaration("finance.credit-account.work-decision", "finance.credit-account-work-decision",

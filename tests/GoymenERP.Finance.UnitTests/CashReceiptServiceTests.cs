@@ -156,6 +156,32 @@ public sealed partial class CashReceiptServiceTests
     }
 
     [Fact]
+    public async Task An_Onaylarim_rejection_books_its_reversal_on_the_Istanbul_business_day_of_the_decision()
+    {
+        await using var run = new Run();
+        var cash = await run.SeedCashAccountAsync();
+        var recorded = (await run.RecordCashAsync(cash, "500.00", "reject-today")).Resource!;
+        // 22:30 UTC on 14 December is already 15 December in Istanbul (UTC+3): FNS-D214 books the rejection day there.
+        run.Clock.Now = new DateTimeOffset(2026, 12, 14, 22, 30, 0, TimeSpan.Zero);
+
+        CommandResult rejected;
+        await using (var checker = run.Approvals(Checker))
+        {
+            rejected = await checker.Service.RejectOnDecisionDayAsync(checker.Context, Key("reject-today"),
+                new RejectCashReceiptOnDecisionDayRequest(recorded.Source.Id, recorded.Source.Version, "SENTETIK sayım farkı"),
+                CancellationToken.None);
+        }
+
+        Assert.Equal(CommandOutcome.Succeeded, rejected.Outcome);
+        Assert.Equal(CashReceiptApprovalStatusV1.Rejected, rejected.Resource!.CashApproval!.Status);
+        await using var db = run.Context();
+        var rejection = await db.ReceiptRejections.SingleAsync();
+        Assert.Equal(new DateOnly(2026, 12, 15), rejection.OccurredOn);
+        var reversal = await db.ReceiptDrafts.SingleAsync(row => row.Id == rejection.ReversalSourceId);
+        Assert.Equal(new DateOnly(2026, 12, 15), reversal.OccurredOn);
+    }
+
+    [Fact]
     public async Task A_distributed_receipt_or_an_uncovered_cash_book_refuses_the_rejection_and_writes_nothing()
     {
         await using var run = new Run();
@@ -328,7 +354,7 @@ public sealed partial class CashReceiptServiceTests
             var user = new User(actor);
             var service = new ReversalProposalService(db, companyContext, user, new AllowAll(), new OpenPeriod(), Gate,
                 collector, new FinanceReversalEnvelopes(Envelope(FinancePermissionNames.ReversePropose),
-                    Envelope(FinancePermissionNames.ReverseApprove)), TimeProvider.System, Balance);
+                    Envelope(FinancePermissionNames.ReverseApprove)), Clock, Balance);
             return new Scope<IReversalProposalService>(db, service,
                 new FinanceContext(Company, actor, $"cash-{Guid.NewGuid():N}", null));
         }
