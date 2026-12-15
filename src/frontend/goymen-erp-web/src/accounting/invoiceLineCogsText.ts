@@ -15,7 +15,7 @@ export const INVOICE_LINE_COGS_TEXT = {
   period: 'Açık dönem', transactionDate: 'İşlem tarihi', accountingDate: 'Muhasebe tarihi', valueDate: 'Valör tarihi (isteğe bağlı)',
   reason: 'Düzeltme gerekçesi', prepare: 'Düzeltme önerisini hazırla', approve: 'Satır düzeltmesini onayla',
   own: 'Hazırladığınız öneriyi başka bir muhasebe yetkilisi onaylamalı.',
-  unknown: 'Komutun sonucu kesinleşmedi. Alanlar kilitlendi; aynı anahtar ve içerikle yeniden gönderin.',
+  unknown: 'Komutun sonucu belirsiz; alanlar kilitli. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı içerikle yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   resend: 'Aynı komutu yeniden gönder', refused: 'İşlem tamamlanmadı', done: 'İşlem kaydedildi.',
   noOptions: 'Onaylı hesap planı veya seçilebilir açık dönem yok.', version: 'Satır sürümü',
   classes: { 1: 'Ticari mal', 2: 'Mamul' }, statuses: { Prepared: 'Onay bekliyor', Approved: 'Onaylandı' },

@@ -66,7 +66,20 @@ public sealed partial class PurchaseOrder
     /// a header revision, API-12/A2b).
     /// </summary>
     public PurchaseOrderMoney? Money { get; }
-    public long Version { get; private set; } = 1;
+    /// <summary>
+    /// The order's version. KLN-D130: EVERY version step — each command, and each recorded step a rebuild replays — clears the
+    /// rejection mark (<see cref="Rejection"/>): any change of a rejected order sends it back to the approval inbox. Only
+    /// <see cref="Reject"/> sets the mark, after its own step.
+    /// </summary>
+    public long Version
+    {
+        get;
+        private set
+        {
+            field = value;
+            Rejection = null;
+        }
+    } = 1;
 
     /// <summary>
     /// A2a-5a (ALS-D3, Fable F-015): the actor who prepared (opened) the order — the maker. The approver must be a different actor
@@ -239,6 +252,7 @@ public sealed partial class PurchaseOrder
         RequireVersion(expectedVersion);
         var actor = RequireActor(approvedBy, nameof(approvedBy));
         RequireStatus(PurchaseOrderStatus.Draft, PurchasingRuleCodes.OrderNotDraft, "Yalnız taslak sipariş onaylanabilir.");
+        RequireNotRejected();
         RequireSupplierRevisionPrices();
         if (lines.Count == 0)
         {
@@ -277,6 +291,8 @@ public sealed partial class PurchaseOrder
     private void ApproveCore(long expectedVersion, string approvedBy, DateTimeOffset now, Guid functionalCurrencyId)
     {
         RequireVersion(expectedVersion);
+        // KLN-D130: a rejected order is refused before any approval prerequisite is measured.
+        RequireNotRejected();
         var functional = Identity.Require(functionalCurrencyId, nameof(functionalCurrencyId));
         if (Status == PurchaseOrderStatus.Draft && Money is { } money && money.CurrencyId != functional
             && (ExchangeRate is null || ExchangeRate.TargetCurrencyId != functional))
@@ -307,6 +323,7 @@ public sealed partial class PurchaseOrder
     {
         ArgumentNullException.ThrowIfNull(theoreticalKilograms);
         RequireVersion(expectedVersion);
+        RequireNotRejected();
         var pending = lines.Where(line => line.NeedsTheoreticalKilograms && line.TheoreticalKilograms is null).ToArray();
         if (theoreticalKilograms.Keys.Any(id => pending.All(line => line.Id != id)))
         {

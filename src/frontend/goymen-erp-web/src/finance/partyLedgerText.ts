@@ -125,13 +125,6 @@ export const BALANCE_TOO_MANY =
 export const WORKSPACE_TITLE_ACCOUNTING = 'Cari Hesaplar'
 export const WORKSPACE_TITLE_CARI = 'Cari Hesap Takibi'
 export const WORKSPACE_PICK_HINT =
-  'Ekstresini ve bakiyesini görmek için bir cari hesap seçin.'
+  'Ekstresini ve bakiyesini görmek için bir cari hesap arayıp seçin.'
 export const WORKSPACE_PICK_LABEL = 'Cari hesabı'
-export const WORKSPACE_PICK = 'Seçiniz'
-export const WORKSPACE_ACCOUNTS_LOADING = 'Cari hesapları yükleniyor...'
-export const WORKSPACE_ACCOUNTS_INVALID = 'Cari hesapları doğrulanamadı; ekstre seçimi kapalı tutuldu.'
-export const WORKSPACE_NO_ACCOUNTS = 'Kullanılabilir aktif cari hesabı yok.'
-export const WORKSPACE_ACCOUNTS_SUBJECT = 'cari hesap listesi'
-export const WORKSPACE_ACCOUNTS_PARTIAL =
-  'Cari listesi tamamlanamadı: ilk sayfalardaki cariler gösteriliyor, listede olmayan bir cari için Cari Kartlar ekranından açın.'
 export const WORKSPACE_NEEDS_COMPANY = 'cari hesap ekstresi'

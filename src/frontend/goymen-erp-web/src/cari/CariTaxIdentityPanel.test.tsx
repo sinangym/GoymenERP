@@ -320,6 +320,34 @@ describe('AT-009 VKN/TCKN on the Cari card', () => {
     expect(await screen.findByText('Değişiklik onaylandı; yeni numara kaydedildi.')).toBeTruthy()
   })
 
+  it('does not name the retry button when a fresh read no longer allows the resend (#1381 review)', async () => {
+    let reads = 0
+    const calls = install((call) => {
+      if (call.method === 'POST' && call.url.endsWith('/duplicates')) {
+        return json({ taxIdentityNumber: '10000000146', kind: 'tckn', duplicates: [] })
+      }
+      if (call.method === 'GET') {
+        reads += 1
+        const viewer = { canUpdate: reads === 1, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false }
+        return json(taxView({ viewer }))
+      }
+      throw new TypeError('network down')
+    })
+    const first = renderPanel()
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('VKN (10 hane) veya TCKN (11 hane)'), '10000000146')
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await screen.findByRole('button', { name: TAX_IDENTITY_TEXT.retrySame })
+    // The card is opened again: the kept attempt meets a fresh read that no longer allows the resend.
+    first.unmount()
+    renderPanel()
+    await waitFor(() => expect(reads).toBeGreaterThan(1))
+    expect(await screen.findByText(TAX_IDENTITY_TEXT.unknownOutcomeNoRetry)).toBeTruthy()
+    expect(screen.queryByText(TAX_IDENTITY_TEXT.unknownOutcome)).toBeNull()
+    expect(screen.queryByRole('button', { name: TAX_IDENTITY_TEXT.retrySame })).toBeNull()
+    expect(puts(calls)).toHaveLength(1)
+  })
+
   it('keeps the same key for an explicit retry after an answer it could not read', async () => {
     let firstPut = true
     let stored = false

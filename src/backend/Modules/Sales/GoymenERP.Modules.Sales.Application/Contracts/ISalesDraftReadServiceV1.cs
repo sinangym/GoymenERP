@@ -46,7 +46,12 @@ public sealed record SalesOrderDraftReadDetailViewV1(
     IReadOnlyList<SalesUserDisplayV1> UserDisplays,
     // SAT-D167 (EK24): the lines a line revision removed (passive, history); omitted when there is none.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<SalesOrderDraftRemovedLineV1>? RemovedLines = null);
+    IReadOnlyList<SalesOrderDraftRemovedLineV1>? RemovedLines = null)
+{
+    /// <summary>hubvogal H-9: see <see cref="SalesOrderDraftDetailView.QuantityTotals"/>; never written when null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SalesOrderDraftQuantityTotalV1>? QuantityTotals { get; init; }
+}
 
 public sealed record SalesOrderDraftReadListResponseV1(
     IReadOnlyList<SalesOrderDraftReadSummaryViewV1> Items,

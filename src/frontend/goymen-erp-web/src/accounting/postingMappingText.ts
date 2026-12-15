@@ -8,7 +8,7 @@ export const POSTING_MAPPING_TEXT = {
   effective: 'Geçerlilik başlangıcı', prepare: 'Yeni sürüm hazırla', activate: 'Bu sürümü etkinleştir',
   self: 'Hazırladığınız sürümü siz etkinleştiremezsiniz.', retained: 'Diğer etkin eşleme satırları yeni sürümde aynen korunur.',
   empty: 'SMM eşlemesi henüz seçilmemiş.', purpose: 'Amaç', key: 'Eşleme', version: 'Sürüm', date: 'Başlangıç',
-  unknown: 'İşlemin sonucu henüz bilinmiyor. Aynı içerik ve anahtarla tekrar sorgulayın.', retry: 'Aynı işlemi tekrar gönder',
+  unknown: 'İşlemin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı içerikle tekrar sorgulayın. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı işlemi tekrar gönder',
   refused: 'İşlem uygulanmadı. Güncel sürümü ve yetkinizi kontrol edin.', done: 'Eşleme işlemi kaydedildi.',
   purposes: { 'sales-invoice': 'Satış faturası', 'purchase-invoice': 'Alış faturası', 'cost-of-goods-sold': 'Satılan malın maliyeti' } as Record<string, string>,
   keys: { receivable: 'Alacak', revenue: 'Gelir', 'vat-output': 'Hesaplanan KDV', 'withholding-receivable': 'Tevkifat alacağı',

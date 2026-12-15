@@ -27,7 +27,7 @@ export const DUE_DATE_TEXT = {
   setRefreshed: 'Termin kaydedildi ve güncel plan yeniden okundu.',
   clearedRefreshed: 'Termin kaldırıldı ve güncel plan yeniden okundu.',
   refreshPending: 'Termin değişikliği uygulandı; güncel plan henüz yeniden okunamadı.',
-  unknown: 'Termin değişikliğinin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.',
+  unknown: 'Termin değişikliğinin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
 } as const
 
 /** The termin change's refusal, in the user's terms. */

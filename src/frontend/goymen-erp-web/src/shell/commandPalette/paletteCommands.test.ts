@@ -17,7 +17,8 @@ import {
   type PaletteCommand,
 } from './paletteCommands'
 import { PALETTE_CREATE_LABEL, PALETTE_TEXT } from './paletteText'
-import { CAPABILITY_NAV_LABEL, WORK_AREA_HUBS } from '../navigation'
+import { CAPABILITY_NAV_LABEL, REPORTS_NAV_LABEL, WORK_AREA_HUBS } from '../navigation'
+import { REPORTING_ROUTE } from '../../reporting/reportingContract'
 
 // SENTETIK: synthetic company and capability snapshots only.
 const COMPANY = 'aaaaaaaa-0000-0000-0000-00000000000a'
@@ -74,7 +75,15 @@ describe('grantedCommands', () => {
       .filter((command) => command.kind === 'screen')
       .map((command) => `${command.id}|${command.path}|${command.label}`)
     expect(screens).toEqual(expected)
-    expect(screens).toHaveLength(2)
+    // Satış and Cari leaves, then Rapor merkezi: Raporlar is drawn for every signed-in actor (SINAN-CEVAP 7708216129 md.1).
+    expect(screens).toHaveLength(3)
+    expect(screens.at(-1)).toBe(`screen:reports.nav.center|${REPORTING_ROUTE.center}|${REPORTS_NAV_LABEL['reports.nav.center']}`)
+  })
+
+  it('offers only Rapor merkezi as a screen to an actor granted nothing, and never while fail-closed (SINAN-CEVAP 7708216129 md.1)', () => {
+    expect(grantedCommands(bound([]), PALETTE_CREATE_LABEL).map((command) => `${command.id}|${command.path}`))
+      .toEqual([`screen:reports.nav.center|${REPORTING_ROUTE.center}`])
+    expect(grantedCommands(bound([], null), PALETTE_CREATE_LABEL)).toEqual([])
   })
 
   it('offers the granted screens of an Ayarlar category with the context "Ayarlar › <kategori>", never an ungranted sibling', () => {

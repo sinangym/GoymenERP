@@ -1292,7 +1292,56 @@ SINAN-CEVAP 7655514554:
   satır `opening_instrument_not_found` uyarısı verir ve bağsız kalır (evrak bütün riskiyle). Aynı nedenle açılış evrakı yanlış
   yüklenip ters kaydedilir (`OpeningReversed`) ve doğrusu yeniden yüklenirse eski satır ters kaydedilmiş evraka bağlı kalır, aynı
   belge no ile yeni satır yüklenemez; yeni evrak tahsilattan bağımsız olarak tüm riskiyle kalır (temkinli taraf, #1325 review B P3-1).
-  **Sonraki dilim (önerildi, uygulanmadı):** aynı kuralın normal (açılış dışı) karşılıksız çekte uygulanması.
+  **P2-e3c (SINAN-CEVAP 7696971544 madde 1, "Evet, aynı kural"):** açılışta alacağı kapanmış (portföy, banka veya ciro) ve
+  canlıda karşılıksız/protestolu olan evrakın kendi açık kalemi (`opening.instrument-reopened-receivable.v1`, `SourceId` = evrak)
+  aynı kuralla bağdır: kaleme dağıtılan tahsilat kadar evrakın evraklı riski ve karşılığı düşer, kalem tamamen tahsil edilince
+  evrak `DishonouredSettled` (10) olur, tahsilat geri alınınca kapanış hareketinin bıraktığı duruma (4/5) döner; geçmiş tarihli
+  risk görünümü tahsilatı ekonomik tarihinden düşer. İade edilmiş evrak (`ReturnedToCustomer`) zaten riskte değildir, adım almaz.
+  **Bağsız karşılıksız evrak (SINAN-CEVAP 7697199223 madde 3, "Açık alacakla sınırla"):** kendi açık kalemi olmayan canlı
+  karşılıksız/protestolu evrak (açılış durumu yok: normal canlı çek, cirodan dönen canlı çek) satış riskinde en çok carinin aynı dövizdeki açık alacağı kadar
+  sayılır: havuz, açık alacak toplamından bağlı evrakların kalemleri düşülerek bulunur ve en eski karşılıksızdan (karşılıksız günü,
+  vade, kimlik) başlayarak min(evrak, kalan havuz) dağıtılır; evraklı risk ile karşılığı aynı tutardır, durum adımı yoktur.
+  Bağlanmamış açılış karşılıksız evrakı yukarıdaki kuralla bütün riskiyle kalır (sınır uygulanmaz).
+  **SINAN-CEVAP 7704604342 madde 1 (7699654748'i genişletir):** havuzdan, aynı carinin aynı dövizdeki portföyde veya
+  bankada olup henüz tahsil edilmemiş evraklarının karşıladığı alacak da düşülür (evraklı riskin karşılık kümesindeki
+  portföy/banka evrakı: ciro edilmiş evrak ve alacağı açılışta kapanmış portföy/banka evrakı hariç), en az sıfır, en eskiden
+  dağıtımdan önce. Altın örnek: fatura 100, karşılıksız çek 100, portföy çeki 100 → evraklı risk 100 (önceden 200). Çift
+  düşme yoktur: satış riski = max(0, bakiye − karşılık) + evraklı; karşılıksız çekin sınırlı tutarı ikisinde de aynıdır ve
+  portföy çeklerinin bıraktığı alacağı geçmez.
+  **SINAN-CEVAP 7708109041 ("Açılış ve canlı aynı davranır"):** bağlı karşılıksız evrak (açılış `KarsiliksizEvrak` bağı ve
+  #1365'in yeniden açılan kalemi) de aynı havuzdan pay alır. Havuz (döviz başına, en az 0) = bağsız açık kalemler (bu hesabın
+  payıyla) + her bağlı evrakın havuz payı s − karşılık kümesindeki portföy/banka yüzleri. s = min(r, kalemin bu hesaptaki devir
+  payı); r = evrakın kalanı (yüz − tahsil). Dağıtım iki geçiştir, her biri en eskiden: önce bağlı evrak min(s, havuz) + (r − s),
+  sonra bağsız canlı evrak min(yüz, havuz). Altın örnek: KarsiliksizEvrak 100 + açılış evrakı 100 + portföy çeki 100 → evraklı
+  risk 100 (önceden 200). Havuz durum adımı atmaz: bağlı evrakın 4/5 ↔ 10 adımı yalnız kaleminin kalanına bağlıdır. Bugünkü
+  risk görünümü bağlı evrakta da bu tutarı gösterir; geçmiş günün görünümü değişmez.
+  **SINAN-CEVAP 7709839625 madde 1 ("Karşılanmasın, risk tam kalsın"):** karşılıksız evrakın alacağı bakiye devriyle başka
+  cariye geçmişse, eski hesabın portföy/banka çeki o alacağı karşılamaz ve risk düşmez. Bağlı evrakta kalemin devredilen kısmı
+  (r − s) havuz dışında tam sayılır (örnek: yeniden açılan 100'ün tamamı devredilmiş, aynı hesapta portföy 100 → evrak 100,
+  evraklı risk 200; 40'ı devredilmiş → evrak 40, risk 140). Bağsız evrakın havuzu zaten yalnız bu hesabın payını içerir:
+  devredilen alacak havuzda yoktur, karşılık yalnız bu hesapta kalan alacağı düşürür. Devir yüzünden havuzun küçülmesi
+  karşılık değil, SINAN-CEVAP 7697199223 madde 3 sınırıdır.
+  **Değişmezlik:** karşılık yoksa her evrakın tutarı öncekiyle birebir aynıdır; bu, bakiye devriyle kalemi başka cariye geçmiş
+  bağlı evrak için de geçerlidir (s + (r − s) = r).
+  **ASSUMPTION-P2E3E-1, geri alınabilir uygulama ayrıntısı:** "önce bağlı, sonra bağsız" sırası. Tek karışık sırada toplam
+  değişmezdi, yalnız evrak başına bölüşüm değişirdi: eski bir bağsız çek, bağlı evrakın kendi kaleminin payını alabilirdi.
+  **Teminat hesabı görünümü (#1384 review A P3-1):** aynı hesapta iki carinin (bağlı ya da bağsız) karşılıksız evrakı varsa tek
+  havuz kurulamaz; evraklı risk okunamaz (`finance_documentary_risk_unreadable`) döner, tahmin edilmez.
+  **SINAN-CEVAP 7699654748:** kredi paneli (ve teminat hesabı görünümü) evraklı riski satış riskiyle aynı kuralla
+  (`FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync`, tek yer) gösterir; iki rakam aynıdır. Geçmiş tarihli
+  çek/senet risk görünümü (`GET /api/v1/finance/customer-instruments/risk`) bağsız canlı karşılıksız evrakı tam tutarıyla
+  gösterir ve böyle bir evrak gösterildiğinde yanıtta `uncappedDishonoured = true` döner; ekran (Çek/senet riski bloğu ve
+  ana sayfa risk kartı) "geçmiş tarihte sınır uygulanmaz" notunu yalnız o zaman gösterir. Bugünkü satış riskinde sınır sürer.
+  SINAN-CEVAP 7711195449: not bağlı karşılıksız evrakı (`KarsiliksizEvrak` ve yeniden açılan kalem) da kapsar; geçmiş günde
+  o günkü kalanıyla, havuz uygulanmadan gösterilen bağlı evrak da bayrağı açar. Yalnız metin değişir, rakamlar aynı kalır.
+  **Geri alınabilir uygulama ayrıntıları** (karar değil, değiştirilebilir): "en eski" sırası karşılıksız günü (`StatusChangedOn`),
+  sonra vade, sonra kimliktir; bağlanmamış açılış 4/5 evrakı sınırsız ve tam tutarıyla kalır; havuz yalnız açık alacak
+  kalemlerinden oluşur (dağıtılmamış tahsilat dağıtılana kadar düşmez); bakiye devriyle bu hesaba gelen ve evrakı başka hesapta
+  duran bağlı kalem bu hesabın havuzunda sayılır; müşteriye iade edilmiş (`ReturnedToCustomer`) açılış evrakının hâlâ açık
+  yeniden açılan kalemi bir evrakı karşılamadığı için havuzda kalır (bağlı sayılan kalemler yalnız 4/5'teki evrakınkilerdir).
+  Tarihli risk görünümünde "bugün" kuralı: istenen gün şirket iş günü bugün veya sonrasıysa sınır uygulanır, öncesiyse
+  uygulanmaz (iş günü okunamazsa uygulanmaz ve not çıkar). ASSUMPTION-RISKNOT-1 (#1189 7726879927): bağlanmamış açılış 4/5
+  karşılıksız evrakı geçmiş tarihli risk notunu açmaz (satış riskinde zaten tam tutar; sınır uygulanmaz).
 - **Madde 2:** yaşlandırma raporu (`party-aging`) bu kalemleri ve #1307'nin yeniden açılan açılış alacağını
   (`opening.instrument-reopened-receivable.v1`, YOL-D116) ayrı satırda `dishonouredInstrument = true` ile gösterir ("Karşılıksız evrak").
   Rapor ve denetçi paketinin `*-aging.csv` düzeni değişti: sonda tek yeni kolon, aynı cari × hesap × para birimi iki satırda
@@ -1309,6 +1358,9 @@ SINAN-CEVAP 7655514554:
 `CK_CustomerInstruments_State` (10) ve `CK_CustomerInstrumentMovements_Status` (yalnız 4/5 → 10 ve 10 → 4/5) kısıtlarını genişletir,
 `LinkedInstrumentId` kolonunu, filtreli tekil indeksini ve FK'sını ekler; Down, böyle bir satır, açık kalem, bağ, `DishonouredSettled`
 evrak veya bu duruma giren/çıkan hareket varken ilk adımda `THROW 52576` ile durur (forward fix).
+`20261214113014_AddReopenedReceivableInstrumentSettlement` (P2-e3c) `CK_CustomerInstruments_State`'e açılış durumu 1, 2 veya 7
+olan evrakın `DishonouredSettled` (10) durumunu ekler (cirodan dönen evrak cirantasını korur); Down, böyle bir evrak varken ilk
+adımda `THROW 52578` ile durur (forward fix).
 
 ### P2-f2 çek/senet açılış partisi (şablon v2, `Cek_Senet`)
 
@@ -1347,9 +1399,9 @@ Bilinen ve temkinli asimetri (#1307 review B P3): açılış verilen çeki iade/
 değildir, yalnız cari defter satırıdır (`GivenInstrumentReversal`); çift rollü firmanın müşteri riskinden düşülmez (risk olduğundan
 fazla görünür). Cari devri: karşılıksız devirden önceyse yeniden açılan alacak açık kalem olarak devirle halefe geçer; devirden
 sonraysa alacak açılışta eski hesapta kapandığı için eski hesapta açılır (SINAN-CEVAP 7587202918 madde 3'teki tahsilat kuralı). Devir ile açılış çekinin karşılıksızı aynı anda
-işlenirse işlem sırasına göre biri önce gelir ve sonuç yukarıdaki iki sıradan biridir; tutar yine bir kez sayılır. Bilinen takip
-(#1307 review B P3-4, bu dilimden önce de böyle): kısmen tahsil edilmiş karşılıksız açılış alacağında risk karşılığı ("covering")
-evrakın tam tutarını kullanır, kalan açık tutarı değil. Kapanmış tedarikçi borcu, dağıtılmamış ciro
+işlenirse işlem sırasına göre biri önce gelir ve sonuç yukarıdaki iki sıradan biridir; tutar yine bir kez sayılır. P2-e3c ile
+(#1307 review B P3-4 takibi kapandı) kısmen tahsil edilmiş yeniden açılan açılış alacağında evraklı risk ve karşılığı kalan açık
+tutarı kullanır. Kapanmış tedarikçi borcu, dağıtılmamış ciro
 kredisi ve devir kaynakları açılış evrakını saymaz. Ters kayıt yalnız açılıştan beri hareket görmemiş evrakta yapılır, satır
 silinmez; satır serbest kalır ve aynı seri yeniden yüklenebilir. Seri çakışması dosyada ve sistemde SHA-256 seri anahtarıyla
 (alınan: tür|no|keşideci|banka; verilen: banka hesabı|tür|no) reddedilir.

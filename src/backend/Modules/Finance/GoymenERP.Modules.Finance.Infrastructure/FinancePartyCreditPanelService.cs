@@ -115,7 +115,7 @@ public sealed class FinancePartyCreditPanelService : IFinancePartyCreditPanelRea
 
         var documentary = mayReadInstruments
             ? View(FinancePartyCollateralFigures.DocumentaryRisk(await FinancePartyCollateralService.PortfolioAsync(
-                dbContext, context.CompanyId, companyAccountId, cancellationToken)))
+                dbContext, context.CompanyId, partyId, companyAccountId, cancellationToken)))
             : Withheld(FinancePartyCollateralFigures.DocumentaryRiskWithheld);
 
         var utilization = receivablesFigure is { } receivables && weighted is { } counted

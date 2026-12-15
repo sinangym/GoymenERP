@@ -62,11 +62,11 @@ export const COMPANY_TAX_ID_TEXT = {
     'Bu talebi siz hazırladınız. Hazırlayan kişi kendi talebini onaylayamaz veya reddedemez; başka bir yetkili karar vermelidir.',
   awaitingApprover: 'Talep, onay yetkisi olan başka bir kişinin kararını bekliyor.',
 
-  resend: 'Aynı işlem anahtarıyla tekrar gönder',
+  resend: 'Aynı işlemi tekrar gönder',
   reload: 'Güncel kaydı yükle',
   frozenHelp:
-    'Sonucu bilinmeyen bir işlem var. Çözülene kadar alanlar değiştirilemez; aynı işlem anahtarıyla tekrar ' +
-    'gönderebilir veya güncel kaydı yükleyip durumu kontrol edebilirsiniz.',
+    'Sonucu bilinmeyen bir işlem var. Çözülene kadar alanlar değiştirilemez; aynı işlemi tekrar ' +
+    'gönderebilir veya güncel kaydı yükleyip durumu kontrol edebilirsiniz. Sayfayı yenilemeyin; böylece işlem iki kez kaydedilmez.',
 
   requestedTitle: 'Talep kaydedildi',
   requestedDetail: 'VKN değişiklik talebi bekleyen talep olarak kaydedildi. Şirketin VKN’si onaylanana kadar değişmez.',

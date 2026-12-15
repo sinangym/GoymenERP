@@ -40,6 +40,17 @@ public interface IPurchasingService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// KLN-D130: the approver returns a Draft order to its preparer with a required reason under <c>purchasing.orders.approve</c>
+    /// (hazırlayan ≠ karar veren); the order keeps a rejection mark and is not approvable until it changes or is resubmitted.
+    /// </summary>
+    Task<PurchaseOrderResponse> RejectOrderAsync(Guid orderId, RejectPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>KLN-D130: the preparer clears the rejection mark of an unchanged Draft under the order create permission.</summary>
+    Task<PurchaseOrderResponse> ResubmitOrderAsync(Guid orderId, ResubmitPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// A1-3 (plan API-10; No.161 §2): Approved → Cancelled under <c>purchasing.orders.cancel</c> — the whole unaccepted remainder of
     /// every line, with a reason; accepted shares, lines and the request binding stay; nothing physical or financial is recorded.
     /// </summary>

@@ -51,7 +51,7 @@ function restoredImport(binding: AttemptBinding | null): {
 function messageFor(attempt: ImportAttempt): string | null {
   if (attempt.phase === 'completed') return `${attempt.result.products.length} ürün taslağı kaydedildi.`
   if (attempt.phase === 'submitting') return 'İçe aktarma uygulanıyor…'
-  if (attempt.phase === 'unknown') return 'Sonuç doğrulanamadı. Aynı istek anahtarı ve dosyayla yeniden deneyin.'
+  if (attempt.phase === 'unknown') return 'Sonuç belirsiz. Yeni işlem başlatmayın, dosyayı değiştirmeyin, sayfayı yenilemeyin; aynı dosyayla yeniden deneyin. Böylece işlem iki kez kaydedilmez.'
   if (attempt.phase === 'failed' && attempt.unresolvedSince !== undefined)
     return 'Önceki sonucun durumu bilinmiyor. Yetki yeniden doğrulandıktan sonra aynı isteği deneyin.'
   if (attempt.phase === 'failed') return 'İçe aktarma reddedildi. Hiçbir satır kaydedilmedi.'

@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { FinancePortProvider } from './financePort'
 import type { ManualBankPaymentView } from './manualBankPaymentContract'
 import type { FinanceReceiptPort } from './port'
+import { bankAccount, found, renderFinance, shellFor } from './testHarness'
+import { MANUAL_BANK_PAYMENT_LIST_TEXT, MANUAL_BANK_PAYMENT_STATUS_LABEL } from './manualBankPaymentText'
+import { BANK_NAME_UNAVAILABLE } from './financeText'
 import {
   ManualBankPaymentCreatePage,
   ManualBankPaymentDetailPage,
@@ -61,7 +64,7 @@ describe('manual bank payment pages', () => {
     await screen.findByText(message)
     expect(record).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: 'Kesin kaydı yeniden aç' })).toBeNull()
-    expect(screen.getByText('Approved')).toBeDefined()
+    expect(screen.getByText(MANUAL_BANK_PAYMENT_STATUS_LABEL.Approved)).toBeDefined()
   })
 
   it('creates A-now draft without bank reference and opens the saved record', async () => {
@@ -99,15 +102,54 @@ describe('manual bank payment pages', () => {
     const list = vi.fn(async () => ({ kind: 'body' as const, body: {
       outcome: 'Found', resource: { companyId: COMPANY, items: [view('Draft')], nextCursor: null },
     } }))
-    render(<FinancePortProvider port={provider({ listManualBankPayments: list })}>
-      <ManualBankPaymentListPage companyId={COMPANY} onOpen={open} onCreate={create} />
-    </FinancePortProvider>)
-    await screen.findByText('1250.50')
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={open} onCreate={create} />, {
+      port: provider({
+        listManualBankPayments: list,
+        listBankAccounts: async () => found({ companyId: COMPANY, items: [bankAccount(COMPANY, { id: BANK, currencyId: CURRENCY })] }),
+      }),
+      shell: shellFor(COMPANY),
+    })
+    const table = await screen.findByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    const row = table.querySelector(`[data-payment="${PAYMENT}"]`) as HTMLElement
+    expect(row.textContent).toContain('1.250,50')
+    expect(row.textContent).toContain(MANUAL_BANK_PAYMENT_STATUS_LABEL.Draft)
+    expect(row.textContent).not.toContain('Draft')
+    expect(row.textContent).toContain(MANUAL_BANK_PAYMENT_LIST_TEXT.partyReference(PARTY))
+    expect(row.textContent).toContain('2026-09-23')
+    // The currency is named by its labelled reference for a caller who may not read the candidate codes.
+    expect(row.textContent).toContain(`…${CURRENCY.slice(-8)}`)
+    await waitFor(() => expect(row.textContent).toContain('SENTETIK Banka Hesabı'))
     expect(screen.getAllByRole('button', { name: 'Yeni' })).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Yeni' }))
     expect(create).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Aç' }))
     expect(open).toHaveBeenCalledWith(PAYMENT)
+  })
+
+  it('keeps the row and says the bank name is unavailable when the bank-account read fails', async () => {
+    const list = vi.fn(async () => ({ kind: 'body' as const, body: {
+      outcome: 'Found', resource: { companyId: COMPANY, items: [view('Recorded')], nextCursor: null },
+    } }))
+    renderFinance(<ManualBankPaymentListPage companyId={COMPANY} onOpen={() => undefined} />, {
+      port: provider({ listManualBankPayments: list, listBankAccounts: async () => ({ kind: 'no-reply' as const }) }),
+      shell: shellFor(COMPANY),
+    })
+    const table = await screen.findByRole('table', { name: MANUAL_BANK_PAYMENT_LIST_TEXT.caption })
+    await waitFor(() => expect(table.textContent).toContain(BANK_NAME_UNAVAILABLE))
+    expect(table.textContent).toContain(MANUAL_BANK_PAYMENT_STATUS_LABEL.Recorded)
+  })
+
+  it('offers date pickers and no typed document identity or version on the new payment form', () => {
+    render(<FinancePortProvider port={provider({})}>
+      <ManualBankPaymentCreatePage companyId={COMPANY} onOpen={() => undefined} entry={{
+        partyId: PARTY, companyAccountId: ACCOUNT, treasuryAccountId: BANK, currencyId: CURRENCY,
+        profile: { profileId: PROFILE, version: '1' },
+      }} />
+    </FinancePortProvider>)
+    expect(screen.getByLabelText('İşlem tarihi').getAttribute('type')).toBe('date')
+    expect(screen.getByLabelText('Valör').getAttribute('type')).toBe('date')
+    expect(screen.queryByLabelText(/Belge kimliği/)).toBeNull()
+    expect(screen.queryByLabelText(/Belge sürümü/)).toBeNull()
   })
 
   it('does not offer create from the list without its capability callback', async () => {
@@ -177,8 +219,9 @@ describe('manual bank payment pages', () => {
     fireEvent.change(screen.getByLabelText('Valör'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Banka referansı (opsiyonel)'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Açıklama'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Belge kimliği (opsiyonel)'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Belge sürümü (opsiyonel)'), { target: { value: '' } })
+    // The linked document is not typed: the draft keeps the one the server read.
+    expect(screen.queryByLabelText(/Belge kimliği/)).toBeNull()
+    expect(screen.getByLabelText('İşlem tarihi').getAttribute('type')).toBe('date')
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
 
     await screen.findByText('Giden ödeme taslağı güncellendi.')
@@ -197,7 +240,7 @@ describe('manual bank payment pages', () => {
         description: null,
         purpose: 'SupplierPayment',
       },
-      linkedDocument: null,
+      linkedDocument: { documentId: '88888888-8888-4888-8888-888888888888', expectedVersion: '4' },
     })
     expect(screen.queryByRole('button', { name: 'Değişiklikleri kaydet' })).toBeNull()
     expect(screen.getByText('1300.75')).toBeTruthy()
@@ -277,7 +320,7 @@ describe('manual bank payment pages', () => {
       <ManualBankPaymentDetailPage companyId={COMPANY} actorId="checker" paymentId={PAYMENT}
         canEdit canApprove={false} canRecord={false} onOpen={() => undefined} />
     </FinancePortProvider>)
-    await screen.findByText('Approved')
+    await screen.findByText(MANUAL_BANK_PAYMENT_STATUS_LABEL.Approved)
     expect(screen.queryByLabelText('Banka sonucu gerçekleşti')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Kesin kaydet' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull()
