@@ -6,6 +6,12 @@ namespace GoymenERP.Api.Ai.External;
 /// </summary>
 public sealed record AiExternalHttpRequestV1(Uri Endpoint, IReadOnlyDictionary<string, string> Headers, string JsonBody)
 {
+    /// <summary>
+    /// AI-D78: the masking clearance the body was built under. <see cref="AiExternalEgressGateV1"/> refuses a request
+    /// without one. In memory only; not part of the printed text.
+    /// </summary>
+    public AiEgressClearanceV1? Clearance { get; init; }
+
     public override string ToString() =>
         $"{nameof(AiExternalHttpRequestV1)}({Endpoint.GetLeftPart(UriPartial.Authority)}, headers: {string.Join(",", Headers.Keys.Order(StringComparer.Ordinal))}, body: redacted)";
 }
@@ -17,9 +23,9 @@ public sealed record AiExternalHttpResponseV1(int StatusCode, string Body)
 }
 
 /// <summary>
-/// The only way an external model call leaves the process. <see cref="EgressAvailable"/> false keeps the external
-/// provider closed. Live network egress is a human gate (OPEN-020, AI-D7): this slice ships only the closed default and
-/// test transports, no network implementation.
+/// The wire under <see cref="AiExternalEgressGateV1"/>. <see cref="EgressAvailable"/> false keeps the external provider
+/// closed. Only the gate calls <see cref="SendAsync"/> (AI-D78 / AI-T5; architecture test). Turning live network egress
+/// on in production is a human gate (AI-D81: keys, contract and activation by Sinan).
 /// </summary>
 public interface IAiExternalTransportV1
 {

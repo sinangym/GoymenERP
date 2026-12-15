@@ -159,7 +159,7 @@ public sealed partial class AiAskService(
         }
         catch (AiExternalEgressRefusedException)
         {
-            // AI-D4: the question holds a sensitive value or the Settings policy keeps it in; nothing was sent.
+            // AI-D78: the masker or the gate could not release the question, or the Settings policy keeps it in; nothing was sent.
             await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
                 companyId, actorId, null, null, cancellationToken);
             return AiAskResultV1.Of(AiAskStatusV1.Refused);

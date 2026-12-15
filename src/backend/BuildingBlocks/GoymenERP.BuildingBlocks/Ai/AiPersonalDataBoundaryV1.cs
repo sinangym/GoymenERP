@@ -1,0 +1,823 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace GoymenERP.BuildingBlocks.Ai;
+
+/// <summary>
+/// AI-D78 (SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP, S1/S10/S11/S12): the content types that may leave for an external
+/// model once personal data is masked. Each one has an administrator switch in Settings; the switches come OPEN on
+/// 1 January (S10) and an administrator can close any of them. A closed type is masked wherever it can be recognized in text
+/// and the rest of the text leaves (Sinan, P2-a: "Tanınanı maskele, gerisi gitsin"); closing free text keeps every text in
+/// and a closed image type keeps every image in.
+/// </summary>
+public enum AiEgressContentTypeV1
+{
+    Amount = 1,
+    Quantity = 2,
+    Product = 3,
+    Unit = 4,
+    Date = 5,
+    Ratio = 6,
+    Margin = 7,
+    ContractPrice = 8,
+    Balance = 9,
+    FreeText = 10,
+    Image = 11,
+}
+
+/// <summary>
+/// The administrator switches in force (AI-D4 switches kept by AI-D78/S10). Only the CLOSED set is stored, so a type added
+/// later starts open exactly like the decision says; the master on/off is <see cref="AiExternalEgressPolicyV1.ExternalEnabled"/>.
+/// </summary>
+public sealed record AiEgressContentSwitchesV1
+{
+    public IReadOnlySet<AiEgressContentTypeV1> Closed { get; }
+
+    public string PolicyReference { get; }
+
+    public AiEgressContentSwitchesV1(IEnumerable<AiEgressContentTypeV1> closed, string policyReference)
+    {
+        ArgumentNullException.ThrowIfNull(closed);
+        ArgumentException.ThrowIfNullOrWhiteSpace(policyReference);
+        var copy = closed.ToHashSet();
+        if (copy.Any(type => !Enum.IsDefined(type))) throw new ArgumentException("Invalid content type.");
+        Closed = new System.Collections.ObjectModel.ReadOnlySet<AiEgressContentTypeV1>(copy);
+        PolicyReference = policyReference;
+    }
+
+    /// <summary>S10: every type open (the 1 January default). The master switch still decides whether anything leaves.</summary>
+    public static AiEgressContentSwitchesV1 AllOpen(string policyReference) => new([], policyReference);
+
+    public bool IsOpen(AiEgressContentTypeV1 type) => Enum.IsDefined(type) && !Closed.Contains(type);
+
+    /// <summary>True when the administrator closed free text altogether: no text leaves.</summary>
+    public bool FreeTextClosed => Closed.Contains(AiEgressContentTypeV1.FreeText);
+}
+
+/// <summary>The personal-data kinds AI-D78 masks inside the company. A kind only; the value is never reported.</summary>
+public enum AiPersonalDataKindV1
+{
+    PersonName = 1,
+    Phone = 2,
+    Email = 3,
+    NationalId = 4,
+    Iban = 5,
+    Address = 6,
+    SoleProprietorTitle = 7,
+    PersonalTaxId = 8,
+    /// <summary>A long number the masker cannot tell apart from a phone, identity or account number (fail-closed).</summary>
+    UnclassifiedNumber = 9,
+    /// <summary>A counterparty title (legal person included) coded as <c>CARI-n</c>. Not personal data, but never leaves raw.</summary>
+    CounterpartyTitle = 10,
+    /// <summary>A value of a content type the administrator closed (S10), masked in free text.</summary>
+    ClosedContentValue = 11,
+}
+
+/// <summary>
+/// One counterparty the company knows (customer or supplier): its title, whether it is a sole proprietorship (the title
+/// carries a person name, S1) and, for a person, the tax number. Read inside the company from the Counterparty owner;
+/// the entry never leaves and is never written to a log, audit row or learning set.
+/// </summary>
+public sealed record AiCounterpartyDictionaryEntryV1(Guid PartyId, string Title, bool SoleProprietor, string? PersonalTaxId)
+{
+    public override string ToString() => $"{nameof(AiCounterpartyDictionaryEntryV1)} {{ PartyId = {PartyId}, Title = <redacted> }}";
+}
+
+/// <summary>
+/// The company's own lookup lists for one request (AI-D78 implementation note: "kişi adı sözlüğü (cari yetkilileri,
+/// kullanıcılar, personel)"). Supplied by the host from owner read ports, company-scoped, held in memory only.
+/// </summary>
+public sealed class AiPersonalDataDictionaryV1
+{
+    private readonly string[] personNames;
+    private readonly AiCounterpartyDictionaryEntryV1[] counterparties;
+
+    public AiPersonalDataDictionaryV1(IEnumerable<string> personNames, IEnumerable<AiCounterpartyDictionaryEntryV1> counterparties)
+    {
+        ArgumentNullException.ThrowIfNull(personNames);
+        ArgumentNullException.ThrowIfNull(counterparties);
+        this.personNames = [.. personNames.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim())
+            .Where(name => name.Length >= AiTurkishTextV1.MinimumDictionaryTermLength).Distinct(StringComparer.Ordinal)];
+        this.counterparties = [.. counterparties.Where(entry => entry is not null && entry.PartyId != Guid.Empty
+            && !string.IsNullOrWhiteSpace(entry.Title))];
+    }
+
+    public static AiPersonalDataDictionaryV1 Empty { get; } = new([], []);
+
+    public IReadOnlyList<string> PersonNames => personNames;
+
+    public IReadOnlyList<AiCounterpartyDictionaryEntryV1> Counterparties => counterparties;
+
+    public override string ToString() => $"{nameof(AiPersonalDataDictionaryV1)} {{ Names = {personNames.Length}, Counterparties = {counterparties.Length} }}";
+}
+
+/// <summary>
+/// AI-D78 masking for one outbound request. Everything that may identify a person — names (dictionary and name shapes),
+/// phone, e-mail, national id, IBAN, address lines, sole-proprietor titles and a person's tax number — is replaced by a
+/// token before anything is built; every counterparty title becomes <c>CARI-n</c>. Amounts, quantities, products, units,
+/// dates and ratios stay as they are unless the administrator closed that type (S10, S12). The token map lives only in
+/// this object: it is never serialized, logged, audited or written to the learning set, and it is cleared on dispose.
+/// Restoring (model output back to raw values) happens only on the server.
+/// </summary>
+public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
+{
+    public const string CounterpartyCodePrefix = "CARI-";
+
+    /// <summary>Restored text keeps its characters (no \u escaping of Turkish letters); structural escaping still applies.</summary>
+    private static readonly JsonSerializerOptions RestoreJsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All),
+    };
+
+    private readonly AiPersonalDataDictionaryV1 dictionary;
+    private readonly AiEgressContentSwitchesV1 switches;
+    private readonly Dictionary<(AiPersonalDataKindV1 Kind, string Folded), string> tokensByValue = new();
+    private readonly Dictionary<string, string> valuesByToken = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Guid> partiesByCode = new(StringComparer.Ordinal);
+    private readonly Dictionary<AiPersonalDataKindV1, int> counters = new();
+    private readonly List<string> rawValues = [];
+    private readonly HashSet<string> structuralTerms = new(StringComparer.Ordinal);
+    private bool disposed;
+
+    public AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1 dictionary, AiEgressContentSwitchesV1 switches)
+    {
+        this.dictionary = dictionary ?? throw new ArgumentNullException(nameof(dictionary));
+        this.switches = switches ?? throw new ArgumentNullException(nameof(switches));
+    }
+
+    public AiEgressContentSwitchesV1 Switches => switches;
+
+    /// <summary>
+    /// Declares identifiers the server itself writes into a request (tool ids, versions, field names). They are not
+    /// content: the closed-content-type recognizers skip them, as the gate skips the configured model name. Personal
+    /// data detection still sees them.
+    /// </summary>
+    public void DeclareStructuralTerms(IEnumerable<string?> terms)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(terms);
+        foreach (var term in terms)
+        {
+            if (!string.IsNullOrWhiteSpace(term)) structuralTerms.Add(term.Trim());
+        }
+    }
+
+    /// <summary>How many values this session masked, per kind (counts only, for the security-event record).</summary>
+    public IReadOnlyDictionary<AiPersonalDataKindV1, int> MaskedCounts
+    {
+        get { ObjectDisposedException.ThrowIf(disposed, this); return new Dictionary<AiPersonalDataKindV1, int>(counters); }
+    }
+
+    /// <summary>
+    /// Masks one piece of free text. Returns <c>null</c> when the text may not leave at all: the administrator closed
+    /// free text, or after masking the residual check still sees something personal (fail-closed, AI-D78).
+    /// </summary>
+    public string? MaskFreeText(string text)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(text);
+        if (switches.FreeTextClosed) return null;
+        var masked = Mask(AiTurkishTextV1.Normalize(text));
+        return Inspect(masked).IsClean ? masked : null;
+    }
+
+    /// <summary>
+    /// Masks a value that is not free text but must still pass the same masker (a document line, an identifier, a
+    /// title). Same fail-closed answer as <see cref="MaskFreeText"/>, without the free-text switch.
+    /// </summary>
+    public string? MaskValue(string value)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(value);
+        var masked = Mask(AiTurkishTextV1.Normalize(value));
+        return Inspect(masked).IsClean ? masked : null;
+    }
+
+    /// <summary>Codes one known counterparty without free text (for example a matched party on a draft).</summary>
+    public string CodeCounterparty(AiCounterpartyDictionaryEntryV1 entry)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(entry);
+        return Token(AiPersonalDataKindV1.CounterpartyTitle, entry.Title, entry.PartyId);
+    }
+
+    /// <summary>
+    /// The last check before bytes leave: true only when the text holds no personal-data shape, no raw value this
+    /// session masked and no dictionary term. Used again by the transport gate on the decoded request body.
+    /// </summary>
+    public AiEgressInspectionV1 Inspect(string outboundText)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(outboundText);
+        var normalized = AiTurkishTextV1.Normalize(outboundText);
+        var findings = new SortedSet<AiPersonalDataKindV1>(AiPersonalDataPatternsV1.Detect(normalized, switches, structuralTerms));
+        var folded = AiTurkishTextV1.Fold(normalized);
+        var digitsOnly = new string(normalized.Where(char.IsAsciiDigit).ToArray());
+        if (rawValues.Any(raw => AiTurkishTextV1.ContainsTerm(folded, AiTurkishTextV1.Fold(raw))))
+            findings.Add(AiPersonalDataKindV1.PersonName);
+        if (dictionary.PersonNames.Any(name => AiTurkishTextV1.ContainsTerm(folded, AiTurkishTextV1.Fold(name))))
+            findings.Add(AiPersonalDataKindV1.PersonName);
+        foreach (var entry in dictionary.Counterparties)
+        {
+            if (AiTurkishTextV1.TitleAliases(entry.Title).Any(alias => AiTurkishTextV1.ContainsTerm(folded, alias)))
+                findings.Add(entry.SoleProprietor ? AiPersonalDataKindV1.SoleProprietorTitle : AiPersonalDataKindV1.CounterpartyTitle);
+            if (entry.PersonalTaxId is { Length: > 0 } taxId && digitsOnly.Contains(taxId, StringComparison.Ordinal))
+                findings.Add(AiPersonalDataKindV1.PersonalTaxId);
+        }
+
+        return new AiEgressInspectionV1([.. findings]);
+    }
+
+    /// <summary>Puts raw values back into model text on the server. Unknown tokens stay as they are and are counted.</summary>
+    public AiRestoredTextV1 Restore(string modelText)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(modelText);
+        var unknown = 0;
+        var restored = modelText;
+        // Raw values never hold issued tokens, but a second pass is cheap insurance against a nested token.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var unknownThisPass = 0;
+            restored = AiPersonalDataPatternsV1.TokenPattern().Replace(restored, match =>
+            {
+                if (valuesByToken.TryGetValue(match.Value, out var raw)) return raw;
+                unknownThisPass++;
+                return match.Value;
+            });
+            unknown = unknownThisPass;
+        }
+
+        return new AiRestoredTextV1(restored, unknown);
+    }
+
+    /// <summary>Restores every string value of a JSON document (keys and structure unchanged), so escaping stays valid.</summary>
+    public string RestoreJson(string json, out int unknownTokens)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(json);
+        var node = JsonNode.Parse(json);
+        var unknown = 0;
+        var restored = RestoreNode(node, ref unknown);
+        unknownTokens = unknown;
+        return restored?.ToJsonString(RestoreJsonOptions) ?? "null";
+    }
+
+    /// <summary>The local decode of a <c>CARI-n</c> code back to the party (AI-D78: matching only inside the company).</summary>
+    public bool TryResolveCounterparty(string code, out Guid partyId)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return partiesByCode.TryGetValue(code ?? string.Empty, out partyId);
+    }
+
+    public void Dispose()
+    {
+        tokensByValue.Clear();
+        valuesByToken.Clear();
+        partiesByCode.Clear();
+        counters.Clear();
+        rawValues.Clear();
+        structuralTerms.Clear();
+        disposed = true;
+    }
+
+    public override string ToString() => nameof(AiPersonalDataMaskingSessionV1);
+
+    private JsonNode? RestoreNode(JsonNode? node, ref int unknown)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                // Containers are restored in place; only a replaced leaf is assigned back (a node keeps one parent).
+                foreach (var name in obj.Select(pair => pair.Key).ToArray())
+                {
+                    var child = obj[name];
+                    var restored = RestoreNode(child, ref unknown);
+                    if (!ReferenceEquals(restored, child)) obj[name] = restored;
+                }
+
+                return obj;
+            case JsonArray array:
+                for (var index = 0; index < array.Count; index++)
+                {
+                    var child = array[index];
+                    var restored = RestoreNode(child, ref unknown);
+                    if (!ReferenceEquals(restored, child)) array[index] = restored;
+                }
+
+                return array;
+            case JsonValue value when value.GetValueKind() == JsonValueKind.String:
+                var result = Restore(value.GetValue<string>());
+                unknown += result.UnknownTokenCount;
+                return JsonValue.Create(result.Text);
+            default:
+                return node;
+        }
+    }
+
+    private string Mask(string text)
+    {
+        // Order matters: address lines first (a token's own text must not look like an address marker), then structured
+        // shapes (their digits would otherwise look like numbers), then dictionary titles (longest first) and names, then
+        // name shapes, then recognizable values of closed content types.
+        var result = AiPersonalDataPatternsV1.ReplaceOnFolded(text, AiPersonalDataPatternsV1.AddressLinePattern(),
+            match => Token(AiPersonalDataKindV1.Address, match));
+        result = AiPersonalDataPatternsV1.EmailPattern().Replace(result, match => Token(AiPersonalDataKindV1.Email, match.Value));
+        result = AiPersonalDataPatternsV1.IbanPattern().Replace(result, match =>
+            AiPersonalDataPatternsV1.IsIban(match.Value) ? Token(AiPersonalDataKindV1.Iban, match.Value) : match.Value);
+        foreach (var entry in dictionary.Counterparties.Where(entry => entry.PersonalTaxId is { Length: > 0 }))
+            result = result.Replace(entry.PersonalTaxId!, Token(AiPersonalDataKindV1.PersonalTaxId, entry.PersonalTaxId!), StringComparison.Ordinal);
+        result = AiPersonalDataPatternsV1.NumberRunPattern().Replace(result, match =>
+            AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value) is { } kind ? Token(kind, match.Value) : match.Value);
+
+        foreach (var (entry, alias) in dictionary.Counterparties
+                     .SelectMany(entry => AiTurkishTextV1.TitleAliases(entry.Title).Select(alias => (entry, alias)))
+                     .OrderByDescending(pair => pair.alias.Length))
+        {
+            result = AiTurkishTextV1.ReplaceTerm(result, alias, original =>
+            {
+                rawValues.Add(original);
+                return Token(AiPersonalDataKindV1.CounterpartyTitle, entry.Title, entry.PartyId);
+            });
+        }
+
+        foreach (var name in dictionary.PersonNames.OrderByDescending(name => name.Length))
+            result = AiTurkishTextV1.ReplaceTerm(result, AiTurkishTextV1.Fold(name), original => Token(AiPersonalDataKindV1.PersonName, original));
+
+        result = AiPersonalDataPatternsV1.MaskNameShapes(result, original => Token(AiPersonalDataKindV1.PersonName, original));
+        // Closed content types last: what is recognizable is masked, the rest of the text leaves (P2-a, option B).
+        return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original));
+    }
+
+    private string Token(AiPersonalDataKindV1 kind, string raw, Guid? partyId = null)
+    {
+        var key = (kind, AiTurkishTextV1.Fold(raw));
+        if (tokensByValue.TryGetValue(key, out var existing)) return existing;
+        var next = counters.GetValueOrDefault(kind) + 1;
+        counters[kind] = next;
+        var number = next.ToString(CultureInfo.InvariantCulture);
+        var token = kind == AiPersonalDataKindV1.CounterpartyTitle
+            ? CounterpartyCodePrefix + number
+            : $"[[{AiPersonalDataPatternsV1.TokenName(kind)}:{number}]]";
+        tokensByValue[key] = token;
+        valuesByToken[token] = raw;
+        // A closed content value is not personal: the recognizers find it again, so it is not a name candidate.
+        if (kind != AiPersonalDataKindV1.ClosedContentValue) rawValues.Add(raw);
+        if (partyId is { } id) partiesByCode[token] = id;
+        return token;
+    }
+}
+
+/// <summary>What the residual check saw. Kinds only.</summary>
+public sealed record AiEgressInspectionV1(IReadOnlyList<AiPersonalDataKindV1> Findings)
+{
+    public bool IsClean => Findings.Count == 0;
+}
+
+/// <summary>
+/// Shape detectors for AI-D78. Pattern shapes, not business thresholds; a false hit only masks more. Every detector
+/// runs on normalized text (<see cref="AiTurkishTextV1.Normalize"/>) and the case- and Turkish-letter-sensitive ones on
+/// folded text, so the way a value is typed (letter case, compatibility characters, invisible characters, unusual
+/// spacing or separators) does not change what is found.
+/// </summary>
+public static partial class AiPersonalDataPatternsV1
+{
+    /// <summary>A digit run shorter than this is never a contact or identity number.</summary>
+    private const int ContactNumberMinimumDigits = 7;
+
+    /// <summary>From this many digits a run is never treated as an amount or quantity (phone and identity lengths).</summary>
+    private const int IdentityLengthDigits = 10;
+
+    /// <summary>Digits of a Turkish national identity number.</summary>
+    private const int NationalIdDigits = 11;
+
+    /// <summary>An IBAN body holds at least this many digits; fewer means a product or document code.</summary>
+    private const int IbanMinimumDigits = 12;
+
+    /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
+    [GeneratedRegex(@"(?:[0-9][\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]*){7,}", RegexOptions.CultureInvariant)]
+    private static partial Regex LegacyDigitSequencePattern();
+
+    [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
+    internal static partial Regex TokenPattern();
+
+    [GeneratedRegex(@"[^\s@<>()\[\],;:""']+@[^\s@<>()\[\],;:""']+\.[^\s@<>()\[\],;:""']+", RegexOptions.CultureInvariant)]
+    internal static partial Regex EmailPattern();
+
+    /// <summary>An IBAN candidate: country code, check digits and a body with any spacing; <see cref="IsIban"/> decides.</summary>
+    [GeneratedRegex(@"[A-Z]{2}[0-9]{2}(?:[\s\-]*[A-Z0-9]){11,30}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    internal static partial Regex IbanPattern();
+
+    /// <summary>
+    /// A run of digits joined by horizontal whitespace, dashes (any Unicode dash), dots, slashes or brackets, optionally
+    /// after a plus sign. No letter boundary: a number written right after or before a word is still a number.
+    /// </summary>
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*[\-\p{Pd}./(),_\u00B7\u2219\u22C5][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    internal static partial Regex NumberRunPattern();
+
+    /// <summary>An amount or quantity shape: thousands groups of three and an optional decimal part (both conventions).</summary>
+    [GeneratedRegex(@"\A(?:[0-9]{1,3}(?:([., ])[0-9]{3})(?:\1[0-9]{3})*(?:[.,][0-9]{1,4})?|(?:0|[1-9][0-9]{0,8})(?:[.,][0-9]{1,4})?)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex AmountShapePattern();
+
+    /// <summary>A calendar date shape (day.month.year, year-month-day). Dates go out (AI-D78).</summary>
+    [GeneratedRegex(@"\A(?:[0-9]{1,2}[./\-][0-9]{1,2}[./\-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DateShapePattern();
+
+    /// <summary>
+    /// A line holding a Turkish address marker, matched on FOLDED text (lower case, Turkish letters to ASCII): mahalle,
+    /// cadde, sokak, bulvar, apartman, site and their common abbreviations, door/floor/flat numbers ("no:", "d:", except
+    /// right after a document word such as "sipariş no:"), postal code. The
+    /// whole line is masked: a partial address is still personal data (fail-closed).
+    /// </summary>
+    [GeneratedRegex(
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        RegexOptions.CultureInvariant)]
+    internal static partial Regex AddressLinePattern();
+
+    /// <summary>A letter word (on folded text).</summary>
+    [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
+    private static partial Regex WordPattern();
+
+    /// <summary>Honorifics on FOLDED text: one or two words before bey/hanim/bay/bayan, or sayin/sn. before a name.</summary>
+    [GeneratedRegex(@"(?:(?<![\p{L}])\p{L}+(?:[\s\-]+\p{L}+)?\s+(?:bey|hanim|bay|bayan)(?![\p{L}]))|(?:(?<![\p{L}])(?:sayin|sn)(?:\.\s*|\s+)(?:(?:dr|prof|doc|av|muh|uzm|op|ecz)\.?\s*)*[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?\p{L}+(?:[\s\-]+\p{L}+)?[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?)", RegexOptions.CultureInvariant)]
+    private static partial Regex HonorificPattern();
+
+    /// <summary>Common Turkish given names (public, generic; not people of this company). A hit only masks more.</summary>
+    public static readonly IReadOnlyList<string> CommonGivenNames =
+    [
+        "Ahmet", "Mehmet", "Mustafa", "Ali", "Hüseyin", "Hasan", "İbrahim", "İsmail", "Osman", "Yusuf", "Murat", "Ömer",
+        "Ramazan", "Halil", "Süleyman", "Abdullah", "Mahmut", "Recep", "Salih", "Fatih", "Kadir", "Emre", "Hakan", "Adem",
+        "Kemal", "Yaşar", "Bekir", "Musa", "Metin", "Orhan", "Serkan", "Burak", "Sinan", "Erkan", "Cem", "Volkan", "Gökhan",
+        "Tolga", "Onur", "Selim", "Cengiz", "Levent", "Tuncay", "Kerem", "Emir", "Eren", "Barış", "Uğur", "Oğuz", "Serdar",
+        "Fatma", "Ayşe", "Emine", "Hatice", "Zeynep", "Elif", "Meryem", "Şerife", "Zehra", "Sultan", "Hanife", "Merve",
+        "Havva", "Özlem", "Esra", "Yasemin", "Leyla", "Hülya", "Derya", "Gül", "Sevgi", "Ebru", "Aslı", "Seda", "Gizem",
+        "Büşra", "Kübra", "Tuğba", "Burcu", "Pınar", "Nur", "Melek", "Selin", "Ece", "Dilek", "Sibel", "Esin", "Nazlı",
+    ];
+
+    private static readonly HashSet<string> FoldedGivenNames = CommonGivenNames.Select(AiTurkishTextV1.Fold).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every personal-data shape still present in <paramref name="text"/> (kinds only), and any recognizable value of a
+    /// content type the administrator closed. With free text closed, every non-empty text is a finding.
+    /// </summary>
+    public static IReadOnlyList<AiPersonalDataKindV1> Detect(string text, AiEgressContentSwitchesV1 switches,
+        IReadOnlyCollection<string>? structuralTerms = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(switches);
+        var normalized = AiTurkishTextV1.Normalize(text);
+        var stripped = TokenPattern().Replace(normalized, " ");
+        var findings = new SortedSet<AiPersonalDataKindV1>();
+        if (switches.FreeTextClosed && !string.IsNullOrWhiteSpace(stripped)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
+        if (AiClosedContentRecognizersV1.ContainsClosedValue(normalized, switches, structuralTerms)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
+        if (EmailPattern().IsMatch(stripped)) findings.Add(AiPersonalDataKindV1.Email);
+        if (IbanPattern().Matches(stripped).Any(match => IsIban(match.Value))) findings.Add(AiPersonalDataKindV1.Iban);
+        foreach (Match match in NumberRunPattern().Matches(stripped))
+            if (ClassifyNumberRun(match.Value) is { } kind) findings.Add(kind);
+        foreach (Match match in LegacyDigitSequencePattern().Matches(stripped))
+            if (!IsBenignRun(match.Value)) findings.Add(AiPersonalDataKindV1.UnclassifiedNumber);
+        var folded = AiTurkishTextV1.Fold(stripped);
+        if (AddressLinePattern().IsMatch(folded)) findings.Add(AiPersonalDataKindV1.Address);
+        if (HasNameShape(stripped)) findings.Add(AiPersonalDataKindV1.PersonName);
+        return [.. findings];
+    }
+
+    /// <summary>An IBAN candidate is an IBAN when its body holds enough digits (a product code does not).</summary>
+    public static bool IsIban(string candidate) => candidate.Count(char.IsAsciiDigit) >= IbanMinimumDigits;
+
+    /// <summary>
+    /// A digit run is left alone only when it is an amount/quantity or a date (shorter than identity numbers), or a
+    /// space-separated list of such values that is not grouped like a phone number. Eleven plain digits are a
+    /// national-id shape; any other run of seven or more digits is a phone or other contact number (fail-closed).
+    /// </summary>
+    public static AiPersonalDataKindV1? ClassifyNumberRun(string run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (IsBenignRun(run)) return null;
+        var trimmed = run.Trim();
+        var digits = trimmed.Count(char.IsAsciiDigit);
+        if (digits == NationalIdDigits && trimmed[0] != '0' && trimmed.All(char.IsAsciiDigit)) return AiPersonalDataKindV1.NationalId;
+        if (trimmed.StartsWith('+') || trimmed.StartsWith('0') || trimmed.StartsWith('(') || digits >= IdentityLengthDigits)
+            return AiPersonalDataKindV1.Phone;
+        return AiPersonalDataKindV1.UnclassifiedNumber;
+    }
+
+    /// <summary>
+    /// Benign means: fewer than seven digits, or one amount/date token, or a space-separated list whose tokens are dates
+    /// or FORMATTED amounts (a thousands separator or a decimal part). Plain digit groups next to each other are summed:
+    /// once consecutive plain groups reach seven digits the run is a contact or identity number (fail-closed), whatever
+    /// the grouping. This keeps the gate at least as strict as the legacy digit screen outside amounts and dates.
+    /// </summary>
+    private static bool IsBenignRun(string run)
+    {
+        var trimmed = run.Trim().Trim('-', '/', '.', '(', ')', ',', '_');
+        var digits = trimmed.Count(char.IsAsciiDigit);
+        if (digits < ContactNumberMinimumDigits) return true;
+        if (IsBenignToken(trimmed)) return true;
+        var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 2) return false;
+        var consecutivePlainDigits = 0;
+        var hasPlainGroup = false;
+        foreach (var token in tokens)
+        {
+            if (token.All(char.IsAsciiDigit))
+            {
+                if (token.Length > 1 && token[0] == '0') return false;
+                hasPlainGroup = true;
+                consecutivePlainDigits += token.Length;
+                if (consecutivePlainDigits >= ContactNumberMinimumDigits) return false;
+                continue;
+            }
+
+            consecutivePlainDigits = 0;
+            if (!IsFormattedValue(token)) return false;
+        }
+
+        // A plain group mixed with formatted ones reaching a contact length reads as a contact or account number.
+        return !(hasPlainGroup && digits >= ContactNumberMinimumDigits);
+    }
+
+    /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>
+    private static bool IsFormattedValue(string token) =>
+        token.Count(char.IsAsciiDigit) < IdentityLengthDigits
+        && (DateShapePattern().IsMatch(token)
+            || (AmountShapePattern().IsMatch(token) && token.IndexOfAny(['.', ',', ' ']) > 0
+                && !(token.Length > 1 && token[0] == '0' && char.IsAsciiDigit(token[1]))));
+
+    private static bool IsBenignToken(string token)
+    {
+        var digits = token.Count(char.IsAsciiDigit);
+        if (digits >= IdentityLengthDigits) return false;
+        if (DateShapePattern().IsMatch(token)) return true;
+        var leadingZero = token.Length > 1 && token[0] == '0' && char.IsAsciiDigit(token[1]);
+        return !leadingZero && AmountShapePattern().IsMatch(token);
+    }
+
+    /// <summary>Replaces every match of <paramref name="pattern"/> found on the folded text at the same place in the original.</summary>
+    internal static string ReplaceOnFolded(string text, Regex pattern, Func<string, string> token)
+    {
+        var folded = AiTurkishTextV1.Fold(text);
+        var matches = pattern.Matches(folded);
+        if (matches.Count == 0) return text;
+        var builder = new StringBuilder();
+        var position = 0;
+        foreach (Match match in matches)
+        {
+            if (match.Length == 0) continue;
+            builder.Append(text, position, match.Index - position);
+            builder.Append(token(text.Substring(match.Index, match.Length)));
+            position = match.Index + match.Length;
+        }
+
+        builder.Append(text, position, text.Length - position);
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Masks honorific forms and every common given name in any letter case, together with the word that follows it
+    /// (a surname, also in any case). A false hit only masks more.
+    /// </summary>
+    internal static string MaskNameShapes(string text, Func<string, string> token)
+    {
+        var result = ReplaceOnFolded(text, HonorificPattern(), token);
+        var spans = GivenNameSpans(result);
+        if (spans.Count == 0) return result;
+        var builder = new StringBuilder();
+        var position = 0;
+        foreach (var (start, length) in spans)
+        {
+            builder.Append(result, position, start - position);
+            builder.Append(token(result.Substring(start, length)));
+            position = start + length;
+        }
+
+        builder.Append(result, position, result.Length - position);
+        return builder.ToString();
+    }
+
+    /// <summary>Turkish case and possessive endings written without an apostrophe ("Ahmetle", "Ayşe'ye").</summary>
+    private static readonly string[] NameSuffixes =
+    [
+        "le", "la", "yle", "yla", "e", "a", "ye", "ya", "i", "u", "yi", "yu", "in", "un", "nin", "nun", "de", "da", "te", "ta",
+        "den", "dan", "ten", "tan", "ler", "lar", "ciler", "cilar", "ci", "cu", "gil", "giller",
+    ];
+
+    private static bool IsGivenName(string foldedWord)
+    {
+        if (FoldedGivenNames.Contains(foldedWord)) return true;
+        foreach (var suffix in NameSuffixes)
+        {
+            if (foldedWord.Length > suffix.Length && foldedWord.EndsWith(suffix, StringComparison.Ordinal)
+                && FoldedGivenNames.Contains(foldedWord[..^suffix.Length]))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<(int Start, int Length)> GivenNameSpans(string text)
+    {
+        // Tokens become opaque non-space placeholders: a span never reaches across an issued token (no token in a token).
+        var folded = AiTurkishTextV1.Fold(TokenPattern().Replace(text, match => new string('#', match.Length)));
+        var words = WordPattern().Matches(folded).ToArray();
+        var spans = new List<(int, int)>();
+        for (var index = 0; index < words.Length; index++)
+        {
+            if (!IsGivenName(words[index].Value)) continue;
+            var start = words[index].Index;
+            var end = start + words[index].Length;
+            // A given name takes the following word (surname) with it; a second given name ("Mehmet Ali") takes one more.
+            var taken = 0;
+            while (index + 1 < words.Length && taken < 2 && IsNameGap(folded[end..words[index + 1].Index]))
+            {
+                var nextIsGiven = IsGivenName(words[index + 1].Value);
+                end = words[index + 1].Index + words[index + 1].Length;
+                index++;
+                taken++;
+                if (!nextIsGiven) break;
+            }
+
+            spans.Add((start, end - start));
+        }
+
+        return spans;
+    }
+
+    private static bool IsNameGap(string gap) =>
+        gap.Length > 0 && gap.All(character => char.IsWhiteSpace(character) || character is '-' or '\'' or '\u2019');
+
+    private static bool HasNameShape(string text) =>
+        HonorificPattern().IsMatch(AiTurkishTextV1.Fold(text)) || GivenNameSpans(text).Count > 0;
+
+    internal static string TokenName(AiPersonalDataKindV1 kind) => kind switch
+    {
+        AiPersonalDataKindV1.PersonName => "kisi",
+        AiPersonalDataKindV1.Phone => "telefon",
+        AiPersonalDataKindV1.Email => "eposta",
+        AiPersonalDataKindV1.NationalId => "kimlik-no",
+        AiPersonalDataKindV1.Iban => "iban",
+        AiPersonalDataKindV1.Address => "adres",
+        AiPersonalDataKindV1.SoleProprietorTitle => "sahis-unvan",
+        AiPersonalDataKindV1.PersonalTaxId => "vergi-no",
+        AiPersonalDataKindV1.UnclassifiedNumber => "numara",
+        AiPersonalDataKindV1.ClosedContentValue => "kapali-deger",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+}
+
+/// <summary>
+/// Turkish-aware folding with a one-to-one character map (positions in the folded text equal positions in the
+/// original), so a term found in folded text is replaced at the same place in the original text.
+/// </summary>
+public static class AiTurkishTextV1
+{
+    /// <summary>Dictionary terms shorter than this are ignored: a two-letter "name" would mask ordinary words.</summary>
+    public const int MinimumDictionaryTermLength = 3;
+
+    private static readonly string[] LegalSuffixes =
+    [
+        "a.ş.", "a.s.", "aş", "as", "anonim şirketi", "ltd. şti.", "ltd.şti.", "ltd şti", "ltd.", "ltd", "limited şirketi",
+        "limited", "şti.", "sti.", "şti", "san. ve tic.", "san. tic.", "tic. ve san.", "sanayi ve ticaret", "sanayi", "ticaret",
+        "tic.", "tic", "san.", "san", "ve", "ith. ihr.", "ithalat ihracat", "paz.", "pazarlama", "inş.", "inşaat", "ltd.şti",
+    ];
+
+    /// <summary>
+    /// Compatibility normalization (NFKC) and removal of invisible format characters (zero-width and direction marks),
+    /// so a value cannot hide behind lookalike or invisible characters. Applied before every detection and masking.
+    /// </summary>
+    public static string Normalize(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var composed = text.Normalize(NormalizationForm.FormKC);
+        var builder = new StringBuilder(composed.Length);
+        foreach (var rune in composed.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category == UnicodeCategory.Format) continue;
+            // A combining mark or variation selector that does not sit on a letter only hides what is around it.
+            if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark
+                && (builder.Length == 0 || !char.IsLetter(builder[^1])))
+                continue;
+            // Decimal digits of every script, supplementary planes included, leave as ASCII digits.
+            if (category == UnicodeCategory.DecimalDigitNumber && !(rune.IsAscii && Rune.IsDigit(rune)))
+            {
+                builder.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
+                continue;
+            }
+
+            builder.Append(rune.ToString());
+        }
+
+        return builder.ToString();
+    }
+
+    public static string Fold(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var builder = new StringBuilder(text.Length);
+        foreach (var character in text)
+        {
+            builder.Append(character switch
+            {
+                'İ' or 'I' or 'ı' or 'i' => 'i',
+                'Ç' or 'ç' => 'c',
+                'Ğ' or 'ğ' => 'g',
+                'Ö' or 'ö' => 'o',
+                'Ş' or 'ş' => 's',
+                'Ü' or 'ü' => 'u',
+                'Â' or 'â' => 'a',
+                'Î' or 'î' => 'i',
+                'Û' or 'û' => 'u',
+                _ => char.ToLowerInvariant(character),
+            });
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// The folded title and its shorter forms: legal-form and trade suffixes are stripped repeatedly ("… San. ve Tic.
+    /// Ltd. Şti." → "…"), each form kept while it still has two words.
+    /// </summary>
+    public static IReadOnlyList<string> TitleAliases(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        var folded = Regex.Replace(Fold(Normalize(title).Trim()), @"\s+", " ");
+        var aliases = new List<string> { folded };
+        var suffixes = LegalSuffixes.Select(Fold).OrderByDescending(suffix => suffix.Length).ToArray();
+        var current = folded;
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var suffix in suffixes)
+            {
+                if (!current.EndsWith(" " + suffix, StringComparison.Ordinal)) continue;
+                var shorter = current[..^(suffix.Length + 1)].TrimEnd(' ', ',', '.');
+                if (shorter.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 2 || shorter.Length < MinimumDictionaryTermLength) break;
+                aliases.Add(shorter);
+                current = shorter;
+                changed = true;
+                break;
+            }
+        }
+
+        return [.. aliases.Where(alias => alias.Length >= MinimumDictionaryTermLength).Distinct(StringComparer.Ordinal)];
+    }
+
+    public static bool ContainsTerm(string foldedText, string foldedTerm) =>
+        foldedTerm.Length >= MinimumDictionaryTermLength && IndexOfTerm(foldedText, foldedTerm, 0) >= 0;
+
+    /// <summary>Replaces every whole-word occurrence of <paramref name="foldedTerm"/> (matched on folded text).</summary>
+    public static string ReplaceTerm(string text, string foldedTerm, Func<string, string> replacement)
+    {
+        if (foldedTerm.Length < MinimumDictionaryTermLength) return text;
+        var builder = new StringBuilder();
+        var folded = Fold(text);
+        var position = 0;
+        while (true)
+        {
+            var index = IndexOfTerm(folded, foldedTerm, position);
+            if (index < 0) break;
+            builder.Append(text, position, index - position);
+            builder.Append(replacement(text.Substring(index, foldedTerm.Length)));
+            position = index + foldedTerm.Length;
+        }
+
+        if (position == 0) return text;
+        builder.Append(text, position, text.Length - position);
+        return builder.ToString();
+    }
+
+    /// <summary>Turkish endings written straight onto a name or title ("…yla", "…'nin" without the apostrophe).</summary>
+    private static readonly HashSet<string> TermSuffixes = new(StringComparer.Ordinal)
+    {
+        "le", "la", "yle", "yla", "e", "a", "ye", "ya", "i", "u", "yi", "yu", "in", "un", "nin", "nun", "de", "da", "te", "ta",
+        "den", "dan", "ten", "tan", "ler", "lar", "dir", "dur", "tir", "tur",
+    };
+
+    private static bool IsSuffixOnly(string folded, int start)
+    {
+        var end = start;
+        while (end < folded.Length && char.IsLetter(folded[end])) end++;
+        return (end == folded.Length || !char.IsLetterOrDigit(folded[end])) && TermSuffixes.Contains(folded[start..end]);
+    }
+
+    private static int IndexOfTerm(string folded, string term, int start)
+    {
+        var index = start;
+        while ((index = folded.IndexOf(term, index, StringComparison.Ordinal)) >= 0)
+        {
+            var before = index == 0 || !char.IsLetterOrDigit(folded[index - 1]);
+            var end = index + term.Length;
+            var after = end >= folded.Length || !char.IsLetterOrDigit(folded[end]) || IsSuffixOnly(folded, end);
+            if (before && after) return index;
+            index++;
+        }
+
+        return -1;
+    }
+}
