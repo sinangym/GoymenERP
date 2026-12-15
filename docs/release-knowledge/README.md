@@ -19,8 +19,14 @@ Kurallar:
 ## Yeni ekran ve uç nokta kapısı (AI-D86)
 
 Yeni ekran veya uç nokta ekleyen her PR, `KAPSAM.csv`'ye bir satır yazar. Ekran: `*Page`/`*Pages` `.tsx`/`.jsx` dosyası
-(harf büyüklüğü fark etmez) ya da bir rota dosyasının (`*Routes.tsx`) göreli yolla (`./X`, `../klasör/X`) içe aktardığı
-`.tsx`/`.jsx` modülü. Bir sayfanın içine gömülen panel o ekranın parçasıdır; çağırdığı yeni uç nokta yine satır ister.
+(harf büyüklüğü fark etmez) ya da bir rota dosyasının (`*Routes.tsx`/`*Routes.ts`, kabuktaki `router.tsx`) göreli
+yolla (`./X`, `../klasör/X`, `./X.tsx`, `./klasör` → `index.tsx`) içe aktardığı, yeniden dışa aktardığı
+(`export … from`) ya da tembel yüklediği (`lazy(() => import('./X'))`) `.tsx`/`.jsx` modülü; `import type`/`export type`
+sayılmaz. Bir sayfanın içine gömülen panel o ekranın parçasıdır; çağırdığı yeni uç nokta yine satır ister.
+Bilinen sınırlar (ASSUMPTION-AID86-1 kapsamında, review tamamlar): rota dosyasının içe aktardığı yardımcı bileşenler de
+(ör. `StateBlock`, `CapabilityRoute`) ekran sayılır, bu fazla sayımdır ve satır ister; takma adlı (`@/…`) yollar,
+rota dosyası dışından yapılan tembel yüklemeler ve araya giren ara modüller (barrel) taranmaz. Bu yollarla gelen yeni
+ekranı review yakalar.
 Uç nokta: OpenAPI sözleşmesindeki her işlem (sekiz HTTP metodu; tanınmayan anahtar hata verir). Satır:
 `tur,anahtar,not_kimligi,arac`. `tur` `ekran` ya da `uc-nokta`dır; `anahtar` ekran için `src/frontend/goymen-erp-web/src`
 altındaki yol, uç nokta için `<METOT> <yol>`dur (`--print-inventory` çıktısındaki biçim). `not_kimligi` bu klasördeki

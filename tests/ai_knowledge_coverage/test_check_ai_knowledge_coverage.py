@@ -149,6 +149,42 @@ class SyntheticTreeTests(unittest.TestCase):
         self.assertIn("ekran logistics/DeliveryPages.tsx", errors)
         self.assertNotIn("Outside", errors)
 
+    def test_shell_router_and_ts_route_tables_are_scanned(self) -> None:
+        self._write(
+            CHECKER.FRONTEND_ROOT + "/shell/router.tsx",
+            "import { createBrowserRouter, type RouteObject } from 'react-router'\n"
+            "import { ShellHome } from './ShellHome'\n"
+            "import { financeRoutes } from '../finance/financeRoutes'\n",
+        )
+        self._write(CHECKER.FRONTEND_ROOT + "/shell/ShellHome.tsx", "export {}\n")
+        self._write(
+            CHECKER.FRONTEND_ROOT + "/finance/financeRoutes.ts",
+            "import { InvoicePanel } from './InvoicePanel'\n",
+        )
+        self._write(CHECKER.FRONTEND_ROOT + "/finance/InvoicePanel.tsx", "export {}\n")
+        errors = "\n".join(CHECKER.check(self.root))
+        self.assertIn("ekran shell/ShellHome.tsx", errors)
+        self.assertIn("ekran finance/InvoicePanel.tsx", errors)
+        self.assertNotIn("router.tsx", errors)
+        self.assertNotIn("financeRoutes", errors)
+
+    def test_lazy_reexport_extension_and_index_imports_are_screens(self) -> None:
+        self._write(
+            CHECKER.FRONTEND_ROOT + "/sales/salesRoutes.tsx",
+            "const Lazy = lazy(() => import('./LazyPanel'))\n"
+            "export { ReExported } from './ReExported'\n"
+            "export * from './StarPanel'\n"
+            "export type { OnlyType } from './OnlyType'\n"
+            "import { WithExt } from './WithExt.tsx'\n"
+            "import { Folder } from './folder'\n",
+        )
+        for name in ("LazyPanel", "ReExported", "StarPanel", "OnlyType", "WithExt", "folder/index"):
+            self._write(CHECKER.FRONTEND_ROOT + f"/sales/{name}.tsx", "export {}\n")
+        errors = "\n".join(CHECKER.check(self.root))
+        for name in ("LazyPanel", "ReExported", "StarPanel", "WithExt", "folder/index"):
+            self.assertIn(f"ekran sales/{name}.tsx", errors)
+        self.assertNotIn("OnlyType", errors)
+
     def test_empty_or_malformed_paths_fail_closed(self) -> None:
         for document in ({"paths": {}}, {"paths": []}, {"paths": {"/api/v1/a": ["get"]}}):
             self._write(CHECKER.OPENAPI_PATH, json.dumps(document))

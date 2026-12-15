@@ -166,8 +166,10 @@ ekran settings/UnitProfilePage.tsx
 ekran settings/WarehouseTransferScalePage.tsx
 ekran settings/WorkApprovalDurationPage.tsx
 ekran settings/WorkCenterCapacityPage.tsx
+ekran shell/AppShell.tsx
 ekran shell/CapabilityRoute.tsx
 ekran shell/SettingsCategoryPage.tsx
+ekran shell/ShellHome.tsx
 ekran shell/StateBlock.tsx
 ekran work/ApprovalFollowUpPage.tsx
 ekran work/ApprovalInboxPages.tsx

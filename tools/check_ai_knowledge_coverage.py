@@ -9,9 +9,12 @@ Inventory (what counts as a screen or an endpoint):
 * endpoint = every operation (GET/POST/PUT/PATCH/DELETE + path) in ``contracts/openapi/goymen-erp-v1.json``; the
   committed contract is already drift-checked against the code by CI, so a new endpoint always appears here;
 * screen = under ``src/frontend/goymen-erp-web/src``, every ``*Page``/``*Pages`` ``.tsx``/``.jsx`` file (any letter
-  case, tests excluded) AND every ``.tsx``/``.jsx`` module that a route file (``*Routes.tsx``) imports by a relative
-  path (``./X`` or ``../dir/X``): routed panels, workspaces and route components are screens too. A panel embedded
-  inside an existing page is part of that screen; the endpoint it calls is still an inventory item.
+  case, tests excluded) AND every ``.tsx``/``.jsx`` module that a route file (``*Routes.tsx``/``*Routes.ts``, the shell
+  ``router.tsx``) imports, re-exports (``export ... from``) or lazy-loads (``import('./X')``) by a relative path
+  (``./X``, ``../dir/X``, ``./X.tsx``, ``./dir`` -> ``index.tsx``; ``type``-only forms skipped): routed panels,
+  workspaces and route components are screens too. A panel embedded inside an existing page is part of that screen;
+  the endpoint it calls is still an inventory item. Known limits (helpers imported by a route file count as screens;
+  ``@/`` aliases, lazy loads outside route files and barrel indirection are not followed) are left to review.
 
 ASSUMPTION-AID86-1 (reversible implementation detail, AI-D86 "Uygulama ayrıntısı"): the gate checks that the row names
 an EXISTING release note and an existing tool id, or ``-`` for an item that deliberately has no AI tool (AI-D25 closed
@@ -59,14 +62,21 @@ PATH_ITEM_FIELDS = ("$ref", "summary", "description", "servers", "parameters")
 SCREEN_SUFFIXES = (".tsx", ".jsx")
 PAGE_NAME = re.compile(r"pages?\.(?:tsx|jsx)\Z", re.IGNORECASE)
 TEST_NAME = re.compile(r"\.(?:test|spec)\.(?:tsx|jsx)\Z", re.IGNORECASE)
-ROUTE_FILE = re.compile(r"routes\.tsx\Z", re.IGNORECASE)
-RELATIVE_IMPORT = re.compile(r"""^\s*import\s+(?!type\b)[^'"]*?from\s+['"](\.{1,2}/[A-Za-z0-9_./-]+)['"]""", re.MULTILINE)
+# Route tables: `*Routes.tsx`/`*Routes.ts` (and .jsx/.js) and the shell `router.tsx`.
+ROUTE_FILE = re.compile(r"(?:routes|router)\.(?:tsx|ts|jsx|js)\Z", re.IGNORECASE)
+_RELATIVE = r"""['"](\.{1,2}/[A-Za-z0-9_./-]+)['"]"""
+# Value imports and re-exports (`import X from`, `export { X } from`, `export * from`; `type` forms skipped)
+# and dynamic imports (`lazy(() => import('./X'))`).
+RELATIVE_IMPORT = re.compile(
+    r"""^\s*(?:import|export)\s+(?!type\b)[^'";]*?from\s+""" + _RELATIVE + r"""|\bimport\(\s*""" + _RELATIVE,
+    re.MULTILINE,
+)
 NO_TOOL = "-"
 NOTE_ID = re.compile(r"\ARK-[A-Z0-9]+(?:-[A-Z0-9]+)*\Z")
 
 # Pinned baseline (AI-D86). Change only with a reviewed baseline change; never to silence a new item.
-EXPECTED_BASELINE_SHA256 = "6887edbdb6194c3b2e7876df2502b1defed6dde642ee0904d37f703dc8701fc7"
-EXPECTED_BASELINE_COUNT = 1281
+EXPECTED_BASELINE_SHA256 = "1a6a65e829aded965f169d05190248cd0bc18a33b6a6f3d25c6b2f4ef2dc2f88"
+EXPECTED_BASELINE_COUNT = 1283
 
 
 class CoverageError(Exception):
@@ -102,6 +112,21 @@ def endpoint_items(root: Path) -> list[str]:
     return sorted(items)
 
 
+def _module_files(directory: Path, module: str) -> list[Path]:
+    """Screen files a relative specifier can name: `./X.tsx`, `./X` + suffix, or `./X/index` + suffix."""
+    if module.lower().endswith(SCREEN_SUFFIXES):
+        names = [module]
+    else:
+        names = [module + suffix for suffix in SCREEN_SUFFIXES]
+        names += [f"{module}/index{suffix}" for suffix in SCREEN_SUFFIXES]
+    found = []
+    for name in names:
+        candidate = (directory / name).resolve()
+        if candidate.is_file() and not TEST_NAME.search(candidate.name):
+            found.append(candidate)
+    return found
+
+
 def screen_items(root: Path) -> list[str]:
     base = root / FRONTEND_ROOT
     if not base.is_dir():
@@ -113,11 +138,9 @@ def screen_items(root: Path) -> list[str]:
         if PAGE_NAME.search(path.name):
             screens.add(path)
         if ROUTE_FILE.search(path.name):
-            for module in RELATIVE_IMPORT.findall(_read_text(path)):
-                for suffix in SCREEN_SUFFIXES:
-                    candidate = (path.parent / (module + suffix)).resolve()
-                    if (candidate.is_file() and candidate.is_relative_to(base.resolve())
-                            and not ROUTE_FILE.search(candidate.name)):
+            for static, dynamic in RELATIVE_IMPORT.findall(_read_text(path)):
+                for candidate in _module_files(path.parent, static or dynamic):
+                    if candidate.is_relative_to(base.resolve()) and not ROUTE_FILE.search(candidate.name):
                         screens.add(base / candidate.relative_to(base.resolve()))
     return sorted(f"ekran {path.relative_to(base).as_posix()}" for path in screens)
 
