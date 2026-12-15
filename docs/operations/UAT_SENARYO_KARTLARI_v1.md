@@ -5,12 +5,14 @@
 - Kayıt şablonu: [`UAT_KAYIT_SABLONU_v1.md`](UAT_KAYIT_SABLONU_v1.md). Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md`
   §9.1 (PR #1439 ile gelir; bu tabanda henüz yoktur).
 - Dayandığı kararlar: YOL-D67, YOL-D88, YOL-D89, YOL-D66, YOL-D68, ROL-D30, ROL-D35, ROL-D39 ve her kartta adı geçen
-  kararlar. Roller: `docs/delivery/ROL_YETKI_TASLAGI_v1.md` §1 (16 rol).
+  kararlar; UAT kararları YOL-D164–YOL-D169 (`docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`). Roller:
+  `docs/delivery/ROL_YETKI_TASLAGI_v1.md` §1 (16 rol).
 
 Bu belge karar üretmez. Kartlardaki beklenen sonuçlar niteldir: tutar, oran, tolerans veya formül yazılmaz; sayısal
 değer gereken yerde "Ayarlar'daki değer" ya da "backend hesabı" denir (AGENTS.md "Formula/UI/report aynı backend
 calculator"). Kararlarda olmayan nokta **"Uygulama ayrıntısı (geri alınabilir)"** diye işaretlidir; açık nokta
-`NEEDS-SINAN` olarak §5'te listelidir ve Issue #1189'a yazılır. Depo herkese açıktır: örnekler **SENTETIK**'tir,
+`NEEDS-SINAN` olarak Issue #1189'a yazılır. İlk taslağın altı `NEEDS-SINAN` maddesi YOL-D164–YOL-D169 ile yanıtlandı
+(§5). Depo herkese açıktır: örnekler **SENTETIK**'tir,
 kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 ## 1. Kartın okunuşu
@@ -21,9 +23,9 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 | Rol | 16 rolün kodları (GM, SAT, SATM, ALM, ALMM, OPM, DEPO, KNT, UPL, UOP, KAL, FIN, FINM, MUH, MUHM, SYS). KAL pasiftir, kartlarda kullanılmaz (ROL-D20). KNT isteğe bağlıdır; yoksa tartımı DEPO/UOP girer (ROL-D14). |
 | U / AT | Kartın kapsadığı işletme kabul (U01–U32) ve kabul (AT-001…AT-070) senaryoları. |
 | Karar | Kartın doğruladığı karar kimlikleri. |
-| Ekran | Kodda var olan rota (`src/frontend/goymen-erp-web`, 15 Aralık 2026 tren-12 tabanı). "(panel)" = ekranın içindeki bölüm. **Henüz yok** = kodda yok; §4 açık listesindedir ve kart "Engellendi" yazılır. |
-| P2T | **Prova-2 tekrarı.** "Evet" kartlar (para, stok, yetki) prova-2 verisiyle yeniden koşulur (YOL-D88). Bir kartın para/stok/yetki sayılması Uygulama ayrıntısıdır (geri alınabilir). |
-| Beklenen | Stok için kg + adet (+ etiket), cari/finans için açık kalem ve bakiye, muhasebe için kaynak fiş, ayrıca audit. Mikro aktarım satırı **henüz yok** (İP-17). |
+| Ekran | Kodda var olan rota (`src/frontend/goymen-erp-web`, 15 Aralık 2026 tren-12 tabanı). "(panel)" = ekranın içindeki bölüm. **Henüz yok** = kodda yok; §4 açık listesindedir; kart "Engellendi" yazılır ve YOL-D66 geçici istisna kaydına sahibi ve bitiş tarihiyle girer (YOL-D167). |
+| P2T | **Prova-2 tekrarı.** "Evet" kartlar (para, stok, yetki) prova-2 verisiyle yeniden koşulur (YOL-D88) ve YOL-D67'deki **kritik kümedir**; süreç sahipleri bunları imzalar (YOL-D165). Bir kartın işaretini değiştirmek kritik kümeyi değiştirir; bu belgenin review'lı bir sürümüyle yapılır (Uygulama ayrıntısı, geri alınabilir). |
+| Beklenen | Stok için kg + adet (+ etiket), cari/finans için açık kalem ve bakiye, muhasebe için kaynak fiş, ayrıca audit. Mikro aktarım satırı İP-17 gelene kadar "Engellendi" yazılır ve geçici istisna kaydına girer; Ocak'ta Mikro'ya elle aktarım yolu kullanılır (YOL-D168). |
 | Negatif | Kartın kendi ret/boş durum kontrolleri. Ayrıca §1.1 ortak kontrolleri her kartta uygulanır. |
 
 ### 1.1 Ortak negatif kontroller (her kartta)
@@ -385,7 +387,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: maliyet backend hesabından gelir; hazırlayan onaylayamaz; ters kayıt ayrı onaylıdır.
 
 **UAT-MUH-09 — Mikro aktarım dosyası ve fiş no geri yazımı** · P2T: Evet
-- Rol: MUH, MUHM · Karar: FNS-D138, FNS-D200 · Ekran: **Henüz yok** (İP-17). "Engellendi".
+- Rol: MUH, MUHM · Karar: FNS-D138, FNS-D200, YOL-D168 · Ekran: **Henüz yok** (İP-17). "Engellendi" + geçici istisna
+  kaydı; Ocak'ta Mikro'ya elle aktarım yolu kullanılır, İP-17 bitince kart koşulur.
 
 **UAT-MUH-10 — Hesap eşlemeleri** · P2T: Hayır
 - Rol: MUH (hazırlar), MUHM/GM (etkinleştirir) · Karar: FNS-D140 · Ekran: `/muhasebe/hesap-eslemeleri`, `/onaylarim`.
@@ -521,25 +524,26 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 ### 2.14 Şirket ayrımı (SRK)
 
 **UAT-SRK-01 — Şirket izolasyonu ve şirket değişimi** · P2T: Evet
-- Rol: iki şirkette ayrı rolü olan kullanıcı · U/AT: U01 / AT-001, AT-002, AT-008 · Karar: AGENTS.md (CompanyId)
+- Rol: iki şirkette ayrı rolü olan kullanıcı · U/AT: U01 / AT-001, AT-002, AT-008 · Karar: YOL-D164, AGENTS.md (CompanyId)
 - Adım: kullanıcı şirket A'da form açar, şirket B'ye geçer; listeler, `/arama` ve raporlar karşılaştırılır.
 - Beklenen: yalnız yetkili şirket kayıtları; açık form sessizce diğer şirkete taşınmaz; arama yetkisiz kaydı sayı
   olarak da sızdırmaz.
-- Not: ikinci şirketin test ortamında bulunması §5 `NEEDS-SINAN` 1'e bağlıdır.
+- Not: şirket B, test ortamında açılan SENTETIK ikinci şirkettir; canlıda tek şirket kalır (YOL-D164). Bütün SRK
+  kartları yalnız test ortamında koşar.
 
 **UAT-SRK-02 — Şirketler arası transfer engeli** · P2T: Evet
-- Rol: DEPO, OPM · Karar: KLN-D121 · Ekran: `/stok/transferler/planla`.
+- Rol: DEPO, OPM · Karar: KLN-D121, YOL-D164 · Ekran: `/stok/transferler/planla` (test ortamı, SENTETIK ikinci şirket).
 - Beklenen: başka şirketin lokasyonu seçilemez veya komut reddedilir; şirketler arası mal satış + alış belgesiyle geçer.
 
 **UAT-SRK-03 — Şirket bazlı rol** · P2T: Evet
-- Rol: bir şirkette FIN olan, diğerinde rolü olmayan kullanıcı · Karar: ROL-D39
+- Rol: bir şirkette FIN olan, SENTETIK ikinci şirkette rolü olmayan kullanıcı · Karar: ROL-D39, YOL-D164
 - Beklenen: ikinci şirkette finans ekranları ve onay kalemleri görünmez.
 
 ### 2.15 Uçtan uca zincirler (ZNC) — KAPANIS_PLANI §6 hafta 2
 
 | Kart | Zincir | Bileşen kartlar | U | P2T | Not |
 |---|---|---|---|---|---|
-| UAT-ZNC-01 | Siparişten nakde | STS-01→03→04→06, TAH-01 veya CEK-01, MUH-04, MUH-06 | U13 | Evet | Mikro aktarım adımı henüz yok |
+| UAT-ZNC-01 | Siparişten nakde | STS-01→03→04→06, TAH-01 veya CEK-01, MUH-04, MUH-06 | U13 | Evet | Mikro aktarım adımı "Engellendi" + istisna (YOL-D168) |
 | UAT-ZNC-02 | Tedarikten ödemeye | ALS-01, MKB-01, ALS-06, MUH-08, TAH-03 | U04, U07 | Evet | — |
 | UAT-ZNC-03 | Fason (gelen + giden) | URT-09, URT-10 | U21, U22 | Evet | URT-10 kısmen engelli |
 | UAT-ZNC-04 | Ay sonu | MUH-06, RAP-04, MUH-05 | — | Evet | Mizan–alt defter ve stok farkı 0 (YOL-D67) |
@@ -574,11 +578,11 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 U16–U20'nin motorlara tek tek eşlemesi depodaki belgelerde yazılı değildir; yukarıdaki sıra Uygulama ayrıntısıdır
 (geri alınabilir).
 
-### 3.2 AT → kart (kritik AT aday kümesi)
+### 3.2 AT → kart
 
 Kartlara bağlanan AT'ler: 001–011, 013, 014, 016, 020–048, 050, 052–055, 057–065, 068. Kartı olmayan AT'ler:
 012 (cari birleştirme), 015, 017, 018, 019, 049, 051 (kalite karantinası yok, URT-D14), 056 (OCR), 066, 067 (PDF/paylaşım),
-069 (performans), 070 (geri yükleme; ZNC-06'da BT tatbikatı). "Kritik AT" kümesi kararda tanımlı değildir (§5 md. 2).
+069 (performans), 070 (geri yükleme; ZNC-06'da BT tatbikatı). Kritik küme AT listesi değil, P2T = Evet kartlarıdır (YOL-D165); kartı olmayan AT'ler kritik kümede değildir.
 
 ### 3.3 Kart sayıları
 
@@ -597,14 +601,18 @@ Kartlara bağlanan AT'ler: 001–011, 013, 014, 016, 020–048, 050, 052–055, 
 | WRK Onaylarım/Work | 6 | 1 (WRK-06) | 3 |
 | RAP Raporlar | 4 | 1 (RAP-04) | 3 |
 | YTK Yetki | 10 | 2 (YTK-09, YTK-10) | 10 |
-| SRK Şirket ayrımı | 3 | 0 (SRK-01 §5 md. 1'e bağlı) | 3 |
+| SRK Şirket ayrımı | 3 | 0 (test ortamında SENTETIK ikinci şirketle, YOL-D164) | 3 |
 | ZNC Zincirler | 8 | 2 (ZNC-05, ZNC-08) | 7 |
-| **Toplam** | **106** | **17 + 3 kısmen** | **93** |
+| **Toplam** | **106** | **17 + 3 kısmen** | **93** (kritik küme, YOL-D165) |
 
 ## 4. Açık listesi (kodda henüz olmayanlar)
 
-Her satır birleşik iş listesindeki bir İP'ye bağlıdır. 24 Aralık'a yetişmeyen zorunlu iş için YOL-D140 ve
-`NEEDS-SINAN` uygulanır; kart sessizce "geçti" sayılmaz.
+Her satır birleşik iş listesindeki bir İP'ye bağlıdır. 30 Aralık 2026'da hâlâ kodda olmayan satırın kartı
+"Engellendi" yazılır ve YOL-D66 geçici istisna kaydına sahibi ve bitiş tarihiyle girer; P0/P1 değilse UAT çıkışını
+durdurmaz. Para, stok veya yetki kaybına yol açan eksik P1 sayılır ve çıkışı durdurur (YOL-D167). Mikro aktarım
+satırında (G13) Ocak'ta Mikro'ya elle aktarım yolu kullanılır, İP-17 bitince kart koşulur (YOL-D168). Bir eksiğin para,
+stok veya yetki kaybına yol açıp açmadığını bulgu açılırken önem derecesiyle birlikte yazmak Uygulama ayrıntısıdır
+(geri alınabilir). Kart sessizce "geçti" sayılmaz (YOL-D140).
 
 | # | Eksik ekran / yol | Kart | U | İP |
 |---|---|---|---|---|
@@ -630,25 +638,27 @@ Her satır birleşik iş listesindeki bir İP'ye bağlıdır. 24 Aralık'a yeti�
 | G20 | Belirsiz dış gönderim sorgusu | ZNC-08 | U29 | `OPEN-016` |
 | G21 | Onaycı seçiminin bütün kayıt türlerinde varlığı (doğrulanmadı) | WRK-02 | — | ROL-D37 dilimi |
 
-## 5. Açık sorular (`NEEDS-SINAN`; Issue #1189'a yazılır, bu belge karar vermez)
+## 5. Yanıtlanan sorular ve kalan açıklar
 
-1. `NEEDS-SINAN:` U01 "üç şirket" ve SRK kartları ikinci bir şirket ister; ilk kullanım ve provalar yalnız pilot şirketle
-   yapılır (YOL-D56). Test ortamında SENTETIK ikinci (ve üçüncü) şirket açılıp izolasyon ve KLN-D121 kartları onunla mı
-   koşulsun, yoksa U01 pilot şirkette tek şirketle mi kabul edilsin?
-2. `NEEDS-SINAN:` YOL-D67'deki "kritik AT senaryoları" kümesi tanımlı değil. §3.2'deki kartlara bağlı AT listesi kritik
-   küme olarak kabul edilsin mi; kartı olmayan AT'ler (ör. AT-012, AT-019, AT-069) çıkış ölçütünden çıkar mı?
-3. `NEEDS-SINAN:` §4'teki "henüz yok" satırlarından U kapsamına girenler (U06, U23, U29, U31 replay, U21 ve U03 kısmen)
-   30 Aralık'a kadar gelmezse UAT çıkışı nasıl değerlendirilsin (YOL-D140: sessizce kaydırılmaz)?
-4. `NEEDS-SINAN:` 3 Ocak "kritik senaryo kontrolü"nde (YOL-D157) hangi kartlar koşulur ve canlıya yazan bir senaryonun
-   kaydı nasıl geri alınır (canlıya SENTETIK veri girmez, YOL-D89; silme yok)?
-5. `NEEDS-SINAN:` KAPANIS_PLANI §6 beklenen sonuçta "Mikro aktarım satırı" ister; aktarım İP-17'de bekliyor ve runbook
-   §3 provada denenmez diyor. UAT'de bu madde "Engellendi" mi sayılsın, yoksa çıkış ölçütünden çıkar mı?
-6. `NEEDS-SINAN:` UAT-2'nin (gerçek veri) kanıtları ve bulgu listesi depo dışında tutulacak; saklama yeri ve süresi
-   (saklama politikası) kimde?
+İlk taslağın altı `NEEDS-SINAN` maddesi Issue #1189 yorum 7739558480 ile yanıtlandı ve
+`docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`'ye yazıldı:
+
+| # | Soru (özet) | Karar | Bu belgeye etkisi |
+|---|---|---|---|
+| 1 | U01 ve SRK kartları için ikinci şirket | YOL-D164 | SRK kartları test ortamında SENTETIK ikinci şirketle; canlıda tek şirket |
+| 2 | "Kritik AT senaryoları" kümesi | YOL-D165 | Kritik küme = P2T = Evet kartları; süreç sahipleri imzalar |
+| 3 | Kodda olmayan ekranlarda UAT çıkışı | YOL-D167 | "Engellendi" + geçici istisna; P0/P1 değilse çıkışı durdurmaz; para/stok/yetki kaybı P1 |
+| 4 | 3 Ocak canlı kritik senaryo kontrolü | YOL-D166 | Canlıda yeni kayıt yok; okuma + yükleme kontrolü; yazan senaryolar 4 Ocak'ta gerçek işle izlenir |
+| 5 | Mikro aktarım satırı | YOL-D168 | MUH-09 "Engellendi" + geçici istisna; Ocak'ta elle aktarım; İP-17 bitince koşulur |
+| 6 | UAT-2 kanıtları ve bulgu kaydı | YOL-D169 | Proje sorumlusunun yönettiği şirket içi ortak klasör; 2027 sonuna kadar (YOL-D154) |
+
+Bu belgede açık `NEEDS-SINAN` kalmadı. Önceden açık olanlar sürer: `OPEN-016` (U29, ZNC-08), `OPEN-017` (RPO/RTO,
+ZNC-06). Yeni bir açık çıkarsa Issue #1189'a `NEEDS-SINAN` olarak yazılır.
 
 ## 6. Bağlantılar
 
 - Kayıt şablonu: `docs/operations/UAT_KAYIT_SABLONU_v1.md`
+- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D169)
 - Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md` §9.1, §11, §14
 - UAT planı: `docs/delivery/KAPANIS_PLANI_v1.md` §6; birleşik liste: `docs/delivery/CANLI_ONCESI_BIRLESIK_IS_LISTESI_v1.md`
 - U01–U32: `docs/delivery/GEREKSINIM_IZLENEBILIRLIK_v1.md`; AT-001…070: `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` §29
