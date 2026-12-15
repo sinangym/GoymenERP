@@ -39,8 +39,9 @@ public sealed class AiProviderComparisonCandidateFactoryV1(
             throw new InvalidOperationException("The provider comparison runs only outside Production (AI-D80).");
 
         var pinned = new PinnedExternalOptions(externalOptions, providerName);
-        if (AiExternalProviderResolver.Resolve(pinned.CurrentValue, adapters).Readiness == AiExternalReadinessV1.NotSelected)
-            throw new ArgumentException("Unknown provider entry.", nameof(providerName));
+        if ((pinned.CurrentValue.Providers ?? []).Count(entry => entry is not null
+                && string.Equals(entry.Name, providerName, StringComparison.Ordinal)) != 1)
+            throw new ArgumentException("Unknown or duplicate provider entry.", nameof(providerName));
 
         var planner = new ExternalAiModelProvider(pinned, adapters, gate, secrets, policySource, environment, dictionarySource);
         var model = new AiExternalStructuredModelV1(pinned, adapters, gate, secrets, imageInspector, environment);

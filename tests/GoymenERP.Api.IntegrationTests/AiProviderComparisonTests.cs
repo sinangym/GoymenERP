@@ -31,6 +31,8 @@ public sealed class AiProviderComparisonTests
 
         Assert.Equal(AiEvalCandidateKindV1.External, openAi.Kind);
         Assert.Equal("sentetik-openai", openAi.Name);
+        Assert.Equal(AiEvalCandidateKindV1.External, anthropic.Kind);
+        Assert.Equal("sentetik-anthropic", anthropic.Name);
         Assert.Equal(2, transport.Requests.Count);
         Assert.Equal("sentetik-model-openai", Model(transport.Requests[0]));
         Assert.Equal("sentetik-model-anthropic", Model(transport.Requests[1]));
@@ -41,6 +43,7 @@ public sealed class AiProviderComparisonTests
     {
         Assert.Throws<InvalidOperationException>(() => Factory(new RecordingTransport(), Environments.Production).Create("sentetik-openai"));
         Assert.Throws<ArgumentException>(() => Factory(new RecordingTransport(), Environments.Development).Create(" "));
+        Assert.Throws<ArgumentException>(() => Factory(new RecordingTransport(), Environments.Development).Create("olmayan-girdi"));
     }
 
     private static string Model(AiExternalHttpRequestV1 request)
