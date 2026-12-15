@@ -56,8 +56,11 @@ lists of ten or more digits without a unit or currency word, or with only two va
 "Tutarlar 1.250,00 2.400,00 TL"), two clock times without a date ("Vardiya 08.30 17.30"), a date with a two-digit year next to a
 four-digit count ("16.01.27 1250 adet"), three plain quantities separated by commas ("1250, 2500, 3750 adet"), a date
 range written with a hyphen ("15.01.2027-20.01.2027"), a date next to an amount of seven or more digits without a unit
-or currency word ("15.01.2027 1.250.000"), two clock times joined by a dash ("Vardiya 08:30-17:30"), digit groups
-joined by other punctuation ("A1;2345;678"), and document numbers written with digit groups ("SP-2027-0145").
+or currency word ("15.01.2027 1.250.000"), two clock times without a date ("Vardiya 08:30-17:30", "08:30 17:30 arası"),
+digit groups joined by other punctuation reaching seven digits: calculation lines without a unit ("1.250 + 2.500 =
+3.750", "12 * 1.250 = 15.000"), dimensions ("Ölçü 1200*800*150 mm"), and document numbers listed with ";", "#" or "|"
+("Siparişler 4512; 4513; 4514", "Sipariş #4512 #4513"); a calculation line of three or more formatted amounts ending
+with a unit goes under rule A ("1.250 + 2.500 = 3.750 adet"), and document numbers written with digit groups ("SP-2027-0145").
 Any punctuation between two digit groups (":", ";", "|", "*", "+", "~", "#", "\\", "=", quotes, "!", "?", "&", "%", as well
 as dashes, dots, slashes and commas) joins them into one run; only the colon of a two-digit clock time ("08:30") stays
 a clock time. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
