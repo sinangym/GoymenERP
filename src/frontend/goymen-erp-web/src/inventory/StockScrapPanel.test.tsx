@@ -159,7 +159,7 @@ describe('StockScrapPanel on the label detail', () => {
     await user.type(screen.getByLabelText('Hurda kg'), '10')
     await user.type(screen.getByLabelText('Hurda gerekçesi'), 'Ezilme')
     await user.click(screen.getByRole('button', { name: 'Hurdayı kaydet' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
 
     await waitFor(() => expect(api.record).toHaveBeenCalledTimes(2))
     expect(api.record.mock.calls[1]).toEqual(api.record.mock.calls[0])

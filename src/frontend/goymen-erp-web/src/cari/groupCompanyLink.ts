@@ -90,7 +90,7 @@ export const GROUP_COMPANY_LINK_TEXT = {
   refusal: {
     [GROUP_COMPANY_LINK_PROBLEM_CODE.versionConflict]: 'Kayıt siz düzenlerken başka biri tarafından değiştirildi. Güncel bilgiler yüklendi; yeniden seçin.',
     [GROUP_COMPANY_LINK_PROBLEM_CODE.notFound]: 'Kayıt bulunamadı veya bu şirkette kullanılamıyor.',
-    [GROUP_COMPANY_LINK_PROBLEM_CODE.idempotencyConflict]: 'Aynı işlem anahtarı farklı bir istekte kullanılmış. Yeniden deneyin.',
+    [GROUP_COMPANY_LINK_PROBLEM_CODE.idempotencyConflict]: 'Bu işlem daha önce farklı bilgilerle gönderilmiş; bu istek kaydedilmedi. Bilgileri kontrol edip yeniden deneyin.',
     [GROUP_COMPANY_LINK_PROBLEM_CODE.validationFailed]: 'Seçilen şirket grupta etkin bir şirket değil.',
   } as Readonly<Record<string, string>>,
 } as const

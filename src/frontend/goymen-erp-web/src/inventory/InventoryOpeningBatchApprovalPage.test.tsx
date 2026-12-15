@@ -159,7 +159,7 @@ describe('InventoryOpeningBatchApprovalPage (P2-b approver queue)', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Satır 3 seç' }))
     await user.type(screen.getByLabelText('Çıkarma gerekçesi'), ' SENTETIK kod tekil sayımda ')
     await user.click(screen.getByRole('button', { name: 'Seçili satırları çıkar ve kalanı uygula' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     expect(await screen.findByText(/1 satır gerekçeyle çıkarıldı; parti tamamlandı \(2 parça stoka kayıtlı\)\./)).toBeTruthy()
     const [first, second] = vi.mocked(excludeOpeningBatchLines).mock.calls
     expect([first[0], first[1], first[2]]).toEqual([COMPANY, BATCH, { expectedVersion: 2, contentSha256: SHA, lineNumbers: [3], reason: 'SENTETIK kod tekil sayımda' }])
@@ -176,7 +176,7 @@ describe('InventoryOpeningBatchApprovalPage (P2-b approver queue)', () => {
     await user.click(await screen.findByRole('button', { name: 'İncele' }))
     await user.type(await screen.findByLabelText('Ret gerekçesi'), '  SENTETIK sayım tekrarlanacak ')
     await user.click(screen.getByRole('button', { name: 'Partiyi reddet' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     expect(await screen.findByText(/Parti reddedildi; stoka hiçbir şey yazılmadı\./)).toBeTruthy()
     const [first, second] = vi.mocked(decideOpeningBatch).mock.calls
     expect(first[2]).toEqual({ approve: false, expectedVersion: 1, contentSha256: SHA, reason: 'SENTETIK sayım tekrarlanacak' })

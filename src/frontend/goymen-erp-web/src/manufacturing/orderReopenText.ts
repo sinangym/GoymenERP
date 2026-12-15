@@ -1,7 +1,7 @@
 export const ORDER_REOPEN_TEXT = {
   heading: 'Emri yeniden aç', help: 'Kapanışın muhasebe dönemi açık olmalıdır. Önceki kapanış ve maliyet geçmişi korunur; düzeltme ters kayıtla yapılır.',
   reason: 'Yeniden açma gerekçesi', save: 'Gerekçeyle yeniden aç', resend: 'Aynı yeniden açma isteğini tekrar gönder',
-  unknown: 'Yeniden açma sonucunu doğrulayamadık. Alanlar kilitli; aynı istek ve anahtarla tekrar gönderin.',
+  unknown: 'Yeniden açma sonucu belirsiz; alanlar kilitli. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı yeniden açma isteğini tekrar gönderin. Böylece işlem iki kez kaydedilmez.',
   blocked: 'Bekleyen yeniden açma isteği güvenle okunamadı veya saklanamadı. Yeni işlem gönderilmez.',
   applied: 'Emir yeniden açıldı. Güncel kayıt yeniden okunuyor.', refused: 'Yeniden açma uygulanmadı. Güncel emir ve yetkiler yeniden kontrol ediliyor.',
   period: 'Kapanışın muhasebe dönemi açık değil. Emir yeniden açılmadı.', invalid: '1–256 karakterlik gerekçe girin.',
