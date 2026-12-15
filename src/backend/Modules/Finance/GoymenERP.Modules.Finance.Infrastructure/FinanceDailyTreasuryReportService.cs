@@ -166,8 +166,7 @@ public sealed class FinanceDailyTreasuryReportService(
         CancellationToken cancellationToken)
     {
         Guid[] receiptIds = [.. day.Where(entry => entry.Source is FinanceTreasuryLedgerSource.Receipt
-                or FinanceTreasuryLedgerSource.ReceiptReversal or FinanceTreasuryLedgerSource.CustomerInstrumentCollection
-                && entry.DocumentNumber is null)
+                or FinanceTreasuryLedgerSource.ReceiptReversal or FinanceTreasuryLedgerSource.CustomerInstrumentCollection)
             .Select(entry => entry.SourceId).Distinct()];
         Guid[] paymentIds = [.. day.Where(entry => entry.Source is FinanceTreasuryLedgerSource.Payment
                 or FinanceTreasuryLedgerSource.PaymentReversal)

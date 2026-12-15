@@ -270,6 +270,64 @@ public sealed class FinanceDailyTreasuryReportServiceTests
         }
     }
 
+    [Fact]
+    public async Task A_receipt_reversed_on_the_day_is_an_outgoing_movement_carrying_the_receipts_document()
+    {
+        var (db, company) = await SeedAsync();
+        var receiptSource = Guid.NewGuid();
+        db.ReceiptDrafts.Add(new ReceiptDraftRow { Id = receiptSource, CompanyId = Company, PartyId = Party,
+            TreasuryAccountId = Cash, CurrencyId = Try, AmountText = "40", DocumentNumber = "SENTETIK-KT-0009", DocumentNumberFormatVersion = "1",
+            Stage = ReceiptStages.Recorded, Description = "SENTETIK tahsilat", OccurredOn = Day.AddDays(-1), TreasuryKind = TreasuryKinds.Cash });
+        db.MoneyEvents.Add(new MoneyEventRow { Id = Guid.NewGuid(), CompanyId = Company, SourceId = receiptSource,
+            Kind = MoneyEventKinds.ManualBankReceiptRecorded, PartyId = Party, TreasuryAccountId = Cash, CurrencyId = Try,
+            AmountText = "40", OccurredOn = Day.AddDays(-1), TreasuryKind = TreasuryKinds.Cash, RecordedBy = "SENTETIK" });
+        db.MoneyEvents.Add(new MoneyEventRow { Id = Guid.NewGuid(), CompanyId = Company, SourceId = receiptSource,
+            Kind = MoneyEventKinds.ManualBankReceiptReversed, PartyId = Party, TreasuryAccountId = Cash, CurrencyId = Try,
+            AmountText = "40", OccurredOn = Day, TreasuryKind = TreasuryKinds.Cash, RecordedBy = "SENTETIK" });
+        await db.SaveChangesAsync();
+
+        var report = (await Service(db, company, new Permissions(PermissionDecision.Allowed))
+            .ReadAuthorizedAsync(Context(), Day, default)).Report!;
+
+        var cash = Assert.Single(report.Accounts, account => account.AccountId == Cash);
+        Assert.Equal(("40", "0", "40", "0"), (cash.OpeningBalance, cash.IncomingTotal, cash.OutgoingTotal, cash.ClosingBalance));
+        var reversal = Assert.Single(cash.Movements);
+        Assert.Equal((FinanceDailyTreasuryMovementSourceV1.ReceiptReversal, receiptSource, FinanceDailyTreasuryMovementDirectionV1.Outgoing,
+                "40", "SENTETIK-KT-0009", (Guid?)Party, "SENTETIK tahsilat"),
+            (reversal.Source, reversal.SourceId, reversal.Direction, reversal.Amount, reversal.DocumentNumber, reversal.PartyId,
+                reversal.Description));
+    }
+
+    [Fact]
+    public async Task An_own_account_transfer_shows_both_legs_and_the_currency_total_carries_it_on_both_sides()
+    {
+        var (db, company) = await SeedAsync();
+        db.OpeningBalanceMovements.Add(Opening(Bank, FinanceOpeningBalanceService.BankAccountKind, "500", Day.AddDays(-3)));
+        var transfer = Transfer(Bank, Cash, "120", Day, "SENTETIK-VR-0005");
+        db.CashTransfers.Add(transfer);
+        await db.SaveChangesAsync();
+
+        var report = (await Service(db, company, new Permissions(PermissionDecision.Allowed))
+            .ReadAuthorizedAsync(Context(), Day, default)).Report!;
+
+        var bank = Assert.Single(report.Accounts, account => account.AccountId == Bank);
+        var cash = Assert.Single(report.Accounts, account => account.AccountId == Cash);
+        var outgoing = Assert.Single(bank.Movements);
+        var incoming = Assert.Single(cash.Movements);
+        Assert.Equal((FinanceDailyTreasuryMovementSourceV1.TransferOut, FinanceDailyTreasuryMovementDirectionV1.Outgoing, "120"),
+            (outgoing.Source, outgoing.Direction, outgoing.Amount));
+        Assert.Equal((FinanceDailyTreasuryMovementSourceV1.TransferIn, FinanceDailyTreasuryMovementDirectionV1.Incoming, "120"),
+            (incoming.Source, incoming.Direction, incoming.Amount));
+        Assert.Equal((transfer.Id, transfer.Id), (outgoing.SourceId, incoming.SourceId));
+        Assert.Equal(("SENTETIK-VR-0005", "SENTETIK-VR-0005"), (outgoing.DocumentNumber, incoming.DocumentNumber));
+        Assert.Equal(("500", "0", "120", "380"), (bank.OpeningBalance, bank.IncomingTotal, bank.OutgoingTotal, bank.ClosingBalance));
+        Assert.Equal(("0", "120", "0", "120"), (cash.OpeningBalance, cash.IncomingTotal, cash.OutgoingTotal, cash.ClosingBalance));
+        // The company's TRY total carries the transfer on both sides and its closing is unchanged by it.
+        var tryTotal = Assert.Single(report.CompanyTotals, total => total.CurrencyId == Try);
+        Assert.Equal(("500", "120", "120", "500"),
+            (tryTotal.OpeningBalance, tryTotal.IncomingTotal, tryTotal.OutgoingTotal, tryTotal.ClosingBalance));
+    }
+
     private static FinanceDailyTreasuryReportService Service(FinanceDbContext db, CompanyContext company, Permissions permissions) =>
         new(db, company, new User(), permissions, new FixedClock(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero)));
 
