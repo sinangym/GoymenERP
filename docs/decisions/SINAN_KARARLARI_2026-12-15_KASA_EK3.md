@@ -26,9 +26,9 @@ aşağıdadır.
 
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
-| FNS-D220 | Virman muhasebe olayının zamanı (K16) | Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse, FNS-D213/D215 ret ters kaydıyla aynı kayıtta ve ret gününe, ters muhasebe olayı yayımlanır (yeni sürümlü olay sözleşmesi). Ortak olan, ret gününe ters kayıt yöntemidir (FNS-D214/D215); Muhasebe modülünün kendi fiş onayı (FNS-D14/D24) değişmez. | Virman, muhasebe olayı |
+| FNS-D220 | Virman muhasebe olayının zamanı (K16) | Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse, FNS-D213/D215 ret ters kaydıyla aynı kayıtta ve ret gününe, ters muhasebe olayı yayımlanır. Ortak olan, ret gününe ters kayıt yöntemidir (FNS-D214/D215); Muhasebe'nin fişi kaynak olaydan kurması (FNS-D14) ve kendi fiş onayı (KLN-D17, FNS-D136) değişmez. Uygulama ayrıntısı (geri alınabilir): ters olay, AGENTS.md sözleşme kuralı gereği yeni sürümlü bir olay sözleşmesidir. | Virman, muhasebe olayı |
 | FNS-D221 | Döviz bozdurma virmanının onayı (K17, K19) | FNS-D208 dört göz kuralı (kaydeden ≠ onaylayan, ret ters kaydı, FNS-D213/D215/D220) farklı para birimli hesaplar arasındaki döviz bozdurma virmanına da uygulanır. Ret ters kaydı iki tarafın döviz tutarlarını aynen geri verir ve ilk kayıttaki işlem kuru ve TL karşılıklarıyla birebir aynadır; kur farkı oluşmaz (K19). | Virman, döviz bozdurma |
-| FNS-D222 | Eski virmanlar (K18) | Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır. Uygulama ayrıntısı: eski kayda onaylayan kişi uydurulmaz. | Virman, migration |
+| FNS-D222 | Eski virmanlar (K18) | Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır. Eski kayda onaylayan kişi uydurulmaz (FNS-D225'teki K22 açıklamasıyla aynı ilke). | Virman, migration |
 | FNS-D223 | Muhasebesi onaylanmış virmanın reddi (K20) | Virmanın muhasebe fişi onaylanmış veya döviz bozdurmada defter değeri onaylanmış olsa da virman reddedilebilir. Ret kasa/bankayı ret günü geri alır; muhasebeye ret gününe ters fiş gider ve Muhasebe kendi onayıyla ayrıca onaylar. Onaylanmış fiş ve defter değeri kararı silinmez, karşı kayıtla düzelir. | Virman, muhasebe, defter değeri |
 | FNS-D224 | Masraf ödemesi muhasebe olayının zamanı (K21) | Nakit masraf ödemesinin muhasebe olayı bugünkü gibi kayıtta yayımlanır; reddedilirse FNS-D213/D215 ret ters kaydıyla aynı kayıtta ret gününe ters muhasebe olayı yayımlanır (FNS-D220 ile aynı yöntem). | Masraf ödemesi, muhasebe olayı |
 | FNS-D225 | Eski masraf ödemeleri (K22) | Bu değişiklikten önce kaydedilmiş masraf ödemeleri onaylı sayılır ve Onaylarım'a düşmez; onaylayan kişi uydurulmaz, kayıt "kural öncesi" olarak görünür. | Masraf ödemesi, migration |
@@ -37,6 +37,13 @@ aşağıdadır.
 
 - Banka tarafındaki kanıt/ekstre eşleşmesinin retten sonraki davranışı ve ret ters kaydının belge numarası bu kartlarda
   sorulmadı (`NEEDS-SINAN`).
+- Bankadan yapılan masraf ödemesi: K21/FNS-D224 yalnız nakit masraf ödemesi için soruldu; banka kaynaklı masraf ödemesinin
+  muhasebe olayının zamanı ve retteki ters olay `NEEDS-SINAN`.
+- Reddedilen döviz bozdurmanın henüz karara bağlanmamış (bekleyen) defter değeri önerisine ne olacağı ve retten sonra
+  yeni öneri açılıp açılamayacağı `NEEDS-SINAN`.
+- FNS-D63 (1) gereği bu dalgada bozdurma için muhasebe fişi üretilmez; FNS-D220/D223'ün bozdurmadaki ters fişi, bozdurma
+  fişini getirecek FNS-D63 (3) dilimine bağlıdır. O zamana kadar bozdurma reddi yalnız kasa/banka ters kaydını yazar.
+- "Kural öncesi" görünümünün (K22) eski virmanlara da uygulanıp uygulanmayacağı kartta sorulmadı (`NEEDS-SINAN`).
 - FNS-D223 yalnız virman için soruldu; masraf ödemesinin muhasebe fişi onaylanmışken reddin davranışı `NEEDS-SINAN`.
 - `finance.cash-transfers.approve` izninin rol ataması insan kapısıdır (grant kartında `NEEDS-SINAN`).
 - Grant/rol ataması, deployment, environment, secret, Settings etkinleştirme, Critical, production, `OPEN-*` kapatma ve

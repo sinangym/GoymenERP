@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "868d16d4997174f87df6b7c1d3cbcee3127bb10a55ad12e50ec0d874ccb7524d",
+ "source_set_sha256": "38c46038c85f90d2859f41e3ac85cdbc7cf05abc7347b02a19acb5fc3b42bfb9",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1068,7 +1068,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
    "kind": "sinan_kararlari",
-   "sha256": "dd3515afe0c9f04a2fbde998e0d5427e530957727636c8ebeae93fecb821e92c"
+   "sha256": "7e04edb16752017b1b9a51d17f5f47eae6be4e90a8b2eea455f231c8e589d85a"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -63019,7 +63019,7 @@
    "id": "FNS-D220",
    "kind": "sinan_karari",
    "title": "Virman muhasebe olayının zamanı (K16)",
-   "text": "Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse, FNS-D213/D215 ret ters kaydıyla aynı kayıtta ve ret gününe, ters muhasebe olayı yayımlanır (yeni sürümlü olay sözleşmesi). Ortak olan, ret gününe ters kayıt yöntemidir (FNS-D214/D215); Muhasebe modülünün kendi fiş onayı (FNS-D14/D24) değişmez.",
+   "text": "Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse, FNS-D213/D215 ret ters kaydıyla aynı kayıtta ve ret gününe, ters muhasebe olayı yayımlanır. Ortak olan, ret gününe ters kayıt yöntemidir (FNS-D214/D215); Muhasebe'nin fişi kaynak olaydan kurması (FNS-D14) ve kendi fiş onayı (KLN-D17, FNS-D136) değişmez. Uygulama ayrıntısı (geri alınabilir): ters olay, AGENTS.md sözleşme kuralı gereği yeni sürümlü bir olay sözleşmesidir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
@@ -63038,7 +63038,8 @@
     "FNS-D215",
     "FNS-D214",
     "FNS-D14",
-    "FNS-D24"
+    "KLN-D17",
+    "FNS-D136"
    ],
    "relations": [],
    "superseded_by": [],
@@ -63088,7 +63089,7 @@
    "id": "FNS-D222",
    "kind": "sinan_karari",
    "title": "Eski virmanlar (K18)",
-   "text": "Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır. Uygulama ayrıntısı: eski kayda onaylayan kişi uydurulmaz.",
+   "text": "Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır. Eski kayda onaylayan kişi uydurulmaz (FNS-D225'teki K22 açıklamasıyla aynı ilke).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
@@ -63102,7 +63103,9 @@
     "area": "Eski virmanlar (K18)",
     "affected": "Virman, migration"
    },
-   "references": [],
+   "references": [
+    "FNS-D225"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
