@@ -62,14 +62,18 @@ def in_commit(s):   # s occurs in the public commit (searched in git's objects; 
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
                               for sha in shas)
 try:
-    walk(json.load(sys.stdin))
+    snapshots = [json.load(sys.stdin)]
     before = os.environ.get('GPT_LOGIN_BEFORE')   # login as it was before the run (tokens may refresh meanwhile)
     if before:
-        walk(json.load(open(before)))
+        snapshots.append(json.load(open(before)))
 except (OSError, ValueError):
     print('secret check: login file unreadable; withheld', file=sys.stderr); sys.exit(3)
-if not vals:
-    print('secret check: no login values; withheld', file=sys.stderr); sys.exit(3)
+for snap in snapshots:   # each snapshot on its own must hold login values (an emptied one is not a login)
+    own = set()
+    walk(snap, own)
+    if not own:
+        print('secret check: no login values; withheld', file=sys.stderr); sys.exit(3)
+    vals |= own
 vals.update(c for c in claimvals - vals if not in_commit(c))   # a claim value that is public text (a plain word) is not one
 variants = set()
 for v in vals:
@@ -195,7 +199,7 @@ gpt_env() {
   done
 }
 
-# Ends every codexgpt process (also a pending `login`); fails if any is still there after 10 s.
+# Ends every codexgpt process (also an orphaned `login`); fails if any is still there after 10 s.
 end_gpt_processes() {
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -216,7 +220,7 @@ as_gpt() {
     for fd in /proc/$BASHPID/fd/*; do
       fd=${fd##*/}; [ "$fd" -gt 2 ] && eval "exec $fd>&-" 2>/dev/null
     done
-    exec runuser -u "$GPT_USER" -- env -i "${ENVARGS[@]}" "$@"
+    exec setsid -w runuser -u "$GPT_USER" -- env -i "${ENVARGS[@]}" "$@"   # own session: no controlling terminal
   )
 }
 
@@ -313,7 +317,7 @@ Approve only if no P0/P1/P2 remains."
       echo "gpt.sh: $WORKROOT is not a root-owned 755 directory" >&2; exit 5; }
     if [ "$1" = review ]; then
       flock -w 7200 -x 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
-      # no other GPT run is active now: end leftover codexgpt processes (also a pending `login`) and remove the work
+      # no other GPT run is active now: end leftover codexgpt processes (also an orphaned `login`) and remove the work
       # directories of earlier runs, so this review cannot be read by, or read, anything left from them
       end_gpt_processes || { echo "gpt.sh: leftover $GPT_USER processes could not be ended" >&2; exit 5; }
       find "$WORKROOT" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
@@ -389,6 +393,7 @@ Approve only if no P0/P1/P2 remains."
     }
     exits() { local want=$1 got=0; shift; why=1; "$@" >/dev/null 2>"$t/why" || got=$?; [ "$got" -eq "$want" ]; }
     withheld() { local rule=$1; shift; exits 3 "$@" && grep -qF "($rule)" "$t/why"; }   # withheld by this rule
+    with_before() { local f=$1; shift; (export GPT_LOGIN_BEFORE=$f; "$@"); }   # a before-run snapshot for one call
     withheld_because() { local msg=$1; shift; exits 3 "$@" && grep -qF -- "$msg" "$t/why"; }
     fails_with() { local msg=$1; shift; why=1; ! "$@" >/dev/null 2>"$t/why" && grep -qF "$msg" "$t/why"; }
     refused() { ! "$@"; }
@@ -396,7 +401,7 @@ Approve only if no P0/P1/P2 remains."
     r=$t/repo; git init -q "$r"
     export GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@example.invalid GIT_COMMITTER_NAME=selftest GIT_COMMITTER_EMAIL=selftest@example.invalid
     g() { git -C "$r" "$@"; }
-    x=$(echo plain | g hash-object -w --stdin)
+    x=$(echo public-claim-value | g hash-object -w --stdin)   # also a token claim below: public text is not a secret
     A=$(g commit-tree -m A "$(printf '100644 blob %s\tREADME\n' "$x" | g mktree)")
     B=$(g commit-tree -m B -p "$A" "$(printf '100644 blob %s\tREADME\n040000 tree %s\t.codex\n' "$x" \
       "$(printf '100644 blob %s\tconfig.toml\n' "$x" | g mktree)" | g mktree)")
@@ -453,7 +458,7 @@ b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
 email = 'selftest-' + rnd(8).lower() + '@example.invalid'
 short = secrets.choice(string.ascii_lowercase) + '@' + secrets.choice(string.ascii_lowercase) + '.io'   # under 8 characters
 part = lambda n: ''.join(secrets.choice(a) for _ in range(n))
-jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email, 'https://example.invalid/profile': {'email': short}}).encode()), rnd(43)])
+jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email, 'sub': 'acct' + part(8), 'org': 'public-claim-value', 'https://example.invalid/profile': {'email': short}}).encode()), rnd(43)])
 while True:   # separators as in real tokens (the opaque rule alone misses it); every 24-char window of its
     refresh = part(20) + '-' + part(19) + '_' + part(7)   # lower-case hex has a letter, so upper-case hex is tested
     h = refresh.encode().hex()
@@ -465,18 +470,22 @@ cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], '
          'hexupper': refresh.encode().hex().upper(), 'split': '"' + '" "'.join(refresh[i:i + 6] for i in range(0, 48, 6)) + '"',
          'hexlower': refresh.encode().hex(), 'b64urlsafe': base64.urlsafe_b64encode(special.encode()).decode(),
          'dotsplit': '.'.join(refresh[i:i + 5] for i in range(0, 48, 5)),
-         'claim': email, 'shortclaim': short, 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
+         'claim': email, 'midclaim': json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '==='))['sub'], 'shortclaim': short, 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
+cases['publicclaim'] = 'public-claim-value'
 for k, v in cases.items():
     open(t + '/s_' + k, 'w').write('x ' + v + ' y\n')
 PY
     login_text() { cat -- "$t/auth.json"; }
     unset GPT_LOGIN_BEFORE; export GPT_REPO=$r GPT_SHA=$A
     check "clean text released" secret_check "$t/s_clean"
-    for k in plain reversed base64 hexupper hexlower b64urlsafe split dotsplit claim shortclaim; do
+    for k in plain reversed base64 hexupper hexlower b64urlsafe split dotsplit claim midclaim shortclaim; do
       check "login value withheld ($k)" withheld 'login value' secret_check "$t/s_$k"
     done
+    check "a claim value that occurs in the commit is released" secret_check "$t/s_publicclaim"
     check "token shape withheld" withheld 'token shape' secret_check "$t/s_shape"
     check "opaque string withheld" withheld 'opaque string' secret_check "$t/s_opaque"
+    printf '{"tokens": {}}' > "$t/empty.json"
+    check "an emptied login snapshot: withheld" withheld_because 'no login values' with_before "$t/empty.json" secret_check "$t/s_clean"
     login_text() { return 1; }
     check "unreadable login: withheld" withheld_because 'login file unreadable' secret_check "$t/s_clean"
     echo "selftest: $fails failed"
