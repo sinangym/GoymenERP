@@ -257,7 +257,7 @@ describe('CashTransferPage reads', () => {
 
   it('shows a waiting virman in the list and a rejected one with its server-dated reversal in the detail (FNS-D208/D215)', async () => {
     const waiting = transfer({ approval: { status: 'Pending', decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOccurredOn: null } })
-    const rejected = transfer({ version: '2', approval: { status: 'Rejected', decidedBy: 'SENTETIK-checker',
+    const rejected = transfer({ approval: { status: 'Rejected', decidedBy: 'SENTETIK-checker',
       decidedAtUtc: '2026-11-12T09:00:00+00:00', rejectionReason: 'SENTETIK yanlış kasa', reversalOccurredOn: '2026-11-12' } })
     reads(() => json(page([waiting])), (call) => (call.method === 'GET' && call.url === DETAIL_URL ? json(rejected) : undefined))
     show()

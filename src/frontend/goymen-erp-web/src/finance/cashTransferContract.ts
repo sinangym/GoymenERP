@@ -84,12 +84,14 @@ const APPROVAL_REASON_LIMIT = 1000
 
 function decodeApproval(value: unknown, view: { readonly version: unknown; readonly recordedBy: string },
   preparation: CashTransferPreparation, dateValidator: (value: string) => boolean): CashTransferApproval | null {
-  if (!isRecord(value) || !hasExactKeys(value, [...APPROVAL_KEYS]) || preparation.kind !== 'SameCurrency') return null
+  // FNS-D221: a same-currency virman and a currency exchange both carry it. FNS-D220: the decision keeps the recorded
+  // version (the decision is append-only and single).
+  if (!isRecord(value) || !hasExactKeys(value, [...APPROVAL_KEYS]) || view.version !== '1') return null
   if (value.status === 'Pending')
-    return view.version === '1' && value.decidedBy === null && value.decidedAtUtc === null && value.rejectionReason === null
+    return value.decidedBy === null && value.decidedAtUtc === null && value.rejectionReason === null
       && value.reversalOccurredOn === null
       ? { status: 'Pending', decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOccurredOn: null } : null
-  if (view.version !== '2' || !isActor(value.decidedBy) || value.decidedBy === view.recordedBy || !isInstant(value.decidedAtUtc)) return null
+  if (!isActor(value.decidedBy) || value.decidedBy === view.recordedBy || !isInstant(value.decidedAtUtc)) return null
   if (value.status === 'Approved')
     return value.rejectionReason === null && value.reversalOccurredOn === null
       ? { status: 'Approved', decidedBy: value.decidedBy, decidedAtUtc: value.decidedAtUtc, rejectionReason: null, reversalOccurredOn: null }

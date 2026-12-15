@@ -1602,6 +1602,14 @@ describe('virman Onaylarım contract (FNS-D208/D215)',()=>{
    {rules:[...value.rules,...value.rules]},{rules:[{...value.rules[0]!,actual:'0'}]},{rules:[{...value.rules[0]!,ruleCode:'finance.cash-receipt-approval-required'}]},{sourceVersion:'3'}])
    expect(decodeWorkDecisionPreview({...value,...delta},company,transferKind,id)).toBeNull()
  })
+ it('accepts a currency exchange naming its target currency once (FNS-D221)',()=>{
+  const value=transferPreview(id)
+  const target={role:'target-currency',recordId:'eeeeeeee-0000-4000-8000-000000000021',label:'SENTETIK target-currency',link:null}
+  const exchange={...value,references:[...value.references,target]}
+  expect(decodeWorkDecisionPreview(exchange,company,transferKind,id)).toEqual(exchange)
+  for(const references of [[...value.references,target,target],[...value.references,{...target,recordId:'not-a-uuid'}],[...value.references.slice(1),target]])
+   expect(decodeWorkDecisionPreview({...value,references},company,transferKind,id)).toBeNull()
+ })
  it('sends approve without a reason and reject with a trimmed reason, version 1 and never a date',()=>{
   expect(isCashTransferWorkRequest({expectedVersion:'1',approve:true,reason:null,delegationId:null})).toBe(true)
   expect(isCashTransferWorkRequest({expectedVersion:'1',approve:true,reason:'x',delegationId:null})).toBe(false)

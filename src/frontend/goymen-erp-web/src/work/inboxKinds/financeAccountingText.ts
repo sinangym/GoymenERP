@@ -101,6 +101,7 @@ export const FINANCE_ACCOUNTING_ROLE_TEXT: Readonly<Record<string, string>> = {
   'manual-receipt': 'Tahsilat',
   'source-account': 'Çıkış hesabı',
   'target-account': 'Giriş hesabı',
+  'target-currency': 'Giriş para birimi',
   'opening-balance': 'Açılış bakiyesi',
   'pdf-document': 'PDF belgesi',
   'replaced-opening-movement': 'Yerine geçilen açılış hareketi',
