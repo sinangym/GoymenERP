@@ -573,6 +573,21 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("12.3.4567 8901")]
     [InlineData("10.11.12 3456")]
     [InlineData("05.03.21 2345")]
+    [InlineData("2.1.2456 7890")]
+    [InlineData("555 1.11.2233")]
+    [InlineData("5321 15.01.27")]
+    [InlineData("Tel 5321 15.01.27")]
+    [InlineData("532 11.5.0127")]
+    [InlineData("53 2115-01-27")]
+    [InlineData("532,12 345,67")]
+    [InlineData("53,21 23,45 67,89")]
+    [InlineData("5,32 12,34 56,78")]
+    [InlineData("212,45 678,90")]
+    [InlineData("555,11 122,33")]
+    [InlineData("5.321,23 4.567,89")]
+    [InlineData("0,53 212.345,67")]
+    [InlineData("5.3.21 23.4567")]
+    [InlineData("9.05.32 123.4567")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

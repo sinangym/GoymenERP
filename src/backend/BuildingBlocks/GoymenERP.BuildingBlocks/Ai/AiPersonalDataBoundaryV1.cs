@@ -641,7 +641,8 @@ public static partial class AiPersonalDataPatternsV1
         // A list of at least three properly written amounts followed by a unit or currency word is quantities or prices.
         if (plainGroups == 0)
             return amountDigits < ContactNumberMinimumDigits
-                || (decimalAmountsOnly && amountTokens >= PriceListMinimumAmounts)
+                || (decimalAmountsOnly && amountTokens >= PriceListMinimumAmounts
+                    && (followedByMeasure || amountDigits < IdentityLengthDigits))
                 || (followedByMeasure && properAmountsOnly && amountTokens >= PriceListMinimumAmounts);
         // A date and one count written next to it ("15.01.2027 100 adet", "2027-01-15 1250") is a date and a quantity.
         if (calendarDates > 0 && amountDigits == 0 && plainGroups == 1

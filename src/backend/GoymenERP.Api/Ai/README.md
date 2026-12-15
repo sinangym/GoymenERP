@@ -35,7 +35,7 @@ number written without a colon right after a road word ("Ankara Yolu No 45"); af
 it is a document number. A door number written only as "Numara 45" is not recognized (residual risk, S10/S12); "Kapı No" counts as an
 address only after a road word. Number runs: a run that reaches an identity length (ten digits) is always a number
 unless it is a list of formatted values; the conscious list exceptions are at least three comma-decimal prices
-("12,50 13,40 14,30") and at least three formatted amounts followed by a unit or currency word ("1.250 2.500 3.750
+("12,50 13,40 14,30 TL"; from ten digits only when a unit or currency word follows) and at least three formatted amounts followed by a unit or currency word ("1.250 2.500 3.750
 adet"). Inside such a run only a date with a four-digit year in the business range counts as a date. Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
