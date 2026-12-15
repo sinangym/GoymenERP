@@ -18,6 +18,11 @@ export const DIGITAL_TEAM_TEXT = {
   noTools: 'Yok',
   cardVersion: 'Kart sürümü',
   status: 'Durum',
+  details: 'Ayrıntılar',
+  pagerLabel: 'Dijital Ekip sayfaları',
+  previousPage: 'Önceki',
+  nextPage: 'Sonraki',
+  pageStatus: (page: number, pageCount: number) => `Sayfa ${page} / ${pageCount}`,
 } as const
 
 export const DIGITAL_TEAM_STATUS_LABEL: Readonly<Record<AiAgentStatus, string>> = {

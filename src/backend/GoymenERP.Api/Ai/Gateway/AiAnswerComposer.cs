@@ -19,7 +19,14 @@ public sealed record AiComposeRequestV1(
 public sealed record AiComposeSourceV1(int Number, string Title, string SourceVersion, DateTimeOffset AsOfUtc, string ContentJson);
 
 /// <summary>Untrusted model output: text, the source numbers it claims to rest on, and the provider-reported units.</summary>
-public sealed record AiComposedTextV1(string Text, IReadOnlyList<int> CitedSources, int UsageUnits);
+public sealed record AiComposedTextV1(string Text, IReadOnlyList<int> CitedSources, int UsageUnits)
+{
+    /// <summary>
+    /// The provider and model that actually composed the text ("provider/model"), when it can differ from the route
+    /// (an external backup answered). The gateway records this value; null means the route's deployment.
+    /// </summary>
+    public string? ServedBy { get; init; }
+}
 
 /// <summary>
 /// A model endpoint able to compose text. Selected by the runtime's provider kind AND the route's placement; a composer
@@ -37,6 +44,12 @@ public interface IAiAnswerComposerV1
 
     /// <summary>Declared provider behavior. Web-capable composition is never admitted for ERP features (AI-D28).</summary>
     bool UsesWeb => false;
+
+    /// <summary>
+    /// The "provider/model" this composer will use for the next call when it can differ from the route's deployment (an
+    /// external backup). The gateway opens the budget reservation with it; null keeps the route's deployment.
+    /// </summary>
+    string? PlannedServedBy() => null;
 
     Task<AiComposedTextV1> ComposeAsync(AiComposeRequestV1 request, CancellationToken cancellationToken = default);
 }

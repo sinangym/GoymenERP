@@ -9,6 +9,73 @@ No external or company-internal model is wired: provider and contract, key, KVKK
 (OPEN-014) and production activation (AI-D6) are human gates. Every feature switch is off until a Settings version turns it
 on.
 
+## AI-D78 external boundary (14 December 2026)
+
+`SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP` AI-D78: no personal data leaves. Before any external call the request is
+masked inside the company by `AiPersonalDataMaskingSessionV1` (BuildingBlocks): person names (company lists + name
+shapes), phone, e-mail, national id, IBAN, address lines, sole-proprietor titles and a person's tax number become tokens;
+every counterparty title becomes `CARI-n`, decoded only on the server. Amounts, quantities, products, units, dates and
+ratios go as they are; the administrator's content-type switches (`AiEgressContentSwitchesV1`) come open and can close
+a type (S10, S12). Every external call goes through `AiExternalEgressGateV1`, the single last gate in front of
+`IAiExternalTransportV1`: a body without a masking clearance, with residual personal data in any decoded string, or with
+an image the local inspector did not clear is refused (fail-closed). Until the owner read ports for the company lists
+and a local image inspector exist, the registered sources answer unavailable, so no free text and no image leaves.
+A document photo is governed by the image switch and the image inspector only: closing amount, product, quantity or any
+other text type does not hold it back (Sinan's answer on Issue #1189, P2-2). A value the external reader returns that
+still holds a token shape after server-side restoring (a token the session never issued) is never used.
+The gateway's cloud placement rules below are unchanged by this slice.
+
+Limits to keep in mind (review notes): masking is dictionary-based for titles — a legal-person title that is not in the
+company's counterparty list is not coded. When the administrator closes a content type, its values are masked wherever
+they can be recognized (currency sign, percent sign, the type's own word next to a number, unit words, product codes,
+dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. An
+amount counts as signed with a currency symbol, code or word before or after it ("TL 1.250", "500 dolar", "5 bin TL"),
+and the type word may stand before or after the number. An address line is recognized by its markers, including a door
+number written without a colon right after a road word ("Ankara Yolu No 45"); after a document word ("Sipariş No 45")
+it is a document number. A door number written only as "Numara 45" is not recognized (residual risk, S10/S12); "Kapı No" counts as an
+address only after a road word. Number runs follow one ordered rule table (`AiPersonalDataPatternsV1.IsBenignRun`; the first matching rule wins):
+
+| # | The run leaves as it is when | Otherwise |
+|---|---|---|
+| A | (Sinan, Issue #1189 7731948908, P2-1 option A) three or more formatted amounts (thousands dots and/or a decimal part) followed by a unit or currency word, whatever the length ("12,50 13,40 14,30 TL", "1.250 2.500 3.750 adet") | — |
+| H | (hard invariant) it has fewer than ten digits, or it is dated values: at least one 2000–2099 calendar date and otherwise nothing ("Vadeler 15.01.2027 15.02.2027"), one group of fewer than seven digits ("15.01.2027 12500 adet"), or formatted amounts followed by a unit or currency word, below ten digits together ("15.01.2027 1.250.000,00 TL", "15.01.2027 1.250 2.500 adet") or three or more of them (rule A's list) | a number, whatever the date, clock, unit, currency or list context; rules 0–7 apply only below ten digits |
+| 0 | it is one count, ", " and one amount, below ten digits ("KUTU-40, 1.250,50 TL") | judged whole |
+| 1 | it has fewer than seven digits, or is a single amount or date | — |
+| 2 | — | seven consecutive plain digits, a plain group led by zero or an unformatted group make it a number |
+| 3 | formatted groups only: below seven digits; three or more comma-decimal prices below ten digits; two or more formatted amounts followed by a unit or currency word ("1.250 2.500 adet", "12,5 13,4 kg") | a number |
+| 4 | a calendar date and one count of at most four digits (five when a unit follows) | — |
+| 5 | — | (subsumed by H) |
+| 6 | one short count (three digits at most) written last, after a date or an amount | — |
+| 7 | plain and formatted digits together stay below seven | a number |
+
+A date counts as a date only with a valid day and month; from ten digits on, only a four-digit year in 2000–2099 counts
+(so "16.01.27 1250 adet" is masked while "15.01.2027 1250 adet" goes). A clock time ("08.30", "08:30") is exempt only once, right
+after a calendar date; any other clock-shaped group counts like an amount. A unit word already masked as a closed value still counts as the unit after a list. Two formatted amounts followed by a unit or currency word go only below ten digits (rule 3: "Miktar 1.250 2.500
+adet" goes, "Tutarlar 1.250,00 2.400,00 TL" is masked). Conscious losses (masked although they may be legitimate):
+lists of ten or more digits without a unit or currency word, or with only two values ("1.250,00 2.400,00 3.150,00",
+"Tutarlar 1.250,00 2.400,00 TL"), two clock times without a date ("Vardiya 08.30 17.30"), a date with a two-digit year next to a
+four-digit count ("16.01.27 1250 adet"), three plain quantities separated by commas ("1250, 2500, 3750 adet"), a date
+range written with a hyphen ("15.01.2027-20.01.2027"), a date next to an amount of seven or more digits without a unit
+or currency word ("15.01.2027 1.250.000"), two clock times joined by a dash ("Vardiya 08:30-17:30"), digit groups
+joined by other punctuation ("A1;2345;678"), and document numbers written with digit groups ("SP-2027-0145").
+Any punctuation between two digit groups (":", ";", "|", "*", "+", "~", "#", "\\", "=", quotes, "!", "?", "&", "%", as well
+as dashes, dots, slashes and commas) joins them into one run; only the colon of a two-digit clock time ("08:30") stays
+a clock time. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
+("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
+risk. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
+unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
+2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts of fewer than ten digits
+together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
+decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
+", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
+grouping of seven sample numbers (two to five groups, twenty-three separators plus comma-decimal and thousands forms,
+eight contexts, with the date before or after the values): 476 992 combinations must be masked or caught, with no
+seven-digit stretch of the number left; the 120
+combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the
+test itself, not copied from the production pattern). Identifiers the server writes itself (tool ids, versions, field
+names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
+to the request's server company; a real source must come with a cross-company test.
+
 ## Layers
 
 | Layer | Type | Owner | Does |

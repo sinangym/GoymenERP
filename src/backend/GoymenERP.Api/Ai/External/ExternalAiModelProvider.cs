@@ -36,16 +36,20 @@ public sealed class UnconfiguredAiExternalEgressPolicySource : IAiExternalEgress
 /// planned call is re-checked by <see cref="AiAskService"/> exactly like the fake provider's output. It is closed
 /// unless a provider entry is selected and complete, its three attestations are recorded, an egress transport is
 /// registered, the API key is in the secret store and, in Production, a production activation reference exists.
-/// Only the user's question and the tool identities leave; company, actor, session and authority never do. A
-/// question holding a sensitive value, or one the Settings policy does not let out, is refused before any call.
+/// Only the user's question and the tool identities leave; company, actor, session and authority never do. AI-D78: the
+/// question is masked inside the company first (person names, contact and identity numbers, IBAN, addresses become
+/// tokens; counterparty titles become <c>CARI-n</c>); amounts, quantities and dates may go as they are. When the masker
+/// cannot be sure, the company lists are unavailable or the Settings policy is closed, nothing is sent. Every call goes
+/// through <see cref="AiExternalEgressGateV1"/>; planned arguments are restored on the server only.
 /// </summary>
 public sealed class ExternalAiModelProvider(
     IOptionsMonitor<AiExternalOptions> options,
     IEnumerable<IAiExternalProtocolAdapterV1> adapters,
-    IAiExternalTransportV1 transport,
+    AiExternalEgressGateV1 gate,
     IErpSecretReaderV1 secrets,
     IAiExternalEgressPolicySourceV1 policySource,
-    IHostEnvironment environment) : IAiModelProviderV1, IAiProviderReadinessV1
+    IHostEnvironment environment,
+    IAiPersonalDataDictionarySourceV1? dictionarySource = null) : IAiModelProviderV1, IAiProviderReadinessV1
 {
     private const string QuestionFieldName = "question";
 
@@ -72,7 +76,7 @@ public sealed class ExternalAiModelProvider(
             return resolution;
         }
 
-        if (!transport.EgressAvailable)
+        if (!gate.EgressAvailable)
         {
             return new AiExternalResolutionV1(AiExternalReadinessV1.EgressUnavailable, null);
         }
@@ -104,11 +108,31 @@ public sealed class ExternalAiModelProvider(
             throw new AiExternalProviderException(AiExternalProviderFailuresV1.NotReady);
         }
 
-        var question = ReleaseQuestion(request.Question);
+        var policy = policySource.Current();
+        AiPersonalDataDictionaryV1? dictionary;
+        try
+        {
+            dictionary = dictionarySource is null ? null : await dictionarySource.ReadAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The company lists could not be read: nothing may leave, and it is a refusal, not a provider failure.
+            throw new AiExternalEgressRefusedException();
+        }
+
+        using var session = new AiPersonalDataMaskingSessionV1(
+            dictionary ?? throw new AiExternalEgressRefusedException(), policy.ContentSwitches);
+        var question = ReleaseQuestion(request.Question, policy, session);
+        // The tool catalog is written by the server, not by the user: it is structure, not a closed content value.
+        IReadOnlyList<AiModelToolV1> tools = request.AvailableTools ?? [];
+        session.DeclareStructuralTerms(tools
+            .SelectMany(tool => new[] { tool.ToolId, tool.Version }.Concat(tool.FieldAllowlist ?? []))
+            .Concat(["question", "tools", "toolId", "version", "fields"]));
         var adapter = adapters.Single(candidate => string.Equals(candidate.Protocol, config.Protocol, StringComparison.Ordinal));
         var apiKey = secrets.TryRead(config.ApiKeySecretName)
             ?? throw new AiExternalProviderException(AiExternalProviderFailuresV1.NotReady);
-        var outbound = adapter.BuildRequest(config, apiKey, SystemInstruction, BuildUserContent(question, request.AvailableTools));
+        var outbound = adapter.BuildRequest(config, apiKey, SystemInstruction, BuildUserContent(question, tools))
+            with { Clearance = new AiEgressClearanceV1(session) };
 
         AiExternalHttpResponseV1 response;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -116,7 +140,7 @@ public sealed class ExternalAiModelProvider(
             timeout.CancelAfter(config.Timeout);
             try
             {
-                response = await transport.SendAsync(outbound, timeout.Token);
+                response = await gate.SendAsync(outbound, timeout.Token);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -134,25 +158,27 @@ public sealed class ExternalAiModelProvider(
             throw new AiExternalProviderException(AiExternalProviderFailuresV1.ResponseTooLarge);
         }
 
-        return ParsePlan(adapter.ReadText(response));
+        return RestorePlan(ParsePlan(adapter.ReadText(response)), session);
     }
 
+    /// <summary>Tokens the model copied into arguments become raw values again, on the server only; unknown tokens stay.</summary>
+    private static AiModelPlanV1 RestorePlan(AiModelPlanV1 plan, AiPersonalDataMaskingSessionV1 session) =>
+        new([.. plan.ToolCalls.Select(call => call with { ArgumentsJson = session.RestoreJson(call.ArgumentsJson, out _) })]);
+
     /// <summary>
-    /// AI-D4: the free-text screen runs first (any sensitive value refuses), then the Settings field policy decides
-    /// whether the question may leave at all. A refusal is raised before anything is built or sent.
+    /// AI-D78: the masker runs first (personal data becomes tokens; fail-closed when it cannot be sure or free text is
+    /// switched off), then the Settings field policy decides whether the question may leave at all. A refusal is raised
+    /// before anything is built or sent.
     /// </summary>
-    private string ReleaseQuestion(string question)
+    private static string ReleaseQuestion(string question, AiExternalEgressPolicyV1 policy, AiPersonalDataMaskingSessionV1 session)
     {
         ArgumentNullException.ThrowIfNull(question);
-        if (!AiOutboundTextScreenV1.Screen(question).IsClean)
-        {
-            throw new AiExternalEgressRefusedException();
-        }
+        var masked = session.MaskFreeText(question) ?? throw new AiExternalEgressRefusedException();
 
         using var pseudonymizer = new AiPseudonymizerV1();
         var payload = AiEgressFilterV1.Apply(
-            [new AiOutboundFieldV1(new AiFieldTagV1(QuestionFieldName, AiDataClassV1.Internal, AiSensitiveDataTypeV1.None), question)],
-            policySource.Current(),
+            [new AiOutboundFieldV1(new AiFieldTagV1(QuestionFieldName, AiDataClassV1.Internal, AiSensitiveDataTypeV1.None), masked)],
+            policy,
             pseudonymizer);
         if (payload.DeniedFieldNames.Count > 0 || !payload.Fields.TryGetValue(QuestionFieldName, out var released))
         {
@@ -161,6 +187,15 @@ public sealed class ExternalAiModelProvider(
 
         return released;
     }
+
+    /// <summary>
+    /// The user content is model input, not HTML: Turkish letters and punctuation stay as they are, so the gate reads the
+    /// question itself and never an escape sequence (which could look like a code or hide a value).
+    /// </summary>
+    private static readonly JsonSerializerOptions UserContentJsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static string BuildUserContent(string question, IReadOnlyList<AiModelToolV1> tools)
     {
@@ -181,7 +216,7 @@ public sealed class ExternalAiModelProvider(
             });
         }
 
-        return new JsonObject { ["question"] = question, ["tools"] = toolArray }.ToJsonString();
+        return new JsonObject { ["question"] = question, ["tools"] = toolArray }.ToJsonString(UserContentJsonOptions);
     }
 
     /// <summary>Strict reader for the only accepted output shape. Anything else is a malformed plan, never a guess.</summary>
