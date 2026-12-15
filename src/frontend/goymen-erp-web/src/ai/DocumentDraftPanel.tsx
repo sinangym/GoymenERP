@@ -106,6 +106,17 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
   const [localInvalid, setLocalInvalid] = useState<readonly DraftInvalidField[]>([])
   const [view, setView] = useState<DraftView>({ kind: 'idle' })
   const inFlight = useRef<AbortController | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+
+  // One chosen file across the three ways in (file, photo, drop): picking one clears the other input, so re-picking the
+  // same file there fires a change again; an empty pick (a cancelled chooser) keeps the current choice.
+  const choose = (chosen: File | undefined, other: HTMLInputElement | null) => {
+    if (chosen === undefined) return
+    if (other !== null) other.value = ''
+    setFile(chosen)
+    setLocalInvalid([])
+  }
 
   useEffect(() => () => inFlight.current?.abort(), [])
 
@@ -139,6 +150,7 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
   const invalidFields = view.kind === 'invalid' ? [...localInvalid, ...view.fields] : localInvalid
   const isInvalid = (field: DraftInvalidField) => invalidFields.includes(field)
   const pending = view.kind === 'pending'
+  const fileInvalid = isInvalid('content') || isInvalid('mediaType')
 
   return (
     <div className={styles.ask} data-ai-section="document-draft">
@@ -166,15 +178,44 @@ function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
         </fieldset>
         {mode === 'file' ? (
           <>
-            <label className={styles.field}>
-              {DRAFT_TEXT.fileLabel}
-              <input
-                type="file"
-                accept=".xml,.csv,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff"
-                aria-invalid={isInvalid('content') || isInvalid('mediaType') || undefined}
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              />
-            </label>
+            {/* AI-D82/AI-D84: one box takes a dropped file, a chosen file or a phone photo; dictation stays the phone's own. */}
+            <div
+              className={styles.dropZone}
+              data-ai-draft-drop="true"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault()
+                const dropped = event.dataTransfer.files?.[0]
+                if (dropped === undefined) return
+                if (fileInput.current !== null) fileInput.current.value = ''
+                choose(dropped, photoInput.current)
+              }}
+            >
+              <label className={styles.field}>
+                {DRAFT_TEXT.fileLabel}
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".xml,.csv,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff"
+                  aria-invalid={fileInvalid || undefined}
+                  onChange={(event) => choose(event.target.files?.[0], photoInput.current)}
+                />
+              </label>
+              <label className={styles.field}>
+                {DRAFT_TEXT.photoLabel}
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  capture="environment"
+                  aria-invalid={fileInvalid || undefined}
+                  onChange={(event) => choose(event.target.files?.[0], fileInput.current)}
+                />
+              </label>
+              <p className={styles.hint}>{DRAFT_TEXT.dropHint}</p>
+              {/* Always rendered so a screen reader announces the change, not only a newly added node. */}
+              <p className={styles.chosenFile} role="status">{file === null ? '' : `${DRAFT_TEXT.chosenFile}: ${file.name}`}</p>
+            </div>
             {isInvalid('content') ? <p className={styles.fieldError}>{DRAFT_TEXT.fileInvalid}</p> : null}
             {isInvalid('mediaType') ? <p className={styles.fieldError}>{DRAFT_TEXT.mediaTypeInvalid}</p> : null}
           </>
