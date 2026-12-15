@@ -58,12 +58,17 @@ four-digit count ("16.01.27 1250 adet"), three plain quantities separated by com
 range written with a hyphen ("15.01.2027-20.01.2027"), a date next to an amount of seven or more digits without a unit
 or currency word ("15.01.2027 1.250.000"), two clock times without a date ("Vardiya 08:30-17:30", "08:30 17:30 arası"),
 digit groups joined by other punctuation reaching seven digits: calculation lines without a unit ("1.250 + 2.500 =
-3.750", "12 * 1.250 = 15.000"), dimensions ("Ölçü 1200*800*150 mm"), and document numbers listed with ";", "#" or "|"
+3.750", "12 * 1.250 = 15.000", "2*1.250,00=2.500,00 TL"), dimensions ("Ölçü 1200*800*150 mm", "Ölçü 120*80*60 cm"),
+a clock time with seconds or a clock range after a date ("15.01.2027 08:30:00", "15.01.2027 08:30-17:30 arası"), and
+document numbers listed with ";", "#" or "|"
 ("Siparişler 4512; 4513; 4514", "Sipariş #4512 #4513"); a calculation line of three or more formatted amounts ending
 with a unit goes under rule A ("1.250 + 2.500 = 3.750 adet"), and document numbers written with digit groups ("SP-2027-0145").
-Any punctuation between two digit groups (":", ";", "|", "*", "+", "~", "#", "\\", "=", quotes, "!", "?", "&", "%", as well
-as dashes, dots, slashes and commas) joins them into one run; only the colon of a two-digit clock time ("08:30") stays
-a clock time. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
+Any Unicode punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", "@", quotes, "×",
+"°" and the rest of the P and S classes, as well as dashes, dots, slashes and commas) joins them into one run; only
+currency signs and the square brackets of a masked token do not. The colon of a two-digit clock time ("08:30") stays a
+clock time unless the clock is glued to more digits by another sign. One clock time right after a date belongs to the
+date when, with it, the other value stays below ten digits ("15.01.2027 08:30 100 adet", "15.01.2027 08:30, 1.250
+adet"). A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
 ("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
 risk. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
@@ -71,8 +76,9 @@ unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a n
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
 decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
 ", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
-grouping of seven sample numbers (two to five groups, twenty-three separators plus comma-decimal and thousands forms,
-eight contexts, with the date before or after the values): 476 992 combinations must be masked or caught, with no
+grouping of seven sample numbers (two to five groups, thirty-six separators, comma-decimal and thousands forms, and
+the first two groups written as a clock time, eight contexts, with the date before or after the values): 717 456
+combinations must be masked or caught, with no
 seven-digit stretch of the number left; the 120
 combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the
 test itself, not copied from the production pattern). Identifiers the server writes itself (tool ids, versions, field

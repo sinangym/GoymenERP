@@ -429,8 +429,15 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>An IBAN body holds at least this many digits; fewer means a product or document code.</summary>
     private const int IbanMinimumDigits = 12;
 
+    /// <summary>
+    /// Any other punctuation or symbol (Unicode P and S classes) between digit groups: everything except currency signs,
+    /// the square brackets of a masked token, and the dashes, dots, slashes, commas, brackets and middle dots the run
+    /// already treats as its own separators.
+    /// </summary>
+    private const string OtherSeparatorClass = @"[\p{P}\p{S}-[\p{Sc}\-\p{Pd}./(),_\u00B7\u2219\u22C5\[\]]]";
+
     /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
-    [GeneratedRegex(@"(?:[0-9][\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5:;|*+~#\\='""!?&%]*){7,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[0-9](?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")*){7,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -445,25 +452,27 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// A run of digits joined by horizontal whitespace, dashes (any Unicode dash), dots, slashes, brackets or any other
-    /// punctuation separator (<see cref="OtherSeparatorPattern"/>), optionally after a plus sign. No letter boundary: a
+    /// punctuation or symbol (<see cref="OtherSeparatorClass"/>), optionally after a plus sign. No letter boundary: a
     /// number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*[\-\p{Pd}./(),_\u00B7\u2219\u22C5:;|*+~#\\='""!?&%][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")[^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
 
     /// <summary>
-    /// A punctuation separator between two digit groups that is neither a dash, dot, slash, comma nor bracket
-    /// (":", ";", "|", "*", "+", "~", "#", "\", "=", quotes, "!", "?", "&amp;", "%"). Inside a run it only splits groups; the
-    /// colon of a clock time ("08:30") is kept by <see cref="SplitOtherSeparators"/>.
+    /// Another punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", quotes, "×" …).
+    /// Inside a run it only splits groups; the colon of a clock time ("08:30") is kept by <see cref="SplitOtherSeparators"/>.
     /// </summary>
-    [GeneratedRegex(@"(?<=[0-9])[^\S\r\n]*[:;|*+~#\\='""!?&%][^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<=[0-9])[^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex OtherSeparatorPattern();
 
-    /// <summary>The colon of a two-digit clock time: an hour 00–23 not led by another digit, then minutes 00–59.</summary>
-    [GeneratedRegex(@"(?<![0-9])(?:[01][0-9]|2[0-3])\z", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// The colon of a two-digit clock time: an hour 00–23 not led by another digit, nor by a digit group joined with
+    /// another punctuation sign, then minutes 00–59 that end the same way. A clock glued to more digits is no clock.
+    /// </summary>
+    [GeneratedRegex(@"(?<![0-9])(?<![0-9][^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*)(?:[01][0-9]|2[0-3])\z", RegexOptions.CultureInvariant)]
     private static partial Regex ClockHourEndPattern();
 
-    [GeneratedRegex(@"\A[0-5][0-9](?![0-9])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[0-5][0-9](?![0-9])(?![^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex ClockMinutesStartPattern();
 
     /// <summary>
@@ -661,8 +670,9 @@ public static partial class AiPersonalDataPatternsV1
             .Select(token => token.Trim(',', ';'))
             .Where(token => token.Any(char.IsAsciiDigit))
             .ToArray();
-        // One clock time right after a date need not be an amount ("15.01.2027 08:30, 1.250 adet"), but its digits still
-        // count toward the length of the other values.
+        // One clock time right after a date belongs to the date ("15.01.2027 08:30 100 adet", "15.01.2027 08:30, 1.250
+        // adet"), but its digits still count toward the length of the other values: with the clock they stay below an
+        // identity length (a clock glued to more digits by punctuation is no clock, see SplitOtherSeparators).
         var exemptClock = -1;
         for (var index = 1; index < groups.Length && exemptClock < 0; index++)
             if (TimeOfDayPattern().IsMatch(groups[index]) && IsCalendarDate(groups[index - 1], strict: true))
@@ -670,11 +680,12 @@ public static partial class AiPersonalDataPatternsV1
         var others = groups.Where((token, index) => index != exemptClock && !IsCalendarDate(token, strict: true)).ToArray();
         if (others.Length + (exemptClock >= 0 ? 1 : 0) == groups.Length) return false;
         if (others.Length == 0) return true;
-        if (exemptClock < 0 && others.Length == 1 && others[0].Count(char.IsAsciiDigit) < ContactNumberMinimumDigits) return true;
+        var clockDigits = exemptClock >= 0 ? groups[exemptClock].Count(char.IsAsciiDigit) : 0;
+        if (others.Length == 1 && others[0].Count(char.IsAsciiDigit) is var single
+            && single < ContactNumberMinimumDigits && single + clockDigits < IdentityLengthDigits) return true;
         if (!followedByMeasure || !others.All(token => FormattedAmountPattern().IsMatch(token))) return false;
         // Below an identity length all together (the exempt clock included), or Sinan's list form (three or more
         // amounts, rule A); two dated amounts reaching an identity length stay a number, as they do without the date.
-        var clockDigits = exemptClock >= 0 ? groups[exemptClock].Count(char.IsAsciiDigit) : 0;
         return others.Sum(token => token.Count(char.IsAsciiDigit)) + clockDigits < IdentityLengthDigits
             || others.Length >= PriceListMinimumAmounts;
     }
