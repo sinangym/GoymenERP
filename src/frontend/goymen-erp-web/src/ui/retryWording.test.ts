@@ -17,7 +17,7 @@ const fs = nodeProcess.getBuiltinModule('node:fs') as {
 const path = nodeProcess.getBuiltinModule('node:path') as { resolve(...segments: string[]): string }
 
 const root = path.resolve(nodeProcess.cwd(), 'src')
-const CLEARED_MODULES = ['cari', 'inventory', 'manufacturing', 'settings'] as const
+const CLEARED_MODULES = ['cari', 'inventory', 'manufacturing', 'settings', 'logistics'] as const
 const KEY_WORD = /anahtar/i
 
 const screenSources = (module: string) => fs.readdirSync(path.resolve(root, module), { recursive: true })

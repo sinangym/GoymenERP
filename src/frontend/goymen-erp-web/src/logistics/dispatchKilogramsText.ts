@@ -9,7 +9,7 @@ export const DISPATCH_KG_TEXT = {
   refreshDocuments: 'Belge listesini yenile', scale: 'Ürünün kantar kg toplamı', line: 'Satır', sourceKg: 'Kaynak teorik kg', assignedKg: 'Belgedeki kg',
   save: 'Kg dağılımını kaydet', approve: 'Farkı onayla', invalid: 'Kg alanlarını en çok üç ondalıkla doldurun; kesinleşmiş belge için ETTN ve okunabilir PDF seçin.',
   recorded: 'Kaydedildi', pending: 'Fark onayı bekliyor', approved: 'Onaylandı', legacy: 'Bu kayıtta satır dağılımı kanıtı bulunmuyor; fatura aktarımı bekler.',
-  sending: 'İşlem gönderiliyor.', completed: 'Kg kaydı doğrulandı.', replayed: 'Önceki işlem aynı anahtarla doğrulandı.',
+  sending: 'İşlem gönderiliyor.', completed: 'Kg kaydı doğrulandı.', replayed: 'Önceki işlem doğrulandı; ikinci kez kaydedilmedi.',
   unknown: 'İşlem kaydedilmiş olabilir. Aynı işlemi yeniden deneyin.', retryCommand: 'Aynı işlemi yeniden dene',
   refused: 'İşlem reddedildi.', difference: 'Kantar farkı (kg)', total: 'Kantar toplamı (kg)',
   explanation: 'Fatura, burada kaydedilen satır kg miktarlarını taşır. Parasal tutarlar bu ekranda hesaplanmaz.',
