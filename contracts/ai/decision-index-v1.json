@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "77fc49f197fb3dbd54533daa183ff99f7eb317bd338c42a5d24f9e65f7d2ca9d",
+ "source_set_sha256": "eb4d42c45fbe4ca531296031186ceeb6de7f89f41287520efaef9ed244feff80",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1046,6 +1046,11 @@
    "sha256": "ef956b2cdeeec2c0217b027899a0aeb7dff4c7cc6b4665041acfaa3a0fa17c72"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
+   "kind": "sinan_kararlari",
+   "sha256": "8375c23ba6261fe1d0b1f0a2486968c554884c89cf0a21d0def353fe086f622f"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1061,11 +1066,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1902,
+  "record_count": 1903,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1873,
+   "kilitli": 1874,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1074,16 +1079,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1757,
+   "sinan_karari": 1758,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 274,
-  "masked_record_count": 274,
+  "personal_data_candidate_count": 275,
+  "masked_record_count": 275,
   "cloud_eligibility_counts": {
    "bulut_uygun_aday": 1609,
-   "yerel_kalir": 293
+   "yerel_kalir": 294
   }
  },
  "records": [
@@ -8535,7 +8540,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "GOV-D26",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -62474,6 +62486,58 @@
    "masked": false,
    "cloud_eligibility": "bulut_uygun_aday",
    "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "GOV-D26",
+   "kind": "sinan_karari",
+   "title": "Geliştirmede GPT alt ajanı ve GPT review'u (S1, S2, S3)",
+   "text": "(a) Bütün GöymenERP Claude oturumları, [KİŞİ]'ın ChatGPT Pro aboneliğiyle Codex CLI üzerinden GPT modellerini alt ajan olarak kullanabilir; amaç kod, test ve review süreçlerini şimdi hızlandırmak ve Claude token/limit kullanımını dengelemektir. Hangi işin hangi modele gideceğini oturum hız ve token/limit dengesine göre seçer; her oturum OpenAI kullanmak zorunda değildir; işe yaramayacak işte kullanılmaz. Okuma (S1'deki \"senin kontrolünde\"): GPT'nin yazdığı kod veya metin Claude doğrulamadan PR'a girmez. (b) İki bağımsız review isteyen PR'larda review'lardan biri GPT modelinin review'u olabilir, diğeri Claude reviewer'dır. GPT review'u yazarın bağlamını taşımaz: imzalanacak commit'in ağaç kopyasında, yazarın görüşünü içermeyen standart brief'le yapılır (uygulama ayrıntısı, geri alınabilir: kopyanın çıkarılma yolu, standart brief metni ve `.claude/skills/gpt-subagent` yöntemi); çıktısı model adıyla kaydedilir (S2; uygulama ayrıntısı, geri alınabilir: çıktı değiştirilmeden, düşünme seviyesi, commit ve brief ile, yalnız AI-D75 bulgusu ayrıntısız); yazar GPT çıktısını kendi review'u diye imzalayamaz (okuma: SAT-D13'ün bağımsızlık şartı). Bu karar SAT-D13/ASSUMPTION-MERGE-1'deki \"ayrı bir ajan oturumu\" tanımını GPT review'unu kapsayacak biçimde genişletir; review sayıları, exact-head şartı, CI, merge ve insan kapıları değişmez. Okuma (geri alınabilir): S2 kartındaki \"para, stok, yetki, migration, karar dosyaları\" örnek sayılır; kural iki review isteyen bütün PR'lara uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Geliştirmede GPT alt ajanı ve GPT review'u (S1, S2, S3)",
+    "affected": "Geliştirme süreci, `.claude/skills/gpt-subagent`, review imzaları"
+   },
+   "references": [
+    "AI-D75",
+    "SAT-D13",
+    "ASSUMPTION-MERGE-1"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "SAT-D13",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 35,
+     "target_known": true
+    },
+    {
+     "type": "genisletir",
+     "target": "ASSUMPTION-MERGE-1",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 35,
+     "target_known": false
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
