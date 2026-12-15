@@ -70,7 +70,7 @@ export function LabelClassificationPanel({ labelId, labelVersion, current, names
       return
     }
     setPending(attempt)
-    setMessage('Sonuç bilinmiyor. Aynı anahtar ve içerikle yeniden deneyin.')
+    setMessage('Sonuç belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.')
   }
 
   function submit(event: FormEvent) {
@@ -96,7 +96,7 @@ export function LabelClassificationPanel({ labelId, labelVersion, current, names
         <option value="Scrap">Hurda sınıfı</option>
       </select>
       <button type="submit" disabled={busy || (pending === null && selected === current)}>
-        {pending === null ? 'Sınıfı kaydet' : 'Aynı anahtar ve içerikle yeniden gönder'}
+        {pending === null ? 'Sınıfı kaydet' : 'Yeniden gönder'}
       </button>
     </form>
     {message === null ? null : <p role="status">{message}</p>}

@@ -18,16 +18,22 @@ import {
   NAV_TEXT,
   type NavEntryId,
   NAV_HUBS,
+  REPORTS_NAV_LABEL,
   SETTINGS_CATEGORIES,
   WORK_NAV_LABEL,
   hubEntry,
   settingsCategoryPath,
   placedEntries,
+  type ReportsNavEntry,
   type WorkNavEntry,
 } from './navigation'
 import { WORK_MY_TASKS_CAPABILITIES, WORK_NAV_PATH } from '../work/workNav'
 import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE } from '../product/priceLists/capabilities'
 import { PRICE_LIST_TEXT } from '../product/priceLists/priceListText'
+import { REPORTING_ROUTE } from '../reporting/reportingContract'
+import { drawnGroups } from './navEntries'
+import { fixtureContext } from './fixtures'
+import { initialShellState, type ShellState } from './shellState'
 
 const COMPANY = 'aaaaaaaa-0000-0000-0000-000000000001'
 const USER = '11111111-1111-1111-1111-111111111111'
@@ -135,10 +141,12 @@ const groupButton = (scope: HTMLElement, label: string) =>
   within(scope).getByRole('button', { name: new RegExp(`^${label}(${ACTIVE_HINT})?$`) })
 
 const isWorkNav = (entry: NavEntryId): entry is WorkNavEntry => entry in WORK_NAV_LABEL
+const isReportsNav = (entry: NavEntryId): entry is ReportsNavEntry => entry in REPORTS_NAV_LABEL
 const categoryOf = (entry: NavEntryId) => NAV_HUBS.find((category) => hubEntry(category.id) === entry)
 
 const labelOf = (entry: NavEntryId): string => {
   if (isWorkNav(entry)) return WORK_NAV_LABEL[entry]
+  if (isReportsNav(entry)) return REPORTS_NAV_LABEL[entry]
   const category = categoryOf(entry)
   if (category) return category.label
   return entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_TEXT.listHeading : CAPABILITY_NAV_LABEL[entry as CapabilityId]
@@ -146,6 +154,7 @@ const labelOf = (entry: NavEntryId): string => {
 
 const routeOf = (entry: NavEntryId): string => {
   if (isWorkNav(entry)) return WORK_NAV_ROUTE_OF[entry]
+  if (isReportsNav(entry)) return REPORTING_ROUTE.center
   const category = categoryOf(entry)
   if (category) return category.path
   return entry === PRICE_LIST_CAPABILITY.list ? PRICE_LIST_ROUTE.list : CAPABILITY_ROUTE[entry as CapabilityId]
@@ -339,12 +348,15 @@ describe('Menü dilimi 6c: "+ Yeni" and the narrowed sidebar', () => {
 describe('Menü dilimi 6a: Çalışma Merkezi', () => {
   it('draws Onaylarım for an inbox approve capability alone, with Bildirimlerim next to it', async () => {
     const navigation = await renderShell('/', ['logistics.plan-excess.work-decision'])
-    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Çalışma Merkezi'])
+    // SINAN-CEVAP 7708216129 md.1: Raporlar is drawn for every signed-in actor, after the granted work areas.
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['Çalışma Merkezi', 'Raporlar'])
     const links = within(navigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])
     expect(links).toEqual([
       [NAV_HOME.label, NAV_HOME.path],
       ['Onaylarım', WORK_NAV_PATH.approvals],
       ['Bildirimlerim', WORK_NAV_PATH.notifications],
+      [REPORTS_NAV_LABEL['reports.nav.center'], REPORTING_ROUTE.center],
     ])
   })
 
@@ -371,11 +383,16 @@ describe('Menü dilimi 6a: Çalışma Merkezi', () => {
 })
 
 describe('navigation groups are headings, never permissions', () => {
-  it('place every sidebar capability in exactly one group, and nothing else but the price list', () => {
+  it('place every sidebar capability in exactly one group, and nothing else but the price list, the Work pages and Rapor merkezi', () => {
     // Menü dilimi 6d: an Ayarlar category stands for its screens; every screen is in exactly one category.
     const placed: NavEntryId[] = NAV_GROUPS.flatMap((group) => [...placedEntries(group)])
-    expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list && !isWorkNav(entry)).toSorted())
+    expect(placed.filter((entry) => entry !== PRICE_LIST_CAPABILITY.list && !isWorkNav(entry) && !isReportsNav(entry))
+      .toSorted())
       .toEqual([...NAV_CAPABILITIES].toSorted())
+    // SINAN-CEVAP 7708216129 md.1: the report centre is placed once, alone, in Raporlar — it is no capability.
+    expect(placed.filter(isReportsNav)).toEqual(['reports.nav.center'])
+    expect(NAV_GROUPS.find((group) => group.id === 'reports')?.entries).toEqual(['reports.nav.center'])
+    expect((NAV_CAPABILITIES as readonly string[]).includes('reports.nav.center')).toBe(false)
     expect(NAV_GROUPS.find((group) => group.id === 'settings')?.entries)
       .toEqual(SETTINGS_CATEGORIES.map((category) => hubEntry(category.id)))
     // Menü dilimi 6a: each Work page is placed once, in Çalışma Merkezi.
@@ -387,21 +404,27 @@ describe('navigation groups are headings, never permissions', () => {
     expect(NAV_GROUPS.find((group) => group.entries.includes(PRICE_LIST_CAPABILITY.list))?.label).toBe('Satış')
   })
 
-  it('use the approved work-area order, with no Raporlar or Belgeler group while nothing is published there', () => {
+  it('use the approved work-area order (KLN-D1), with Raporlar right before Ayarlar and no Belgeler group while nothing is published there', () => {
+    // SINAN-CEVAP 7708216129 md.1: Raporlar is a drawn heading (… Muhasebe · Raporlar · Ayarlar); Belgeler stays absent.
     expect(NAV_GROUPS.map((group) => group.label)).toEqual([
-      'Çalışma Merkezi', 'Satış', 'Satın Alma', 'Üretim', 'Stok & Lojistik', 'Ürün & Hizmet', 'Cari', 'Finans & Hazine', 'Muhasebe', 'Ayarlar',
+      'Çalışma Merkezi', 'Satış', 'Satın Alma', 'Üretim', 'Stok & Lojistik', 'Ürün & Hizmet', 'Cari', 'Finans & Hazine', 'Muhasebe',
+      'Raporlar', 'Ayarlar',
     ])
+    expect(NAV_GROUPS.some((group) => group.label === 'Belgeler')).toBe(false)
     expect(NAV_HOME).toEqual({ label: 'Ana sayfa', path: '/' })
   })
 
-  it('draw a group only around granted entries, and only those entries', async () => {
+  it('draw a group only around granted entries, and only those entries (plus Raporlar, drawn for every signed-in actor)', async () => {
     const navigation = await renderShell('/', [CAPABILITY.cariPartiesList, CAPABILITY.purchasingOrdersList])
 
-    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Satın Alma', 'Cari'])
+    // SINAN-CEVAP 7708216129 md.1: Raporlar needs no capability; every other group still needs a granted entry.
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['Satın Alma', 'Cari', 'Raporlar'])
     expect(within(navigation).getAllByRole('link').map((link) => link.textContent)).toEqual([
       NAV_HOME.label,
       CAPABILITY_NAV_LABEL[CAPABILITY.purchasingOrdersList],
       CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList],
+      REPORTS_NAV_LABEL['reports.nav.center'],
     ])
     // Ungranted siblings stay unnamed: the group is not a key to its other entries.
     expect(within(navigation).queryByRole('link', { name: CAPABILITY_NAV_LABEL[CAPABILITY.cariAccountsLink] })).toBeNull()
@@ -412,7 +435,8 @@ describe('navigation groups are headings, never permissions', () => {
   it('lists Açık kalemler under Finans & Hazine for the open-item list capability, and never for the detail alone', async () => {
     const navigation = await renderShell('/', [CAPABILITY.financeOpenItemsList, CAPABILITY.financeOpenItemsDetail])
 
-    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Finans & Hazine'])
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['Finans & Hazine', 'Raporlar'])
     const link = within(navigation).getByRole('link', { name: 'Açık kalemler' })
     expect(link.getAttribute('href')).toBe(CAPABILITY_ROUTE[CAPABILITY.financeOpenItemsList])
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.financeOpenItemsDetail]).toBe('')
@@ -421,12 +445,30 @@ describe('navigation groups are headings, never permissions', () => {
     expect(finance?.entries).not.toContain(CAPABILITY.financeOpenItemsDetail)
   })
 
-  it('hides every group, but keeps the home link and the honest empty state, when nothing is granted', async () => {
+  it('draws only the home link and Raporlar › Rapor merkezi when nothing is granted (SINAN-CEVAP 7708216129 md.1)', async () => {
     const navigation = await renderShell('/', [])
 
-    expect(within(navigation).queryAllByRole('button')).toEqual([])
-    expect(within(navigation).getAllByRole('link').map((link) => link.textContent)).toEqual([NAV_HOME.label])
-    expect(within(navigation).getByText(/henüz uygulanmış modül yok/i)).toBeTruthy()
+    // Every capability-gated group stays hidden; Raporlar is the one group drawn for every signed-in actor.
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Raporlar'])
+    expect(within(navigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]))
+      .toEqual([[NAV_HOME.label, NAV_HOME.path], [REPORTS_NAV_LABEL['reports.nav.center'], REPORTING_ROUTE.center]])
+    expect(within(navigation).queryByRole('link', { name: PRICE_LIST_TEXT.listHeading })).toBeNull()
+    // A drawn group means the sidebar is not empty, so its "no module" line is not shown; the report centre itself says
+    // when this company offers no report to the actor.
+    expect(within(navigation).queryByText(/henüz uygulanmış modül yok/i)).toBeNull()
+  })
+
+  it('draws no Raporlar entry while the capability snapshot is unresolved or unbound (fail-closed)', () => {
+    // SINAN-CEVAP 7708216129 md.1 covers signed-in actors with a readable snapshot; a fail-closed shell draws no group.
+    // (A snapshot that cannot be read at all mounts no shell: AppShell.test.tsx P1-2.)
+    const company = 'aaaaaaaa-0000-0000-0000-0000000000f1'
+    const bound = (generation: string | null): ShellState =>
+      ({ ...initialShellState, phase: 'idle', activeContext: fixtureContext(company, generation, ALL_GRANTED) })
+    expect(drawnGroups(bound(null))).toEqual([])
+    expect(drawnGroups(initialShellState)).toEqual([])
+    expect(drawnGroups({ ...bound('sentetik-gen'), phase: 'switching' })).toEqual([])
+    // The same actor, once the snapshot is bound, gets Raporlar: the fail-closed answer is the snapshot's, not the actor's.
+    expect(drawnGroups(bound('sentetik-gen')).map((group) => group.id)).toContain('reports')
   })
 
   it('gives the price list its own Satış group when no Sales capability is held', async () => {
@@ -531,8 +573,11 @@ describe('desktop groups open and close (UX v1.2)', () => {
   it('keeps every group open on the home page, where no work area is open', async () => {
     const navigation = await renderShell('/', GRANTS)
 
+    // Satış, Cari and Raporlar (drawn for every signed-in actor, SINAN-CEVAP 7708216129 md.1).
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['Satış', 'Cari', 'Raporlar'])
     expect(within(navigation).getAllByRole('button').map((button) => button.getAttribute('aria-expanded')))
-      .toEqual(['true', 'true'])
+      .toEqual(['true', 'true', 'true'])
     // No group claims the home page.
     expect(within(navigation).queryAllByRole('button', { name: new RegExp(ACTIVE_HINT) })).toEqual([])
   })
@@ -550,7 +595,10 @@ describe('desktop groups open and close (UX v1.2)', () => {
     const user = userEvent.setup()
     const navigation = await renderShell(CAPABILITY_ROUTE[CAPABILITY.salesDraftsList], GRANTS)
 
-    groupButton(navigation, 'Cari').focus()
+    // Raporlar (drawn for every signed-in actor, SINAN-CEVAP 7708216129 md.1) is the last header, closed on a Satış page.
+    const last = groupButton(navigation, 'Raporlar')
+    expect(last.getAttribute('aria-expanded')).toBe('false')
+    last.focus()
     await user.tab()
     expect(navigation.contains(document.activeElement)).toBe(false)
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Şirket' }))
@@ -678,12 +726,14 @@ describe('phone menu drawer (UX v1.2)', () => {
     await user.click(menu)
     const dialog = drawer()
     const close = within(dialog).getByRole('button', { name: NAV_TEXT.closeDrawer })
-    // In document order: the close button first, the last group header last (Cari, closed here).
+    // In document order: the close button first, the last group header last (Raporlar, closed here; it is drawn for
+    // every signed-in actor, SINAN-CEVAP 7708216129 md.1).
     const reachable = [...within(dialog).getAllByRole('button'), ...within(dialog).getAllByRole('link')]
       .toSorted((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     expect(reachable[0]).toBe(close)
     const last = reachable[reachable.length - 1]
-    expect(last).toBe(groupButton(dialog, 'Cari'))
+    expect(last).toBe(groupButton(dialog, 'Raporlar'))
+    expect(last.getAttribute('aria-expanded')).toBe('false')
 
     last.focus()
     await user.tab()
@@ -826,9 +876,10 @@ describe('phone menu drawer (UX v1.2)', () => {
 
     await user.click(menu)
     const navigation = within(drawer()).getByRole('navigation', { name: NAV_NAME })
-    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cari'])
+    // SINAN-CEVAP 7708216129 md.1: Raporlar is drawn for every signed-in actor, in the drawer as on a desktop.
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cari', 'Raporlar'])
     expect(within(navigation).getAllByRole('link').map((link) => link.textContent))
-      .toEqual([NAV_HOME.label, CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList]])
+      .toEqual([NAV_HOME.label, CAPABILITY_NAV_LABEL[CAPABILITY.cariPartiesList], REPORTS_NAV_LABEL['reports.nav.center']])
     expect(within(navigation).queryByRole('link', { name: PRICE_LIST_TEXT.listHeading })).toBeNull()
   })
 })
@@ -867,9 +918,11 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
   it('draws Ayarlar with only the set-up category for an actor holding just the opening-stock capability (no admin gate)', async () => {
     const navigation = await renderShell('/', [OPENING])
 
-    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Ayarlar'])
+    // Raporlar is drawn for every signed-in actor (SINAN-CEVAP 7708216129 md.1); it sits right before Ayarlar.
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Raporlar', 'Ayarlar'])
     expect(within(navigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]))
-      .toEqual([[NAV_HOME.label, NAV_HOME.path], [SETUP_LABEL, SETUP_PATH]])
+      .toEqual([[NAV_HOME.label, NAV_HOME.path], [REPORTS_NAV_LABEL['reports.nav.center'], REPORTING_ROUTE.center],
+        [SETUP_LABEL, SETUP_PATH]])
     expect(within(navigation).queryByRole('button', { name: /^Stok & Lojistik/ })).toBeNull()
   })
 
@@ -899,7 +952,7 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     expect(within(navigation).queryByRole('link', { name: SETUP_LABEL })).toBeNull()
     expect(within(navigation).queryByRole('link', { name: 'Stok Açılışı' })).toBeNull()
     expect(within(navigation).getAllByRole('button').map((button) => button.textContent))
-      .toEqual(['Stok & Lojistik', 'Ürün & Hizmet', 'Ayarlar'])
+      .toEqual(['Stok & Lojistik', 'Ürün & Hizmet', 'Raporlar', 'Ayarlar'])
   })
   it('opens Ayarlar on /stok/acilis and every child, with no leaf claiming to be that page', async () => {
     const granted = [OPENING, CAPABILITY.inventoryStockPositionsList, CAPABILITY.organizationSitesList]
@@ -947,13 +1000,15 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     for (const page of STOCK_DETAIL_PAGES) {
       const openingOnly = await renderShell(page, [OPENING, CAPABILITY.productItemsList])
       expect(activeGroups(openingOnly), page).toEqual([])
-      expect(within(openingOnly).getAllByRole('button').map((button) => button.textContent)).toEqual(['Ürün & Hizmet', 'Ayarlar'])
+      // Raporlar is drawn for every signed-in actor (SINAN-CEVAP 7708216129 md.1) and claims no stock page either.
+      expect(within(openingOnly).getAllByRole('button').map((button) => button.textContent))
+        .toEqual(['Ürün & Hizmet', 'Raporlar', 'Ayarlar'])
       cleanup()
     }
     // No stock capability at all: nothing stock-related is drawn or claimed.
     const unauthorised = await renderShell('/stok/etiket/LBL-1', [CAPABILITY.cariPartiesList])
     expect(activeGroups(unauthorised)).toEqual([])
-    expect(within(unauthorised).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cari'])
+    expect(within(unauthorised).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cari', 'Raporlar'])
     expect(within(unauthorised).queryByText(SUBHEADING)).toBeNull()
   })
 
@@ -1013,7 +1068,8 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: NAV_TEXT.menuButton }))
     const drawerNav = within(screen.getByRole('dialog', { name: NAV_TEXT.drawer })).getByRole('navigation', { name: NAV_NAME })
-    expect(within(drawerNav).getAllByRole('button').map((button) => button.textContent)).toEqual(['Ürün & Hizmet', 'Ayarlar'])
+    expect(within(drawerNav).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['Ürün & Hizmet', 'Raporlar', 'Ayarlar'])
     await user.click(within(drawerNav).getByRole('link', { name: SETUP_LABEL }))
     await waitFor(() => expect(router.state.location.pathname).toBe(SETUP_PATH))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: NAV_TEXT.drawer })).toBeNull())

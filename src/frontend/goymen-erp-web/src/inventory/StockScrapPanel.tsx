@@ -32,7 +32,7 @@ type Attempt =
   | { readonly phase: 'failed'; readonly message: string }
   | { readonly phase: 'done'; readonly message: string }
 
-const UNKNOWN_TEXT = 'Hurda işleminin sonucu bilinmiyor. Aynı anahtar ve içerikle yeniden gönderin; yeni bir işlem başlatmayın.'
+const UNKNOWN_TEXT = 'Hurda işleminin sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
 const ABANDON_NOTE = 'Bırakırsanız hurda kayıtları yeniden okunur. Önceki gönderim kaydedildiyse listede görünür; aynı hurda veya karar ikinci kez stoktan düşülmez.'
 
 function newId(): string { return globalThis.crypto.randomUUID() }
@@ -203,7 +203,7 @@ export function StockScrapPanel({ label, companyId, namespace, routeEntry, actor
         <p role="alert">{UNKNOWN_TEXT}</p>
         <p>{ABANDON_NOTE}</p>
         <div className={styles.actions}>
-          <button type="button" onClick={() => void send(attempt.pending)}>Aynı anahtarla yeniden gönder</button>
+          <button type="button" onClick={() => void send(attempt.pending)}>Yeniden gönder</button>
           <button type="button" onClick={abandon}>Denemeyi bırak</button>
         </div>
       </div>

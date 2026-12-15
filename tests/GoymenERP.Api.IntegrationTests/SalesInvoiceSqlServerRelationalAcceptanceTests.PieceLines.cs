@@ -135,9 +135,11 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             Assert.True(index > 0);
             // Later reviewed empty migrations are rolled down too; the target remains immediately BEFORE the piece migration.
             // B2c-1 and B2c-3: their Down guards pass with no service line, so the rollback runs through their real Down as well.
+            // #97 (#1361): the customer-return document-date index migration has an unguarded Down (drop index) and rolls down too.
             Assert.Equal(new[] { "20261122101114_AddSalesPieceLineKilograms", "20261122201322_AddSalesOrderSignedApprovals",
                 "20261123075846_AddSalesApprovalRequests", "20261129205205_RequireSignedApprovalDeactivationKind",
-                "20261209175541_AllowServiceLineWithoutStockUnit", "20261210163805_AllowServiceLineInvoicing" }, applied[index..]);
+                "20261209175541_AllowServiceLineWithoutStockUnit", "20261210163805_AllowServiceLineInvoicing",
+                "20261214114543_AddCustomerReturnDocumentDateIndex" }, applied[index..]);
             beforePiece = applied[index - 1];
             await scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece);
         }
