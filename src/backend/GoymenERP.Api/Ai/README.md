@@ -22,6 +22,11 @@ an image the local inspector did not clear is refused (fail-closed). Until the o
 and a local image inspector exist, the registered sources answer unavailable, so no free text and no image leaves.
 The gateway's cloud placement rules below are unchanged by this slice.
 
+Limits to keep in mind (review notes): masking is dictionary-based for titles — a legal-person title that is not in the
+company's counterparty list is not coded. While the administrator has closed any content type that text can carry, no
+text leaves at all (such a type cannot be masked reliably in free text). The dictionary and policy sources are scoped
+to the request's server company; a real source must come with a cross-company test.
+
 ## Layers
 
 | Layer | Type | Owner | Does |
