@@ -114,7 +114,7 @@ export const SALES_CONTRACT_TEXT = {
     version_conflict: 'Sözleşme bu arada değişti; liste yenilendi.',
     sales_state_conflict: 'Sözleşme artık iskonto onayı beklemiyor; liste yenilendi.',
     concurrent_change: 'Kayıt aynı anda değişti; liste yenilendi.',
-    same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Yeni bir istek başlatın.',
+    same_key_payload_mismatch: 'Bu istek daha önce farklı içerikle gönderilmiş; kaydedilmedi. Yeni bir istek başlatın.',
     validation_failed: 'İstek geçersiz.',
   } as Readonly<Record<string, string>>,
   supportCode: (id: string) => `Destek kodu: ${id}`,
