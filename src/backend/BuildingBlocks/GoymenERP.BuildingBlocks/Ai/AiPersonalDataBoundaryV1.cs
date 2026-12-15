@@ -349,8 +349,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
 
         result = AiPersonalDataPatternsV1.MaskNameShapes(result, original => Token(AiPersonalDataKindV1.PersonName, original));
         // Closed content types last: what is recognizable is masked, the rest of the text leaves (P2-a, option B).
-        return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original),
-            structuralTerms);
+        return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original));
     }
 
     private string Token(AiPersonalDataKindV1 kind, string raw, Guid? partyId = null)
@@ -537,8 +536,8 @@ public static partial class AiPersonalDataPatternsV1
             if (!IsFormattedValue(token)) return false;
         }
 
-        // A plain group mixed with formatted ones reaching an identity length reads as a contact or account number.
-        return !(hasPlainGroup && digits >= IdentityLengthDigits);
+        // A plain group mixed with formatted ones reaching a contact length reads as a contact or account number.
+        return !(hasPlainGroup && digits >= ContactNumberMinimumDigits);
     }
 
     /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>
