@@ -590,4 +590,18 @@ describe('ExpensePaymentPage record-first order', () => {
     expect(within(detail).queryByRole('button', { name: T.record })).toBeNull()
     expect(within(detail).queryByRole('button', { name: T.approve })).toBeNull()
   })
+
+  it('shows a payment recorded before the order as pre-rule and approved, offering no decision (FNS-D225)', async () => {
+    const legacy = () => draft({
+      status: 'Recorded', approvedBy: 'SENTETIK-onaylayan', approvedAtUtc: '2026-11-09T09:00:00+00:00',
+      recordedBy: MAKER, recordedAtUtc: '2026-11-10T09:00:00+00:00', paymentConfirmed: true, version: '3',
+    })
+    reads(() => json(page([legacy()])), (call) => (call.url === DETAIL_URL ? json(legacy()) : undefined))
+    show()
+    const { detail } = await openPayment()
+    expect((await within(detail).findAllByText('Kaydedildi (kural öncesi, onaylı sayılır)')).length).toBeGreaterThan(0)
+    expect(within(detail).queryByText(T.recordApprovalPending)).toBeNull()
+    expect(within(detail).queryByRole('button', { name: T.record })).toBeNull()
+    expect(within(detail).queryByRole('button', { name: T.approve })).toBeNull()
+  })
 })

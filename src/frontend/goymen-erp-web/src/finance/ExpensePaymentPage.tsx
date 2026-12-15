@@ -59,6 +59,7 @@ import {
   expenseItemLabel,
   issueMessage,
   SOURCE_KIND_LABEL,
+  PRE_RULE_RECORDED_LABEL,
   RECORD_APPROVAL_LABEL,
   STATUS_LABEL,
 } from './expensePaymentText'
@@ -138,6 +139,9 @@ function Status({ payment }: { readonly payment: ExpensePaymentView }) {
     return <StatusIndicator tone={after === 'Pending' ? 'info' : after === 'Approved' ? 'success' : 'neutral'}>
       {RECORD_APPROVAL_LABEL[after]}
     </StatusIndicator>
+  }
+  if (payment.status === 'Recorded' && payment.recordApproval === undefined) {
+    return <StatusIndicator tone={STATUS_TONE.Recorded}>{PRE_RULE_RECORDED_LABEL}</StatusIndicator>
   }
   return <StatusIndicator tone={STATUS_TONE[payment.status]}>{STATUS_LABEL[payment.status]}</StatusIndicator>
 }

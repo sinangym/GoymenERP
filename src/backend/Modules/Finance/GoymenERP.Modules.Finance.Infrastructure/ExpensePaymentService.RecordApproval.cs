@@ -168,10 +168,10 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
         Audit(context, metadata, row, envelopes.Approve,
             rejecting ? "finance.expense-payment.rejected.v1" : "finance.expense-payment.record-approved.v1",
             rejecting ? "Reject" : "Approve", versionBefore, before, decision);
-        // The accounting source names the separately approved payment (its approver is never its preparer or recorder); the
-        // event keeps the recorder as its actor and the record time as its occurrence, as a payment approved before its record.
-        if (!rejecting)
-            FinanceFinancialMovementOutboxV1.Expense(dbContext, context with { ActorId = row.RecordedBy! }, view);
+        // FNS-D224: the accounting event was published at the record; an approval publishes nothing new. A rejection publishes
+        // its counter event in this same save, dated (inside) the reversal's business day.
+        if (rejecting)
+            FinanceFinancialMovementOutboxV1.ExpenseRejectionReversal(dbContext, context, view);
 
         // The last fence that can still prevent the write.
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)

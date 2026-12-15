@@ -18,7 +18,7 @@ public sealed partial class ExpensePaymentServiceTests
     private static readonly DateOnly DecisionDay = new(2026, 12, 15);
 
     [Fact]
-    public async Task Fns_d208_new_draft_is_recorded_first_and_waits_for_another_person_without_an_accounting_event()
+    public async Task Fns_d208_d224_new_draft_is_recorded_first_publishes_its_accounting_event_and_waits_for_another_person()
     {
         await using var run = await Run.StartAsync(recordFirst: true);
         var recorded = await DraftAndRecordAsync(run);
@@ -27,7 +27,14 @@ public sealed partial class ExpensePaymentServiceTests
             (recorded.Status, recorded.RecordApproval!.Status, recorded.ApprovedBy, recorded.RecordedBy));
         await using var verify = run.Context();
         Assert.Equal(ExpensePaymentRecordApprovals.Pending, (await verify.ExpensePayments.SingleAsync()).RecordApproval);
-        Assert.Empty(await verify.OutboxMessages.ToListAsync());
+        // FNS-D224: the accounting event is published at the record, as before the order changed; the source is pending.
+        var published = Assert.Single(await verify.OutboxMessages.ToListAsync());
+        Assert.Equal((FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, recorded.RecordedAtUtc),
+            (published.EventType, (DateTimeOffset?)published.OccurredAtUtc));
+        var source = System.Text.Json.JsonSerializer.Deserialize<FinanceExpensePaymentRecordedV1>(published.PayloadJson,
+            FinanceJson.CreateOptions())!.Source;
+        Assert.Equal((ExpensePaymentRecordApprovalStatusV1.Pending, null, recorded.Version),
+            (source.RecordApproval!.Status, source.ApprovedBy, source.Version));
 
         // The approve-then-record command refuses a record-first payment: its approval comes after the record.
         await using var checker = run.Scope("checker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient));
@@ -96,7 +103,9 @@ public sealed partial class ExpensePaymentServiceTests
         var row = await verify.ExpensePayments.SingleAsync();
         Assert.Equal((ExpensePaymentRecordApprovals.Approved, "checker", "recorder", "maker"),
             (row.RecordApproval, row.ApprovedBy, row.RecordedBy, row.PreparedBy));
-        Assert.Single(await verify.OutboxMessages.ToListAsync());
+        // FNS-D224: only the record's event; the approval publishes nothing new.
+        Assert.Equal(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded,
+            Assert.Single(await verify.OutboxMessages.ToListAsync()).EventType);
         Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
     }
 
@@ -148,8 +157,17 @@ public sealed partial class ExpensePaymentServiceTests
         var row = await verify.ExpensePayments.SingleAsync();
         Assert.Equal((ExpensePaymentRecordApprovals.Rejected, null, ExpensePaymentStatuses.Recorded),
             (row.RecordApproval, row.ApprovedBy, row.Status));
-        // A rejected payment never reaches accounting.
-        Assert.Empty(await verify.OutboxMessages.ToListAsync());
+        // FNS-D224: the record's event plus, in the rejection's save, its counter event by the rejecter on the rejection day.
+        var events = await verify.OutboxMessages.ToListAsync();
+        Assert.Equal(2, events.Count);
+        var counter = Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed);
+        Assert.Equal(DecisionNoon, counter.OccurredAtUtc);
+        var reversed = System.Text.Json.JsonSerializer.Deserialize<FinanceExpensePaymentRejectionReversedV1>(counter.PayloadJson,
+            FinanceJson.CreateOptions())!.Source;
+        Assert.Equal((ExpensePaymentRecordApprovalStatusV1.Rejected, "checker", DecisionDay, (DateTimeOffset?)DecisionNoon),
+            (reversed.RecordApproval!.Status, reversed.RecordApproval.DecidedBy, reversed.RecordApproval.ReversalOn,
+                reversed.RecordApproval.DecidedAtUtc));
+        Assert.Equal(row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), reversed.Version);
     }
 
     [Theory]
@@ -216,7 +234,9 @@ public sealed partial class ExpensePaymentServiceTests
         var row = await verify.ExpensePayments.SingleAsync();
         Assert.Equal((ExpensePaymentRecordApprovals.Pending, null), (row.RecordApproval, row.ApprovedBy));
         Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
-        Assert.Empty(await verify.OutboxMessages.ToListAsync());
+        // Only the record's event: the refused decision staged nothing.
+        Assert.Equal(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded,
+            Assert.Single(await verify.OutboxMessages.ToListAsync()).EventType);
         Assert.DoesNotContain(await verify.ExpensePaymentCommands.ToListAsync(),
             command => command.CommandName is ExpensePaymentService.ApproveRecordedCommand
                 or ExpensePaymentService.RejectRecordedCommand);

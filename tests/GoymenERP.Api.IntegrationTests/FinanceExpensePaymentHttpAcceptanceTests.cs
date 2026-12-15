@@ -220,8 +220,9 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         Assert.Equal<(ExpensePaymentSourceKind, Guid, DateOnly)?>((ExpensePaymentSourceKind.Cash, TreasuryId, OccurredOn),
             service.DraftContextQuery);
 
-        // Four commands (including the draft update) and five reads (including the next page), each forwarded once.
-        Assert.Equal(9, service.Calls);
+        // Six commands (including the draft update and the two recorded decisions) and five reads (including the next page),
+        // each forwarded once.
+        Assert.Equal(11, service.Calls);
         // Bootstrap subjects are resolved to the host's user id before the owner is called: never empty, never
         // request data, and the same for every route.
         Assert.Single(service.Contexts.Select(context => context.ActorId).Distinct(StringComparer.Ordinal));
@@ -231,7 +232,8 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
             Assert.Equal(TestCompanyIds.CompanyA, context.CompanyId);
             Assert.Equal(correlation, context.CorrelationId);
         });
-        foreach (var response in new[] { draft, update, approve, record, detail, list, nextPage, items, draftContext })
+        foreach (var response in new[] { draft, update, approve, record, recordedApproval, recordedRejection, detail, list, nextPage,
+                     items, draftContext })
         {
             PrivateNoStore(response);
             Assert.False(response.Headers.Contains("Idempotency-Replayed"));

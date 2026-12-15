@@ -119,6 +119,9 @@ export const RECORD_APPROVAL_LABEL: Record<Exclude<ExpensePaymentRecordApprovalS
   Rejected: 'Reddedildi, ters kayıtla geri alındı',
 }
 
+/** FNS-D225: a payment recorded before the record-first order counts as approved; no approver is invented for it. */
+export const PRE_RULE_RECORDED_LABEL = 'Kaydedildi (kural öncesi, onaylı sayılır)'
+
 /** FNS-D25: one item today. An unknown code is shown as unknown, never guessed. */
 const EXPENSE_ITEM_LABEL: Readonly<Record<string, string>> = { 'general-expense': 'Masraf' }
 
