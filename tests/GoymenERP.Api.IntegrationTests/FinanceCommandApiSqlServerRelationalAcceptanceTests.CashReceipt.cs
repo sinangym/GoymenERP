@@ -24,9 +24,10 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync(services =>
         {
+            // The draft context also answers the party's label (DraftReadContextReader refuses a label-less party with 503
+            // finance_party_source_invalid), so this test's party port carries one; SyntheticParties answers none.
             services.RemoveAll<IFinancePartyAccountPort>();
-            services.AddSingleton<SyntheticGate>();
-            services.AddScoped<IFinancePartyAccountPort, SyntheticParties>();
+            services.AddScoped<IFinancePartyAccountPort, SyntheticLabelledParties>();
             services.RemoveAll<IFinanceRecordPeriodRule>();
             services.AddScoped<IFinanceRecordPeriodRule, SyntheticOpenPeriodRule>();
             services.RemoveAll<IFinanceTreasuryBalanceGuard>();
@@ -59,6 +60,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             var body = await Json(context);
             Assert.Equal("Cash", body.GetProperty("treasuryKind").GetString());
             Assert.Equal(cash, body.GetProperty("bankAccount").GetProperty("id").GetGuid());
+            Assert.Equal(CashReceiptPartyCode, body.GetProperty("party").GetProperty("code").GetString());
         }
         using (var unknownKind = await cashier.GetAsync(contextPath + "&treasuryKind=cash"))
         {
@@ -131,6 +133,24 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         Assert.StartsWith("KTA-2026-", resource.GetProperty("documentNumber").GetProperty("number").GetString());
         Assert.Equal("Pending", resource.GetProperty("cashApproval").GetProperty("status").GetString());
         return (id, resource.GetProperty("source").GetProperty("version").GetString()!);
+    }
+
+    private const string CashReceiptPartyCode = "SNT-E35";
+
+    /// <summary>
+    /// SENTETIK: the one active party account of company A, with the label the draft context needs (code, legal name and
+    /// both versions, as the Counterparty owner answers them). Every other party or company is not found.
+    /// </summary>
+    private sealed class SyntheticLabelledParties : IFinancePartyAccountPort
+    {
+        public Task<ReadResult<PartyAccountEligibility>> GetAuthorizedAsync(FinanceContext context, Guid partyId,
+            Guid companyAccountId, CancellationToken cancellationToken) =>
+            Task.FromResult(partyId == Party && companyAccountId == PartyAccount && context.CompanyId == CompanyA
+                ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found, new PartyAccountEligibility(Party, PartyAccount,
+                    CompanyA, IsActive: true,
+                    new DraftPartyLabel(Party, PartyAccount, CashReceiptPartyCode, "SENTETIK Kasa Carisi A.Ş.", null, "1", "1"),
+                    IsPartyActive: true))
+                : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
     }
 
     private static DraftSaveRequest CashReceiptSave(Guid cashAccount) =>
