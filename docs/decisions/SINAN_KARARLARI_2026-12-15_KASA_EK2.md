@@ -19,7 +19,7 @@ aşağıdadır.
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
 | FNS-D218 | Günlük kasa/banka raporunun izni (K14) | Günlük kasa/banka raporu ve hareket satırları (belge no, cari adı, açıklama, tutar) mevcut hazine bakiyesi okuma izniyle (`finance.treasury-balance.read`, H-2 hazine masasıyla aynı) görülür; yeni izin adı açılmaz. Rol ataması insan kapısıdır (grant kartında `NEEDS-SINAN`). | H-3 günlük kasa/banka raporu |
-| FNS-D219 | Günlük rapor satır sınırı (K15) | Bir günde 2000'den fazla kasa/banka hareketi varsa rapor satırları göstermez, "hareket çok fazla" uyarısı verir. Sınır gerekirse sonra yükseltilir. | H-3 günlük kasa/banka raporu |
+| FNS-D219 | Günlük rapor satır sınırı (K15) | Bir günde 2000'den fazla kasa/banka hareketi varsa rapor o gün için durur; eksik (kesik) rapor göstermez ve "hareket çok fazla" uyarısı verir (bugünkü davranış aynen kalır). Sınır gerekirse sonra yükseltilir. | H-3 günlük kasa/banka raporu |
 
 ## Sınırlar
 

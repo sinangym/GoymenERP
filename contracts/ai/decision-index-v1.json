@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "a355b88f4c66e8a00098baa54bfd6281908229d104498bc4ce019c78bd5f30cb",
+ "source_set_sha256": "cb38ada1903a9046c3ef759c790e86c00d667977881b9ea0a6e8883c122714f9",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1063,7 +1063,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK2.md",
    "kind": "sinan_kararlari",
-   "sha256": "505fbd8f5e92dbcf9c0f0dc6d995a6c19fcb765aee037a472bc00e6d2b8a0113"
+   "sha256": "389331eb3de319e0627fad9fa31a5897e55993ac3566b04a4fd709a6b5b1274d"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -62985,7 +62985,7 @@
    "id": "FNS-D219",
    "kind": "sinan_karari",
    "title": "Günlük rapor satır sınırı (K15)",
-   "text": "Bir günde 2000'den fazla kasa/banka hareketi varsa rapor satırları göstermez, \"hareket çok fazla\" uyarısı verir. Sınır gerekirse sonra yükseltilir.",
+   "text": "Bir günde 2000'den fazla kasa/banka hareketi varsa rapor o gün için durur; eksik (kesik) rapor göstermez ve \"hareket çok fazla\" uyarısı verir (bugünkü davranış aynen kalır). Sınır gerekirse sonra yükseltilir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-15",
