@@ -6,8 +6,17 @@ namespace GoymenERP.ArchitectureTests;
 /// A new external caller (composer, document extraction, evaluation) must build its request under a masking session and
 /// send it through the gate; adding a file here is a K3 review decision.
 /// </summary>
-public sealed class AiExternalEgressGateGuardTests
+public sealed partial class AiExternalEgressGateGuardTests
 {
+    /// <summary>Any member call named SendAsync (dot, null-conditional or null-forgiving access, any spacing).</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"[.?!]\s*SendAsync\s*[<(]")]
+    private static partial System.Text.RegularExpressions.Regex WireCall();
+
+    /// <summary>A file that names the wire interface or one of its implementations.</summary>
+    private static bool ReferencesTheWire(string text) =>
+        text.Contains("IAiExternalTransportV1", StringComparison.Ordinal)
+        || text.Contains("NoEgressAiExternalTransport", StringComparison.Ordinal);
+
     private const string ExternalRoot = "src/backend/GoymenERP.Api/Ai/External/";
     private const string GatePath = ExternalRoot + "AiExternalEgressGate.cs";
 
@@ -16,9 +25,7 @@ public sealed class AiExternalEgressGateGuardTests
     {
         Assert.Equal(
             new[] { GatePath },
-            FindProductionSourcesMatching(text => text.Contains("transport.SendAsync(", StringComparison.Ordinal)
-                || text.Contains("Transport.SendAsync(", StringComparison.Ordinal)
-                || text.Contains("IAiExternalTransportV1>().SendAsync(", StringComparison.Ordinal)));
+            FindProductionSourcesMatching(text => ReferencesTheWire(text) && WireCall().IsMatch(text)));
     }
 
     [Fact]
@@ -31,10 +38,8 @@ public sealed class AiExternalEgressGateGuardTests
                 "src/backend/GoymenERP.Api/Ai/Evaluation/AiProviderComparisonV1.cs",
                 GatePath,
                 ExternalRoot + "AiExternalTransport.cs",
-                ExternalRoot + "AiExternalStructuredModel.cs",
-                ExternalRoot + "ExternalAiModelProvider.cs",
             }.Order(StringComparer.Ordinal),
-            FindProductionSourcesMatching(text => text.Contains("IAiExternalTransportV1", StringComparison.Ordinal)));
+            FindProductionSourcesMatching(ReferencesTheWire));
     }
 
     private static IReadOnlyList<string> FindProductionSourcesMatching(Func<string, bool> predicate)

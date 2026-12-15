@@ -380,7 +380,7 @@ public sealed class AiExternalProviderTests
         public ExternalAiModelProvider Provider() => new(
             new StaticOptionsMonitor<AiExternalOptions>(Options),
             [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
-            Transport,
+            new AiExternalEgressGateV1(Transport),
             Secrets,
             new FixedPolicySource(Policy),
             new TestHostEnvironment(Environments.Development),

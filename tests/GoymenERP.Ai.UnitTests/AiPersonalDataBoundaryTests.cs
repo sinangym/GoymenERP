@@ -79,8 +79,9 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.DoesNotContain("1234567890", masked, StringComparison.Ordinal);
         Assert.Contains("CARI-1", masked, StringComparison.Ordinal);
         Assert.Contains("50 adet", masked, StringComparison.Ordinal);
-        Assert.True(session.TryResolveCounterparty("CARI-1", out var party));
-        Assert.True(party == SyntheticLegalParty || party == SyntheticSoleProprietor);
+        Assert.True(session.TryResolveCounterparty("CARI-1", out var first));
+        Assert.True(session.TryResolveCounterparty("CARI-2", out var second));
+        Assert.Equal(new[] { SyntheticLegalParty, SyntheticSoleProprietor }.Order(), new[] { first, second }.Order());
         Assert.False(session.TryResolveCounterparty("CARI-99", out _));
     }
 
@@ -118,24 +119,166 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.Null(session.MaskFreeText("SENTETIK 10 adet"));
     }
 
-    [Fact]
-    public void A_closed_money_switch_masks_every_currency_amount_in_free_text()
+    [Theory]
+    [InlineData(AiEgressContentTypeV1.Amount)]
+    [InlineData(AiEgressContentTypeV1.Quantity)]
+    [InlineData(AiEgressContentTypeV1.Product)]
+    [InlineData(AiEgressContentTypeV1.Unit)]
+    [InlineData(AiEgressContentTypeV1.Date)]
+    [InlineData(AiEgressContentTypeV1.Ratio)]
+    [InlineData(AiEgressContentTypeV1.Margin)]
+    [InlineData(AiEgressContentTypeV1.ContractPrice)]
+    [InlineData(AiEgressContentTypeV1.Balance)]
+    [InlineData(AiEgressContentTypeV1.FreeText)]
+    public void A_closed_text_type_keeps_every_text_in_and_the_gate_check_refuses_it(AiEgressContentTypeV1 closed)
     {
-        using var session = Session(AiEgressContentTypeV1.Balance);
+        using var session = Session(closed);
 
-        var masked = session.MaskFreeText("bakiye 1.250,00 TL, miktar 40 adet");
-
-        Assert.NotNull(masked);
-        Assert.DoesNotContain("1.250,00", masked, StringComparison.Ordinal);
-        Assert.Contains("40 adet", masked, StringComparison.Ordinal);
+        Assert.Null(session.MaskFreeText("SENTETIK toplam 12.500, marj 0,25, 40 adet"));
+        Assert.Null(session.MaskValue("SENTETIK-URUN-7"));
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("SENTETIK 40 adet").Findings);
     }
 
     [Fact]
-    public void A_closed_ratio_switch_masks_percentages()
+    public void A_closed_image_type_does_not_stop_text()
     {
-        using var session = Session(AiEgressContentTypeV1.Ratio);
+        using var session = Session(AiEgressContentTypeV1.Image);
 
-        Assert.DoesNotContain("%12", session.MaskFreeText("marj %12")!, StringComparison.Ordinal);
+        Assert.Equal("SENTETIK 40 adet", session.MaskFreeText("SENTETIK 40 adet"));
+    }
+
+    [Theory]
+    [InlineData("tel05000000000 ara")]
+    [InlineData("05000000000den ara")]
+    [InlineData("0500 000 00 00 ara")]
+    [InlineData("0500	000	00	00 ara")]
+    [InlineData("0500  000 00 00 ara")]
+    [InlineData("0500–000–00–00 ara")]
+    [InlineData("500 000 00 00 ara")]
+    [InlineData("5.000.000.000 numara")]
+    [InlineData("kimlik 10.000.000.146")]
+    [InlineData("TCKN10000000146")]
+    [InlineData("0​5​0​0 000 00 00")]
+    public void Contact_and_identity_numbers_are_masked_in_common_written_forms(string text)
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.DoesNotMatch(@"[0-9]{3}", System.Text.RegularExpressions.Regex.Replace(masked, @"\[\[[a-z-]+:[0-9]+\]\]", string.Empty));
+    }
+
+    [Theory]
+    [InlineData("TR00  0000 0000 0000 0000 0000 00 hesap")]
+    [InlineData("TR00 0000 0000 0000 0000 0000 00 hesap")]
+    [InlineData("IBANTR000000000000000000000000 hesap")]
+    [InlineData("tr00 0000 0000 0000 0000 0000 00 hesap")]
+    public void Iban_is_masked_in_common_written_forms(string text)
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.DoesNotContain("0000", masked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_product_code_with_letters_and_digits_is_not_taken_for_an_iban()
+    {
+        using var session = Session();
+
+        Assert.Equal("KU40 kutu profil 40x40x2 10 adet", session.MaskFreeText("KU40 kutu profil 40x40x2 10 adet"));
+    }
+
+    [Theory]
+    [InlineData("12.01.2027 2.000 adet")]
+    [InlineData("1 250 000 TL")]
+    [InlineData("2026-12-31 teslim 40 adet")]
+    public void Dates_and_amounts_next_to_each_other_still_go_as_they_are(string text)
+    {
+        using var session = Session();
+
+        Assert.Equal(text, session.MaskFreeText(text));
+    }
+
+    [Theory]
+    [InlineData("0 500 000 00 00")]
+    [InlineData("tel 0500-000-00-00")]
+    [InlineData("500.000.00.00")]
+    [InlineData("10000000146")]
+    [InlineData("444 00 00")]
+    [InlineData("hesap 1234567890123")]
+    public void The_gate_check_is_never_looser_than_the_legacy_digit_screen(string text)
+    {
+        Assert.Contains(AiOutboundTextFindingV1.DigitSequence, AiOutboundTextScreenV1.Screen(text).Findings);
+        using var session = Session();
+
+        Assert.False(session.Inspect(text).IsClean);
+        var masked = session.MaskFreeText(text);
+        Assert.True(masked is null || session.Inspect(masked).IsClean);
+    }
+
+    [Theory]
+    [InlineData("AHMET ÖRNEKOĞLU siparisi")]
+    [InlineData("ahmet örnekoğlu siparisi")]
+    [InlineData("siparisi Ahmet verdi")]
+    [InlineData("SAYIN ÖRNEKOĞLU")]
+    [InlineData("örnekoğlu hanım aradı")]
+    [InlineData("Ah\u200Bmet Örnekoğlu")]
+    public void Person_name_shapes_are_masked_in_any_letter_case(string text)
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.Contains("[[kisi:", masked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_decomposed_dictionary_name_is_still_found()
+    {
+        using var session = Session();
+        var decomposed = "Sentetik Yetkiliadı".Normalize(System.Text.NormalizationForm.FormD);
+
+        Assert.DoesNotContain("Yetkiliad", session.MaskFreeText(decomposed + " aradi")!, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Sentetik Mh. Örnek Cd. 5")]
+    [InlineData("SENTETİK MAHALLESİ ÖRNEK CADDESİ")]
+    [InlineData("Örnek Sokağı 5")]
+    [InlineData("Örnek Sok 5")]
+    [InlineData("Örnek Sk 5")]
+    public void Address_markers_are_found_in_abbreviated_and_upper_case_forms(string line)
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText("Teslim:\n" + line + "\n10 adet")!;
+
+        Assert.Contains("[[adres:1]]", masked, StringComparison.Ordinal);
+        Assert.Contains("10 adet", masked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Title_suffixes_are_stripped_repeatedly_so_the_short_name_is_coded_too()
+    {
+        var aliases = AiTurkishTextV1.TitleAliases("Sentetik Örnek Metal San. ve Tic. Ltd. Şti.");
+
+        Assert.Contains("sentetik ornek metal", aliases);
+    }
+
+    [Fact]
+    public void Restore_json_keeps_turkish_letters_unescaped()
+    {
+        using var session = Session();
+        var token = session.MaskFreeText("Sayın Örnekoğlu")!;
+
+        var json = session.RestoreJson("{\"n\":\"" + token + "\"}", out _);
+
+        Assert.Contains("Örnekoğlu", json, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -154,6 +297,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("10000000146", AiPersonalDataKindV1.NationalId)]
     [InlineData("444 00 00", AiPersonalDataKindV1.UnclassifiedNumber)]
     [InlineData("1234567890", AiPersonalDataKindV1.Phone)]
+    [InlineData("1.234.567.890", AiPersonalDataKindV1.Phone)]
     public void Long_number_runs_that_are_not_amounts_are_masked(string run, AiPersonalDataKindV1 expected)
     {
         Assert.Equal(expected, AiPersonalDataPatternsV1.ClassifyNumberRun(run));

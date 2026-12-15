@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using GoymenERP.BuildingBlocks.Ai;
 
 namespace GoymenERP.Api.Ai.External;
@@ -90,11 +91,23 @@ public sealed class UnconfiguredAiPersonalDataDictionarySource : IAiPersonalData
 /// check of the request's own masking session on it, and refuses when the body holds more images than were cleared.
 /// A refusal sends nothing and names no value.
 /// </summary>
-public sealed class AiExternalEgressGateV1(IAiExternalTransportV1 transport)
+public sealed partial class AiExternalEgressGateV1(IAiExternalTransportV1 transport)
 {
     private const int MaxNestedJsonDepth = 4;
 
+    /// <summary>A string this long made only of base64 characters is binary content, not text the masker could check.</summary>
+    private const int OpaqueStringMinimumLength = 256;
+
     private static readonly HashSet<string> ImagePartTypes = new(StringComparer.Ordinal) { "image_url", "image", "input_image" };
+
+    /// <summary>Binary parts no inspector clears today (files, documents, audio): refused outright.</summary>
+    private static readonly HashSet<string> UnclearedBinaryPartTypes = new(StringComparer.Ordinal)
+    {
+        "document", "file", "input_file", "input_audio", "audio",
+    };
+
+    [GeneratedRegex(@"\A[A-Za-z0-9+/=_\-]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex OpaquePattern();
 
     public bool EgressAvailable => transport.EgressAvailable;
 
@@ -130,6 +143,9 @@ public sealed class AiExternalEgressGateV1(IAiExternalTransportV1 transport)
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
+                if (element.TryGetProperty("type", out var partType) && partType.ValueKind == JsonValueKind.String
+                    && UnclearedBinaryPartTypes.Contains(partType.GetString()!))
+                    return false;
                 if (element.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
                     && ImagePartTypes.Contains(type.GetString()!))
                 {
@@ -158,6 +174,7 @@ public sealed class AiExternalEgressGateV1(IAiExternalTransportV1 transport)
             case JsonValueKind.String:
                 var text = element.GetString()!;
                 if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return false;
+                if (text.Length >= OpaqueStringMinimumLength && OpaquePattern().IsMatch(text)) return false;
                 if (!clearance.Session.Inspect(text).IsClean) return false;
                 if (depth < MaxNestedJsonDepth && LooksLikeJson(text))
                 {
