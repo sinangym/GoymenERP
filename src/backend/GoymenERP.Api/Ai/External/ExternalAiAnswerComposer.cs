@@ -44,6 +44,8 @@ public sealed class ExternalAiAnswerComposer(
 
     public AiModelPlacementV1 Placement => AiModelPlacementV1.Cloud;
 
+    public string? PlannedServedBy() => model.PlannedServedBy();
+
     public async Task<AiComposedTextV1> ComposeAsync(AiComposeRequestV1 request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

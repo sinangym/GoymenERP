@@ -2,6 +2,7 @@ using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.Ai.Gateway;
@@ -30,7 +31,8 @@ public sealed class AiGateway(
     IAiModelProviderV1 provider,
     IEnumerable<IAiAnswerComposerV1> composers,
     ISettingsAiGatewayPolicyProviderV1 policies,
-    ISettingsAiBudgetLedgerV1 ledger) : IAiGatewayV1
+    ISettingsAiBudgetLedgerV1 ledger,
+    ILogger<AiGateway>? logger = null) : IAiGatewayV1
 {
     private const int CallerTokenMaximumLength = 128;
 
@@ -79,7 +81,8 @@ public sealed class AiGateway(
         try
         {
             reservation = await ledger.ReserveAsync(new SettingsAiBudgetReservationRequestV1(caller.CompanyId, policy.Version,
-                request.Feature, request.TaskKind, route.Placement, route.ModelDeployment, caller.ActorId, caller.CorrelationId),
+                request.Feature, request.TaskKind, route.Placement, PlannedDeployment(composer, route.ModelDeployment), caller.ActorId,
+                caller.CorrelationId),
                 cancellationToken);
         }
         catch (SettingsPrerequisiteException)
@@ -106,6 +109,8 @@ public sealed class AiGateway(
         AiComposedTextV1? composed;
         try
         {
+            // The correlation id never travels to a model; the composer's own log lines carry it through this scope.
+            using var scope = logger?.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = caller.CorrelationId });
             composed = await composer.ComposeAsync(
                 new AiComposeRequestV1(route.ModelDeployment, request.TaskKind, request.Instruction, sources), cancellationToken);
         }
@@ -144,6 +149,19 @@ public sealed class AiGateway(
         return new AiGatewayResultV1(AiGatewayStatusV1.Answered,
             new AiGatewayAnswerV1(composed.Text, Grounded: true, citations, composed!.ServedBy ?? route.ModelDeployment, route.Placement,
                 policy.VersionText, units), null);
+    }
+
+    /// <summary>The ledger names the processor that will receive the content (an external backup included).</summary>
+    private static string PlannedDeployment(IAiAnswerComposerV1 composer, string routeDeployment)
+    {
+        try
+        {
+            return composer.PlannedServedBy() is { Length: > 0 } planned ? planned : routeDeployment;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return routeDeployment;
+        }
     }
 
     private async Task<bool> TrySettleAsync(Guid companyId, Guid entryId, int units)

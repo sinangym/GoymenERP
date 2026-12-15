@@ -45,6 +45,12 @@ public interface IAiAnswerComposerV1
     /// <summary>Declared provider behavior. Web-capable composition is never admitted for ERP features (AI-D28).</summary>
     bool UsesWeb => false;
 
+    /// <summary>
+    /// The "provider/model" this composer will use for the next call when it can differ from the route's deployment (an
+    /// external backup). The gateway opens the budget reservation with it; null keeps the route's deployment.
+    /// </summary>
+    string? PlannedServedBy() => null;
+
     Task<AiComposedTextV1> ComposeAsync(AiComposeRequestV1 request, CancellationToken cancellationToken = default);
 }
 

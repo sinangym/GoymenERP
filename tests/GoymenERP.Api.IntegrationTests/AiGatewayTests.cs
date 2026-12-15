@@ -98,6 +98,56 @@ public sealed partial class AiGatewayTests
     }
 
     [Fact]
+    public async Task The_budget_reservation_names_the_processor_the_composer_plans_to_use()
+    {
+        var store = new InMemoryAiGatewayStore(Company);
+        var composer = new CountingComposer(AiModelPlacementV1.OnPremises)
+        {
+            Text = "[1] SENTETIK talimat: 42 adet.", Cited = [1], Units = 9,
+            Planned = "sentetik-yedek/sentetik-model", ServedBy = "sentetik-yedek/sentetik-model",
+        };
+        var gateway = AiGatewayTestDoubles.Gateway(ReadyOptions(), store, [composer]);
+
+        var result = await gateway.ComposeAsync(Request(grounding: [Item("{\"bekleyenTalimat\":42}")]));
+
+        Assert.Equal(AiGatewayStatusV1.Answered, result.Status);
+        Assert.Equal("sentetik-yedek/sentetik-model", Assert.Single(store.Reservations).ModelDeployment);
+    }
+
+    [Fact]
+    public async Task The_composer_runs_inside_a_log_scope_that_carries_the_correlation_id()
+    {
+        var store = new InMemoryAiGatewayStore(Company);
+        var scopes = new ScopeRecordingLogger();
+        var composer = new CountingComposer(AiModelPlacementV1.OnPremises) { Text = "[1] SENTETIK talimat: 42 adet.", Cited = [1] };
+        var gateway = AiGatewayTestDoubles.Gateway(ReadyOptions(), store, [composer], logger: scopes);
+
+        var result = await gateway.ComposeAsync(Request(grounding: [Item("{\"bekleyenTalimat\":42}")]));
+
+        Assert.Equal(AiGatewayStatusV1.Answered, result.Status);
+        var scope = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object>>(Assert.Single(scopes.Scopes));
+        Assert.Equal("corr-ai-gateway-sentetik", scope["CorrelationId"]);
+    }
+
+    private sealed class ScopeRecordingLogger : Microsoft.Extensions.Logging.ILogger<AiGateway>
+    {
+        public List<object> Scopes { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+        {
+            Scopes.Add(state);
+            return null;
+        }
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+        }
+    }
+
+    [Fact]
     public async Task A_number_next_to_an_escaped_non_ascii_character_in_canonical_content_is_still_supported()
     {
         var store = new InMemoryAiGatewayStore(Company);
@@ -453,6 +503,9 @@ public sealed partial class AiGatewayTests
         public int Units { get; init; } = 11;
         public bool Fail { get; init; }
         public string? ServedBy { get; init; }
+        public string? Planned { get; init; }
+
+        public string? PlannedServedBy() => Planned;
 
         public string ProviderKind => AiProviderKindsV1.Fake;
 
