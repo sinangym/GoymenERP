@@ -17,7 +17,8 @@
 #                                         independent review of <head> with the standard brief (built here, GOV-D26),
 #                                         plus ../PR.diff (git diff <base>...<head>) beside the copy
 #   exit: 0 answer released · 2 usage, unknown commit/base, base without common history, empty diff, Codex project files
-#         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed ·
+#         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed,
+#         its answer unreadable or the released files not written ·
 #         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait, not logged in or leftover processes);
 #         6 no verdict (a review answer that does not end in this head's signature line; withheld, log released if it passes);
 #         any other code is an unexpected error (setup before GPT ran; no summary line)
@@ -31,7 +32,7 @@ CODEX_VERSION=0.177.4
 WORKROOT=/var/tmp/gpt-subagent   # work directories (root-owned 755; see run|review)
 
 # Exit 0 only if no file contains a value from codexgpt's ChatGPT login (also base64, hex, reversed, or split by
-# whitespace/quotes; values of 16+ characters also split by any separators), a known token shape, or a long opaque mixed string. Fails closed when the login file cannot be
+# whitespace/quotes; values of 16+ characters (8+ letters and digits) also split by any separators), a known token shape, or a long opaque mixed string. Fails closed when the login file cannot be
 # read. The login file is read as codexgpt (with a timeout), never by root. Prints nothing secret. A deterministic check cannot catch every transformation: the poster still reads the
 # released text before posting (SKILL.md).
 login_text() { as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json"; }
@@ -90,7 +91,7 @@ windows = set()
 for v in variants:
     windows.update(v[i:i + 24] for i in range(0, max(len(v) - 24, 0) + 1, 8))
     a = re.sub('[^A-Za-z0-9]', '', v)   # the same value with any separators taken out (compared with text reduced alike)
-    if len(a) >= 16:   # a short value reduced so could also appear across word boundaries
+    if len(v) >= 16 and len(a) >= 8:   # a short value reduced so could also appear across word boundaries
         windows.update(a[i:i + 24] for i in range(0, max(len(a) - 24, 0) + 1, 8))
 shapes = re.compile(r'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}'
                     r'|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY')
@@ -99,7 +100,9 @@ def opaque(text):
     # a string that already occurs in the public commit copy (e.g. a lockfile hash) is not a secret
     hits = set()
     for m in re.finditer(r'[A-Za-z0-9+=]{40,}', text):
-        t = m.group(); n = len(t)
+        t = m.group().lstrip('+'); n = len(t)   # a diff line's '+' is not part of the string
+        if n < 40:
+            continue
         if re.fullmatch(r'[0-9a-fA-F]+', t):
             continue
         if (len(re.findall('[A-Z]', t)) / n >= 0.25 and len(re.findall('[a-z]', t)) / n >= 0.25
@@ -290,7 +293,7 @@ case "${1:-}" in
       [[ "$out" == *.md ]] || { echo "gpt.sh: <out> must be a .md path" >&2; exit 2; }
       rm -f -- "$out" "$out.log"
     fi
-    [[ "$model" =~ ^[A-Za-z0-9._-]+$ && "$effort" =~ ^[a-z]+$ ]] || { echo "gpt.sh: bad model or effort" >&2; exit 2; }
+    [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$effort" =~ ^[a-z]+$ ]] || { echo "gpt.sh: bad model or effort" >&2; exit 2; }
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
     # Codex reads project files (.codex/, .agents/) from its working directory; a commit that has them is not given to GPT
@@ -407,6 +410,7 @@ Approve only if no P0/P1/P2 remains."
     exits() { local want=$1 got=0; shift; why=1; "$@" >/dev/null 2>"$t/why" || got=$?; [ "$got" -eq "$want" ]; }
     withheld() { local rule=$1; shift; exits 3 "$@" && grep -qF "($rule)" "$t/why"; }   # withheld by this rule
     with_before() { local f=$1; shift; (export GPT_LOGIN_BEFORE=$f; "$@"); }   # a before-run snapshot for one call
+    with_sha() { local c=$1; shift; (export GPT_SHA=$c; "$@"); }   # another commit for one call
     withheld_because() { local msg=$1; shift; exits 3 "$@" && grep -qF -- "$msg" "$t/why"; }
     fails_with() { local msg=$1; shift; why=1; ! "$@" >/dev/null 2>"$t/why" && grep -qF "$msg" "$t/why"; }
     refused() { ! "$@"; }
@@ -439,6 +443,7 @@ Approve only if no P0/P1/P2 remains."
     check "PR number not digits: exit 2" refuses 'PR number must be digits' inrepo review m low "$A" "$E" "$t/o.md" '1 x' DOCS
     check "class not K3/DOCS: exit 2" refuses 'class is K3 or DOCS' inrepo review m low "$A" "$E" "$t/o.md" 1 K2
     check "bad model name: exit 2" refuses 'bad model or effort' inrepo run 'm;x' low "$A" "$t/o.md" brief
+    check "model name that looks like a flag: exit 2" refuses 'bad model or effort' inrepo run -m low "$A" "$t/o.md" brief
     check "unknown commit: exit 2" refuses 'unknown commit' inrepo run m low 0000000000000000000000000000000000000001 "$t/o.md" brief
     check "unknown base: exit 2" refuses 'unknown base' inrepo review m low nosuchbase "$E" "$t/o.md" 1 DOCS
     check "base without common history: exit 2" refuses 'no common history' inrepo review m low "$C" "$E" "$t/o.md" 1 DOCS
@@ -468,7 +473,7 @@ Approve only if no P0/P1/P2 remains."
     check "other label: no verdict" refused verdict_ok "$t/v1" K3-REVIEW-B "$sha"
     # secret check against a fake login (never the real one)
     python3 -I -S /dev/fd/3 "$t" 3<<'PY'
-import base64, json, os, secrets, string, sys
+import base64, json, os, re, secrets, string, sys
 t = sys.argv[1]
 a = string.ascii_letters + string.digits
 def rnd(n):   # random-looking by the check's own measure (>= 25 % upper, >= 25 % lower, >= 3 digits)
@@ -479,8 +484,10 @@ def rnd(n):   # random-looking by the check's own measure (>= 25 % upper, >= 25 
 b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
 email = 'selftest-' + rnd(8).lower() + '@example.invalid'
 short = secrets.choice(string.ascii_lowercase) + '@' + secrets.choice(string.ascii_lowercase) + '.io'   # under 8 characters
+lo = lambda n: ''.join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(n))
+dotted = '.'.join(lo(2) for _ in range(3)) + '@' + lo(2) + '.' + lo(2) + '.io'   # 18 characters, 12 without separators
 part = lambda n: ''.join(secrets.choice(a) for _ in range(n))
-jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email, 'sub': 'acct' + part(8), 'org': 'public-claim-value', 'https://example.invalid/profile': {'email': short}}).encode()), rnd(43)])
+jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email, 'sub': 'acct' + part(8), 'org': 'public-claim-value', 'https://example.invalid/profile': {'email': short, 'contact': dotted}}).encode()), rnd(43)])
 while True:   # separators as in real tokens (the opaque rule alone misses it); every 24-char window of its
     refresh = part(20) + '-' + part(19) + '_' + part(7)   # lower-case hex has a letter, so upper-case hex is tested
     h = refresh.encode().hex()
@@ -494,21 +501,26 @@ cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], '
          'hexupper': refresh.encode().hex().upper(), 'split': '"' + '" "'.join(refresh[i:i + 6] for i in range(0, 48, 6)) + '"',
          'hexlower': refresh.encode().hex(), 'b64urlsafe': base64.urlsafe_b64encode(special.encode()).decode(),
          'dotsplit': '.'.join(refresh[i:i + 5] for i in range(0, 48, 5)),
-         'claim': email, 'midclaim': json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '==='))['sub'], 'shortclaim': short, 'shortsplit': ' '.join(short), 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
+         'claim': email, 'midclaim': json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '==='))['sub'], 'shortclaim': short, 'shortsplit': ' '.join(short), 'dashsplit': '-'.join(re.split('[.@]', dotted)), 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
 cases['publicclaim'] = 'public-claim-value'
 cases['beforeonly'] = older
+public = rnd(44)   # put into a commit below: a public opaque string on a diff line ('+' before it) is released
+open(t + '/pubopaque', 'w').write(public + '\n')
+cases['plusdiff'] = '\n+' + public
 for k, v in cases.items():
     open(t + '/s_' + k, 'w').write('x ' + v + ' y\n')
 PY
     login_text() { cat -- "$t/auth.json"; }
     unset GPT_LOGIN_BEFORE; export GPT_REPO=$r GPT_SHA=$A
     check "clean text released" secret_check "$t/s_clean"
-    for k in plain reversed base64 hexupper hexlower b64urlsafe split dotsplit claim midclaim shortclaim shortsplit; do
+    for k in plain reversed base64 hexupper hexlower b64urlsafe split dotsplit claim midclaim shortclaim shortsplit dashsplit; do
       check "login value withheld ($k)" withheld 'login value' secret_check "$t/s_$k"
     done
     check "a claim value that occurs in the commit is released" secret_check "$t/s_publicclaim"
     check "token shape withheld" withheld 'token shape' secret_check "$t/s_shape"
     check "opaque string withheld" withheld 'opaque string' secret_check "$t/s_opaque"
+    P=$(g commit-tree -m P "$(printf '100644 blob %s\tlock\n' "$(g hash-object -w "$t/pubopaque")" | g mktree)")
+    check "an opaque string of the commit on a diff line is released" with_sha "$P" secret_check "$t/s_plusdiff"
     check "a value only in the before-run snapshot: withheld" withheld 'login value' with_before "$t/before.json" secret_check "$t/s_beforeonly"
     printf '{"tokens": {}}' > "$t/empty.json"
     check "an emptied login snapshot: withheld" withheld_because 'no login values' with_before "$t/empty.json" secret_check "$t/s_clean"

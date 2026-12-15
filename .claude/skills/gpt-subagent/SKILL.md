@@ -82,7 +82,7 @@ not log yours in. `"$G" status` shows the login.
   Do not make secrets world-readable and do not pass paths outside the copy in a brief.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file (also the identifiers inside its tokens, unless they occur in the commit)
-  (also reversed, base64, hex, split by whitespace or quotes, and for values of 16+ characters split by any separators), a known token shape or a long random-looking string that does not occur in the commit
+  (also reversed, base64, hex, split by whitespace or quotes, and for values of 16+ characters with 8+ letters and digits split by any separators), a known token shape or a long random-looking string that does not occur in the commit
   (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy; more than 50 such strings, or a lookup over 60 s, withholds); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, and
   values from both are checked. Files are created root-only (umask 077) until the check passes. A withheld run
