@@ -21,14 +21,14 @@ public static partial class AiClosedContentRecognizersV1
     private const string Amount = Number + @"(?:\s?(?:k|bin|milyon|milyar|mn)(?![\p{L}])(?:\s?" + Number + @")?)?(?:[.,]-)?(?:['\u2019]\p{L}{1,4})?";
 
     /// <summary>Case and derivational endings a currency word or code takes, with or without an apostrophe ("TL'lik", "liraya").</summary>
-    private const string CurrencySuffix =
+    internal const string CurrencySuffix =
         @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|ligi|lugu|liga|luga|ligin|lugun|lik|luk|yse|ysa|ken|cik|cuk|yla|yle|la|le|nin|nun|sini|sunu|sina|suna|sinda|sunda|sindan|sundan|siyla|suyla|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|ydi|ydu|ymis|ymus|dir|dur|tir|tur|di|du|ti|tu|mis|mus|in|un|i|u|e|a)){0,3}";
 
     /// <remarks>
     /// A short code takes only the listed endings (so "tl" never swallows another word); a currency name takes any ending
     /// ("liramız", "liralığına", "Türk Lirasıdır"), since it is only matched right next to a number.
     /// </remarks>
-    private const string CurrencyWord =
+    internal const string CurrencyWord =
         @"(?:(?:y?tl|try|usd|eur|gbp)" + CurrencySuffix + @"|(?:turk\s+)?(?:lira|dolar|euro|avro|sterlin)\p{L}*)(?![\p{L}])";
 
     private const string Currency = @"(?:[₺$€£]|(?<![\p{L}])" + CurrencyWord + ")";
@@ -37,7 +37,8 @@ public static partial class AiClosedContentRecognizersV1
     private const string Suffix =
         "(?:i|u|in|un|ini|unu|inin|unun|a|e|ya|ye|da|de|ta|te|dan|den|tan|ten|inda|unda|indan|undan|ina|una|lar|ler|lari|leri|si|su|sinin|sunun|sina|suna|sinda|sunda|yla|yle|la|le|li|lu|lik|luk)?";
 
-    private const string UnitWords = @"adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|boy|rulo|plaka|takim|set";
+    /// <summary>Unit words (folded). Shared with the number-run classifier, which reads a unit after a list of quantities.</summary>
+    internal const string UnitWords = @"adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|palet|parti|boy|rulo|plaka|takim|set";
 
     [GeneratedRegex(@"(?:" + Currency + @"[ \t\u00A0]*" + Amount + @")|(?:" + Amount + @"[ \t\u00A0]*-?" + Currency + ")", RegexOptions.CultureInvariant)]
     private static partial Regex CurrencyAmount();

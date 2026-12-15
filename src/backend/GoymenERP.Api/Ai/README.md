@@ -33,10 +33,25 @@ amount counts as signed with a currency symbol, code or word before or after it 
 and the type word may stand before or after the number. An address line is recognized by its markers, including a door
 number written without a colon right after a road word ("Ankara Yolu No 45"); after a document word ("Sipariş No 45")
 it is a document number. A door number written only as "Numara 45" is not recognized (residual risk, S10/S12); "Kapı No" counts as an
-address only after a road word. Number runs: a run that reaches an identity length (ten digits) is always a number
-unless it is a list of formatted values; the conscious list exceptions are at least three comma-decimal prices
-("12,50 13,40 14,30 TL"; from ten digits only when a unit or currency word follows) and at least three formatted amounts followed by a unit or currency word ("1.250 2.500 3.750
-adet"). Inside such a run only a date with a four-digit year in the business range counts as a date. Identifiers the server writes itself (tool ids, versions, field
+address only after a road word. Number runs follow one ordered rule table (`AiPersonalDataPatternsV1.IsBenignRun`; the first matching rule wins):
+
+| # | The run leaves as it is when | Otherwise |
+|---|---|---|
+| 0 | it is one count, ", " and one amount, below ten digits ("KUTU-40, 1.250,50 TL") | judged whole |
+| 1 | it has fewer than seven digits, or is a single amount or date | — |
+| 2 | — | seven consecutive plain digits, a plain group led by zero or an unformatted group make it a number |
+| 3 | formatted groups only: below seven digits; three or more comma-decimal prices below ten digits; two or more formatted amounts followed by a unit or currency word ("1.250 2.500 adet", "12,5 13,4 kg") | a number |
+| 4 | a calendar date and one count of at most four digits (five when a unit follows) | — |
+| 5 | — | from ten digits on, a run holding a plain group is a number |
+| 6 | one short count (three digits at most) written last, after a date or an amount | — |
+| 7 | plain and formatted digits together stay below seven | a number |
+
+A date counts as a date only with a valid day and month; from ten digits on, only a four-digit year in 2000–2099 counts
+(so "16.01.27 1250 adet" is masked while "15.01.2027 1250 adet" goes). A clock time ("08.30", "08:30") counts only next
+to a calendar date. A unit word already masked as a closed value still counts as the unit after a list. Conscious losses
+(masked although they may be legitimate): unlabelled lists of formatted amounts ("1.250 2.500 3.750", "1.250,00
+2.400,00 3.150,00"). Residual risk (S10/S12): a number deliberately written as a list of formatted amounts followed by a
+unit or currency word, or as a date followed by a clock time, is not caught. Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 

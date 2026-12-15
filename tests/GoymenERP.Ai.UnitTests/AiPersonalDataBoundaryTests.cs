@@ -384,6 +384,11 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sevkiyat 2027-01-15 50 palet")]
     [InlineData("15.01.2027 1250 TL ödeme")]
     [InlineData("KUTU-40, 1.250,50 TL")]
+    [InlineData("Tutarlar 1.250,00 2.400,00 TL")]
+    [InlineData("Miktar 1.250 2.500 adet")]
+    [InlineData("Ağırlık 12,5 13,4 14,3 kg")]
+    [InlineData("Yükleme 15.01.2027 08:30")]
+    [InlineData("2027-01-15 08:30 yükleme")]
     [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
     [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
     [InlineData("Yükleme 15.01.2027 08.30")]
@@ -483,6 +488,21 @@ public sealed class AiPersonalDataBoundaryTests
             Assert.DoesNotContain("adet", masked, StringComparison.Ordinal);
             Assert.Empty(session.Inspect(masked).Findings);
         }
+    }
+
+    [Theory]
+    [InlineData("Teslim 15.01.2027 12500 adet", "12500")]
+    [InlineData("Miktarlar 1.250 2.500 3.750 adet", "3.750")]
+    public void A_masked_unit_still_counts_as_the_unit_after_a_list(string text, string number)
+    {
+        using var session = Session(AiEgressContentTypeV1.Unit);
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.Contains(number, masked, StringComparison.Ordinal);
+        Assert.DoesNotContain("adet", masked, StringComparison.Ordinal);
+        Assert.Empty(session.Inspect(masked).Findings);
     }
 
     [Fact]
@@ -588,6 +608,13 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("0,53 212.345,67")]
     [InlineData("5.3.21 23.4567")]
     [InlineData("9.05.32 123.4567")]
+    [InlineData("532 123, 45 67")]
+    [InlineData("532, 123 45 67")]
+    [InlineData("532 12, 34 567")]
+    [InlineData("53, 2.123.456")]
+    [InlineData("16.01.27 1250 adet")]
+    [InlineData("Miktarlar 1.250 2.500 3.750")]
+    [InlineData("Fiyatlar 1.250,00 2.400,00 3.150,00")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();
