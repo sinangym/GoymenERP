@@ -64,7 +64,7 @@ export const PACKAGE_STANDARD_TEXT = {
   reasonRequired: 'Gerekçe zorunludur.',
   reasonTooLong: 'Gerekçe en fazla 4000 karakter olabilir.',
   fileInvalid: 'Dosya okunamadı veya biçime uymuyor.',
-  idempotencyConflict: 'Bu işlem anahtarı farklı bir istekle kullanılmış; formu yeniden doldurun.',
+  idempotencyConflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yeniden doldurun.',
   approvalPending: 'Onay bekleyen bir sürüm var; önce o sürüm onaylanmalı veya reddedilmelidir.',
   productInactive: 'Ürün pasif; pasif ürüne paket standardı yazılmaz.',
   refused: 'Paket standardı kaydedilemedi.',

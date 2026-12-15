@@ -113,7 +113,7 @@ export const PRICE_LIST_CODE_TEXT: Record<string, string> = {
   version_conflict: 'Liste bu arada değişti.',
   product_price_list_state_conflict: 'Bu sürüm için bu işlem yapılamaz (taslak/yayım durumu değişmiş olabilir).',
   product_price_list_duplicate_name: 'Bu adla bir fiyat listesi zaten var.',
-  idempotency_conflict: 'Aynı anahtarla başka bir istek gönderilmiş.',
+  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   concurrent_change: 'Aynı anda başka bir kayıt yapıldı; yeniden deneyin.',
   price_list_valid_from_in_past: 'Başlangıç tarihi bugünden önce olamaz.',
   price_list_valid_from_not_after_published: 'Yeni sürüm, yayımlanmış her sürümden sonra başlamalıdır.',

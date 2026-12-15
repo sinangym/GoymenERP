@@ -26,7 +26,7 @@ export const PAINT_TEXT = {
   succeeded: 'Üyelik değişikliği kaydedildi. Güncel liste yeniden okunuyor.',
   replayed: 'Önceki işlem sonucu alındı. Güncel liste yeniden okunuyor.',
   unknown: 'İşlem sonucu belirsiz. Yeni bir değişiklik göndermeden aynı işlemin sonucunu alın.',
-  retry: 'Aynı işlemi aynı anahtarla tekrar gönder',
+  retry: 'Aynı işlemi tekrar gönder',
   unknownRefusal: 'Son deneme reddedildi; önceki belirsiz işlemin sonucu henüz doğrulanmadı.',
   refresh: 'Listeyi yenile',
   previewExpired: 'Liste veya ürün sürümü değişti. Dosyayı yeniden doğrulayın.',
