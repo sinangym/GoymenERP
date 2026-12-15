@@ -1,11 +1,11 @@
 # Sinan Kararları — 14 Aralık 2026 (kasa tahsilat/tediye: izin, dört göz sırası, kapsam, belge serisi, onay izinleri, tahsilat reddi)
 
-Bu belge önceki karar dosyalarını silmez; FNS-D206–FNS-D213'ü ekler. FNS-D204'ün ("Kasa tahsilat/tediye hareketi,
+Bu belge önceki karar dosyalarını silmez; FNS-D206–FNS-D214'ü ekler. FNS-D204'ün ("Kasa tahsilat/tediye hareketi,
 kasa bakiyesi ve günlük kasa raporu canlıdan önce yapılır. Hazırlayan ile onaylayan farklı kişidir. Silme yoktur;
 düzeltme ters kayıtla yapılır." — açık PR #1386) uygulama ayrıntılarını bağlar. FNS-D11 (eksi bakiye engeli),
 FNS-D22, FNS-D24, FNS-D34 (pasif kasaya hareket yok), FNS-D6 (her para birimi ayrı defter) aynen geçerlidir. FNS-D204 ve FNS-D200 açık PR #1386'dadır; bu dosya #1386'dan sonra merge edilir.
 
-**Kaynak:** Sinan, 14 Aralık 2026, Claude oturumu `session_015Usc2qJqNNq6jssQU5j5zM`, soru kartları (K1–K4; K5–K6 aynı gün, ilk review bulguları üzerine; K7–K8 aynı gün, kodlama sırasında; K9 aynı gün, review bulgusu üzerine). "(Önerilen)"
+**Kaynak:** Sinan, 14 Aralık 2026, Claude oturumu `session_015Usc2qJqNNq6jssQU5j5zM`, soru kartları (K1–K4; K5–K6 aynı gün, ilk review bulguları üzerine; K7–K8 aynı gün, kodlama sırasında; K9 aynı gün, review bulgusu üzerine; K10 15 Aralık, kodlama sırasında). "(Önerilen)"
 işaretleri soranındır. Kart metinleri birebir alınmıştır.
 
 ## Soru ve cevaplar
@@ -21,6 +21,7 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 | K7 | Kasa tahsilatı kaydedildikten sonra onaylayan reddederse ters kayıt nasıl yazılsın? (Bugünkü ters kayıt öneren ≠ onaylayan ister; retteyse tek karar veren var.) | Ret kendi ters kaydını yazar (Önerilen) | Reddeden kişi kararı verir, sistem ayrı bir 'tahsilat reddi' ters kaydı yazar; denetim izinde kaydeden ve reddeden ayrı görünür; üçüncü kişi gerekmez. (Seçilmeyen: "Üçüncü kişi onaylasın": Reddeden ters kaydı önerir, üçüncü bir kişi onaylayınca ters kayıt yazılır; daha sıkı ama küçük ekipte beklemeye yol açar.) |
 | K8 | Faturaya/açık kaleme dağıtılmış bir kasa tahsilatı reddedilirse ne olsun? | Önce dağıtım geri alınsın (Önerilen) | Ters kayıttaki mevcut kural: dağıtım varken ret engellenir; kullanıcı dağıtımı kaldırır, sonra reddeder. (Seçilmeyen: "Ret dağıtımı otomatik kaldırsın": Reddedince dağıtım da ters kayıtla kaldırılır; tek adım ama faturaların açık bakiyesi sessizce değişir.) |
 | K9 | Virman veya masraf ödemesi kaydedildikten sonra onaylayan reddederse ters kayıt nasıl yazılsın? (Kasa tahsilatı için 'ret kendi ters kaydını yazar' seçtiniz.) | Tahsilattaki gibi (Önerilen) | Reddeden kararı verir, sistem ayrı bir 'ret' ters kaydı yazar; üçüncü kişi gerekmez; kaydeden ve reddeden denetim izinde ayrı görünür. (Seçilmeyen: "Üçüncü kişi onaylasın": Reddeden ters kaydı önerir, üçüncü bir kişi onaylayınca yazılır; para çıkışı olduğu için daha sıkı, ama bekleme doğurur.) |
+| K10 | Kasa tahsilatı Onaylarım'dan reddedilince yazılan ters kayıt hangi tarihe işlensin? (Para politikası; tahmin etmedim. Not: tarih ne olursa olsun, para kasadan çıkmışsa ret kaydedilemez — FNS-D11.) | Ret günü (Önerilen) | Ters kayıt reddin yapıldığı güne işlenir; geçmiş günlerin kasa bakiyesi ve raporları değişmez. Mevcut ters kayıt önerileri de karar günü tarihiyle çalışıyor. (Seçilmeyen: "Tahsilatın kendi günü": Ters kayıt tahsilatın tarihine geri yazılır; o günden bugüne kasa raporları geriye dönük değişir. "Reddeden seçsin": Onaylarım'da tarih alanı açılır, varsayılan bugün; reddeden geçmiş bir tarih de seçebilir.) |
 
 ## Kararlar
 
@@ -34,6 +35,7 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 | FNS-D211 | Tahsilat reddinin kaydı (K7) | Kaydedilmiş kasa tahsilatını onaylayan reddederse sistem ayrı bir "tahsilat reddi" ters kaydı yazar. Karar tek kişinin (reddedenin) kararıdır; üçüncü kişi onayı aranmaz. Denetim izinde kaydeden ve reddeden ayrı görünür; reddeden kaydedenle aynı kişi olamaz. Ters kaydın eksi bakiye engeli (FNS-D11) uygulanır; bu yüzden tahsil edilen para kasadan çıkmışsa ret kaydedilemez ve tahsilat onay bekler durumda kalır. Mevcut ters kayıt önerisi (öneren ≠ onaylayan) akışı diğer ters kayıtlar için değişmez. | Kasa tahsilatı, ters kayıt |
 | FNS-D212 | Dağıtılmış tahsilatın reddi (K8) | Faturaya veya açık kaleme dağıtılmış bir tahsilat, dağıtım geri alınmadan reddedilemez; ters kayıttaki mevcut dağıtım kuralı aynen uygulanır. Ret dağıtımı kendiliğinden kaldırmaz. | Kasa tahsilatı, dağıtım |
 | FNS-D213 | Virman ve masraf ödemesi reddinin kaydı (K9) | Kaydedilmiş virmanı veya masraf ödemesini onaylayan reddederse, FNS-D211'deki gibi sistem ayrı bir "ret" ters kaydı yazar; üçüncü kişi onayı aranmaz; kaydeden ve reddeden denetim izinde ayrı görünür ve aynı kişi olamaz (FNS-D204). | Virman, masraf ödemesi |
+| FNS-D214 | Tahsilat reddinin ters kayıt tarihi (K10) | Kasa tahsilatı reddedildiğinde FNS-D211 ters kaydı reddin yapıldığı güne (ret günü) işlenir; geçmiş günlerin kasa bakiyesi ve raporları değişmez. FNS-D11 ret günündeki kasa bakiyesine uygulanır. | Kasa tahsilatı reddi, Onaylarım |
 
 ## Sınırlar
 
@@ -43,7 +45,7 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 - Eşik veya tutar sınırı yoktur; dört göz her tutarda uygulanır (FNS-D204). Kasa sayımı ve gün sonu bu dosyanın
   kapsamında değildir.
 - Mikro aktarım dosyasına (FNS-D200, İP-17) kasa hareketlerinin girip girmeyeceği bu dosyada karara bağlanmadı.
-- FNS-D206–FNS-D213 para, yetki ve şema değiştiren K3 kod dilimleridir; iki bağımsız exact-head review ister. Bu dosya
+- FNS-D206–FNS-D214 para, yetki ve şema değiştiren K3 kod dilimleridir; iki bağımsız exact-head review ister. Bu dosya
   kodu değiştirmez; hiçbir `OPEN-*` kapatmaz.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
   aktivasyonu, `OPEN-*` kapatma ve `.claude/settings.json`.
