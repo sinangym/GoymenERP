@@ -193,7 +193,7 @@ Her gün 15 dakika (KAPANIS_PLANI §6, runbook §9.1 adım 5). Not depo dışın
 | Senaryo kartı | Kartı oynayan süreç sahibi (denetim kaydı SYS gün sonu kontrolünden sonra, §3.1); yedeği de en az bir koşuda oynar. Kritik kümedeki (P2T = Evet) kartları süreç sahipleri imzalar. | Kart "Geçti" veya "İstisna" olduğunda | YOL-D67, YOL-D165, ROL-D35, ROL-D39 |
 | Kartın kontrolü | Oynayandan farklı bir kişi | Kart imzasından önce | Uygulama ayrıntısı (geri alınabilir) |
 | Alan özeti (süreç bazında) | O alanın süreç sahibi (müdür rolü) | UAT-1 ve UAT-2 sonunda | YOL-D67 |
-| Alanın istisnalarının kapanması | O alanın süreç sahibi: kendi alanındaki geçici istisnaların kapandığını imzalar | Kesin kabulden önce, alanın son istisnası kapanınca (§7.2) | YOL-D179 |
+| Alanın istisnalarının kapanması | O alanın süreç sahibi: kendi alanındaki geçici istisnaların kapandığını imzalar | Kesin kabulden önce, alanın son istisnası kapanınca (§7.2; zamanlama Uygulama ayrıntısı, geri alınabilir) | YOL-D179 |
 | Mutabakat sonucu | Mizan–alt defter: MUHM; stok: OPM (değer için MUHM) | UAT-2 sonunda | YOL-D67; rol dağılımı runbook §13 (Uygulama ayrıntısı) |
 | Geçici istisna onayı | Kaydın onaylayanı | Kayıt açılırken | YOL-D66 |
 | UAT özet raporu | Proje sorumlusu hazırlar | UAT-2 (varsa UAT-3) sonunda | Uygulama ayrıntısı (geri alınabilir) |

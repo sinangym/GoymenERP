@@ -62,7 +62,9 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 **UAT-ALS-03 — Karma sipariş, kısmi kabul, tek borç** · P2T: Evet
 - Rol: ALM, ALMM, DEPO, MUH · U/AT: U04 / AT-024, AT-026 · Karar: ALS-D129, YOL-D72, ALS-D140
 - Ekran/adım: 1) Mal + hizmet satırlı sipariş (`/satinalma/siparisler/yeni`), onay. 2) DEPO malın bir kısmını kabul eder
-  (`/satinalma/siparisler/:id` mal kabul paneli). 3) Hizmet kabulü `/satinalma/hizmet-kabul-kontrolu`. 4) MUH faturayı
+  (`/satinalma/siparisler/:id` mal kabul paneli). 3) Siparişteki hizmet satırının kabulü: ekran yolu
+  kodda doğrulanmadı (`/satinalma/hizmet-kabul-kontrolu` yalnız siparişsiz hizmetin kontrolüdür, ALS-D133); adım
+  "Engellendi" (G31). 4) MUH faturayı
   `/satinalma/faturalar` (yayında değil, İP-27)'da siparişe eşler; açılana kadar bu adım "Engellendi".
 - Beklenen: stok yalnız kabul edilen kg + adet kadar artar, kalan açık kalır; fatura tedarikçide **tek** borç açık kalemi
   üretir. Satır bazında onay YOL-D72'ye göre ilk canlı kullanımdan önce gereklidir (ALS-D140) ve **henüz yok** (İP-15):
@@ -192,7 +194,8 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Negatif: SAT faturayı görür ama kesemez; aynı sevk iki kez faturalanamaz.
 
 **UAT-STS-07 — Müşteri iadesi** · P2T: Evet
-- Rol: SAT/DEPO (talep), SATM/OPM (karar), MUH · U/AT: U14 / AT-028 · Karar: ROL-D3
+- Rol: SAT (talep; `/satis/iadeler/yeni` `sales.returns.write` + `sales.orders.price.read` ister, DEPO açamaz), DEPO
+  (iade tartımı), SATM/OPM (karar), MUH · U/AT: U14 / AT-028 · Karar: ROL-D3
 - Ekran: `/satis/iadeler/yeni`, iade tartımı, `/onaylarim` iade kararı, `/raporlar/customer-returns`.
 - Beklenen: stok kg + adet iade kadar artar; iade kaynak sipariş, sevk ve fatura bağını korur.
 
@@ -276,6 +279,8 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-KSB-01 — Banka ve kasa hesabı önerisi ve onayı** · P2T: Evet
 - Rol: FIN (önerir), FINM (onaylar), GM (negatif) · Karar: ROL-D44, ROL-D47, SAT-D197
+- Not: `finance.bank-account.propose` ve `.approve` Critical'dır (taslakta IK); tester izinlerin S-1a paketinde seçildiğini
+  kontrol eder, seçilmemişse adım "Engellendi" (ortam/erişim).
 - Ekran: `/finans/banka-hesaplari/yeni`, `/finans/kasa-hesaplari`, `/onaylarim` hesap onayı.
 - Beklenen: onaydan sonra hesap kullanılabilir. Negatif: öneren onaylayamaz; GM banka hesabı listesini görmez.
 
@@ -286,7 +291,7 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 **UAT-KSB-03 — Döviz defter değeri** · P2T: Evet
 - Rol: MUH veya MUHM (hazırlar; `accounting.normal-journal.draft.create`), MUHM veya GM (onaylar;
   `accounting.normal-journal.draft.approve`, K) · U/AT: U26 / AT-011 · Karar: ROL-D3
-- Not: roller rol–yetki taslağının CSV'sine göre yazıldı. Taslağın onay akışları tablosu (akış 46) hazırlayan olarak
+- Not (Uygulama ayrıntısı, geri alınabilir): roller rol–yetki taslağının CSV'sine göre yazıldı. Taslağın onay akışları tablosu (akış 46) hazırlayan olarak
   FIN'i gösterir, ama CSV FIN'e `accounting.normal-journal.draft.create` vermez; FIN'in hazırlaması istenirse bu
   "taslakta eksik izin"dir ve YOL-D175'e göre `NEEDS-SINAN` olarak sorulur. FINM bu onay iznini taşımaz.
 - Ekran: `/finans/doviz-defter-degeri-hazirla` (yayında değil, İP-27), `/finans/doviz-defter-degeri-onaylari` (yayında değil, İP-27). "Engellendi"
@@ -363,7 +368,8 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: yeniden işleme yeni emirle yapılır; iz zinciri korunur.
 
 **UAT-URT-08 — Fiilî düzeltme** · P2T: Evet
-- Rol: UOP, OPM · U/AT: — / AT-052 · Ekran: `/uretim/emir/:id` çıktı düzeltme bölümü.
+- Rol: OPM veya UPL (`manufacturing.facts.correct` taslakta yalnız bu iki rolde; UOP düzeltme yapamaz, yalnız
+  ilk kaydı girer) · U/AT: — / AT-052 · Ekran: `/uretim/emir/:id` çıktı düzeltme bölümü.
 - Beklenen: önceki gerçekleşme silinmez; düzeltme zinciri görünür.
 
 **UAT-URT-09 — Giden fason** · P2T: Evet
@@ -712,6 +718,7 @@ stok veya yetki kaybına yol açıp açmadığını bulgu açılırken önem der
 | G28 | Karma siparişte satır onayı | ALS-09, ALS-03 (beklenen) | U04 | İP-15 |
 | G29 | Tedarikçi avansı ödemesi, proforma ve mahsup | ALS-10 | — | İP-15 |
 | G30 | Masraf merkezi (bölüm + hat/tesis) ve demirbaş kartı | ALS-11 | — | İP-15 |
+| G31 | Karma siparişte (ALS-D129) siparişli hizmet satırının kabul ekranı | ALS-03 (adım 3) | U04 | İP-14 |
 
 **Açık karara bağlı satır (G20).** ZNC-08'in engeli kod eksiği değil, açık karardır (`OPEN-016`). YOL-D171'e göre
 YOL-D167 gibi işlenir: kart "Engellendi" yazılır ve geçici istisna kaydına girer; P0/P1 değilse UAT çıkışını
