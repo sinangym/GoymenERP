@@ -119,7 +119,8 @@ public sealed class AiAgentAvailabilityService(
         catch (Exception exception)
         {
             (logger ?? NullLogger<AiAgentAvailabilityService>.Instance).LogWarning(
-                "AI agent flags could not be evaluated ({FailureType}); every agent is reported closed.", exception.GetType().Name);
+                "AI agent flags could not be evaluated ({FailureKind}); every agent is reported closed.",
+                AiNormalFormFallbackV1.FailureKindOf(exception));
             return new AiAgentsResponseV1(AiAgentCatalogV1.ContractVersion, AiOn: false, []);
         }
     }
@@ -179,8 +180,22 @@ public static class AiNormalFormFallbackV1
         catch (Exception exception)
         {
             // Only the failure type is recorded; no content, value or provider body (AI-D75, AI-D78).
-            logger?.LogWarning("AI step failed ({FailureType}); continuing with the normal form.", exception.GetType().Name);
+            logger?.LogWarning("AI step failed ({FailureKind}); continuing with the normal form.", FailureKindOf(exception));
             return null;
         }
     }
+
+    /// <summary>
+    /// A fixed failure class for the log (no reflection, no message, no content): the log tells a timeout or a transport
+    /// failure from a malformed payload or any other error.
+    /// </summary>
+    public static string FailureKindOf(Exception exception) => exception switch
+    {
+        TimeoutException => "timeout",
+        OperationCanceledException => "cancelled",
+        HttpRequestException => "transport",
+        System.Text.Json.JsonException => "payload",
+        InvalidOperationException => "state",
+        _ => "other",
+    };
 }

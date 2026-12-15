@@ -129,8 +129,8 @@ public sealed class ExternalAiAnswerComposer(
 
                 masked = items;
                 return true;
-            case JsonValue value when value.GetValueKind() == JsonValueKind.String:
-                var text = session.MaskValue(value.GetValue<string>());
+            case JsonValue value when value.GetValueKind() == JsonValueKind.String && value.TryGetValue(out string? original):
+                var text = session.MaskValue(original);
                 if (text is null) return false;
                 masked = JsonValue.Create(text);
                 return true;
