@@ -235,7 +235,7 @@ export const INSTRUCTION_CANCEL_TEXT = {
 /** Messages for the stable codes the routes answer (`LogisticsProblemCodesV1`). Never parsed from `title`. */
 export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.validationFailed]: 'Gönderilen bilgi geçerli değil.',
-  [LOGISTICS_PROBLEM_CODE.commandMetadataInvalid]: 'İşlem anahtarı eksik ya da geçersiz; gönderim yapılmadı.',
+  [LOGISTICS_PROBLEM_CODE.commandMetadataInvalid]: 'İşlem bilgileri eksik ya da geçersiz; gönderim yapılmadı.',
   [LOGISTICS_PROBLEM_CODE.invalidCursor]: 'Liste sayfası imleci geçersiz; listeyi baştan açın.',
   [LOGISTICS_PROBLEM_CODE.accountState]: 'Seçilen müşteri hesabı bu carinin değil, bu şirkette değil ya da pasif.',
   [LOGISTICS_PROBLEM_CODE.orderLineState]:
@@ -278,7 +278,7 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.overDeliveryBlocked]:
     'Bu sevk sipariş satırını toleransın blok bandına taşıyor; fazla teslim onaylanamaz ve kesin sevk kaydedilmez.',
   [LOGISTICS_PROBLEM_CODE.sameKeyPayloadMismatch]:
-    'Aynı işlem anahtarı farklı bir içerikle kullanılmış; bu gönderim uygulanmadı.',
+    'Bu işlem daha önce farklı içerikle gönderilmiş; bu gönderim uygulanmadı.',
   [LOGISTICS_PROBLEM_CODE.concurrentChange]: 'Aynı anda başka bir kayıt öne geçti; aynı gönderimi tekrar deneyin.',
   [LOGISTICS_PROBLEM_CODE.unsupportedUnit]:
     'Bu birim bu şirkette iş tarihinde onaylı bir kilogram profili değil ya da miktar ondalığı profili aşıyor.',

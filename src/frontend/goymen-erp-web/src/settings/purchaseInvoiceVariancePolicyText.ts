@@ -6,7 +6,7 @@ export const PURCHASE_INVOICE_VARIANCE_POLICY_TEXT = {
   edit: 'Yeni sürüm yayımla', publish: 'Toleransı yayımla', pending: 'Yayımlanıyor…', cancel: 'Vazgeç',
   current: 'Geçerli sürüm', history: 'Yayın geçmişi', version: 'Sürüm', who: 'Yayımlayan', when: 'Yayın zamanı',
   saved: 'Tolerans sürümü yayımlandı.', replay: 'Önceki yayın sonucu getirildi; ikinci bir sürüm oluşmadı.',
-  unknown: 'Yayın sonucu kesinleşmedi. Aynı içerik ve işlem anahtarıyla yeniden deneyin.', retry: 'Aynı yayını yeniden dene',
+  unknown: 'Yayın sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı yayını yeniden dene',
   conflict: 'Politika değişmiş. Güncel sürüm getiriliyor; değişikliği yeniden inceleyin.', refused: 'Yayın reddedildi. Değerleri ve yetkinizi kontrol edin.',
   effect: 'Bu yayın geçmiş faturaların sakladığı politika sürümünü değiştirmez. İki yöndeki farklar sunucuda değerlendirilir.',
 } as const

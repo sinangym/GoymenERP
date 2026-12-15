@@ -841,7 +841,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     })
 
     await page.getByRole('button', { name: 'Taslak planı kaydet', exact: true }).click()
-    await expect(page.getByText('Sonuç bilinmiyor.', { exact: false })).toBeVisible()
+    await expect(page.getByText('Sonuç belirsiz.', { exact: false })).toBeVisible()
     expect(firstStatus).toBe(201)
     const first = firstRequest as Request | null
     expect(first).not.toBeNull()
@@ -851,7 +851,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     const replayed = page.waitForResponse(
       (response) => PLAN_POST_RE.test(response.url()) && response.request().method() === 'POST',
     )
-    await page.getByRole('button', { name: 'Aynı anahtarla yeniden gönder', exact: true }).click()
+    await page.getByRole('button', { name: 'Yeniden gönder', exact: true }).click()
     const replay = await replayed
     expect(replay.status()).toBe(201)
     expect(replay.headers()['idempotency-replayed']).toBe('true')
@@ -911,7 +911,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     })
 
     await page.getByRole('button', { name: 'Taslak planı kaydet', exact: true }).click()
-    await expect(page.getByText('Sonuç bilinmiyor.', { exact: false })).toBeVisible()
+    await expect(page.getByText('Sonuç belirsiz.', { exact: false })).toBeVisible()
     expect(committedStatus).toBe(201)
     const first = committedRequest as Request | null
     expect(first).not.toBeNull()
@@ -938,7 +938,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
     const replayed = page.waitForResponse(
       (response) => PLAN_POST_RE.test(response.url()) && response.request().method() === 'POST',
     )
-    await page.getByRole('button', { name: 'Aynı anahtarla yeniden gönder', exact: true }).click()
+    await page.getByRole('button', { name: 'Yeniden gönder', exact: true }).click()
     const replay = await replayed
     expect(replay.status()).toBe(201)
     expect(replay.headers()['idempotency-replayed']).toBe('true')
@@ -1594,7 +1594,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
       })
 
       await page.getByRole('button', { name: 'Taslak planı kaydet', exact: true }).click()
-      await expect(page.getByText('Sonuç bilinmiyor.', { exact: false })).toBeVisible()
+      await expect(page.getByText('Sonuç belirsiz.', { exact: false })).toBeVisible()
       expect(committedCreateStatus).toBe(201)
       const firstCreate = committedCreate as Request | null
       expect(firstCreate).not.toBeNull()
@@ -1633,7 +1633,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
       const createReplayAnswer = page.waitForResponse(
         (response) => PLAN_POST_RE.test(response.url()) && response.request().method() === 'POST',
       )
-      await page.getByRole('button', { name: 'Aynı anahtarla yeniden gönder', exact: true }).click()
+      await page.getByRole('button', { name: 'Yeniden gönder', exact: true }).click()
       const createReplay = await createReplayAnswer
       expect(createReplay.status()).toBe(201)
       expect(createReplay.headers()['idempotency-replayed']).toBe('true')
@@ -1721,7 +1721,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
 
       await page.getByRole('button', { name: 'Değişikliği kaydet', exact: true }).click()
       await expect(page.getByText(
-        'Düzenlemenin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.',
+        'Düzenlemenin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
         { exact: true },
       )).toBeVisible()
       expect(committedRevisionStatus).toBe(200)
@@ -1743,13 +1743,13 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
 
       await page.reload()
       await expect(page.getByText(
-        'Düzenlemenin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.',
+        'Düzenlemenin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
         { exact: true },
       )).toBeVisible()
       const revisionReplayAnswer = page.waitForResponse(
         (response) => PLAN_REVISION_RE.test(response.url()) && response.request().method() === 'POST',
       )
-      await page.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder', exact: true }).click()
+      await page.getByRole('button', { name: 'Aynı isteği yeniden gönder', exact: true }).click()
       const revisionReplay = await revisionReplayAnswer
       expect(revisionReplay.status()).toBe(200)
       expect(revisionReplay.headers()['idempotency-replayed']).toBe('true')
@@ -1914,7 +1914,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
 
       await page.getByRole('button', { name: 'Değişikliği kaydet', exact: true }).click()
       await expect(page.getByText(
-        'Düzenlemenin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.',
+        'Düzenlemenin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
         { exact: true },
       )).toBeVisible()
       expect(committedStatus).toBe(200)
@@ -1967,7 +1967,7 @@ test.describe('MFG plan create and reopen (real Inventory parent roll)', () => {
       expect(reenteredIdentity.answer.authenticationSessionBinding)
         .not.toBe(firstIdentity.answer.authenticationSessionBinding)
       await expect(page.getByRole('heading', { name: 'Plan yeniden açıldı' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder', exact: true }))
+      await expect(page.getByRole('button', { name: 'Aynı isteği yeniden gönder', exact: true }))
         .toHaveCount(0)
       expect(await page.evaluate((name) => sessionStorage.getItem(name), stored!.name)).toBe(stored!.value)
 

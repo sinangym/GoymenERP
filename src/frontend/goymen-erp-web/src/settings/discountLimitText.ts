@@ -71,7 +71,7 @@ export const LIMIT_TEXT = {
   saved: 'Değişiklik kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. "Aynı işlemi yeniden dene" aynı işlem anahtarıyla gönderir ve iki kez uygulanmaz.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   bindingHeading: 'Kişi → limit grubu bağı',
   bindingIntro:
     'Bağ, işlem yapabildiğiniz şirketlerden kişinin çalıştığı şirketlerin tamamına birlikte yazılır; çalışmadığı şirketler atlanır ve aşağıda gösterilir. Kişi sonradan başka bir şirkete katılırsa bağ kendiliğinden genişlemez; yeniden kaydedin. Çalıştığı bir şirkette yetkiniz yoksa, grup yoksa veya grup pasifse hiçbir şirkete yazılmaz.',
@@ -110,7 +110,7 @@ export function refusalText(status: number, code: string | null, companyLabel: s
     case LIMIT_PROBLEM.versionConflict:
       return `Kayıt siz açtıktan sonra değişti${where}. Güncel hâli yüklendi; değişikliği yeniden yapın.`
     case LIMIT_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açıp tekrar deneyin.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açıp tekrar deneyin.'
     case LIMIT_PROBLEM.groupCodeTaken:
       return 'Bu şirkette aynı kodlu bir limit grubu var.'
     case LIMIT_PROBLEM.groupNameTaken:

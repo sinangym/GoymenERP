@@ -152,13 +152,14 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # #86 purchase order rejection on tren-11 3a2d1b52 (#97, #1362, #1368): helper measured 2129 risky inputs, 456 migrations.
 # #86 on tren-11 e97cbdbd: helper measured 2131 risky inputs, 457 migrations.
 # tren-11 combined tree (#1365, #1376 Finance blobs; same file set): helper measured 2131 risky inputs, 457 migrations.
-# E-35 cash payment (+2 migrations with designers): helper measured 2135 risky inputs, 459 migrations.
+# tren-12 combined tree (#1384 Finance blobs; same file set), measured while resyncing #1407: generator reported 2131 risky inputs, 457 migrations.
+# E-35 cash payment (+2 migrations with designers): measured on the tren-12 combined tree (with #1407/#1411): 2135 risky inputs, 459 migrations.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2135
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '433af7d1bfafd8295b89e19cfaffa290bdfb5be1549af2960ad15b2a04be873d'
+    '262ac623e652e1d31e88ecc8f37430f7db0b77ab7ac209c12b46fff89a53ba28'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -2017,7 +2018,8 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": '1f51ea1e98f6e2b9f3236658e011329d86880cd1e1cf6c002854f2d4c0a08fd3',
     # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '0cf406b98253845dd4a6ec051ebbb82cdef19cbbabf50ac8738c3da5af60ab7f',
+    # tren-12 combined tree (#1384 P2-e3e): blob re-measured by print_recovery_actuals.py while resyncing #1407.
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '9dd0d27947849755310aaa47fa646721c906c826879385b533d49266799f7ce3',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs": '75c571d6b47d36c316d590aded239854f1c8813314ab42f1ec9fe7376fbc98a7',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).

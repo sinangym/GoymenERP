@@ -8,7 +8,7 @@ export const MANUFACTURING_PROFILE_TEXT = {
   empty: 'Bu şirkette kayıtlı profil yok.', prepare: 'Yeni profil hazırla', publish: 'Yayımla', process: 'Proses', workCenter: 'İş merkezi',
   allLines: 'Proses geneli', from: 'Başlangıç tarihi', through: 'Bitiş tarihi (boş: süresiz)', reason: 'Gerekçe', values: 'Parametre değerleri',
   omit: 'Boş bırakılan parametre gönderilmez; eksik değer yerine varsayım yapılmaz.', fire: 'Azami fire (%)', mass: 'Kütle dengesi farkı toleransı (%)',
-  save: 'Hazırla', cancel: 'Vazgeç', retry: 'Aynı işlemi yeniden dene', pending: 'Kaydediliyor…', unknown: 'İşlemin sonucu bilinmiyor. Aynı istek ve işlem anahtarıyla yeniden deneyin.',
+  save: 'Hazırla', cancel: 'Vazgeç', retry: 'Aynı işlemi yeniden dene', pending: 'Kaydediliyor…', unknown: 'İşlemin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   refused: 'İşlem reddedildi. Yetkiyi, sürümü, değerleri ve tarih aralığını kontrol edin.', conflict: 'Kayıt değişti. Güncel liste yeniden okundu; işlemi güncel sürümle başlatın.',
   prepared: 'Taslak hazırlandı. Yayımlanıncaya kadar kullanılmaz.', published: 'Profil yayımlandı.', replay: 'Önceki işlemin sonucu alındı.',
   version: 'Profil sürümü', status: 'Durum', window: 'Geçerlilik', noEnd: 'Süresiz', scope: 'Kapsam', history: 'Kayıt ve yayım bilgileri', preview: 'Etki önizlemesi',

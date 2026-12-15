@@ -67,7 +67,7 @@ type Candidates =
   | { readonly type: 'ready'; readonly data: InventoryStockPositions }
   | { readonly type: 'failed'; readonly message: string }
 
-const UNKNOWN_TEXT = 'Etiket dönüşümünün sonucu bilinmiyor. Aynı anahtar ve içerikle yeniden gönderin; yeni bir işlem başlatmayın.'
+const UNKNOWN_TEXT = 'Etiket dönüşümünün sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
 const ABANDON_NOTE = 'Bırakırsanız etiket yeniden okunur. Önceki gönderim kaydedildiyse kaynak etiket artık tüketilmiş görünür; kaydedilmediyse yeni bir işlem başlatabilirsiniz (eski sürüm tekrar kullanılamaz).'
 
 function quantityError(index: number, raw: string): string {
@@ -229,7 +229,7 @@ export function LabelTransformationPanel({ label, companyId, actorId, sessionEpo
         : <><p role="alert">{attempt.reason}</p>
           <p>{ABANDON_NOTE}</p>
           <div className={styles.actions}>
-            <button type="button" onClick={() => void send(attempt.snapshot)}>Aynı anahtarla yeniden gönder</button>
+            <button type="button" onClick={() => void send(attempt.snapshot)}>Yeniden gönder</button>
             <button type="button" onClick={() => abandon(attempt.snapshot)}>Denemeyi bırak</button>
           </div></>}
     </section>

@@ -283,7 +283,7 @@ describe('plan edit on the detail screen', () => {
     await user.type(kg, '450')
     await user.type(screen.getByRole('textbox', { name: 'Düzenleme gerekçesi' }), 'Kg düzeltildi')
     await user.click(screen.getByRole('button', { name: 'Değişikliği kaydet' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     expect(await screen.findByText('Plan güncellendi (sürüm 2); güncel kayıt ve geçmiş yeniden okundu.')).toBeTruthy()
     const [first, second] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')
@@ -585,9 +585,9 @@ describe('plan edit on the detail screen', () => {
       await user.type(screen.getByRole('textbox', { name: 'Düzenleme gerekçesi' }), 'Bağlantı koptu')
       await user.click(screen.getByRole('button', { name: 'Değişikliği kaydet' }))
 
-      expect(await screen.findByText('Düzenlemenin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.')).toBeTruthy()
+      expect(await screen.findByText('Düzenlemenin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')).toBeTruthy()
       expect(screen.queryAllByLabelText(/Sıra no$/)).toHaveLength(0)
-      await user.click(screen.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+      await user.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
       expect(await screen.findByText('Plan güncellendi (sürüm 2); güncel kayıt ve geçmiş yeniden okundu.')).toBeTruthy()
       const [first, second] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')
       expect(JSON.stringify(second.body)).toBe(JSON.stringify(first.body))
@@ -621,11 +621,11 @@ describe('plan edit on the detail screen', () => {
     await openEditForm(user)
     await changeFirstRollKg(user, '900', 'Kg değişti')
 
-    expect(await screen.findByText('Düzenlemenin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.')).toBeTruthy()
+    expect(await screen.findByText('Düzenlemenin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')).toBeTruthy()
     expect(screen.queryByText(/Plan güncellendi/)).toBeNull()
     // While unresolved the form is closed: nothing typed afterwards can reach the frozen attempt.
     expect(screen.queryByRole('heading', { name: 'Taslak planı düzenle' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     expect(await screen.findByText('Plan güncellendi (sürüm 2); güncel kayıt ve geçmiş yeniden okundu.')).toBeTruthy()
     const [first, second] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')
@@ -646,7 +646,7 @@ describe('plan edit on the detail screen', () => {
 
     await openEditForm(user)
     await changeFirstRollKg(user, '950', 'Bağlantı koptu')
-    await user.click(await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     expect(await screen.findByText('Plan güncellendi (sürüm 2); güncel kayıt ve geçmiş yeniden okundu.')).toBeTruthy()
     const [first, second] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/revision`, 'POST')
