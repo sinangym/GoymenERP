@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "b1a23c3a73e462b854a2ce2a86478b7945d350f827bfc55497cbb95fe37d3d9f",
+ "source_set_sha256": "a0cff64895a243fc3f410f2a0c52a236ec412de75adfd2dad260acba28e6c206",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1031,6 +1031,11 @@
    "sha256": "97a8fcc877751816122a45f1ed1f16f6c0402674e913768717410b40d3cecde9"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+   "kind": "sinan_kararlari",
+   "sha256": "8ed86887e1926ab307203feb088f5312937cefce7b9cd72acf9fcb7e9401dc01"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1046,11 +1051,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1843,
+  "record_count": 1857,
   "conflict_count": 0,
   "ambiguous_relation_count": 31,
   "status_counts": {
-   "kilitli": 1814,
+   "kilitli": 1828,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1059,16 +1064,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1698,
+   "sinan_karari": 1712,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 262,
-  "masked_record_count": 262,
+  "personal_data_candidate_count": 267,
+  "masked_record_count": 267,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1562,
-   "yerel_kalir": 281
+   "bulut_uygun_aday": 1571,
+   "yerel_kalir": 286
   }
  },
  "records": [
@@ -3608,7 +3613,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -4515,7 +4527,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -18262,7 +18281,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -18291,7 +18317,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -45203,7 +45236,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -46310,7 +46350,14 @@
      "target_known": true
     }
    ],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D82",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -46376,6 +46423,12 @@
    "superseded_by": [
     {
      "by": "AI-D64",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D78",
      "type": "gunceller",
      "confidence": "acik",
      "extent": "kismi"
@@ -53824,6 +53877,18 @@
      "type": "genisletir",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz"
+    },
+    {
+     "by": "AI-D80",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
+    {
+     "by": "AI-D81",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
     }
    ],
    "data_class_candidate": "kisisel_veri_adayi",
@@ -53858,7 +53923,14 @@
     "AI-D24"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -53919,6 +53991,12 @@
      "type": "genisletir",
      "confidence": "acik",
      "extent": "tam_veya_belirsiz"
+    },
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
     }
    ],
    "data_class_candidate": "kisisel_veri_adayi",
@@ -59319,7 +59397,14 @@
      "target_known": true
     }
    ],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "AI-D78",
+     "type": "gunceller",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -60379,6 +60464,600 @@
    "masked": false,
    "cloud_eligibility": "bulut_uygun_aday",
    "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D78",
+   "kind": "sinan_karari",
+   "title": "Dış AI veri sınırı (S1, S10, S11, S12; serbest mesaj)",
+   "text": "Dış AI'a kişisel veri gitmez: kişi adı, telefon, e-posta, TCKN, IBAN, adres ve şahıs firması unvanı gönderimden önce şirket içinde maskelenir. Cari ve tedarikçi unvanları (tüzel kişi dahil) koda çevrilir (ör. `CARI-17`); eşleştirme ve geri çözme yalnız şirket içinde yapılır, eşleme dışarı çıkmaz. Tutar, miktar, ürün, ölçü, tarih ve tutardan türetilen oran açık gidebilir. Bu sınırla belge, e-posta, yapıştırılan mesaj (WhatsApp, Excel, PDF metni) ve görüntü içeriği dış modelde okunabilir. Kişisel veri dışarı çıkmadığı için KVKK madde 9 avukat teyidi aranmaz; maskenin kaçırdığı durumdaki sorumluluk şirkette kalır. Denetim fail-closed'dur: emin olunamazsa ilgili parça gönderilmez. Bu karar AI-D3'ün hassas olmayan veri sınıfını tutar, miktar ve türetilen oran için genişletir. Bu karar AI-D24 ve AI-D63'ün serbest metnin yalnız şirket içi modelde okunması kuralını günceller. Bu karar AI-D4'ün tutar için takma ad şartını günceller: tutar, miktar ve türetilen oran ham değeriyle gidebilir. Bu karar DEC-AI-004'ün \"hassas finans verisi varsayılan yerelde\" kuralını ve DEC-AI-009'un \"ERP verisi şirket içinde kalır\" kuralını bu sınırdaki veri için günceller. Bu karar AI-D49 ve AI-D64'ün \"para tutarı buluta gitmez\" kuralını günceller. Bu karar AI-D49'un \"kişi adı maskeli olsa da yerelde kalır\" kuralını ve AI-D64'ün \"maske yalnız ek emniyettir\" kuralını günceller: kişi adı şirket içinde maskelendikten sonra kalan metin dış modele gidebilir. Bu karar AI-D77'nin tutardan türetilen oran kuralını günceller. Bu karar AI-D4'ün veri türü izninin varsayılan kapalı kuralını günceller: Ayarlar'daki veri türü anahtarları korunur ve 1 Ocak'ta açık gelir; yönetici bir türü kapatabilir (S10). Cari kimliği koda çevrilerek gider; IBAN S1 listesindeki kişisel veri olarak maskelenir. Bu karar AI-D4'ün marj ve sözleşme kalemlerinin eşleme şartını günceller: satış marjı (oran ve tutar) ile müşteri/tedarikçi sözleşme fiyatları diğer tutarlar gibi gider, yönetici bu türleri Ayarlar'dan kapatabilir; sağlayıcının sıfır saklama şartı (AI-D5) geçerlidir (S12). Maskelenmemiş kişi adı ve kişisel veri dışarı çıkmaz; AI-D3/AI-D4'ün kişisel ve çok gizli veri hükmü ve AI-D5 aynen sürer. Uygulama ayrıntısı (geri alınabilir; hepsi daraltıcı yönde): maskeleme kuralları ve kişi adı sözlüğü (cari yetkilileri, kullanıcılar, personel); kişiye ait VKN'nin de maskelenmesi; birimin açık gidebilen alanlara katılması; ad↔kod eşlemesinin kayda yazılmaması; görüntü/fotoğrafın gönderilmeden önce aynı kişisel veri denetiminden geçmesi ve denetlenemeyen görüntünün gönderilmemesi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 88
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dış AI veri sınırı (S1, S10, S11, S12; serbest mesaj)",
+    "affected": "AI ağ geçidi, dış çıkış denetimi (AI-T2…AI-T5), belgeden taslak, sohbet paneli"
+   },
+   "references": [
+    "AI-D3",
+    "AI-D24",
+    "AI-D63",
+    "AI-D4",
+    "DEC-AI-004",
+    "DEC-AI-009",
+    "AI-D49",
+    "AI-D64",
+    "AI-D77",
+    "AI-D5"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "AI-D3",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D24",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D63",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D4",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "DEC-AI-004",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "DEC-AI-009",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D49",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D64",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    },
+    {
+     "type": "gunceller",
+     "target": "AI-D77",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 88,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D79",
+   "kind": "sinan_karari",
+   "title": "Şirket içi AI'ın pasif öğrenimi (S2; serbest mesaj)",
+   "text": "Şimdilik GPU ve şirket içi model kurulmaz (AI-D63'ün donanım hükmü sürer). İnsanın onayladığı sonuçlar — kaydedilen kayıt, kullanıcının alan bazındaki düzeltmeleri ve kaynak içerik — şirket içinde öğrenme ve deneme setine yazılır. Eğitimde dış modelin cevapları değil, insanın onayladığı kayıtlar kullanılır. Donanım geldiğinde yerel model aynı işi arkada sessizce yapar, sonuçları dış modelle karşılaştırılır; devralması ayrı karardır. Set şirket içinde kalır, dışarı gönderilmez; kaynak içeriğin saklanması AI-D40'a uyar. Set her kayıtta CompanyId taşır; bir şirketin kaydı başka şirketin işinde kullanılmaz (AGENTS.md CompanyId kuralı).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 89
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Şirket içi AI'ın pasif öğrenimi (S2; serbest mesaj)",
+    "affected": "AI öğrenme ve deneme seti, değerlendirme seti"
+   },
+   "references": [
+    "AI-D63",
+    "AI-D40"
+   ],
+   "relations": [],
+   "superseded_by": [
+    {
+     "by": "AI-D91",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "tam_veya_belirsiz"
+    }
+   ],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D80",
+   "kind": "sinan_karari",
+   "title": "Sağlayıcı ve karşılaştırma (S3, S6)",
+   "text": "Anthropic ve OpenAI ikisi de bağlanır. Karşılaştırma Şubat 2027'yi beklemeden hemen, sentetik soru setiyle yapılır; iyi sonuç veren ana sağlayıcı, diğeri yedek olur. Uygulama ayrıntısı (geri alınabilir): karşılaştırma test ortamında koşar. Saklama ve eğitim soruları iki sağlayıcıya da hemen gönderilir. Bu karar AI-D62'nin karşılaştırma zamanını günceller. Sağlayıcı sözleşmesi, sıfır saklama onayı ve API anahtarı [KİŞİ]'dadır; AI-D5 kanıtı olmadan sağlayıcı açılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 90
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sağlayıcı ve karşılaştırma (S3, S6)",
+    "affected": "AI ağ geçidi, dış sağlayıcı adaptörleri, değerlendirme seti"
+   },
+   "references": [
+    "AI-D62",
+    "AI-D5"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D62",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 90,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D81",
+   "kind": "sinan_karari",
+   "title": "Canlı açılış (S3, S5, S9)",
+   "text": "AI 1 Ocak 2027'de bütün kullanıcılara açık başlar. Dört koruma şartı: (1) 26–27 Aralık prova-2'de AI da denenir; (2) iki bayrak vardır: \"AI açık\" ve her ajan için ayrı bayrak; AI-D74/AI-D75 güvenlik testlerini geçmeyen ajan, kodu hazır olsa da 1 Ocak'ta açılmaz, hazır olanlar herkese açık başlar; (3) AI kapanırsa veya hata verirse ERP normal formla çalışmaya devam eder (DEC-AI-001); (4) iki sağlayıcının sözleşmesi, sıfır saklama onayı ve anahtarları 23 Aralık 2026'ya kadar [KİŞİ] tarafından sağlanır, sağlanmazsa AI açılmaz. Bu karar AI-D62'nin \"AI canlıda kapalı başlar\" kuralını günceller. \"Bütün kullanıcılara açık\", `ai.panel.use` grant'ı ve ajan başına yetki insan tarafından verildikten sonra geçerlidir; her ajan AI-D87'ye göre kendi biriminin rollerine açılır. Canlıda bayrağı açmak, AI-D76 erişim servisinin kurulumu ve grant'lar insan kapısıdır ([KİŞİ]); 19–20 Aralık merge dondurması (GOV-D21) sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 91
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Canlı açılış (S3, S5, S9)",
+    "affected": "AI ayarları, ajan bayrakları, prova-2 planı, canlıya geçiş"
+   },
+   "references": [
+    "AI-D74",
+    "AI-D75",
+    "DEC-AI-001",
+    "AI-D62",
+    "AI-D87",
+    "AI-D76",
+    "GOV-D21"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D62",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 91,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D82",
+   "kind": "sinan_karari",
+   "title": "Dijital Ekip ajan yapısı (S4)",
+   "text": "Ajanlar tek motor + adlı rol kartları olarak kurulur: tek ağ geçidi, tek bilgi tabanı, tek araç kataloğu, tek denetim kaydı. Her rol kartında ad, sorumlu insan (rol), tetikleyici, izinli araçlar, otonomi seviyesi ve sürüm bulunur. Kullanıcı her ekrandaki tek asistan kutusuna yazar, iş doğru ajana yönlendirilir; \"Dijital Ekip\" ekranında ajanların kuyruğu, yaptığı işler ve kabul oranı görünür. Ajanlar birbirleriyle serbestçe konuşmaz; adımları ERP'nin olayları ve durumları sıralar. Ajanın hazırladığı her iş denetimde ajan kimliğiyle ve onu kaydeden/onaylayan insanla birlikte görünür. Ajan onaylamaz; AI-D25 kapalı listesi, AI-D34 ve hazırlayan≠onaylayan kuralları aynen sürer. Bu karar AI-D22'nin AI-29 ertelemesini bu dar biçim için günceller. Bilgi grafiği (AI-28), tarif kütüphanesi (AI-25) ve otonomi artışı (AI-27'nin ikinci yarısı) ertelemesi AI-D22'deki gibi sürer; ilk dalgada rol kartındaki otonomi seviyesi yalnız taslak, öneri, görev ve bildirimdir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 92
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dijital Ekip ajan yapısı (S4)",
+    "affected": "AI ajan sicili, Work iş kutusu, Dijital Ekip ekranı, denetim"
+   },
+   "references": [
+    "AI-D25",
+    "AI-D34",
+    "AI-D22"
+   ],
+   "relations": [
+    {
+     "type": "gunceller",
+     "target": "AI-D22",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 92,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [
+    {
+     "by": "AI-D90",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D83",
+   "kind": "sinan_karari",
+   "title": "İlk dalga ajanları (S7)",
+   "text": "İlk dalgada: (1) Satış Sipariş Asistanı — WhatsApp/e-posta metni, Excel, PDF ve fotoğraftan satış siparişi taslağı, eksik bilgi için en fazla birkaç kısa ve seçmeli soru; (2) Satınalma Asistanı — talep ve alış siparişi taslağı, tedarikçi teyidi eşleştirme, geciken teslim takibi; (3) Onay ve takip koordinatörü — onay kartında özet ve risk işareti, geciken onay/iş hatırlatması, sabah özeti; (4) Sevkiyat ve tahsilat takipçileri — yükleme talimatı/irsaliye taslağı, vadesi gelen alacak takibi, hatırlatma e-postası taslağı. Ajanlar yalnız taslak, öneri, görev ve bildirim üretir; kaydı kullanıcı yapar, onayı yetkili insan verir. Fiyat, iskonto ve marj hesabı backend hesaplayıcısındadır. Dışarı e-posta gönderimi AI-D55'e göre somut insan onayıyla yapılır; e-posta hesabının bağlanması insan kapısıdır, hesap bağlanana kadar takipçiler yalnız taslak üretir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 93
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İlk dalga ajanları (S7)",
+    "affected": "Satış, Satınalma, Lojistik, Finans, Work"
+   },
+   "references": [
+    "AI-D55"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D84",
+   "kind": "sinan_karari",
+   "title": "Sesli giriş (S8)",
+   "text": "İlk dalgada ERP ses almaz; kullanıcı telefonun klavye yazdırma (dikte) özelliğiyle konuşur, ERP yalnız metni alır. Telefonun dikte özelliğinin sesi nerede işlediği cihaza bağlıdır; personel yapay zekâ kullanım politikasına not düşülür. ERP içinde ses kaydı ve yerel yazıya çevirme, şirket içi model geldiğinde ayrı kararla eklenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 94
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sesli giriş (S8)",
+    "affected": "Asistan kutusu, personel AI politikası taslağı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D85",
+   "kind": "sinan_karari",
+   "title": "Takvim (serbest mesaj; S3, S9)",
+   "text": "AI işleri Şubat'ı beklemeden hemen başlar ve 1 Ocak hedefiyle yürür. Kodlar ayrı dallarda ve bayrak kapalı yazılır, canlıya geçiş yoluna (açılış, devir, prova) dokunmaz; tren ve review kapıları (GOV-D8/D9, K3'te iki bağımsız exact-head review) aynen sürer. Bir ajan 1 Ocak'a yetişmezse AI-D81 (2) gereği o ajan sonradan açılır; canlıya geçiş AI'ı beklemez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 95
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Takvim (serbest mesaj; S3, S9)",
+    "affected": "Yol haritası, AI dilimleri"
+   },
+   "references": [
+    "GOV-D8",
+    "GOV-D9",
+    "AI-D81"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D86",
+   "kind": "sinan_karari",
+   "title": "AI bilgisinin güncel tutulması (S13)",
+   "text": "Yeni ekran veya uç nokta ekleyen her PR, AI araç kataloğunu ve sürüm notunu da günceller; sürüm notu testi CI'a alınır ve eksik güncelleme PR'ı kırmızı yapar. Uygulama ayrıntısı (geri alınabilir): kuralın AGENTS.md/PR şablonuna yazılması ve testin CI'a eklenmesi ayrı governance PR'ıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 96
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "AI bilgisinin güncel tutulması (S13)",
+    "affected": "AI bilgi tabanı, sürüm notları, CI, PR kabul kapısı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D87",
+   "kind": "sinan_karari",
+   "title": "Ajanların açılacağı roller (S14)",
+   "text": "Her ajan kendi biriminin rollerine açılır: Satış Sipariş Asistanı satış rollerine, Satınalma Asistanı satınalma rollerine, Sevkiyat ve tahsilat takipçileri lojistik ve finans rollerine, Onay ve takip koordinatörü onay veren yöneticilere. Ajan, kullanıcının kendi yetkisiyle sınırlıdır. Rol–grant eşlemesinin rol taslağına işlenmesi ve canlıda verilmesi insan kapısıdır ([KİŞİ]).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 97
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ajanların açılacağı roller (S14)",
+    "affected": "Rol–yetki taslağı, ajan bayrakları, Dijital Ekip ekranı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D88",
+   "kind": "sinan_karari",
+   "title": "Yerel modelin devralması (S15)",
+   "text": "Şirket içi model geldiğinde aynı işi arkada sessizce yapar; en az birkaç hafta boyunca insanın onayladığı sonuçlarda dış AI kadar doğru çıkarsa karşılaştırma raporu [KİŞİ]'a sunulur; devri [KİŞİ] onaylar, otomatik devir yoktur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 98
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Yerel modelin devralması (S15)",
+    "affected": "AI değerlendirme seti, yerel model"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D89",
+   "kind": "sinan_karari",
+   "title": "Öğrenme seti saklama (S16)",
+   "text": "Öğrenme ve deneme setindeki kaynak içerik için AI-D40'taki saklama süresi aynen uygulanır; ayrı süre tanımlanmaz. Set şirket içinde kalır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 99
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Öğrenme seti saklama (S16)",
+    "affected": "AI öğrenme ve deneme seti"
+   },
+   "references": [
+    "AI-D40"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D90",
+   "kind": "sinan_karari",
+   "title": "Dijital Ekip ofis görünümü ve 1 Ocak kapsamı (S17, S19, S22)",
+   "text": "Dijital Ekip ekranı sade kalır ve bir ofis görünümü de olur: ajanlar birimlerine göre yerleşir, her ajanın durumu ve iş sayısı görünür, ajana dokununca rol kartı ve kuyruğu açılır. Liste görünümü erişilebilir ana görünüm olarak kalır; ofis görünümü aynı veriyi gösterir, yeni veri veya yetki açmaz. 1 Ocak hedefi: Dijital Ekip sayfası (liste ve ofis görünümü), rol kartları, pano, karne ve AI-D83'teki dört ajanın taslakları; yetişmeyen parça AI-D85'e göre sonradan açılır. Ajanlar kendi başına kayıt yapmaz: kaydı kullanıcı yapar, onayı yetkili insan verir (S22); kendi başına kayıt açılıştan sonra ayrı karardır. Bu karar AI-D82'deki Dijital Ekip ekranını genişletir. Uygulama ayrıntısı (geri alınabilir): 2B izometrik çizim, oda/masa yerleşimi, durum adları (boşta, çalışıyor, onay bekliyor, hata), animasyon olmaması; ekranın yalnız kullanıcıya açılmış ajanları göstermesi AI-D87'nin okumasıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 100
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dijital Ekip ofis görünümü ve 1 Ocak kapsamı (S17, S19, S22)",
+    "affected": "Dijital Ekip ekranı"
+   },
+   "references": [
+    "AI-D83",
+    "AI-D85",
+    "AI-D82",
+    "AI-D87"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "AI-D82",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 100,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D91",
+   "kind": "sinan_karari",
+   "title": "Öğrenme setiyle eğitimin zamanı (S21)",
+   "text": "AI-D79'daki öğrenme ve deneme seti şimdi yalnız toplanır ve değerlendirmede kullanılır. Şirket içi modelin bu setle eğitilip eğitilmeyeceği, model kurulurken [KİŞİ]'a ayrıca sorulur. Bu karar AI-D79'u eğitim için daraltır. AI-D12'deki eğitim hükmü ve AI-D5 aynen sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP.md",
+    "line": 101
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Öğrenme setiyle eğitimin zamanı (S21)",
+    "affected": "AI öğrenme ve deneme seti"
+   },
+   "references": [
+    "AI-D79",
+    "AI-D12",
+    "AI-D5"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "AI-D79",
+     "confidence": "acik",
+     "extent": "tam_veya_belirsiz",
+     "line": 101,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
