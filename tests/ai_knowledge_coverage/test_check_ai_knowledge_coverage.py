@@ -118,6 +118,34 @@ class SyntheticTreeTests(unittest.TestCase):
         self.assertTrue(any("tür 'sayfa'" in error for error in errors))
         self.assertTrue(any("dört dolu" in error for error in errors))
 
+    def test_routed_non_page_module_lower_case_page_and_jsx_are_screens(self) -> None:
+        self._write(
+            CHECKER.FRONTEND_ROOT + "/sales/salesRoutes.tsx",
+            "import type { RouteObject } from 'react-router'\n"
+            "import { NewPanel } from './NewPanel'\n"
+            "import { helper } from '../shell/helper'\n",
+        )
+        self._write(CHECKER.FRONTEND_ROOT + "/sales/NewPanel.tsx", "export {}\n")
+        self._write(CHECKER.FRONTEND_ROOT + "/sales/Lowerpage.tsx", "export {}\n")
+        self._write(CHECKER.FRONTEND_ROOT + "/sales/OtherPage.jsx", "export {}\n")
+        self._write(CHECKER.FRONTEND_ROOT + "/sales/NewPanel.test.tsx", "export {}\n")
+        errors = "\n".join(CHECKER.check(self.root))
+        for item in ("ekran sales/NewPanel.tsx", "ekran sales/Lowerpage.tsx", "ekran sales/OtherPage.jsx"):
+            self.assertIn(item, errors)
+        self.assertNotIn("salesRoutes.tsx", errors)
+        self.assertNotIn("NewPanel.test.tsx", errors)
+
+    def test_every_http_method_counts_and_unknown_path_item_key_fails_closed(self) -> None:
+        self._write_openapi({"/api/v1/a": ["get", "head", "options", "trace"]})
+        errors = "\n".join(CHECKER.check(self.root))
+        for item in ("HEAD /api/v1/a", "OPTIONS /api/v1/a", "TRACE /api/v1/a"):
+            self.assertIn(item, errors)
+        self._write_openapi({"/api/v1/a": ["get", "POST"]})
+        with self.assertRaises(CHECKER.CoverageError):
+            CHECKER.check(self.root)
+        self._write_openapi({"/api/v1/a": ["get", "parameters", "x-goymen"]})
+        self.assertEqual([], CHECKER.check(self.root))
+
     def test_grown_baseline_breaks_the_pin(self) -> None:
         path = self.root / CHECKER.BASELINE_PATH
         path.write_text(path.read_text(encoding="utf-8") + "uc-nokta POST /api/v1/sneaked\n", encoding="utf-8")

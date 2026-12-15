@@ -10,6 +10,6 @@
 - [ ] Log/metrik/trace eklendi
 - [ ] Unit/integration/contract/E2E gerektiği kadar geçti
 - [ ] UI boş/yükleniyor/hata/çakışma/erişilebilirlik tamam
-- [ ] Yeni ekran veya uç nokta varsa `docs/release-knowledge/KAPSAM.csv` satırı, sürüm notu (`RK-*.md`) ve AI araç kataloğu güncellendi (AI-D86)
+- [ ] Yeni ekran veya uç nokta varsa `docs/release-knowledge/KAPSAM.csv` satırı, öğeyi anlatan sürüm notu (`RK-*.md`) ve AI araç kataloğu güncellendi; araç bilerek yoksa satırda `-` (AI-D86)
 - [ ] Secret veya kişisel veri commit edilmedi
 - [ ] P0/P1 açık hata yok

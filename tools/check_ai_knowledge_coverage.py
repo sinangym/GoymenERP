@@ -8,7 +8,9 @@ Inventory (what counts as a screen or an endpoint):
 
 * endpoint = every operation (GET/POST/PUT/PATCH/DELETE + path) in ``contracts/openapi/goymen-erp-v1.json``; the
   committed contract is already drift-checked against the code by CI, so a new endpoint always appears here;
-* screen = every ``*Page.tsx`` file (tests excluded) under ``src/frontend/goymen-erp-web/src``.
+* screen = under ``src/frontend/goymen-erp-web/src``, every ``*Page.tsx``/``*Page.jsx`` file (any letter case, tests
+  excluded) AND every ``.tsx``/``.jsx`` module that a route file (``*Routes.tsx``/``*routes.tsx``) imports from its own
+  folder (``./X``): routed panels and workspaces whose name does not end in ``Page`` are screens too.
 
 Rules:
 
@@ -45,13 +47,20 @@ BASELINE_PATH = "docs/release-knowledge/KAPSAM_TABANI.txt"
 COVERAGE_PATH = "docs/release-knowledge/KAPSAM.csv"
 COVERAGE_HEADER = ["tur", "anahtar", "not_kimligi", "arac"]
 KINDS = ("uc-nokta", "ekran")
-HTTP_METHODS = ("get", "post", "put", "patch", "delete")
+HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+# OpenAPI 3 path item keys that are not operations; anything else (e.g. an upper-case method) fails closed.
+PATH_ITEM_FIELDS = ("$ref", "summary", "description", "servers", "parameters")
+SCREEN_SUFFIXES = (".tsx", ".jsx")
+PAGE_NAME = re.compile(r"page\.(?:tsx|jsx)\Z", re.IGNORECASE)
+TEST_NAME = re.compile(r"\.(?:test|spec)\.(?:tsx|jsx)\Z", re.IGNORECASE)
+ROUTE_FILE = re.compile(r"routes\.tsx\Z", re.IGNORECASE)
+SAME_FOLDER_IMPORT = re.compile(r"""^\s*import\s+(?!type\b)[^'"]*?from\s+['"]\./([A-Za-z0-9_.-]+)['"]""", re.MULTILINE)
 NO_TOOL = "-"
 NOTE_ID = re.compile(r"\ARK-[A-Z0-9]+(?:-[A-Z0-9]+)*\Z")
 
 # Pinned baseline (AI-D86). Change only with a reviewed baseline change; never to silence a new item.
-EXPECTED_BASELINE_SHA256 = "cecd37b6a164fc67b5daf2140bf4aafec6b17e15bf1a73091d8614437ad5db27"
-EXPECTED_BASELINE_COUNT = 1263
+EXPECTED_BASELINE_SHA256 = "589fb7052a5be780431a06e28bbc55732fdb3aa1cc7c31a9725c9c6024e2d325"
+EXPECTED_BASELINE_COUNT = 1279
 
 
 class CoverageError(Exception):
@@ -73,23 +82,33 @@ def endpoint_items(root: Path) -> list[str]:
         paths = contract["paths"]
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         raise CoverageError(f"{OPENAPI_PATH} okunamadı") from error
-    return sorted(
-        f"uc-nokta {method.upper()} {path}"
-        for path, operations in paths.items()
-        for method in operations
-        if method in HTTP_METHODS
-    )
+    items: list[str] = []
+    for path, operations in paths.items():
+        for key in operations:
+            if key in HTTP_METHODS:
+                items.append(f"uc-nokta {key.upper()} {path}")
+            elif key not in PATH_ITEM_FIELDS and not key.startswith("x-"):
+                raise CoverageError(f"{OPENAPI_PATH}: '{path}' altında tanınmayan anahtar '{key}'")
+    return sorted(items)
 
 
 def screen_items(root: Path) -> list[str]:
     base = root / FRONTEND_ROOT
     if not base.is_dir():
         raise CoverageError(f"{FRONTEND_ROOT} bulunamadı")
-    return sorted(
-        f"ekran {path.relative_to(base).as_posix()}"
-        for path in base.rglob("*Page.tsx")
-        if path.is_file() and "node_modules" not in path.parts
-    )
+    screens: set[Path] = set()
+    for path in base.rglob("*"):
+        if not path.is_file() or "node_modules" in path.parts or TEST_NAME.search(path.name):
+            continue
+        if PAGE_NAME.search(path.name):
+            screens.add(path)
+        if ROUTE_FILE.search(path.name):
+            for module in SAME_FOLDER_IMPORT.findall(_read_text(path)):
+                for suffix in SCREEN_SUFFIXES:
+                    candidate = path.parent / (module + suffix)
+                    if candidate.is_file() and not ROUTE_FILE.search(candidate.name):
+                        screens.add(candidate)
+    return sorted(f"ekran {path.relative_to(base).as_posix()}" for path in screens)
 
 
 def inventory(root: Path) -> list[str]:
