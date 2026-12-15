@@ -1,7 +1,8 @@
 # Review, merge ve karar dosyaları
 
 Ajan karşılıkları: [`review-signatures`](../../.claude/skills/review-signatures/SKILL.md) ·
-[`decision-docs-validation`](../../.claude/skills/decision-docs-validation/SKILL.md).
+[`decision-docs-validation`](../../.claude/skills/decision-docs-validation/SKILL.md) ·
+[`gpt-subagent`](../../.claude/skills/gpt-subagent/SKILL.md).
 Kaynak kurallar: [`AGENTS.md`](../../AGENTS.md), [`GOYMEN_ERP_HIZLI_TESLIM_v4.md`](../governance/GOYMEN_ERP_HIZLI_TESLIM_v4.md),
 `docs/decisions/SINAN_KARARLARI_2026-10-25_MERGE_YETKISI.md`, GOV-D1…D9 karar dosyaları.
 

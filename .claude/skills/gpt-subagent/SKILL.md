@@ -9,6 +9,8 @@ Decision: `docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md` GOV-D26. A
 The session chooses what goes to GPT, balancing speed and Claude/ChatGPT limits; not every session has to use it,
 and it is skipped when it will not help. GPT-written code or text never enters a PR before Claude has checked it.
 
+Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when a rule changes.
+
 ## When it pays off
 
 | Hand to GPT | Keep in Claude |
@@ -88,7 +90,7 @@ not log yours in. `"$G" status` shows the login.
   commit, missing output directory or a commit that cannot be copied, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, no lock within 2 h, or leftover `codexgpt` processes that
   cannot be ended before or after a review); 2 also for a review with an
-  empty or unknown base, an empty diff, or a brief whose full SHAs are not exactly the reviewed head; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
+  empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to

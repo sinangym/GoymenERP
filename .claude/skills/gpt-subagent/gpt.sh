@@ -16,7 +16,8 @@
 #   gpt.sh review <model> <effort> <base> <head> <out.md> <pr-number> <K3|DOCS>
 #                                         independent review of <head> with the standard brief (built here, GOV-D26),
 #                                         plus ../PR.diff (git diff <base>...<head>) beside the copy
-#   exit: 0 answer released · 2 usage, unknown commit/base, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed ·
+#   exit: 0 answer released · 2 usage, unknown commit/base, base without common history, empty diff, Codex project files
+#         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed ·
 #         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait or leftover processes);
 #         any other code is an unexpected error (setup before GPT ran, or copying a released file; no summary line)
 set -euo pipefail
@@ -240,9 +241,14 @@ case "${1:-}" in
     rm -f -- "$out" "$out.log"   # before any check: a failed call never leaves an older answer under this name
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
+    # Codex reads project files (.codex/, .agents/) from its working directory; a commit that has them is not given to GPT
+    if git -C "$repo" ls-tree -r --name-only "$sha" | grep -qE '(^|/)\.(codex|agents)(/|$)'; then
+      echo "gpt.sh: $sha contains Codex project files (.codex/ or .agents/); review it without GPT" >&2; exit 2
+    fi
     if [ "$1" = review ]; then   # a review always gets ../PR.diff: an empty or unknown base is a usage error
       [ -n "$base" ] && base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || {
         echo "gpt.sh: unknown base '$base'" >&2; exit 2; }
+      git -C "$repo" merge-base "$base_sha" "$sha" >/dev/null || { echo "gpt.sh: base '$base' has no common history with $sha" >&2; exit 2; }
       # the standard brief (GOV-D26): built here, so no author view can be added and the signature names this head
       brief="You are an independent reviewer of GöymenERP PR #$pr, exact head $sha, class $class. This directory is that
 commit. Read AGENTS.md, .claude/skills/review-signatures/SKILL.md and the skills it points to for this kind of change.
