@@ -333775,6 +333775,22 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "questions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AiDraftQuestionV1"
+            }
+          },
+          "suggestedCounterpartyPartyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -333912,6 +333928,38 @@
             "type": "string"
           },
           "screenCode": {
+            "type": "string"
+          }
+        }
+      },
+      "AiDraftQuestionV1": {
+        "required": [
+          "fieldCode",
+          "lineNumber",
+          "options",
+          "optionSource"
+        ],
+        "type": "object",
+        "properties": {
+          "fieldCode": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "optionSource": {
             "type": "string"
           }
         }
