@@ -150,12 +150,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # tren-10 combined tree (#1345 home charts and receivable-aging summary; same file set): helper measured 2124 risky inputs, 454 migrations.
 # #86 purchase order rejection on tren-11 3a2d1b52 (#97, #1362, #1368): helper measured 2129 risky inputs, 456 migrations.
 # #86 on tren-11 e97cbdbd: helper measured 2131 risky inputs, 457 migrations.
+# tren-11 combined tree (#1365, #1376 Finance blobs; same file set): helper measured 2131 risky inputs, 457 migrations.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2131
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'a2634735e7e75c249310d8e4343181630e21cb40c04ff28568f3cf2cd6929b69'
+    '7cf948855b6797eba853b2ea3776223b4f87822ed8a39c307fddbcf3ce30b1de'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1966,7 +1967,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Deactivation.cs": "6f44d4f0d467bf3f80f95e84f4d63eb662cbec25a18282fbbf050d211314d827",
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": '5c336a2483f6b84d8bcc25d02da50f3eaf712e2937d6d1f7cf51229811dcbfbf',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": '74a355d274940c7d71bdaa51d2ed9a93a1f55cfcc744a85bcd7353d135b73d88',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCollateralService.cs": 'bf0cafd196e9edc12447bfeb83bd3fdafebd4d0ceb39eed4debd7c3028604815',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCollateralService.cs": '8c763c8d7a6990c901e50488981ab36e46b79004c4cff89e6b20f4e8d686467e',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Bootstrap/FounderBootstrapService.cs": "4c377e3caa4740adbc809ddbb3b5e09dff96f11f623e5088908a70a426db5be0",
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityAccessAssignmentService.Plumbing.cs": '9e4f99bc9c1f85f4bd576015d88a1b73b3665b6c1f2e753f4fa3e3b097aba1fb',
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseGoodsReceiptBatchStore.cs": 'd9800b9abdbe60230fb704c154f6d1afa267d61dc71dfd41eb07524170db0958',
@@ -2014,7 +2015,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemOpeningBatchService.Store.cs": '1f51ea1e98f6e2b9f3236658e011329d86880cd1e1cf6c002854f2d4c0a08fd3',
     # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '7a7a7ca5be5c8db2d9b131050ed155a1cce02a86aee4766af39720be8e12ae01',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '0cf406b98253845dd4a6ec051ebbb82cdef19cbbabf50ac8738c3da5af60ab7f',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs": '75c571d6b47d36c316d590aded239854f1c8813314ab42f1ec9fe7376fbc98a7',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).

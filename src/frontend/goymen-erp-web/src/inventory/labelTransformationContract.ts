@@ -247,7 +247,7 @@ export const DEFINITE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 
 const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   validation_failed: 'İstek geçersiz: kaynak, çıktı kodu, kg veya gerekçe kurallara uymuyor.',
-  idempotency_conflict: 'Bu gönderim anahtarı başka bir içerikle kullanılmış. Formu yeniden açıp tekrar deneyin.',
+  idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yeniden açıp tekrar deneyin.',
   inventory_label_not_found: 'Kaynak etiketlerden biri bu şirkette bulunamadı.',
   inventory_label_version_conflict: 'Kaynak etiket siz formu açtıktan sonra değişti. Etiketi yeniden açıp tekrar deneyin.',
   inventory_label_source_position_conflict: 'Kaynak etiketin tek bir fiziksel pozisyonu olmalı (serbest ve bloklu miktar aynı anda olamaz).',

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InventoryOpeningBatchPage } from './InventoryOpeningBatchPage'
 import { previewOpeningBatch, submitOpeningBatch } from './openingBatchApi'
 import type { OpeningBatchPreview, OpeningBatchView } from './openingBatchContract'
+import { OPENING_BATCH_TEXT } from './openingBatchText'
 
 const scenario = vi.hoisted(() => ({ companyId: '11111111-1111-4111-8111-111111111111' as string | null, report: vi.fn() }))
 vi.mock('./openingBatchApi', async (original) => ({
@@ -90,6 +91,16 @@ describe('InventoryOpeningBatchPage (P2-b upload)', () => {
     expect(key).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  it('an unknown preview names the preview button, not a resend that is not on the screen', async () => {
+    vi.mocked(previewOpeningBatch).mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' })
+    await chooseAndPreview()
+    expect(await screen.findByText(OPENING_BATCH_TEXT.previewUnknown)).toBeTruthy()
+    expect(screen.queryByText(OPENING_BATCH_TEXT.unknownOutcome)).toBeNull()
+    expect(screen.queryByRole('button', { name: OPENING_BATCH_TEXT.resendAction })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Önizle' })).toBeTruthy()
+    expect(submitOpeningBatch).not.toHaveBeenCalled()
+  })
+
   it('resends a lost answer with the same key and the same bytes', async () => {
     vi.mocked(previewOpeningBatch).mockResolvedValue({ type: 'previewed', preview: preview() })
     vi.mocked(submitOpeningBatch)
@@ -97,12 +108,12 @@ describe('InventoryOpeningBatchPage (P2-b upload)', () => {
       .mockResolvedValueOnce({ type: 'applied', response: stored, replayed: true })
     const user = await chooseAndPreview()
     await user.click(await screen.findByRole('button', { name: 'Onaya gönder' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     await waitFor(() => expect(submitOpeningBatch).toHaveBeenCalledTimes(2))
     const [first, second] = vi.mocked(submitOpeningBatch).mock.calls
     expect(second[3]).toBe(first[3])
     expect(second[1]).toEqual(first[1])
-    expect(await screen.findByText('Bu dosya aynı anahtarla daha önce gönderilmişti; kayıtlı parti gösteriliyor.')).toBeTruthy()
+    expect(await screen.findByText('Bu dosya daha önce gönderilmişti; ikinci kez kaydedilmedi, kayıtlı parti gösteriliyor.')).toBeTruthy()
   })
 
   it('shows the server refusal and its refused lines, and reports 403 to the auth boundary', async () => {
