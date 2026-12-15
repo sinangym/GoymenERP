@@ -220,7 +220,7 @@ case "${1:-}" in
       [ -n "$base" ] && base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || {
         echo "gpt.sh: unknown base '$base'" >&2; exit 2; }
       # the signature names the head in the brief: every full SHA there must be the commit under review
-      shas=$(grep -oiE '[0-9a-f]{40}' <<<"$brief" | tr 'A-F' 'a-f' | sort -u)
+      shas=$({ grep -oiE '[0-9a-f]{40}' <<<"$brief" || true; } | tr 'A-F' 'a-f' | sort -u)
       [ "$shas" = "$sha" ] || { echo "gpt.sh: the brief must name exactly the reviewed head $sha" >&2; exit 2; }
     fi
     [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
@@ -286,7 +286,7 @@ case "${1:-}" in
       fi
     else
       status=4
-      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; fi
+      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; else status=3; fi   # withheld wins
     fi
     if [ "$1" = review ]; then pkill -KILL -u "$GPT_USER" 2>/dev/null || true; fi   # nothing outlives a review
     echo "commit=$sha model=$model effort=$effort codex_exit=$codex_exit exit=$status out=$out log=$out.log"

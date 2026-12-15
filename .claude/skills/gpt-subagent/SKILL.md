@@ -85,7 +85,7 @@ not log yours in. `"$G" status` shows the login.
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage or unknown
-  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check), 5 lockdown or lock cannot be
+  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, or no lock within 2 h); 2 also for a review with an
   empty or unknown base or a brief whose full SHAs are not exactly the reviewed head; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
@@ -103,6 +103,8 @@ not log yours in. `"$G" status` shows the login.
 - GPT can read any world-readable path, such as the session checkout (with uncommitted changes and `.git`) and other
   users' public files; it cannot read root-only files. The brief points only at the copy, and a review reads only
   the copy and `../PR.diff`. Do not leave secrets in world-readable files.
+- In `codex exec` there is no chat user: what GPT sends with its message-to-user tool is printed to the run log
+  (checked 15 Dec with a marker text), so the secret check covers it with the log.
 - GPT may read its own ChatGPT login into the model's context; that only sends OpenAI its own token. The risk is
   publication, which the secret check and the read-before-posting rule below cover.
 - Root never follows a path that the commit or `codexgpt` controls: the copy and GPT's output directory are
