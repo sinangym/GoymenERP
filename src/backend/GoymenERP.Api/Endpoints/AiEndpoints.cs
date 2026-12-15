@@ -46,6 +46,26 @@ public static partial class AiEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpAuthenticatedProblems();
 
+        // AI-D81/AI-D82: the agent flags for the "Dijital Ekip" screen and the assistant box. A closed agent means the
+        // screen uses its normal form; the answer is a UI snapshot, every AI step re-checks authority when it runs.
+        endpoints.MapGet("/api/v1/ai/agents", async (
+                GoymenERP.Api.Ai.Agents.AiAgentAvailabilityService service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                NoStore(httpContext);
+                return Results.Ok(await service.GetAsync(cancellationToken));
+            })
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithTags("Ai")
+            .WithName("GetAiAgentsV1")
+            .Produces<GoymenERP.Api.Ai.Agents.AiAgentsResponseV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest()
+            .AllowsCodeLessErpBadRequestBody()
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpAuthenticatedProblems();
+
         endpoints.MapPost("/api/v1/ai/ask", async (
                 AiAskRequestV1 request,
                 AiAskService service,
