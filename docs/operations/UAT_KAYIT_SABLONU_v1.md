@@ -1,0 +1,193 @@
+# UAT kayıt şablonu v1 (İP-11)
+
+- Tarih: 15 Aralık 2026
+- İş paketi: `docs/delivery/KAPANIS_PLANI_v1.md` İP-11 (P34-01, P34-02, P3-2); kullanan iş paketi İP-25 (UAT yürütme).
+- Dayandığı kararlar: YOL-D67 (UAT ekibi, kabul ölçütü), YOL-D88 (UAT verisi ve zamanı; YOL-D67'yi değiştirir),
+  YOL-D89 (SENTETIK veri), YOL-D66 (geçici istisna kaydı), YOL-D64 ve YOL-D87 (durdurma koşulları, fark toleransı 0),
+  YOL-D68 (test/UAT bayrakları), YOL-D90 (test ortamı ayrı, VPN arkasında), ROL-D30, ROL-D35, ROL-D39 (rol paketi,
+  süreç sahibi + yedek UAT'ye katılır).
+- Senaryo kartları: [`UAT_SENARYO_KARTLARI_v1.md`](UAT_SENARYO_KARTLARI_v1.md).
+- Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md` §9.1 (UAT), §11 (geçici istisna kaydı).
+
+> **Birleşme sırası bağımlılığı.** Runbook (`CANLI_GECIS_RUNBOOK_v1.md`, PR #1439) ve
+> `SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md` (YOL-D145–YOL-D163) bu belgenin yazıldığı tabanda henüz yoktur.
+> Bu belgedeki runbook bağlantıları o PR `main`'e girince çalışır.
+
+Bu belge karar üretmez. Karar dosyalarında olmayan her nokta **"Uygulama ayrıntısı (geri alınabilir)"** diye
+işaretlidir; açık nokta `NEEDS-SINAN` olarak Issue #1189'a yazılır (kartlar belgesi §5).
+
+**Depo kuralı.** Depo herkese açıktır. Bu şablon **boş** tutulur. Doldurulmuş kayıtlar, kişi adları, kişi–rol
+eşlemesi, gerçek belge numaraları, tutarlar ve ekran görüntüleri depoya girmez; depo dışındaki paylaşımlı alanda
+tutulur (YOL-D87, YOL-D89, YOL-D125'in "depo dışında verilir" ilkesi). Bu belgedeki örnekler **SENTETIK**'tir.
+Kişiler yalnız rol adıyla yazılır.
+
+---
+
+## 1. UAT turları
+
+| Tur | Veri | Zaman | Kapsam | Dayanak |
+|---|---|---|---|---|
+| UAT-1 | Prova-1 verisi (SENTETIK) | 21–25 Aralık 2026 (ilk hafta) ve prova-2'ye kadar | Bütün kartlar | YOL-D88, YOL-D89 |
+| UAT-2 | Prova-2 verisi (gerçek döküm) | Prova-2'den sonra, 30 Aralık 2026'ya kadar | "Prova-2 tekrarı = Evet" kartları (para, stok, yetki) | YOL-D88 |
+| UAT-3 | Prova-3 verisi | Yalnız GM prova-3'ü seçerse (28–29 Aralık 2026) | UAT-2 ile aynı küme | YOL-D94 |
+
+Turların takvimini proje sahibi verir (YOL-D67). UAT-3'ün kapsamı **Uygulama ayrıntısı (geri alınabilir)**'dır.
+
+## 2. Koşu başlığı (her tur × her gün için bir tane)
+
+| Alan | Doldurma kuralı | SENTETIK örnek |
+|---|---|---|
+| Koşu kimliği | `UAT-<tur>-<GGAA>` (Uygulama ayrıntısı) | UAT-1-2112 |
+| Tur | UAT-1 / UAT-2 / UAT-3 (§1) | UAT-1 |
+| Tarih | GG.AA.YYYY | 21.12.2026 |
+| Ortam | "Test ortamı" (canlıdan ayrı, VPN arkasında; YOL-D90). Adres ve sunucu adı yazılmaz. | Test ortamı |
+| Veri seti | Prova-1: SENTETIK set sürümü; prova-2/3: döküm kimliği (depo dışı referans) | SENTETIK set v1 |
+| Şirket | Pilot şirket (YOL-D56); başka şirket varsa kısaltması | Pilot şirket |
+| Kod sürümü | Tren dalı adı + head SHA (tam 40 karakter) | `claude/tren-NN` @ `<sha>` |
+| Bayraklar | Açık bayrak listesi (YOL-D68); AI bayrakları ayrıca (AI-D81) | Hepsi açık; AI: ajan bayrakları listesi |
+| Dış etkiler | e-Belge: test sağlayıcısı veya portal + ETTN eşleme (YOL-D142); e-posta: test kutusu; Mikro aktarımı: **henüz yok** (İP-17) | Test sağlayıcısı / test kutusu / yok |
+| Rol paketi | Test ortamına uygulanan S-1a paketinin onay kaydı (ROL-D30; Issue #1189 yorum no) | #1189 yorum `<no>` |
+| Katılımcılar | Yalnız rol kodu + "sahip" / "yedek" (kişi adı depo dışı listede) | MUHM-sahip, MUHM-yedek, FIN-sahip |
+| Mutabakat aracı | İP-08 durumu: var / elle (runbook §5) | Elle |
+| Koşuyu açan | Proje sorumlusu (rol adı) | Proje sorumlusu |
+
+## 3. Senaryo kaydı (her kart × her koşu için bir satır grubu)
+
+Alanlar KAPANIS_PLANI §6 "Senaryo kartı alanları" ve İP-11 kapsamından (şirket, rol, kaynak kimliği, etki, tarih)
+gelir. Kart kimliği ve kartın içeriği `UAT_SENARYO_KARTLARI_v1.md`'dedir; kayıt kartı kopyalamaz, sonucunu yazar.
+
+| Alan | Doldurma kuralı | SENTETIK örnek |
+|---|---|---|
+| Kart kimliği | `UAT-<ALAN>-NN` | UAT-TAH-01 |
+| U / AT eşlemesi | Kartta yazılı U ve AT kimlikleri | U13; AT-058 |
+| Koşu kimliği | §2 | UAT-1-2112 |
+| Tarih ve saat | GG.AA.YYYY SS:DD | 21.12.2026 10:40 |
+| Şirket | Pilot şirket / ikinci şirket | Pilot şirket |
+| Rol(ler) | Rol kodu + sahip/yedek; birden çok adımda adım başına | FIN-sahip (kayıt), FINM-yedek (onay) |
+| Ön koşul verisi | Kullanılan SENTETIK/döküm kayıtlarının kimlikleri | SENTETIK cari C-0007, açık fatura F-0031 |
+| Adımlar | Kartın adım numaraları; sapma varsa ayrıca yazılır | 1–5, sapma yok |
+| Beklenen sonuç | Kartın "beklenen" maddesi (kopyalanmaz, kart numarasıyla anılır) | Kart madde B1–B4 |
+| Gerçekleşen sonuç | Ekranda görülen; beklenenden farkı açıkça | Açık kalem kapandı; banka hareketi bağlandı |
+| Etki: stok | kg + adet (+ etiket) değişti mi; hangi lokasyon | Yok |
+| Etki: cari / finans | Açık kalem, bakiye, banka/kasa hareketi | Müşteri açık kalemi kapandı |
+| Etki: muhasebe | Kaynak fiş / fiş kimliği; Mikro aktarım satırı (**henüz yok**) | Kaynak fiş KF-0102 |
+| Etki: audit | Denetim kaydı görüldü mü (`/ayarlar/denetim-kaydi`) | Evet |
+| Kaynak kimliği | Sistemin verdiği belge/kayıt numarası | TAH-2026-0045 (SENTETIK) |
+| Negatif kontroller | Kartın negatif maddeleri: her biri Geçti/Kaldı | N1 Geçti, N2 Geçti |
+| Sonuç | Geçti / Kaldı / Engellendi / İstisna (§4) | Geçti |
+| Bulgu no | §5; birden çoksa virgülle | — |
+| Kanıt referansı | Depo dışı klasördeki dosya adı (ekran görüntüsü, dışa aktarım). Gerçek veri depoya girmez. | `UAT-1-2112/UAT-TAH-01_1.png` |
+| Oynayan imzası | Rol kodu + sahip/yedek; ıslak/elektronik imza depo dışı | FIN-sahip |
+| Kontrol eden | Kartı oynayanın dışında bir kişi (Uygulama ayrıntısı) | FINM-yedek |
+
+## 4. Sonuç değerleri
+
+| Değer | Anlamı | Dayanak |
+|---|---|---|
+| Geçti | Beklenen sonuçların ve negatif kontrollerin hepsi tuttu | KAPANIS_PLANI §6 |
+| Kaldı | En az bir beklenen sonuç veya negatif kontrol tutmadı; bulgu açılır (§5) | KAPANIS_PLANI §6 |
+| İstisna | Kaldı, bulgu P2 ve geçici istisna kaydına girdi (sahibi, son tarihi, etkilediği kayıt, onaylayan) | KAPANIS_PLANI §6, YOL-D66 |
+| Engellendi | Kart koşulamadı: ekran **henüz yok**, ön koşul verisi yok, ortam/erişim sorunu. Bulgu değil, açık listesine girer. | Uygulama ayrıntısı (geri alınabilir) |
+
+"Engellendi" kart çıkış ölçütünde "geçti" sayılmaz. Kapsamı U01–U32 veya kritik AT ise kabul tamam olmaz
+(YOL-D67); ya ekran gelir ve kart koşulur ya da durum `NEEDS-SINAN` ile proje sahibine yazılır (YOL-D140'ın
+"sessizce kaydırılmaz" ilkesi).
+
+## 5. Bulgu kaydı
+
+### 5.1 Önem dereceleri
+
+Tanımlar KAPANIS_PLANI §6 "Hata yönetimi"nden alınmıştır; durdurma koşulları YOL-D64/YOL-D87'dedir.
+
+| Önem | Tanım | Ne yapılır | Dayanak |
+|---|---|---|---|
+| P0 | Veri bozulması; para veya stok çift kaydı; yetki ihlali (yetkisiz kişinin kayıt görmesi/yapması, şirket sızıntısı) | Aynı gün düzeltilir, test ortamına yeniden yüklenir, regresyon kartıyla kapanır | KAPANIS_PLANI §6 |
+| P1 | İş durduran hata (süreç tamamlanamıyor, onay ilerlemiyor, yanlış tutar/miktar) | Aynı gün düzeltilir, yeniden yüklenir, regresyon kartıyla kapanır | KAPANIS_PLANI §6 |
+| P2 | İş durdurmayan, geçici yolu olan hata | Geçici istisna kaydına sahibi ve son tarihiyle girer | KAPANIS_PLANI §6, YOL-D66 |
+| P3 | Kozmetik veya iyileştirme | Dalga planına alınır | KAPANIS_PLANI §6, YOL-D63 |
+
+Açıklanamayan para farkı ve kritik yetki ihlali geçişte durdurma koşuludur (YOL-D64, YOL-D87); UAT'de görülürse
+P0 açılır ve proje sahibine aynı gün bildirilir. P0/P1 düzeltmesi kod kapılarından geçer (K3'te iki bağımsız
+exact-head review; AGENTS.md); prova günlerinde merge yoktur (GOV-D21, YOL-D140).
+
+### 5.2 Bulgu listesi biçimi
+
+Bulgu listesi depo dışında tutulur (gerçek veri ve kişi içerebilir). Kimlik biçimi `UAT-B-NNNN`
+(Uygulama ayrıntısı).
+
+| Alan | Açıklama | SENTETIK örnek |
+|---|---|---|
+| Bulgu no | `UAT-B-NNNN` | UAT-B-0007 |
+| Açılış tarihi | GG.AA.YYYY | 22.12.2026 |
+| Kart / koşu | Kart kimliği + koşu kimliği | UAT-STS-04 / UAT-1-2212 |
+| Önem | P0–P3 (§5.1) | P1 |
+| Başlık | Tek cümle, ekran ve davranış | Sevk ekranında kısmi sevkten sonra kalan sıfır görünüyor |
+| Rol / şirket | Gören rol ve şirket | DEPO-sahip / pilot şirket |
+| Etki | Para / stok (kg, adet) / cari / yetki / yalnız görünüm | Stok görünümü |
+| Kanıt referansı | Depo dışı dosya adı | `UAT-B-0007_1.png` |
+| Sahibi | Düzeltecek taraf (rol adı veya "Claude şeridi") | Claude şeridi |
+| Durum | Açık → Düzeltmede → Test ortamında → Regresyon geçti → Kapandı; ya da İstisnaya alındı / Dalga planına alındı | Açık |
+| Düzeltme | PR numarası ve head SHA | #NNNN @ `<sha>` |
+| Regresyon | Yeniden koşulan kart(lar) ve sonuç | UAT-STS-04 Geçti |
+| Geçici istisna no | P2 ise runbook §11 kaydının kimliği | GI-00NN |
+| Kapatan | Rol adı (kartı imzalayan süreç sahibi) | SATM-sahip |
+
+Her düzeltme regresyon kartıyla kapanır (KAPANIS_PLANI §6). P0/P1 bulgusu "Kapandı" olmadan ilgili kart imzalanmaz.
+
+### 5.3 Günlük durum toplantısı notu
+
+Her gün 15 dakika (KAPANIS_PLANI §6, runbook §9.1 adım 5). Not depo dışında tutulur.
+
+| Alan | İçerik |
+|---|---|
+| Tarih / koşu | GG.AA.YYYY / koşu kimliği |
+| Koşulan kart sayısı | Geçti / Kaldı / Engellendi / İstisna |
+| Açık P0 / P1 | Bulgu numaraları ve sahipleri |
+| Yeni P2 | Geçici istisna numaraları |
+| Engellenen kartlar | Kart + neden + `NEEDS-SINAN` varsa yorum no |
+| Mutabakat | Mizan–alt defter farkı; stok (kg, adet, etiket) farkı — "0" veya açıklama |
+| Yarın | Koşulacak kartlar |
+
+## 6. İmza tablosu
+
+| İmza | Kim imzalar | Ne zaman | Dayanak |
+|---|---|---|---|
+| Senaryo kartı | Kartı oynayan süreç sahibi; yedeği de en az bir koşuda oynar | Kart "Geçti" veya "İstisna" olduğunda | YOL-D67, ROL-D35, ROL-D39 |
+| Kartın kontrolü | Oynayandan farklı bir kişi | Kart imzasından önce | Uygulama ayrıntısı (geri alınabilir) |
+| Alan özeti (süreç bazında) | O alanın süreç sahibi (müdür rolü) | UAT-1 ve UAT-2 sonunda | YOL-D67 |
+| Mutabakat sonucu | Mizan–alt defter: MUHM; stok: OPM (değer için MUHM) | UAT-2 sonunda | YOL-D67; rol dağılımı runbook §13 (Uygulama ayrıntısı) |
+| Geçici istisna onayı | Kaydın onaylayanı | Kayıt açılırken | YOL-D66 |
+| UAT özet raporu | Proje sorumlusu hazırlar | UAT-2 (varsa UAT-3) sonunda | Uygulama ayrıntısı (geri alınabilir) |
+| UAT son kararı | Proje sahibi | Özet raporundan sonra | YOL-D67, YOL-D88 |
+
+İmza şablonu (depo dışında doldurulur):
+
+| Alan / kart kümesi | Rol | Sahip / yedek | Tarih | Sonuç | İmza |
+|---|---|---|---|---|---|
+| Satınalma (UAT-ALS, UAT-MKB) | ALMM | sahip | | | |
+| … | | | | | |
+| UAT son kararı | Proje sahibi | — | | Kabul / Ret | |
+
+## 7. Çıkış ölçütleri
+
+Hepsi aynı anda sağlanmadan UAT tamam sayılmaz (YOL-D67, YOL-D88; runbook §9.1):
+
+1. U01–U32'ye bağlı bütün kartlar ve kritik AT kartları "Geçti" (veya P2 ile "İstisna") — eşleme kartlar belgesi §3.
+2. "Prova-2 tekrarı = Evet" kartları prova-2 verisiyle yeniden koşuldu ve geçti (YOL-D88).
+3. Açık P0 ve P1 yok (YOL-D67).
+4. Bütün P2'ler geçici istisna kaydında, sahipli ve tarihli; kayıt kapanmadan kabul tamam sayılmaz (YOL-D66, YOL-D67).
+5. Mizan–alt defter farkı 0 ve stok mutabakat farkı 0 (YOL-D67; para ve adette tolerans 0, YOL-D64).
+6. Her süreç sahibi kendi alanını imzaladı (YOL-D67).
+7. Proje sahibi son kararı verdi (YOL-D67).
+
+"Engellendi" kalan U/AT kartı varsa 1. madde sağlanmamıştır; bu durum `NEEDS-SINAN` ile proje sahibine yazılır,
+sessizce kabul edilmez (YOL-D140).
+
+## 8. Bağlantılar
+
+- Runbook §9.1 UAT, §11 geçici istisna kaydı, §13 iletişim: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md`
+- UAT planı: `docs/delivery/KAPANIS_PLANI_v1.md` §6
+- U01–U32 durumu: `docs/delivery/GEREKSINIM_IZLENEBILIRLIK_v1.md` (Plan s.32–37 tablosu)
+- AT-001…AT-070: `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` §29, `docs/acceptance/ACCEPTANCE_MATRIX.csv`
+- Roller: `docs/delivery/ROL_YETKI_TASLAGI_v1.md` §1 (16 rol)
+- SENTETIK veri seti: `docs/operations/veri/acilis_sablonlari/SENTETIK_veri_seti_ozeti.md`
