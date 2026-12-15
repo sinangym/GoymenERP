@@ -57,9 +57,10 @@ fişleri (asıl ve ters)"). K36-E'nin "(Önerilen)" seçeneği seçilmiş sayıl
 - "Kasa/banka ters kaydının asıl hareketin numarası altında görünmesi" yalnız görünümdür; yeni belge serisi veya numara
   biçimi seçmez.
 - Olgu (kod, bu karar anında): ERP'de muhasebe fişi numarası/serisi yoktur; ters fiş asıl fişe bağ (`LinkedJournalId`) ile
-  bağlanır; Mikro fiş numarası aktarımdan sonra geri yazılır (FNS-D138). FNS-D239 ERP numarası için ayrı bir Muhasebe dilimi
+  bağlanır. Mikro fiş numarasının aktarımdan sonra geri yazılması FNS-D138 kararıdır; kodda henüz yoktur. FNS-D239 ERP numarası için ayrı bir Muhasebe dilimi
   gerektirir (seri, ayar, migration; K3); bu dosya o dilimin biçimini seçmez. FNS-D227/D229 ters fiş dilimi numarayı bu
-  dilimden bağımsız olarak asıl fişe bağla gösterir; ERP numarası dilimi gelince ters fiş de numara alır.
+  dilimden bağımsız olarak asıl fişe bağla gösterir; ERP numarası dilimi gelince ters fiş de numara alır. Bu dosya numara diliminin canlı öncesi mi sonrası mı
+  geleceğini seçmez.
 - Sıra: bu dosya EK6'ya (#1448) atıf yapar; trene EK3 → EK4 → EK5 → EK6 → EK7 sırasıyla girer.
 - Grant/rol ataması, deployment, environment, secret, Settings etkinleştirme, Critical, production, `OPEN-*` kapatma ve
   `.claude/settings.json` insan kapıları aynen sürer.
