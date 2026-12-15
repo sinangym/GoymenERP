@@ -236,6 +236,23 @@ public sealed class AiExternalProviderTests
     }
 
     [Fact]
+    public async Task AI_D78_a_closed_value_in_the_question_is_masked_next_to_a_real_catalog()
+    {
+        var harness = new Harness();
+        harness.Policy = new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY",
+            new AiEgressContentSwitchesV1(
+                [AiEgressContentTypeV1.Amount, AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Unit], "SENTETIK-POLICY"));
+        harness.Transport.Respond(200, OpenAiBody(PlanJson()));
+
+        await harness.Provider().PlanAsync(new AiModelRequestV1("SENTETIK toplam 900 TL olan siparisler",
+            [new AiModelToolV1("sales.draft-summary.v1", "1", AiDataClassV1.Internal, ["orderNo", "unitPrice", "kg"])], null));
+
+        var sent = Assert.Single(harness.Transport.Requests).JsonBody;
+        Assert.DoesNotContain("900", sent, StringComparison.Ordinal);
+        Assert.Contains("sales.draft-summary.v1", sent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_dictionary_source_that_fails_is_a_refusal_and_nothing_is_sent()
     {
         var harness = new Harness { ThrowingNameLists = true };

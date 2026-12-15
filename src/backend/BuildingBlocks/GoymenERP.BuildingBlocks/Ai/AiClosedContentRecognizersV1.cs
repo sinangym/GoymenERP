@@ -18,10 +18,14 @@ public static partial class AiClosedContentRecognizersV1
     private const string Number = @"[-+]?[0-9](?:[0-9.,  ]*[0-9])?";
 
     /// <summary>A number with an optional ".-" ending and an optional magnitude word ("5 bin").</summary>
-    private const string Amount = Number + @"(?:[.,]-)?(?:\s?(?:bin|milyon|milyar)(?![\p{L}]))?";
+    private const string Amount = Number + @"(?:[.,]-)?(?:['\u2019]\p{L}{1,4})?(?:\s?(?:bin|milyon|milyar)(?![\p{L}]))?";
+
+    /// <summary>Case and derivational endings a currency word or code takes, with or without an apostrophe ("TL'lik", "liraya").</summary>
+    private const string CurrencySuffix =
+        @"(?:['\u2019]?(?:lik|luk|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|nin|nun|in|un|i|u|e|a))?";
 
     private const string CurrencyWord =
-        @"(?:tl|try|usd|eur|gbp|(?:turk\s+)?lira(?:si|yi|ya|dan)?|dolar(?:i|a|dan)?|euro(?:yu|ya|dan)?|avro(?:yu|ya|dan)?|sterlin(?:i|e|den)?)(?![\p{L}])";
+        @"(?:y?tl|try|usd|eur|gbp|(?:turk\s+)?lira|dolar|euro|avro|sterlin)" + CurrencySuffix + @"(?![\p{L}])";
 
     private const string Currency = @"(?:[₺$€£]|(?<![\p{L}])" + CurrencyWord + ")";
 
@@ -160,16 +164,21 @@ public static partial class AiClosedContentRecognizersV1
 
     /// <summary>
     /// Folded copy with issued tokens and declared structural terms (tool identifiers, versions, field names the server
-    /// itself writes) replaced by opaque placeholders of the same length.
+    /// itself writes) replaced by opaque placeholders of the same length. A structural term is hidden only where it stands
+    /// as a whole JSON string (between quotes, or as the entire inspected string), never inside running text, and only
+    /// when it holds a letter: a short
+    /// number such as a version never hides a value the user wrote.
     /// </summary>
     private static string Hidden(string text, IReadOnlyCollection<string>? structuralTerms)
     {
         var hidden = AiPersonalDataPatternsV1.TokenPattern().Replace(text, match => new string('#', match.Length));
         var folded = AiTurkishTextV1.Fold(hidden);
         if (structuralTerms is not { Count: > 0 }) return folded;
-        foreach (var term in structuralTerms.Where(term => !string.IsNullOrWhiteSpace(term)).Select(AiTurkishTextV1.Fold).Distinct())
+        foreach (var term in structuralTerms.Where(term => !string.IsNullOrWhiteSpace(term) && term.Any(char.IsLetter))
+                     .Select(AiTurkishTextV1.Fold).Distinct())
         {
-            folded = Regex.Replace(folded, @"(?<![\p{L}\p{N}])" + Regex.Escape(term) + @"(?![\p{L}\p{N}])",
+            // Between quotes inside a JSON text, or the whole string (the gate also inspects each decoded JSON string).
+            folded = Regex.Replace(folded, "(?<=\")" + Regex.Escape(term) + "(?=\")|\\A" + Regex.Escape(term) + "\\z",
                 match => new string('#', match.Length), RegexOptions.CultureInvariant);
         }
 

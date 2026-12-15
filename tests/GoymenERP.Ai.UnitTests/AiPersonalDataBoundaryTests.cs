@@ -289,6 +289,12 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 1.250.-TL oldu", "1.250")]
     [InlineData("SENTETIK 5 bin TL oldu", "5 bin")]
     [InlineData("SENTETIK 1.250 tutarında fatura", "1.250")]
+    [InlineData("SENTETIK 1.250 liralık fatura", "1.250")]
+    [InlineData("SENTETIK 500 TL'lik fatura", "500")]
+    [InlineData("SENTETIK 300 dolarlık fatura", "300")]
+    [InlineData("SENTETIK 100 YTL eski fiyat", "100")]
+    [InlineData("SENTETIK 200 euroya alındı", "200")]
+    [InlineData("SENTETIK 300'lük tutar", "300")]
     public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -329,7 +335,43 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect(content).Findings);
         session.DeclareStructuralTerms(["decisions.lookup.v1", "v1", "set", "kg"]);
         Assert.Empty(session.Inspect(content).Findings);
+        Assert.Empty(session.Inspect("decisions.lookup.v1").Findings);
         Assert.Contains(AiPersonalDataKindV1.Phone, session.Inspect(content + " 0500 000 00 00").Findings);
+        // In running text a declared term is still content.
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("SENTETIK 40 kg gelsin").Findings);
+    }
+
+    [Fact]
+    public void A_numeric_structural_term_never_hides_a_value()
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+        session.DeclareStructuralTerms(["1", "900"]);
+
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("{\"question\":\"SENTETIK 900 TL\",\"version\":\"1\"}").Findings);
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("SENTETIK toplam 900").Findings);
+        Assert.DoesNotContain("900", session.MaskFreeText("SENTETIK toplam 900"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(AiEgressContentTypeV1.Product, "SENTETIK urun 5 gelsin", "5")]
+    [InlineData(AiEgressContentTypeV1.Unit, "SENTETIK birim 40 olsun", "40")]
+    public void A_number_next_to_the_product_or_unit_word_is_masked(AiEgressContentTypeV1 closed, string text, string value)
+    {
+        using var session = Session(closed);
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.DoesNotContain(" " + value + " ", masked, StringComparison.Ordinal);
+        Assert.Empty(session.Inspect(masked).Findings);
+    }
+
+    [Fact]
+    public void A_plain_word_after_the_product_word_still_goes()
+    {
+        using var session = Session(AiEgressContentTypeV1.Product);
+
+        Assert.Equal("SENTETIK urun vida lazim", session.MaskFreeText("SENTETIK urun vida lazim"));
     }
 
     [Fact]
