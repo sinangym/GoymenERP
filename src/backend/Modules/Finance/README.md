@@ -815,6 +815,30 @@ Not decided, so not built (NEEDS-SINAN): the exchange rate consistency rule (rou
 a second-person approval for transfers, the treasury balance source, a dedicated money operation key, and the
 exchange difference / accounting counterpart.
 
+### FNS-D208 / D210 / D213 / D215 (Sinan, 14 December 2026): a virman is recorded first, then approved or rejected
+
+Only a **same-currency** transfer (`SameCurrency`, the virman of API-32) is under this rule. A currency exchange keeps
+its existing one-step commit (see NEEDS-SINAN below).
+
+| Part | Behaviour |
+|---|---|
+| Record | Unchanged: the commit writes the one transfer row and both balances change at once (FNS-D11 is checked at record time). A virman recorded from now on carries `RequiresApproval = 1` and its view an `approval` member: `Pending`, version `"1"` |
+| Approve / reject | `POST /api/v1/finance/cash-transfers/{transferId}/approval` (`ApproveFinanceCashTransferV1`, body `ApproveCashTransferRequest`: transfer id, expected version) and `POST …/{transferId}/rejection` (`RejectFinanceCashTransferV1`, body `RejectCashTransferRequest`: transfer id, expected version, reason ≤ 1000, **no date**). `CashTransferApprovalService` under `ApproveRecordedCashTransfer` → `finance.cash-transfers.approve` (new name; registered, company-wide, not Critical, granted to no role or seed). The decider is never the recorder (`finance_approver_is_recorder`, 403; FNS-D204), also kept by `CK_CashTransferDecisions_Shape` under BIN2. Expected version, `Idempotency-Key` (the transfer's own `CashTransferCommands` receipts; a stale version is a recorded terminal answer that replays; same key with another payload or actor is 409), correlation, one save with the decision, the command receipt and the audit (`finance.cash-transfer.approved.v1` / `.rejected.v1`, naming the recorder and the decider separately), a fence after every read and right before the save; the rejection also fences before its SERIALIZABLE transaction commits (canCommit), so a permission lost during the save rolls everything back. A decided virman answers version `"2"` |
+| Rejection = reversal | FNS-D213/D215: one person's rejection writes the `CashTransferDecisions` row (decision 3) which IS the virman's reversal ("ret ters kaydı"): the treasury ledger brings the source leg back to the source account and takes the target leg out of the target account, dated `ReversalOccurredOn` = the company business day of the decision (`FinanceBusinessDay`, Europe/Istanbul of the server clock; no zone → 503 `finance_business_day_unavailable`). The transfer row is never changed, so past days do not change. Refusals: a day before the virman (`cash_transfer_rejection_before_transfer`), a period that is not open on that day, an account that can no longer take the movement (`cash_transfer_source_ineligible` / `cash_transfer_target_ineligible`, `cash_transfer_target_passivation_pending` for a cash target whose passivation waits), and FNS-D11 on the target account's balance of the rejection day and its latest balance (`IFinanceTreasuryBalanceGuard.CheckOutgoingOnAsync`; 422 `finance_treasury_balance_insufficient` on `targetMoney.amount`, 503 when unavailable): when the money already left the target account the virman keeps waiting |
+| Accounting event | The `finance.cash-transfer.recorded.v1` outbox event of a virman is published by its **approval** (by the decider; occurred-at stays the record time, aggregate version 2), never while it waits and never for a rejected virman. Before this rule it was published at commit (ASSUMPTION, reversible; NEEDS-SINAN below) |
+| Onaylarım (`finance.cash-transfer.v1`) | `FinanceCashTransferWorkInboxSourceV1` lists waiting virmans under `finance.cash-transfers.approve` with the rule `finance.cash-transfer-approval-required` (actual = amount) and the references virman, source account, target account (labelled with the account names) and currency; decided virmans stay readable for replay. The Work host approves without a reason and rejects with a required reason and no date (`WorkDecisionHostV1.CashTransfer.cs`). No delegation lease. Shell capability `finance.cash-transfer.work-decision` (Finance shell 1.38) |
+| Existing virmans | The migration gives every stored transfer `RequiresApproval = 0`: they are treated as already approved (their Accounting event was already published at commit) and never wait. Implementation detail, reversible by a forward migration |
+| Persistence | `finance.CashTransfers.RequiresApproval` (`CK_CashTransfers_RequiresApproval`: only a same-currency transfer) and `finance.CashTransferDecisions` (company query filter; append-only; one per transfer `UX_CashTransferDecisions_Transfer`; composite foreign key to the transfer; `IX_CashTransferDecisions_Reversal` for the ledger) |
+| Migration `20261215111433_AddCashTransferApprovals` | Pure DDL up. `Down` refuses with `THROW 52590` while any decision or any virman recorded under the rule exists (forward fix). 52590 is used by no other migration (checked on every ref) |
+
+Not decided, so not built (NEEDS-SINAN):
+- the grant: who holds `finance.cash-transfers.approve` (no role or seed receives it; a human gate);
+- whether FNS-D208 also covers a currency exchange (döviz bozdurma, `CurrencyExchange`); it keeps the one-step commit;
+- the Accounting timing: the virman's journal source now waits for the approval (a rejected virman never reaches
+  Accounting); whether Accounting should instead see the record and the rejection as two facts;
+- a virman with a bank leg: its bank evidence claim is not released by a rejection and the reversal is not a bank
+  statement match candidate; the reversal has no document number of its own.
+
 ## F-005 D1: official sales invoice record — FNS-D17…FNS-D21, FNS-D26
 
 Finance owns the official sales invoice (e-Fatura / e-Arşiv) that was issued outside the ERP. One person records it
