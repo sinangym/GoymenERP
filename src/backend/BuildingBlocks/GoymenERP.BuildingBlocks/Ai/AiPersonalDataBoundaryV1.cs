@@ -330,8 +330,12 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
             AiPersonalDataPatternsV1.IsIban(match.Value) ? Token(AiPersonalDataKindV1.Iban, match.Value) : match.Value);
         foreach (var entry in dictionary.Counterparties.Where(entry => entry.PersonalTaxId is { Length: > 0 }))
             result = result.Replace(entry.PersonalTaxId!, Token(AiPersonalDataKindV1.PersonalTaxId, entry.PersonalTaxId!), StringComparison.Ordinal);
+        var beforeNumbers = result;
         result = AiPersonalDataPatternsV1.NumberRunPattern().Replace(result, match =>
-            AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value) is { } kind ? Token(kind, match.Value) : match.Value);
+            AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value,
+                AiPersonalDataPatternsV1.FollowedByMeasure(beforeNumbers, match.Index + match.Length)) is { } kind
+                ? Token(kind, match.Value)
+                : match.Value);
 
         foreach (var (entry, alias) in dictionary.Counterparties
                      .SelectMany(entry => AiTurkishTextV1.TitleAliases(entry.Title).Select(alias => (entry, alias)))
@@ -397,6 +401,17 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>A run of decimal amounts only is a price list from this many amounts on.</summary>
     private const int PriceListMinimumAmounts = 3;
 
+    /// <summary>A single count next to a calendar date and followed by a unit word may have this many digits.</summary>
+    private const int DateMeasuredCountMaximumDigits = 5;
+
+    /// <summary>The business year range a date must fall in when its run reaches an identity length.</summary>
+    private const int CalendarYearMinimum = 2000;
+
+    private const int CalendarYearMaximum = 2099;
+
+    /// <summary>How far after a digit run a unit or currency word is looked for.</summary>
+    private const int MeasureLookaheadCharacters = 16;
+
     /// <summary>From this many digits a run is never treated as an amount or quantity (phone and identity lengths).</summary>
     private const int IdentityLengthDigits = 10;
 
@@ -431,6 +446,18 @@ public static partial class AiPersonalDataPatternsV1
     [GeneratedRegex(@"\A(?:[0-9]{1,3}(?:([., ])[0-9]{3})(?:\1[0-9]{3})*(?:[.,][0-9]{1,4})?|(?:0|[1-9][0-9]{0,8})(?:[.,][0-9]{1,4})?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex AmountShapePattern();
 
+    /// <summary>An amount written with thousands dots and/or a two-digit decimal part ("1.250", "12,50", "12.50").</summary>
+    [GeneratedRegex(@"\A[0-9]{1,3}(?:(?:\.[0-9]{3})+(?:,[0-9]{2})?|,[0-9]{2}|\.[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ProperAmountPattern();
+
+    /// <summary>A clock time ("08.30", "14:05").</summary>
+    [GeneratedRegex(@"\A(?:[01][0-9]|2[0-3])[.:][0-5][0-9]\z", RegexOptions.CultureInvariant)]
+    private static partial Regex TimeOfDayPattern();
+
+    /// <summary>A unit or currency word right after a run (on FOLDED text).</summary>
+    [GeneratedRegex(@"\A[ \t\u00A0]*(?:adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|boy|rulo|plaka|palet|parti|takim|set|tl|try|usd|eur|gbp|lira|dolar|euro|avro|sterlin|[₺$€£])(?![\p{L}])", RegexOptions.CultureInvariant)]
+    private static partial Regex MeasureWordPattern();
+
     /// <summary>An amount with a Turkish decimal part ("12,50", "1.250,00"): a price, never a digit group of a number.</summary>
     [GeneratedRegex(@"\A[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DecimalAmountPattern();
@@ -447,7 +474,7 @@ public static partial class AiPersonalDataPatternsV1
     /// whole line is masked: a partial address is still personal data (fail-closed).
     /// </summary>
     [GeneratedRegex(
-        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<=(?:yolu|yol|cadde(?:si)?|sokag?i|bulvari|caddesi|asfalti|asfalt|cevre\s+yolu|otoyolu|kapi)\s*,?\s*)no\.?\s*(?=[0-9])|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<=(?:yolu|yol|cadde(?:si)?|sokag?i|bulvari|caddesi|asfalti|asfalt|cevre\s+yolu|otoyolu)\s*,?\s*(?:kapi\s+)?)no\.?\s*(?=[0-9])|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
         RegexOptions.CultureInvariant)]
     internal static partial Regex AddressLinePattern();
 
@@ -490,9 +517,10 @@ public static partial class AiPersonalDataPatternsV1
         if (EmailPattern().IsMatch(stripped)) findings.Add(AiPersonalDataKindV1.Email);
         if (IbanPattern().Matches(stripped).Any(match => IsIban(match.Value))) findings.Add(AiPersonalDataKindV1.Iban);
         foreach (Match match in NumberRunPattern().Matches(stripped))
-            if (ClassifyNumberRun(match.Value) is { } kind) findings.Add(kind);
+            if (ClassifyNumberRun(match.Value, FollowedByMeasure(stripped, match.Index + match.Length)) is { } kind) findings.Add(kind);
         foreach (Match match in LegacyDigitSequencePattern().Matches(stripped))
-            if (!IsBenignRun(match.Value)) findings.Add(AiPersonalDataKindV1.UnclassifiedNumber);
+            if (!IsBenignRun(match.Value, FollowedByMeasure(stripped, match.Index + match.Length)))
+                findings.Add(AiPersonalDataKindV1.UnclassifiedNumber);
         var folded = AiTurkishTextV1.Fold(stripped);
         if (AddressLinePattern().IsMatch(folded)) findings.Add(AiPersonalDataKindV1.Address);
         if (HasNameShape(stripped)) findings.Add(AiPersonalDataKindV1.PersonName);
@@ -507,10 +535,10 @@ public static partial class AiPersonalDataPatternsV1
     /// space-separated list of such values that is not grouped like a phone number. Eleven plain digits are a
     /// national-id shape; any other run of seven or more digits is a phone or other contact number (fail-closed).
     /// </summary>
-    public static AiPersonalDataKindV1? ClassifyNumberRun(string run)
+    public static AiPersonalDataKindV1? ClassifyNumberRun(string run, bool followedByMeasure = false)
     {
         ArgumentNullException.ThrowIfNull(run);
-        if (IsBenignRun(run)) return null;
+        if (IsBenignRun(run, followedByMeasure)) return null;
         var trimmed = run.Trim();
         var digits = trimmed.Count(char.IsAsciiDigit);
         if (digits == NationalIdDigits && trimmed[0] != '0' && trimmed.All(char.IsAsciiDigit)) return AiPersonalDataKindV1.NationalId;
@@ -525,15 +553,28 @@ public static partial class AiPersonalDataPatternsV1
     /// once consecutive plain groups reach seven digits the run is a contact or identity number (fail-closed), whatever
     /// the grouping. This keeps the gate at least as strict as the legacy digit screen outside amounts and dates.
     /// </summary>
-    private static bool IsBenignRun(string run)
+    private static bool IsBenignRun(string run, bool followedByMeasure)
     {
-        // A comma followed by a space separates values in a list ("KUTU-40, 1.250,50 TL"): each part is judged alone.
+        // A comma followed by a space separates values in a list ("KUTU-40, 1.250,50 TL"): each part is judged alone, and
+        // only the last part stands next to what follows the run.
         if (run.Contains(", ", StringComparison.Ordinal))
-            return run.Split(", ", StringSplitOptions.RemoveEmptyEntries).All(IsBenignRunPart);
-        return IsBenignRunPart(run);
+        {
+            var parts = run.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+            return parts.Select((part, index) => IsBenignRunPart(part, followedByMeasure && index == parts.Length - 1)).All(benign => benign);
+        }
+
+        return IsBenignRunPart(run, followedByMeasure);
     }
 
-    private static bool IsBenignRunPart(string run)
+    /// <summary>True when a unit or currency word follows position <paramref name="end"/> (a list of quantities or prices).</summary>
+    internal static bool FollowedByMeasure(string text, int end)
+    {
+        if (end >= text.Length) return false;
+        var window = AiTurkishTextV1.Fold(text.Substring(end, Math.Min(MeasureLookaheadCharacters, text.Length - end)));
+        return MeasureWordPattern().IsMatch(window);
+    }
+
+    private static bool IsBenignRunPart(string run, bool followedByMeasure)
     {
         var trimmed = run.Trim().Trim('-', '/', '.', '(', ')', ',', '_');
         var digits = trimmed.Count(char.IsAsciiDigit);
@@ -547,7 +588,12 @@ public static partial class AiPersonalDataPatternsV1
         var amountDigits = 0;
         var calendarDates = 0;
         var decimalAmountsOnly = true;
+        var properAmountsOnly = true;
         var amountTokens = 0;
+        var timeDigits = 0;
+        var timeTokens = 0;
+        // From an identity length on, only a date with a realistic year stays out of the count.
+        var strictDates = digits >= IdentityLengthDigits;
         foreach (var token in tokens)
         {
             if (token.All(char.IsAsciiDigit))
@@ -561,9 +607,16 @@ public static partial class AiPersonalDataPatternsV1
             }
 
             consecutivePlainDigits = 0;
+            if (TimeOfDayPattern().IsMatch(token))
+            {
+                timeDigits += token.Count(char.IsAsciiDigit);
+                timeTokens++;
+                continue;
+            }
+
             if (!IsFormattedValue(token)) return false;
             // Only a real calendar date stays out of the count; anything else formatted counts toward a number length.
-            if (IsCalendarDate(token))
+            if (IsCalendarDate(token, strictDates))
             {
                 calendarDates++;
                 continue;
@@ -572,14 +625,28 @@ public static partial class AiPersonalDataPatternsV1
             amountTokens++;
             amountDigits += token.Count(char.IsAsciiDigit);
             if (!DecimalAmountPattern().IsMatch(token)) decimalAmountsOnly = false;
+            if (!ProperAmountPattern().IsMatch(token)) properAmountsOnly = false;
+        }
+
+        // A clock time goes only beside a calendar date ("15.01.2027 08.30"); otherwise its digits count like an amount.
+        if (timeDigits > 0 && calendarDates == 0)
+        {
+            amountDigits += timeDigits;
+            amountTokens += timeTokens;
+            decimalAmountsOnly = false;
         }
 
         // Formatted groups only: below a contact length, or a price list of at least three decimal amounts
         // ("12,50 13,40 14,30"), it goes; any other shape is a number written with separators.
+        // A list of at least three properly written amounts followed by a unit or currency word is quantities or prices.
         if (plainGroups == 0)
-            return amountDigits < ContactNumberMinimumDigits || (decimalAmountsOnly && amountTokens >= PriceListMinimumAmounts);
+            return amountDigits < ContactNumberMinimumDigits
+                || (decimalAmountsOnly && amountTokens >= PriceListMinimumAmounts)
+                || (followedByMeasure && properAmountsOnly && amountTokens >= PriceListMinimumAmounts);
         // A date and one count written next to it ("15.01.2027 100 adet", "2027-01-15 1250") is a date and a quantity.
-        if (calendarDates > 0 && amountDigits == 0 && plainGroups == 1 && plainDigits <= DateCountMaximumDigits) return true;
+        if (calendarDates > 0 && amountDigits == 0 && plainGroups == 1
+            && plainDigits <= (followedByMeasure ? DateMeasuredCountMaximumDigits : DateCountMaximumDigits))
+            return true;
         // From an identity length on, a run holding a plain group is never an amount or a count, dates included.
         if (digits >= IdentityLengthDigits) return false;
         // One short count written after a date or an amount ("12.01.2027 5", "1.250,00 3") is a quantity. A number's
@@ -589,14 +656,21 @@ public static partial class AiPersonalDataPatternsV1
         return plainDigits + amountDigits < ContactNumberMinimumDigits;
     }
 
-    /// <summary>A date shape whose day and month are in range and whose year has two or four digits.</summary>
-    private static bool IsCalendarDate(string token)
+    /// <summary>
+    /// A date shape whose day and month are in range and whose year has two or four digits. Strict (a run that reaches an
+    /// identity length): only a four-digit year in the business range counts, so a number cannot pass as a date.
+    /// </summary>
+    private static bool IsCalendarDate(string token, bool strict)
     {
         if (!DateShapePattern().IsMatch(token)) return false;
         var parts = token.Split(['.', '/', '-']);
         if (parts.Length != 3) return false;
         var yearFirst = parts[0].Length == 4;
-        if ((yearFirst ? parts[0] : parts[2]).Length is not (2 or 4)) return false;
+        var year = yearFirst ? parts[0] : parts[2];
+        if (year.Length is not (2 or 4)) return false;
+        if (strict && (year.Length != 4
+            || int.Parse(year, CultureInfo.InvariantCulture) is < CalendarYearMinimum or > CalendarYearMaximum))
+            return false;
         var day = int.Parse(yearFirst ? parts[2] : parts[0], CultureInfo.InvariantCulture);
         var month = int.Parse(parts[1], CultureInfo.InvariantCulture);
         return day is >= 1 and <= 31 && month is >= 1 and <= 12;

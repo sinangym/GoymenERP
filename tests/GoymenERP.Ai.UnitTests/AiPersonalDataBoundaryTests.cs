@@ -384,6 +384,11 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sevkiyat 2027-01-15 50 palet")]
     [InlineData("15.01.2027 1250 TL ödeme")]
     [InlineData("KUTU-40, 1.250,50 TL")]
+    [InlineData("Miktarlar 1.250 2.500 3.750 adet")]
+    [InlineData("Fiyatlar 12.50 13.40 14.30 USD")]
+    [InlineData("Yükleme 15.01.2027 08.30")]
+    [InlineData("15.01.2027 12500 adet")]
+    [InlineData("Teslim 15.01.27 100 adet")]
     [InlineData("SENTETIK 1.250,00 3 kalem")]
     [InlineData("SENTETIK 7 bin 3 kalem")]
     [InlineData("SENTETIK 12.500 40")]
@@ -496,7 +501,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Ankara Yolu, No 45 Bursa")]
     [InlineData("Bursa Asfaltı No 45")]
     [InlineData("Ankara Yolu,No 45")]
-    [InlineData("Kapı No 12 Bursa")]
+    [InlineData("Ankara Caddesi Kapı No 12")]
     public void Door_and_flat_markers_are_still_an_address(string text)
     {
         using var session = Session();
@@ -511,6 +516,9 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Sipariş No: 4512")]
     [InlineData("fatura no: 77")]
     [InlineData("Sipariş No 45")]
+    [InlineData("Depo kapı no 3'ten yükleme")]
+    [InlineData("Rampa/kapı no 4 sevk")]
+    [InlineData("Çelik kapı no 12 model 40 adet")]
     public void A_document_number_marker_is_not_an_address(string text)
     {
         using var session = Session();
@@ -559,6 +567,12 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("5.321 234.567")]
     [InlineData("Tel 532.123 45.67")]
     [InlineData("31.12.2026 5.321 234.567")]
+    [InlineData("5.3.2123 4567")]
+    [InlineData("05.3.2123 4567")]
+    [InlineData("2.12.5551 234")]
+    [InlineData("12.3.4567 8901")]
+    [InlineData("10.11.12 3456")]
+    [InlineData("05.03.21 2345")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();
