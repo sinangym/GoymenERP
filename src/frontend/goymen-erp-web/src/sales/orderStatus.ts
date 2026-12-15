@@ -64,14 +64,17 @@ export const ACCEPTANCE_AXIS_STATES = [STATUS_AXIS_STATE.notRequired, STATUS_AXI
 export type AcceptanceAxisState = (typeof ACCEPTANCE_AXIS_STATES)[number]
 
 /**
- * Source/allocation (MOD-05, API-11), invoicing (S5) and financial closure (MOD-04): their owner modules do not exist on
- * main, so the only state the contract answers for them is `NoSource` — never complete, never zero. A state an owner adds
- * later is refused here until this screen names it.
+ * Source/allocation, invoicing and financial closure: the states the server answers for these owner-composed axes
+ * (`SalesDraftService.OwnerAxesAsync` and `SalesOrderOwnerAxesHostV1`, SAT-D478/479): `NoSource` when nothing is composed
+ * (or the owner has no source for this order), `Unreadable` when the owners' answer could not be read, `Partial` while the
+ * owner's work is open and `Completed` when the owner calls it complete. `NoSource` and `Unreadable` are never complete, never
+ * zero. Any other value is refused here until this screen names it.
  */
-export const OWNERLESS_AXIS_STATES = [STATUS_AXIS_STATE.noSource] as const
+export const OWNERLESS_AXIS_STATES = [STATUS_AXIS_STATE.noSource, STATUS_AXIS_STATE.unreadable, STATUS_AXIS_STATE.partial,
+  STATUS_AXIS_STATE.completed] as const
 export type OwnerlessAxisState = (typeof OWNERLESS_AXIS_STATES)[number]
 
-/** SAT-D103 (EK13): `SalesDraftInvoicingGatesV1` — the Sales-owned gate the (future) invoicing owner obeys. */
+/** SAT-D103 (EK13): `SalesDraftInvoicingGatesV1` — the Sales-owned gate the invoicing owner obeys. */
 export const INVOICING_GATE = {
   notApproved: 'NotApproved',
   open: 'Open',
@@ -160,7 +163,7 @@ export interface OrderStatus {
   readonly readyToClose: boolean
 }
 
-/** The three axes whose owner module does not exist on main, in the order the card shows them. */
+/** The three owner-composed axes (source, invoicing, financial closure), in the order the card shows them. */
 export const OWNERLESS_AXES = ['source', 'invoicing', 'financialClosure'] as const
 export type OwnerlessAxis = (typeof OWNERLESS_AXES)[number]
 
@@ -473,4 +476,34 @@ export function decodeOrderStatus(value: unknown, detail: DraftDetail): OrderSta
     financialClosure,
     readyToClose: o.readyToClose,
   }
+}
+
+/* ── E-12: the axes that keep an order from "kapanmaya hazır" ─────────────── */
+
+/** The seven axes, in the order the status card shows them. */
+export const CLOSE_AXES = [
+  'lifecycle', 'internalApproval', 'customerAcceptance', 'source', 'realization', 'invoicing', 'financialClosure',
+] as const
+export type CloseAxis = (typeof CLOSE_AXES)[number]
+
+/**
+ * The axes the server's answer reports as NOT complete, read with the backend's own readiness rule (`SalesDraftService.Status`:
+ * lifecycle `Active`, internal approval `Approved`, customer acceptance `Accepted` or `NotRequired`, realization `Completed`;
+ * an owner axis is complete only when its owner says so, which the wire shows as `Completed` — `Partial`, `Unreadable` and
+ * `NoSource` are not). It explains a `false` `readyToClose`; it never decides one — the close control follows the server's
+ * flag alone, and an empty list beside a `false` flag means the server did not say which condition is open (e.g. a pending
+ * remainder change, which the status read does not carry).
+ */
+export function incompleteCloseAxes(status: OrderStatus): readonly CloseAxis[] {
+  const complete: Record<CloseAxis, boolean> = {
+    lifecycle: status.lifecycle === STATUS_AXIS_STATE.active,
+    internalApproval: status.internalApproval === APPROVAL_STATE.approved,
+    customerAcceptance:
+      status.customerAcceptance.state === STATUS_AXIS_STATE.accepted || status.customerAcceptance.state === STATUS_AXIS_STATE.notRequired,
+    source: status.source === STATUS_AXIS_STATE.completed,
+    realization: status.realization.state === STATUS_AXIS_STATE.completed,
+    invoicing: status.invoicing === STATUS_AXIS_STATE.completed,
+    financialClosure: status.financialClosure === STATUS_AXIS_STATE.completed,
+  }
+  return CLOSE_AXES.filter((axis) => !complete[axis])
 }

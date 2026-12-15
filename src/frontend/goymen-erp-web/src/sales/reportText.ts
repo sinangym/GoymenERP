@@ -99,7 +99,7 @@ export const REPORT_TEXT = {
       'Satış faturası birim fiyatının sipariş birim fiyatından sapması. Düşük fiyat uyarı ve sapma kaydıdır; yüksek fiyat sipariş revizyonu gerektirir.',
     subject: 'fiyat sapması',
     noSource:
-      'Kaynak yok: satış faturası kaydı bu sürümde henüz yok, bu yüzden fatura–sipariş fiyat sapması hesaplanamaz. Bu "sapma yok" anlamına gelmez.',
+      'Kaynak yok: sunucu bu rapor için fatura–sipariş fiyat sapmasını henüz vermiyor. Bu "sapma yok" anlamına gelmez.',
     caption: 'Fiyat sapmaları',
     invoice: 'Fatura',
     invoiceDate: 'Fatura tarihi',
