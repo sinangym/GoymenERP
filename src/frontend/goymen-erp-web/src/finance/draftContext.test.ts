@@ -90,3 +90,23 @@ describe('draftContextRequestFor', () => {
     expect(draftContextRequestFor(REQUEST.treasuryAccountId, { ...party, partyId: 'not-a-uuid' }, '2026-09-13')).toBeNull()
   })
 })
+
+describe('cash draft context (E-35, FNS-D206)', () => {
+  const CASH_REQUEST: DraftContextRequest = { ...REQUEST, treasuryKind: 'Cash' }
+  it('builds a cash request only when Kasa is chosen and keeps the bank request unchanged', () => {
+    const party = { partyId: REQUEST.partyId, companyAccountId: REQUEST.companyAccountId }
+    expect(draftContextRequestFor(REQUEST.treasuryAccountId, party, REQUEST.occurredOn)).toEqual(REQUEST)
+    expect(draftContextRequestFor(REQUEST.treasuryAccountId, party, REQUEST.occurredOn, 'Bank')).toEqual(REQUEST)
+    expect(draftContextRequestFor(REQUEST.treasuryAccountId, party, REQUEST.occurredOn, 'Cash')).toEqual(CASH_REQUEST)
+  })
+  it('accepts a cash answer only for a cash request, and a bank answer only for a bank request', () => {
+    const cashBody = mutated((body) => { body.treasuryKind = 'Cash' })
+    const decoded = decodeDraftContext(cashBody, EXAMPLE_COMPANY, CASH_REQUEST)
+    expect(decoded.ok && decoded.value.treasuryKind).toBe('Cash')
+    expect(decodeDraftContext(DRAFT_CONTEXT_EXAMPLE.response, EXAMPLE_COMPANY, CASH_REQUEST).ok).toBe(false)
+    expect(decodeDraftContext(cashBody, EXAMPLE_COMPANY, REQUEST).ok).toBe(false)
+    expect(decodeDraftContext(mutated((body) => { body.treasuryKind = 'Bank' }), EXAMPLE_COMPANY, CASH_REQUEST).ok).toBe(false)
+    const bank = decodeDraftContext(DRAFT_CONTEXT_EXAMPLE.response, EXAMPLE_COMPANY, REQUEST)
+    expect(bank.ok && 'treasuryKind' in bank.value).toBe(false)
+  })
+})

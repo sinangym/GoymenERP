@@ -37,6 +37,8 @@ export function draftContextUrl(request: DraftContextRequest): string {
   params.set('partyId', request.partyId)
   params.set('companyAccountId', request.companyAccountId)
   params.set('occurredOn', request.occurredOn)
+  // E-35: only a cash context names its book; a bank request keeps the exact #261 query.
+  if (request.treasuryKind === 'Cash') params.set('treasuryKind', 'Cash')
   return `${API_BASE}${DRAFT_CONTEXT_PATH}?${params.toString()}`
 }
 

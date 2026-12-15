@@ -25,6 +25,7 @@ import {
 import { PaymentReversalPanel } from './PaymentReversalPanel'
 import { PaymentAllocationPanel } from './PaymentAllocationPanel'
 import { RecordNotesSection } from '../work/RecordNotesSection'
+import { CASH_PAYMENT_TITLE } from './cashTreasuryText'
 
 export interface ManualBankPaymentEntryContext {
   readonly partyId: string
@@ -32,6 +33,8 @@ export interface ManualBankPaymentEntryContext {
   readonly treasuryAccountId: string
   readonly currencyId: string
   readonly profile: ProfileReference
+  /** E-35 / FNS-D206: a cash payment (the start page read a cash context); absent for a bank payment. */
+  readonly treasuryKind?: 'Cash'
 }
 
 interface CommonProps {
@@ -111,9 +114,11 @@ export function ManualBankPaymentCreatePage({
         profile: entry.profile,
         occurredOn,
         valueOn: valueOn === '' ? null : valueOn,
-        bankReference: bankReference.trim() === '' ? null : bankReference.trim(),
+        // E-35: a cash payment has no bank reference (the server refuses one) and names its book.
+        bankReference: entry.treasuryKind === 'Cash' || bankReference.trim() === '' ? null : bankReference.trim(),
         description: description.trim() === '' ? null : description.trim(),
         purpose,
+        ...(entry.treasuryKind === 'Cash' ? { treasuryKind: 'Cash' as const } : {}),
       },
       linkedDocument: null,
     }
@@ -146,13 +151,13 @@ export function ManualBankPaymentCreatePage({
 
   return (
     <section>
-      <h1>Yeni giden banka ödemesi</h1>
+      <h1>{entry.treasuryKind === 'Cash' ? CASH_PAYMENT_TITLE : 'Yeni giden banka ödemesi'}</h1>
       <p>Para etkisi yalnız ayrı onay ve gerçekleşme doğrulamasından sonra oluşur.</p>
       <form onSubmit={submit}>
         <label>Tutar<input aria-label="Tutar" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
         <label>İşlem tarihi<input aria-label="İşlem tarihi" type="date" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value)} /></label>
         <label>Valör<input aria-label="Valör" type="date" value={valueOn} onChange={(event) => setValueOn(event.target.value)} /></label>
-        <label>Banka referansı (opsiyonel)<input aria-label="Banka referansı (opsiyonel)" value={bankReference} onChange={(event) => setBankReference(event.target.value)} /></label>
+        {entry.treasuryKind === 'Cash' ? null : <label>Banka referansı (opsiyonel)<input aria-label="Banka referansı (opsiyonel)" value={bankReference} onChange={(event) => setBankReference(event.target.value)} /></label>}
         <label>Açıklama<textarea aria-label="Açıklama" value={description} onChange={(event) => setDescription(event.target.value)} /></label>
         <label>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label}
           <select aria-label={MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label} aria-required="true" value={purpose}
@@ -373,9 +378,11 @@ function ManualBankPaymentDetailContent({
           profile: payment.preparation.profile,
           occurredOn,
           valueOn: valueOn === '' ? null : valueOn,
-          bankReference: bankReference.trim() === '' ? null : bankReference.trim(),
+          // E-35: an edited cash payment stays a cash payment, still without a bank reference.
+          bankReference: payment.preparation.treasuryKind === 'Cash' || bankReference.trim() === '' ? null : bankReference.trim(),
           description: description.trim() === '' ? null : description.trim(),
           purpose,
+          ...(payment.preparation.treasuryKind === 'Cash' ? { treasuryKind: 'Cash' as const } : {}),
         },
         // The draft keeps the document it already links, as the server read it; nothing is typed.
         linkedDocument: payment.linkedDocument === null

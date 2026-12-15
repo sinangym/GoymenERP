@@ -359,6 +359,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.cash-accounts.list': 'Kasa hesapları',
   'finance.treasury-desk.view': 'Hazine masası',
   'finance.manual-bank-payment.work-decision': '',
+  'finance.cash-receipt.work-decision': '',
   'price-lists.price-list-version.work-decision': '',
   'price-lists.package-standard-version.work-decision': '',
   'finance.bank-account-iban-change.work-decision': '',
