@@ -75,6 +75,10 @@ public static class AiRuntimeServiceCollectionExtensions
         // external or local composer exists until the provider and hardware decisions (OPEN-020, OPEN-014).
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.Cloud));
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises));
+        // AI-D80: the external composer (Cloud placement) and the shared structured-output caller. Selected only when
+        // Ai:Provider is External and a provider is ready; every call is AI-D78-masked and goes through the egress gate.
+        services.TryAddScoped<AiExternalStructuredModelV1>();
+        services.AddScoped<IAiAnswerComposerV1, ExternalAiAnswerComposer>();
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<ScheduledTasks.AiScheduledTaskBackgroundGatewayV1>();
         services.AddScoped<AiAskService>();
