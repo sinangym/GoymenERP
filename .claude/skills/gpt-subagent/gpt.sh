@@ -2,8 +2,8 @@
 # GOV-D26 GPT sub-agent runner (Codex CLI with Sinan's ChatGPT login).
 # GPT runs as the unprivileged user "codexgpt" with a cleaned environment, on an exact copy of one commit's tree,
 # so it can read the repository but not the session's tokens (root-only files, /proc/*/environ, env variables).
-# `-s read-only` is load-bearing: inside it GPT's commands have no network. The local agent proxy adds the session's
-# GitHub authority for any local user, so never run GPT with network access (danger-full-access, workspace-write
+# `-s read-only` is load-bearing: inside it GPT's commands have no network. The session machine's network path carries
+# the session's authority, so never run GPT with network access (danger-full-access, workspace-write
 # with network, or a bypass flag). GPT can read its own ChatGPT login (~codexgpt/.codex/auth.json), so its answer and
 # log are released only after a secret check (exit 3 = withheld).
 #
@@ -134,18 +134,18 @@ for mode, oid, path in entries:
     with os.fdopen(fd, 'wb') as f:
         f.write(data)
 cat.stdin.close(); cat.wait()
-print(len(entries), 'files', file=sys.stderr)
 PY
 }
 
 # Features GPT keeps; every other enabled Codex feature is switched off per run (apps/connectors such as Sinan's
-# ChatGPT GitHub or Remote Desktop connectors, plugins, browser, computer use, multi-agent, image generation …), so
+# ChatGPT connectors (remote tools that can write to outside systems), plugins, browser, computer use, multi-agent, image generation …), so
 # GPT's only tool is the sandboxed shell. New features in a Codex upgrade are off unless added here.
-KEEP_FEATURES=" shell_tool shell_snapshot unified_exec unified_exec_tty sqlite item_ids content_item_kinds
-  concurrent_reasoning_summaries reasoning_effort_override compaction_image_budget command_sessions_world_state
-  deferred_tool_world_state enable_request_compression instant_interrupt system_proxy_fallback terminal_resize_reflow
-  unbounded_connection_retries untrusted_as_tool_output hide_model_catalog_in_context
-  code_mode_host code_mode_host_output_truncation code_mode_interrupt "
+# (the configuration whose tool inventory was verified, SKILL.md; matched word by word, whitespace or newlines between)
+KEEP_FEATURES="shell_tool shell_snapshot unified_exec unified_exec_tty sqlite item_ids
+  concurrent_reasoning_summaries reasoning_effort_override compaction_image_budget
+  deferred_tool_world_state enable_request_compression instant_interrupt system_proxy_fallback
+  unbounded_connection_retries untrusted_as_tool_output
+  code_mode_host code_mode_host_output_truncation code_mode_interrupt"
 # Fails closed: if the feature list cannot be read or lacks the features this lockdown is about, nothing runs.
 # Every listed feature outside the keep list is disabled, whatever its current value (user config is ignored at run).
 lockdown_args() {
@@ -155,8 +155,9 @@ lockdown_args() {
   for f in apps plugins code_mode_host; do
     grep -q "^$f " <<<"$list" || { echo "gpt.sh: Codex feature list lacks $f; re-verify the lockdown" >&2; exit 5; }
   done
+  local keep=" $(tr -s ' \n' '  ' <<<"$KEEP_FEATURES") "
   for f in $(awk 'NF >= 2 {print $1}' <<<"$list"); do
-    case "$KEEP_FEATURES" in *" $f "*) ;; *) LOCKDOWN+=(--disable "$f") ;; esac
+    case "$keep" in *" $f "*) ;; *) LOCKDOWN+=(--disable "$f") ;; esac
   done
 }
 
@@ -226,10 +227,10 @@ case "${1:-}" in
       exit 5; }
     [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock -o -L /run/gpt-subagent.lock ] && {
       echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; }
-    exec 9>> /run/gpt-subagent.lock   # /run is root-only writable, so no other user can plant a link here
+    exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; exit 5; }   # /run is root-only
     # Work directories live only in WORKROOT, a root-owned 755 directory: only root (i.e. gpt.sh) can create entries
     # there, so everything in it is a gpt.sh work directory. A missing WORKROOT is created; anything else there is refused.
-    [ -e "$WORKROOT" ] || mkdir -m 755 "$WORKROOT"
+    mkdir -m 755 "$WORKROOT" 2>/dev/null || true   # parallel first calls may race; the check below decides
     [ -d "$WORKROOT" ] && [ ! -L "$WORKROOT" ] && [ "$(stat -c %u:%a -- "$WORKROOT")" = 0:755 ] || {
       echo "gpt.sh: $WORKROOT is not a root-owned 755 directory" >&2; exit 5; }
     if [ "$1" = review ]; then
@@ -254,7 +255,7 @@ case "${1:-}" in
     res=$top/res
     mkdir -m 755 "$work"
     mkdir -m 700 "$res"
-    extract_tree "$repo" "$sha" "$work" 2>/dev/null
+    extract_tree "$repo" "$sha" "$work" || { echo "gpt.sh: cannot copy commit $sha (reason above)" >&2; exit 2; }
     if [ "$1" = review ]; then
       git -C "$repo" diff --no-ext-diff --no-textconv "$base_sha...$sha" > "$top/PR.diff"
       chmod 644 "$top/PR.diff"
@@ -267,7 +268,7 @@ case "${1:-}" in
     export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha${base_sha:+ $base_sha}"
     as_gpt timeout -k 1m 2h codex exec "${LOCKDOWN[@]}" -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
       --skip-git-repo-check \
-      -C "$work" -o "$res/out.md" "$brief" < /dev/null > "$top/run.log" 2>&1 || codex_exit=$?
+      -C "$work" -o "$res/out.md" -- "$brief" < /dev/null > "$top/run.log" 2>&1 || codex_exit=$?
     # exit: 0 released · 2 usage · 3 withheld by the secret check · 4 Codex failed (log released if it passes the check)
     status=0
     if [ "$codex_exit" -eq 0 ] && as_gpt timeout -k 5 30 cat -- "$res/out.md" > "$top/out.md"; then

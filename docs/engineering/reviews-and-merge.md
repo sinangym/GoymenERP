@@ -24,6 +24,7 @@ modelinin `.claude/skills/gpt-subagent` ile (`gpt.sh review`, standart brief) ya
 yukarıdaki sabit biçimdedir; ikinci satır reviewer'ı yazar: `Reviewer: <model> via Codex, effort <effort>, gpt.sh
 review <base> <sha>`. Aynı head'deki her GPT review koşusu (`gpt.sh review`) PR'a yazılır; reviewer'ın
 yardımcı `gpt.sh run` çağrıları kendi çalışma notudur ve kendi review'unda anılır. K1/K2'de GPT yalnız ek görüştür (`NEEDS-SINAN`).
+AI güvenlik bulgusu (AI-D75) hiçbir review'da ayrıntısıyla yazılmaz (`gpt-subagent` 3. adım).
 
 Açık P0/P1 (veya engelleyici P2) varsa `APPROVE` yerine `REQUEST-CHANGES` / `CHANGES`. Gövde: bağımsızlık beyanı,
 kapsam, kontrol edilen kararlar, kontroller (CompanyId, yetki, idempotency, audit, eşzamanlılık, migration, OpenAPI ↔

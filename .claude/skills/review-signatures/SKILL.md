@@ -44,6 +44,7 @@ review run with `.claude/skills/gpt-subagent` (`gpt.sh review`, standard brief).
 above; the second line names the reviewer: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`.
 Every GPT review run (`gpt.sh review`) on that head is posted; a reviewer's helper `gpt.sh run` calls are its working
 notes and are named in its own review. In K1/K2 GPT is a second opinion only (`NEEDS-SINAN`).
+An AI security finding (AI-D75) is not posted in detail, in any review (`gpt-subagent` step 3).
 
 Body after the first line (Turkish, plain): independence statement (own worktree at that sha, did not read the other
 review), scope (`git diff origin/main...<sha>`, file count), sources checked (decision ids), "Kontroller"

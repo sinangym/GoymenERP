@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "7c5f7baafb5949e7030355603d7816286ab0da3fd0ac7e2ab82e0b23fb197130",
+ "source_set_sha256": "5a56ec7da44ad87243ea9e6d19606420ad9626780a85d12cabd6a1c684d43069",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1028,7 +1028,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
    "kind": "sinan_kararlari",
-   "sha256": "379fccca24bd42980604d01782984e6f6078559a2e392d3f9c92495b4cef40c6"
+   "sha256": "5380e6ff5f920ffb997c5ff6eca8e14dd97bb0598dba755b2e3083751bd6d81f"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",

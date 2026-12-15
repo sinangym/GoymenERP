@@ -61,9 +61,9 @@ not log yours in. `"$G" status` shows the login.
   sandbox could act as the session. Never run GPT with `danger-full-access`,
   `workspace-write` with network, or a sandbox/approval bypass flag.
 - The sandbox does not cover Codex's own remote tools. With Sinan's ChatGPT login, `codex exec` would otherwise
-  offer his ChatGPT apps/connectors (GitHub with merge/commit tools, Remote Desktop to his computer, Sites deploy),
+  offer his ChatGPT apps/connectors (remote tools that can write to outside systems),
   web, browser, computer use, plugins and sub-agents. `gpt.sh` therefore runs Codex with `--ignore-user-config
-  --ignore-rules -c web_search=disabled` and passes `--disable` for every listed feature outside its short keep
+  --ignore-rules -c web_search=disabled -c agents.max_threads=1` and passes `--disable` for every listed feature outside its short keep
   list (`KEEP_FEATURES`), whatever its current value; a Codex upgrade's new features stay off. `code_mode_host`
   must stay on: it is how GPT runs shell commands. Fail-closed: if the feature list cannot be read or lacks `apps`,
   `plugins` or `code_mode_host`, or Codex is not the pinned `CODEX_VERSION`, nothing runs (exit 5). Verified 15 Dec
@@ -125,7 +125,10 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
    signature line exactly as it wrote it (`DOCS-REVIEW-2 APPROVE <sha>` or `K3-REVIEW-B …`, the exact format);
    second line: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`; then the brief and the
-   output. Nobody signs GPT's output as their own review.
+   output. Nobody signs GPT's output as their own review. AI-D75 applies to every review, GPT's included: a finding
+   that describes an AI security gap (the brief has GPT start it with `AI-D75`, and the poster also checks the rest)
+   is replaced by `AI-D75: bir bulgu depo dışında Sinan'a verildi`; the author fixes it from the local output and
+   gives the detail to Sinan outside the repository. Nothing else in the output is changed.
 4. Every GPT review run on the same head is posted, including REQUEST-CHANGES and withheld (exit 3) runs. Do not
    re-run to get a different verdict; only a withheld run (no verdict) may be re-run, once. A new head gets a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
@@ -136,7 +139,8 @@ Standard brief (fill `<…>` only):
 You are an independent reviewer of GöymenERP PR #<n>, exact head <sha>, class <K3|DOCS>. This directory is that
 commit. Read AGENTS.md, .claude/skills/review-signatures/SKILL.md and the skills it points to for this kind of change.
 The change under review is ../PR.diff (one level above this directory); read the changed files in full. Report concrete problems
-only, each with severity P0-P3, file:line and one sentence, in Turkish. End with exactly one line:
+only, each with severity P0-P3, file:line and one sentence, in Turkish. Start a finding that describes an AI security
+gap with "AI-D75" (it is kept out of the public PR). End with exactly one line:
 <K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <sha>
 Approve only if no P0/P1/P2 remains.
 ```
