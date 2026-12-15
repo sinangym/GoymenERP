@@ -135,7 +135,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | İzin | Öneri | Dayanak |
 |---|---|---|
-| `ai.decisions.read` | Bütün kullanıcı rolleri (16) | AI-D36 (KARARLI); ROL-D16 ile tutarlı, AI-D34 maskeleme, AI-D6 canlıda kapalı. |
+| `ai.decisions.read` | Bütün kullanıcı rolleri (16) | AI-D36 (KARARLI); ROL-D16 ile tutarlı, AI-D34 maskeleme, AI 1 Ocak 2027'de açık başlar (AI-D81/AI-D92); canlıda açma insan kapısı (AI-D6). |
 | `work.notes.write` | Sistem Yöneticisi dışında bütün roller | AI-D23, YOL-D19, YOL-D26; ROL-D6 (SYS iş kaydı taşımaz). ÖNERİ. |
 | `work.tasks.assign` | GM + modül müdürleri (SATM, ALMM, OPM, FINM, MUHM) | AI-D23. Persona kümesi kararda yok; ÖNERİ. |
 | `work.tasks.complete` | Sistem Yöneticisi dışında bütün roller | AI-D23 (yalnız kendisine atanan görev); ROL-D6. ÖNERİ. |
@@ -629,7 +629,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `settings.manufacturing-tolerance-profiles.approve` | K | · | · | · | · | K | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Hazırlayan ≠ onaylayan; ROL-D5. |
 | `settings.manufacturing-tolerance-profiles.publish` | + | · | · | · | · | + | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Onaylı profili yayımlama. |
 | `settings.work-approval-duration.manage` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | YOL-D18 onay süre değerleri Ayarlar parametresidir; ROL-D19 onay eşiklerindeki dağılımla aynı öneri: GM + Sistem Yöneticisi. İş onayı değil, sistem ayarıdır. |
-| `settings.ai-gateway.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | ROL-D24; AI-D24/AI-D30 ağ geçidi politikası. Bütçe değeri ayrı insan kararı (YOL-D43); AI canlıda kapalı. |
+| `settings.ai-gateway.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | ROL-D24; AI-D24/AI-D30 ağ geçidi politikası. Bütçe değeri ayrı insan kararı (YOL-D43); AI 1 Ocak 2027'de açık başlar (AI-D81/AI-D92). |
 | `settings.legal-deadline-calendar.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; YOL-D4 (c) yasal süre takvimi sürümleri. |
 | `settings.legal-deadlines.read` | + | · | · | · | · | · | · | · | · | · | · | · | + | + | + | · | ÖNERİ | ROL-D24; Work görünümündeki yasal süre sayaçları. |
 
@@ -670,7 +670,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `ai.panel.use` | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | KARARLI | ROL-D16: başlangıçta bütün kullanıcı rollerine önerilir (AI-D8'in yerine); AI-D1/AI-D6 sürer, grant insan kapısı. |
-| `ai.decisions.read` | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | KARARLI | AI-D36: bütün kullanıcı rollerine (ROL-D16 ile tutarlı); kişi adları dizinde maskelenir (AI-D34); AI canlıda kapalı (AI-D6); grant insan kapısı. |
+| `ai.decisions.read` | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | + | KARARLI | AI-D36: bütün kullanıcı rollerine (ROL-D16 ile tutarlı); kişi adları dizinde maskelenir (AI-D34); AI 1 Ocak 2027'de açık başlar (AI-D81/AI-D92); canlıda açma insan kapısı (AI-D6); grant insan kapısı. |
 | `ai.knowledge.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | ROL-D24; bilgi paketi sürüm onayı. Kayıtta Critical değil; Critical işareti insan kapısı. |
 | `ai.document-drafts.prepare` | · | + | · | + | · | · | · | · | · | · | · | · | · | + | · | · | ÖNERİ | ROL-D24; `ai.panel.use` ve belge türünün sahip modül izni ayrıca gerekir; taslak kayıt yaratmaz. |
 | `ai.document-drafts.supplier-confirmation` | · | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | ROL-D24; `ai.panel.use` + `ai.document-drafts.prepare` ayrıca gerekir; taslak kayıt yaratmaz. |
@@ -861,8 +861,9 @@ ettiği risk; denetim kaydı ve raporla izlenir · ✅ **giderildi**.
   **yoktur**; adı rapor sahibinin teknik işidir. Şirket sınırını aşan tek okuma olduğu için ayrı insan kapısında açılır
   (YOL-D6).
 - **`ai.panel.use`:** başlangıçta **bütün kullanıcı rollerine** önerilir (ROL-D16; AI-D8 başlangıcının yerine geçer). İzin,
-  kullanıcının göremediği veriyi açmaz (AI-D1); AI canlıda kapalı başlar ve açılması ayrı insan kapısıdır (AI-D6); grant
-  insan kapısıdır. Pasif Kalite rolü atanmadığı sürece izni fiilen kullanılmaz.
+  kullanıcının göremediği veriyi açmaz (AI-D1); AI 1 Ocak 2027'de açık başlar (AI-D81; AI-D92 ROL-D16'daki "canlıda
+  kapalı başlar" kuralını günceller); canlıda bayrağı açmak ve grant insan kapısıdır (AI-D6, AI-D81, AI-D87). Pasif
+  Kalite rolü atanmadığı sürece izni fiilen kullanılmaz.
 - **`ai.decisions.read` (AI-D36):** bütün kullanıcı rollerine önerilir (ROL-D16 ile tutarlı); kişi adları dizinde
   maskelenir (AI-D34); grant insan kapısıdır. İzin Y-A1 ile kaydedildi; v1.3'te CSV'ye `ai.panel.use` ile aynı
   sütunlarla eklendi.
