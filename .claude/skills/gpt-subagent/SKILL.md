@@ -15,7 +15,7 @@ Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.m
 
 | Hand to GPT | Keep in Claude |
 |---|---|
-| Large, bounded, mechanical, easy to verify: list/scan across many files, test skeletons, reading long CI logs, checking a golden table, drafting fixtures | K3 code (money, stock, production, permission, migration), decisions, wording of `docs/decisions/**` |
+| Large, bounded, mechanical, easy to verify: list/scan across many files, test skeletons, reading long CI logs (pasted into the brief, at most about 100 KB; a log full of random-looking strings may be withheld), checking a golden table, drafting fixtures | K3 code (money, stock, production, permission, migration), decisions, wording of `docs/decisions/**` |
 | One of the two independent reviews of a K3/governance PR (below); extra findings on any diff | Small tasks — the brief + reading the result costs more than doing it |
 | Work that can run in parallel while Claude does something else | Anything needing secrets, deployment or production |
 
@@ -88,8 +88,8 @@ not log yours in. `"$G" status` shows the login.
   values from both are checked. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
   commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit, or with a symlink that resolves outside the copy), 3 withheld, 4 Codex failed or its answer could not be read (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released), 5 lockdown or lock cannot be
-  verified (Codex version, feature list, lock file, work root, no lock within 2 h, `codexgpt` not logged in, or leftover `codexgpt` processes that
-  cannot be ended before or after a review; a withheld run stays 3), 6 no verdict (a review answer that does not end in the head's signature line: the answer is withheld, the log released if both pass the check); 2 also for a review with an
+  verified (Codex version, feature list, lock file, work root, no lock within 2 h, `codexgpt` not logged in or its login unreadable before the run (then GPT is not started), or leftover `codexgpt` processes that
+  cannot be ended before or after a review; a run that was 3 or 6 keeps its code, and its files are removed), 6 no verdict (a review answer that does not end in the head's signature line: the answer is withheld, the log released if both pass the check); 2 also for a review with an
   empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed as soon as the argument count is right and `<out>` is a `.md` path, before any other check (otherwise exit 2 and nothing is deleted).
 - `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
   usage refusals (exit 2, each for its own reason; a selftest call that would reach the lock stops there), the
@@ -98,12 +98,12 @@ not log yours in. `"$G" status` shows the login.
   after changing `gpt.sh` and record the result in the PR.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
-  or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout`, ask Sinan to end
+  or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` (it waits at most 60 s for a running task and then ends 5: end that task or log out again; the ChatGPT-side step below works regardless), ask Sinan to end
   the session on the ChatGPT side as well (log out of all devices; a local logout may not revoke a token that
   already left), and to sign in again with a new device code.
 - One output file per task (`<out>` and `<out>.log`), so parallel runs (`&` + `wait`) never overwrite each other.
-  All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/gpt-subagent.lock`, in the
-  root-only lock file, 600, in `/run`): no other GPT run can read its copy or answer while it runs, and it first ends leftover `codexgpt`
+  All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/gpt-subagent.lock`, a
+  root-only file, 600): no other GPT run can read its copy or answer while it runs, and it first ends leftover `codexgpt`
   processes (an orphaned `login` too; a running `gpt.sh login` holds the lock, so a review waits for it) and empties the work root `/var/tmp/gpt-subagent` (root-owned 755, so only
   `gpt.sh` creates entries there; anything else at that path stops the run with exit 5), and ends leftover
   processes again when it finishes; `login`/`logout` also take it exclusively (the
@@ -134,7 +134,9 @@ not log yours in. `"$G" status` shows the login.
 The other review is a Claude reviewer as before. The GPT review must not carry the author's context (SAT-D13):
 
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. `gpt.sh review` builds the
-   standard brief itself, so neither the author nor the poster can add a view to it.
+   standard brief itself, so neither the author nor the poster can add a view to it. The brief gives the same
+   severity scale as the Claude reviewer's (a P2 behaves wrongly or unsafely in realistic use, or contradicts the code
+   or another rule; wording, tests for correct behaviour and hardening with no realistic failure are P3).
 2. Fetch the PR's base branch and head first (`git fetch -q origin +refs/heads/<pr-base>:refs/remotes/origin/<pr-base> +refs/pull/<pr>/head`), then run it on the exact head:
    `"$G" review gpt-6.3-astra medium refs/remotes/origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the

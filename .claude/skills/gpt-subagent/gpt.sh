@@ -19,10 +19,12 @@
 #   exit: 0 answer released · 2 usage, unknown commit/base, base without common history, empty diff, Codex project files
 #         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed,
 #         its answer unreadable or the released files not written ·
-#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait, not logged in or leftover processes);
+#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait, not logged in, login
+#         unreadable before the run, or leftover processes; a run that was 3 or 6 keeps its code);
 #         6 no verdict (a review answer that does not end in this head's signature line; withheld, log released if it passes);
 #         any other code is an unexpected error (setup before GPT ran; no summary line)
-#   gpt.sh selftest                       behaviour tests of the checks above (no GPT call); exit 0 when all pass
+#   gpt.sh selftest                       behaviour tests of the usage refusals, copy, signature line and secret check
+#                                         (no GPT call; the exit-code order of a real run is not covered); exit 0 when all pass
 set -euo pipefail
 
 GPT_USER=codexgpt
@@ -318,7 +320,9 @@ author context; you read only this directory and ../PR.diff), Kapsam (the change
 sentence), Kanıt (what you read; commands you ran, if any). Start a finding that describes an AI security gap with \"AI-D75\" (it is kept
 out of the public PR). End with exactly one line:
 $label <APPROVE|REQUEST-CHANGES> $sha
-Approve only if no P0/P1/P2 remains."
+Severity: a P2 is a defect that makes the change behave wrongly or unsafely in realistic use, or a document that
+contradicts the code or another rule of the change; wording, tests for behaviour that is correct today and further
+hardening with no realistic failure are P3. Approve only if no P0/P1 and no such P2 remains (review-signatures)."
     fi
     [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
     # A review runs alone (exclusive lock); other runs may share (they could otherwise read each other's copies).
@@ -365,7 +369,9 @@ Approve only if no P0/P1/P2 remains."
     codex_exit=0
     # `-c model_reasoning_effort` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check on upgrade.
     lockdown_args
-    as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null || true
+    # the login as it is before the run: without it the secret check has no input, so GPT is not started
+    as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null && [ -s "$top/login.before" ] \
+      || { echo "gpt.sh: cannot read the $GPT_USER login before the run" >&2; exit 5; }
     export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha${base_sha:+ $base_sha}"
     # project_doc_max_bytes=0: the commit's AGENTS.md is not loaded as instructions; GPT reads it as a file under review
     as_gpt timeout -k 1m 2h codex exec "${LOCKDOWN[@]}" -c project_doc_max_bytes=0 -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
@@ -393,7 +399,7 @@ Approve only if no P0/P1/P2 remains."
     fi
     if [ "$1" = review ] && ! end_gpt_processes; then   # nothing outlives a review
       echo "gpt.sh: $GPT_USER processes outlived the review; answer withheld" >&2; rm -f -- "$out" "$out.log"
-      [ "$status" -eq 3 ] || status=5   # a withheld run stays withheld (exit 3 limits re-runs)
+      [ "$status" -eq 3 ] || [ "$status" -eq 6 ] || status=5   # a withheld or no-verdict run keeps its code (3 and 6 limit re-runs)
     fi
     echo "commit=$sha model=$model effort=$effort codex_exit=$codex_exit exit=$status out=$out log=$out.log"
     exit "$status"
