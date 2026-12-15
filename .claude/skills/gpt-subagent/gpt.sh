@@ -423,6 +423,8 @@ Approve only if no P0/P1/P2 remains."
     l1=$(printf '.' | g hash-object -w --stdin); l2=$(printf 'd/../..' | g hash-object -w --stdin)   # p/x -> p/d/../.. (lexically inside, really outside)
     F=$(g commit-tree -m F -p "$A" "$(printf '040000 tree %s\tp\n' "$(printf '120000 blob %s\td\n120000 blob %s\tx\n' "$l1" "$l2" | g mktree)" | g mktree)")
     G=$(g commit-tree -m G -p "$A" "$(printf '100644 blob %s\tREADME\n120000 blob %s\tin\n' "$x" "$(printf 'README' | g hash-object -w --stdin)" | g mktree)")
+    H=$(g commit-tree -m H -p "$A" "$(printf '100644 blob %s\tREADME\n040000 tree %s\tsub\n' "$x" \
+      "$(printf '040000 tree %s\t.agents\n' "$(printf '100644 blob %s\tAGENTS.md\n' "$x" | g mktree)" | g mktree)" | g mktree)")   # .agents/ below the root
     E=$(g commit-tree -m E -p "$A" "$(printf '100644 blob %s\tREADME\n100644 blob %s\tNEW\n' "$x" "$x" | g mktree)")
     self=$(readlink -f -- "$0")
     # GPT_SUBAGENT_SELFTEST makes open_lock refuse: a refusal that does not happen early ends 5, never at the lock
@@ -441,6 +443,7 @@ Approve only if no P0/P1/P2 remains."
     check "unknown base: exit 2" refuses 'unknown base' inrepo review m low nosuchbase "$E" "$t/o.md" 1 DOCS
     check "base without common history: exit 2" refuses 'no common history' inrepo review m low "$C" "$E" "$t/o.md" 1 DOCS
     check "commit with .codex/: exit 2" refuses 'contains Codex project files' inrepo run m low "$B" "$t/o.md" brief
+    check "commit with a nested .agents/: exit 2" refuses 'contains Codex project files' inrepo run m low "$H" "$t/o.md" brief
     check "output not a .md path: exit 2" refuses 'must be a .md path' inrepo run m low "$A" "$t/keep" brief
     : > "$t/keep"; exits 2 inrepo run m low "$A" "$t/keep" brief || true; why=""; check "  (and deletes nothing)" test -e "$t/keep"
     check "a valid call stops at the lock in a selftest (guard works)" stops 'selftest call reached the lock' inrepo run m low "$A" "$t/o.md" brief
@@ -485,12 +488,15 @@ while True:   # separators as in real tokens (the opaque rule alone misses it); 
         break
 special = ''.join(part(3) + '??>' for _ in range(8))   # its base64 has '+' (urlsafe '-') in every 8 characters
 json.dump({'tokens': {'access_token': jwt, 'refresh_token': refresh, 'account_id': special}}, open(t + '/auth.json', 'w'))
+older = part(24) + '-' + part(23)   # a token that only the before-run snapshot holds
+json.dump({'tokens': {'access_token': jwt, 'refresh_token': older, 'account_id': special}}, open(t + '/before.json', 'w'))
 cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], 'base64': base64.b64encode(refresh[1:].encode()).decode(),
          'hexupper': refresh.encode().hex().upper(), 'split': '"' + '" "'.join(refresh[i:i + 6] for i in range(0, 48, 6)) + '"',
          'hexlower': refresh.encode().hex(), 'b64urlsafe': base64.urlsafe_b64encode(special.encode()).decode(),
          'dotsplit': '.'.join(refresh[i:i + 5] for i in range(0, 48, 5)),
          'claim': email, 'midclaim': json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '==='))['sub'], 'shortclaim': short, 'shortsplit': ' '.join(short), 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
 cases['publicclaim'] = 'public-claim-value'
+cases['beforeonly'] = older
 for k, v in cases.items():
     open(t + '/s_' + k, 'w').write('x ' + v + ' y\n')
 PY
@@ -503,6 +509,7 @@ PY
     check "a claim value that occurs in the commit is released" secret_check "$t/s_publicclaim"
     check "token shape withheld" withheld 'token shape' secret_check "$t/s_shape"
     check "opaque string withheld" withheld 'opaque string' secret_check "$t/s_opaque"
+    check "a value only in the before-run snapshot: withheld" withheld 'login value' with_before "$t/before.json" secret_check "$t/s_beforeonly"
     printf '{"tokens": {}}' > "$t/empty.json"
     check "an emptied login snapshot: withheld" withheld_because 'no login values' with_before "$t/empty.json" secret_check "$t/s_clean"
     login_text() { return 1; }

@@ -24,7 +24,7 @@ GPT review'u (GOV-D26): iki review isteyen PR'da review'lardan biri (`K3-REVIEW-
 modelinin `.claude/skills/gpt-subagent` ile (`gpt.sh review`, standart brief) yaptığı review olabilir. İlk satır
 yukarıdaki sabit biçimdedir; ikinci satır reviewer'ı yazar: `Reviewer: <model> via Codex, effort <effort>, gpt.sh
 review <base> <sha>`. Aynı head'deki her GPT review koşusu (`gpt.sh review`) kayda geçer: exit 0 ve 3 review olarak
-yazılır, 2/4/5/6 PR gövdesinde anılır; exit 3 veya 6 ile biten koşu bir kez, 2/4/5 ile biten sebebi düzeltildikten sonra yeniden koşulabilir; reviewer'ın
+yazılır, 2/4/5/6 PR gövdesinde anılır; exit 3 veya 6 ile biten koşu head başına toplam bir kez, 2/4/5 ile biten sebebi düzeltildikten sonra yeniden koşulabilir; reviewer'ın
 yardımcı `gpt.sh run` çağrıları kendi çalışma notudur ve kendi review'unda anılır. K1/K2'de GPT yalnız ek görüştür (`NEEDS-SINAN`).
 AI güvenlik bulgusu (AI-D75) hiçbir review'da ayrıntısıyla yazılmaz (`gpt-subagent` 3. adım).
 

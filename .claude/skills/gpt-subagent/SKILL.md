@@ -84,8 +84,8 @@ not log yours in. `"$G" status` shows the login.
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file (also the identifiers inside its tokens, unless they occur in the commit)
   (also reversed, base64, hex, split by whitespace or quotes, and for values of 16+ characters split by any separators), a known token shape or a long random-looking string that does not occur in the commit
   (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy; more than 50 such strings, or a lookup over 60 s, withholds); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
-  GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
-  refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
+  GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, and
+  values from both are checked. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
   commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit, or with a symlink that resolves outside the copy), 3 withheld, 4 Codex failed or its answer could not be read (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, no lock within 2 h, `codexgpt` not logged in, or leftover `codexgpt` processes that
@@ -93,7 +93,7 @@ not log yours in. `"$G" status` shows the login.
   empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed as soon as the argument count is right and `<out>` is a `.md` path, before any other check (otherwise exit 2 and nothing is deleted).
 - `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
   usage refusals (exit 2, each for its own reason; a selftest call that would reach the lock stops there), the
-  signature line, and the secret check (plain, reversed, base64 and urlsafe base64, upper and lower hex, split by
+  signature line, and the secret check (plain, reversed, base64 and urlsafe base64 (the latter also caught by the separator-free comparison), upper and lower hex, split by
   spaces or dots, token claims, token shape, opaque string, unreadable login), each withheld by its own rule. Run it
   after changing `gpt.sh` and record the result in the PR.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
@@ -151,8 +151,8 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    gives the detail to Sinan outside the repository. Nothing else in the output is changed.
 4. Every GPT review run on the same head is recorded: an exit-0 run is posted as a review (REQUEST-CHANGES too); a
    withheld run (exit 3) is posted as a review that gives only the exit code; runs ending 2, 4, 5 or 6 are named in
-   the PR body (for an exit-6 run whose log was released, with its findings from GPT's last message there, AI-D75
-   rule applied). Do not re-run to get a different verdict: a run ending 3 or 6 may be re-run once; a run ending 2, 4
+   the PR body with the exit code only, no text (an exit-6 log is not posted or quoted, as above; the author may
+   check its findings against the source like any other hint). Do not re-run to get a different verdict: a run ending 3 or 6 may be re-run once (one re-run per head for both codes together); a run ending 2, 4
    or 5 failed before or around GPT and is re-run after fixing its cause. An exit-0 run that the poster does not
    post because it looks encoded or out of place counts as withheld. A new head gets a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
