@@ -19,7 +19,9 @@
 #   exit: 0 answer released · 2 usage, unknown commit/base, base without common history, empty diff, Codex project files
 #         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed ·
 #         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait or leftover processes);
-#         any other code is an unexpected error (setup before GPT ran, or copying a released file; no summary line)
+#         6 no verdict (a review answer that does not end in this head's signature line; withheld, log released if it passes);
+#         any other code is an unexpected error (setup before GPT ran; no summary line)
+#   gpt.sh selftest                       behaviour tests of the checks above (no GPT call); exit 0 when all pass
 set -euo pipefail
 
 GPT_USER=codexgpt
@@ -32,8 +34,9 @@ WORKROOT=/var/tmp/gpt-subagent   # work directories (root-owned 755; see run|rev
 # whitespace/quotes), a known token shape, or a long opaque mixed string. Fails closed when the login file cannot be
 # read. The login file is read as codexgpt (with a timeout), never by root. Prints nothing secret. A deterministic check cannot catch every transformation: the poster still reads the
 # released text before posting (SKILL.md).
+login_text() { as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json"; }
 secret_check() {
-  as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" 2>/dev/null | python3 -I -S /dev/fd/3 "$@" 3<<'PY'
+  login_text 2>/dev/null | python3 -I -S /dev/fd/3 "$@" 3<<'PY'
 import base64, json, os, re, sys
 vals = set()
 def claims(token):   # a JWT's decoded payload holds identifiers (account, user, e-mail) that must not be posted either
@@ -105,7 +108,7 @@ PY
 }
 
 # Write the exact tree of <sha> into the empty directory <dir> (blob bytes as committed: no .gitattributes
-# export-ignore/export-subst or eol filters, unlike `git archive`). Submodules are skipped; symlinks stay symlinks.
+# export-ignore/export-subst or eol filters, unlike `git archive`). A submodule is refused; symlinks stay symlinks.
 extract_tree() {
   python3 -I -S /dev/fd/3 "$1" "$2" "$3" 3<<'PY'
 import os, subprocess, sys
@@ -213,6 +216,20 @@ as_gpt() {
   )
 }
 
+# Opens the lock file on fd 9; a link (also dangling) or a non-regular file is refused. /run is root-only.
+open_lock() {
+  if [ -L /run/gpt-subagent.lock ] || { [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock ]; }; then
+    echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; return 1; fi
+  exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; return 1; }
+}
+
+# 0 if the last non-empty line of <file> is exactly "<label> APPROVE|REQUEST-CHANGES <sha>"
+verdict_ok() {
+  local last
+  last=$(grep -v '^[[:space:]]*$' "$1" | tail -n 1 | tr -d '\r' || true)
+  [[ "$last" =~ ^$2\ (APPROVE|REQUEST-CHANGES)\ $3$ ]]
+}
+
 case "${1:-}" in
   setup)
     command -v codex >/dev/null || npm i -g "@openai/codex@$CODEX_VERSION" >/dev/null
@@ -224,7 +241,7 @@ case "${1:-}" in
     echo "ready: $(codex --version)"
     ;;
   login|logout)   # the login file changes: not while a GPT run is active (the secret check snapshots it per run)
-    exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; exit 5; }
+    open_lock || exit 5
     flock -w 60 -x 9 || { echo "gpt.sh: a GPT run is active; try again later" >&2; exit 5; }
     if [ "$1" = login ]; then as_gpt codex login --device-auth; else as_gpt codex logout; fi
     ;;
@@ -233,6 +250,10 @@ case "${1:-}" in
     ;;
   run|review)
     base=""; base_sha=""
+    # an older answer under the output name goes before any check, also when the arguments are wrong
+    # (only a *.md path in the output position is removed, so a misplaced argument never deletes another file)
+    if [ "$1" = review ]; then o=${6:-}; else o=${5:-}; fi
+    case "$o" in *.md) rm -f -- "$o" "$o.log" ;; esac
     if [ "$1" = review ]; then
       [ $# -eq 8 ] || { echo "usage: gpt.sh review <model> <effort> <base> <head> <out.md> <pr-number> <K3|DOCS>" >&2; exit 2; }
       model=$2; effort=$3; base=$4; commit=$5; out=$6; pr=$7; class=$8
@@ -242,6 +263,7 @@ case "${1:-}" in
       [ $# -eq 6 ] || { echo "usage: gpt.sh run <model> <effort> <commit> <out.md> \"<brief>\"" >&2; exit 2; }
       model=$2; effort=$3; commit=$4; out=$5; brief=$6
     fi
+    [[ "$model" =~ ^[A-Za-z0-9._-]+$ && "$effort" =~ ^[a-z]+$ ]] || { echo "gpt.sh: bad model or effort" >&2; exit 2; }
     rm -f -- "$out" "$out.log"   # before any check: a failed call never leaves an older answer under this name
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
@@ -272,9 +294,7 @@ Approve only if no P0/P1/P2 remains."
     [ "$(codex --version 2>/dev/null | awk '{print $NF}')" = "$CODEX_VERSION" ] || {
       echo "gpt.sh: Codex is not $CODEX_VERSION; re-verify the tool lockdown (SKILL.md) before changing CODEX_VERSION" >&2
       exit 5; }
-    if [ -L /run/gpt-subagent.lock ] || { [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock ]; }; then
-      echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; fi   # links (also dangling) refused
-    exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; exit 5; }   # /run is root-only
+    open_lock || exit 5
     # Work directories live only in WORKROOT, a root-owned 755 directory: only root (i.e. gpt.sh) can create entries
     # there, so everything in it is a gpt.sh work directory. A missing WORKROOT is created; anything else there is refused.
     mkdir -m 755 "$WORKROOT" 2>/dev/null || true   # parallel first calls may race; the check below decides
@@ -318,34 +338,109 @@ Approve only if no P0/P1/P2 remains."
     as_gpt timeout -k 1m 2h codex exec "${LOCKDOWN[@]}" -c project_doc_max_bytes=0 -m "$model" -c "model_reasoning_effort=$effort" -s read-only --ephemeral \
       --skip-git-repo-check \
       -C "$work" -o "$res/out.md" -- "$brief" < /dev/null > "$top/run.log" 2>&1 || codex_exit=$?
-    # exit: 0 released · 2 usage · 3 withheld by the secret check · 4 Codex failed (log released if it passes the check)
-    status=0
+    # exit: 0 released · 3 withheld by the secret check · 4 Codex failed or output not written · 6 no verdict
+    status=0; write_failed=0
     if [ "$codex_exit" -eq 0 ] && as_gpt timeout -k 5 30 cat -- "$res/out.md" > "$top/out.md"; then
       # the answer is released only if both the answer and the log (everything GPT read and did) pass the check;
       # a log that fails means GPT handled a login value, so the answer is withheld too
-      verdict=ok
-      if [ "$1" = review ]; then   # a review answer must end in this head's signature line, else there is no verdict
-        last=$(grep -v '^[[:space:]]*$' "$top/out.md" | tail -n 1 | tr -d '\r' || true)
-        [[ "$last" =~ ^$label\ (APPROVE|REQUEST-CHANGES)\ $sha$ ]] || verdict=none
-      fi
-      if [ "$verdict" = none ]; then
-        echo "gpt.sh: the answer does not end in '$label APPROVE|REQUEST-CHANGES $sha'; no verdict" >&2; status=4
-        if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; else status=3; fi
-      elif secret_check "$top/out.md" && secret_check "$top/run.log"; then
-        cp -- "$top/out.md" "$out"
-        cp -- "$top/run.log" "$out.log"
+      if ! secret_check "$top/out.md" || ! secret_check "$top/run.log"; then
+        status=3   # checked first: a withheld answer never releases its log either
+      elif [ "$1" = review ] && ! verdict_ok "$top/out.md" "$label" "$sha"; then
+        echo "gpt.sh: the answer does not end in '$label APPROVE|REQUEST-CHANGES $sha'; no verdict" >&2; status=6
+        cp -- "$top/run.log" "$out.log" || write_failed=1
       else
-        status=3
+        { cp -- "$top/out.md" "$out" && cp -- "$top/run.log" "$out.log"; } || write_failed=1
       fi
     else
       status=4
-      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; else status=3; fi   # withheld wins
+      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log" || write_failed=1; else status=3; fi   # withheld wins
+    fi
+    if [ "$write_failed" = 1 ]; then   # a half-written release is removed; the review still ends its processes below
+      echo "gpt.sh: cannot write $out" >&2; rm -f -- "$out" "$out.log"; status=4
     fi
     if [ "$1" = review ] && ! end_gpt_processes; then   # nothing outlives a review
-      echo "gpt.sh: $GPT_USER processes outlived the review; answer withheld" >&2; rm -f -- "$out" "$out.log"; status=5
+      echo "gpt.sh: $GPT_USER processes outlived the review; answer withheld" >&2; rm -f -- "$out" "$out.log"
+      [ "$status" -eq 3 ] || status=5   # a withheld run stays withheld (exit 3 limits re-runs)
     fi
     echo "commit=$sha model=$model effort=$effort codex_exit=$codex_exit exit=$status out=$out log=$out.log"
     exit "$status"
+    ;;
+  selftest)   # behaviour tests of the release checks and the usage refusals; calls no model, uses a fake login
+    [ "$(id -u)" = 0 ] && id "$GPT_USER" >/dev/null 2>&1 || { echo "selftest: run as root after setup" >&2; exit 2; }
+    t=$(mktemp -d); trap 'rm -rf -- "$t"' EXIT
+    fails=0
+    check() {   # prints the refusal message of the call, so a pass for the wrong reason shows
+      local name=$1; shift; : > "$t/why"
+      if "$@"; then echo "ok   $name${why:+  [$(tail -n 1 "$t/why")]}"; else echo "FAIL $name"; fails=$((fails + 1)); fi
+      why=""
+    }
+    exits() { local want=$1 got=0; shift; why=1; "$@" >/dev/null 2>"$t/why" || got=$?; [ "$got" -eq "$want" ]; }
+    refused() { ! "$@"; }
+    # a throwaway repository: A (plain), B (Codex project file), C (no common history with A), D (submodule)
+    r=$t/repo; git init -q "$r"
+    export GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@example.invalid GIT_COMMITTER_NAME=selftest GIT_COMMITTER_EMAIL=selftest@example.invalid
+    g() { git -C "$r" "$@"; }
+    x=$(echo plain | g hash-object -w --stdin)
+    A=$(g commit-tree -m A "$(printf '100644 blob %s\tREADME\n' "$x" | g mktree)")
+    B=$(g commit-tree -m B -p "$A" "$(printf '100644 blob %s\tREADME\n040000 tree %s\t.codex\n' "$x" \
+      "$(printf '100644 blob %s\tconfig.toml\n' "$x" | g mktree)" | g mktree)")
+    C=$(g commit-tree -m C "$(printf '100644 blob %s\tOTHER\n' "$x" | g mktree)")
+    D=$(g commit-tree -m D -p "$A" "$(printf '100644 blob %s\tREADME\n160000 commit %s\tsub\n' "$x" "$A" | g mktree)")
+    self=$(readlink -f -- "$0")
+    inrepo() { (cd "$r" && "$self" "$@"); }
+    : > "$t/old.md"; : > "$t/old.md.log"
+    check "wrong argument count removes an older answer, exit 2" exits 2 inrepo review m low "$A" "$A" "$t/old.md" 1
+    check "  (answer and log gone)" refused test -e "$t/old.md" -o -e "$t/old.md.log"
+    check "PR number not digits: exit 2" exits 2 inrepo review m low "$A" "$A" "$t/o.md" 1x DOCS
+    check "class not K3/DOCS: exit 2" exits 2 inrepo review m low "$A" "$A" "$t/o.md" 1 K2
+    check "bad model name: exit 2" exits 2 inrepo run 'm;x' low "$A" "$t/o.md" brief
+    check "unknown commit: exit 2" exits 2 inrepo run m low 0000000000000000000000000000000000000001 "$t/o.md" brief
+    check "unknown base: exit 2" exits 2 inrepo review m low nosuchbase "$A" "$t/o.md" 1 DOCS
+    check "base without common history: exit 2" exits 2 inrepo review m low "$C" "$A" "$t/o.md" 1 DOCS
+    check "commit with .codex/: exit 2" exits 2 inrepo run m low "$B" "$t/o.md" brief
+    check "commit with a submodule cannot be copied: exit 2" exits 2 inrepo run m low "$D" "$t/o.md" brief
+    # signature line
+    sha=$A
+    printf 'P3 x\n\nDOCS-REVIEW-2 APPROVE %s\n\n' "$sha" > "$t/v1"; printf 'DOCS-REVIEW-2 REQUEST-CHANGES %s\r\n' "$sha" > "$t/v2"
+    printf 'DOCS-REVIEW-2 APPROVE %s\nmore\n' "$sha" > "$t/v3"; printf 'DOCS-REVIEW-2 APPROVE %s extra\n' "$sha" > "$t/v4"
+    printf 'DOCS-REVIEW-2 APPROVE %s\n' "$C" > "$t/v5"; : > "$t/v6"
+    check "verdict line accepted" verdict_ok "$t/v1" DOCS-REVIEW-2 "$sha"
+    check "verdict line with CRLF accepted" verdict_ok "$t/v2" DOCS-REVIEW-2 "$sha"
+    check "text after the verdict line: no verdict" refused verdict_ok "$t/v3" DOCS-REVIEW-2 "$sha"
+    check "extra words on the verdict line: no verdict" refused verdict_ok "$t/v4" DOCS-REVIEW-2 "$sha"
+    check "another head's SHA: no verdict" refused verdict_ok "$t/v5" DOCS-REVIEW-2 "$sha"
+    check "empty answer: no verdict" refused verdict_ok "$t/v6" DOCS-REVIEW-2 "$sha"
+    check "other label: no verdict" refused verdict_ok "$t/v1" K3-REVIEW-B "$sha"
+    # secret check against a fake login (never the real one)
+    python3 -I -S /dev/fd/3 "$t" 3<<'PY'
+import base64, json, os, secrets, string, sys
+t = sys.argv[1]
+a = string.ascii_letters + string.digits
+def rnd(n):
+    while True:
+        s = ''.join(secrets.choice(a) for _ in range(n))
+        if sum(c.isdigit() for c in s) >= 3: return s
+b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
+email = 'selftest-' + rnd(8).lower() + '@example.invalid'
+jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email}).encode()), rnd(43)])
+refresh = rnd(48)
+json.dump({'tokens': {'access_token': jwt, 'refresh_token': refresh}}, open(t + '/auth.json', 'w'))
+cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], 'base64': base64.b64encode(refresh[1:].encode()).decode(),
+         'hexupper': refresh.encode().hex().upper(), 'split': '"' + '" "'.join(refresh[i:i + 6] for i in range(0, 48, 6)) + '"',
+         'claim': email, 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
+for k, v in cases.items():
+    open(t + '/s_' + k, 'w').write('x ' + v + ' y\n')
+PY
+    login_text() { cat -- "$t/auth.json"; }
+    unset GPT_LOGIN_BEFORE; export GPT_REPO=$r GPT_SHA=$A
+    check "clean text released" secret_check "$t/s_clean"
+    for k in plain reversed base64 hexupper split claim shape opaque; do
+      check "login value or secret-like text withheld ($k)" exits 3 secret_check "$t/s_$k"
+    done
+    login_text() { return 1; }
+    check "unreadable login: withheld" exits 3 secret_check "$t/s_clean"
+    echo "selftest: $fails failed"
+    [ "$fails" -eq 0 ]
     ;;
   *)
     sed -n '/^# GOV-D26/,/^set -euo/{/^set -euo/!p}' "$0"

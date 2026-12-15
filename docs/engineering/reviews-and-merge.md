@@ -23,8 +23,8 @@ DELTA-OK <sha>                   # reviewer: onaylanan head'den sonraki farkı o
 GPT review'u (GOV-D26): iki review isteyen PR'da review'lardan biri (`K3-REVIEW-B` veya `DOCS-REVIEW-2`) GPT
 modelinin `.claude/skills/gpt-subagent` ile (`gpt.sh review`, standart brief) yaptığı review olabilir. İlk satır
 yukarıdaki sabit biçimdedir; ikinci satır reviewer'ı yazar: `Reviewer: <model> via Codex, effort <effort>, gpt.sh
-review <base> <sha>`. Aynı head'deki, GPT'ye ulaşan her GPT review koşusu (`gpt.sh review`) PR'a yazılır (2/4/5 ile
-bitenler PR gövdesinde anılır); reviewer'ın
+review <base> <sha>`. Aynı head'deki, GPT'ye ulaşan her GPT review koşusu (`gpt.sh review`) PR'a yazılır (2/4/5/6 ile
+bitenler PR gövdesinde anılır; yalnız exit 3 veya 6 ile biten koşu bir kez yeniden koşulabilir); reviewer'ın
 yardımcı `gpt.sh run` çağrıları kendi çalışma notudur ve kendi review'unda anılır. K1/K2'de GPT yalnız ek görüştür (`NEEDS-SINAN`).
 AI güvenlik bulgusu (AI-D75) hiçbir review'da ayrıntısıyla yazılmaz (`gpt-subagent` 3. adım).
 
