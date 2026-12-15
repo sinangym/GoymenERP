@@ -129,6 +129,82 @@ public sealed partial class AiDocumentDraftServiceTests
         Assert.DoesNotContain("Metal", Assert.Single(transport.Requests).JsonBody, StringComparison.Ordinal);
     }
 
+    public static TheoryData<string> ReaderRefusals() => ["policy-closed", "no-dictionary", "free-text-closed", "empty"];
+
+    [Theory]
+    [MemberData(nameof(ReaderRefusals))]
+    public async Task The_real_reader_returns_nothing_and_sends_nothing_when_it_may_not_read(string refusal)
+    {
+        var transport = new ExternalTransport { Body = AnswerBody() };
+        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport),
+            new ExternalPolicy(enabled: refusal != "policy-closed", switches: refusal == "free-text-closed"
+                ? new AiEgressContentSwitchesV1([AiEgressContentTypeV1.FreeText], "SENTETIK-POLICY")
+                : null),
+            new ExternalDictionary(refusal == "no-dictionary" ? null : new AiPersonalDataDictionaryV1([], [])));
+        var text = refusal == "empty" ? "   " : "SENTETIK 10 ADET KUTU-40";
+
+        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, text, null));
+
+        Assert.Null(reading);
+        Assert.Empty(transport.Requests);
+    }
+
+    [Fact]
+    public async Task An_ambiguous_counterparty_gets_no_suggestion()
+    {
+        var transport = new ExternalTransport { Body = AnswerBody(counterpartyName: "CARI-1") };
+        var dictionary = new AiPersonalDataDictionaryV1([],
+        [
+            new AiCounterpartyDictionaryEntryV1(Supplier, "Sentetik Örnek Metal A.Ş.", false, null),
+            new AiCounterpartyDictionaryEntryV1(Guid.Parse("7a9f0000-0000-4000-8000-000000000099"), "Sentetik Örnek Metal A.Ş.", false, null),
+        ]);
+        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport), new ExternalPolicy(), new ExternalDictionary(dictionary));
+
+        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder,
+            "Sentetik Örnek Metal A.Ş. 10 ADET KUTU-40", null));
+
+        Assert.NotNull(reading);
+        Assert.Null(reading.CounterpartyPartyId);
+    }
+
+    [Fact]
+    public async Task A_token_the_session_never_issued_never_fills_a_field_or_an_option()
+    {
+        var transport = new ExternalTransport
+        {
+            Body = AnswerBody(documentNumber: "[[kisi:9]]", counterpartyName: "CARI-9",
+                questions: [new { field = AiDraftFieldCodesV1.Currency, lineNumber = (int?)null, options = new[] { "TRY", "[[telefon:4]]" } }]),
+        };
+        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport), new ExternalPolicy(),
+            new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])));
+
+        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, "SENTETIK 10 ADET", null));
+
+        Assert.Single(transport.Requests);
+        Assert.NotNull(reading);
+        Assert.Null(reading.Document.DocumentNumber);
+        Assert.Null(reading.Document.CounterpartyName);
+        Assert.Equal(["TRY"], Assert.Single(reading.Questions).Options);
+    }
+
+    [Fact]
+    public async Task A_document_photo_goes_even_when_amount_product_and_quantity_are_closed()
+    {
+        // Sinan, Issue #1189 (P2-2): the photo of a document goes whatever text types are closed; only the image switch
+        // and the image inspector decide.
+        var transport = new ExternalTransport { Body = AnswerBody() };
+        var switches = new AiEgressContentSwitchesV1(
+            [AiEgressContentTypeV1.Amount, AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Quantity], "SENTETIK-POLICY");
+        var reader = new ExternalModelAiDocumentReader(ExternalModel(transport, new ClearingInspector(), switches),
+            new ExternalPolicy(switches: switches), new ExternalDictionary(new AiPersonalDataDictionaryV1([], [])));
+
+        var reading = await reader.ReadAsync(new AiDocumentExternalInputV1(AiDocumentDraftKindsV1.SalesOrder, null,
+            new AiStructuredImageInputV1("image/png", new byte[] { 137, 80, 78, 71, 1 })));
+
+        Assert.NotNull(reading);
+        Assert.Contains("image", Assert.Single(transport.Requests).JsonBody, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_photo_the_inspector_withholds_sends_nothing_and_the_draft_is_unreadable()
     {
@@ -202,9 +278,9 @@ public sealed partial class AiDocumentDraftServiceTests
     }
 
     private static AiExternalStructuredModelV1 ExternalModel(ExternalTransport transport,
-        IAiImagePersonalDataInspectorV1? inspector = null) => new(
+        IAiImagePersonalDataInspectorV1? inspector = null, AiEgressContentSwitchesV1? switches = null) => new(
         Microsoft.Extensions.Options.Options.Create(new GoymenERP.Api.Ai.AiRuntimeOptions { Enabled = true, Provider = GoymenERP.Api.Ai.AiProviderKindsV1.External }),
-        new ExternalPolicy(),
+        new ExternalPolicy(switches: switches),
         new ExternalOptionsMonitor(new AiExternalOptions
         {
             ActiveProvider = "sentetik-ana",
@@ -257,15 +333,42 @@ public sealed partial class AiDocumentDraftServiceTests
         public ErpSecretV1? TryRead(string secretName) => new(secretName, "SENTETIK-KEY-" + Guid.NewGuid().ToString("N"));
     }
 
-    private sealed class ExternalPolicy : IAiExternalEgressPolicySourceV1
+    private sealed class ExternalPolicy(bool enabled = true, AiEgressContentSwitchesV1? switches = null) : IAiExternalEgressPolicySourceV1
     {
-        public AiExternalEgressPolicyV1 Current() => new(true, [], false, "SENTETIK-POLICY");
+        public AiExternalEgressPolicyV1 Current() => new(enabled, [], false, "SENTETIK-POLICY", switches);
     }
 
-    private sealed class ExternalDictionary(AiPersonalDataDictionaryV1 dictionary) : IAiPersonalDataDictionarySourceV1
+    private sealed class ExternalDictionary(AiPersonalDataDictionaryV1? dictionary) : IAiPersonalDataDictionarySourceV1
     {
-        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) => Task.FromResult<AiPersonalDataDictionaryV1?>(dictionary);
+        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(dictionary);
     }
+
+    private sealed class ClearingInspector : IAiImagePersonalDataInspectorV1
+    {
+        public Task<AiImageInspectionV1> InspectAsync(ReadOnlyMemory<byte> content, string mediaType, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AiImageInspectionV1(AiImageInspectionOutcomeV1.Cleared));
+    }
+
+    private static string AnswerBody(string? documentNumber = "SO-1", string? counterpartyName = null, object[]? questions = null) =>
+        JsonSerializer.Serialize(new
+        {
+            choices = new[]
+            {
+                new
+                {
+                    finish_reason = "stop",
+                    message = new
+                    {
+                        content = JsonSerializer.Serialize(new
+                        {
+                            documentNumber, documentDate = (string?)null, currency = (string?)null,
+                            counterpartyTaxId = (string?)null, counterpartyName, payableAmount = (string?)null,
+                            lines = Array.Empty<object>(), questions = questions ?? Array.Empty<object>(),
+                        }),
+                    },
+                },
+            },
+        });
 
     private sealed class ExternalOptionsMonitor(AiExternalOptions value) : IOptionsMonitor<AiExternalOptions>
     {

@@ -44,7 +44,7 @@ public interface IAiDocumentExternalReaderV1
 /// recipient and no approval field (AI-D34 c), and the answer is restored on the server. Counterparty matching stays
 /// inside the company: the restored title is compared with the company's own list.
 /// </summary>
-public sealed class ExternalModelAiDocumentReader(
+public sealed partial class ExternalModelAiDocumentReader(
     AiExternalStructuredModelV1 model,
     IAiExternalEgressPolicySourceV1 policySource,
     IAiPersonalDataDictionarySourceV1 dictionarySource) : IAiDocumentExternalReaderV1
@@ -137,7 +137,7 @@ public sealed class ExternalModelAiDocumentReader(
                 int? line = item["lineNumber"] is JsonValue lineValue && lineValue.TryGetValue<int>(out var number) ? number : null;
                 var options = item["options"] is JsonArray values
                     ? values.OfType<JsonValue>().Select(value => value.TryGetValue<string>(out var text) ? text?.Trim() : null)
-                        .Where(text => !string.IsNullOrEmpty(text)).Select(text => text!).Distinct(StringComparer.Ordinal).ToArray()
+                        .Where(text => !string.IsNullOrEmpty(text) && !HoldsUnknownToken(text)).Select(text => text!).Distinct(StringComparer.Ordinal).ToArray()
                     : [];
                 if (options.Length > 0) questions.Add(new AiDocumentModelQuestionV1(field, line, options));
             }
@@ -151,7 +151,17 @@ public sealed class ExternalModelAiDocumentReader(
     private static AiExtractedValueV1? Optional(JsonObject item, string field) => Text(item, field) is { } text ? Value(text) : null;
 
     private static string? Text(JsonObject item, string field) =>
-        item[field] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+        item[field] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
+            && !HoldsUnknownToken(text) ? text : null;
+
+    /// <summary>
+    /// Issued tokens are restored on the server; a token shape still present after that was never issued (the model made
+    /// it up or altered one), so the value is not used: a field never fills with a placeholder.
+    /// </summary>
+    internal static bool HoldsUnknownToken(string text) => UnknownTokenPattern().IsMatch(text);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[\[[A-Za-z-]+:[0-9]+\]\]|CARI-[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex UnknownTokenPattern();
 
     /// <summary>Strict schema: every property required, nullable strings, no extra properties (both providers accept it).</summary>
     internal static JsonObject Schema()

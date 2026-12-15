@@ -20,6 +20,9 @@ a type (S10, S12). Every external call goes through `AiExternalEgressGateV1`, th
 `IAiExternalTransportV1`: a body without a masking clearance, with residual personal data in any decoded string, or with
 an image the local inspector did not clear is refused (fail-closed). Until the owner read ports for the company lists
 and a local image inspector exist, the registered sources answer unavailable, so no free text and no image leaves.
+A document photo is governed by the image switch and the image inspector only: closing amount, product, quantity or any
+other text type does not hold it back (Sinan's answer on Issue #1189, P2-2). A value the external reader returns that
+still holds a token shape after server-side restoring (a token the session never issued) is never used.
 The gateway's cloud placement rules below are unchanged by this slice.
 
 Limits to keep in mind (review notes): masking is dictionary-based for titles — a legal-person title that is not in the
