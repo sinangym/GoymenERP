@@ -117,7 +117,7 @@ describe('PurchaseOrderListPage record-bound supplier identity (#661)', () => {
     mount()
     const table = await screen.findByRole('table')
     expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
-      'Sipariş', 'Durum', T.supplierColumn, 'İş tarihi', 'Satır', 'Güncellendi',
+      'Sipariş', 'Durum', T.supplierColumn, 'İş tarihi', 'Satır', 'Sipariş kg', 'Kabul', 'Güncellendi',
     ])
     const cell = supplierCell(ORDER_1)
     expect(cell.textContent).toBe(`CAR-000042 — ${LONG_LEGAL}${T.supplierTradeName}: Karadeniz Döküm`)
@@ -292,13 +292,16 @@ describe('PurchaseOrderListPage on the design system (PURCHASING-DS-LIST-01)', (
     expect([...table.querySelectorAll('thead th')].every((th) => th.getAttribute('scope') === 'col')).toBe(true)
     const rows = [...table.querySelectorAll('tbody tr')]
     expect(rows.map((row) => row.getAttribute('data-order-id'))).toEqual([ORDER_1, ORDER_2])
-    expect(rows.every((row) => row.querySelectorAll('td').length === 6)).toBe(true)
+    expect(rows.every((row) => row.querySelectorAll('td').length === 8)).toBe(true)
     const first = [...rows[0].querySelectorAll('td')].map((td) => td.textContent)
     expect(first[0]).toBe(`…${ORDER_1.slice(-8)}`)
     expect(first[1]).toBe('Taslak')
     expect(first[3]).toBe('05.09.2026')
     expect(first[4]).toBe('12')
-    expect(first[5]).toBe(new Date('2026-09-22T10:15:00Z').toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }))
+    // hubvogal H-12: a read without quantity totals shows "—" in both new columns, never a zero.
+    expect(first[5]).toBe('—')
+    expect(first[6]).toBe('—')
+    expect(first[7]).toBe(new Date('2026-09-22T10:15:00Z').toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }))
     expect(rows[1].querySelectorAll('td')[1].textContent).toBe('Onaylandı')
     // The page is one labelled region under its own heading; the cards are not drawn beside the table.
     const heading = screen.getByRole('heading', { level: 1, name: 'Satın alma siparişleri' })
@@ -411,9 +414,11 @@ describe('PurchaseOrderListPage on the design system (PURCHASING-DS-LIST-01)', (
     expect([...card.querySelectorAll('dl > div')].map((fact) => [fact.querySelector('dt')?.textContent, fact.querySelector('dd')?.textContent]).slice(1)).toEqual([
       ['İş tarihi', '05.09.2026'],
       ['Satır', '12'],
+      ['Sipariş kg', '—'],
+      ['Kabul', '—'],
       ['Güncellendi', new Date('2026-09-22T10:15:00Z').toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })],
     ])
-    expect([...card.querySelectorAll('dl > div > dt')].map((label) => label.textContent)).toEqual([T.supplierColumn, 'İş tarihi', 'Satır', 'Güncellendi'])
+    expect([...card.querySelectorAll('dl > div > dt')].map((label) => label.textContent)).toEqual([T.supplierColumn, 'İş tarihi', 'Satır', 'Sipariş kg', 'Kabul', 'Güncellendi'])
     expect(card.textContent).toContain('Sipariş')
     // The supplier is the same record-bound identity, once, linked under the same Cari grant.
     expect(screen.getAllByTestId(`purchase-order-supplier-${ORDER_1}`)).toHaveLength(1)
@@ -902,7 +907,7 @@ describe('PurchaseOrderListPage supplier filter (PURCHASING-SUPPLIER-FILTER-UI-0
     const card = cards.querySelector(`li[data-order-id="${ORDER_2}"]`) as HTMLElement
     // The action sits in the supplier fact of the card, beside the identity; the facts keep their four labels.
     expect(card.querySelector('dl > div > dd')?.contains(filterButton(ORDER_2))).toBe(true)
-    expect([...card.querySelectorAll('dl > div > dt')].map((label) => label.textContent)).toEqual([T.supplierColumn, 'İş tarihi', 'Satır', 'Güncellendi'])
+    expect([...card.querySelectorAll('dl > div > dt')].map((label) => label.textContent)).toEqual([T.supplierColumn, 'İş tarihi', 'Satır', 'Sipariş kg', 'Kabul', 'Güncellendi'])
     await userEvent.click(filterButton(ORDER_2))
     await waitFor(() => expect([...screen.getByTestId('purchase-order-cards').querySelectorAll('li[data-order-id]')].map((item) => item.getAttribute('data-order-id'))).toEqual([ORDER_2]))
     expect(queryOf(calls.at(-1)!.url)).toEqual({ supplierPartyId: PARTY_2 })

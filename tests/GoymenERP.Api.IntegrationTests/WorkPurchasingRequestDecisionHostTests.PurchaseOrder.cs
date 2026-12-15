@@ -13,7 +13,7 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
     {
         var run = new Run(order: true) { OrderState = state }; run.Source.Pending = false;
         var preview = await run.Host.PreviewAsync(WorkDecisionHostV1.PurchaseOrder, Item, default);
-        Assert.False(preview.RejectionSupported); Assert.False(preview.Pending);
+        Assert.True(preview.RejectionSupported); Assert.False(preview.Pending);
         var result = await run.Host.DecideAsync(WorkDecisionHostV1.PurchaseOrder, Item, new("7", true, null), "original-key", default);
         Assert.Equal(state, result.State); Assert.True(result.Replayed); Assert.Equal("SENTETIK-original", result.OriginalCorrelationId);
         var call = Assert.Single(run.Calls); Assert.Equal("ApproveOrderAsync", call.Method); Assert.Equal(Item, call.Id);
@@ -23,12 +23,38 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
     }
 
     [Fact]
-    public async Task Purchase_order_rejection_never_forwards_a_cancel_or_another_native_command()
+    public async Task Purchase_order_rejection_forwards_the_full_reason_to_the_native_rejection_and_keeps_its_replay()
+    {
+        var run = new Run(order: true) { OrderState = "Draft" }; run.Source.Pending = false;
+        var reason = new string('x', 4000);
+        var result = await run.Host.DecideAsync(WorkDecisionHostV1.PurchaseOrder, Item, new("7", false, reason), "reject-key", default);
+        Assert.Equal(("Draft", true, "SENTETIK-original"), (result.State, result.Replayed, result.OriginalCorrelationId));
+        var call = Assert.Single(run.Calls); Assert.Equal("RejectOrderAsync", call.Method); Assert.Equal(Item, call.Id);
+        Assert.Equal(new RejectPurchaseOrderRequest("7", reason), call.Body);
+        Assert.Equal(("reject-key", "SENTETIK-correlation"), (call.Metadata.IdempotencyKey, call.Metadata.CorrelationId));
+        Assert.All(run.Raw.Asked, permission => Assert.Equal(PurchasingPermissionManifestV1.OrdersApprove, permission));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Purchase_order_rejection_without_a_reason_never_reaches_the_owner(string? reason)
     {
         var run = new Run(order: true);
         Assert.Equal(400, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(WorkDecisionHostV1.PurchaseOrder,
-            Item, new("7", false, "SENTETIK ret"), "no-reject", default))).Status);
+            Item, new("7", false, reason), "no-reason", default))).Status);
         Assert.Empty(run.Calls); Assert.False(run.NativeEffect);
+    }
+
+    [Fact]
+    public async Task Purchase_order_rejection_preserves_the_native_stale_version_refusal_replay()
+    {
+        var run = new Run(order: true) { Refusal = new PurchasingServiceException(409, "version_conflict", isReplay: true, originalCorrelationId: "SENTETIK-first") };
+        var refused = await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(WorkDecisionHostV1.PurchaseOrder,
+            Item, new("6", false, "SENTETIK ret"), "stale-reject", default));
+        Assert.Equal((409, "version_conflict", true, "SENTETIK-first"), (refused.Status, refused.Code, refused.Replayed, refused.OriginalCorrelationId));
+        Assert.Equal("RejectOrderAsync", Assert.Single(run.Calls).Method); Assert.False(run.NativeEffect);
     }
 
     [Fact]

@@ -159,11 +159,32 @@ public sealed class InventoryStockPositionTests
             Assert.Single(world.Filter.Requests[1].Selections).LabelId);
     }
 
+    [Fact]
+    public async Task A_length_only_filter_is_a_typed_product_filter_and_reaches_the_Product_matcher()
+    {
+        var world = new World();
+        var matching = Record(productVersion: "8");
+        world.Reader.Windows.Enqueue(new([matching], false, new(matching.Label.Code, matching.Label.Id)));
+        world.Filter.Matches.Add(matching.Label.Id);
+
+        var page = await world.Service().SearchAsync(new(LengthMinMm: 2000m, LengthMaxMm: 3000.5m));
+
+        Assert.Equal(matching.Label.Id, Assert.Single(page.Items).LabelId);
+        var request = Assert.Single(world.Filter.Requests);
+        Assert.Equal(((decimal?)null, 2000m, 3000.5m),
+            (request.Filter.LengthMm, request.Filter.LengthMinMm, request.Filter.LengthMaxMm));
+        Assert.All(world.Reader.Queries, query => Assert.Equal((2000m, 3000.5m),
+            (query.LengthMinMm, query.LengthMaxMm)));
+    }
+
     [Theory]
     [InlineData("zero")]
     [InlineData("precision")]
     [InlineData("reversed")]
     [InlineData("exact-and-range")]
+    [InlineData("length-zero")]
+    [InlineData("length-reversed")]
+    [InlineData("length-exact-and-range")]
     public async Task Invalid_typed_product_filters_are_rejected_before_SQL(string invalid)
     {
         var world = new World();
@@ -173,6 +194,9 @@ public sealed class InventoryStockPositionTests
             "precision" => new InventoryStockPositionQueryV1(WidthMm: 1.0001m),
             "reversed" => new InventoryStockPositionQueryV1(
                 ThicknessMinMm: 2m, ThicknessMaxMm: 1m),
+            "length-zero" => new InventoryStockPositionQueryV1(LengthMm: 0m),
+            "length-reversed" => new InventoryStockPositionQueryV1(LengthMinMm: 3000m, LengthMaxMm: 2000m),
+            "length-exact-and-range" => new InventoryStockPositionQueryV1(LengthMm: 2500m, LengthMaxMm: 3000m),
             _ => new InventoryStockPositionQueryV1(
                 WidthMm: 1250m, WidthMinMm: 1000m),
         };
@@ -255,6 +279,9 @@ public sealed class InventoryStockPositionTests
             query with { WidthMm = 1000m },
             query with { WidthMinMm = 900m },
             query with { WidthMaxMm = 1100m },
+            query with { LengthMm = 6000m },
+            query with { LengthMinMm = 5000m },
+            query with { LengthMaxMm = 7000m },
         })
         {
             AssertInvalid(() => codec.Unprotect(Company, actor, changed, cursor));

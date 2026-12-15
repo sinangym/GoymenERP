@@ -186,8 +186,8 @@ describe('F-010a hand-entered plan termin (URT-D29)', () => {
     await user.click(await screen.findByRole('button', { name: 'Termini değiştir' }))
     fireEvent.change(screen.getByLabelText('Termin tarihi'), { target: { value: '2026-12-31' } })
     await user.click(screen.getByRole('button', { name: 'Termini kaydet' }))
-    expect(await screen.findByText('Termin değişikliğinin sonucu bilinmiyor. Aynı istek ve anahtarla yeniden gönderin.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    expect(await screen.findByText('Termin değişikliğinin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     expect(await screen.findByText('Termin kaydedildi ve güncel plan yeniden okundu.')).toBeTruthy()
     const [first, second] = dueDateRequests(recorded)

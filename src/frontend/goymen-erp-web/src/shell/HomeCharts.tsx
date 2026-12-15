@@ -38,7 +38,7 @@ import { WithCurrencyCodes, currencyShown, type CurrencyCodes } from '../finance
 import {
   RISK_BUCKETS, decodeCustomerInstrumentRisk, type CustomerInstrumentRiskBucketName, type CustomerInstrumentRiskTotal,
 } from '../finance/customerInstrumentContract'
-import { RISK_LABEL } from '../finance/customerInstrumentText'
+import { RISK_LABEL, RISK_UNCAPPED_NOTE } from '../finance/customerInstrumentText'
 import { amountShown, amountText } from '../finance/sourceView'
 import { formatDecimalTextTr } from '../finance/decimalText'
 import { istanbulToday } from '../sales/orderDraftForm'
@@ -257,6 +257,9 @@ function InstrumentRiskCard() {
         ? <StateBlock state={risk.state} subject={T.risk.subject} onRetry={risk.refetch} />
         : <>
           <p>{T.risk.asOf(asOf)}</p>
+          {risk.state.data.uncappedDishonoured
+            ? <p role="note" data-testid="home-chart-risk-uncapped-note">{RISK_UNCAPPED_NOTE}</p>
+            : null}
           {risk.state.data.totals.length === 0
             ? <StateBlock state={{ kind: 'empty-no-data' }} subject={T.risk.subject} />
             : <WithCurrencyCodes>{(codes) => <RiskBody totals={risk.state.kind === 'ready' ? risk.state.data.totals : []} codes={codes} />}</WithCurrencyCodes>}

@@ -64,6 +64,35 @@ public sealed partial class ProductPriceListSqlServerRelationalAcceptanceTests
         }
     }
 
+    // Ekran kontrolü 14 Aralık: Onaylarım ve ana sayfa "Fiyat listesi sürümü okunamadı" diyordu. The inbox list query ordered
+    // after a constructor projection, which SQL Server translation refuses; only the in-memory unit test had listed drafts.
+    [SqlServerFact]
+    public async Task Price_list_Work_inbox_lists_real_SQL_drafts_oldest_first_and_reports_more_than_the_page()
+    {
+        await using var run = await Run.StartAsync();
+        var first = await PublishSafetyPrepare(run); var second = Guid.NewGuid();
+        await using (var setup = run.Request())
+            await setup.Service.CreateAsync(new(second, Guid.NewGuid(), "SENTETIK inbox second", "TRY", "Sales", "ExcludingVat",
+                ProductPriceListWire.FormatDate(ProductPriceBusinessDayV2.DateOf(DateTimeOffset.UtcNow)), null,
+                [new(Guid.NewGuid(), ProductId, Kg, "43000", "40000")]), Metadata("prepare-inbox-second"));
+        await using var scope = new PublishSafetyScope(run, Guid.NewGuid());
+        var authority = new WorkDecisionAuthorityV1(new PricePurposeSqlAuthority(scope.Authority, () => scope.User.UserId),
+            new WorkDecisionExecutionFenceV1());
+        var source = new ProductPriceListVersionWorkInboxSourceV1(scope.Database, new(scope.ServiceCompany, scope.User, authority));
+        var caller = new WorkInboxSourceContextV1(TestCompanyIds.CompanyA, scope.User.UserId, "SENTETIK-price-inbox", null);
+
+        var page = await source.ListPendingAsync(caller, 1, default);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Found, page.Outcome);
+        Assert.True(page.HasMore);
+        Assert.Equal(first, Assert.Single(page.Items!).References[0].RecordId!.Value);
+
+        var all = await source.ListPendingAsync(caller, 5, default);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Found, all.Outcome);
+        Assert.False(all.HasMore);
+        Assert.Equal([first, second], all.Items!.Select(item => item.References[0].RecordId!.Value));
+        Assert.Equal(["SENTETIK publish safety v1", "SENTETIK inbox second v1"], all.Items!.Select(item => item.DocumentLabel));
+    }
+
     private static (WorkDecisionHostV1 Host, PricePurposeDelegations Delegations, PricePurposeSqlAuthority Authority) PricePurposeHost(PublishSafetyScope scope)
     {
         var execution = new WorkDecisionExecutionFenceV1(); var delegations = new PricePurposeDelegations();

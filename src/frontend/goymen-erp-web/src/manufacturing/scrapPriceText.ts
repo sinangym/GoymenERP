@@ -56,8 +56,8 @@ export const SCRAP_PRICE_TEXT = {
   applied: 'Ayın hurda fiyatı kaydedildi.',
   appliedReplay: 'Bu gönderim daha önce işlenmişti; sunucu ilk sonucu yineledi.',
   unknown:
-    'Gönderimin sonucu bilinmiyor. Aynı gönderimi aynı anahtarla yeniden gönderebilirsiniz; ' +
-    'sunucu daha önce işlediyse ilk sonucu yineler.',
+    'Gönderimin sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; sunucu daha önce işlediyse ilk ' +
+    'sonucu yineler. Yeni gönderim başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   pendingHeld: 'Sonucu bilinmeyen gönderim',
   correctionHeading: 'Girilmiş ayın fiyatını düzelt',
   correctionHelp:

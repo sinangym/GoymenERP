@@ -208,6 +208,23 @@ superseded statements marked **Superseded (2026-11-02)**. Where they disagree, t
   words and re-reads the order. Migration `20261111182351_AddPurchaseOrderApproval` adds both columns and
   `CK_PurchaseOrders_Approval` (both or neither, only on Approved/Cancelled, approver ≠ `CreatedBy`); its Down refuses
   (`THROW 51172`) while any approver is recorded. The approval amount threshold (API-96) stays in A2a-5.
+- **Order rejection back to the preparer (KLN-D130, `SINAN_KARARLARI_2026-12-09_ACILIS_HAZIRLIK_EK3.md`; SINAN-CEVAP #1189
+  7698644929):** `POST /api/v1/purchasing/orders/{id}/rejection` `{expectedVersion, reason}` (the existing
+  `purchasing.orders.approve`; no new permission name or grant) lets an approver other than the preparer (409
+  `purchasing_order_same_actor` / `purchasing_order_maker_unknown`) reject a Draft order with a required reason (≤ 4000, never cut;
+  422 `purchasing_order_rejection_reason_required` / `_too_long`). The order stays Draft, takes one version step and has no stock,
+  posting or accounting effect; it carries only the last rejection (`rejection`: `rejectedBy`, `rejectedAtUtc`, `reason`) on the
+  detail views, leaves the Onaylarım inbox and is not approved while marked (409 `purchasing_order_rejected`, also on the mixed
+  approval). Any permitted change to the order clears the mark centrally and returns it to approval: every later version step
+  does, whoever makes it under that command's own permission (for example a delivery schedule or exchange rate change — not
+  only the preparer's edits). The preparer also has "Yeniden gönder", which sends it back unchanged with
+  `POST /api/v1/purchasing/orders/{id}/resubmission` `{expectedVersion}` (`purchasing.orders.create`; 409
+  `purchasing_order_not_rejected` / `purchasing_order_not_preparer`). Both commands are idempotent, record terminal 409s, and
+  audit `purchasing.purchase-order.rejected.v1` / `…resubmitted.v1`. Onaylarım's reject on `purchasing.order.v1` forwards its
+  reason to the native rejection. Migration `20261214125451_AddPurchaseOrderRejection` adds `RejectedBy`, `RejectedAtUtc`,
+  `RejectionReason` and the append-only `ApprovalReturnHistoryJson` (every rejection and resubmission, replayed by the rebuild),
+  `CK_PurchaseOrders_Rejection` (all or none, Draft only, rejecter ≠ preparer in binary collation) and
+  `CK_PurchaseOrders_ApprovalReturnHistory`; its Down refuses (`THROW 52557`) while a mark or a history exists (forward fix).
 - **Order line delivery schedule (A3 API-30, ALS-D33, ALS-D21, master §7.3):** `POST /api/v1/purchasing/orders/{id}/lines/{lineId}/schedule`
   (`purchasing.orders.revise`, ALS-D94 / koordinatör aktarımı #66 6824883445 — the create name alone is 403; ADR-011 replay; the line id is in
   the replay identity) replaces a GENERAL line's termin dilimleri

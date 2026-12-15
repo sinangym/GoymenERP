@@ -540,27 +540,42 @@ public sealed partial class FinancePartyCollateralService(
                 FinancePartyCollateralFigures.DocumentaryRiskWithheld);
         }
 
-        var instruments = await PortfolioAsync(dbContext, context.CompanyId, companyAccountId, cancellationToken);
+        var instruments = await PortfolioAsync(dbContext, context.CompanyId, null, companyAccountId, cancellationToken);
         return FigureView(FinancePartyCollateralFigures.DocumentaryRisk(instruments));
     }
 
-    /// <summary>FNS-D58: every customer instrument of the account (the documentary risk's input). Untracked.</summary>
+    /// <summary>
+    /// FNS-D58: every customer instrument of the account (the documentary risk's input). Untracked. The amount each one counts
+    /// comes from the Sales risk's one rule (<see cref="FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync"/>:
+    /// P2-e3 / P2-e3c linked items, SINAN-CEVAP 7697199223 item 3 open-receivable cap; SINAN-CEVAP 7699654748), so the
+    /// panel and the Sales risk show the same figure; it is passed as the part taken off the face value. When that rule cannot
+    /// answer, every instrument in the risk is unreadable (its amount text is withheld), never a silent full amount.
+    /// <paramref name="partyId"/> narrows to the account's party (the credit panel); null reads the account's instruments.
+    /// </summary>
     internal static async Task<List<FinancePartyCollateralFigures.PortfolioInstrument>> PortfolioAsync(
-        FinanceDbContext dbContext, Guid companyId, Guid companyAccountId, CancellationToken cancellationToken)
+        FinanceDbContext dbContext, Guid companyId, Guid? partyId, Guid companyAccountId, CancellationToken cancellationToken)
     {
-        var rows = await dbContext.CustomerInstruments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId)
-            .Select(row => new { row.Id, row.Status, row.OpeningStatus, row.CurrencyId, row.AmountText })
+        var query = dbContext.CustomerInstruments.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.CompanyAccountId == companyAccountId);
+        if (partyId is { } party) query = query.Where(row => row.PartyId == party);
+        // One read: the figure's input and the rule's input are the same rows.
+        var rows = await query
+            .Select(row => new FinanceSalesPartyRiskReadPortV1.DocumentaryRow(row.Id, row.PartyId, row.Status, row.CurrencyId,
+                row.AmountText, row.OpeningStatus, row.DueOn, row.StatusChangedOn))
             .ToListAsync(cancellationToken);
-        // P2-e3: what is collected on a linked KarsiliksizEvrak item comes off its opening instrument; an unreadable link
-        // makes the instrument unreadable (its amount text is withheld), never a silent full amount.
-        const int bounced = (int)CustomerInstrumentStatus.Bounced;
-        const int protested = (int)CustomerInstrumentStatus.Protested;
-        var linked = rows.Where(row => row.OpeningStatus is bounced or protested && row.Status is bounced or protested)
-            .Select(row => row.Id).ToList();
-        var collected = await FinanceDishonouredInstrumentLink.CollectedAsync(dbContext, linked, cancellationToken);
-        return [.. rows.Select(row => new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId,
-            collected is null && linked.Contains(row.Id) ? string.Empty : row.AmountText, collected?.GetValueOrDefault(row.Id)))];
+        var counted = (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, companyId, companyAccountId, rows,
+            cancellationToken))?.ToDictionary(row => row.Id);
+        return [.. rows.Select(row =>
+        {
+            // Unanswered: every amount is withheld (an instrument out of the risk is skipped before its amount is read).
+            if (counted is null) return new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId, string.Empty);
+
+            return counted.TryGetValue(row.Id, out var instrument)
+                && FinanceExactDecimalText.TryParsePositive(instrument.AmountText, out var face)
+                ? new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId, row.AmountText,
+                    face.Subtract(instrument.Amount).Text)
+                : new FinancePartyCollateralFigures.PortfolioInstrument(row.Status, row.CurrencyId, row.AmountText);
+        })];
     }
 
     private static PartyCollateralFigureView FigureView(FinancePartyCollateralFigures.Figure figure) =>

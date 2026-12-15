@@ -11,6 +11,7 @@ import {
   INVENTORY_STOCK_COUNT_RECORD_CAPABILITY,
   INVENTORY_STOCK_POSITIONS_CAPABILITY,
   INVENTORY_STOCK_SCRAP_RECORD_CAPABILITY,
+  INVENTORY_TRANSFER_PLANNING_CAPABILITY,
 } from './capabilities'
 import { CAPABILITY } from '../shell/capabilities'
 import { MANUFACTURING_CAPABILITY } from '../manufacturing/capabilities'
@@ -54,6 +55,7 @@ vi.mock('./LabelAllocationPanel', () => ({
 }))
 vi.mock('./StockCountPanel', () => ({ StockCountPanel: () => <section aria-label="Sayım ve fark"><h2>Sayım ve fark</h2></section> }))
 vi.mock('./StockScrapPanel', () => ({ StockScrapPanel: () => <section aria-label="Hurda / fire çıkışı"><h2>Hurda / fire çıkışı</h2></section> }))
+vi.mock('./LabelPrintPanel', () => ({ LabelPrintPanel: () => <section aria-label="Etiket yazdırma"><h2>Etiket yazdırma</h2></section> }))
 vi.mock('./LabelTransformationPanel', () => ({ LabelTransformationPanel: () => <section aria-label="Bölme / birleştirme"><h2>Bölme / birleştirme</h2></section> }))
 vi.mock('../shell/shellContext', () => ({
   useShellState: () => ({
@@ -85,6 +87,7 @@ const search = (q: string) => ({
   q, productId: null, locationId: null, classification: null, owner: null,
   productFamilyId: null, thicknessMm: null, thicknessMinMm: null, thicknessMaxMm: null,
   widthMm: null, widthMinMm: null, widthMaxMm: null,
+  lengthMm: null, lengthMinMm: null, lengthMaxMm: null,
 })
 
 function detail() {
@@ -120,6 +123,7 @@ function mount(initial = '/stok/pozisyonlar') {
       <Route path="/stok/pozisyonlar" element={<InventoryStockPositionPage />} />
       <Route path="/stok/etiket/:labelId" element={<InventoryLabelDetailPage />} />
       <Route path="/uretim/plan/yeni" element={<h1>Yeni taslak plan</h1>} />
+      <Route path="/stok/transferler/planla" element={<h1>Transfer planlama</h1>} />
     </Routes>
     <LocationProbe />
   </MemoryRouter></QueryClientProvider>)
@@ -151,8 +155,9 @@ describe('AT-063 ST-01 row actions', () => {
     expect(actionsCell.closest('tr')!.lastElementChild).toBe(actionsCell)
     expect(actionsCell.contains(menu)).toBe(true)
     expect(within(menu).getAllByRole('link').map((link) => link.textContent))
-      .toEqual(['Etiket 360’ı aç', 'Sayım / fark', 'Etiket / lot soy ağacı'])
+      .toEqual(['Etiket 360’ı aç', 'Etiket bas', 'Sayım / fark', 'Etiket / lot soy ağacı'])
     expect(within(menu).queryByRole('link', { name: 'Tahsisi görüntüle / revize et' })).toBeNull()
+    expect(within(menu).queryByRole('link', { name: 'Transfer planla' })).toBeNull()
     expect(within(menu).queryByRole('link', { name: 'Hurda / fire çıkışı' })).toBeNull()
     expect(within(menu).queryByRole('link', { name: 'Böl / birleştir' })).toBeNull()
   })
@@ -161,6 +166,7 @@ describe('AT-063 ST-01 row actions', () => {
     shell.capabilities = [
       INVENTORY_STOCK_POSITIONS_CAPABILITY, INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY, INVENTORY_STOCK_COUNT_RECORD_CAPABILITY,
       INVENTORY_STOCK_SCRAP_RECORD_CAPABILITY, INVENTORY_LABEL_TRANSFORMATION_CAPABILITY, MANUFACTURING_CAPABILITY.planCreate,
+      INVENTORY_TRANSFER_PLANNING_CAPABILITY,
     ]
     const user = userEvent.setup()
     mount()
@@ -168,9 +174,11 @@ describe('AT-063 ST-01 row actions', () => {
     const links = within(screen.getByRole('list', { name: 'LBL-1 için işlemler' })).getAllByRole('link')
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Etiket 360’ı aç', `/stok/etiket/${LABEL}`],
+      ['Etiket bas', `/stok/etiket/${LABEL}?islem=etiket-bas`],
       ['Tahsisi görüntüle / revize et', `/stok/etiket/${LABEL}?islem=tahsis`],
       ['Tahsisi serbest bırak', `/stok/etiket/${LABEL}?islem=serbest-birak`],
       ['Üretim planla', `/uretim/plan/yeni?etiket=${LABEL}&kod=LBL-1`],
+      ['Transfer planla', '/stok/transferler/planla?etiket=LBL-1'],
       ['Sayım / fark', `/stok/etiket/${LABEL}?islem=sayim`],
       ['Hurda / fire çıkışı', `/stok/etiket/${LABEL}?islem=hurda`],
       ['Böl / birleştir', `/stok/etiket/${LABEL}?islem=bol-birlestir`],
@@ -187,7 +195,7 @@ describe('AT-063 ST-01 row actions', () => {
     mount()
     await user.click(await screen.findByRole('button', { name: 'LBL-1 işlemleri' }))
     expect(within(screen.getByRole('list', { name: 'LBL-1 için işlemler' })).getAllByRole('link').map((link) => link.textContent))
-      .toEqual(['Etiket 360’ı aç', 'Tahsisi görüntüle / revize et', 'Etiket / lot soy ağacı'])
+      .toEqual(['Etiket 360’ı aç', 'Etiket bas', 'Tahsisi görüntüle / revize et', 'Etiket / lot soy ağacı'])
   })
 
   it('opens the allocation panel in release mode from the release action, focused on the row label', async () => {
@@ -226,6 +234,29 @@ describe('AT-063 ST-01 row actions', () => {
     await user.click(screen.getByRole('link', { name: 'Üretim planla' }))
     await screen.findByRole('heading', { level: 1, name: 'Yeni taslak plan' })
     expect(address()).toBe(`/uretim/plan/yeni?etiket=${LABEL}&kod=LBL-1`)
+  })
+
+  it('E-10: opens ST-02 at the label print panel, focused on the row label', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'LBL-1 işlemleri' }))
+    await user.click(screen.getByRole('link', { name: 'Etiket bas' }))
+    await screen.findByRole('heading', { level: 1, name: 'LBL-1' })
+    expect(address()).toBe(`/stok/etiket/${LABEL}?islem=etiket-bas`)
+    const target = document.getElementById('islem-etiket-bas')
+    await waitFor(() => expect(document.activeElement).toBe(target))
+    expect(within(target!).getByRole('region', { name: 'Etiket yazdırma' })).toBeTruthy()
+    expect(screen.queryByText('İstenen işlem bu etikette sizin için açık değil; etiket bilgileri gösteriliyor.')).toBeNull()
+  })
+
+  it('E-10: opens the transfer planning screen with the row label code, only for the transfer write', async () => {
+    shell.capabilities = [INVENTORY_STOCK_POSITIONS_CAPABILITY, INVENTORY_TRANSFER_PLANNING_CAPABILITY]
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'LBL-1 işlemleri' }))
+    await user.click(screen.getByRole('link', { name: 'Transfer planla' }))
+    await screen.findByRole('heading', { level: 1, name: 'Transfer planlama' })
+    expect(address()).toBe('/stok/transferler/planla?etiket=LBL-1')
   })
 
   it('draws no menu at all when no action is permitted', async () => {

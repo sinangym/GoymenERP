@@ -66,7 +66,7 @@ export const WORK_CENTER_CAPACITY_TEXT = {
   saved: 'Değişiklik kaydedildi.',
   savedReplay: 'Bu işlem daha önce kaydedilmişti; sonuç yeniden gösterildi.',
   unknownOutcome:
-    'Sonuç alınamadı; işlem uygulanmış olabilir. "Aynı işlemi yeniden dene" aynı işlem anahtarıyla gönderir ve iki kez uygulanmaz.',
+    'Sonuç alınamadı; işlem uygulanmış olabilir. Bu ekrandaki “Aynı işlemi yeniden dene” düğmesini kullanın; yeni işlem başlatmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   staleReloaded: 'Kayıt siz açtıktan sonra değişti. Güncel hâli yüklendi; değişikliği yeniden yapın.',
   workCenterGone: 'İş merkezi bu şirkette bulunamadı. Liste yeniden yüklendi.',
 } as const
@@ -105,7 +105,7 @@ export function workCenterCapacityRefusalText(status: number, code: string | nul
     case WORK_CENTER_CAPACITY_PROBLEM.workCenterNotFound:
       return WORK_CENTER_CAPACITY_TEXT.workCenterGone
     case WORK_CENTER_CAPACITY_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açıp tekrar deneyin.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açıp tekrar deneyin.'
     case WORK_CENTER_CAPACITY_PROBLEM.versionConflict:
       return WORK_CENTER_CAPACITY_TEXT.staleReloaded
     case WORK_CENTER_CAPACITY_PROBLEM.providerUnavailable:

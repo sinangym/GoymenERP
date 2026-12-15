@@ -104,8 +104,8 @@ describe('plan rejection and cancellation', () => {
     await user.click(await screen.findByRole('button', { name: 'Planı reddet' }))
     await user.type(screen.getByLabelText('Gerekçe'), 'Neden')
     await user.click(screen.getByRole('button', { name: 'Reddi gönder' }))
-    expect(await screen.findByText(/Plan reddinin sonucu bilinmiyor/)).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    expect(await screen.findByText(/Plan reddinin sonucu belirsiz/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     expect(await screen.findByText('Plan zaten iptal edilmiş; yeni karar verilemez.')).toBeTruthy()
     const [first, second] = requestsFor(recorded, '/rejection', 'POST')

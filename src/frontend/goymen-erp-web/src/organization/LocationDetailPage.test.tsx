@@ -325,10 +325,10 @@ describe('the two different 409s get different recoveries', () => {
     await fillAndSubmit()
 
     expect(
-      await screen.findByText('Bu işlem anahtarı farklı bir istekle kullanılmış'),
+      await screen.findByText('Bu işlem farklı içerikle daha önce gönderilmiş'),
     ).toBeTruthy()
     // No same-key retry is offered for this one: it cannot succeed.
-    expect(screen.queryByRole('button', { name: /Aynı işlem anahtarıyla/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Aynı işlemi tekrar gönder/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Güncel kaydı yükle' })).toBeTruthy()
   })
 })
@@ -349,7 +349,7 @@ describe('an unknown outcome', () => {
     await fillAndSubmit()
 
     expect(await screen.findByText(/sonuç bilinmiyor/)).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Aynı işlemi tekrar gönder/ }))
 
     await waitFor(() => expect(commandCalls(recorded)).toHaveLength(2))
     const [first, second] = commandCalls(recorded)
@@ -433,7 +433,7 @@ describe('an unresolved attempt cannot become a second command', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).queryByRole('button', { name: ACTION })).toBeNull()
     expect(
-      within(dialog).getByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }),
+      within(dialog).getByRole('button', { name: /Aynı işlemi tekrar gönder/ }),
     ).toBeTruthy()
   })
 
@@ -455,7 +455,7 @@ describe('an unresolved attempt cannot become a second command', () => {
 
     // And the ONE way forward still uses the original key.
     await userEvent.click(
-      screen.getByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }),
+      screen.getByRole('button', { name: /Aynı işlemi tekrar gönder/ }),
     )
     await waitFor(() => expect(commandCalls(recorded)).toHaveLength(2))
     const [first, second] = commandCalls(recorded)
@@ -470,7 +470,7 @@ describe('an unresolved attempt cannot become a second command', () => {
     expect(await screen.findByText(/sonuç bilinmiyor/)).toBeTruthy()
 
     await userEvent.click(
-      screen.getByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }),
+      screen.getByRole('button', { name: /Aynı işlemi tekrar gönder/ }),
     )
 
     // The refusal is shown...
@@ -494,7 +494,7 @@ describe('an unresolved attempt cannot become a second command', () => {
     renderAt(PATH)
     await fillAndSubmit()
     await userEvent.click(
-      await screen.findByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }),
+      await screen.findByRole('button', { name: /Aynı işlemi tekrar gönder/ }),
     )
 
     expect(await screen.findByText('Bulunamadı')).toBeTruthy()
@@ -722,7 +722,7 @@ describe('the unresolved attempt survives the component lifecycle', () => {
 
     expect(await screen.findByText(/sonuç bilinmiyor/)).toBeTruthy()
     const resend = await screen.findByRole('button', {
-      name: /Aynı işlem anahtarıyla tekrar gönder/,
+      name: /Aynı işlemi tekrar gönder/,
     })
     await userEvent.click(resend)
 
@@ -768,7 +768,7 @@ describe('the unresolved attempt survives the component lifecycle', () => {
     const originalKey = commandCalls(recorded)[0].headers['Idempotency-Key']
 
     await userEvent.click(
-      screen.getByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }),
+      screen.getByRole('button', { name: /Aynı işlemi tekrar gönder/ }),
     )
 
     // The shell closed the feature — that part is the boundary doing its job.
@@ -900,7 +900,7 @@ describe('recovery after a fresh capability generation', () => {
 
     expect(await screen.findByText(/sonuç bilinmiyor/)).toBeTruthy()
     await userEvent.click(
-      await screen.findByRole('button', { name: /Aynı işlem anahtarıyla tekrar gönder/ }),
+      await screen.findByRole('button', { name: /Aynı işlemi tekrar gönder/ }),
     )
 
     await waitFor(() => expect(commandCalls(recorded)).toHaveLength(2))

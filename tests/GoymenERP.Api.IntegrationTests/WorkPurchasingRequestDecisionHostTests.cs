@@ -151,7 +151,7 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
                 return new(new(new(ResultId, ResultCompany, OrderState, "9", Company, Company, null,
                     new DateOnly(2026, 11, 27), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1), []), true, "SENTETIK-original");
             }
-            ((NativeOwnerProxy)(object)owner).Handler = (method, args) => method.Name == "ApproveOrderAsync"
+            ((NativeOwnerProxy)(object)owner).Handler = (method, args) => method.Name is "ApproveOrderAsync" or "RejectOrderAsync"
                 ? AnswerOrder(method, args) : AnswerRequest(method, args);
             var serviceOwner = DispatchProxy.Create<IPurchaseServiceOrderServiceV1, NativeOwnerProxy>();
             async Task<PurchaseServiceOrderResponseV1> AnswerService(MethodInfo method, object?[] args)

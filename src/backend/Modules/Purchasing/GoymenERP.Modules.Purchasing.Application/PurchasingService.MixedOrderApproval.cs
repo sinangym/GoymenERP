@@ -28,11 +28,13 @@ public sealed partial class PurchasingService
         catch (PurchasingVersionConflictException)
         { return await Terminal(new(409, PurchasingProblemCodesV1.VersionConflict, [new("expectedVersion", "version_conflict")])); }
         catch (PurchasingRuleException failure) when (failure.Code is PurchasingRuleCodes.OrderNotDraft or PurchasingRuleCodes.OrderExchangeRateRequired
-            or PurchasingRuleCodes.OrderSameActor or PurchasingRuleCodes.OrderMakerUnknown)
+            or PurchasingRuleCodes.OrderSameActor or PurchasingRuleCodes.OrderMakerUnknown or PurchasingRuleCodes.OrderRejected)
         {
             var code = failure.Code switch
             {
                 PurchasingRuleCodes.OrderNotDraft => PurchasingProblemCodesV1.OrderState,
+                // KLN-D130: a rejected order went back to its preparer; terminal for this key.
+                PurchasingRuleCodes.OrderRejected => PurchasingProblemCodesV1.OrderRejected,
                 PurchasingRuleCodes.OrderExchangeRateRequired => PurchasingProblemCodesV1.OrderExchangeRateRequired,
                 PurchasingRuleCodes.OrderSameActor => PurchasingProblemCodesV1.OrderSameActor,
                 _ => PurchasingProblemCodesV1.OrderMakerUnknown,

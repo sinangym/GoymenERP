@@ -1,7 +1,8 @@
 /**
- * Premium Glass A-PG4 (SINAN-CEVAP #1189, 10 Dec 2026 — C-PG1: the switch is visible to everyone from day one; off by
- * default for every user). The viewer's own choice, kept in this browser only: `goy.ui.glass` = `off` | `soft`.
- * Anything else (missing, unknown, unreadable storage) is `off`. `data-goy-glass` is set on <html> only for `soft`;
+ * Premium Glass A-PG4 (SINAN-CEVAP #1189, 10 Dec 2026 — C-PG1: the switch is visible to everyone from day one).
+ * Default ON since SINAN-CEVAP #1189 7699096055 md.4 (14 Dec 2026): Premium Glass is the default look and the user can
+ * turn it off from the user menu. The viewer's own choice, kept in this browser only: `goy.ui.glass` = `off` | `soft`.
+ * Only a saved `off` turns it off; anything else (missing, unknown, unreadable storage) is the default `soft`. `data-goy-glass` is set on <html> only for `soft`;
  * themes/glass.css does the rest and falls back to solid on the user's transparency, contrast and colour settings.
  */
 export type GlassPreference = 'off' | 'soft'
@@ -11,9 +12,9 @@ const ATTRIBUTE = 'data-goy-glass'
 
 export function readGlassPreference(): GlassPreference {
   try {
-    return window.localStorage.getItem(GLASS_PREFERENCE_KEY) === 'soft' ? 'soft' : 'off'
+    return window.localStorage.getItem(GLASS_PREFERENCE_KEY) === 'off' ? 'off' : 'soft'
   } catch {
-    return 'off'
+    return 'soft'
   }
 }
 

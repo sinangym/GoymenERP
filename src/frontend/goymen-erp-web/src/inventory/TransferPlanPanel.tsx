@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useLocation } from 'react-router'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability, type ShellState } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
@@ -13,6 +14,7 @@ import { beginTransferPlanAttempt, differentTransferPlanTarget, fetchTransferPla
   type TransferPlanDestination, type TransferPlanLabel, type TransferPlanSnapshot } from './transferPlanApi'
 import { transferDispatchUtc } from './transferDispatchApi'
 import { TRANSFER_PLAN_TEXT as T } from './transferPlanText'
+import { parseTransferPlanLabel } from './capabilities'
 import styles from './inventory.module.css'
 
 interface Props { readonly onPlanned: (transferId: string) => void }
@@ -33,7 +35,10 @@ function Workspace({ onPlanned, shell, namespace, companyId, actorId }: Props & 
     () => transferPlanAttempt(binding), () => transferPlanAttempt(null))
   const frozen = transferPlanFrozen(attempt); const alive = useRef(false)
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; leaveTransferPlanAttempt(binding) } }, [binding])
-  const [labelDraft, setLabelDraft] = useState(''); const [labelSearch, setLabelSearch] = useState<string | null>(null)
+  // E-10: a label code carried from an ST-01 row starts the label search; the one candidate with exactly that code is ticked once.
+  const location = useLocation(); const [carried] = useState(() => parseTransferPlanLabel(location.search))
+  const [preselect, setPreselect] = useState(carried)
+  const [labelDraft, setLabelDraft] = useState(carried ?? ''); const [labelSearch, setLabelSearch] = useState<string | null>(carried)
   const [destinationDraft, setDestinationDraft] = useState(''); const [destinationSearch, setDestinationSearch] = useState<string | null>(null)
   const [selected, setSelected] = useState<readonly TransferPlanLabel[]>([])
   const [target, setTarget] = useState<TransferPlanDestination | null>(null)
@@ -56,8 +61,15 @@ function Workspace({ onPlanned, shell, namespace, companyId, actorId }: Props & 
   const currentTarget = target === null || targetRows?.items.some((current) => JSON.stringify(current) === JSON.stringify(target)) === true
   const stale = !currentSelection || !currentTarget
   const ready = !frozen && !labels.isFetching && !destinations.isFetching && sourceRows !== null && targetRows !== null && !stale
+  if (preselect !== null && (frozen || (!labels.isFetching && sourceRows !== null))) {
+    // Consumed on the first answer: only an unambiguous, plannable exact match is ticked; anything else leaves the choice open.
+    setPreselect(null)
+    const matches = sourceRows?.items.filter((row) => row.labelCode === preselect) ?? []
+    if (!frozen && selected.length === 0 && matches.length === 1 && positiveTransferPlanKg(matches[0].physicalKg)) setSelected([matches[0]])
+  }
   function search(event: FormEvent, side: 'labels' | 'destinations') {
     event.preventDefault(); if (frozen) return
+    if (side === 'labels') setPreselect(null)
     const value = (side === 'labels' ? labelDraft : destinationDraft).trim()
     if (value.length > (side === 'labels' ? 64 : 200) || /[\u0000-\u001f\u007f-\u009f]/.test(value)) { setError(T.queryInvalid); return }
     setError(null)
@@ -66,7 +78,7 @@ function Workspace({ onPlanned, shell, namespace, companyId, actorId }: Props & 
   }
   function refresh() {
     if (frozen) return
-    setSelected([]); setTarget(null); setError(null); void labels.refetch(); void destinations.refetch()
+    setPreselect(null); setSelected([]); setTarget(null); setError(null); void labels.refetch(); void destinations.refetch()
   }
   function select(row: TransferPlanLabel, checked: boolean) {
     if (frozen || labels.isFetching) return
