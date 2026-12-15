@@ -68,6 +68,11 @@ public sealed record CashTransferPreviewResult(
     IReadOnlyList<ValidationIssue> Issues,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashTransferExchangeSnapshotV1? Exchange = null);
 
+/// <summary>
+/// The view of a transfer. <see cref="Approval"/> is present only on a virman recorded under FNS-D208 (record first, then a
+/// different person approves or rejects); a currency exchange and a virman recorded before that rule omit it (their shape,
+/// and every hash bound to it, are unchanged). <see cref="Version"/> is 1 while the virman waits and 2 once it is decided.
+/// </summary>
 public sealed record CashTransferView(
     Guid Id,
     Guid CompanyId,
@@ -77,7 +82,53 @@ public sealed record CashTransferView(
     bool TransferConfirmed,
     string Version,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashTransferExchangeSnapshotV1? Exchange = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashTransferApprovalView? Approval = null);
+
+/// <summary>FNS-D208: where a recorded virman stands in its post-record approval.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CashTransferApprovalStatusV1>))]
+public enum CashTransferApprovalStatusV1 { Pending = 1, Approved = 2, Rejected = 3 }
+
+/// <summary>
+/// FNS-D208/D213/D215: a recorded virman's approval. The decider is never the recorder. A rejection is the one decider's
+/// decision; it writes its own reversal ("ret ters kaydı") dated <paramref name="ReversalOccurredOn"/>, the company business
+/// day of the rejection, and keeps its reason. Null decision fields while the virman waits.
+/// </summary>
+public sealed record CashTransferApprovalView(
+    CashTransferApprovalStatusV1 Status,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc,
+    string? RejectionReason,
+    DateOnly? ReversalOccurredOn);
+
+/// <summary>FNS-D208: another person approves a recorded virman at its current version. The approval moves no money.</summary>
+public sealed record ApproveCashTransferRequest(Guid TransferId, string ExpectedVersion);
+
+/// <summary>
+/// FNS-D213/D215: another person rejects a recorded virman with a reason. The request carries no date: the reversal is booked
+/// on the rejection day, the company business day (Europe/Istanbul) of the server clock at the decision, under the balance
+/// guard of that day (FNS-D11).
+/// </summary>
+public sealed record RejectCashTransferRequest(Guid TransferId, string ExpectedVersion, string Reason);
+
+/// <summary>
+/// FNS-D208/D210/D213/D215: the decision after a virman is recorded, under <c>finance.cash-transfers.approve</c>. Each answer
+/// carries the transfer's view with its approval.
+/// </summary>
+public interface ICashTransferApprovalService
+{
+    Task<CashTransferCommandResult> ApproveAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        ApproveCashTransferRequest request,
+        CancellationToken cancellationToken);
+
+    Task<CashTransferCommandResult> RejectAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        RejectCashTransferRequest request,
+        CancellationToken cancellationToken);
+}
 
 public sealed record CashTransferPage(
     Guid CompanyId,

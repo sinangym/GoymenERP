@@ -28,8 +28,17 @@ internal static class FinanceFinancialMovementOutboxV1
 
     internal static void Transfer(FinanceDbContext database, FinanceContext context, CashTransferView source)
     {
+        // FNS-D208: a virman under the record-then-approve rule is published once, by the approval of a person other than
+        // its recorder (never while it waits or after its rejection); a virman without that rule by its recorder.
+        var publisher = source.Approval switch
+        {
+            null => source.RecordedBy,
+            { Status: CashTransferApprovalStatusV1.Approved, DecidedBy: { } decider, DecidedAtUtc: not null,
+                RejectionReason: null, ReversalOccurredOn: null } when decider != source.RecordedBy => decider,
+            _ => null,
+        };
         if (source.Preparation.Kind != CashTransferKind.SameCurrency || !source.TransferConfirmed
-            || source.RecordedBy != context.ActorId || source.Preparation.Rate is not null
+            || publisher is null || publisher != context.ActorId || source.Preparation.Rate is not null
             || source.Preparation.SourceMoney != source.Preparation.TargetMoney)
             throw new InvalidOperationException("Only a confirmed same-currency transfer is published by this contract.");
         var id = Guid.NewGuid();

@@ -4528,6 +4528,71 @@ public static partial class FinanceEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpServiceUnavailable();
 
+        // FNS-D208/D210: a recorded virman is approved by a holder of finance.cash-transfers.approve who did not record it
+        // (the recorder is a 403). The approval moves no money.
+        endpoints.MapPost(CashTransfersPath + "/{transferId:guid}/approval", async (
+                Guid transferId, HttpContext httpContext, ICashTransferApprovalService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<ApproveCashTransferRequest>(httpContext, cancellationToken) is not { } request)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                if (request.TransferId != transferId) return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                var result = await service.ApproveAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("ApproveFinanceCashTransferV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<ApproveCashTransferRequest>("application/json")
+            .Produces<CashTransferCommandResult>(StatusCodes.Status200OK)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // FNS-D213/D215: the rejection of a recorded virman writes its own reversal on the rejection day — the company
+        // business day of the server clock; the body carries no date — under the target account's balance guard of that day
+        // (FNS-D11). The recorder is a 403.
+        endpoints.MapPost(CashTransfersPath + "/{transferId:guid}/rejection", async (
+                Guid transferId, HttpContext httpContext, ICashTransferApprovalService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<RejectCashTransferRequest>(httpContext, cancellationToken) is not { } request)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                if (request.TransferId != transferId) return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                var result = await service.RejectAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("RejectFinanceCashTransferV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<RejectCashTransferRequest>("application/json")
+            .Produces<CashTransferCommandResult>(StatusCodes.Status200OK)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
         endpoints.MapGet(CashTransfersPath, async (
                 [FromQuery] string? cursor, HttpContext httpContext, ICashTransferService service,
                 ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,

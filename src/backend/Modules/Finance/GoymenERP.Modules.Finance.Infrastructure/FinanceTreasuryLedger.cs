@@ -192,6 +192,36 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             }
         }
 
+        // FNS-D213/D215: a rejected virman's own reversal, dated its rejection day, brings the source leg back to the source
+        // account and takes the target leg out of the target account. The legs are the transfer's own (joined, not copied);
+        // the transfer itself stays on its own day above, so past days do not change.
+        var reversals = await (
+                from decision in dbContext.CashTransferDecisions.AsNoTracking()
+                join transfer in dbContext.CashTransfers.AsNoTracking()
+                    on new { decision.CompanyId, Id = decision.TransferId } equals new { transfer.CompanyId, transfer.Id }
+                where decision.CompanyId == companyId && decision.Decision == CashTransferDecisions.Rejected
+                    && ((transfer.SourceKind == transferKind && transfer.SourceAccountId == accountId)
+                        || (transfer.TargetKind == transferKind && transfer.TargetAccountId == accountId))
+                select new { decision.ReversalOccurredOn, transfer.SourceKind, transfer.SourceAccountId, transfer.SourceCurrencyId,
+                    transfer.SourceAmountText, transfer.TargetKind, transfer.TargetAccountId, transfer.TargetCurrencyId,
+                    transfer.TargetAmountText })
+            .ToListAsync(cancellationToken);
+        foreach (var row in reversals)
+        {
+            if (row.ReversalOccurredOn is not { } reversedOn) return null;
+            if (throughDate.HasValue && reversedOn > throughDate.Value) continue;
+            if (row.SourceKind == transferKind && row.SourceAccountId == accountId)
+            {
+                if (row.SourceCurrencyId != currencyId) return null;
+                incoming.Add(row.SourceAmountText);
+            }
+            if (row.TargetKind == transferKind && row.TargetAccountId == accountId)
+            {
+                if (row.TargetCurrencyId != currencyId) return null;
+                outgoing.Add(row.TargetAmountText);
+            }
+        }
+
         return FinanceTreasuryBalance.TryCreate(incoming, outgoing);
 
         // A manual payment of this kind is an outflow of its account; its approved reversal brings the amount back.

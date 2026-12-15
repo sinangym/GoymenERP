@@ -767,6 +767,14 @@ public static class ErpPermissions
     public const string FinanceCashTransfersCommit = "finance.cash-transfers.commit";
 
     /// <summary>
+    /// FNS-D208 / FNS-D210 (Sinan, 14 December 2026): the approval AFTER a same-currency virman is recorded. The virman is
+    /// recorded first and changes the balances at once; another person (never the recorder) then approves it or rejects it,
+    /// the rejection writing its own reversal on the rejection day (FNS-D213/D215). Registered, not granted: no seeded role
+    /// and no user receives it, and the grant is a human gate (NEEDS-SINAN on the grant card). Company-wide only. Not Critical.
+    /// </summary>
+    public const string FinanceCashTransfersApprove = "finance.cash-transfers.approve";
+
+    /// <summary>
     /// AI-D43 (WP-A3c): the treasury (kasa/banka) account balance read from the internal Finance ledger, with the latest
     /// bank statement comparison. Company-wide, not Critical; registration grants nothing (grants are a human gate).
     /// </summary>
@@ -2161,6 +2169,7 @@ public static class ErpPermissions
         FinanceExpensePaymentRecord,
         FinanceCashTransfersRead,
         FinanceCashTransfersCommit,
+        FinanceCashTransfersApprove,
         FinanceTreasuryBalanceRead,
         FinanceCustomerInstrumentRead,
         FinanceCustomerInstrumentAmountRead,
@@ -2505,6 +2514,7 @@ public static class ErpPermissions
         FinanceExpensePaymentRecord,
         FinanceCashTransfersRead,
         FinanceCashTransfersCommit,
+        FinanceCashTransfersApprove,
         FinanceTreasuryBalanceRead,
         FinanceCustomerInstrumentRead,
         FinanceCustomerInstrumentAmountRead,
