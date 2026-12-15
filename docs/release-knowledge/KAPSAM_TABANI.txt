@@ -1,0 +1,1283 @@
+# AI-D86 donmuş kapsam tabanı: bu listedeki ekran ve uç noktalar AI-D86'dan önce vardı.
+# Yeni öğe buraya değil, KAPSAM.csv'ye yazılır. Üretici: tools/check_ai_knowledge_coverage.py
+ekran accounting/AccountPlanPage.tsx
+ekran accounting/CogsMappingPage.tsx
+ekran accounting/FiscalClassificationPage.tsx
+ekran accounting/FiscalCorrectionPanel.tsx
+ekran accounting/InventoryCostProposalsPage.tsx
+ekran accounting/InvoiceLineCogsCorrectionPage.tsx
+ekran accounting/JournalPages.tsx
+ekran accounting/JournalReversalPages.tsx
+ekran accounting/ManufacturingCostDifferencesPage.tsx
+ekran accounting/NormalJournalDraftPages.tsx
+ekran accounting/PeriodProposePage.tsx
+ekran accounting/PeriodsPage.tsx
+ekran accounting/PostingQueuesPage.tsx
+ekran accounting/SourceVouchersPage.tsx
+ekran accounting/TrialBalancePage.tsx
+ekran audit/AuditLogPage.tsx
+ekran cari/CariContactEditPage.tsx
+ekran cari/CariCreatePage.tsx
+ekran cari/CariCustomerGroupsPage.tsx
+ekran cari/CariDetailPage.tsx
+ekran cari/CariLinkWorkspacePage.tsx
+ekran cari/CariListPage.tsx
+ekran cari/CariOpeningBatchApprovalPage.tsx
+ekran cari/CariOpeningBatchPage.tsx
+ekran cari/CariOpeningBatchStatusPage.tsx
+ekran documents/DocumentBrandingPage.tsx
+ekran finance/AllocationPages.tsx
+ekran finance/BankAccountProposePage.tsx
+ekran finance/BankAccountsPage.tsx
+ekran finance/BankStatementPage.tsx
+ekran finance/CashAccountsPage.tsx
+ekran finance/CashExchangeBookValuePage.tsx
+ekran finance/CashTransferPage.tsx
+ekran finance/CollateralPage.tsx
+ekran finance/CreditAccountsPage.tsx
+ekran finance/CreditLimitPage.tsx
+ekran finance/CustomerInstrumentPortfolioPage.tsx
+ekran finance/ExpensePaymentPage.tsx
+ekran finance/GivenInstrumentsPage.tsx
+ekran finance/ManualBankPaymentPages.tsx
+ekran finance/ManualBankPaymentStartPage.tsx
+ekran finance/OfficialInvoiceImportApprovalsPage.tsx
+ekran finance/OfficialInvoiceImportPanel.tsx
+ekran finance/OfficialInvoiceImportUploadPage.tsx
+ekran finance/OfficialSalesInvoicesPage.tsx
+ekran finance/OpenItemReadPage.tsx
+ekran finance/OpeningBalancePage.tsx
+ekran finance/PartyBalanceTransferPage.tsx
+ekran finance/PartyLedgerWorkspacePage.tsx
+ekran finance/ReceiptPages.tsx
+ekran finance/ReversalApprovalsPage.tsx
+ekran finance/TreasuryDeskPage.tsx
+ekran finance/financePort.tsx
+ekran identity/ChangePasswordPage.tsx
+ekran identity/IdentityAccessPage.tsx
+ekran identity/IdentityRoleDetailPage.tsx
+ekran identity/IdentityUserManagementPage.tsx
+ekran identity/LocalTwoFactorPage.tsx
+ekran identity/LoginPage.tsx
+ekran inventory/InventoryFutureAllocationPage.tsx
+ekran inventory/InventoryLabelDetailPage.tsx
+ekran inventory/InventoryLabelTracePage.tsx
+ekran inventory/InventoryMovementTimelinePage.tsx
+ekran inventory/InventoryOpeningBatchApprovalPage.tsx
+ekran inventory/InventoryOpeningBatchPage.tsx
+ekran inventory/InventoryOpeningBatchStatusPage.tsx
+ekran inventory/InventoryOpeningCreatePage.tsx
+ekran inventory/InventoryOpeningDetailPage.tsx
+ekran inventory/InventoryOpeningHomePage.tsx
+ekran inventory/InventoryShortageWarningPage.tsx
+ekran inventory/InventoryStockPositionPage.tsx
+ekran inventory/InventoryTransferPage.tsx
+ekran inventory/NegativeStockAttemptPage.tsx
+ekran inventory/SubcontractAllocationReleasePage.tsx
+ekran logistics/InstructionCreatePage.tsx
+ekran logistics/InstructionDetailPage.tsx
+ekran logistics/InstructionListPage.tsx
+ekran logistics/OperationsWorkPage.tsx
+ekran logistics/PlanExcessApprovalPage.tsx
+ekran logistics/SubcontractDeliveryPages.tsx
+ekran logistics/TransferDeparturePage.tsx
+ekran manufacturing/OrderDetailPage.tsx
+ekran manufacturing/OrderListPage.tsx
+ekran manufacturing/PlanCreatePage.tsx
+ekran manufacturing/PlanDetailPage.tsx
+ekran manufacturing/PlanListPage.tsx
+ekran manufacturing/ScrapPriceListPage.tsx
+ekran organization/CompanySetupPage.tsx
+ekran organization/CompanyTaxIdPage.tsx
+ekran organization/LocationDetailPage.tsx
+ekran organization/OrganizationSettingsPage.tsx
+ekran organization/WorkCenterDetailPage.tsx
+ekran organization/WorkCenterListPage.tsx
+ekran product/PendingAttemptDiscardObserver.tsx
+ekran product/ProductCreatePage.tsx
+ekran product/ProductDetailPage.tsx
+ekran product/ProductEditPage.tsx
+ekran product/ProductImportPage.tsx
+ekran product/ProductListPage.tsx
+ekran product/paintMemberships/PaintMembershipPage.tsx
+ekran product/priceLists/PriceListCreatePage.tsx
+ekran product/priceLists/PriceListDetailPage.tsx
+ekran product/priceLists/PriceListListPage.tsx
+ekran purchasing/AdditionalCostPage.tsx
+ekran purchasing/IncomingInvoicePages.tsx
+ekran purchasing/PurchaseOrderCreatePage.tsx
+ekran purchasing/PurchaseOrderDetailPage.tsx
+ekran purchasing/PurchaseOrderListPage.tsx
+ekran purchasing/PurchaseRequestCreatePage.tsx
+ekran purchasing/PurchaseRequestDetailPage.tsx
+ekran purchasing/PurchaseRequestListPage.tsx
+ekran purchasing/ServiceOrderPages.tsx
+ekran purchasing/UnorderedAcceptancePage.tsx
+ekran purchasing/UnorderedServiceControlPage.tsx
+ekran reporting/AuditorPackagePage.tsx
+ekran reporting/ReportCenterPage.tsx
+ekran reporting/ReportRunPage.tsx
+ekran sales/SalesApprovalsPage.tsx
+ekran sales/SalesControlCenterPage.tsx
+ekran sales/SalesCustomerReturnCreatePage.tsx
+ekran sales/SalesCustomerReturnDetailPage.tsx
+ekran sales/SalesCustomerReturnListPage.tsx
+ekran sales/SalesDispatchListPage.tsx
+ekran sales/SalesDraftCreatePage.tsx
+ekran sales/SalesDraftDetailPage.tsx
+ekran sales/SalesDraftListPage.tsx
+ekran sales/SalesInvoiceCandidatesPage.tsx
+ekran sales/SalesInvoiceListPage.tsx
+ekran sales/SalesOfficialInvoiceCancellationPage.tsx
+ekran sales/SalesPoolRoute.tsx
+ekran sales/SalesPriceControlPage.tsx
+ekran sales/SalesQuoteCreatePage.tsx
+ekran sales/SalesQuoteDetailPage.tsx
+ekran sales/SalesQuoteListPage.tsx
+ekran sales/SalesReportsPage.tsx
+ekran sales/SalesRequestCreatePage.tsx
+ekran sales/SalesRequestDetailPage.tsx
+ekran sales/SalesRequestListPage.tsx
+ekran search/GlobalSearchPage.tsx
+ekran search/SearchRoute.tsx
+ekran settings/AiGatewayPage.tsx
+ekran settings/CollateralPoliciesPage.tsx
+ekran settings/CollateralTypesPage.tsx
+ekran settings/DocumentNumberSeriesPage.tsx
+ekran settings/ExchangeRatesPage.tsx
+ekran settings/FinanceOpeningPeriodPage.tsx
+ekran settings/FinancePoliciesPage.tsx
+ekran settings/LegalDeadlineCalendarPage.tsx
+ekran settings/LegalDeadlinesPage.tsx
+ekran settings/LoginRateLimitPage.tsx
+ekran settings/ManufacturingProfilePage.tsx
+ekran settings/MoneyProfilePage.tsx
+ekran settings/OperationalPolicyPage.tsx
+ekran settings/PurchaseInvoiceVariancePolicyPage.tsx
+ekran settings/ReferenceListPage.tsx
+ekran settings/SalesContractDiscountLimitPage.tsx
+ekran settings/SalesDiscountLimitsPage.tsx
+ekran settings/SalesPolicyApprovalThresholdsPage.tsx
+ekran settings/SalesPolicyDeliveryTolerancePage.tsx
+ekran settings/SubcontractTaxDefaultPage.tsx
+ekran settings/TaxMasterPage.tsx
+ekran settings/UnitConversionPolicyPage.tsx
+ekran settings/UnitProfilePage.tsx
+ekran settings/WarehouseTransferScalePage.tsx
+ekran settings/WorkApprovalDurationPage.tsx
+ekran settings/WorkCenterCapacityPage.tsx
+ekran shell/CapabilityRoute.tsx
+ekran shell/SettingsCategoryPage.tsx
+ekran shell/StateBlock.tsx
+ekran work/ApprovalFollowUpPage.tsx
+ekran work/ApprovalInboxPages.tsx
+ekran work/AssistantMemoryPage.tsx
+ekran work/MyTasksPage.tsx
+ekran work/NotificationsPage.tsx
+ekran work/WorkDecisionPage.tsx
+ekran work/WorkManagementPage.tsx
+ekran work/WorkQueuePage.tsx
+uc-nokta GET /api/v1/accounting/account-plan
+uc-nokta GET /api/v1/accounting/approved-source-catalog/packages/{packageId}
+uc-nokta GET /api/v1/accounting/credit-movement-proposals
+uc-nokta GET /api/v1/accounting/finance-journal-sources
+uc-nokta GET /api/v1/accounting/fiscal-classifications/workspace
+uc-nokta GET /api/v1/accounting/fiscal-corrections/pending
+uc-nokta GET /api/v1/accounting/fiscal-corrections/sources
+uc-nokta GET /api/v1/accounting/fiscal-corrections/{id}
+uc-nokta GET /api/v1/accounting/inventory-cost-proposals/{kind}
+uc-nokta GET /api/v1/accounting/inventory-cost-proposals/{kind}/options
+uc-nokta GET /api/v1/accounting/invoice-line-cogs/options
+uc-nokta GET /api/v1/accounting/invoice-line-cogs/source
+uc-nokta GET /api/v1/accounting/invoice-line-cogs/{invoiceId}/lines/{invoiceLineId}
+uc-nokta GET /api/v1/accounting/journals
+uc-nokta GET /api/v1/accounting/journals/{journalId}
+uc-nokta GET /api/v1/accounting/manufacturing-cost-differences
+uc-nokta GET /api/v1/accounting/normal-journal-draft-sources/{sourceId}
+uc-nokta GET /api/v1/accounting/normal-journal-drafts/{draftId}
+uc-nokta GET /api/v1/accounting/normal-journal-drafts/{draftId}/accounts
+uc-nokta GET /api/v1/accounting/periods
+uc-nokta GET /api/v1/accounting/periods/{periodId}
+uc-nokta GET /api/v1/accounting/periods/{periodId}/lifecycle
+uc-nokta GET /api/v1/accounting/posting-account-mappings/active
+uc-nokta GET /api/v1/accounting/posting-account-mappings/workspace
+uc-nokta GET /api/v1/accounting/posting-account-mappings/{mappingVersion}
+uc-nokta GET /api/v1/accounting/posting-queues
+uc-nokta GET /api/v1/accounting/source-vouchers
+uc-nokta GET /api/v1/accounting/trial-balance
+uc-nokta GET /api/v1/ai/answers/{answerId}/feedback
+uc-nokta GET /api/v1/ai/capabilities
+uc-nokta GET /api/v1/ai/knowledge/packages
+uc-nokta GET /api/v1/ai/record-emails/recipient
+uc-nokta GET /api/v1/ai/record-emails/{operationId}
+uc-nokta GET /api/v1/ai/scheduled-task-management
+uc-nokta GET /api/v1/ai/scheduled-tasks
+uc-nokta GET /api/v1/ai/scheduled-tasks/{taskId}
+uc-nokta GET /api/v1/ai/scheduled-tasks/{taskId}/summary
+uc-nokta GET /api/v1/ai/work-commands/{previewId}
+uc-nokta GET /api/v1/ai/work-commands/{previewId}/second-review
+uc-nokta GET /api/v1/audit/events
+uc-nokta GET /api/v1/counterparties
+uc-nokta GET /api/v1/counterparties/company-account-link-candidates
+uc-nokta GET /api/v1/counterparties/customer-groups
+uc-nokta GET /api/v1/counterparties/opening-batches/review-queue
+uc-nokta GET /api/v1/counterparties/opening-batches/{batchId}
+uc-nokta GET /api/v1/counterparties/opening-batches/{batchId}/lines
+uc-nokta GET /api/v1/counterparties/opening-batches/{batchId}/pending-lines
+uc-nokta GET /api/v1/counterparties/opening-batches/{batchId}/review
+uc-nokta GET /api/v1/counterparties/opening-batches/{batchId}/review/lines
+uc-nokta GET /api/v1/counterparties/{partyId}
+uc-nokta GET /api/v1/counterparties/{partyId}/company-account/customer-group
+uc-nokta GET /api/v1/counterparties/{partyId}/company-account/deactivation-warning
+uc-nokta GET /api/v1/counterparties/{partyId}/company-account/e-document
+uc-nokta GET /api/v1/counterparties/{partyId}/contact-information
+uc-nokta GET /api/v1/counterparties/{partyId}/group-company-link
+uc-nokta GET /api/v1/counterparties/{partyId}/group-deactivation-preview
+uc-nokta GET /api/v1/counterparties/{partyId}/ibans
+uc-nokta GET /api/v1/counterparties/{partyId}/identity-history
+uc-nokta GET /api/v1/counterparties/{partyId}/legal-name
+uc-nokta GET /api/v1/counterparties/{partyId}/merge
+uc-nokta GET /api/v1/counterparties/{partyId}/tax-identity
+uc-nokta GET /api/v1/counterparties/{partyId}/trade-name
+uc-nokta GET /api/v1/document-branding/current
+uc-nokta GET /api/v1/document-branding/templates/inventory
+uc-nokta GET /api/v1/document-branding/templates/logistics
+uc-nokta GET /api/v1/document-branding/templates/sales
+uc-nokta GET /api/v1/documents
+uc-nokta GET /api/v1/documents/link-candidates
+uc-nokta GET /api/v1/documents/{id}/content
+uc-nokta GET /api/v1/documents/{id}/versions
+uc-nokta GET /api/v1/documents/{id}/versions/{versionNo}/content
+uc-nokta GET /api/v1/finance/allocations
+uc-nokta GET /api/v1/finance/allocations/{allocationId}
+uc-nokta GET /api/v1/finance/bank-accounts
+uc-nokta GET /api/v1/finance/bank-accounts/currency-candidates
+uc-nokta GET /api/v1/finance/bank-accounts/master
+uc-nokta GET /api/v1/finance/bank-statement-imports
+uc-nokta GET /api/v1/finance/bank-statement-imports/{importId}
+uc-nokta GET /api/v1/finance/cash-accounts
+uc-nokta GET /api/v1/finance/cash-accounts/currency-candidates
+uc-nokta GET /api/v1/finance/cash-accounts/{accountId}
+uc-nokta GET /api/v1/finance/cash-exchanges/book-values
+uc-nokta GET /api/v1/finance/cash-exchanges/book-values/{transferId}
+uc-nokta GET /api/v1/finance/cash-transfers
+uc-nokta GET /api/v1/finance/cash-transfers/account-context
+uc-nokta GET /api/v1/finance/cash-transfers/{transferId}
+uc-nokta GET /api/v1/finance/collaterals/accounts/{companyAccountId}
+uc-nokta GET /api/v1/finance/collaterals/accounts/{companyAccountId}/history
+uc-nokta GET /api/v1/finance/collaterals/bank-candidates
+uc-nokta GET /api/v1/finance/collaterals/currency-candidates
+uc-nokta GET /api/v1/finance/collaterals/type-candidates
+uc-nokta GET /api/v1/finance/credit-accounts
+uc-nokta GET /api/v1/finance/credit-accounts/currency-candidates
+uc-nokta GET /api/v1/finance/credit-accounts/{creditAccountId}
+uc-nokta GET /api/v1/finance/credit-bank-limits
+uc-nokta GET /api/v1/finance/credit-limit-opening-batches/review-queue
+uc-nokta GET /api/v1/finance/credit-limit-opening-batches/{batchId}
+uc-nokta GET /api/v1/finance/credit-limit-opening-batches/{batchId}/lines
+uc-nokta GET /api/v1/finance/credit-limit-opening-batches/{batchId}/pending-lines
+uc-nokta GET /api/v1/finance/credit-limit-opening-batches/{batchId}/review
+uc-nokta GET /api/v1/finance/credit-limit-opening-batches/{batchId}/review/lines
+uc-nokta GET /api/v1/finance/credit-limits
+uc-nokta GET /api/v1/finance/credit-limits/accounts/{companyAccountId}
+uc-nokta GET /api/v1/finance/credit-limits/accounts/{companyAccountId}/history
+uc-nokta GET /api/v1/finance/credit-limits/currency-candidates
+uc-nokta GET /api/v1/finance/credit-movements
+uc-nokta GET /api/v1/finance/customer-instruments
+uc-nokta GET /api/v1/finance/customer-instruments/overdue-endorsements
+uc-nokta GET /api/v1/finance/customer-instruments/risk
+uc-nokta GET /api/v1/finance/customer-instruments/{instrumentId}
+uc-nokta GET /api/v1/finance/customer-instruments/{instrumentId}/allocations
+uc-nokta GET /api/v1/finance/expense-payments
+uc-nokta GET /api/v1/finance/expense-payments/draft-context
+uc-nokta GET /api/v1/finance/expense-payments/expense-items
+uc-nokta GET /api/v1/finance/expense-payments/{paymentId}
+uc-nokta GET /api/v1/finance/fx-valuation
+uc-nokta GET /api/v1/finance/given-instruments
+uc-nokta GET /api/v1/finance/given-instruments/{instrumentId}
+uc-nokta GET /api/v1/finance/instrument-opening-batches/review-queue
+uc-nokta GET /api/v1/finance/instrument-opening-batches/{batchId}
+uc-nokta GET /api/v1/finance/instrument-opening-batches/{batchId}/lines
+uc-nokta GET /api/v1/finance/instrument-opening-batches/{batchId}/pending-lines
+uc-nokta GET /api/v1/finance/instrument-opening-batches/{batchId}/review
+uc-nokta GET /api/v1/finance/instrument-opening-batches/{batchId}/review/lines
+uc-nokta GET /api/v1/finance/manual-bank-payments
+uc-nokta GET /api/v1/finance/manual-bank-payments/reversal-proposals/pending
+uc-nokta GET /api/v1/finance/manual-bank-payments/reversal-proposals/{proposalId}
+uc-nokta GET /api/v1/finance/manual-bank-payments/{paymentId}
+uc-nokta GET /api/v1/finance/manual-receipts
+uc-nokta GET /api/v1/finance/manual-receipts/draft-context
+uc-nokta GET /api/v1/finance/manual-receipts/reversal-proposals/pending
+uc-nokta GET /api/v1/finance/manual-receipts/reversal-proposals/{proposalId}
+uc-nokta GET /api/v1/finance/manual-receipts/{sourceId}
+uc-nokta GET /api/v1/finance/official-invoice-import-batches/pending
+uc-nokta GET /api/v1/finance/official-invoice-import-batches/{batchId}
+uc-nokta GET /api/v1/finance/official-invoice-imports/approved-sources
+uc-nokta GET /api/v1/finance/official-invoice-imports/{batchId}
+uc-nokta GET /api/v1/finance/official-sales-invoices
+uc-nokta GET /api/v1/finance/official-sales-invoices/currency-candidates
+uc-nokta GET /api/v1/finance/official-sales-invoices/{invoiceId}
+uc-nokta GET /api/v1/finance/open-item-opening-batches/review-queue
+uc-nokta GET /api/v1/finance/open-item-opening-batches/{batchId}
+uc-nokta GET /api/v1/finance/open-item-opening-batches/{batchId}/lines
+uc-nokta GET /api/v1/finance/open-item-opening-batches/{batchId}/pending-lines
+uc-nokta GET /api/v1/finance/open-item-opening-batches/{batchId}/review
+uc-nokta GET /api/v1/finance/open-item-opening-batches/{batchId}/review/lines
+uc-nokta GET /api/v1/finance/open-items
+uc-nokta GET /api/v1/finance/open-items/{openItemId}
+uc-nokta GET /api/v1/finance/opening-balances
+uc-nokta GET /api/v1/finance/opening-balances/currency-candidates
+uc-nokta GET /api/v1/finance/opening-balances/period
+uc-nokta GET /api/v1/finance/party-accounts
+uc-nokta GET /api/v1/finance/party-accounts/{partyId}/{companyAccountId}
+uc-nokta GET /api/v1/finance/party-balance
+uc-nokta GET /api/v1/finance/party-balance-transfers/preview
+uc-nokta GET /api/v1/finance/party-balance-transfers/{transferId}
+uc-nokta GET /api/v1/finance/party-credit-panel/parties/{partyId}/accounts/{companyAccountId}
+uc-nokta GET /api/v1/finance/party-ledger
+uc-nokta GET /api/v1/finance/party-offsets/pending
+uc-nokta GET /api/v1/finance/party-offsets/reversals/pending
+uc-nokta GET /api/v1/finance/party-offsets/{offsetId}
+uc-nokta GET /api/v1/finance/payment-allocations
+uc-nokta GET /api/v1/finance/payment-allocations/candidates/{paymentId}
+uc-nokta GET /api/v1/finance/payment-allocations/{allocationId}
+uc-nokta GET /api/v1/finance/realized-exchange-differences
+uc-nokta GET /api/v1/finance/realized-exchange-differences/export
+uc-nokta GET /api/v1/finance/treasury-balances/{kind}/{accountId}
+uc-nokta GET /api/v1/identity/access/grant-requests
+uc-nokta GET /api/v1/identity/access/managed-users
+uc-nokta GET /api/v1/identity/access/roles
+uc-nokta GET /api/v1/identity/access/roles/{roleId}
+uc-nokta GET /api/v1/identity/access/users
+uc-nokta GET /api/v1/identity/access/users/{userId}
+uc-nokta GET /api/v1/identity/company-setup/candidates
+uc-nokta GET /api/v1/identity/me
+uc-nokta GET /api/v1/identity/session/antiforgery
+uc-nokta GET /api/v1/identity/session/two-factor
+uc-nokta GET /api/v1/inventory/label-trace/search
+uc-nokta GET /api/v1/inventory/labels/{labelId}
+uc-nokta GET /api/v1/inventory/labels/{labelId}/balances
+uc-nokta GET /api/v1/inventory/labels/{labelId}/detail
+uc-nokta GET /api/v1/inventory/labels/{labelId}/pdf-template
+uc-nokta GET /api/v1/inventory/labels/{labelId}/physical-allocations
+uc-nokta GET /api/v1/inventory/labels/{labelId}/stock-counts
+uc-nokta GET /api/v1/inventory/labels/{labelId}/stock-scraps
+uc-nokta GET /api/v1/inventory/labels/{labelId}/trace
+uc-nokta GET /api/v1/inventory/movements
+uc-nokta GET /api/v1/inventory/negative-stock-attempts
+uc-nokta GET /api/v1/inventory/opening-batches/review-queue
+uc-nokta GET /api/v1/inventory/opening-batches/{batchId}
+uc-nokta GET /api/v1/inventory/opening-batches/{batchId}/pending-lines
+uc-nokta GET /api/v1/inventory/opening-batches/{batchId}/review
+uc-nokta GET /api/v1/inventory/opening-counts/{countId}
+uc-nokta GET /api/v1/inventory/physical-allocations
+uc-nokta GET /api/v1/inventory/physical-allocations/suggestions
+uc-nokta GET /api/v1/inventory/positions
+uc-nokta GET /api/v1/inventory/references/locations
+uc-nokta GET /api/v1/inventory/references/parent-rolls
+uc-nokta GET /api/v1/inventory/references/product-families
+uc-nokta GET /api/v1/inventory/references/products
+uc-nokta GET /api/v1/inventory/sales-orders/{salesOrderId}/lines/{salesOrderLineId}/future-allocations
+uc-nokta GET /api/v1/inventory/sales-orders/{salesOrderId}/lines/{salesOrderLineId}/future-supply-options
+uc-nokta GET /api/v1/inventory/shortage-warnings
+uc-nokta GET /api/v1/inventory/subcontract-allocations/release-candidates
+uc-nokta GET /api/v1/inventory/transfer-plan-candidates
+uc-nokta GET /api/v1/inventory/transfer-plan-candidates/destinations
+uc-nokta GET /api/v1/inventory/transfer-receipt-documents/by-transfer/{transferId}
+uc-nokta GET /api/v1/inventory/transfer-receipt-work/candidates
+uc-nokta GET /api/v1/inventory/transfers
+uc-nokta GET /api/v1/inventory/transfers/scale-check-review
+uc-nokta GET /api/v1/inventory/transfers/{transferId}
+uc-nokta GET /api/v1/inventory/transfers/{transferId}/receipt-facts
+uc-nokta GET /api/v1/inventory/transfers/{transferId}/receipt-work
+uc-nokta GET /api/v1/inventory/transfers/{transferId}/reversal-facts
+uc-nokta GET /api/v1/logistics/customer-returns/{customerReturnId}
+uc-nokta GET /api/v1/logistics/dispatch-notes
+uc-nokta GET /api/v1/logistics/dispatch-notes/{dispatchNoteId}/weighing-difference
+uc-nokta GET /api/v1/logistics/loading-instructions
+uc-nokta GET /api/v1/logistics/loading-instructions/approved-order-lines
+uc-nokta GET /api/v1/logistics/loading-instructions/{id}
+uc-nokta GET /api/v1/logistics/loading-instructions/{instructionId}/dispatch-notes/{dispatchNoteId}/pdf
+uc-nokta GET /api/v1/logistics/operations-work/purchase
+uc-nokta GET /api/v1/logistics/operations-work/sales
+uc-nokta GET /api/v1/logistics/orders/{salesOrderId}/customer-returns
+uc-nokta GET /api/v1/logistics/plan-excess
+uc-nokta GET /api/v1/logistics/subcontract-deliveries
+uc-nokta GET /api/v1/logistics/subcontract-deliveries/candidates/{salesOrderId}/{salesOrderLineId}
+uc-nokta GET /api/v1/logistics/subcontract-deliveries/sales-lines
+uc-nokta GET /api/v1/logistics/subcontract-deliveries/{instructionId}
+uc-nokta GET /api/v1/logistics/transfer-departures/candidates
+uc-nokta GET /api/v1/logistics/transfer-departures/{transferId}
+uc-nokta GET /api/v1/logistics/transfer-outgoing-documents/by-transfer/{transferId}
+uc-nokta GET /api/v1/manufacturing/orders
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/cost-generations
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/cost-trace
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/lineage
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/mass-balance
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/mass-balance/explanation
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/non-kg-inputs
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/production-cost
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/production-cost-usd
+uc-nokta GET /api/v1/manufacturing/orders/{orderId}/production-cost/explanation
+uc-nokta GET /api/v1/manufacturing/plans
+uc-nokta GET /api/v1/manufacturing/plans/{planId}
+uc-nokta GET /api/v1/manufacturing/plans/{planId}/due-date-suggestion
+uc-nokta GET /api/v1/manufacturing/plans/{planId}/input-availability
+uc-nokta GET /api/v1/manufacturing/plans/{planId}/priority
+uc-nokta GET /api/v1/manufacturing/plans/{planId}/revisions
+uc-nokta GET /api/v1/manufacturing/plans/{planId}/work-center-queue
+uc-nokta GET /api/v1/manufacturing/references/output-locations
+uc-nokta GET /api/v1/manufacturing/references/output-products
+uc-nokta GET /api/v1/manufacturing/references/paint-selections
+uc-nokta GET /api/v1/manufacturing/reports/output-above-input-closures
+uc-nokta GET /api/v1/manufacturing/scrap-prices
+uc-nokta GET /api/v1/organization/companies
+uc-nokta GET /api/v1/organization/company-setup/capabilities
+uc-nokta GET /api/v1/organization/company-setup/companies
+uc-nokta GET /api/v1/organization/company-setup/status
+uc-nokta GET /api/v1/organization/company/tax-id
+uc-nokta GET /api/v1/organization/company/tax-id/corrections
+uc-nokta GET /api/v1/organization/context
+uc-nokta GET /api/v1/organization/locations
+uc-nokta GET /api/v1/organization/locations/{id}
+uc-nokta GET /api/v1/organization/sites
+uc-nokta GET /api/v1/organization/work-centers
+uc-nokta GET /api/v1/organization/work-centers/{id}
+uc-nokta GET /api/v1/organization/work-centers/{id}/calendar
+uc-nokta GET /api/v1/price-lists
+uc-nokta GET /api/v1/price-lists/product-options
+uc-nokta GET /api/v1/price-lists/{priceListId}
+uc-nokta GET /api/v1/product-cogs-classifications/{productId}
+uc-nokta GET /api/v1/product-dimensions/{productId}
+uc-nokta GET /api/v1/product-item-types/{productId}
+uc-nokta GET /api/v1/product-package-standards/approval-state
+uc-nokta GET /api/v1/product-package-standards/current
+uc-nokta GET /api/v1/product-package-standards/imports
+uc-nokta GET /api/v1/product-package-standards/imports/{importId}/report
+uc-nokta GET /api/v1/product-package-standards/pending
+uc-nokta GET /api/v1/product-paint-memberships/candidates
+uc-nokta GET /api/v1/product-paint-memberships/current
+uc-nokta GET /api/v1/product-profile-weight-tables/current
+uc-nokta GET /api/v1/products
+uc-nokta GET /api/v1/products/code-groups
+uc-nokta GET /api/v1/products/duplicate-candidates
+uc-nokta GET /api/v1/products/reference-options
+uc-nokta GET /api/v1/products/{id}
+uc-nokta GET /api/v1/products/{id}/history
+uc-nokta GET /api/v1/purchasing/additional-costs/references
+uc-nokta GET /api/v1/purchasing/additional-costs/sources/{kind}/{orderId}
+uc-nokta GET /api/v1/purchasing/additional-costs/sources/{kind}/{orderId}/costs
+uc-nokta GET /api/v1/purchasing/goods-receipt-label-codes/availability
+uc-nokta GET /api/v1/purchasing/goods-receipt-labels
+uc-nokta GET /api/v1/purchasing/invoice-imports
+uc-nokta GET /api/v1/purchasing/invoice-imports/{id}
+uc-nokta GET /api/v1/purchasing/invoices
+uc-nokta GET /api/v1/purchasing/invoices/duplicate-check
+uc-nokta GET /api/v1/purchasing/invoices/{id}
+uc-nokta GET /api/v1/purchasing/invoices/{id}/duplicates
+uc-nokta GET /api/v1/purchasing/invoices/{id}/lines/{lineId}/additional-cost-candidates
+uc-nokta GET /api/v1/purchasing/invoices/{id}/lines/{lineId}/receipt-candidates
+uc-nokta GET /api/v1/purchasing/invoices/{id}/unordered-match-options
+uc-nokta GET /api/v1/purchasing/invoices/{id}/unordered-service-match-options
+uc-nokta GET /api/v1/purchasing/orders
+uc-nokta GET /api/v1/purchasing/orders/{id}
+uc-nokta GET /api/v1/purchasing/orders/{id}/cancel-impact
+uc-nokta GET /api/v1/purchasing/orders/{id}/exchange-rate
+uc-nokta GET /api/v1/purchasing/orders/{id}/future-allocations
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipt-batches
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipts
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipts/{acceptanceId}
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipts/{acceptanceId}/quantity-comparison
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipts/{acceptanceId}/supplier-return-cost-sources
+uc-nokta GET /api/v1/purchasing/orders/{id}/goods-receipts/{acceptanceId}/supplier-return-lineage-preview
+uc-nokta GET /api/v1/purchasing/orders/{id}/lines/{lineId}/goods-receipt-options
+uc-nokta GET /api/v1/purchasing/orders/{id}/lines/{lineId}/schedule-history
+uc-nokta GET /api/v1/purchasing/orders/{id}/mixed-approval-preview
+uc-nokta GET /api/v1/purchasing/orders/{id}/pdf
+uc-nokta GET /api/v1/purchasing/orders/{id}/service-price-revision-preview
+uc-nokta GET /api/v1/purchasing/orders/{id}/supplier-confirmations
+uc-nokta GET /api/v1/purchasing/orders/{id}/supplier-returns
+uc-nokta GET /api/v1/purchasing/orders/{id}/supplier-returns/{returnId}
+uc-nokta GET /api/v1/purchasing/orders/{id}/supplier-revisions
+uc-nokta GET /api/v1/purchasing/orders/{id}/totals
+uc-nokta GET /api/v1/purchasing/references/currencies
+uc-nokta GET /api/v1/purchasing/references/products
+uc-nokta GET /api/v1/purchasing/requests
+uc-nokta GET /api/v1/purchasing/requests/{id}
+uc-nokta GET /api/v1/purchasing/service-orders
+uc-nokta GET /api/v1/purchasing/service-orders/references
+uc-nokta GET /api/v1/purchasing/service-orders/{id}
+uc-nokta GET /api/v1/purchasing/service-orders/{id}/tax-options
+uc-nokta GET /api/v1/purchasing/unordered-acceptances/form-services
+uc-nokta GET /api/v1/purchasing/unordered-acceptances/form-suppliers
+uc-nokta GET /api/v1/purchasing/unordered-acceptances/form-units
+uc-nokta GET /api/v1/purchasing/unordered-acceptances/product-candidates
+uc-nokta GET /api/v1/purchasing/unordered-acceptances/{acceptanceId}/lines/{acceptanceLineId}
+uc-nokta GET /api/v1/purchasing/unordered-acceptances/{acceptanceId}/lines/{acceptanceLineId}/physical-options
+uc-nokta GET /api/v1/purchasing/unordered-service-controls/{acceptanceId}/{lineId}
+uc-nokta GET /api/v1/reporting/reports
+uc-nokta GET /api/v1/reporting/reports/{reportId}
+uc-nokta GET /api/v1/reporting/saved-views
+uc-nokta GET /api/v1/sales/contracts
+uc-nokta GET /api/v1/sales/contracts/{id}
+uc-nokta GET /api/v1/sales/control-center
+uc-nokta GET /api/v1/sales/customer-returns
+uc-nokta GET /api/v1/sales/customer-returns/{id}
+uc-nokta GET /api/v1/sales/customer-returns/{id}/installments
+uc-nokta GET /api/v1/sales/dispatches
+uc-nokta GET /api/v1/sales/dispatches/{dispatchNoteId}/weighing-difference
+uc-nokta GET /api/v1/sales/drafts
+uc-nokta GET /api/v1/sales/drafts/{id}
+uc-nokta GET /api/v1/sales/drafts/{id}/cancellation
+uc-nokta GET /api/v1/sales/drafts/{id}/cancellation-impact
+uc-nokta GET /api/v1/sales/drafts/{id}/close
+uc-nokta GET /api/v1/sales/drafts/{id}/contract-pdf
+uc-nokta GET /api/v1/sales/drafts/{id}/customer-returns
+uc-nokta GET /api/v1/sales/drafts/{id}/delivery-progress
+uc-nokta GET /api/v1/sales/drafts/{id}/delivery-schedules
+uc-nokta GET /api/v1/sales/drafts/{id}/force-close
+uc-nokta GET /api/v1/sales/drafts/{id}/force-close-impact
+uc-nokta GET /api/v1/sales/drafts/{id}/header
+uc-nokta GET /api/v1/sales/drafts/{id}/invoices
+uc-nokta GET /api/v1/sales/drafts/{id}/kilogram-prices
+uc-nokta GET /api/v1/sales/drafts/{id}/line-pricing
+uc-nokta GET /api/v1/sales/drafts/{id}/lines/{lineId}/margin-explanation
+uc-nokta GET /api/v1/sales/drafts/{id}/lines/{lineId}/price-references
+uc-nokta GET /api/v1/sales/drafts/{id}/loading-progress
+uc-nokta GET /api/v1/sales/drafts/{id}/over-delivery-requests
+uc-nokta GET /api/v1/sales/drafts/{id}/pdf
+uc-nokta GET /api/v1/sales/drafts/{id}/remainder-changes
+uc-nokta GET /api/v1/sales/drafts/{id}/revisions
+uc-nokta GET /api/v1/sales/drafts/{id}/risk-check
+uc-nokta GET /api/v1/sales/drafts/{id}/risk-exceptions
+uc-nokta GET /api/v1/sales/drafts/{id}/risk-warnings
+uc-nokta GET /api/v1/sales/drafts/{id}/signed-approvals
+uc-nokta GET /api/v1/sales/drafts/{id}/source-plan
+uc-nokta GET /api/v1/sales/drafts/{id}/status
+uc-nokta GET /api/v1/sales/drafts/{id}/subcontract-tax-options
+uc-nokta GET /api/v1/sales/drafts/{id}/tax
+uc-nokta GET /api/v1/sales/drafts/{id}/totals
+uc-nokta GET /api/v1/sales/invoice-candidates
+uc-nokta GET /api/v1/sales/invoices
+uc-nokta GET /api/v1/sales/invoices/export
+uc-nokta GET /api/v1/sales/invoices/service-line-candidates
+uc-nokta GET /api/v1/sales/invoices/{id}
+uc-nokta GET /api/v1/sales/invoices/{id}/official-cancellation
+uc-nokta GET /api/v1/sales/official-cancellations/candidates
+uc-nokta GET /api/v1/sales/quotes
+uc-nokta GET /api/v1/sales/quotes/loss-reasons
+uc-nokta GET /api/v1/sales/quotes/validity-suggestion
+uc-nokta GET /api/v1/sales/quotes/{id}
+uc-nokta GET /api/v1/sales/quotes/{id}/expired-conversion-requests
+uc-nokta GET /api/v1/sales/quotes/{id}/pdf
+uc-nokta GET /api/v1/sales/references/account-default-currency
+uc-nokta GET /api/v1/sales/references/accounts
+uc-nokta GET /api/v1/sales/references/contact-information
+uc-nokta GET /api/v1/sales/references/currencies
+uc-nokta GET /api/v1/sales/references/currency
+uc-nokta GET /api/v1/sales/references/product
+uc-nokta GET /api/v1/sales/references/products
+uc-nokta GET /api/v1/sales/references/sales-owners
+uc-nokta GET /api/v1/sales/reports/lost-opportunities
+uc-nokta GET /api/v1/sales/reports/open-orders
+uc-nokta GET /api/v1/sales/reports/price-variance
+uc-nokta GET /api/v1/sales/requests
+uc-nokta GET /api/v1/sales/requests/{id}
+uc-nokta GET /api/v1/sales/subcontract-service-invoices/by-order/{salesOrderId}
+uc-nokta GET /api/v1/sales/subcontract-service-invoices/{id}
+uc-nokta GET /api/v1/sales/subcontract-service-invoices/{id}/official-cancellation
+uc-nokta GET /api/v1/sales/tax-options
+uc-nokta GET /api/v1/search
+uc-nokta GET /api/v1/security-events
+uc-nokta GET /api/v1/settings/bank-csv-mappings
+uc-nokta GET /api/v1/settings/collateral-types
+uc-nokta GET /api/v1/settings/company-policies/ai-gateway
+uc-nokta GET /api/v1/settings/company-policies/ai-gateway/usage
+uc-nokta GET /api/v1/settings/company-policies/document-number-series/{series}
+uc-nokta GET /api/v1/settings/company-policies/document-number-series/{series}/gaps/{year}
+uc-nokta GET /api/v1/settings/company-policies/finance-opening-period
+uc-nokta GET /api/v1/settings/company-policies/legal-deadline-calendar
+uc-nokta GET /api/v1/settings/company-policies/manufacturing-due-date-buffer
+uc-nokta GET /api/v1/settings/company-policies/manufacturing-scrap-cost
+uc-nokta GET /api/v1/settings/company-policies/notification-retention
+uc-nokta GET /api/v1/settings/company-policies/purchasing-subcontract-tax-default
+uc-nokta GET /api/v1/settings/company-policies/purchasing-subcontract-tax-default/options
+uc-nokta GET /api/v1/settings/company-policies/sales-contract-discount-limit
+uc-nokta GET /api/v1/settings/company-policies/sales-subcontract-tax-default
+uc-nokta GET /api/v1/settings/company-policies/sales-subcontract-tax-default/options
+uc-nokta GET /api/v1/settings/company-policies/work-approval-duration
+uc-nokta GET /api/v1/settings/company-policies/work-digest-schedule
+uc-nokta GET /api/v1/settings/company-policies/work-holiday-calendar/{year}
+uc-nokta GET /api/v1/settings/exchange-rates
+uc-nokta GET /api/v1/settings/exchange-rates/resolution
+uc-nokta GET /api/v1/settings/finance-policies
+uc-nokta GET /api/v1/settings/finance-policies/bank-institutions
+uc-nokta GET /api/v1/settings/finance-policies/collateral-rates
+uc-nokta GET /api/v1/settings/login-rate-limit
+uc-nokta GET /api/v1/settings/manufacturing-parameter-profiles
+uc-nokta GET /api/v1/settings/manufacturing-parameter-profiles/{profileId}
+uc-nokta GET /api/v1/settings/manufacturing-tolerance-profiles
+uc-nokta GET /api/v1/settings/manufacturing-tolerance-profiles/{profileId}
+uc-nokta GET /api/v1/settings/money-profiles
+uc-nokta GET /api/v1/settings/purchase-invoice-variance-policy
+uc-nokta GET /api/v1/settings/reference-lists/expense-types
+uc-nokta GET /api/v1/settings/reference-lists/paint-colors
+uc-nokta GET /api/v1/settings/reference-lists/scrap-kinds
+uc-nokta GET /api/v1/settings/reference-lists/service-types
+uc-nokta GET /api/v1/settings/sales-discount-limits/bindings/{userId}
+uc-nokta GET /api/v1/settings/sales-discount-limits/groups
+uc-nokta GET /api/v1/settings/sales-discount-limits/people
+uc-nokta GET /api/v1/settings/sales-policies/approval-thresholds
+uc-nokta GET /api/v1/settings/sales-policies/delivery-tolerance
+uc-nokta GET /api/v1/settings/sales-policies/einvoice-scenarios
+uc-nokta GET /api/v1/settings/sales-policies/quote-policy
+uc-nokta GET /api/v1/settings/segregation-of-duties
+uc-nokta GET /api/v1/settings/tax-master
+uc-nokta GET /api/v1/settings/tax-master/buyer-situations
+uc-nokta GET /api/v1/settings/tax-master/rate-lists
+uc-nokta GET /api/v1/settings/unit-conversion-policy
+uc-nokta GET /api/v1/settings/unit-profiles
+uc-nokta GET /api/v1/settings/warehouse-transfer-scale/warehouses
+uc-nokta GET /api/v1/settings/warehouse-transfer-scale/{locationId}
+uc-nokta GET /api/v1/settings/work-center-capacities
+uc-nokta GET /api/v1/shell/capabilities
+uc-nokta GET /api/v1/work/accounting-correction-follow-ups
+uc-nokta GET /api/v1/work/approval-follow-ups
+uc-nokta GET /api/v1/work/approval-rules
+uc-nokta GET /api/v1/work/approvals
+uc-nokta GET /api/v1/work/approvals/{kind}/{approvalId}
+uc-nokta GET /api/v1/work/assistant-memory/mine/entries
+uc-nokta GET /api/v1/work/assistant-memory/mine/status
+uc-nokta GET /api/v1/work/assistant-memory/oversight/users/{userId}/entries
+uc-nokta GET /api/v1/work/deadlines
+uc-nokta GET /api/v1/work/decisions/{kind}/{id}
+uc-nokta GET /api/v1/work/delegations
+uc-nokta GET /api/v1/work/delegations/people
+uc-nokta GET /api/v1/work/exception-home
+uc-nokta GET /api/v1/work/inbox
+uc-nokta GET /api/v1/work/inbox-notifications
+uc-nokta GET /api/v1/work/morning-summary
+uc-nokta GET /api/v1/work/notifications
+uc-nokta GET /api/v1/work/owner-follow-ups
+uc-nokta GET /api/v1/work/owner-service-follow-ups
+uc-nokta GET /api/v1/work/people
+uc-nokta GET /api/v1/work/queue
+uc-nokta GET /api/v1/work/records/{recordType}/{recordId}/notes
+uc-nokta GET /api/v1/work/records/{recordType}/{recordId}/tasks
+uc-nokta GET /api/v1/work/tasks/mine
+uc-nokta GET /api/v2/inventory/labels/{labelId}/physical
+uc-nokta GET /api/v2/inventory/labels/{labelId}/physical-allocations
+uc-nokta GET /api/v2/inventory/labels/{labelId}/stock-scraps
+uc-nokta GET /api/v2/inventory/physical-allocations
+uc-nokta GET /api/v2/inventory/physical-allocations/suggestions
+uc-nokta GET /api/v2/inventory/transfer-plan-candidates
+uc-nokta GET /api/v2/inventory/transfer-receipt-documents/by-transfer/{transferId}
+uc-nokta GET /api/v2/inventory/transfer-receipt-documents/{documentId}
+uc-nokta GET /api/v2/inventory/transfers/{transferId}
+uc-nokta GET /health/live
+uc-nokta GET /health/ready
+uc-nokta PATCH /api/v1/products/{id}/draft
+uc-nokta POST /api/v1/accounting/approved-source-catalog/packages
+uc-nokta POST /api/v1/accounting/approved-source-catalog/packages/{packageId}/activation
+uc-nokta POST /api/v1/accounting/fiscal-classifications/shares
+uc-nokta POST /api/v1/accounting/fiscal-corrections
+uc-nokta POST /api/v1/accounting/fiscal-corrections/preview
+uc-nokta POST /api/v1/accounting/fiscal-corrections/{id}/decision
+uc-nokta POST /api/v1/accounting/inventory-cost-proposals/{kind}/{proposalId}/approval
+uc-nokta POST /api/v1/accounting/inventory-cost-proposals/{kind}/{proposalId}/preparation
+uc-nokta POST /api/v1/accounting/inventory-cost-proposals/{proposalId}/cancellation-reversal-proposals
+uc-nokta POST /api/v1/accounting/inventory-cost-proposals/{proposalId}/component-cancellation-approval
+uc-nokta POST /api/v1/accounting/invoice-line-cogs/{invoiceId}/lines/{invoiceLineId}/preparation
+uc-nokta POST /api/v1/accounting/invoice-line-cogs/{invoiceId}/lines/{invoiceLineId}/proposals/{proposalId}/approval
+uc-nokta POST /api/v1/accounting/journal-reversal-proposals
+uc-nokta POST /api/v1/accounting/journal-reversal-proposals/{proposalId}/approval
+uc-nokta POST /api/v1/accounting/manufacturing-cost-differences/preparation
+uc-nokta POST /api/v1/accounting/manufacturing-cost-differences/{proposalId}/approval
+uc-nokta POST /api/v1/accounting/normal-journal-drafts
+uc-nokta POST /api/v1/accounting/normal-journal-drafts/{draftId}/approval
+uc-nokta POST /api/v1/accounting/periods
+uc-nokta POST /api/v1/accounting/periods/{periodId}/approval
+uc-nokta POST /api/v1/accounting/periods/{periodId}/close
+uc-nokta POST /api/v1/accounting/periods/{periodId}/reopening-proposals
+uc-nokta POST /api/v1/accounting/periods/{periodId}/reopening-proposals/{proposalId}/approval
+uc-nokta POST /api/v1/accounting/posting-account-mappings
+uc-nokta POST /api/v1/accounting/posting-account-mappings/classification-preview
+uc-nokta POST /api/v1/accounting/posting-account-mappings/{mappingVersion}/activation
+uc-nokta POST /api/v1/accounting/source-vouchers/{id}/approval
+uc-nokta POST /api/v1/accounting/source-vouchers/{id}/cancellation-reversal-proposals
+uc-nokta POST /api/v1/ai/answers/{answerId}/feedback
+uc-nokta POST /api/v1/ai/ask
+uc-nokta POST /api/v1/ai/document-drafts
+uc-nokta POST /api/v1/ai/external-read-pilot/read
+uc-nokta POST /api/v1/ai/knowledge/approvals
+uc-nokta POST /api/v1/ai/knowledge/approvals/{approvalId}/withdrawal
+uc-nokta POST /api/v1/ai/preparations/bank-institutions
+uc-nokta POST /api/v1/ai/preparations/bank-institutions/from-text
+uc-nokta POST /api/v1/ai/preparations/critical-role-requests/capability-prerequisites
+uc-nokta POST /api/v1/ai/preparations/critical-role-requests/from-text
+uc-nokta POST /api/v1/ai/preparations/critical-role-requests/preview
+uc-nokta POST /api/v1/ai/preparations/role-assignment-forms/capability-prerequisites
+uc-nokta POST /api/v1/ai/preparations/role-assignment-forms/from-text
+uc-nokta POST /api/v1/ai/preparations/role-assignment-forms/preview
+uc-nokta POST /api/v1/ai/record-emails/classify-reply
+uc-nokta POST /api/v1/ai/record-emails/preview
+uc-nokta POST /api/v1/ai/record-emails/{operationId}/approve
+uc-nokta POST /api/v1/ai/scheduled-task-management/{taskId}/close
+uc-nokta POST /api/v1/ai/scheduled-tasks/{taskId}
+uc-nokta POST /api/v1/ai/scheduled-tasks/{taskId}/close
+uc-nokta POST /api/v1/ai/scheduled-tasks/{taskId}/pause
+uc-nokta POST /api/v1/ai/scheduled-tasks/{taskId}/run-current
+uc-nokta POST /api/v1/ai/scheduled-tasks/{taskId}/update
+uc-nokta POST /api/v1/ai/work-commands/preview
+uc-nokta POST /api/v1/ai/work-commands/{previewId}/approve
+uc-nokta POST /api/v1/ai/work-commands/{previewId}/execute
+uc-nokta POST /api/v1/ai/work-commands/{previewId}/reject
+uc-nokta POST /api/v1/ai/work-commands/{previewId}/second-approve
+uc-nokta POST /api/v1/counterparties
+uc-nokta POST /api/v1/counterparties/customer-groups
+uc-nokta POST /api/v1/counterparties/foreign-tax-identity/duplicates
+uc-nokta POST /api/v1/counterparties/opening-batches
+uc-nokta POST /api/v1/counterparties/opening-batches/preview
+uc-nokta POST /api/v1/counterparties/opening-batches/{batchId}/decision
+uc-nokta POST /api/v1/counterparties/opening-batches/{batchId}/exclusions
+uc-nokta POST /api/v1/counterparties/tax-identity/duplicates
+uc-nokta POST /api/v1/counterparties/{partyId}/company-account
+uc-nokta POST /api/v1/counterparties/{partyId}/group-deactivation
+uc-nokta POST /api/v1/counterparties/{partyId}/ibans
+uc-nokta POST /api/v1/counterparties/{partyId}/ibans/{ibanId}/deactivate
+uc-nokta POST /api/v1/counterparties/{partyId}/legal-name/change-decisions
+uc-nokta POST /api/v1/counterparties/{partyId}/legal-name/change-requests
+uc-nokta POST /api/v1/counterparties/{partyId}/merge/preview
+uc-nokta POST /api/v1/counterparties/{partyId}/merge/purpose-preview
+uc-nokta POST /api/v1/counterparties/{partyId}/tax-identity/duplicates
+uc-nokta POST /api/v1/document-branding/templates/inventory/drafts
+uc-nokta POST /api/v1/document-branding/templates/inventory/publications
+uc-nokta POST /api/v1/document-branding/templates/logistics/drafts
+uc-nokta POST /api/v1/document-branding/templates/logistics/publications
+uc-nokta POST /api/v1/document-branding/templates/sales/drafts
+uc-nokta POST /api/v1/document-branding/templates/sales/publications
+uc-nokta POST /api/v1/documents
+uc-nokta POST /api/v1/documents/{id}/links
+uc-nokta POST /api/v1/documents/{id}/versions
+uc-nokta POST /api/v1/finance/allocations
+uc-nokta POST /api/v1/finance/allocations/{allocationId}/release
+uc-nokta POST /api/v1/finance/bank-accounts
+uc-nokta POST /api/v1/finance/bank-accounts/{accountId}/approval
+uc-nokta POST /api/v1/finance/bank-accounts/{accountId}/code
+uc-nokta POST /api/v1/finance/bank-accounts/{accountId}/iban-change
+uc-nokta POST /api/v1/finance/bank-accounts/{accountId}/iban-change/approval
+uc-nokta POST /api/v1/finance/bank-statement-imports
+uc-nokta POST /api/v1/finance/bank-statement-imports/{importId}/matches
+uc-nokta POST /api/v1/finance/bank-statement-imports/{importId}/parse
+uc-nokta POST /api/v1/finance/bank-statement-matches/{matchId}/reverse
+uc-nokta POST /api/v1/finance/cash-accounts
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/approval
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/passivation
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/passivation/approval
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/passivation/rejection
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/reactivation
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/reactivation/approval
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/reactivation/rejection
+uc-nokta POST /api/v1/finance/cash-accounts/{accountId}/rejection
+uc-nokta POST /api/v1/finance/cash-exchanges/book-values
+uc-nokta POST /api/v1/finance/cash-exchanges/book-values/decision
+uc-nokta POST /api/v1/finance/cash-transfers
+uc-nokta POST /api/v1/finance/cash-transfers/preview
+uc-nokta POST /api/v1/finance/collaterals
+uc-nokta POST /api/v1/finance/collaterals/{collateralId}/changes
+uc-nokta POST /api/v1/finance/collaterals/{collateralId}/release
+uc-nokta POST /api/v1/finance/credit-accounts
+uc-nokta POST /api/v1/finance/credit-accounts/plan-validation
+uc-nokta POST /api/v1/finance/credit-accounts/{creditAccountId}/approve
+uc-nokta POST /api/v1/finance/credit-accounts/{creditAccountId}/reject
+uc-nokta POST /api/v1/finance/credit-bank-limits
+uc-nokta POST /api/v1/finance/credit-bank-limits/{limitId}/decision
+uc-nokta POST /api/v1/finance/credit-limit-opening-batches
+uc-nokta POST /api/v1/finance/credit-limit-opening-batches/preview
+uc-nokta POST /api/v1/finance/credit-limit-opening-batches/{batchId}/decision
+uc-nokta POST /api/v1/finance/credit-limit-opening-batches/{batchId}/exclusions
+uc-nokta POST /api/v1/finance/credit-limits
+uc-nokta POST /api/v1/finance/credit-limits/proposals
+uc-nokta POST /api/v1/finance/credit-limits/proposals/{proposalId}/approval
+uc-nokta POST /api/v1/finance/credit-limits/proposals/{proposalId}/rejection
+uc-nokta POST /api/v1/finance/credit-limits/removals
+uc-nokta POST /api/v1/finance/credit-movements
+uc-nokta POST /api/v1/finance/credit-movements/{movementId}/decision
+uc-nokta POST /api/v1/finance/customer-instruments
+uc-nokta POST /api/v1/finance/customer-instruments/allocations/{allocationId}/release
+uc-nokta POST /api/v1/finance/customer-instruments/endorsement-settlements
+uc-nokta POST /api/v1/finance/customer-instruments/{instrumentId}/allocations
+uc-nokta POST /api/v1/finance/customer-instruments/{instrumentId}/collection
+uc-nokta POST /api/v1/finance/customer-instruments/{instrumentId}/endorse
+uc-nokta POST /api/v1/finance/customer-instruments/{instrumentId}/status-changes
+uc-nokta POST /api/v1/finance/expense-payments
+uc-nokta POST /api/v1/finance/expense-payments/{paymentId}/approval
+uc-nokta POST /api/v1/finance/expense-payments/{paymentId}/record
+uc-nokta POST /api/v1/finance/given-instruments
+uc-nokta POST /api/v1/finance/given-instruments/{instrumentId}/payment
+uc-nokta POST /api/v1/finance/given-instruments/{instrumentId}/status-changes
+uc-nokta POST /api/v1/finance/instrument-opening-batches
+uc-nokta POST /api/v1/finance/instrument-opening-batches/preview
+uc-nokta POST /api/v1/finance/instrument-opening-batches/{batchId}/decision
+uc-nokta POST /api/v1/finance/instrument-opening-batches/{batchId}/exclusions
+uc-nokta POST /api/v1/finance/instrument-opening-batches/{batchId}/reversals
+uc-nokta POST /api/v1/finance/manual-bank-payments
+uc-nokta POST /api/v1/finance/manual-bank-payments/reversal-proposals/{proposalId}/approval
+uc-nokta POST /api/v1/finance/manual-bank-payments/reversal-proposals/{proposalId}/rejection
+uc-nokta POST /api/v1/finance/manual-bank-payments/{paymentId}/approval
+uc-nokta POST /api/v1/finance/manual-bank-payments/{paymentId}/record
+uc-nokta POST /api/v1/finance/manual-bank-payments/{paymentId}/reversal-proposals
+uc-nokta POST /api/v1/finance/manual-receipts/drafts
+uc-nokta POST /api/v1/finance/manual-receipts/reversal-proposals/{proposalId}/approval
+uc-nokta POST /api/v1/finance/manual-receipts/reversal-proposals/{proposalId}/rejection
+uc-nokta POST /api/v1/finance/manual-receipts/{sourceId}/cash-approval
+uc-nokta POST /api/v1/finance/manual-receipts/{sourceId}/cash-rejection
+uc-nokta POST /api/v1/finance/manual-receipts/{sourceId}/record
+uc-nokta POST /api/v1/finance/manual-receipts/{sourceId}/reversal-proposals
+uc-nokta POST /api/v1/finance/official-invoice-import-batches
+uc-nokta POST /api/v1/finance/official-invoice-import-batches/{batchId}/approval
+uc-nokta POST /api/v1/finance/official-invoice-imports/apply
+uc-nokta POST /api/v1/finance/official-invoice-imports/preview
+uc-nokta POST /api/v1/finance/official-sales-invoices
+uc-nokta POST /api/v1/finance/official-sales-invoices/reservations
+uc-nokta POST /api/v1/finance/official-sales-invoices/{invoiceId}/approval
+uc-nokta POST /api/v1/finance/official-sales-invoices/{invoiceId}/rejection
+uc-nokta POST /api/v1/finance/official-sales-invoices/{invoiceId}/withdrawal
+uc-nokta POST /api/v1/finance/open-item-opening-batches
+uc-nokta POST /api/v1/finance/open-item-opening-batches/preview
+uc-nokta POST /api/v1/finance/open-item-opening-batches/{batchId}/decision
+uc-nokta POST /api/v1/finance/open-item-opening-batches/{batchId}/exclusions
+uc-nokta POST /api/v1/finance/opening-balances
+uc-nokta POST /api/v1/finance/opening-balances/{openingBalanceId}/approve
+uc-nokta POST /api/v1/finance/opening-balances/{openingBalanceId}/reject
+uc-nokta POST /api/v1/finance/opening-balances/{openingBalanceId}/reversal
+uc-nokta POST /api/v1/finance/opening-balances/{openingBalanceId}/reversal/approve
+uc-nokta POST /api/v1/finance/opening-balances/{openingBalanceId}/reversal/reject
+uc-nokta POST /api/v1/finance/party-balance-transfers
+uc-nokta POST /api/v1/finance/party-offsets
+uc-nokta POST /api/v1/finance/party-offsets/{offsetId}/approval
+uc-nokta POST /api/v1/finance/party-offsets/{offsetId}/rejection
+uc-nokta POST /api/v1/finance/party-offsets/{offsetId}/reversals
+uc-nokta POST /api/v1/finance/party-offsets/{offsetId}/reversals/{reversalId}/approval
+uc-nokta POST /api/v1/finance/party-offsets/{offsetId}/reversals/{reversalId}/rejection
+uc-nokta POST /api/v1/finance/payment-allocations
+uc-nokta POST /api/v1/finance/payment-allocations/{allocationId}/release
+uc-nokta POST /api/v1/finance/realized-exchange-differences/completions
+uc-nokta POST /api/v1/identity/access/assignments
+uc-nokta POST /api/v1/identity/access/assignments/{assignmentId}/revoke
+uc-nokta POST /api/v1/identity/access/grant-requests
+uc-nokta POST /api/v1/identity/access/grant-requests/{requestId}/approve
+uc-nokta POST /api/v1/identity/access/grant-requests/{requestId}/reject
+uc-nokta POST /api/v1/identity/access/grant-requests/{requestId}/withdraw
+uc-nokta POST /api/v1/identity/access/role-request-impact
+uc-nokta POST /api/v1/identity/access/users
+uc-nokta POST /api/v1/identity/access/users/{userId}/deactivate
+uc-nokta POST /api/v1/identity/access/users/{userId}/password-reset
+uc-nokta POST /api/v1/identity/access/users/{userId}/unlock
+uc-nokta POST /api/v1/identity/company-setup/first-admin
+uc-nokta POST /api/v1/identity/session/login
+uc-nokta POST /api/v1/identity/session/logout
+uc-nokta POST /api/v1/identity/session/password
+uc-nokta POST /api/v1/identity/session/two-factor/disable
+uc-nokta POST /api/v1/identity/session/two-factor/enable
+uc-nokta POST /api/v1/identity/session/two-factor/enrollment
+uc-nokta POST /api/v1/identity/session/two-factor/recovery-codes
+uc-nokta POST /api/v1/inventory/future-allocations
+uc-nokta POST /api/v1/inventory/future-allocations/{allocationId}/release
+uc-nokta POST /api/v1/inventory/label-transformations
+uc-nokta POST /api/v1/inventory/labels/{labelId}/classification
+uc-nokta POST /api/v1/inventory/labels/{labelId}/pdf
+uc-nokta POST /api/v1/inventory/opening-batches
+uc-nokta POST /api/v1/inventory/opening-batches/preview
+uc-nokta POST /api/v1/inventory/opening-batches/{batchId}/decision
+uc-nokta POST /api/v1/inventory/opening-batches/{batchId}/exclusions
+uc-nokta POST /api/v1/inventory/opening-costs
+uc-nokta POST /api/v1/inventory/opening-costs/{openingCostId}/decision
+uc-nokta POST /api/v1/inventory/opening-counts
+uc-nokta POST /api/v1/inventory/physical-allocations
+uc-nokta POST /api/v1/inventory/physical-allocations/{allocationId}/change
+uc-nokta POST /api/v1/inventory/physical-allocations/{allocationId}/release
+uc-nokta POST /api/v1/inventory/stock-counts
+uc-nokta POST /api/v1/inventory/stock-counts/{countId}/decision
+uc-nokta POST /api/v1/inventory/stock-scraps
+uc-nokta POST /api/v1/inventory/stock-scraps/{scrapId}/decision
+uc-nokta POST /api/v1/inventory/subcontract-allocations/{allocationId}/release-unused
+uc-nokta POST /api/v1/inventory/transfer-receipt-documents
+uc-nokta POST /api/v1/inventory/transfer-receipt-documents/{documentId}/finalize
+uc-nokta POST /api/v1/inventory/transfers
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/cancel-dispatch
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/dispatch
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/lines/{lineId}/loss-decision
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/lines/{lineId}/loss-request
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/lines/{lineId}/loss-withdrawal
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/receive-lines/{lineId}
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/receive-lines/{lineId}/overage-decision
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/receive-lines/{lineId}/overage-renewal
+uc-nokta POST /api/v1/inventory/transfers/{transferId}/reverse
+uc-nokta POST /api/v1/logistics/customer-returns/{customerReturnId}/approve
+uc-nokta POST /api/v1/logistics/customer-returns/{customerReturnId}/reject
+uc-nokta POST /api/v1/logistics/customer-returns/{customerReturnId}/weighings
+uc-nokta POST /api/v1/logistics/instructions/{instructionId}/lines/{lineId}/customer-returns
+uc-nokta POST /api/v1/logistics/loading-instructions
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/cancel
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/dispatch-notes
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/dispatch-notes/{dispatchNoteId}/approve
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/dispatch-notes/{dispatchNoteId}/cancel
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/dispatch-notes/{dispatchNoteId}/e-dispatch-number
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/issue
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/lines/{lineId}/deliveries
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/lines/{lineId}/loads
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/lines/{lineId}/plan-excess
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/lines/{lineId}/shipments
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/unload-weighings
+uc-nokta POST /api/v1/logistics/loading-instructions/{id}/weighings
+uc-nokta POST /api/v1/logistics/plan-excess/{exceptionId}/approve
+uc-nokta POST /api/v1/logistics/subcontract-deliveries
+uc-nokta POST /api/v1/logistics/subcontract-deliveries/{instructionId}/lines/{lineId}/loads
+uc-nokta POST /api/v1/logistics/subcontract-deliveries/{instructionId}/lines/{lineId}/plan-excess/{exceptionId}/reserve
+uc-nokta POST /api/v1/logistics/subcontract-deliveries/{instructionId}/ship
+uc-nokta POST /api/v1/logistics/subcontract-deliveries/{instructionId}/weighing-corrections
+uc-nokta POST /api/v1/logistics/transfer-departures/{transferId}
+uc-nokta POST /api/v1/logistics/transfer-outgoing-documents
+uc-nokta POST /api/v1/logistics/transfer-outgoing-documents/{documentId}/cancel
+uc-nokta POST /api/v1/logistics/transfer-outgoing-documents/{documentId}/finalize
+uc-nokta POST /api/v1/logistics/weighing-differences
+uc-nokta POST /api/v1/logistics/weighing-differences/{recordId}/approve
+uc-nokta POST /api/v1/manufacturing/orders
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/cancellation
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/close
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/cost-recognition
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/due-date
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/facts/{factId}/correction
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/input-issues
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/input-returns
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/non-kg-inputs
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/outputs
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/process-losses
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/reopening
+uc-nokta POST /api/v1/manufacturing/orders/{orderId}/wip-measurements
+uc-nokta POST /api/v1/manufacturing/plans
+uc-nokta POST /api/v1/manufacturing/plans/preview
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/approval
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/cancellation
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/due-date
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/priority
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/reapproval
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/rejection
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/revision
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/sales-order-link
+uc-nokta POST /api/v1/manufacturing/plans/{planId}/work-center-queue/reorder
+uc-nokta POST /api/v1/manufacturing/scrap-prices
+uc-nokta POST /api/v1/manufacturing/scrap-prices/{year}/{month}/corrections
+uc-nokta POST /api/v1/organization/companies
+uc-nokta POST /api/v1/organization/company/tax-id/change-requests
+uc-nokta POST /api/v1/organization/company/tax-id/change-requests/{requestId}/decision
+uc-nokta POST /api/v1/organization/company/tax-id/corrections/{correctionId}/apply
+uc-nokta POST /api/v1/organization/locations
+uc-nokta POST /api/v1/organization/sites
+uc-nokta POST /api/v1/organization/work-centers
+uc-nokta POST /api/v1/price-lists
+uc-nokta POST /api/v1/price-lists/{priceListId}/draft-revision
+uc-nokta POST /api/v1/price-lists/{priceListId}/publication
+uc-nokta POST /api/v1/price-lists/{priceListId}/versions
+uc-nokta POST /api/v1/product-package-standards/imports
+uc-nokta POST /api/v1/product-package-standards/versions/{version}/approve
+uc-nokta POST /api/v1/product-package-standards/versions/{version}/reject
+uc-nokta POST /api/v1/product-paint-memberships/imports
+uc-nokta POST /api/v1/product-paint-memberships/imports/validate
+uc-nokta POST /api/v1/product-profile-weight-tables
+uc-nokta POST /api/v1/products
+uc-nokta POST /api/v1/products/imports
+uc-nokta POST /api/v1/products/imports/preview
+uc-nokta POST /api/v1/products/{id}/activation
+uc-nokta POST /api/v1/products/{id}/deactivation
+uc-nokta POST /api/v1/products/{id}/reactivation
+uc-nokta POST /api/v1/purchasing/additional-costs
+uc-nokta POST /api/v1/purchasing/invoice-imports/reservations
+uc-nokta POST /api/v1/purchasing/invoice-imports/{id}/mapping-references
+uc-nokta POST /api/v1/purchasing/invoice-imports/{id}/preview
+uc-nokta POST /api/v1/purchasing/invoice-imports/{id}/product-candidates
+uc-nokta POST /api/v1/purchasing/invoice-imports/{id}/records
+uc-nokta POST /api/v1/purchasing/invoice-imports/{id}/supplier-resolution
+uc-nokta POST /api/v1/purchasing/invoices/{id}/finalization
+uc-nokta POST /api/v1/purchasing/invoices/{id}/finance-admission
+uc-nokta POST /api/v1/purchasing/invoices/{id}/matching
+uc-nokta POST /api/v1/purchasing/invoices/{id}/unordered-matching
+uc-nokta POST /api/v1/purchasing/invoices/{id}/unordered-mixed-matching
+uc-nokta POST /api/v1/purchasing/invoices/{id}/unordered-service-matching
+uc-nokta POST /api/v1/purchasing/invoices/{id}/variance-approval
+uc-nokta POST /api/v1/purchasing/orders
+uc-nokta POST /api/v1/purchasing/orders/{id}/approval
+uc-nokta POST /api/v1/purchasing/orders/{id}/cancellation
+uc-nokta POST /api/v1/purchasing/orders/{id}/cancellation-with-allocation-release
+uc-nokta POST /api/v1/purchasing/orders/{id}/exchange-rate
+uc-nokta POST /api/v1/purchasing/orders/{id}/future-allocations/{allocationId}/release
+uc-nokta POST /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}/approval
+uc-nokta POST /api/v1/purchasing/orders/{id}/goods-receipt-batches/{batchId}/rejection
+uc-nokta POST /api/v1/purchasing/orders/{id}/goods-receipts/reversal-batch
+uc-nokta POST /api/v1/purchasing/orders/{id}/goods-receipts/{acceptanceId}/reversal
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/closure
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/closure-with-allocation-release
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/goods-receipt-batches
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/goods-receipts
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/reopening
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/schedule
+uc-nokta POST /api/v1/purchasing/orders/{id}/lines/{lineId}/supplier-revision-price
+uc-nokta POST /api/v1/purchasing/orders/{id}/rejection
+uc-nokta POST /api/v1/purchasing/orders/{id}/resubmission
+uc-nokta POST /api/v1/purchasing/orders/{id}/service-memberships
+uc-nokta POST /api/v1/purchasing/orders/{id}/service-price-revisions
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-confirmations
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-confirmations/draft-source
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-confirmations/preview
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-returns
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-returns/{returnId}/cost-exception/approval
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-returns/{returnId}/cost-exception/rejection
+uc-nokta POST /api/v1/purchasing/orders/{id}/supplier-revisions
+uc-nokta POST /api/v1/purchasing/requests
+uc-nokta POST /api/v1/purchasing/requests/{id}/approval
+uc-nokta POST /api/v1/purchasing/requests/{id}/rejection
+uc-nokta POST /api/v1/purchasing/requests/{id}/submission
+uc-nokta POST /api/v1/purchasing/requests/{id}/withdrawal
+uc-nokta POST /api/v1/purchasing/service-orders
+uc-nokta POST /api/v1/purchasing/service-orders/{id}/approval
+uc-nokta POST /api/v1/purchasing/service-orders/{id}/price-revisions
+uc-nokta POST /api/v1/purchasing/service-orders/{id}/service-acceptances
+uc-nokta POST /api/v1/purchasing/service-orders/{id}/supplier-revision-prices
+uc-nokta POST /api/v1/purchasing/service-orders/{id}/tax
+uc-nokta POST /api/v1/purchasing/unordered-acceptances
+uc-nokta POST /api/v1/purchasing/unordered-acceptances/{acceptanceId}/lines/{acceptanceLineId}/physical-receipt
+uc-nokta POST /api/v1/purchasing/unordered-commercial-reviews
+uc-nokta POST /api/v1/purchasing/unordered-commercial-reviews/candidates
+uc-nokta POST /api/v1/purchasing/unordered-commercial-reviews/preview
+uc-nokta POST /api/v1/purchasing/unordered-service-controls
+uc-nokta POST /api/v1/purchasing/unordered-service-controls/preview
+uc-nokta POST /api/v1/reporting/auditor-packages
+uc-nokta POST /api/v1/reporting/reports/{reportId}/exports
+uc-nokta POST /api/v1/reporting/saved-views
+uc-nokta POST /api/v1/reporting/saved-views/{viewId}/passivate
+uc-nokta POST /api/v1/sales/contracts
+uc-nokta POST /api/v1/sales/contracts/{id}/discount-approval
+uc-nokta POST /api/v1/sales/contracts/{id}/discount-rejection
+uc-nokta POST /api/v1/sales/customer-returns
+uc-nokta POST /api/v1/sales/customer-returns/{id}/approval
+uc-nokta POST /api/v1/sales/customer-returns/{id}/cancellation
+uc-nokta POST /api/v1/sales/customer-returns/{id}/finalization
+uc-nokta POST /api/v1/sales/customer-returns/{id}/rejection
+uc-nokta POST /api/v1/sales/customer-returns/{id}/submission
+uc-nokta POST /api/v1/sales/drafts
+uc-nokta POST /api/v1/sales/drafts/{id}/approval
+uc-nokta POST /api/v1/sales/drafts/{id}/below-floor-exception-approval
+uc-nokta POST /api/v1/sales/drafts/{id}/cancellation
+uc-nokta POST /api/v1/sales/drafts/{id}/close
+uc-nokta POST /api/v1/sales/drafts/{id}/commercial-revision
+uc-nokta POST /api/v1/sales/drafts/{id}/customer-acceptance
+uc-nokta POST /api/v1/sales/drafts/{id}/customer-rejection
+uc-nokta POST /api/v1/sales/drafts/{id}/delivery-schedule
+uc-nokta POST /api/v1/sales/drafts/{id}/discount-exception-approval
+uc-nokta POST /api/v1/sales/drafts/{id}/force-close
+uc-nokta POST /api/v1/sales/drafts/{id}/header-revision
+uc-nokta POST /api/v1/sales/drafts/{id}/line-closure
+uc-nokta POST /api/v1/sales/drafts/{id}/line-revision
+uc-nokta POST /api/v1/sales/drafts/{id}/over-delivery-approval
+uc-nokta POST /api/v1/sales/drafts/{id}/over-delivery-requests/{no}/approval
+uc-nokta POST /api/v1/sales/drafts/{id}/over-delivery-requests/{no}/rejection
+uc-nokta POST /api/v1/sales/drafts/{id}/quantity-revision
+uc-nokta POST /api/v1/sales/drafts/{id}/rejection
+uc-nokta POST /api/v1/sales/drafts/{id}/remainder-changes
+uc-nokta POST /api/v1/sales/drafts/{id}/remainder-changes/{changeNo}/approval
+uc-nokta POST /api/v1/sales/drafts/{id}/remainder-changes/{changeNo}/rejection
+uc-nokta POST /api/v1/sales/drafts/{id}/risk-exceptions
+uc-nokta POST /api/v1/sales/drafts/{id}/risk-exceptions/{no}/approval
+uc-nokta POST /api/v1/sales/drafts/{id}/risk-exceptions/{no}/rejection
+uc-nokta POST /api/v1/sales/drafts/{id}/risk-exceptions/{no}/withdrawal
+uc-nokta POST /api/v1/sales/drafts/{id}/signed-approvals
+uc-nokta POST /api/v1/sales/drafts/{id}/signed-approvals/{approvalId}/deactivation
+uc-nokta POST /api/v1/sales/drafts/{id}/source-plan
+uc-nokta POST /api/v1/sales/drafts/{id}/subcontract-tax-revision
+uc-nokta POST /api/v1/sales/drafts/{id}/submission
+uc-nokta POST /api/v1/sales/drafts/{id}/withdrawal
+uc-nokta POST /api/v1/sales/invoices
+uc-nokta POST /api/v1/sales/invoices/{id}/approval
+uc-nokta POST /api/v1/sales/invoices/{id}/cancellation
+uc-nokta POST /api/v1/sales/invoices/{id}/external-match
+uc-nokta POST /api/v1/sales/invoices/{id}/finalization
+uc-nokta POST /api/v1/sales/invoices/{id}/finance-admission
+uc-nokta POST /api/v1/sales/invoices/{id}/official-cancellation
+uc-nokta POST /api/v1/sales/invoices/{id}/rejection
+uc-nokta POST /api/v1/sales/invoices/{id}/submission
+uc-nokta POST /api/v1/sales/official-cancellations/{id}/finance-retry
+uc-nokta POST /api/v1/sales/quotes
+uc-nokta POST /api/v1/sales/quotes/{id}/conversion
+uc-nokta POST /api/v1/sales/quotes/{id}/expired-conversion-requests
+uc-nokta POST /api/v1/sales/quotes/{id}/expired-conversion-requests/{no}/rejection
+uc-nokta POST /api/v1/sales/quotes/{id}/expiry-approval
+uc-nokta POST /api/v1/sales/quotes/{id}/loss
+uc-nokta POST /api/v1/sales/quotes/{id}/revision
+uc-nokta POST /api/v1/sales/requests
+uc-nokta POST /api/v1/sales/requests/{id}/approval
+uc-nokta POST /api/v1/sales/requests/{id}/rejection
+uc-nokta POST /api/v1/sales/subcontract-service-invoices
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/approve
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/cancel
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/finalize
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/match
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/official-cancellation
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/reject
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/resend-finance
+uc-nokta POST /api/v1/sales/subcontract-service-invoices/{id}/submit
+uc-nokta POST /api/v1/settings/bank-csv-mappings/versions
+uc-nokta POST /api/v1/settings/collateral-types
+uc-nokta POST /api/v1/settings/collateral-types/{entryId}/versions
+uc-nokta POST /api/v1/settings/company-policies/ai-gateway/versions
+uc-nokta POST /api/v1/settings/company-policies/document-number-series/versions
+uc-nokta POST /api/v1/settings/company-policies/finance-opening-period/versions
+uc-nokta POST /api/v1/settings/company-policies/legal-deadline-calendar/versions
+uc-nokta POST /api/v1/settings/company-policies/manufacturing-due-date-buffer/versions
+uc-nokta POST /api/v1/settings/company-policies/manufacturing-scrap-cost/versions
+uc-nokta POST /api/v1/settings/company-policies/notification-retention/versions
+uc-nokta POST /api/v1/settings/company-policies/purchasing-subcontract-tax-default/versions
+uc-nokta POST /api/v1/settings/company-policies/sales-contract-discount-limit/versions
+uc-nokta POST /api/v1/settings/company-policies/sales-subcontract-tax-default/versions
+uc-nokta POST /api/v1/settings/company-policies/work-approval-duration/business-days/versions
+uc-nokta POST /api/v1/settings/company-policies/work-approval-duration/hours/versions
+uc-nokta POST /api/v1/settings/company-policies/work-digest-schedule/{slot}/versions
+uc-nokta POST /api/v1/settings/company-policies/work-holiday-calendar/{year}/versions
+uc-nokta POST /api/v1/settings/exchange-rates/days/{date}/corrections
+uc-nokta POST /api/v1/settings/exchange-rates/days/{date}/half-day-marks
+uc-nokta POST /api/v1/settings/exchange-rates/days/{date}/reverification
+uc-nokta POST /api/v1/settings/exchange-rates/imports
+uc-nokta POST /api/v1/settings/finance-policies/approval-matrices
+uc-nokta POST /api/v1/settings/finance-policies/approval-matrices/preview
+uc-nokta POST /api/v1/settings/finance-policies/approval-matrices/{id}/publish
+uc-nokta POST /api/v1/settings/finance-policies/approval-matrices/{id}/retire
+uc-nokta POST /api/v1/settings/finance-policies/bank-institutions
+uc-nokta POST /api/v1/settings/finance-policies/bank-institutions/{id}/publish
+uc-nokta POST /api/v1/settings/finance-policies/bank-institutions/{id}/retire
+uc-nokta POST /api/v1/settings/finance-policies/cash-count-differences
+uc-nokta POST /api/v1/settings/finance-policies/cash-count-differences/preview
+uc-nokta POST /api/v1/settings/finance-policies/cash-count-differences/{id}/publish
+uc-nokta POST /api/v1/settings/finance-policies/cash-count-differences/{id}/retire
+uc-nokta POST /api/v1/settings/finance-policies/collateral-rates
+uc-nokta POST /api/v1/settings/finance-policies/collateral-rates/preview
+uc-nokta POST /api/v1/settings/finance-policies/collateral-rates/{id}/publish
+uc-nokta POST /api/v1/settings/finance-policies/collateral-rates/{id}/retire
+uc-nokta POST /api/v1/settings/login-rate-limit/versions
+uc-nokta POST /api/v1/settings/manufacturing-parameter-profiles
+uc-nokta POST /api/v1/settings/manufacturing-parameter-profiles/starting-values-transfer
+uc-nokta POST /api/v1/settings/manufacturing-parameter-profiles/{profileId}/approval
+uc-nokta POST /api/v1/settings/manufacturing-parameter-profiles/{profileId}/publication
+uc-nokta POST /api/v1/settings/manufacturing-tolerance-profiles
+uc-nokta POST /api/v1/settings/manufacturing-tolerance-profiles/starting-values-transfer
+uc-nokta POST /api/v1/settings/manufacturing-tolerance-profiles/{profileId}/approval
+uc-nokta POST /api/v1/settings/manufacturing-tolerance-profiles/{profileId}/publication
+uc-nokta POST /api/v1/settings/money-profiles/versions
+uc-nokta POST /api/v1/settings/purchase-invoice-variance-policy/publish
+uc-nokta POST /api/v1/settings/reference-lists/expense-types/entries
+uc-nokta POST /api/v1/settings/reference-lists/expense-types/entries/{entryId}/versions
+uc-nokta POST /api/v1/settings/reference-lists/paint-colors/entries
+uc-nokta POST /api/v1/settings/reference-lists/paint-colors/entries/{entryId}/versions
+uc-nokta POST /api/v1/settings/reference-lists/scrap-kinds/entries
+uc-nokta POST /api/v1/settings/reference-lists/scrap-kinds/entries/{entryId}/versions
+uc-nokta POST /api/v1/settings/reference-lists/service-types/entries
+uc-nokta POST /api/v1/settings/reference-lists/service-types/entries/{entryId}/versions
+uc-nokta POST /api/v1/settings/sales-discount-limits/groups
+uc-nokta POST /api/v1/settings/sales-discount-limits/groups/{groupId}/activation
+uc-nokta POST /api/v1/settings/sales-discount-limits/groups/{groupId}/deactivation
+uc-nokta POST /api/v1/settings/sales-discount-limits/groups/{groupId}/limit/correction
+uc-nokta POST /api/v1/settings/sales-discount-limits/groups/{groupId}/limit/withdrawal
+uc-nokta POST /api/v1/settings/sales-policies/approval-thresholds/baseline-transfer
+uc-nokta POST /api/v1/settings/sales-policies/approval-thresholds/{currencyId}/versions
+uc-nokta POST /api/v1/settings/sales-policies/delivery-tolerance/baseline-transfer
+uc-nokta POST /api/v1/settings/sales-policies/delivery-tolerance/versions
+uc-nokta POST /api/v1/settings/sales-policies/einvoice-scenarios/baseline-transfer
+uc-nokta POST /api/v1/settings/sales-policies/einvoice-scenarios/code-lists/versions
+uc-nokta POST /api/v1/settings/sales-policies/einvoice-scenarios/defaults/versions
+uc-nokta POST /api/v1/settings/sales-policies/quote-policy/baseline-transfer
+uc-nokta POST /api/v1/settings/sales-policies/quote-policy/default-validity/versions
+uc-nokta POST /api/v1/settings/sales-policies/quote-policy/loss-reasons/versions
+uc-nokta POST /api/v1/settings/segregation-of-duties/versions
+uc-nokta POST /api/v1/settings/tax-master/buyer-situations/versions
+uc-nokta POST /api/v1/settings/tax-master/buyer-situations/versions/{listVersion}/withdrawal
+uc-nokta POST /api/v1/settings/tax-master/code-lists/{listKind}/versions
+uc-nokta POST /api/v1/settings/tax-master/code-lists/{listKind}/versions/{listVersion}/withdrawal
+uc-nokta POST /api/v1/settings/tax-master/item-type-defaults/records/{recordId}/withdrawal
+uc-nokta POST /api/v1/settings/tax-master/item-type-defaults/{itemType}
+uc-nokta POST /api/v1/settings/tax-master/rate-lists/{listKind}/versions
+uc-nokta POST /api/v1/settings/tax-master/rate-lists/{listKind}/versions/{listVersion}/withdrawal
+uc-nokta POST /api/v1/settings/tax-master/withholding-threshold
+uc-nokta POST /api/v1/settings/tax-master/withholding-threshold/records/{recordId}/withdrawal
+uc-nokta POST /api/v1/settings/unit-conversion-policy/versions
+uc-nokta POST /api/v1/settings/unit-profiles/baseline-transfer
+uc-nokta POST /api/v1/settings/unit-profiles/versions
+uc-nokta POST /api/v1/settings/warehouse-transfer-scale/{locationId}/versions
+uc-nokta POST /api/v1/settings/work-center-capacities/{workCenterId}/versions
+uc-nokta POST /api/v1/work/assistant-memory/mine/entries
+uc-nokta POST /api/v1/work/assistant-memory/mine/entries/{entryId}/deletion
+uc-nokta POST /api/v1/work/assistant-memory/mine/entries/{entryId}/revision
+uc-nokta POST /api/v1/work/assistant-memory/oversight/entries/{entryId}/closure
+uc-nokta POST /api/v1/work/assistant-memory/oversight/users/{userId}/closure
+uc-nokta POST /api/v1/work/counterparty-creation-needs
+uc-nokta POST /api/v1/work/decisions/{kind}/{id}
+uc-nokta POST /api/v1/work/delegations
+uc-nokta POST /api/v1/work/delegations/{id}/revocation
+uc-nokta POST /api/v1/work/inbox-notifications/{notificationId}/read
+uc-nokta POST /api/v1/work/inbox/events
+uc-nokta POST /api/v1/work/notes/{noteId}/passivation
+uc-nokta POST /api/v1/work/notes/{noteId}/read
+uc-nokta POST /api/v1/work/records/{recordType}/{recordId}/notes
+uc-nokta POST /api/v1/work/tasks
+uc-nokta POST /api/v1/work/tasks/{taskId}/cancellation
+uc-nokta POST /api/v1/work/tasks/{taskId}/completion
+uc-nokta POST /api/v2/inventory/physical-allocations
+uc-nokta POST /api/v2/inventory/physical-allocations/{allocationId}/change
+uc-nokta POST /api/v2/inventory/physical-allocations/{allocationId}/release
+uc-nokta POST /api/v2/inventory/stock-scraps
+uc-nokta POST /api/v2/inventory/stock-scraps/{scrapId}/decision
+uc-nokta POST /api/v2/inventory/transfer-receipt-documents
+uc-nokta POST /api/v2/inventory/transfer-receipt-documents/{documentId}/finalize
+uc-nokta POST /api/v2/inventory/transfers
+uc-nokta POST /api/v2/inventory/transfers/{transferId}/cancel-dispatch
+uc-nokta POST /api/v2/inventory/transfers/{transferId}/dispatch
+uc-nokta POST /api/v2/inventory/transfers/{transferId}/receive-lines/{lineId}
+uc-nokta POST /api/v2/inventory/transfers/{transferId}/reverse
+uc-nokta PUT /api/v1/counterparties/customer-groups/{customerGroupId}/active-state
+uc-nokta PUT /api/v1/counterparties/customer-groups/{customerGroupId}/name
+uc-nokta PUT /api/v1/counterparties/{partyId}/company-account/active-state
+uc-nokta PUT /api/v1/counterparties/{partyId}/company-account/customer-group
+uc-nokta PUT /api/v1/counterparties/{partyId}/company-account/e-document/scenario
+uc-nokta PUT /api/v1/counterparties/{partyId}/company-account/e-document/status
+uc-nokta PUT /api/v1/counterparties/{partyId}/contact-information
+uc-nokta PUT /api/v1/counterparties/{partyId}/foreign-tax-identity
+uc-nokta PUT /api/v1/counterparties/{partyId}/foreign-tax-identity/change-request
+uc-nokta PUT /api/v1/counterparties/{partyId}/foreign-tax-identity/change-request/decision
+uc-nokta PUT /api/v1/counterparties/{partyId}/group-company-link
+uc-nokta PUT /api/v1/counterparties/{partyId}/integration-code
+uc-nokta PUT /api/v1/counterparties/{partyId}/merge
+uc-nokta PUT /api/v1/counterparties/{partyId}/purchase-integration-code
+uc-nokta PUT /api/v1/counterparties/{partyId}/succession
+uc-nokta PUT /api/v1/counterparties/{partyId}/tax-identity
+uc-nokta PUT /api/v1/counterparties/{partyId}/tax-identity/change-request
+uc-nokta PUT /api/v1/counterparties/{partyId}/tax-identity/change-request/decision
+uc-nokta PUT /api/v1/counterparties/{partyId}/tax-office
+uc-nokta PUT /api/v1/counterparties/{partyId}/trade-name
+uc-nokta PUT /api/v1/document-branding/current
+uc-nokta PUT /api/v1/organization/locations/{id}
+uc-nokta PUT /api/v1/organization/locations/{id}/active-state
+uc-nokta PUT /api/v1/organization/locations/{id}/operator
+uc-nokta PUT /api/v1/organization/sites/{id}
+uc-nokta PUT /api/v1/organization/work-centers/{id}
+uc-nokta PUT /api/v1/organization/work-centers/{id}/calendar
+uc-nokta PUT /api/v1/product-cogs-classifications/{productId}
+uc-nokta PUT /api/v1/product-dimensions/{productId}
+uc-nokta PUT /api/v1/product-item-types/{productId}
+uc-nokta PUT /api/v1/product-package-standards/customers/{customerId}/products/{productId}
+uc-nokta PUT /api/v1/product-package-standards/products/{productId}
+uc-nokta PUT /api/v1/product-paint-memberships/products/{productId}
+uc-nokta PUT /api/v1/reporting/saved-views/{viewId}
+uc-nokta PUT /api/v1/settings/sales-discount-limits/bindings/{userId}
+uc-nokta PUT /api/v1/settings/sales-discount-limits/groups/{groupId}/limit
+uc-nokta PUT /api/v1/settings/sales-discount-limits/groups/{groupId}/name
+uc-nokta PUT /api/v1/work/approval-rules/{kind}
