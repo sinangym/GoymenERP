@@ -77,8 +77,9 @@ public sealed record AiStructuredExtractionResultV1(
 
 /// <summary>
 /// AI-D80: the provider-neutral structured-output caller shared by document extraction and the external composer.
-/// Primary = <see cref="AiExternalOptions.ActiveProvider"/>; when its call fails (not when the content is refused) and a
-/// ready <see cref="AiExternalOptions.FallbackProvider"/> exists, the backup is tried once. Every call is masked with the
+/// Primary = <see cref="AiExternalOptions.ActiveProvider"/>; only when the content could not leave toward it (it is not
+/// ready, or the transport has no egress) and a ready <see cref="AiExternalOptions.FallbackProvider"/> exists, the backup
+/// is tried once, so the content never reaches two processors. Every call is masked with the
 /// caller's AI-D78 session, images pass the local inspector, and the request goes through
 /// <see cref="AiExternalEgressGateV1"/>. No key, body or answer is logged.
 /// </summary>
@@ -96,6 +97,9 @@ public sealed partial class AiExternalStructuredModelV1(
     /// <summary>Image media types a provider call may carry (raster only; no vector, document or container formats).</summary>
     private static readonly HashSet<string> AllowedImageMediaTypes = new(StringComparer.Ordinal) { "image/png", "image/jpeg" };
 
+    /// <summary>Upper bound of "provider/model": the answer receipt and the budget ledger store at most this many characters.</summary>
+    public const int ServedByMaximumLength = 128;
+
     private readonly IAiExternalProtocolAdapterV1[] adapters = adapters.ToArray();
 
     [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9_]{0,63}\z", RegexOptions.CultureInvariant)]
@@ -107,6 +111,9 @@ public sealed partial class AiExternalStructuredModelV1(
         var current = options.CurrentValue;
         var resolution = AiExternalProviderResolver.ResolveNamed(current, providerName ?? current?.ActiveProvider, adapters);
         if (resolution.Readiness != AiExternalReadinessV1.Ready || resolution.Config is null) return resolution;
+        // The receipt and the ledger record "provider/model"; an entry whose pair does not fit is not usable.
+        if (resolution.Config.Name.Length + 1 + resolution.Config.Model.Length > ServedByMaximumLength)
+            return new AiExternalResolutionV1(AiExternalReadinessV1.Misconfigured, null);
         if (!gate.EgressAvailable) return new AiExternalResolutionV1(AiExternalReadinessV1.EgressUnavailable, null);
         if (environment.IsProduction() && string.IsNullOrWhiteSpace(current!.ProductionActivationRef))
             return new AiExternalResolutionV1(AiExternalReadinessV1.ProductionActivationMissing, null);
@@ -118,10 +125,27 @@ public sealed partial class AiExternalStructuredModelV1(
     public bool IsReady => RuntimeAllowsExternal() && Evaluate().Readiness == AiExternalReadinessV1.Ready;
 
     /// <summary>
-    /// Runs the call on the primary; the backup is tried once only when the content certainly did not reach the
-    /// primary (it was not ready, the transport had no egress, or the provider answered with an error status before
-    /// processing). A timeout, a cut or oversized answer or a model refusal may mean the primary already processed the
-    /// content, so the content is not handed to a second processor. Never throws for a provider failure.
+    /// The "provider/model" that will serve the next call: the primary when it is ready, otherwise a ready backup. The
+    /// gateway opens its budget reservation with it, so the ledger names the real processor. Null when none is ready.
+    /// </summary>
+    public string? PlannedServedBy()
+    {
+        if (!RuntimeAllowsExternal()) return null;
+        var current = options.CurrentValue;
+        foreach (var name in new[] { current?.ActiveProvider, current?.FallbackProvider })
+        {
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            if (Evaluate(name) is { Readiness: AiExternalReadinessV1.Ready, Config: { } config }) return $"{config.Name}/{config.Model}";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Runs the call on the primary; the backup is tried once only when the content did not leave toward the primary
+    /// (it was not ready, or the transport reported no egress before sending). Any answer from the primary, an error
+    /// status included, a timeout, a cut or oversized answer or a model refusal means the content reached it, so the
+    /// content is not handed to a second processor. Never throws for a provider failure.
     /// </summary>
     public async Task<AiStructuredExtractionResultV1> ExtractAsync(AiStructuredExtractionRequestV1 request,
         AiPersonalDataMaskingSessionV1 session, CancellationToken cancellationToken = default)
@@ -129,7 +153,7 @@ public sealed partial class AiExternalStructuredModelV1(
         var primary = await ExtractWithAsync(options.CurrentValue?.ActiveProvider, request, session, cancellationToken);
         var contentDidNotReachPrimary = primary.Status == AiStructuredExtractionStatusV1.NotReady
             || (primary.Status == AiStructuredExtractionStatusV1.Failed
-                && primary.FailureCode is AiExternalProviderFailuresV1.HttpStatus or AiExternalProviderFailuresV1.EgressUnavailable);
+                && primary.FailureCode == AiExternalProviderFailuresV1.EgressUnavailable);
         var backup = options.CurrentValue?.FallbackProvider;
         if (!contentDidNotReachPrimary || string.IsNullOrWhiteSpace(backup)
             || string.Equals(backup, options.CurrentValue?.ActiveProvider, StringComparison.Ordinal))
@@ -139,8 +163,8 @@ public sealed partial class AiExternalStructuredModelV1(
             primary.Status, primary.FailureCode, request.CorrelationId);
         var second = await ExtractWithAsync(backup, request, session, cancellationToken);
         if (second.Status == AiStructuredExtractionStatusV1.NotReady) return primary;
-        // Both calls are accounted: units add up and the result names the provider that answered.
-        return second with { UsageUnits = second.UsageUnits + primary.UsageUnits, Attempts = primary.Status == AiStructuredExtractionStatusV1.NotReady ? 1 : 2 };
+        // Only the backup received the content; the result names it as the processor.
+        return second with { UsageUnits = second.UsageUnits + primary.UsageUnits, Attempts = 1 };
     }
 
     /// <summary>
@@ -262,11 +286,23 @@ public static class AiJsonSchemaCheckV1
 {
     private const int MaxDepth = 16;
 
+    /// <summary>The keywords this check enforces, plus two annotations. Any other keyword fails the answer closed.</summary>
+    private static readonly HashSet<string> KnownKeywords = new(StringComparer.Ordinal)
+    {
+        "type", "properties", "required", "additionalProperties", "items", "enum", "description", "title",
+    };
+
     public static bool Conforms(JsonNode? value, JsonObject schema) => Check(value, schema, 0);
 
     private static bool Check(JsonNode? value, JsonObject schema, int depth)
     {
         if (depth > MaxDepth) return false;
+        // A keyword the check cannot enforce (anyOf, $ref, pattern, an object-valued additionalProperties...) is never
+        // silently skipped.
+        if (schema.Any(pair => !KnownKeywords.Contains(pair.Key))) return false;
+        if (schema["additionalProperties"] is { } extraRule
+            && !(extraRule is JsonValue flagValue && flagValue.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False))
+            return false;
         if (schema["type"] is { } type && !TypeMatches(value, type)) return false;
         if (schema["enum"] is JsonArray allowed
             && !allowed.Any(option => JsonNode.DeepEquals(option, value)))

@@ -25,7 +25,10 @@ The gateway's cloud placement rules below are unchanged by this slice.
 Limits to keep in mind (review notes): masking is dictionary-based for titles — a legal-person title that is not in the
 company's counterparty list is not coded. When the administrator closes a content type, its values are masked wherever
 they can be recognized (currency sign, percent sign, the type's own word next to a number, unit words, product codes,
-dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. The dictionary and policy sources are scoped
+dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. An
+amount counts as signed with a currency symbol, code or word before or after it ("TL 1.250", "500 dolar", "5 bin TL"),
+and the type word may stand before or after the number. Identifiers the server writes itself (tool ids, versions, field
+names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 
 ## Layers

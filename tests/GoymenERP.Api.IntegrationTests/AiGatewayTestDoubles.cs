@@ -97,7 +97,8 @@ internal static class AiGatewayTestDoubles
         AiRuntimeOptions options,
         TStore store,
         IEnumerable<IAiAnswerComposerV1>? composers = null,
-        string environmentName = "Development")
+        string environmentName = "Development",
+        Microsoft.Extensions.Logging.ILogger<AiGateway>? logger = null)
         where TStore : ISettingsAiGatewayPolicyProviderV1, ISettingsAiBudgetLedgerV1 =>
         new(
             Options.Create(options),
@@ -105,7 +106,8 @@ internal static class AiGatewayTestDoubles
             new FakeAiModelProvider(),
             composers ?? [new FakeAiAnswerComposer(AiModelPlacementV1.Cloud), new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises)],
             store,
-            store);
+            store,
+            logger);
 
     private sealed class GatewayTestHostEnvironment(string environmentName) : IHostEnvironment
     {
