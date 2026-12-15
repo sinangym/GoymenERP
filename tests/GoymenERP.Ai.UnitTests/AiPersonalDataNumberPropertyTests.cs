@@ -29,6 +29,8 @@ public sealed class AiPersonalDataNumberPropertyTests
         " ", ".", ",", "/", "-", ", ", " - ",
         // Every other punctuation separator, with and without spaces around it.
         ":", ";", "|", "*", "+", "~", "#", "\\", "=", "'", "\"", "!", "?", "&", "%", " : ", " | ",
+        // Any other Unicode punctuation or symbol, currency signs and single square brackets included.
+        "@", "^", "`", "<", ">", "{", "}", "×", "°", "§", "¦", "•", "$", "€", "₺", "[", "]",
     ];
 
     private static readonly (string Prefix, string Suffix)[] Contexts =
@@ -93,6 +95,12 @@ public sealed class AiPersonalDataNumberPropertyTests
             yield return string.Join(" ", parts.Select(part => part[..^2] + "," + part[^2..]));
         if (parts.All(part => part.Length is >= 4 and <= 6))
             yield return string.Join(" ", parts.Select(part => part[..^3] + "." + part[^3..]));
+        // The first two groups written as a clock time, the rest after a space or glued by a colon.
+        if (parts.Length >= 3 && parts[0].Length == 2 && parts[1].Length == 2)
+        {
+            yield return parts[0] + ":" + parts[1] + " " + string.Join(" ", parts[2..]);
+            yield return parts[0] + ":" + parts[1] + ":" + string.Join(":", parts[2..]);
+        }
     }
 
     /// <summary>Sinan's accepted form: three or more groups, each a formatted amount.</summary>

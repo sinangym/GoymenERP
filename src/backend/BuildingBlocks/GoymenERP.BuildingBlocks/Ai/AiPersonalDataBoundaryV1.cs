@@ -333,8 +333,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         var beforeNumbers = result;
         result = AiPersonalDataPatternsV1.NumberRunPattern().Replace(result, match =>
             AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value,
-                AiPersonalDataPatternsV1.FollowedByMeasure(beforeNumbers, match.Index + match.Length),
-                AiPersonalDataPatternsV1.FollowedByClockMinutes(beforeNumbers, match.Index + match.Length)) is { } kind
+                AiPersonalDataPatternsV1.FollowedByMeasure(beforeNumbers, match.Index + match.Length)) is { } kind
                 ? Token(kind, match.Value)
                 : match.Value);
 
@@ -409,7 +408,6 @@ public static partial class AiPersonalDataPatternsV1
     private const string ClosedValueMarker = "\uE000";
 
     /// <summary>The last hour of a day on a 24-hour clock.</summary>
-    private const int LastHourOfDay = 23;
 
     /// <summary>A single count next to a calendar date and followed by a unit word may have this many digits.</summary>
     private const int DateMeasuredCountMaximumDigits = 5;
@@ -431,8 +429,17 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>An IBAN body holds at least this many digits; fewer means a product or document code.</summary>
     private const int IbanMinimumDigits = 12;
 
+    /// <summary>
+    /// Any other punctuation or symbol (Unicode P and S classes, currency signs included) between digit groups:
+    /// everything except the dashes, dots, slashes, commas, brackets and middle dots the run already treats as its own
+    /// separators, and the doubled square brackets that delimit a masked token ("[[telefon:1]]"); a single square bracket
+    /// is a separator like any other.
+    /// </summary>
+    private const string OtherSeparatorClass =
+        @"(?:[\p{P}\p{S}-[\-\p{Pd}./(),_\u00B7\u2219\u22C5\[\]]]|(?<!\[)\[(?!\[)|(?<!\])\](?!\]))";
+
     /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
-    [GeneratedRegex(@"(?:[0-9][\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5:;|*+~#\\='""!?&%]*){7,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[0-9](?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")*){7,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -447,25 +454,27 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// A run of digits joined by horizontal whitespace, dashes (any Unicode dash), dots, slashes, brackets or any other
-    /// punctuation separator (<see cref="OtherSeparatorPattern"/>), optionally after a plus sign. No letter boundary: a
+    /// punctuation or symbol (<see cref="OtherSeparatorClass"/>), optionally after a plus sign. No letter boundary: a
     /// number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*[\-\p{Pd}./(),_\u00B7\u2219\u22C5:;|*+~#\\='""!?&%][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*(?:[\-\p{Pd}./(),_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")[^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
 
     /// <summary>
-    /// A punctuation separator between two digit groups that is neither a dash, dot, slash, comma nor bracket
-    /// (":", ";", "|", "*", "+", "~", "#", "\", "=", quotes, "!", "?", "&amp;", "%"). Inside a run it only splits groups; the
-    /// colon of a clock time ("08:30") is kept by <see cref="SplitOtherSeparators"/>.
+    /// Another punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", quotes, "×" …).
+    /// Inside a run it only splits groups; the colon of a clock time ("08:30") is kept by <see cref="SplitOtherSeparators"/>.
     /// </summary>
-    [GeneratedRegex(@"(?<=[0-9])[^\S\r\n]*[:;|*+~#\\='""!?&%][^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<=[0-9])[^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex OtherSeparatorPattern();
 
-    /// <summary>The colon of a two-digit clock time: an hour 00–23 not led by another digit, then minutes 00–59.</summary>
-    [GeneratedRegex(@"(?<![0-9])(?:[01][0-9]|2[0-3])\z", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// The colon of a two-digit clock time: an hour 00–23 not led by another digit, nor by a digit group joined with
+    /// another punctuation sign, then minutes 00–59 that end the same way. A clock glued to more digits is no clock.
+    /// </summary>
+    [GeneratedRegex(@"(?<![0-9])(?<![0-9][^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*)(?:[01][0-9]|2[0-3])\z", RegexOptions.CultureInvariant)]
     private static partial Regex ClockHourEndPattern();
 
-    [GeneratedRegex(@"\A[0-5][0-9](?![0-9])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[0-5][0-9](?![0-9])(?![^\S\r\n]*" + OtherSeparatorClass + @"[^\S\r\n]*[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex ClockMinutesStartPattern();
 
     /// <summary>
@@ -491,9 +500,6 @@ public static partial class AiPersonalDataPatternsV1
     [GeneratedRegex(@"\A(?:0(?:,[0-9]{1,2}|\.[0-9]{2})|[1-9][0-9]{0,2}(?:(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|,[0-9]{1,2}|\.[0-9]{2}))\z", RegexOptions.CultureInvariant)]
     private static partial Regex FormattedAmountPattern();
 
-    /// <summary>The minutes of a clock time right after a run ("08" + ":30"); the run itself never holds the colon.</summary>
-    [GeneratedRegex(@"\A:[0-5][0-9](?![0-9])", RegexOptions.CultureInvariant)]
-    private static partial Regex ClockMinutesPattern();
 
     /// <summary>A clock time ("08.30", "14:05").</summary>
     [GeneratedRegex(@"\A(?:[01][0-9]|2[0-3])[.:][0-5][0-9]\z", RegexOptions.CultureInvariant)]
@@ -571,12 +577,10 @@ public static partial class AiPersonalDataPatternsV1
         if (EmailPattern().IsMatch(stripped)) findings.Add(AiPersonalDataKindV1.Email);
         if (IbanPattern().Matches(stripped).Any(match => IsIban(match.Value))) findings.Add(AiPersonalDataKindV1.Iban);
         foreach (Match match in NumberRunPattern().Matches(stripped))
-            if (ClassifyNumberRun(match.Value, FollowedByMeasure(stripped, match.Index + match.Length),
-                    FollowedByClockMinutes(stripped, match.Index + match.Length)) is { } kind)
+            if (ClassifyNumberRun(match.Value, FollowedByMeasure(stripped, match.Index + match.Length)) is { } kind)
                 findings.Add(kind);
         foreach (Match match in LegacyDigitSequencePattern().Matches(stripped))
-            if (!IsBenignRun(match.Value, FollowedByMeasure(stripped, match.Index + match.Length),
-                    FollowedByClockMinutes(stripped, match.Index + match.Length)))
+            if (!IsBenignRun(match.Value, FollowedByMeasure(stripped, match.Index + match.Length)))
                 findings.Add(AiPersonalDataKindV1.UnclassifiedNumber);
         var folded = AiTurkishTextV1.Fold(stripped);
         if (AddressLinePattern().IsMatch(folded)) findings.Add(AiPersonalDataKindV1.Address);
@@ -592,10 +596,10 @@ public static partial class AiPersonalDataPatternsV1
     /// space-separated list of such values that is not grouped like a phone number. Eleven plain digits are a
     /// national-id shape; any other run of seven or more digits is a phone or other contact number (fail-closed).
     /// </summary>
-    public static AiPersonalDataKindV1? ClassifyNumberRun(string run, bool followedByMeasure = false, bool followedByClockMinutes = false)
+    public static AiPersonalDataKindV1? ClassifyNumberRun(string run, bool followedByMeasure = false)
     {
         ArgumentNullException.ThrowIfNull(run);
-        if (IsBenignRun(run, followedByMeasure, followedByClockMinutes)) return null;
+        if (IsBenignRun(run, followedByMeasure)) return null;
         var trimmed = run.Trim();
         var digits = trimmed.Count(char.IsAsciiDigit);
         if (digits == NationalIdDigits && trimmed[0] != '0' && trimmed.All(char.IsAsciiDigit)) return AiPersonalDataKindV1.NationalId;
@@ -625,8 +629,10 @@ public static partial class AiPersonalDataPatternsV1
     /// 7. otherwise plain and formatted digits together must stay below seven.
     /// This keeps the gate at least as strict as the legacy digit screen outside amounts, dates and these lists.
     /// </summary>
-    private static bool IsBenignRun(string run, bool followedByMeasure, bool followedByClockMinutes = false)
+    private static bool IsBenignRun(string run, bool followedByMeasure)
     {
+        // A currency sign inside the run marks its values as amounts, like a currency word after it.
+        followedByMeasure |= run.Any(character => char.GetUnicodeCategory(character) == UnicodeCategory.CurrencySymbol);
         run = SplitOtherSeparators(run);
         // Rule A, Sinan's decision (Issue #1189, 7731948908, P2-1 option A): a list of at least three formatted amounts
         // ending with a unit or currency word is prices or quantities and goes whatever its length; the risk of a number
@@ -645,7 +651,7 @@ public static partial class AiPersonalDataPatternsV1
             && DecimalAmountPattern().IsMatch(parts[1].Trim()))
             return true;
 
-        return IsBenignRunPart(run, followedByMeasure, followedByClockMinutes);
+        return IsBenignRunPart(run, followedByMeasure);
     }
 
     /// <summary>At least three groups, each a formatted amount (thousands dots and/or a decimal part).</summary>
@@ -668,14 +674,23 @@ public static partial class AiPersonalDataPatternsV1
             .Select(token => token.Trim(',', ';'))
             .Where(token => token.Any(char.IsAsciiDigit))
             .ToArray();
-        var others = groups.Where(token => !IsCalendarDate(token, strict: true)).ToArray();
-        if (others.Length == groups.Length) return false;
+        // One clock time right after a date belongs to the date ("15.01.2027 08:30 100 adet", "15.01.2027 08:30, 1.250
+        // adet"), but its digits still count toward the length of the other values: with the clock they stay below an
+        // identity length (a clock glued to more digits by punctuation is no clock, see SplitOtherSeparators).
+        var exemptClock = -1;
+        for (var index = 1; index < groups.Length && exemptClock < 0; index++)
+            if (TimeOfDayPattern().IsMatch(groups[index]) && IsCalendarDate(groups[index - 1], strict: true))
+                exemptClock = index;
+        var others = groups.Where((token, index) => index != exemptClock && !IsCalendarDate(token, strict: true)).ToArray();
+        if (others.Length + (exemptClock >= 0 ? 1 : 0) == groups.Length) return false;
         if (others.Length == 0) return true;
-        if (others.Length == 1 && others[0].Count(char.IsAsciiDigit) < ContactNumberMinimumDigits) return true;
+        var clockDigits = exemptClock >= 0 ? groups[exemptClock].Count(char.IsAsciiDigit) : 0;
+        if (others.Length == 1 && others[0].Count(char.IsAsciiDigit) is var single
+            && single < ContactNumberMinimumDigits && single + clockDigits < IdentityLengthDigits) return true;
         if (!followedByMeasure || !others.All(token => FormattedAmountPattern().IsMatch(token))) return false;
-        // Below an identity length all together, or Sinan's list form (three or more amounts, rule A); two dated amounts
-        // reaching an identity length stay a number, as they do without the date.
-        return others.Sum(token => token.Count(char.IsAsciiDigit)) < IdentityLengthDigits
+        // Below an identity length all together (the exempt clock included), or Sinan's list form (three or more
+        // amounts, rule A); two dated amounts reaching an identity length stay a number, as they do without the date.
+        return others.Sum(token => token.Count(char.IsAsciiDigit)) + clockDigits < IdentityLengthDigits
             || others.Length >= PriceListMinimumAmounts;
     }
 
@@ -687,11 +702,7 @@ public static partial class AiPersonalDataPatternsV1
         return MeasureWordPattern().IsMatch(window);
     }
 
-    /// <summary>True when the minutes of a clock time (":30") follow position <paramref name="end"/>.</summary>
-    internal static bool FollowedByClockMinutes(string text, int end) =>
-        end < text.Length && ClockMinutesPattern().IsMatch(text.AsSpan(end).ToString());
-
-    private static bool IsBenignRunPart(string run, bool followedByMeasure, bool followedByClockMinutes)
+    private static bool IsBenignRunPart(string run, bool followedByMeasure)
     {
         var trimmed = run.Trim().Trim('-', '/', '.', '(', ')', ',', '_');
         var digits = trimmed.Count(char.IsAsciiDigit);
@@ -700,11 +711,6 @@ public static partial class AiPersonalDataPatternsV1
         if (IsBenignToken(trimmed)) return true;
         var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length < 2) return false;
-        // The hour of a clock time written with a colon ("08" of "08:30") is the run's last group.
-        var clockHourIndex = followedByClockMinutes && tokens[^1] is { Length: 1 or 2 } hour && hour.All(char.IsAsciiDigit)
-            && int.Parse(hour, CultureInfo.InvariantCulture) <= LastHourOfDay
-                ? tokens.Length - 1
-                : -1;
         var consecutivePlainDigits = 0;
         var plainGroups = 0;
         var plainDigits = 0;
@@ -722,12 +728,6 @@ public static partial class AiPersonalDataPatternsV1
             var token = tokens[index];
             var afterDate = previousWasCalendarDate;
             previousWasCalendarDate = false;
-            if (index == clockHourIndex)
-            {
-                CountClockTime(token.Length, afterDate);
-                continue;
-            }
-
             if (token.All(char.IsAsciiDigit))
             {
                 if (token.Length > 1 && token[0] == '0') return false;
