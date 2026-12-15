@@ -13,8 +13,12 @@ açıklamalarıyla aşağıdadır.
 **K36 düzeltmesi:** K36'nın ilk kartı yanlış bir öncüle dayanıyordu: "Muhasebede mevcut ters fişlerin kullandığı seri"
 diye bir şey yoktur. ERP'de muhasebe fişinin numarası veya serisi yoktur; muhasebe fişi numarası Mikro aktarımından sonra
 ERP'ye geri yazılır (FNS-D138). Soru aynı oturumda doğru öncülle yeniden soruldu (K36-D). Sinan K36-D cevabından hemen sonra
-"Erp numara verisn olacaktı" yazdı; kapsam sorusuna (K36-E) serbest metinle cevap verdi. FNS-D239 yalnız K36-E cevabına
-dayanır. K36 ve K36-D cevapları kayıt için aşağıda durur ve karar üretmez.
+"Erp numara verisn olacaktı" yazdı; kapsam sorusuna (K36-E) serbest metinle cevap verdi. FNS-D239'un muhasebe fişi numarası kısmı
+yalnız K36-E cevabına dayanır; K36 ve K36-D'nin muhasebe fişi numarasına ilişkin kısmı kayıt için aşağıda durur ve karar
+üretmez. Kasa/banka ters kaydının görünümü (asıl hareketin numarası altında) K36 ve K36-D'de aynı seçilmiştir; Sinan'ın
+düzeltmesi K36-D'nin seçilmeyen muhasebe fişi serisi seçeneğine yöneliktir ve K36-E bu görünümü değiştirmez.
+Kapsam ("asıl ve ters", tüm muhasebe fişleri): K36-E'deki "bunlar" + düzeltmenin yöneldiği K36-D seçeneği ("Tüm muhasebe
+fişleri (asıl ve ters)"). K36-E'nin "(Önerilen)" seçeneği seçilmiş sayılmaz; onun "Mikro no da saklansın" kısmı açık kalır.
 
 ## Soru ve cevaplar
 
@@ -36,7 +40,7 @@ dayanır. K36 ve K36-D cevapları kayıt için aşağıda durur ve karar üretme
 | FNS-D236 | Asıl muhasebe fişi kesinleşmemişse (K33) | Reddedilen işlemin asıl muhasebe fişi henüz kesinleşmemişse (taslakta ya da hiç hazırlanmamış) karşı olay bekletilir; asıl fiş kesinleştiği anda ters fiş önerisi kendiliğinden oluşur ve onaya düşer. Asıl fiş veya karşı olay silinmez; ret nedeniyle asıl taslak iptal edilmez. | Muhasebe ters fişi, Finans karşı olayı |
 | FNS-D237 | Sistemin oluşturduğu ters fiş önerisinin onaylayanı (K34) | Ters fiş önerisinin hazırlayanı Finans'ta işlemi reddeden kişi sayılır. Finans'ta reddeden ve işlemi kaydeden kişi bu öneriyi Muhasebe'de onaylayamaz; onay, muhasebe onay yetkisi olan başka bir kişi tarafından verilir (FNS-D136 hazırlayan ≠ onaylayan ilkesi). | Muhasebe ters fişi, dört göz |
 | FNS-D238 | GM tutar sınırı (K35) | FNS-D136'daki şirket bazında ayarlanabilir tutar sınırı bu ters fişlere de aynen uygulanır: sınırı aşan ters fiş Muhasebe Müdürü onayına ek olarak GM onayı ister. Sınırın değeri bu kararla değişmez. Uygulama notu: bugünkü ters fiş onayında GM sınırı adımı yoktur; dilim bu adımı kurar. | Muhasebe ters fişi, onay akışı |
-| FNS-D239 | Muhasebe fişi ve ters kayıtların belge numarası (K36-E) | Muhasebe fişlerinin (asıl ve ters, retten doğan ters fiş dahil) numarasını ERP kendisi üretir; ERP numarası Mikro'ya bağımlı değildir, Mikro aktarımını beklemez. Ters fiş asıl fişe bağlı görünür. Kasa/banka ters kaydı asıl hareketin numarası altında görünür (K36 ve K36-D'de aynı). FNS-D138'deki Mikro fiş numarasının geri yazılması bu kararla kaldırılmaz. | Muhasebe ters fişi, kasa/banka ters kaydı |
+| FNS-D239 | Muhasebe fişi ve ters kayıtların belge numarası (K36-E) | Muhasebe fişlerinin (asıl ve ters, retten doğan ters fiş dahil) numarasını ERP kendisi üretir; ERP numarası Mikro'ya bağımlı değildir, Mikro aktarımını beklemez. Ters fiş asıl fişe bağlı görünür. Kasa/banka ters kaydı asıl hareketin numarası altında görünür (K36 ve K36-D; K36-E değiştirmez). FNS-D138'deki Mikro fiş numarasının geri yazılması bu kararla kaldırılmaz. | Muhasebe fişi numaralama, Mikro aktarımı (FNS-D138), muhasebe ters fişi, kasa/banka ters kaydı |
 
 ## Sınırlar
 
