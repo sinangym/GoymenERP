@@ -89,7 +89,7 @@ export const INVOICE_MATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   version_conflict: 'Fatura siz gördükten sonra değişti; güncel sürüm yeniden okundu.',
   concurrent_change: 'Fatura aynı anda başka bir işlemle değişti; güncel sürüm yeniden okundu.',
   sales_state_conflict: 'Fatura eşleştirme için uygun durumda değil (yalnız onaylı ve eşleşmemiş fatura eşleştirilir).',
-  same_key_payload_mismatch: 'Aynı işlem anahtarı farklı bilgilerle kullanıldı; işlem yapılmadı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   validation_failed: 'Gönderilen bilgiler geçerli değil.',
 }
 
