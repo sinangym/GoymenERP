@@ -234,7 +234,8 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         public async Task<CashTransferView> RecordBookValueExchangeAsync(string key = "book-actual-exchange")
         {
             var bank = await ApprovedExchangeBankAsync(ExchangeUsd); var target = await ApprovedExchangeBankAsync(ExchangeTry);
-            await FundExchangeBankAsync(bank, "150");
+            // Each exchange funds its own new bank, so a second exchange in one run needs its own opening keys.
+            await FundExchangeBankAsync(bank, "150", key == "book-actual-exchange" ? "exchange-opening" : $"{key}-opening");
             await using var exchange = OpenExchange(CompanyA, new SyntheticExchangeComparison());
             var result = await exchange.Service.CommitAsync(exchange.Context, Key(key), ExchangeRequest(bank, target), default);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome); return Assert.IsType<CashTransferView>(result.Resource);
