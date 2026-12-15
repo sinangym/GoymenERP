@@ -30,7 +30,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.62.1",
-    "mssql": "11.0.1"
+    "mssql": "12.8.4"
   },
   "overrides": {
     "@azure/msal-node": "7.1.1"
