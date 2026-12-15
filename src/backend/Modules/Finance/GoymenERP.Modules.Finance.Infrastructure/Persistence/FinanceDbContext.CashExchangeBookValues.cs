@@ -55,7 +55,8 @@ public sealed partial class FinanceDbContext
         reversal.Property(x => x.ReversedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         reversal.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         reversal.HasIndex(x => new { x.CompanyId, x.TransferId }, "UX_CashExchangeBookValueReversals_Transfer").IsUnique();
-        reversal.HasIndex(x => x.TransferDecisionId, "UX_CashExchangeBookValueReversals_TransferDecision").IsUnique();
+        reversal.HasIndex(x => new { x.CompanyId, x.TransferDecisionId }, "UX_CashExchangeBookValueReversals_TransferDecision")
+            .IsUnique();
         reversal.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
         reversal.HasOne<CashExchangeBookValueDecisionRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.ProposalId, x.TransferId, x.BookValueApproved })
@@ -91,11 +92,14 @@ public sealed partial class FinanceDbContext
 
     /// <summary>
     /// The preparer never decides a book value (four eyes), except the FNS-D226 closure written by the exchange's rejection:
-    /// it approves nothing, and the rejecter may be the person who prepared the book value.
+    /// it approves nothing, and the rejecter may be the person who prepared the book value. The reason is compared exactly
+    /// (binary collation and length, so no case or trailing-space variant passes).
     /// </summary>
     internal const string CashExchangeBookValueDecisionCheck =
         "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 "
-        + "AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'" + TransferRejectedClosureReason + "')) "
+        + "AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 "
+        + "AND [Reason] COLLATE Latin1_General_100_BIN2 = N'" + TransferRejectedClosureReason + "' "
+        + "AND DATALENGTH([Reason]) = DATALENGTH(N'" + TransferRejectedClosureReason + "'))) "
         + "AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))";
 
     private void GuardCashExchangeBookValues()

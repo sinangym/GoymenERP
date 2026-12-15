@@ -169,6 +169,86 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     }
 
     [SqlServerFact]
+    public async Task The_database_ties_book_value_closures_and_counter_records_to_a_rejection_and_the_book_value_outcome()
+    {
+        // #1441 review: the relaxed book value checker and the composite keys, written straight to the database.
+        await using var run = await Run.StartAsync();
+        const string transferDecision = """
+            INSERT INTO finance.CashTransferDecisions
+                (Id, CompanyId, TransferId, Decision, RecordedBy, DecidedBy, DecidedAtUtc, ReversalOccurredOn, Reason, CorrelationId,
+                 TransferRequiresApproval)
+            SELECT @id, CompanyId, Id, @decision, RecordedBy, @decider, SYSUTCDATETIME(),
+                CASE WHEN @decision = 3 THEN CAST(SYSUTCDATETIME() AS date) END, CASE WHEN @decision = 3 THEN N'SENTETIK' END,
+                N'SENTETIK', 1
+            FROM finance.CashTransfers WHERE Id = @transfer
+            """;
+        const string counter = """
+            INSERT INTO finance.CashExchangeBookValueReversals
+                (CompanyId, ProposalId, TransferId, TransferDecisionId, TransferDecision, BookValueApproved, ReversalOccurredOn,
+                 ReversedBy, ReversedAtUtc, CorrelationId)
+            VALUES (@company, @proposal, @transfer, @decision, 3, @approved, CAST(SYSUTCDATETIME() AS date), N'SENTETIK',
+                SYSUTCDATETIME(), N'SENTETIK')
+            """;
+        const string preparerDecision = """
+            INSERT INTO finance.CashExchangeBookValueDecisions
+                (CompanyId, ProposalId, TransferId, Approved, PreparedBy, DecidedBy, DecidedAtUtc, Reason)
+            SELECT CompanyId, Id, TransferId, @approved, PreparedBy, PreparedBy, SYSUTCDATETIME(),
+                CASE WHEN @approved = 1 THEN NULL ELSE @reason END
+            FROM finance.CashExchangeBookValueProposals WHERE Id = @proposal
+            """;
+        async Task Refused(string constraint, string sql, params (string Name, object Value)[] parameters)
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(sql, parameters));
+            Assert.Equal(547, error.Number);
+            Assert.Contains(constraint, error.Message, StringComparison.Ordinal);
+        }
+
+        // An approved exchange: its approved book value cannot be countered by an approval decision.
+        var approvedExchange = await run.RecordBookValueExchangeAsync("ties-approved");
+        CashExchangeBookValueViewV1 approvedBook;
+        await using (var maker = run.OpenBookValue("SENTETIK-book-maker"))
+            approvedBook = (await maker.Service.ProposeAsync(maker.Context, Key("ties-book-1"), BookRequest(approvedExchange), default)).Resource!;
+        await using (var bookChecker = run.OpenBookValue("SENTETIK-book-checker"))
+            Assert.Equal(CommandOutcome.Succeeded, (await bookChecker.Service.DecideAsync(bookChecker.Context, Key("ties-book-1-ok"),
+                new(approvedBook.Id, "1", true, null), default)).Outcome);
+        var approval = Guid.NewGuid();
+        await run.ExecuteAsync(transferDecision, ("@id", approval), ("@decision", 2), ("@decider", Approver),
+            ("@transfer", approvedExchange.Id));
+        await Refused("FK_CashExchangeBookValueReversals_TransferRejection", counter, ("@company", CompanyA),
+            ("@proposal", approvedBook.Id), ("@transfer", approvedExchange.Id), ("@decision", approval), ("@approved", true));
+
+        // A transfer recorded before the rule (RequiresApproval = 0) takes no decision.
+        var legacy = Guid.NewGuid();
+        await run.ExecuteAsync("""
+            SELECT * INTO #legacy FROM finance.CashTransfers WHERE Id = @transfer;
+            UPDATE #legacy SET Id = @legacy, RequiresApproval = 0, DocumentNumber = NULL, DocumentNumberFormatVersion = NULL;
+            INSERT INTO finance.CashTransfers SELECT * FROM #legacy;
+            """, ("@transfer", approvedExchange.Id), ("@legacy", legacy));
+        await Refused("FK_CashTransferDecisions_CashTransfers_Transfer", transferDecision, ("@id", Guid.NewGuid()),
+            ("@decision", 2), ("@decider", Approver), ("@transfer", legacy));
+
+        // A rejected exchange with a pending proposal: only the exact closure may carry its preparer.
+        var rejectedExchange = await run.RecordBookValueExchangeAsync("ties-rejected");
+        CashExchangeBookValueViewV1 pending;
+        await using (var maker = run.OpenBookValue("SENTETIK-book-maker"))
+            pending = (await maker.Service.ProposeAsync(maker.Context, Key("ties-book-2"), BookRequest(rejectedExchange), default)).Resource!;
+        foreach (var (approved, reason) in new[] { (true, "işlem reddedildi"), (false, "İşlem reddedildi"),
+                     (false, "işlem reddedildi "), (false, "SENTETIK başka gerekçe") })
+            await Refused("CK_CashExchangeBookValueDecisions_Checker", preparerDecision, ("@proposal", pending.Id),
+                ("@approved", approved), ("@reason", reason));
+        await run.ExecuteAsync(preparerDecision, ("@proposal", pending.Id), ("@approved", false), ("@reason", "işlem reddedildi"));
+        var rejection = Guid.NewGuid();
+        await run.ExecuteAsync(transferDecision, ("@id", rejection), ("@decision", 3), ("@decider", Approver),
+            ("@transfer", rejectedExchange.Id));
+        // The counter row must name the book value decision's own outcome (closed, not approved).
+        await Refused("FK_CashExchangeBookValueReversals_BookValueDecision", counter, ("@company", CompanyA),
+            ("@proposal", pending.Id), ("@transfer", rejectedExchange.Id), ("@decision", rejection), ("@approved", true));
+        await run.ExecuteAsync(counter, ("@company", CompanyA), ("@proposal", pending.Id), ("@transfer", rejectedExchange.Id),
+            ("@decision", rejection), ("@approved", false));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueReversals"));
+    }
+
+    [SqlServerFact]
     public async Task A_permission_lost_during_the_virman_rejection_save_rolls_back_the_reversal_and_the_stored_answer()
     {
         await using var run = await Run.StartAsync();

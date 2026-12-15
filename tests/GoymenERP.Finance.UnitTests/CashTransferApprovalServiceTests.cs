@@ -394,8 +394,11 @@ public sealed class CashTransferApprovalServiceTests
         var bookValueDecision = model.FindEntityType(typeof(CashExchangeBookValueDecisionRow))!;
         Assert.Equal(FinanceDbContext.CashExchangeBookValueDecisionCheck,
             Assert.Single(bookValueDecision.GetCheckConstraints(), check => check.Name == "CK_CashExchangeBookValueDecisions_Checker").Sql);
-        Assert.Contains("[PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'işlem reddedildi')",
-            FinanceDbContext.CashExchangeBookValueDecisionCheck, StringComparison.Ordinal);
+        Assert.Contains("[PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] COLLATE Latin1_General_100_BIN2 = N'işlem reddedildi' "
+            + "AND DATALENGTH([Reason]) = DATALENGTH(N'işlem reddedildi'))", FinanceDbContext.CashExchangeBookValueDecisionCheck,
+            StringComparison.Ordinal);
+        Assert.Equal(["CompanyId", "TransferDecisionId"], Assert.Single(reversal.GetIndexes(),
+            index => index.GetDatabaseName() == "UX_CashExchangeBookValueReversals_TransferDecision").Properties.Select(p => p.Name));
 
         var migration = new AddCashTransferApprovals();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
@@ -435,6 +438,9 @@ public sealed class CashTransferApprovalServiceTests
             (counter.ProposalId, counter.TransferId, counter.TransferDecisionId, counter.BookValueApproved,
                 counter.ReversalOccurredOn, counter.ReversedBy));
         Assert.True(Assert.Single(await db.CashExchangeBookValueDecisions.ToListAsync()).Approved);
+        var audit = await db.Set<AuditEvent>().SingleAsync(row => row.EventType == "finance.cash-transfer.rejected.v1");
+        Assert.Contains($"\"bookValueOutcome\":\"Countered\",\"bookValueProposalId\":\"{bookValue:D}\"", audit.ApprovalContextJson,
+            StringComparison.Ordinal);
         var published = Assert.Single(await db.OutboxMessages.ToListAsync());
         Assert.Equal((FinanceFinancialMovementEventsV1.CashExchangeRejectionReversed, 2L),
             (published.EventType, published.AggregateVersion));
@@ -461,6 +467,9 @@ public sealed class CashTransferApprovalServiceTests
         Assert.Equal((proposal, false, FinanceDbContext.TransferRejectedClosureReason, Checker, Checker),
             (closure.ProposalId, closure.Approved, closure.Reason, closure.DecidedBy, closure.PreparedBy));
         Assert.False((await db.CashExchangeBookValueReversals.SingleAsync()).BookValueApproved);
+        var audit = await db.Set<AuditEvent>().SingleAsync(row => row.EventType == "finance.cash-transfer.rejected.v1");
+        Assert.Contains($"\"bookValueOutcome\":\"Closed\",\"bookValueProposalId\":\"{proposal:D}\"", audit.ApprovalContextJson,
+            StringComparison.Ordinal);
         var view = CashExchangeBookValueServiceV1.View(await db.CashExchangeBookValueProposals.SingleAsync(), closure);
         Assert.Equal((CashExchangeBookValueStatusV1.Rejected, "işlem reddedildi"), (view.Status, view.DecisionReason));
         var payload = System.Text.Json.JsonSerializer.Deserialize<FinanceCashExchangeRejectionReversedV1>(

@@ -548,7 +548,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasTrigger("TR_CashExchangeBookValueDecisions_Immutable");
 
-                            t.HasCheckConstraint("CK_CashExchangeBookValueDecisions_Checker", "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'işlem reddedildi')) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
+                            t.HasCheckConstraint("CK_CashExchangeBookValueDecisions_Checker", "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] COLLATE Latin1_General_100_BIN2 = N'işlem reddedildi' AND DATALENGTH([Reason]) = DATALENGTH(N'işlem reddedildi'))) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -649,7 +649,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "CompanyId", "TransferId" }, "UX_CashExchangeBookValueReversals_Transfer")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "TransferDecisionId" }, "UX_CashExchangeBookValueReversals_TransferDecision")
+                    b.HasIndex(new[] { "CompanyId", "TransferDecisionId" }, "UX_CashExchangeBookValueReversals_TransferDecision")
                         .IsUnique();
 
                     b.ToTable("CashExchangeBookValueReversals", "finance", t =>

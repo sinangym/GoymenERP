@@ -231,12 +231,12 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
 
     private sealed partial class Run
     {
-        public async Task<CashTransferView> RecordBookValueExchangeAsync()
+        public async Task<CashTransferView> RecordBookValueExchangeAsync(string key = "book-actual-exchange")
         {
             var bank = await ApprovedExchangeBankAsync(ExchangeUsd); var target = await ApprovedExchangeBankAsync(ExchangeTry);
             await FundExchangeBankAsync(bank, "150");
             await using var exchange = OpenExchange(CompanyA, new SyntheticExchangeComparison());
-            var result = await exchange.Service.CommitAsync(exchange.Context, Key("book-actual-exchange"), ExchangeRequest(bank, target), default);
+            var result = await exchange.Service.CommitAsync(exchange.Context, Key(key), ExchangeRequest(bank, target), default);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome); return Assert.IsType<CashTransferView>(result.Resource);
         }
         public BookScope OpenBookValue(string actor, Guid? companyId = null, ReadOutcome documentOutcome = ReadOutcome.Found,

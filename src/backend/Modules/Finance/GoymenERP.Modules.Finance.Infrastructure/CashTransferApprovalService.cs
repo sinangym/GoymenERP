@@ -176,7 +176,7 @@ public sealed class CashTransferApprovalService(
         var result = new CashTransferCommandResult(CommandOutcome.Succeeded, decided, IsReplay: false,
             context.CorrelationId, []);
         AddCommand(context, commandName, keyHash, payloadHash, row.Id, result, now);
-        Audit(context, metadata, current, decided, decision);
+        (string Outcome, Guid ProposalId)? bookValueOutcome = null;
         // FNS-D220/D221/D223/D226: the recorded event was published when the virman was recorded; an approval publishes
         // nothing new. A rejection publishes its counter event in this same save, dated the decision (the reversal's day is
         // in the source). For a rejected exchange the same save also settles its book value: an approved one gets its
@@ -194,7 +194,11 @@ public sealed class CashTransferApprovalService(
                     dbContext.ChangeTracker.Clear();
                     return Refused(context, afterBookValue);
                 }
-                if (approvedBookValue is not null) AddBookValueOutcome(context, decision, approvedBookValue.Id, true, now);
+                if (approvedBookValue is not null)
+                {
+                    AddBookValueOutcome(context, decision, approvedBookValue.Id, true, now);
+                    bookValueOutcome = ("Countered", approvedBookValue.Id);
+                }
                 if (pendingProposal is not null)
                 {
                     dbContext.CashExchangeBookValueDecisions.Add(new CashExchangeBookValueDecisionRow
@@ -204,10 +208,12 @@ public sealed class CashTransferApprovalService(
                         Reason = FinanceDbContext.TransferRejectedClosureReason,
                     });
                     AddBookValueOutcome(context, decision, pendingProposal.Id, false, now);
+                    bookValueOutcome = ("Closed", pendingProposal.Id);
                 }
                 FinanceFinancialMovementOutboxV1.ExchangeRejectionReversed(dbContext, context, decided, approvedBookValue);
             }
         }
+        Audit(context, metadata, current, decided, decision, bookValueOutcome);
 
         // The last fence that can still prevent the write.
         if (await FenceAsync(context, cancellationToken) is { } beforeSave)
@@ -425,7 +431,7 @@ public sealed class CashTransferApprovalService(
         });
 
     private void Audit(FinanceContext context, CommandMetadata metadata, CashTransferView before, CashTransferView after,
-        CashTransferDecisionRow decision)
+        CashTransferDecisionRow decision, (string Outcome, Guid ProposalId)? bookValue)
     {
         var rejected = decision.Decision == CashTransferDecisions.Rejected;
         var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
@@ -437,6 +443,9 @@ public sealed class CashTransferApprovalService(
             decision = rejected ? "Rejected" : "Approved",
             reversalOccurredOn = decision.ReversalOccurredOn,
             reason = decision.Reason,
+            // FNS-D223/D226: what the rejection did to the exchange's book value (absent when nothing).
+            bookValueOutcome = bookValue?.Outcome,
+            bookValueProposalId = bookValue?.ProposalId,
         }, web);
         auditEvents.Enqueue(new AuditEventDraft(
             context.CompanyId,

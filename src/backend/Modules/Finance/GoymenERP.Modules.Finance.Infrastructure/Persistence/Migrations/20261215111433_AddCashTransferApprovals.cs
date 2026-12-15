@@ -124,7 +124,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 name: "CK_CashExchangeBookValueDecisions_Checker",
                 schema: "finance",
                 table: "CashExchangeBookValueDecisions",
-                sql: "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'işlem reddedildi')) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
+                sql: "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] COLLATE Latin1_General_100_BIN2 = N'işlem reddedildi' AND DATALENGTH([Reason]) = DATALENGTH(N'işlem reddedildi'))) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
 
             migrationBuilder.CreateIndex(
                 name: "IX_CashExchangeBookValueReversals_CompanyId_ProposalId_TransferId_BookValueApproved",
@@ -149,7 +149,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 name: "UX_CashExchangeBookValueReversals_TransferDecision",
                 schema: "finance",
                 table: "CashExchangeBookValueReversals",
-                column: "TransferDecisionId",
+                columns: new[] { "CompanyId", "TransferDecisionId" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
