@@ -58,9 +58,13 @@ def walk(x, into=vals, minlen=16):   # in a token's claims an e-mail address cou
 def in_commit(s):   # s occurs in the public commit (searched in git's objects; s goes on stdin, not on a command line)
     import subprocess
     repo, shas = os.environ.get('GPT_REPO'), os.environ.get('GPT_SHA', '').split()
-    return bool(repo) and any(subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-f', '-', sha], input=(s + '\n').encode(),
-                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-                              for sha in shas)
+    def found(sha):   # a search that does not end in 60 s counts as not found (withheld)
+        try:
+            return subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-f', '-', sha], input=(s + '\n').encode(),
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+        except subprocess.TimeoutExpired:
+            return False
+    return bool(repo) and any(found(sha) for sha in shas)
 try:
     snapshots = [json.load(sys.stdin)]
     before = os.environ.get('GPT_LOGIN_BEFORE')   # login as it was before the run (tokens may refresh meanwhile)
@@ -101,6 +105,8 @@ def opaque(text):
         if (len(re.findall('[A-Z]', t)) / n >= 0.25 and len(re.findall('[a-z]', t)) / n >= 0.25
                 and len(re.findall('[0-9]', t)) >= 3):
             hits.add(t)
+    if len(hits) > 50:   # too many to look up one by one: withheld rather than searched without end
+        return True
     hits = {t for t in hits if not in_commit(t)}   # the commit and a review's base, never files codexgpt controls
     return bool(hits)
 for path in sys.argv[1:]:
@@ -116,7 +122,8 @@ PY
 }
 
 # Write the exact tree of <sha> into the empty directory <dir> (blob bytes as committed: no .gitattributes
-# export-ignore/export-subst or eol filters, unlike `git archive`). A submodule is refused; symlinks stay symlinks.
+# export-ignore/export-subst or eol filters, unlike `git archive`). A submodule is refused; symlinks stay symlinks, and
+# one that resolves outside the copy (also through other links) is refused.
 extract_tree() {
   python3 -I -S /dev/fd/3 "$1" "$2" "$3" 3<<'PY'
 import os, subprocess, sys
@@ -137,6 +144,7 @@ for rec in ls:
     entries.append((mode, oid, path))
 cat = subprocess.Popen(['git', '-C', repo, 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 root = os.path.realpath(dest)
+links = []
 for mode, oid, path in entries:
     cat.stdin.write(oid + b'\n'); cat.stdin.flush()
     header = cat.stdout.readline().split()
@@ -154,11 +162,16 @@ for mode, oid, path in entries:
         sys.exit('extract: path escapes the copy')
     if mode == b'120000':
         os.symlink(data, full)
+        links.append(full)
         continue
     fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o755 if mode == b'100755' else 0o644)
     with os.fdopen(fd, 'wb') as f:
         f.write(data)
 cat.stdin.close(); cat.wait()
+for link in links:   # a symlink (also through other links) must resolve inside the copy, so reading it never leaves it
+    real = os.path.realpath(link)
+    if real != root.encode() and not real.startswith(root.encode() + b'/'):
+        sys.exit('extract: symlink points outside the copy')
 PY
 }
 
@@ -176,7 +189,7 @@ KEEP_FEATURES="shell_tool shell_snapshot unified_exec unified_exec_tty sqlite it
 lockdown_args() {
   LOCKDOWN=(--ignore-user-config --ignore-rules -c web_search=disabled -c agents.max_threads=1)
   local list f
-  list=$(as_gpt codex features list) || { echo "gpt.sh: cannot read Codex features; not running" >&2; exit 5; }
+  list=$(as_gpt timeout -k 5 60 codex features list) || { echo "gpt.sh: cannot read Codex features; not running" >&2; exit 5; }
   for f in apps plugins code_mode_host; do
     grep -q "^$f " <<<"$list" || { echo "gpt.sh: Codex feature list lacks $f; re-verify the lockdown" >&2; exit 5; }
   done
@@ -259,7 +272,7 @@ case "${1:-}" in
     if [ "$1" = login ]; then as_gpt codex login --device-auth; else as_gpt codex logout; fi
     ;;
   status)
-    as_gpt codex login status
+    as_gpt timeout -k 5 60 codex login status
     ;;
   run|review)
     base=""; base_sha=""
@@ -407,6 +420,9 @@ Approve only if no P0/P1/P2 remains."
       "$(printf '100644 blob %s\tconfig.toml\n' "$x" | g mktree)" | g mktree)")
     C=$(g commit-tree -m C "$(printf '100644 blob %s\tOTHER\n' "$x" | g mktree)")
     D=$(g commit-tree -m D -p "$A" "$(printf '100644 blob %s\tREADME\n160000 commit %s\tsub\n' "$x" "$A" | g mktree)")
+    l1=$(printf '.' | g hash-object -w --stdin); l2=$(printf 'd/../..' | g hash-object -w --stdin)   # p/x -> p/d/../.. (lexically inside, really outside)
+    F=$(g commit-tree -m F -p "$A" "$(printf '040000 tree %s\tp\n' "$(printf '120000 blob %s\td\n120000 blob %s\tx\n' "$l1" "$l2" | g mktree)" | g mktree)")
+    G=$(g commit-tree -m G -p "$A" "$(printf '100644 blob %s\tREADME\n120000 blob %s\tin\n' "$x" "$(printf 'README' | g hash-object -w --stdin)" | g mktree)")
     E=$(g commit-tree -m E -p "$A" "$(printf '100644 blob %s\tREADME\n100644 blob %s\tNEW\n' "$x" "$x" | g mktree)")
     self=$(readlink -f -- "$0")
     # GPT_SUBAGENT_SELFTEST makes open_lock refuse: a refusal that does not happen early ends 5, never at the lock
@@ -430,6 +446,9 @@ Approve only if no P0/P1/P2 remains."
     check "a valid call stops at the lock in a selftest (guard works)" stops 'selftest call reached the lock' inrepo run m low "$A" "$t/o.md" brief
     mkdir "$t/copy"   # the copy itself, without lock or Codex
     check "commit with a submodule is not copied" fails_with 'submodule' extract_tree "$r" "$D" "$t/copy"
+    mkdir "$t/copy2" "$t/copy3"
+    check "a symlink that leaves the copy (through another link) is refused" fails_with 'outside the copy' extract_tree "$r" "$F" "$t/copy2"
+    check "a symlink inside the copy is kept" extract_tree "$r" "$G" "$t/copy3"
     # signature line
     sha=$A
     printf 'P3 x\n\nDOCS-REVIEW-2 APPROVE %s\n\n' "$sha" > "$t/v1"; printf 'DOCS-REVIEW-2 REQUEST-CHANGES %s\r\n' "$sha" > "$t/v2"
@@ -470,7 +489,7 @@ cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], '
          'hexupper': refresh.encode().hex().upper(), 'split': '"' + '" "'.join(refresh[i:i + 6] for i in range(0, 48, 6)) + '"',
          'hexlower': refresh.encode().hex(), 'b64urlsafe': base64.urlsafe_b64encode(special.encode()).decode(),
          'dotsplit': '.'.join(refresh[i:i + 5] for i in range(0, 48, 5)),
-         'claim': email, 'midclaim': json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '==='))['sub'], 'shortclaim': short, 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
+         'claim': email, 'midclaim': json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '==='))['sub'], 'shortclaim': short, 'shortsplit': ' '.join(short), 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
 cases['publicclaim'] = 'public-claim-value'
 for k, v in cases.items():
     open(t + '/s_' + k, 'w').write('x ' + v + ' y\n')
@@ -478,7 +497,7 @@ PY
     login_text() { cat -- "$t/auth.json"; }
     unset GPT_LOGIN_BEFORE; export GPT_REPO=$r GPT_SHA=$A
     check "clean text released" secret_check "$t/s_clean"
-    for k in plain reversed base64 hexupper hexlower b64urlsafe split dotsplit claim midclaim shortclaim; do
+    for k in plain reversed base64 hexupper hexlower b64urlsafe split dotsplit claim midclaim shortclaim shortsplit; do
       check "login value withheld ($k)" withheld 'login value' secret_check "$t/s_$k"
     done
     check "a claim value that occurs in the commit is released" secret_check "$t/s_publicclaim"

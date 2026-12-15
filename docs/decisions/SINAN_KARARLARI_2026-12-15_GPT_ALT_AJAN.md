@@ -51,7 +51,7 @@ işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude
   doğrulanmadan yükseltilmez.
 - GPT kendi ChatGPT giriş dosyasını okuyabildiğinden `gpt.sh` çıktıyı ve günlüğü, o dosyadaki bir değeri (bazı
   kodlanmış hâlleri dahil), bilinen bir token biçimini ya da uzun opak bir diziyi içeriyorsa vermez (exit 3). Hiçbir otomatik kontrol her dönüşümü yakalayamadığından çıktıyı PR'a yazan oturum onu önce okur; şüphede
-  yazmaz, `gpt.sh logout` ile GPT'nin girişini kapatır ve Sinan'dan yeni cihaz koduyla giriş ister.
+  yazmaz, `gpt.sh logout` ile GPT'nin girişini kapatır, Sinan'dan ChatGPT tarafında da oturumları kapatmasını ve yeni cihaz koduyla giriş yapmasını ister.
 - Aktif 9 GöymenERP oturumuna yöntem ve kurallar iletildi.
 
 ## Sınırlar
