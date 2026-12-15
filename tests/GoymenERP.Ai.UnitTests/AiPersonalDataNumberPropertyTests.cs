@@ -140,7 +140,7 @@ public sealed class AiPersonalDataNumberPropertyTests
         }
     }
 
-    private static readonly string[] Counts = ["1", "3", "24", "40", "100", "500", "1.250"];
+    private static readonly string[] Counts = ["1", "3", "24", "40", "100", "500", "1.000", "1.250", "2.500", "12.500"];
 
     private static readonly string[] CountUnits = ["adet", "kg", "palet"];
 
@@ -164,15 +164,16 @@ public sealed class AiPersonalDataNumberPropertyTests
         }
 
         Assert.True(checkedCount > 400, $"only {checkedCount} texts");
-        Assert.True(refused.Count == 0, $"{refused.Count} of {checkedCount} refused, e.g. {string.Join(" | ", refused.Take(5))}");
+        Assert.True(refused.Count == 0, $"{refused.Count} of {checkedCount} refused or changed, e.g. {string.Join(" | ", refused.Take(5))}");
 
         void Check(string text, AiEgressContentTypeV1[] closed)
         {
             checkedCount++;
             using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
                 new AiEgressContentSwitchesV1(closed, "SENTETIK-POLICY"));
+            // Never refused, and the written-back line goes unchanged (only the unit stays masked).
             var masked = session.MaskFreeText(text);
-            if (masked is null || !session.Inspect(masked).IsClean || session.MaskFreeText(masked) is null) refused.Add(text);
+            if (masked is null || !session.Inspect(masked).IsClean || session.MaskFreeText(masked) != masked) refused.Add(text);
         }
     }
 

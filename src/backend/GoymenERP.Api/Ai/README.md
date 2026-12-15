@@ -78,7 +78,11 @@ a unit word and keeps the unit context after a list). A closed-value token writt
 same session is judged when masking: digit groups around it are judged together when every side is a plain digit
 group, and apart otherwise, each with the unit after it ("100 [[kapali-deger:1]] 25.000 TL" goes); apart or not, the
 joined run (calendar dates left out) is a number from ten digits on unless it reads as values (Sinan's list, or one
-short count and one formatted amount). Catching a number split by a written-back unit is the masking side's job alone:
+count, short or formatted, and one formatted amount; a short count led by zero does not count). That exception is the
+same class as the raw text with the unit word open ("5 adet 321.234.567", "532 adet 1.234.567", "5.321 adet 234.567"),
+where the word splits the run: a number deliberately written that way goes in both cases (residual risk, digits split
+by a unit). Dates are left out of the joined run also inside a part ("Sevk 15.01.2027 100 [[kapali-deger:1]]
+16.01.2027 200" goes). Catching a number split by a written-back unit is the masking side's job alone:
 the last check reads the masked closed value as a unit and does not join digits across it. Past the joiner capacity a
 written-back closed value is masked as a plain space (digits join, the stricter side). Conscious loss: plain quantities around a written-back unit ("1250
 [[kapali-deger:1]] 2500") are masked in the later call. The colon of a two-digit clock time ("08:30") stays a

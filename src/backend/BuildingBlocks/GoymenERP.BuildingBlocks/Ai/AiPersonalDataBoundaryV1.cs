@@ -400,7 +400,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
             if (parts.All(part => part.Trim().Length > 0 && part.All(character => char.IsAsciiDigit(character) || char.IsWhiteSpace(character))))
                 return AiPersonalDataPatternsV1.ClassifyNumberRun(match.Value, measured) is { } joined ? Token(joined, match.Value) : match.Value;
             // Otherwise the joined run is judged too: from an identity length it is a number unless it reads as values
-            // (Sinan's list, a short count and one formatted amount); a number split by the unit never goes in pieces.
+            // (Sinan's list, a count and one formatted amount); otherwise a number split by the unit never goes in pieces.
             if (AiPersonalDataPatternsV1.IsNumberAcrossUnits(parts, measured))
                 return Token(AiPersonalDataKindV1.Phone, match.Value);
             // Each part is judged with the unit after it; the last one keeps the run's own context.
@@ -513,18 +513,27 @@ public static partial class AiPersonalDataPatternsV1
 
     /// <summary>
     /// A run split by written-back units whose parts are not all plain: judged joined, it is a number from an identity
-    /// length on, unless it reads as values (a benign run such as Sinan's list, or one short count and one formatted
-    /// amount: "500 [birim] 1.250.000 TL").
+    /// length on, unless it reads as values (a benign run such as Sinan's list, or one count, short or formatted, and one
+    /// formatted amount: "500 [birim] 1.250.000 TL", "1.000 [birim] 1.250,00 TL").
     /// </summary>
     internal static bool IsNumberAcrossUnits(string[] parts, bool followedByMeasure)
     {
-        // A part that is only a calendar date is a date, not digits of a number.
-        var trimmed = parts.Select(part => part.Trim().Trim(',', ';').Trim())
-            .Where(part => !IsCalendarDate(part, strict: true)).ToArray();
+        // Calendar dates, alone or inside a part, are dates, not digits of a number.
+        var trimmed = parts
+            .Select(part => string.Join(" ", part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .Select(token => token.Trim(',', ';'))
+                .Where(token => token.Length > 0 && !IsCalendarDate(token, strict: true))))
+            .Where(part => part.Length > 0)
+            .ToArray();
         var joined = string.Join(" ", trimmed);
         if (joined.Count(char.IsAsciiDigit) < IdentityLengthDigits || IsBenignRun(joined, followedByMeasure)) return false;
-        return !(trimmed.Length == 2 && trimmed[0].Length is > 0 and <= ShortCountMaximumDigits
-            && trimmed[0].All(char.IsAsciiDigit) && FormattedAmountPattern().IsMatch(trimmed[1]));
+        // One count (a short plain count not led by zero, or a formatted quantity) and one formatted amount: the same
+        // reading as the raw "500 adet 1.250.000 TL" or "1.000 adet 1.250,00 TL", where the unit word splits the run.
+        return !(trimmed.Length == 2
+            && ((trimmed[0].Length is > 0 and <= ShortCountMaximumDigits && trimmed[0].All(char.IsAsciiDigit)
+                    && !(trimmed[0].Length > 1 && trimmed[0][0] == '0'))
+                || FormattedAmountPattern().IsMatch(trimmed[0]))
+            && FormattedAmountPattern().IsMatch(trimmed[1]));
     }
 
     /// <summary>The run's own separators: dashes, dots, slashes, brackets, commas, underscores and middle dots.</summary>
