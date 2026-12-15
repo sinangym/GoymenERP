@@ -50,6 +50,7 @@ import {
   type ReadResponder,
 } from './testHarness'
 import type { PortReply } from './port'
+import { CASH_ACCOUNT_FIELD, CASH_RECEIPT_APPROVAL_STATUS } from './cashTreasuryText'
 
 const OTHER_SOURCE = 'eeeeeeee-0000-4000-8000-000000000005'
 const REVERSAL_SOURCE = 'eeeeeeee-0000-4000-8000-0000aaaa1111'
@@ -436,5 +437,22 @@ describe('FinanceSourceDetail — DEC-FIN-014 customer POS collection', () => {
     await screen.findByText('Kesin')
     expect(screen.queryByText(POS_DETAIL.gross)).toBeNull()
     expect(screen.queryByText(POS_POSTING_PENDING)).toBeNull()
+  })
+})
+
+describe('FinanceSourceDetail — cash receipt (E-35)', () => {
+  it('names the cash book, its account and the rejection with its reason instead of a bank account', async () => {
+    const rejected = sourceDetail(COMPANY_A, {
+      source: { stage: 'Reversed', version: '3', treasuryKind: 'Cash', cashApprovalStatus: 'Rejected' },
+      recordedAtUtc: '2026-12-15T08:00:00Z',
+      bankReference: null,
+      unallocated: NEGATIVE_EXAMPLE.unavailableAllocation,
+      cashApproval: { status: 'Rejected', decidedBy: 'SENTETIK reddeden', decidedAtUtc: '2026-12-15T09:00:00Z', rejectionReason: 'SENTETIK sayım tutmadı' },
+    })
+    const { port } = recordingPort(detailSequence(found(rejected)))
+    renderFinance(<FinanceSourceDetail sourceId={EXAMPLE_SOURCE} />, { port })
+    await screen.findByText(CASH_RECEIPT_APPROVAL_STATUS.Rejected)
+    screen.getByText('SENTETIK sayım tutmadı')
+    screen.getByText(CASH_ACCOUNT_FIELD)
   })
 })

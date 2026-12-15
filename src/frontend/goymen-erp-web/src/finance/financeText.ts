@@ -16,6 +16,7 @@ export const SOURCE_LIST_SUBJECT = 'finansal kaynaklar'
 export const BANK_ACCOUNTS_SUBJECT = 'banka hesapları'
 
 export const FIELD_LABEL: Readonly<Record<keyof ManualReceiptFields, string>> = {
+  treasuryKind: 'Hesap türü',
   treasuryAccountId: 'Banka hesabı',
   amount: 'Tutar',
   occurredOn: 'Banka işlem tarihi',
@@ -40,6 +41,7 @@ export const FIELD_ERROR: Readonly<Record<FieldError, string>> = {
   'not-positive': 'Tutar sıfırdan büyük olmalıdır.',
   'date-format': 'Geçerli bir tarih girin (YYYY-AA-GG).',
   'bank-account-ineligible': 'Bu banka hesabı tahsilat için kullanılamıyor.',
+  'cash-account-ineligible': 'Bu kasa hesabı tahsilat için kullanılamıyor.',
   'scale-exceeded': 'İzin verilenden fazla ondalık basamak var; tutar yuvarlanmaz, düzeltin.',
   'commission-not-below-gross': 'Komisyon brüt tutardan küçük olmalıdır; banka neti sıfırdan büyük kalmalı.',
   'bearer-required': 'Komisyonu kimin üstlendiğini seçin.',

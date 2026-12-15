@@ -75,6 +75,14 @@ import { SourceStatus } from './SourceStatus'
 import { CommandAttemptPanel } from './CommandAttemptPanel'
 import styles from './Finance.module.css'
 import { receiptDetailPath } from './capabilities'
+import {
+  CASH_ACCOUNT_FIELD,
+  CASH_APPROVAL_FIELD,
+  CASH_RECEIPT_APPROVAL_STATUS,
+  CASH_REJECTION_REASON_FIELD,
+  TREASURY_KIND_FIELD,
+  TREASURY_KIND_LABEL,
+} from './cashTreasuryText'
 
 export const FINANCE_RECORD_DIRTY_SCOPE = 'finance.source.record'
 export const FINANCE_REVERSE_DIRTY_SCOPE = 'finance.source.reverse'
@@ -168,7 +176,16 @@ export function FinanceSourceDetail({
         <Fact term={DETAIL.sourceNumber} value={sourceNumberShown(data.source.sourceNumber, data.source.id)} />
         <Fact term={DETAIL.occurredOn} value={data.source.occurredOn} />
         <Fact term={DETAIL.valueOn} value={data.source.valueOn} />
-        <Fact term={DETAIL.bankAccount} value={bankName} />
+        {/* E-35: a cash receipt names its book, its cash account (by reference) and its approval state. */}
+        {data.source.treasuryKind === 'Cash' ? (
+          <>
+            <Fact term={TREASURY_KIND_FIELD} value={TREASURY_KIND_LABEL.Cash} />
+            <Fact term={CASH_ACCOUNT_FIELD} value={financeRef(data.source.treasuryAccountId)} />
+            {data.source.cashApprovalStatus === undefined ? null
+              : <Fact term={CASH_APPROVAL_FIELD} value={CASH_RECEIPT_APPROVAL_STATUS[data.source.cashApprovalStatus]} />}
+            {data.cashApproval?.rejectionReason ? <Fact term={CASH_REJECTION_REASON_FIELD} value={data.cashApproval.rejectionReason} /> : null}
+          </>
+        ) : <Fact term={DETAIL.bankAccount} value={bankName} />}
         <WithCurrencyCodes>{(codes) => <Fact term={DETAIL.currency} value={currencyShown(data.source.currencyId, codes)} />}</WithCurrencyCodes>
         <Fact term={DETAIL.bankReference} value={data.bankReference} />
         <Fact term={DETAIL.description} value={data.description} />
