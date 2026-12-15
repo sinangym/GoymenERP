@@ -115,6 +115,19 @@ public sealed partial class AiGatewayTests
     }
 
     [Fact]
+    public async Task A_provider_failure_after_an_answer_settles_the_units_it_used()
+    {
+        var store = new InMemoryAiGatewayStore(Company);
+        var composer = new CountingComposer(AiModelPlacementV1.OnPremises) { FailWithUnits = 7 };
+        var gateway = AiGatewayTestDoubles.Gateway(ReadyOptions(), store, [composer]);
+
+        var result = await gateway.ComposeAsync(Request(grounding: [Item("{\"bekleyenTalimat\":42}")]));
+
+        Assert.Equal(AiGatewayStatusV1.Unavailable, result.Status);
+        Assert.Equal(7, store.CommittedUnits);
+    }
+
+    [Fact]
     public async Task The_composer_runs_inside_a_log_scope_that_carries_the_correlation_id()
     {
         var store = new InMemoryAiGatewayStore(Company);
@@ -504,6 +517,7 @@ public sealed partial class AiGatewayTests
         public bool Fail { get; init; }
         public string? ServedBy { get; init; }
         public string? Planned { get; init; }
+        public int? FailWithUnits { get; init; }
 
         public string? PlannedServedBy() => Planned;
 
@@ -515,6 +529,9 @@ public sealed partial class AiGatewayTests
         {
             Calls++;
             if (Fail) throw new InvalidOperationException("SENTETIK model failure");
+            if (FailWithUnits is { } used)
+                throw new GoymenERP.Api.Ai.External.AiExternalProviderException(
+                    GoymenERP.Api.Ai.External.AiExternalProviderFailuresV1.MalformedResponse) { UsageUnits = used };
             return Text is null
                 ? await inner.ComposeAsync(request, cancellationToken)
                 : new AiComposedTextV1(Text, Cited ?? [], Units) { ServedBy = ServedBy };

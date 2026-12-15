@@ -119,6 +119,12 @@ public sealed class AiGateway(
             await TrySettleAsync(caller.CompanyId, entryId, 0);
             throw;
         }
+        catch (External.AiExternalProviderException failure)
+        {
+            // A provider that answered outside the schema still used units; the ledger keeps them.
+            await TrySettleAsync(caller.CompanyId, entryId, Math.Max(0, failure.UsageUnits));
+            return AiGatewayResultV1.Of(AiGatewayStatusV1.Unavailable);
+        }
         catch (Exception)
         {
             await TrySettleAsync(caller.CompanyId, entryId, 0);

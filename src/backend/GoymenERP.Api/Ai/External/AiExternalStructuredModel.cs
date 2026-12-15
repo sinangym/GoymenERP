@@ -286,11 +286,23 @@ public static class AiJsonSchemaCheckV1
 {
     private const int MaxDepth = 16;
 
+    /// <summary>The keywords this check enforces, plus two annotations. Any other keyword fails the answer closed.</summary>
+    private static readonly HashSet<string> KnownKeywords = new(StringComparer.Ordinal)
+    {
+        "type", "properties", "required", "additionalProperties", "items", "enum", "description", "title",
+    };
+
     public static bool Conforms(JsonNode? value, JsonObject schema) => Check(value, schema, 0);
 
     private static bool Check(JsonNode? value, JsonObject schema, int depth)
     {
         if (depth > MaxDepth) return false;
+        // A keyword the check cannot enforce (anyOf, $ref, pattern, an object-valued additionalProperties...) is never
+        // silently skipped.
+        if (schema.Any(pair => !KnownKeywords.Contains(pair.Key))) return false;
+        if (schema["additionalProperties"] is { } extraRule
+            && !(extraRule is JsonValue flagValue && flagValue.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False))
+            return false;
         if (schema["type"] is { } type && !TypeMatches(value, type)) return false;
         if (schema["enum"] is JsonArray allowed
             && !allowed.Any(option => JsonNode.DeepEquals(option, value)))

@@ -356,6 +356,83 @@ public sealed class AiExternalStructuredModelTests
         Assert.Contains("40", sent, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_external_composer_works_over_the_anthropic_protocol()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.AnthropicMessages);
+        harness.Transport.Respond(200, JsonSerializer.Serialize(new
+        {
+            stop_reason = "tool_use",
+            usage = new { input_tokens = 10, output_tokens = 5 },
+            content = new object[] { new { type = "tool_use", name = ExternalAiAnswerComposer.SchemaName, input = new { text = "SENTETIK 40 adet [1]", citedSources = new[] { 1 } } } },
+        }));
+        var composer = new ExternalAiAnswerComposer(harness.Model(),
+            new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
+            new FixedDictionarySource(AiPersonalDataDictionaryV1.Empty));
+
+        var composed = await composer.ComposeAsync(new AiComposeRequestV1("sentetik-model", AiTaskKindV1.Summarize, "Durum nedir?",
+            [new AiComposeSourceV1(1, "SENTETIK kaynak", "1", DateTimeOffset.UnixEpoch, "{\"qty\":40}")]));
+
+        Assert.Equal("SENTETIK 40 adet [1]", composed.Text);
+        Assert.Equal("sentetik-ana/sentetik-model", composed.ServedBy);
+    }
+
+    [Fact]
+    public async Task An_answer_outside_the_schema_keeps_its_units_on_the_composer_failure()
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        harness.Transport.Respond(200, OpenAiBody("{\"text\":5,\"citedSources\":[1]}"));
+        var composer = new ExternalAiAnswerComposer(harness.Model(),
+            new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
+            new FixedDictionarySource(AiPersonalDataDictionaryV1.Empty));
+
+        var failure = await Assert.ThrowsAsync<AiExternalProviderException>(() => composer.ComposeAsync(
+            new AiComposeRequestV1("sentetik-model", AiTaskKindV1.Summarize, "Durum nedir?",
+                [new AiComposeSourceV1(1, "SENTETIK kaynak", "1", DateTimeOffset.UnixEpoch, "{\"qty\":40}")])));
+
+        Assert.Equal(15, failure.UsageUnits);
+    }
+
+    [Theory]
+    [InlineData("{\"type\":\"object\",\"anyOf\":[]}")]
+    [InlineData("{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}")]
+    [InlineData("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\",\"pattern\":\"x\"}}}")]
+    public void A_schema_keyword_the_check_cannot_enforce_fails_closed(string schema)
+    {
+        Assert.False(AiJsonSchemaCheckV1.Conforms(JsonNode.Parse("{\"a\":\"x\"}"), (JsonObject)JsonNode.Parse(schema)!));
+    }
+
+    [Theory]
+    [InlineData("{\"a\":\"x\",\"n\":[1,2]}", true)]
+    [InlineData("{\"a\":\"y\",\"n\":[1]}", false)]
+    [InlineData("{\"a\":null,\"n\":[1]}", true)]
+    [InlineData("{\"a\":\"x\",\"n\":[1.5]}", false)]
+    [InlineData("{\"a\":\"x\",\"n\":[[1]]}", false)]
+    public void The_schema_check_enforces_enum_type_lists_and_nested_items(string answer, bool conforms)
+    {
+        var schema = (JsonObject)JsonNode.Parse(
+            "{\"type\":\"object\",\"description\":\"SENTETIK\",\"properties\":{\"a\":{\"type\":[\"string\",\"null\"],\"enum\":[\"x\",null]},"
+            + "\"n\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}}")!;
+
+        Assert.Equal(conforms, AiJsonSchemaCheckV1.Conforms(JsonNode.Parse(answer), schema));
+    }
+
+    [Fact]
+    public void The_runtime_registers_the_external_composer_for_the_cloud_placement()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddAiRuntime(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+
+        var descriptor = Assert.Single(services, candidate => candidate.ServiceType == typeof(IAiAnswerComposerV1)
+            && candidate.ImplementationType == typeof(ExternalAiAnswerComposer));
+        Assert.Equal(Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped, descriptor.Lifetime);
+        var composer = new ExternalAiAnswerComposer(new Harness(AiExternalProtocolsV1.OpenAiChatCompletions).Model(),
+            new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
+            new FixedDictionarySource(AiPersonalDataDictionaryV1.Empty));
+        Assert.Equal(AiProviderKindsV1.External, composer.ProviderKind);
+        Assert.Equal(AiModelPlacementV1.Cloud, composer.Placement);
+    }
+
     private static AiPersonalDataMaskingSessionV1 Session() =>
         new(AiPersonalDataDictionaryV1.Empty, AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
 
