@@ -1398,7 +1398,7 @@ describe('the close (MFG-ORD)', () => {
     await user.type(await screen.findByLabelText('Onay gerekçesi'), 'Ölçüm teyit edildi.')
     await user.click(screen.getByRole('button', { name: 'Gerekçeyle onayla ve kapat' }))
     await screen.findByText('Kapanışın sonucu bilinmiyor')
-    await user.click(screen.getByRole('button', { name: 'Aynı işlem anahtarıyla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Aynı işlemi yeniden gönder' }))
     await screen.findByText('Emir kapatıldı')
 
     const closes = posts(recorded).filter((request) => request.url.endsWith('/close'))
@@ -1419,7 +1419,7 @@ describe('the close (MFG-ORD)', () => {
     await user.click(screen.getByRole('button', { name: 'Evet, emri kapat' }))
 
     await screen.findByText('Kapanışın sonucu bilinmiyor')
-    await user.click(screen.getByRole('button', { name: 'Aynı işlem anahtarıyla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Aynı işlemi yeniden gönder' }))
     await screen.findByText('Emir kapatıldı')
     const closes = posts(recorded).filter((request) => request.url.endsWith('/close'))
     expect(closes).toHaveLength(2)

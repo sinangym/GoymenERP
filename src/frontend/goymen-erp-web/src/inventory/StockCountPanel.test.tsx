@@ -184,7 +184,7 @@ describe('StockCountPanel on the label detail', () => {
     await user.type(screen.getByLabelText('Sayılan kg'), '1250,5')
     await user.type(screen.getByLabelText('Fark gerekçesi'), 'Kontrol sayımı')
     await user.click(screen.getByRole('button', { name: 'Sayımı kaydet' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
 
     await waitFor(() => expect(api.record).toHaveBeenCalledTimes(2))
     expect(api.record.mock.calls[1]).toEqual(api.record.mock.calls[0])

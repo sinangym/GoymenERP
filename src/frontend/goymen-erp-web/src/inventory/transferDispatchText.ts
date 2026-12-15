@@ -12,7 +12,7 @@ export const TRANSFER_DISPATCH_TEXT = {
   linked: 'Bağlı E-İrsaliye için gerçek belge sağlayıcısı gerekir. Bu ekrandan kesinleştirme veya sevk yapılamaz.',
   cancelled: 'Çıkış belgesi iptal edilmiş. Bu belge ile sevk yapılamaz.',
   pending: 'İşlem gönderiliyor…', saved: 'İşlem kaydedildi.', replayed: 'Önceki işlem doğrulandı.',
-  unknown: 'Gönderimin sonucu kesinleşmedi. Yeni işlem açmadan aynı isteği aynı anahtarla tekrar gönderin.',
+  unknown: 'Sonuç belirsiz. Bu ekrandaki “Aynı isteği tekrar gönder” düğmesini kullanın; yeni işlem açmayın, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı isteği tekrar gönder', otherPending: 'Başka bir transfer için sonucu kesinleşmemiş işlem var. O transferi seçerek aynı isteği tekrar gönderin.',
   invalid: 'Geçerli sevk zamanını veya belge iptal gerekçesini girin.', refused: 'İstek kabul edilmedi. Bilgileri kontrol edin.',
   noPlan: 'Yeni belge ve sevk işlemleri yalnız plan durumundaki transfer için açılır.',
