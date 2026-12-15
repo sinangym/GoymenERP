@@ -41,8 +41,9 @@ aşağıdadır.
   muhasebe olayının zamanı ve retteki ters olay `NEEDS-SINAN`.
 - Reddedilen döviz bozdurmanın henüz karara bağlanmamış (bekleyen) defter değeri önerisine ne olacağı ve retten sonra
   yeni öneri açılıp açılamayacağı `NEEDS-SINAN`.
-- FNS-D63 (1) gereği bu dalgada bozdurma için muhasebe fişi üretilmez; FNS-D220/D223'ün bozdurmadaki ters fişi, bozdurma
-  fişini getirecek FNS-D63 (3) dilimine bağlıdır. O zamana kadar bozdurma reddi yalnız kasa/banka ters kaydını yazar.
+- FNS-D63 (1)'deki kur farkı satırı yasağı bozdurma reddinin ters kaydına da uygulanır (K19 ile aynı: kur farkı oluşmaz).
+  Bozdurmada onaylanmış defter değeri kararının karşı kaydı ve muhasebeye giden ters olay/fiş FNS-D221/D223'e göre
+  yapılır; nasıl kurulacağı uygulama dilimine aittir ve bu kartla seçilmez.
 - "Kural öncesi" görünümünün (K22) eski virmanlara da uygulanıp uygulanmayacağı kartta sorulmadı (`NEEDS-SINAN`).
 - FNS-D223 yalnız virman için soruldu; masraf ödemesinin muhasebe fişi onaylanmışken reddin davranışı `NEEDS-SINAN`.
 - `finance.cash-transfers.approve` izninin rol ataması insan kapısıdır (grant kartında `NEEDS-SINAN`).
