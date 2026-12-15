@@ -55,10 +55,21 @@ function startPort(contextStatusCode?: number): FinanceReceiptPort {
   } as unknown as FinanceReceiptPort
 }
 
-function chooseContext() {
-  fireEvent.change(screen.getByLabelText('Cari hesabı'), { target: { value: PARTY } })
+const partyBox = () => screen.getByRole('combobox', { name: 'Cari hesabı' }) as HTMLInputElement
+
+async function chooseParty() {
+  fireEvent.click(partyBox())
+  fireEvent.click(await screen.findByRole('option', { name: 'C-100 - SENTETIK Alici' }))
+}
+
+function chooseBankAndDate() {
   fireEvent.change(screen.getByLabelText('Banka hesabı'), { target: { value: BANK } })
   fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-09-24' } })
+}
+
+async function chooseContext() {
+  await chooseParty()
+  chooseBankAndDate()
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -72,9 +83,8 @@ describe('manual bank payment start page', () => {
       shell: shellFor(COMPANY_A),
     })
 
-    await screen.findByRole('option', { name: 'C-100 - SENTETIK Alici' })
     expect(screen.queryByText(PARTY)).toBeNull()
-    chooseContext()
+    await chooseContext()
     const next = screen.getByRole('button', { name: 'Ödeme formuna devam et' })
     await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(next)
@@ -89,6 +99,24 @@ describe('manual bank payment start page', () => {
     }))
   })
 
+  it('opens with the account the Cari card named and continues with it once the context is validated', async () => {
+    installCounterpartyRead()
+    const onContinue = vi.fn()
+    renderFinance(<ManualBankPaymentStartPage companyId={COMPANY_A} onContinue={onContinue}
+      initialParty={{ partyId: PARTY, companyAccountId: COMPANY_ACCOUNT }} />, {
+      port: startPort(),
+      shell: shellFor(COMPANY_A),
+    })
+
+    expect(partyBox().getAttribute('data-value')).toBe(`${PARTY}|${COMPANY_ACCOUNT}`)
+    await waitFor(() => expect(partyBox().value).toBe('C-100 - SENTETIK Alici'))
+    chooseBankAndDate()
+    const next = screen.getByRole('button', { name: 'Ödeme formuna devam et' })
+    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(next)
+    expect(onContinue).toHaveBeenCalledWith(expect.objectContaining({ partyId: PARTY, companyAccountId: COMPANY_ACCOUNT }))
+  })
+
   it('fails closed when the canonical context read refuses the selection', async () => {
     installCounterpartyRead()
     const onContinue = vi.fn()
@@ -97,8 +125,7 @@ describe('manual bank payment start page', () => {
       shell: shellFor(COMPANY_A),
     })
 
-    await screen.findByRole('option', { name: 'C-100 - SENTETIK Alici' })
-    chooseContext()
+    await chooseContext()
     await screen.findByRole('alert')
     expect((screen.getByRole('button', { name: 'Ödeme formuna devam et' }) as HTMLButtonElement).disabled).toBe(true)
     expect(onContinue).not.toHaveBeenCalled()
@@ -136,13 +163,13 @@ describe('cash payment start (E-35, FNS-D206)', () => {
       },
     } as unknown as FinanceReceiptPort
     const onContinue = vi.fn()
-    renderFinance(<ManualBankPaymentStartPage companyId={COMPANY_A} onContinue={onContinue} />, { port, shell: shellFor(COMPANY_A) })
-    await screen.findByRole('option', { name: 'C-100 - SENTETIK Alici' })
+    // The Cari account comes from the Cari card (PartyPicker's initial choice); the cash book is chosen here.
+    renderFinance(<ManualBankPaymentStartPage companyId={COMPANY_A} onContinue={onContinue}
+      initialParty={{ partyId: PARTY, companyAccountId: COMPANY_ACCOUNT }} />, { port, shell: shellFor(COMPANY_A) })
     fireEvent.change(screen.getByLabelText('Hesap türü'), { target: { value: 'Cash' } })
     await screen.findByRole('option', { name: 'SENTETIK kasa c1' })
     expect(screen.queryByRole('option', { name: 'SENTETIK kasa c2' })).toBeNull()
     expect(screen.queryByRole('option', { name: 'SENTETIK kasa c3' })).toBeNull()
-    fireEvent.change(screen.getByLabelText('Cari hesabı'), { target: { value: PARTY } })
     fireEvent.change(screen.getByLabelText('Kasa hesabı'), { target: { value: CASH } })
     fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-12-15' } })
     const next = screen.getByRole('button', { name: 'Ödeme formuna devam et' })
@@ -167,11 +194,12 @@ describe('inline payment party creation owner selection', () => {
     const owner = vi.fn(async () => new Response(JSON.stringify({ items: eligible ? [{ id: 'aaaabbbb-1111-4111-8111-111111111111', code: 'CAR-NEW', kind: 1, legalName: 'Yeni Cari', tradeName: null, isActive: true, version: 1, companyAccounts: [{ id: 'aaaabbbb-2222-4222-8222-222222222222', companyId: COMPANY_A, roles: 0, isActive: true, version: 1 }] }] : [], nextCursor: null, hasMore: false, totalCount: null, countScope: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input).includes('q=CAR-NEW') ? owner() : original(input, init)))
     renderFinance(<ManualBankPaymentStartPage companyId={COMPANY_A} onContinue={vi.fn()} />, { port: startPort(), shell: shellFor(COMPANY_A) })
-    await screen.findByRole('option', { name: 'C-100 - SENTETIK Alici' })
-    chooseContext()
+    await chooseContext()
     fireEvent.click(screen.getByRole('button', { name: 'Quick test create' }))
     await waitFor(() => expect(owner).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect((screen.getByLabelText('Cari hesabı') as HTMLSelectElement).value).toBe(eligible ? 'aaaabbbb-1111-4111-8111-111111111111' : PARTY))
+    await waitFor(() => expect(partyBox().getAttribute('data-value')).toBe(eligible
+      ? 'aaaabbbb-1111-4111-8111-111111111111|aaaabbbb-2222-4222-8222-222222222222' : `${PARTY}|${COMPANY_ACCOUNT}`))
+    if (eligible) expect(partyBox().value).toBe('CAR-NEW - Yeni Cari')
     expect((screen.getByLabelText('Banka hesabı') as HTMLSelectElement).value).toBe(BANK)
     expect((screen.getByLabelText('İşlem tarihi') as HTMLInputElement).value).toBe('2026-09-24')
   })

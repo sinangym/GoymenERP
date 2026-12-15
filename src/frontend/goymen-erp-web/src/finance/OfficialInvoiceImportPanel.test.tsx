@@ -215,7 +215,7 @@ describe('official invoice import panel', () => {
     const file = await upload(user)
     await user.click(screen.getByRole('button', { name: /^önizle$/i }))
     await user.click(await screen.findByRole('button', { name: /yetkili uygula/i }))
-    await user.click(await screen.findByRole('button', { name: /aynı anahtarla yeniden gönder/i }))
+    await user.click(await screen.findByRole('button', { name: /aynı isteği yeniden gönder/i }))
 
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(2))
     expect(apply.mock.calls[0][0]).toBe(source)
@@ -356,7 +356,7 @@ describe('official invoice import panel', () => {
     first.unmount()
 
     render(<OfficialInvoiceImportPanel source={source} client={api} attemptContext={attemptContext} />)
-    await user.click(await screen.findByRole('button', { name: /aynı anahtarla yeniden gönder/i }))
+    await user.click(await screen.findByRole('button', { name: /aynı isteği yeniden gönder/i }))
 
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(2))
     expect(apply.mock.calls[1][1]).toBe(file)

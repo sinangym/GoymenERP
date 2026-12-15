@@ -115,7 +115,7 @@ export const PACKAGE_APPROVAL_TEXT = {
   customerNotFound: 'Bu şirkette etkin bir müşteri hesabı bulunamadı.',
   customerProviderUnavailable: 'Cari bilgisi okunamadı; müşteriye özel değer yazılmadı. Daha sonra yeniden deneyin.',
   productMissing: 'Ürün kartı bulunamadı.',
-  idempotencyConflict: 'Bu işlem anahtarı farklı bir istekle kullanılmış; formu yeniden doldurun.',
+  idempotencyConflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yeniden doldurun.',
   refused: 'İşlem kaydedilemedi.',
   unknownOutcome: 'İşlemin sonucu bilinmiyor. Aynı işlemi yeniden deneyin; iki kez uygulanmaz.',
 } as const

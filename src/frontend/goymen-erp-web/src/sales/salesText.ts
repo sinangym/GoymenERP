@@ -237,7 +237,7 @@ export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
   [SALES_PROBLEM_CODE.invalidQuantity]: 'Miktar geçerli değil.',
   [SALES_PROBLEM_CODE.invalidDecimalText]: 'Sayı biçimi geçerli değil.',
   [SALES_PROBLEM_CODE.sameKeyPayloadMismatch]:
-    'Aynı işlem anahtarı farklı bir içerikle kullanılmış; bu gönderim uygulanmadı.',
+    'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   [SALES_PROBLEM_CODE.settingsProviderUnavailable]:
     'Birim veya para birimi ayarlarına şu anda ulaşılamıyor.',
   [SALES_PROBLEM_CODE.settingsAccessDenied]: 'Birim veya para birimi ayarlarını okuma yetkiniz yok.',
@@ -249,7 +249,7 @@ export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
   [SALES_PROBLEM_CODE.ownerReferenceUnavailable]: 'Sorumlu, vade, kaynak ve paket referansları bu sürümde kaydedilmez; alanları boş bırakın.',
   [SALES_PROBLEM_CODE.ownerReferenceInvalid]:
     'Seçilen teslimat adresi ya da kişisi bu cari hesabında kayıtlı değil ya da pasif; listeden yeniden seçin.',
-  [SALES_PROBLEM_CODE.commandMetadataInvalid]: 'İşlem anahtarı eksik ya da geçersiz; gönderim yapılmadı.',
+  [SALES_PROBLEM_CODE.commandMetadataInvalid]: 'İşlem bilgileri eksik ya da geçersiz; gönderim yapılmadı.',
   [SALES_PROBLEM_CODE.invalidCursor]: 'Liste sayfası imleci geçersiz; listeyi baştan açın.',
   [SALES_PROBLEM_CODE.stateConflict]: 'Bu işlem taslağın şu anki onay durumunda yapılamaz; taslağı yeniden açın.',
   [SALES_PROBLEM_CODE.approvalReasonTooLong]: 'Ret nedeni en fazla 4000 karakter olabilir.',
@@ -552,7 +552,7 @@ export const ORDER_DETAIL_TEXT = {
     currentPriceUnit: 'Mevcut fiyat birimi',
     submit: 'Fiyat ve iskontoyu kaydet',
     submitting: 'Fiyat revizyonu gönderiliyor…',
-    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi aynı anahtarla tekrar deneyin.',
+    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
     completed: 'Fiyat revizyonu kaydedildi.',
     replayed: 'Bu fiyat revizyonu daha önce kaydedilmişti; güncel sipariş gösteriliyor.',
     retry: 'Aynı revizyonu tekrar dene',
@@ -592,7 +592,7 @@ export const ORDER_DETAIL_TEXT = {
     reasonHint: 'Zorunlu; en fazla 4000 karakter.',
     submit: 'Revizyonu kaydet',
     submitting: 'Miktar revizyonu gönderiliyor…',
-    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi aynı anahtarla tekrar deneyin.',
+    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
     completed: 'Miktar revizyonu kaydedildi. Sipariş yeniden onaya gönderilmelidir.',
     completedUnapproved: 'Miktar revizyonu kaydedildi.',
     replayed: 'Bu miktar revizyonu daha önce kaydedilmişti; güncel sipariş gösteriliyor.',
@@ -667,7 +667,7 @@ export const ORDER_DETAIL_TEXT = {
     reasonHint: 'Zorunlu; en fazla 4000 karakter.',
     submit: 'Satır revizyonunu kaydet',
     submitting: 'Satır revizyonu gönderiliyor…',
-    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi aynı anahtarla tekrar deneyin.',
+    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
     completed: 'Satır revizyonu kaydedildi. Sipariş yeniden onaya gönderilmelidir.',
     completedUnapproved: 'Satır revizyonu kaydedildi.',
     replayed: 'Bu satır revizyonu daha önce kaydedilmişti; güncel sipariş gösteriliyor.',
@@ -728,7 +728,7 @@ export const ORDER_DETAIL_TEXT = {
     sliceDate: (sliceNo: number, quantity: string) => `${sliceNo}. dilim (${quantity}) termini`,
     submit: 'Terminleri kaydet',
     submitting: 'Termin güncellemesi gönderiliyor…',
-    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi aynı anahtarla tekrar deneyin.',
+    unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
     completed: 'Termin güncellemesi kaydedildi; sipariş yeniden onaya girmedi.',
     replayed: 'Bu termin güncellemesi daha önce kaydedilmişti; güncel sipariş gösteriliyor.',
     retry: 'Aynı güncellemeyi tekrar dene',
@@ -905,6 +905,13 @@ export const ORDER_DETAIL_TEXT = {
   party: 'Cari',
   /** TEK-11: the stored ids stay reachable for support, folded away below the names the user reads. */
   technicalIds: 'Teknik kimlikler',
+  /** E-06: the document number's copy control beside the heading. */
+  copyDocumentNo: 'Kopyala',
+  copyDocumentNoLabel: (documentNo: string) => `${documentNo} belge numarasını kopyala`,
+  copiedDocumentNo: 'Belge numarası kopyalandı.',
+  copyDocumentNoFailed: 'Belge numarası kopyalanamadı; numarayı seçerek elle kopyalayın.',
+  /** E-06: the order-level cards (status, totals, risk, delivery, approval, cancellation and closing) under the tabs. */
+  orderCards: 'Sipariş durumu, tutarlar, risk, onay ve kapatma',
   account: 'Şirket hesabı kimliği',
   currency: 'Para birimi kimliği',
   requestedDeliveryDate: 'Üst termin',
@@ -1032,11 +1039,11 @@ export const LINE_PRICING_TEXT = {
     reason: (lineNo: number) => `${lineNo}. satır onay gerekçesi`,
     approve: 'İstisnaları onayla',
     submitting: 'İstisna onayı gönderiliyor…',
-    unknown: 'Sonuç alınamadı; aynı anahtar ve gövdeyle yeniden deneyin.',
+    unknown: 'Sonuç alınamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
     failed: 'İstisna onaylanmadı. Güncel kaydı okuyup gerekçeleri düzeltin.',
     forbidden: 'Bu şirkette taban fiyat istisnasını onaylama yetkiniz yok; onay kaydedilmedi.',
     conflict: 'Fiyatlar siz baktıktan sonra değişti; onay kaydedilmedi. Güncel sipariş yeniden okunuyor.',
-    unavailable: 'Servis şu anda yanıt vermiyor; onay kaydedilmiş olabilir. Aynı anahtar ve gövdeyle yeniden deneyin.',
+    unavailable: 'Servis şu anda yanıt vermiyor; onay kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece onay iki kez kaydedilmez.',
     retry: 'Aynı onayı yeniden dene',
     abandon: 'Bu denemeyi bırak',
     correct: 'Gerekçeleri düzelt',
@@ -1405,6 +1412,15 @@ export const USER_CLOSE_TEXT = {
   validation: 'Kapatma uygulanmadı; gönderilen bilgi geçerli değil.',
   unexpected: 'Kapatma uygulanmadı. Beklenmeyen bir yanıt alındı.',
   statusSubject: 'kapanmaya hazır bilgisi',
+  /** E-12: the control stays visible but passive until the server answers `readyToClose`. */
+  reading: 'Kapanmaya hazır bilgisi okunuyor; kapatma şimdilik kullanılamaz.',
+  notReady: 'Sipariş henüz kapanmaya hazır değil; kapatma, sunucu bütün durum eksenlerini tamamlanmış saydığında açılır.',
+  missing: (items: string) => `Eksik: ${items}.`,
+  missingItem: (axis: string, state: string) => `${axis} (${state})`,
+  missingUnknown:
+    'Sunucu siparişi kapanmaya hazır saymıyor, ancak hangi koşulun eksik olduğunu bu yanıtta bildirmedi. Ayrıntı için sipariş ' +
+    'durumu kartına bakın.',
+  readFailed: 'Kapanmaya hazır bilgisi okunamadığı için kapatma şimdilik kullanılamaz.',
   recordHeading: 'Kapatma kaydı (kullanıcı kapattı)',
   /** While the record is loading or could not be read: which closure it was is not known yet. */
   recordPendingHeading: 'Kapatma kaydı',
@@ -1427,7 +1443,7 @@ export const REMAINDER_CHANGE_TEXT = {
   quantity: 'Yeni sipariş miktarı', reason: 'Gerekçe', request: 'Onaya gönder',
   approve: 'Onayla', reject: 'Reddet', decisionReason: 'Ret nedeni',
   retry: 'Aynı işlemi tekrar dene', submitting: 'İşlem kaydediliyor…', completed: 'İşlem kaydedildi; güncel sipariş yeniden okunuyor.',
-  unknown: 'Sonuç alınamadı; kayıt yapılmış olabilir. Aynı anahtarla tekrar deneyin.',
+  unknown: 'Sonuç alınamadı; kayıt yapılmış olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece kayıt iki kez yapılmaz.',
   failed: 'İşlem uygulanmadı.', invalid: 'Satır, miktar ve gerekçeyi kontrol edin.',
   failedWithCode: (code: string) => `İşlem uygulanmadı (${code}).`,
   unauthenticated: 'Oturumunuz sona erdi; işlem uygulanmadı.',
@@ -1567,7 +1583,12 @@ export const ORDER_STATUS_TEXT = {
     Rejected: 'Vazgeçildi (müşteri güncel revizyonu reddetti)',
   } satisfies Record<AcceptanceAxisState, string>,
   acceptedRevision: (revision: string) => `Son kayıtlı müşteri onayı: ${revision}`,
-  ownerless: { NoSource: 'Kaynağı henüz yok' } satisfies Record<OwnerlessAxisState, string>,
+  ownerless: {
+    NoSource: 'Kaynak yok',
+    Unreadable: 'Okunamadı',
+    Partial: 'Kısmi',
+    Completed: 'Tamamlandı',
+  } satisfies Record<OwnerlessAxisState, string>,
   /** SAT-D103 (EK13): the Sales-owned invoicing gate. */
   invoicingGate: {
     NotApproved: 'Faturaya kapalı (onaylı revizyon yok)',
@@ -1587,11 +1608,14 @@ export const ORDER_STATUS_TEXT = {
       'faturalanmaz (sevk edilmiş mallar dahil). Bu, revizyon türünden bağımsızdır: fiyat, miktar ya da KDV/tevkifat ' +
       'revizyonu için aynı şekilde geçerlidir.',
   } as Readonly<Record<InvoicingGate, (revision: string) => string>>,
+  /** Shown beside a `NoSource` owner axis: the server composed no source for it on this order. */
   ownerlessNote: {
-    source: 'Kaynak stratejisi ve tahsis ekseninin sahibi modül henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
-    invoicing: 'Satış faturalama modülü henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
-    financialClosure: 'Finansal kapanış (tahsilat eşleştirme) modülü henüz yok; eksen tamamlanmış ya da sıfır sayılmaz.',
+    source: 'Sunucu bu sipariş için kaynak/tahsis durumunu bildirmedi; eksen tamamlanmış ya da sıfır sayılmaz.',
+    invoicing: 'Sunucu bu sipariş için faturalama durumunu bildirmedi; eksen tamamlanmış ya da sıfır sayılmaz.',
+    financialClosure: 'Sunucu bu sipariş için finansal kapanış (tahsilat) durumunu bildirmedi; eksen tamamlanmış ya da sıfır sayılmaz.',
   } satisfies Record<OwnerlessAxis, string>,
+  /** Shown beside an `Unreadable` owner axis. */
+  ownerlessUnreadableNote: 'Eksenin sahibinden gelen bilgi okunamadı; eksen tamamlanmış ya da sıfır sayılmaz.',
   realization: {
     NotStarted: 'Başlamadı',
     Partial: 'Kısmi',
@@ -1618,8 +1642,8 @@ export const ORDER_STATUS_TEXT = {
     no: 'Hayır',
     yesNote: 'Tüm eksenler tamamlandı. Sipariş kendiliğinden kapanmaz; kapatma kullanıcı işlemidir.',
     noSourceNote: (axes: string) =>
-      `Henüz kaynağı olmayan eksenler var (${axes}). Kaynağı olmayan eksen tamamlanmış sayılmadığından bu modüller ` +
-      'gelene kadar sipariş kapanmaya hazır görünmez. Sipariş hiçbir durumda kendiliğinden kapanmaz.',
+      `Durumu bildirilmeyen ya da okunamayan eksenler var (${axes}). Bu eksenler tamamlanmış sayılmadığından sipariş ` +
+      'kapanmaya hazır görünmez. Sipariş hiçbir durumda kendiliğinden kapanmaz.',
     openNote: 'Tüm eksenler tamamlanmadı. Sipariş hiçbir durumda kendiliğinden kapanmaz; kapatma kullanıcı işlemidir.',
   },
   realizationHeading: 'Gerçekleşme ve teslim toleransı',
@@ -1939,7 +1963,7 @@ export const HEADER_REVISION_TEXT = {
   reasonHint: 'Zorunlu; en fazla 4000 karakter.',
   submit: 'Başlık revizyonunu kaydet',
   submitting: 'Başlık revizyonu gönderiliyor…',
-  unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi aynı anahtarla tekrar deneyin.',
+  unknown: 'İşlemin sonucu alınamadı; kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   completed: 'Başlık revizyonu kaydedildi. Sipariş yeniden onaya gönderilmelidir.',
   completedUnapproved: 'Başlık revizyonu kaydedildi.',
   completedNoReapproval: 'Başlık değişikliği kaydedildi; yalnız satış sorumlusu veya teslim bilgisi değiştiği için sipariş onaylı kalır.',
@@ -2001,7 +2025,7 @@ export const KILOGRAM_PRICE_TEXT = {
   subject: 'kg fiyatı',
   note: 'Kg fiyatı bilgi göstergesidir; maliyet değildir ve tutarı değiştirmez. Belge para birimindedir, kur kullanılmaz.',
   pending: 'Kg fiyatı göstergesi formül doğrulaması (golden) ana dala girene kadar kapalıdır.',
-  unreadable: 'Kg fiyatı okunamadı; sipariş bilgileri etkilenmez. Sayfayı yenileyerek yeniden deneyin.',
+  unreadable: 'Kg fiyatı okunamadı; sipariş bilgileri etkilenmez. Sipariş yeniden açıldığında kg fiyatı yeniden okunur.',
   line: (lineNo: number) => `${lineNo}. satır`,
   theoreticalKg: 'Teorik kg',
   theoreticalPrice: 'Teorik kg fiyatı',

@@ -60,7 +60,7 @@ export const ALLOCATION_TEXT = {
   saved: 'Tahsis sunucuda kaydedildi ve yeniden okundu.',
   releasedNotice: 'Tahsis serbest bırakıldı ve sunucudan yeniden okundu.',
   replayed: 'Bu deneme daha önce kaydedilmişti; sunucu gerçeği yeniden okundu.',
-  unknown: 'Sonuç doğrulanamadı. Yeni deneme oluşturulmadı; aynı anahtar ve veriyle tekrar gönderin.',
+  unknown: 'Sonuç doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   pendingMismatch: 'Önceki belirsiz denemenin verileri değiştirilemez. Bekleyen denemeyi aynen tekrar gönderin.',
   validation: 'Etiket seçimi, miktar ve neden zorunludur.',
   conflict: 'Kayıt güncel sunucu durumuyla çakıştı; tahsisler yeniden okundu.',

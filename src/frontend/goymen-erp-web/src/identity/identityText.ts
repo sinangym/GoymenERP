@@ -62,7 +62,7 @@ export const ACCESS_GRANT_TEXT = {
   lastAdmin: 'Şirketin son etkin Admin ataması geri alınamaz. Önce başka bir etkin Admin bulunmalıdır.',
   lastAssignment: 'Bu, kullanıcının şirketteki son etkin ataması. Geri alınırsa bu şirketten parola sıfırlama, kilit açma veya pasifleştirme yapılamaz.',
   succeeded: 'İşlem kaydedildi.', replay: 'Önceki işlemin sonucu alındı.', cancel: 'Vazgeç', confirm: 'İşlemi uygula', pending: 'Kaydediliyor…', retry: 'Aynı işlemi yeniden dene',
-  unknown: 'İşlemin sonucu bilinmiyor. Aynı istek ve işlem anahtarıyla yeniden deneyin.', refused: 'İşlem reddedildi. Yetkiyi ve kaydın güncel durumunu kontrol edin.',
+  unknown: 'İşlemin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden deneyin. Böylece işlem iki kez kaydedilmez.', refused: 'İşlem reddedildi. Yetkiyi ve kaydın güncel durumunu kontrol edin.',
   versionConflict: 'Kayıt değişti. Güncel liste yeniden okundu; işlemi yeniden başlatın.', secondApproval: 'Bu rol için ikinci kişi onayı gerekir. Atama yerine onaya gönderin.', selfApproval: 'Talebi açan veya hedef kişi karar veremez.',
   operation: 'İşlem', target: 'Hedef kullanıcı', requester: 'Talebi açan', validity: 'Geçerlilik', preview: 'Atama önizlemesi', noRole: 'Atanabilir etkin rol yok.',
   company: 'İşlem şirketi', selectionTitle: 'Rol seçim taslağı', selectRoles: 'Önizlenecek mevcut roller',
