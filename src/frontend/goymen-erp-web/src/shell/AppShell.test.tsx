@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Profiler, useLayoutEffect } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter } from 'react-router'
@@ -139,7 +139,12 @@ describe('SHELL-PILOT-01 bootstrap', () => {
     expect(await screen.findByText('Hoş geldiniz')).toBeTruthy()
     expect(screen.getByText('Göymen A')).toBeTruthy()
     expect(screen.getByText('Kullanıcı A')).toBeTruthy()
-    expect(screen.getByText(/henüz uygulanmış modül yok/i)).toBeTruthy()
+    // Nothing granted: the sidebar draws only Raporlar › Rapor merkezi, for every signed-in actor
+    // (SINAN-CEVAP 7708216129 md.1), so its "no module" line is not shown.
+    const navigation = screen.getByRole('navigation', { name: 'Modül navigasyonu' })
+    expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual(['Raporlar'])
+    expect(within(navigation).getByRole('link', { name: 'Rapor merkezi' }).getAttribute('href')).toBe('/raporlar')
+    expect(screen.queryByText(/henüz uygulanmış modül yok/i)).toBeNull()
   })
 
   it('shows "no authorized company" when the directory is empty', async () => {
@@ -658,7 +663,7 @@ describe('M01.3 server session binding', () => {
  * the passive SESSION_RESET effect runs; an answer with the same pair (token-refresh equivalent) changes nothing.
  */
 describe('M01.3 r6 render-time session-pair gate', () => {
-  const RETRY = 'Aynı istek ve anahtarla yeniden gönder'
+  const RETRY = 'Aynı isteği yeniden gönder'
   const BLOCKED = /bekleyen bir komut kaydı okunamadı/
   const EDITOR = [MANUFACTURING_CAPABILITY.planDetail, MANUFACTURING_CAPABILITY.planEdit]
   const PENDING_KEY = '40000000-0000-4000-8000-000000000001'

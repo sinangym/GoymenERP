@@ -276,7 +276,7 @@ describe('plan create and reopen', () => {
     await fillPlan(user)
     await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
 
-    const retry = await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' })
+    const retry = await screen.findByRole('button', { name: 'Yeniden gönder' })
     await user.click(retry)
     await screen.findByText('Taslak plan kaydedildi')
 
@@ -314,7 +314,7 @@ describe('plan create and reopen', () => {
         },
       }))
     await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     const reopen = await screen.findByRole('link', { name: 'Formu kapat ve planı yeniden aç' })
     const [first, saved] = saveRequests(recorded)
     expect(saved.body).toEqual(first.body)
@@ -543,7 +543,7 @@ describe('M01.3: authoring ordered cut lines on create', () => {
     expect(authored).toEqual({ lines: [beforeMove[1], beforeMove[0]] })
 
     await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
-    expect(await screen.findByText(/Sonuç bilinmiyor\./)).toBeTruthy()
+    expect(await screen.findByText(/Sonuç belirsiz\./)).toBeTruthy()
     const [first] = saveRequests(recorded)
     expect((first.body as CutBody).cutToLengthSpec).toEqual(authored)
     // While unknown the whole draft is frozen: nothing typed or moved can reach the frozen attempt.
@@ -558,7 +558,7 @@ describe('M01.3: authoring ordered cut lines on create', () => {
       expect((field as HTMLInputElement | HTMLButtonElement).matches(':disabled'), field.getAttribute('aria-label') ?? '').toBe(true)
     }
 
-    await user.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
     const reopen = await screen.findByRole('link', { name: 'Formu kapat ve planı yeniden aç' })
     const [, second] = saveRequests(recorded)
     expect(JSON.stringify(second.body)).toBe(JSON.stringify(first.body))
@@ -577,12 +577,12 @@ describe('M01.3: authoring ordered cut lines on create', () => {
     await fillCutPlan(user)
     await authorTwoRows(user)
     await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
-    await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' })
+    await screen.findByRole('button', { name: 'Yeniden gönder' })
     view.unmount()
 
     renderAt('/uretim/plan/yeni')
     expect(await screen.findByText('Önceki gönderimin sonucu bilinmiyor.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
     await screen.findByText('Taslak plan kaydedildi')
     const [first, second] = saveRequests(recorded)
     expect(JSON.stringify(second.body)).toBe(JSON.stringify(first.body))
@@ -719,7 +719,7 @@ describe('pending plan create across the session boundary', () => {
   async function saveUntilUnknown(user: ReturnType<typeof userEvent.setup>) {
     await fillPlan(user)
     await user.click(screen.getByRole('button', { name: 'Taslak planı kaydet' }))
-    await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' })
+    await screen.findByRole('button', { name: 'Yeniden gönder' })
   }
 
   it('A: a create left unknown in a session reached through a real boundary is restored over F5 under the same server binding — same key, same bytes', async () => {
@@ -739,7 +739,7 @@ describe('pending plan create across the session boundary', () => {
     const second = next.renderAt('/uretim/plan/yeni')
     try {
       expect(await screen.findByText('Önceki gönderimin sonucu bilinmiyor.')).toBeTruthy()
-      await user.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+      await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
       await screen.findByText('Taslak plan kaydedildi')
       const [lost, replay] = saveRequests(recorded)
       expect(saveRequests(recorded)).toHaveLength(2)
@@ -762,7 +762,7 @@ describe('pending plan create across the session boundary', () => {
 
     expect(requestsFor(recorded, '/shell/capabilities')).toHaveLength(bootstraps)
     expect(storedCreates()).toEqual(stored)
-    await user.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
     await screen.findByText('Taslak plan kaydedildi')
     const [lost, replay] = saveRequests(recorded)
     expect(saveRequests(recorded)).toHaveLength(2)
@@ -784,7 +784,7 @@ describe('pending plan create across the session boundary', () => {
 
     expect(await screen.findByText(BLOCKED)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Taslak planı kaydet' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı anahtarla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
     expect(saveRequests(recorded)).toHaveLength(1)
     expect(storedCreates()).toEqual(stored)
   })
@@ -808,7 +808,7 @@ describe('pending plan create across the session boundary', () => {
 
     expect(await screen.findByText(BLOCKED)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Taslak planı kaydet' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı anahtarla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
     expect(saveRequests(recorded)).toHaveLength(1)
     expect(storedCreates()).toEqual(stored)
   })
@@ -841,7 +841,7 @@ describe('pending plan create across the session boundary', () => {
     try {
       expect(await screen.findByText(BLOCKED)).toBeTruthy()
       expect(screen.queryByRole('button', { name: 'Taslak planı kaydet' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Aynı anahtarla yeniden gönder' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
       expect(saveRequests(recorded)).toHaveLength(1)
       expect(storedCreates()).toEqual(stored)
     } finally {

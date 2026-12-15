@@ -83,7 +83,7 @@ export const EMPTY_PENDING = 'Tutar bekleyen kayıt yok.'
 
 export const UNKNOWN_TITLE = 'Sonuç bilinmiyor'
 export const UNKNOWN_ACTION_HELP =
-  'İşlem kendiliğinden tekrarlanmadı. Aynı işlemi aynı anahtarla yeniden gönderebilirsiniz; sunucu aynı isteğe ilk cevabını verir.'
+  'İşlem kendiliğinden tekrarlanmadı. Aynı işlemi yeniden gönderebilirsiniz; sunucu aynı isteğe ilk cevabını verir. Yeni işlem başlatmayın, sayfayı yenilemeyin; böylece işlem iki kez kaydedilmez.'
 export const RESEND = 'Aynı işlemi yeniden gönder'
 export const FAILED_TITLE = 'Kaydedilmedi'
 
@@ -111,7 +111,7 @@ export function failureText(failure: PeriodFailure): string {
     case 'version-conflict':
       return 'Dönem siz okurken değişti. Liste yeniden okundu; güncel hâline göre yeniden deneyin.'
     case 'idempotency-conflict':
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış. Hiçbir şey varsayılmadı.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Hiçbir şey varsayılmadı.'
     case 'concurrent-change':
       return 'Aynı anda başka bir yazma oldu; hiçbir şey kaydedilmedi. Liste yeniden okundu.'
     case 'period-conflict':
@@ -201,7 +201,7 @@ export function reversalFailureText(failure: JournalReversalFailure): string {
     case 'version-conflict':
       return 'Öneri siz okurken değişti. Güncel hâlini yeniden okuyun.'
     case 'idempotency-conflict':
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış. Hiçbir şey varsayılmadı.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Hiçbir şey varsayılmadı.'
     case 'concurrent-change':
       return 'Aynı anda başka bir yazma oldu; hiçbir şey kaydedilmedi.'
     case 'content-conflict':
@@ -234,7 +234,7 @@ export const NORMAL_JOURNAL_TEXT = {
   invalidLines: 'Her satırda geçerli hesap, taraf ve pozitif tutar gerekir.',
   reopen: 'Kaydı kapat ve yeniden aç',
   openApproval: 'Onay ekranını aç',
-  createUnknown: 'Sonuç bilinmiyor. Aynı anahtar ve aynı içerikle yeniden gönderin.',
+  createUnknown: 'Sonuç belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı içerikle yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   approvalUnknown: 'Onay sonucu bilinmiyor.',
   resend: 'Aynı isteği yeniden gönder',
   source: 'Onaylı finans kaynağı',
@@ -356,7 +356,7 @@ function normalJournalFailureDetail(failure: NormalJournalFailure): string {
     case 'version-conflict':
       return 'Taslak siz okurken değişti. Güncel hâlini yeniden okuyun.'
     case 'idempotency-conflict':
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış. Hiçbir şey varsayılmadı.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Hiçbir şey varsayılmadı.'
     case 'concurrent-change':
       return 'Aynı anda başka bir yazma oldu; hiçbir şey kaydedilmedi.'
     case 'content-conflict':

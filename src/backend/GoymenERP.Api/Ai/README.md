@@ -23,8 +23,9 @@ and a local image inspector exist, the registered sources answer unavailable, so
 The gateway's cloud placement rules below are unchanged by this slice.
 
 Limits to keep in mind (review notes): masking is dictionary-based for titles — a legal-person title that is not in the
-company's counterparty list is not coded. While the administrator has closed any content type that text can carry, no
-text leaves at all (such a type cannot be masked reliably in free text). The dictionary and policy sources are scoped
+company's counterparty list is not coded. When the administrator closes a content type, its values are masked wherever
+they can be recognized (currency sign, percent sign, the type's own word next to a number, unit words, product codes,
+dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 
 ## Layers

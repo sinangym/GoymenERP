@@ -75,7 +75,7 @@ function CariOpeningUpload({ companyId }: { readonly companyId: string }) {
       setMessage(cariOpeningProblemText(outcome.status, outcome.code))
       return
     }
-    setMessage(T.unknownOutcome)
+    setMessage(T.previewUnknown)
   }
 
   async function submit(file: CariOpeningBatchFile, previewed: CariOpeningBatchPreview, key: string) {

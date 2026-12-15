@@ -490,7 +490,7 @@ it('opens the request inbox for the approve-only purpose capability and follows 
   expect(api.queueReads()).toHaveLength(0)
 })
 
-it('opens the order inbox for the approve-only purpose capability and follows the owner purpose link', async () => {
+it('opens the order inbox for the decision purpose capability and follows the owner purpose link', async () => {
   const kind='purchasing.order.v1',permission='purchasing.orders.approve',id='cccccccc-0000-4000-8000-0000000000f1'
   const link=`/onaylarim/${kind}/${id}`
   const item={...limitItem,module:'purchasing',kind,itemId:id,documentLabel:'SENTETIK talep',link,awaitingPermission:permission,ruleVersion:RV(kind),

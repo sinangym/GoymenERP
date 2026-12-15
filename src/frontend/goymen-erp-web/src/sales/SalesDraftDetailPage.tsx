@@ -131,6 +131,7 @@ import { SalesDraftCustomerReturns } from './SalesDraftCustomerReturns'
 import { SalesOrderStatusAxes } from './SalesOrderStatusAxes'
 import { customerAcceptedFallback, previousRevision } from './orderStatus'
 import { SalesOrderTotalsCard } from './SalesOrderTotalsCard'
+import { LineUnitColumns } from './LineUnitColumns'
 import { SalesOrderTaxCard } from './SalesOrderTaxCard'
 import { SalesSubcontractTaxRevision } from './SalesSubcontractTaxRevision'
 import { SalesOrderRiskCard } from './SalesOrderRiskCard'
@@ -154,6 +155,7 @@ import { SubcontractInvoiceCreate } from './SubcontractInvoiceCreate'
 import { SubcontractInvoiceLifecycle } from './SubcontractInvoiceLifecycle'
 import { SalesOrderSignedApprovals } from './SalesOrderSignedApprovals'
 import { SalesOrderPdfAction } from './SalesOrderPdfAction'
+import { CopyDocumentNumber } from './CopyDocumentNumber'
 import styles from './SalesDraftDetailPage.module.css'
 import { KilogramsPerUnitConflictWarning } from './KilogramsPerUnitConflictWarning'
 
@@ -652,7 +654,7 @@ export function DraftView({
   readonly cancellation?: React.ReactNode
   /** No 30 / SAT-D12: the force-close preview and command, or the recorded closure of a closed order. */
   readonly forceClose?: React.ReactNode
-  /** SAT-D32: "Siparişi kapat" for a "kapanmaya hazır" order (shown only when the server says it is ready). */
+  /** SAT-D32 / E-12: "Siparişi kapat" — usable only when the server says the order is ready, otherwise passive with what is missing. */
   readonly userClose?: React.ReactNode
   /**
    * UI-11 / UI-71 (S-11): the "Sözleşme / Belgeler" workspace — the order's and the customer's Document Vault panels and
@@ -692,9 +694,12 @@ export function DraftView({
       {backLink}
       <header className={styles.header} data-testid="sales-order-summary">
         <div>
-          <h1 id="sales-detail-heading" className={styles.title}>
-            {draft.documentNo}
-          </h1>
+          <div className={styles.titleRow}>
+            <h1 id="sales-detail-heading" className={styles.title}>
+              {draft.documentNo}
+            </h1>
+            <CopyDocumentNumber documentNo={draft.documentNo} />
+          </div>
           <p className={styles.muted}>{T.referenceNote}</p>
         </div>
         <div className={styles.headerAside}>
@@ -757,136 +762,12 @@ export function DraftView({
           <dd>{orUnknown(detail.note)}</dd>
         </div>
       </dl>
-      <details className={styles.technicalIds} data-testid="sales-draft-technical-ids">
-        <summary>{T.technicalIds}</summary>
-        <dl className={styles.facts}>
-          <div>
-            <dt>{T.account}</dt>
-            <dd className={styles.identifier}>{draft.companyAccountId}</dd>
-          </div>
-          <div>
-            <dt>{T.currency}</dt>
-            <dd className={styles.identifier}>{draft.currencyId}</dd>
-          </div>
-          {/*
-            The stored owner references by id and owner version. The delivery address and contact are shown by the Cari owner's
-            texts in the "Teslimat" block; the other four have no display source yet (create sends them null), so only their ids
-            exist and they stay here, never in the reading view.
-          */}
-          {OWNER_REFERENCE_FIELDS.map((field) => {
-            const reference = detail[field]
-            return (
-              <div key={field}>
-                <dt>{T.ownerReference[field]}</dt>
-                <dd data-testid={`sales-draft-${field}`} className={reference === null ? undefined : styles.identifier}>
-                  {reference === null ? T.unknown : `${reference.id} (${reference.expectedVersion})`}
-                </dd>
-              </div>
-            )
-          })}
-        </dl>
-      </details>
-
-      {statusAxes}
-
-      {totals}
-
-      {risk}
-
-      {delivery}
-
-      <section className={styles.section} aria-labelledby="sales-approval-heading" data-testid="sales-approval">
-        <h2 id="sales-approval-heading">{T.approval.heading}</h2>
-        <dl className={styles.facts}>
-          <div>
-            <dt>{T.approval.submittedBy}</dt>
-            <dd data-testid="sales-approval-submitted-by">
-              <ActorName displays={detail.userDisplays} actorId={approval.submittedBy} />
-            </dd>
-          </div>
-          <div>
-            <dt>{T.approval.submittedAt}</dt>
-            <dd>{approval.submittedAtUtc === null ? T.approval.notYet : formatInstant(approval.submittedAtUtc)}</dd>
-          </div>
-          <div>
-            <dt>{withdrawn ? T.approval.withdrawnBy : T.approval.decidedBy}</dt>
-            <dd data-testid="sales-approval-decided-by">
-              <ActorName displays={detail.userDisplays} actorId={approval.decidedBy} />
-            </dd>
-          </div>
-          <div>
-            <dt>{withdrawn ? T.approval.withdrawnAt : T.approval.decidedAt}</dt>
-            <dd>{approval.decidedAtUtc === null ? T.approval.notYet : formatInstant(approval.decidedAtUtc)}</dd>
-          </div>
-          {draft.approvalState === APPROVAL_STATE.rejected || withdrawn ? (
-            <div>
-              <dt>{withdrawn ? T.approval.withdrawalReason : T.approval.rejectionReason}</dt>
-              <dd data-testid="sales-approval-reason">{approval.rejectionReason ?? T.approval.noReason}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>{T.approval.customerAcceptance}</dt>
-            <dd data-testid="sales-customer-acceptance-state">
-              {!customerAcceptance.required
-                ? T.approval.customerAcceptanceLegacy
-                : customerAcceptance.isCurrentRevisionAccepted
-                  ? T.approval.customerAcceptanceRecorded
-                  : currentRejection !== null
-                    ? T.approval.customerRejected
-                    : T.approval.customerAcceptancePending}
-            </dd>
-          </div>
-          {currentRejection === null ? null : (
-            <>
-              <div>
-                <dt>{T.approval.customerRejectedBy}</dt>
-                <dd data-testid="sales-customer-rejected-by">
-                  <ActorName displays={detail.userDisplays} actorId={currentRejection.rejectedBy} />
-                </dd>
-              </div>
-              <div>
-                <dt>{T.approval.customerRejectedAt}</dt>
-                <dd>{formatInstant(currentRejection.rejectedAtUtc)} ({currentRejection.revision})</dd>
-              </div>
-              <div>
-                <dt>{T.approval.customerRejectionReason}</dt>
-                <dd data-testid="sales-customer-rejection-reason">{currentRejection.reason}</dd>
-              </div>
-            </>
-          )}
-          {customerAcceptance.acceptedBy === null ? null : (
-            <div>
-              <dt>{T.approval.customerAcceptedBy}</dt>
-              <dd data-testid="sales-customer-accepted-by">
-                <ActorName displays={detail.userDisplays} actorId={customerAcceptance.acceptedBy} />
-              </dd>
-            </div>
-          )}
-          {customerAcceptance.acceptedAtUtc === null ? null : (
-            <div>
-              <dt>{T.approval.customerAcceptedAt}</dt>
-              <dd>{formatInstant(customerAcceptance.acceptedAtUtc)} ({customerAcceptance.acceptedRevision})</dd>
-            </div>
-          )}
-        </dl>
-        {linkedEffects ?? <SalesDraftLinkedEffectsUnbound />}
-        {draft.approvalState === APPROVAL_STATE.approved && !cancelled && !closed ? <p className={styles.muted}>{T.approval.approvedNote}</p> : null}
-        {acceptedFallback !== null && currentRejection !== null && !cancelled && !closed ? (
-          <p className={styles.muted} data-testid="sales-customer-rejection-note">{T.approval.customerRejectionNote(acceptedFallback)}</p>
-        ) : null}
-        {draft.approvalState === APPROVAL_STATE.rejected && lastApproved === null ? <p className={styles.muted}>{T.approval.rejectedNote}</p> : null}
-        {/* SAT-D103 / SAT-D104 / SAT-D111 (EK13): a newer revision of an approved order waits for, or was refused, its approval. */}
-        {lastApproved !== null && !cancelled && !closed && (draft.approvalState === APPROVAL_STATE.preparing || draft.approvalState === APPROVAL_STATE.pendingApproval)
-          ? <p className={styles.notice} role="note" data-testid="sales-reapproval-note">{T.approval.reapprovalNote(lastApproved)}</p> : null}
-        {lastApproved !== null && !cancelled && !closed && draft.approvalState === APPROVAL_STATE.rejected
-          ? <p className={styles.notice} role="note" data-testid="sales-reapproval-rejected-note">{T.approval.reapprovalRejectedNote(lastApproved)}</p> : null}
-        {withdrawn ? <p className={styles.muted}>{T.approval.withdrawnNote}</p> : null}
-        {commands}
-      </section>
-
-      {cancellation}
-      {userClose}
-      {forceClose}
+      {/*
+        E-06: the main action bar (submit / approve / reject / withdraw / customer acceptance) and the tabs sit right under the
+        header; the order-level cards follow the tab panel in a fold that starts open. Layout only: every command, capability
+        and server rule is the same as before.
+      */}
+      {commands}
 
       <SalesOrderTabs
         active={tab}
@@ -903,6 +784,8 @@ export function DraftView({
 
               <section className={styles.section} aria-labelledby="sales-lines-heading">
                 <h2 id="sales-lines-heading">{T.linesHeading}</h2>
+                {/* H-9 (hubvogal, S-3): each quantity under its own unit's column; nothing converted or added. */}
+                <LineUnitColumns lines={detail.lines} unitCodes={unitCodes} totals={detail.quantityTotals} />
                 {detail.lines.map((line) => (
                   <LineView key={line.lineId} line={line} unitCodes={unitCodes}
                     futureAllocationLink={canOpenFutureAllocations ? (
@@ -948,6 +831,139 @@ export function DraftView({
           ),
         }}
       />
+
+      <details open className={styles.orderCards} data-testid="sales-order-cards">
+        <summary>{T.orderCards}</summary>
+        <details className={styles.technicalIds} data-testid="sales-draft-technical-ids">
+          <summary>{T.technicalIds}</summary>
+          <dl className={styles.facts}>
+            <div>
+              <dt>{T.account}</dt>
+              <dd className={styles.identifier}>{draft.companyAccountId}</dd>
+            </div>
+            <div>
+              <dt>{T.currency}</dt>
+              <dd className={styles.identifier}>{draft.currencyId}</dd>
+            </div>
+            {/*
+              The stored owner references by id and owner version. The delivery address and contact are shown by the Cari owner's
+              texts in the "Teslimat" block; the other four have no display source yet (create sends them null), so only their ids
+              exist and they stay here, never in the reading view.
+            */}
+            {OWNER_REFERENCE_FIELDS.map((field) => {
+              const reference = detail[field]
+              return (
+                <div key={field}>
+                  <dt>{T.ownerReference[field]}</dt>
+                  <dd data-testid={`sales-draft-${field}`} className={reference === null ? undefined : styles.identifier}>
+                    {reference === null ? T.unknown : `${reference.id} (${reference.expectedVersion})`}
+                  </dd>
+                </div>
+              )
+            })}
+          </dl>
+        </details>
+
+        {statusAxes}
+
+        {totals}
+
+        {risk}
+
+        {delivery}
+
+        <section className={styles.section} aria-labelledby="sales-approval-heading" data-testid="sales-approval">
+          <h2 id="sales-approval-heading">{T.approval.heading}</h2>
+          <dl className={styles.facts}>
+            <div>
+              <dt>{T.approval.submittedBy}</dt>
+              <dd data-testid="sales-approval-submitted-by">
+                <ActorName displays={detail.userDisplays} actorId={approval.submittedBy} />
+              </dd>
+            </div>
+            <div>
+              <dt>{T.approval.submittedAt}</dt>
+              <dd>{approval.submittedAtUtc === null ? T.approval.notYet : formatInstant(approval.submittedAtUtc)}</dd>
+            </div>
+            <div>
+              <dt>{withdrawn ? T.approval.withdrawnBy : T.approval.decidedBy}</dt>
+              <dd data-testid="sales-approval-decided-by">
+                <ActorName displays={detail.userDisplays} actorId={approval.decidedBy} />
+              </dd>
+            </div>
+            <div>
+              <dt>{withdrawn ? T.approval.withdrawnAt : T.approval.decidedAt}</dt>
+              <dd>{approval.decidedAtUtc === null ? T.approval.notYet : formatInstant(approval.decidedAtUtc)}</dd>
+            </div>
+            {draft.approvalState === APPROVAL_STATE.rejected || withdrawn ? (
+              <div>
+                <dt>{withdrawn ? T.approval.withdrawalReason : T.approval.rejectionReason}</dt>
+                <dd data-testid="sales-approval-reason">{approval.rejectionReason ?? T.approval.noReason}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>{T.approval.customerAcceptance}</dt>
+              <dd data-testid="sales-customer-acceptance-state">
+                {!customerAcceptance.required
+                  ? T.approval.customerAcceptanceLegacy
+                  : customerAcceptance.isCurrentRevisionAccepted
+                    ? T.approval.customerAcceptanceRecorded
+                    : currentRejection !== null
+                      ? T.approval.customerRejected
+                      : T.approval.customerAcceptancePending}
+              </dd>
+            </div>
+            {currentRejection === null ? null : (
+              <>
+                <div>
+                  <dt>{T.approval.customerRejectedBy}</dt>
+                  <dd data-testid="sales-customer-rejected-by">
+                    <ActorName displays={detail.userDisplays} actorId={currentRejection.rejectedBy} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{T.approval.customerRejectedAt}</dt>
+                  <dd>{formatInstant(currentRejection.rejectedAtUtc)} ({currentRejection.revision})</dd>
+                </div>
+                <div>
+                  <dt>{T.approval.customerRejectionReason}</dt>
+                  <dd data-testid="sales-customer-rejection-reason">{currentRejection.reason}</dd>
+                </div>
+              </>
+            )}
+            {customerAcceptance.acceptedBy === null ? null : (
+              <div>
+                <dt>{T.approval.customerAcceptedBy}</dt>
+                <dd data-testid="sales-customer-accepted-by">
+                  <ActorName displays={detail.userDisplays} actorId={customerAcceptance.acceptedBy} />
+                </dd>
+              </div>
+            )}
+            {customerAcceptance.acceptedAtUtc === null ? null : (
+              <div>
+                <dt>{T.approval.customerAcceptedAt}</dt>
+                <dd>{formatInstant(customerAcceptance.acceptedAtUtc)} ({customerAcceptance.acceptedRevision})</dd>
+              </div>
+            )}
+          </dl>
+          {linkedEffects ?? <SalesDraftLinkedEffectsUnbound />}
+          {draft.approvalState === APPROVAL_STATE.approved && !cancelled && !closed ? <p className={styles.muted}>{T.approval.approvedNote}</p> : null}
+          {acceptedFallback !== null && currentRejection !== null && !cancelled && !closed ? (
+            <p className={styles.muted} data-testid="sales-customer-rejection-note">{T.approval.customerRejectionNote(acceptedFallback)}</p>
+          ) : null}
+          {draft.approvalState === APPROVAL_STATE.rejected && lastApproved === null ? <p className={styles.muted}>{T.approval.rejectedNote}</p> : null}
+          {/* SAT-D103 / SAT-D104 / SAT-D111 (EK13): a newer revision of an approved order waits for, or was refused, its approval. */}
+          {lastApproved !== null && !cancelled && !closed && (draft.approvalState === APPROVAL_STATE.preparing || draft.approvalState === APPROVAL_STATE.pendingApproval)
+            ? <p className={styles.notice} role="note" data-testid="sales-reapproval-note">{T.approval.reapprovalNote(lastApproved)}</p> : null}
+          {lastApproved !== null && !cancelled && !closed && draft.approvalState === APPROVAL_STATE.rejected
+            ? <p className={styles.notice} role="note" data-testid="sales-reapproval-rejected-note">{T.approval.reapprovalRejectedNote(lastApproved)}</p> : null}
+          {withdrawn ? <p className={styles.muted}>{T.approval.withdrawnNote}</p> : null}
+        </section>
+
+        {cancellation}
+        {userClose}
+        {forceClose}
+      </details>
     </article>
   )
 }

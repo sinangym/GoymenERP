@@ -83,8 +83,8 @@ Bileşenler yalnız **semantic + material + motion** okur. Tema değiştirmek = 
 |---|---|---|---|
 | `--goy-ds-bg-canvas` | `#f6f7f9` | ambient gradyan (tema dosyasında) | Arka plan katmanı |
 | `--goy-ds-glass-l1-bg` | `#ffffff` | `rgb(255 255 255 / 0.88)` | Kart |
-| `--goy-ds-glass-l2-bg` | `#ffffff` | `rgb(255 255 255 / 0.78)` | Kabuk, popover (metin taşır → ≥ 0.72) |
-| `--goy-ds-glass-l3-bg` | `#ffffff` | `rgb(255 255 255 / 0.72)` | Dock, yüzen pencere (daha güçlü blur, aynı okunurluk tabanı) |
+| `--goy-ds-glass-l2-bg` | `#ffffff` | `rgb(255 255 255 / 0.78)` | Kabuk, popover (metin taşır → ≥ 0.73, KLN-D135 açık tema eşiği) |
+| `--goy-ds-glass-l3-bg` | `#ffffff` | `rgb(255 255 255 / 0.73)` | Dock, yüzen pencere (daha güçlü blur, aynı okunurluk tabanı). KLN-D135 (C-PG2): metin taşıyan cam tema başına en az açık %73, koyu %59, bordo %86 opaktır |
 | `--goy-ds-glass-scrim` | `rgb(20 25 32 / 0.40)` | `rgb(20 25 32 / 0.32)` | Modal perdesi |
 | `--goy-ds-glass-blur-1/2/3` | `0px` | `8px / 14px / 20px` | `backdrop-filter: blur()`; 16 px üstü yalnız küçük sabit yüzeyde |
 | `--goy-ds-glass-saturate` | `100%` | `160%` | |

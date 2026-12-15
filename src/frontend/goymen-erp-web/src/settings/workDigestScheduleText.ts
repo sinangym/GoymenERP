@@ -22,7 +22,7 @@ export const WORK_DIGEST_SCHEDULE_TEXT = {
   cancel: 'Vazgeç',
   pending: 'Kaydediliyor',
   retry: 'Aynı işlemi yeniden dene',
-  unknown: 'Sonuç doğrulanamadı. Aynı anahtar ve içerikle yeniden deneyin.',
+  unknown: 'Sonuç belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   refused: 'İşlem tamamlanamadı. Saati, yetkiyi ve sürümü kontrol edin.',
   saved: 'Yeni sürüm kaydedildi.',
   replay: 'Önceki işlemin sonucu doğrulandı.',

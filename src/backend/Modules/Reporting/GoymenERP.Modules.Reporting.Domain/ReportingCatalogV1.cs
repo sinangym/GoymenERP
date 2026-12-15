@@ -137,10 +137,11 @@ public static class ReportingCatalogV1
         [
             Col("partyId", ReportingColumnKindV1.Identifier), Col("companyAccountId", ReportingColumnKindV1.Identifier),
             Col("currencyId", ReportingColumnKindV1.Identifier), Col("notDue", ReportingColumnKindV1.Number),
-            Col("overdue0To30", ReportingColumnKindV1.Number), Col("overdue31To60", ReportingColumnKindV1.Number),
-            Col("overdue61To90", ReportingColumnKindV1.Number), Col("overdue90Plus", ReportingColumnKindV1.Number),
-            Col("dueUnknown", ReportingColumnKindV1.Number), Col("total", ReportingColumnKindV1.Number),
-            Col("itemCount", ReportingColumnKindV1.Number),
+            // S-7 (#1189 7697199223 md.2): due today is its own column; overdue starts the next day.
+            Col("dueToday", ReportingColumnKindV1.Number), Col("overdue1To30", ReportingColumnKindV1.Number),
+            Col("overdue31To60", ReportingColumnKindV1.Number), Col("overdue61To90", ReportingColumnKindV1.Number),
+            Col("overdue90Plus", ReportingColumnKindV1.Number), Col("dueUnknown", ReportingColumnKindV1.Number),
+            Col("total", ReportingColumnKindV1.Number), Col("itemCount", ReportingColumnKindV1.Number),
             // P2-e3 (YOL-D115, SINAN-CEVAP 7654029844): a dishonoured cheque / protested note's receivable is its own row.
             Col("dishonouredInstrument", ReportingColumnKindV1.Flag),
         ]),
@@ -167,10 +168,11 @@ public static class ReportingCatalogV1
         ],
         [
             Col("currencyId", ReportingColumnKindV1.Identifier), Col("notDue", ReportingColumnKindV1.Number),
-            Col("overdue0To30", ReportingColumnKindV1.Number), Col("overdue31To60", ReportingColumnKindV1.Number),
-            Col("overdue61To90", ReportingColumnKindV1.Number), Col("overdue90Plus", ReportingColumnKindV1.Number),
-            Col("dueUnknown", ReportingColumnKindV1.Number), Col("total", ReportingColumnKindV1.Number),
-            Col("itemCount", ReportingColumnKindV1.Number),
+            // S-7 (#1189 7697199223 md.2): due today is its own column; overdue starts the next day.
+            Col("dueToday", ReportingColumnKindV1.Number), Col("overdue1To30", ReportingColumnKindV1.Number),
+            Col("overdue31To60", ReportingColumnKindV1.Number), Col("overdue61To90", ReportingColumnKindV1.Number),
+            Col("overdue90Plus", ReportingColumnKindV1.Number), Col("dueUnknown", ReportingColumnKindV1.Number),
+            Col("total", ReportingColumnKindV1.Number), Col("itemCount", ReportingColumnKindV1.Number),
             // YOL-D115: the dishonoured cheque / protested note part of the currency's total, shown apart (already inside the buckets).
             Col("dishonouredAmount", ReportingColumnKindV1.Number),
         ]),

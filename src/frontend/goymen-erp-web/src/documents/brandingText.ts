@@ -8,7 +8,7 @@ export const BRANDING_TEXT = {
   noBranding: 'Bu şirkette belge kimliği henüz kaydedilmedi.', noDraft: 'Bu modül için taslak yok.', noPublication: 'Bu modülde yayımlanmış şablon yok. Teknik PDF düzeni kullanılır.',
   version: 'Sürüm', draft: 'Taslak', publication: 'Yayım', preparedBy: 'Hazırlayan', publishedBy: 'Yayımlayan',
   applied: 'İşlem kaydedildi.', replayed: 'Önceki işlemin özgün sonucu alındı.',
-  unknown: 'İşlemin sonucu kesinleşmedi. Dosya ve istek aynı anahtarla korunuyor. Yeni işlem başlatmadan aynı işlemi yeniden deneyin.',
+  unknown: 'İşlemin sonucu belirsiz. Dosya ve istek korunuyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   invalid: 'Alanları ve dosyayı kontrol edin. Gerekçe en fazla 500 karakter olmalıdır.',
   dirtyRead: 'Güncel kaydı yeniden okuyun; sürüm veya yetki değişmiş olabilir.',
   cleanRequired: 'Dosya kaydedildi ancak temiz tarama kanıtı yok. Logo veya antet olarak seçilmedi.',

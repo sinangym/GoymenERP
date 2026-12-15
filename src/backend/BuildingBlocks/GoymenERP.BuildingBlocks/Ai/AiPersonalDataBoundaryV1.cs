@@ -9,8 +9,9 @@ namespace GoymenERP.BuildingBlocks.Ai;
 /// <summary>
 /// AI-D78 (SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP, S1/S10/S11/S12): the content types that may leave for an external
 /// model once personal data is masked. Each one has an administrator switch in Settings; the switches come OPEN on
-/// 1 January (S10) and an administrator can close any of them. A closed type never leaves: while any type text can carry is
-/// closed, no free text or masked value leaves at all (fail-closed), and a closed image type keeps every image in.
+/// 1 January (S10) and an administrator can close any of them. A closed type is masked wherever it can be recognized in text
+/// and the rest of the text leaves (Sinan, P2-a: "Tanınanı maskele, gerisi gitsin"); closing free text keeps every text in
+/// and a closed image type keeps every image in.
 /// </summary>
 public enum AiEgressContentTypeV1
 {
@@ -52,11 +53,8 @@ public sealed record AiEgressContentSwitchesV1
 
     public bool IsOpen(AiEgressContentTypeV1 type) => Enum.IsDefined(type) && !Closed.Contains(type);
 
-    /// <summary>
-    /// True while any type that text can carry is closed. Such a type cannot be masked reliably in free text (an amount
-    /// without a currency sign, a ratio without a percent sign), so no text leaves until it is open again.
-    /// </summary>
-    public bool AnyTextTypeClosed => Closed.Any(type => type != AiEgressContentTypeV1.Image);
+    /// <summary>True when the administrator closed free text altogether: no text leaves.</summary>
+    public bool FreeTextClosed => Closed.Contains(AiEgressContentTypeV1.FreeText);
 }
 
 /// <summary>The personal-data kinds AI-D78 masks inside the company. A kind only; the value is never reported.</summary>
@@ -165,7 +163,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(text);
-        if (switches.AnyTextTypeClosed) return null;
+        if (switches.FreeTextClosed) return null;
         var masked = Mask(AiTurkishTextV1.Normalize(text));
         return Inspect(masked).IsClean ? masked : null;
     }
@@ -178,7 +176,6 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(value);
-        if (switches.AnyTextTypeClosed) return null;
         var masked = Mask(AiTurkishTextV1.Normalize(value));
         return Inspect(masked).IsClean ? masked : null;
     }
@@ -297,7 +294,7 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
     {
         // Order matters: address lines first (a token's own text must not look like an address marker), then structured
         // shapes (their digits would otherwise look like numbers), then dictionary titles (longest first) and names, then
-        // name shapes. Closed content types never reach here: free text is refused while any of them is closed.
+        // name shapes, then recognizable values of closed content types.
         var result = AiPersonalDataPatternsV1.ReplaceOnFolded(text, AiPersonalDataPatternsV1.AddressLinePattern(),
             match => Token(AiPersonalDataKindV1.Address, match));
         result = AiPersonalDataPatternsV1.EmailPattern().Replace(result, match => Token(AiPersonalDataKindV1.Email, match.Value));
@@ -322,7 +319,9 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         foreach (var name in dictionary.PersonNames.OrderByDescending(name => name.Length))
             result = AiTurkishTextV1.ReplaceTerm(result, AiTurkishTextV1.Fold(name), original => Token(AiPersonalDataKindV1.PersonName, original));
 
-        return AiPersonalDataPatternsV1.MaskNameShapes(result, original => Token(AiPersonalDataKindV1.PersonName, original));
+        result = AiPersonalDataPatternsV1.MaskNameShapes(result, original => Token(AiPersonalDataKindV1.PersonName, original));
+        // Closed content types last: what is recognizable is masked, the rest of the text leaves (P2-a, option B).
+        return AiClosedContentRecognizersV1.Mask(result, switches, original => Token(AiPersonalDataKindV1.ClosedContentValue, original));
     }
 
     private string Token(AiPersonalDataKindV1 kind, string raw, Guid? partyId = null)
@@ -431,9 +430,8 @@ public static partial class AiPersonalDataPatternsV1
     private static readonly HashSet<string> FoldedGivenNames = CommonGivenNames.Select(AiTurkishTextV1.Fold).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every personal-data shape still present in <paramref name="text"/> (kinds only). While the administrator has
-    /// closed any content type that free text may carry, every non-empty text is a finding: such a type cannot be
-    /// masked reliably in free text, so nothing textual leaves (S10, fail-closed).
+    /// Every personal-data shape still present in <paramref name="text"/> (kinds only), and any recognizable value of a
+    /// content type the administrator closed. With free text closed, every non-empty text is a finding.
     /// </summary>
     public static IReadOnlyList<AiPersonalDataKindV1> Detect(string text, AiEgressContentSwitchesV1 switches)
     {
@@ -442,7 +440,8 @@ public static partial class AiPersonalDataPatternsV1
         var normalized = AiTurkishTextV1.Normalize(text);
         var stripped = TokenPattern().Replace(normalized, " ");
         var findings = new SortedSet<AiPersonalDataKindV1>();
-        if (switches.AnyTextTypeClosed && !string.IsNullOrWhiteSpace(stripped)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
+        if (switches.FreeTextClosed && !string.IsNullOrWhiteSpace(stripped)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
+        if (AiClosedContentRecognizersV1.ContainsClosedValue(normalized, switches)) findings.Add(AiPersonalDataKindV1.ClosedContentValue);
         if (EmailPattern().IsMatch(stripped)) findings.Add(AiPersonalDataKindV1.Email);
         if (IbanPattern().Matches(stripped).Any(match => IsIban(match.Value))) findings.Add(AiPersonalDataKindV1.Iban);
         foreach (Match match in NumberRunPattern().Matches(stripped))

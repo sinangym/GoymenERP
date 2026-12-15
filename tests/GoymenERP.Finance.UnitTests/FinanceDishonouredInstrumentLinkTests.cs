@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
@@ -42,6 +43,47 @@ public sealed class FinanceDishonouredInstrumentLinkTests
     }
 
     [Fact]
+    public async Task A_covering_portfolio_cheque_lowers_only_the_risk_the_settlement_step_still_follows_the_item_alone()
+    {
+        // SINAN-CEVAP 7708109041: a portfolio cheque of the same customer takes the linked cheque's documentary amount to 0, yet
+        // the cheque steps to 10 only when its item is fully collected — not before, not because of the pool.
+        var database = $"ke-link-{Guid.NewGuid():N}";
+        var (itemId, instrumentId) = await SeedAsync(database);
+        await using (var seed = Context(database, null))
+        {
+            var cheque = await seed.CustomerInstruments.AsNoTracking().SingleAsync(row => row.Id == instrumentId);
+            seed.CustomerInstruments.Add(new CustomerInstrumentRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, Version = 1, Kind = 1, Status = (int)CustomerInstrumentStatus.InPortfolio,
+                PartyId = cheque.PartyId, CompanyAccountId = cheque.CompanyAccountId, SerialNumber = "SENTETIK-PORTFOY-1",
+                Drawer = "SENTETIK", BankName = "SENTETIK BANKA", DueOn = new DateOnly(2027, 1, 20), ReceivedOn = new DateOnly(2026, 12, 1),
+                CurrencyId = Currency, AmountText = "900", ProfileId = "SENTETIK", ProfileVersion = "1",
+                StatusChangedOn = new DateOnly(2026, 12, 1), ReceivedBy = "SENTETIK", ReceivedAtUtc = DateTimeOffset.UtcNow,
+                UpdatedBy = "SENTETIK", UpdatedAtUtc = DateTimeOffset.UtcNow,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = Context(database, null))
+        {
+            var counted = await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(db, Company, null,
+                (await db.CustomerInstruments.AsNoTracking().SingleAsync(row => row.Id == instrumentId)).CompanyAccountId,
+                CancellationToken.None);
+            Assert.True(Assert.Single(counted!, row => row.Id == instrumentId).Amount.IsZero);
+
+            var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+            item.OutstandingAmountText = "300";
+            item.Version = 2;
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            Assert.Empty(db.CustomerInstrumentMovements.Local);
+            item.OutstandingAmountText = "0";
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            Assert.Equal((4, 10), (Assert.Single(db.CustomerInstrumentMovements.Local).FromStatus,
+                Assert.Single(db.CustomerInstrumentMovements.Local).ToStatus));
+        }
+    }
+
+    [Fact]
     public async Task The_linked_instrument_changing_in_the_same_save_as_its_item_is_refused_not_skipped()
     {
         // Review B v2 P3-2: fail closed.
@@ -67,6 +109,144 @@ public sealed class FinanceDishonouredInstrumentLinkTests
         Assert.True(FinanceDishonouredInstrumentLink.TryRemaining(amount, collected, out var value));
         Assert.True(FinanceExactDecimalText.Equal(remaining, value.Text));
         Assert.False(FinanceDishonouredInstrumentLink.TryRemaining("900", "x", out _));
+    }
+
+    [Fact]
+    public async Task A_full_collection_of_a_reopened_opening_receivable_settles_its_bounced_instrument_and_a_release_steps_it_back()
+    {
+        // P2-e3c (SINAN-CEVAP 7696971544 item 1): the instrument was in the portfolio at the opening (its receivable closed there)
+        // and bounced live; its re-opened receivable item names it (SourceId).
+        var database = $"reopen-link-{Guid.NewGuid():N}";
+        var (itemId, instrumentId) = await SeedReopenedAsync(database, CustomerInstrumentStatus.Bounced);
+        var collector = new RecordingCollector();
+        await using (var db = Context(database, collector))
+        {
+            var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+            item.OutstandingAmountText = "0";
+            item.Status = FinanceOpenItemStatuses.Closed;
+            item.Version = 2;
+            db.Commands.Add(Command("SENTETIK-corr-2"));
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, collector, CancellationToken.None);
+            var instrument = db.CustomerInstruments.Local.Single(row => row.Id == instrumentId);
+            Assert.Equal(((int)CustomerInstrumentStatus.DishonouredSettled, 3L), (instrument.Status, instrument.Version));
+            var movement = Assert.Single(db.CustomerInstrumentMovements.Local);
+            Assert.Equal((4, 10, 3L, "SENTETIK-corr-2"), (movement.FromStatus, movement.ToStatus, movement.Version, movement.CorrelationId));
+            Assert.True(db.IsAuthorizedDishonouredStep(instrumentId, 3, (int)CustomerInstrumentStatus.DishonouredSettled));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Contains(collector.Events, audit => audit.EventType == FinanceDishonouredInstrumentLink.SettledEventType
+            && audit.EntityId == instrumentId.ToString("D"));
+
+        // A release raises the outstanding: back to the status its settlement movement left (4), never its opening status (1).
+        await using (var db = Context(database, collector))
+        {
+            var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+            item.OutstandingAmountText = "60";
+            item.Status = FinanceOpenItemStatuses.Open;
+            item.Version = 3;
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, collector, CancellationToken.None);
+            var instrument = db.CustomerInstruments.Local.Single(row => row.Id == instrumentId);
+            Assert.Equal(((int)CustomerInstrumentStatus.Bounced, 4L), (instrument.Status, instrument.Version));
+            var back = Assert.Single(db.CustomerInstrumentMovements.Local);
+            Assert.Equal((10, 4), (back.FromStatus, back.ToStatus));
+        }
+    }
+
+    [Fact]
+    public async Task A_reopened_receivable_of_an_instrument_returned_to_the_customer_takes_no_step()
+    {
+        var database = $"reopen-link-{Guid.NewGuid():N}";
+        var (itemId, instrumentId) = await SeedReopenedAsync(database, CustomerInstrumentStatus.ReturnedToCustomer);
+        await using var db = Context(database, null);
+        var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+        item.OutstandingAmountText = "0";
+        await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+        Assert.Empty(db.CustomerInstrumentMovements.Local);
+        Assert.Equal((int)CustomerInstrumentStatus.ReturnedToCustomer,
+            (await db.CustomerInstruments.AsNoTracking().SingleAsync(row => row.Id == instrumentId)).Status);
+    }
+
+    [Fact]
+    public async Task A_settled_reopened_instrument_whose_settlement_movement_cannot_be_read_is_refused_not_guessed()
+    {
+        var database = $"reopen-link-{Guid.NewGuid():N}";
+        var (itemId, _) = await SeedReopenedAsync(database, CustomerInstrumentStatus.DishonouredSettled, settlementMovement: false);
+        await using var db = Context(database, null);
+        var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+        item.OutstandingAmountText = "10";
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(1, 4, true)]
+    [InlineData(2, 4, true)]
+    [InlineData(7, 4, true)]
+    [InlineData(4, 4, true)]
+    [InlineData(5, 5, true)]
+    [InlineData(null, 4, false)]
+    [InlineData(1, 6, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(1, 10, false)]
+    public void Only_a_bounced_or_protested_instrument_with_an_opening_link_reads_a_linked_item(int? openingStatus, int status,
+        bool linkable) => Assert.Equal(linkable, FinanceDishonouredInstrumentLink.IsLinkable(openingStatus, status));
+
+    [Theory]
+    [InlineData("100", "100", "100", "0")]
+    [InlineData("100", "70", "70", "0")]
+    [InlineData("60", "80", "60", "20")]
+    [InlineData("50", "20", "20", "0")]
+    [InlineData("50", "0", "0", "0")]
+    public void An_unlinked_dishonoured_amount_is_capped_by_what_is_left_of_the_open_receivable_pool(string amount, string pool,
+        string capped, string left)
+    {
+        Assert.True(FinanceExactDecimalText.TryParseNonNegative(pool, out var available));
+        Assert.True(FinanceDishonouredInstrumentLink.TryCapped(amount, available, out var value, out var rest));
+        Assert.True(FinanceExactDecimalText.Equal(capped, value.Text));
+        Assert.True(FinanceExactDecimalText.Equal(left, rest.Text));
+        Assert.True(FinanceDishonouredInstrumentLink.TryCapped("10", default, out var none, out _));
+        Assert.True(none.IsZero);
+        Assert.False(FinanceDishonouredInstrumentLink.TryCapped("x", available, out _, out _));
+    }
+
+    private static async Task<(Guid ItemId, Guid InstrumentId)> SeedReopenedAsync(string database, CustomerInstrumentStatus status,
+        bool settlementMovement = true)
+    {
+        await using var db = Context(database, null);
+        var now = DateTimeOffset.UtcNow;
+        var instrument = new CustomerInstrumentRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, Version = 2, Kind = 1, Status = (int)status,
+            OpeningStatus = (int)CustomerInstrumentStatus.InPortfolio, OpeningOn = new DateOnly(2026, 9, 1), PartyId = Guid.NewGuid(),
+            CompanyAccountId = Guid.NewGuid(), SerialNumber = "SENTETIK-AC-1", Drawer = "SENTETIK", BankName = "SENTETIK BANKA",
+            DueOn = new DateOnly(2026, 10, 20), ReceivedOn = new DateOnly(2026, 8, 1), CurrencyId = Currency, AmountText = "100",
+            ProfileId = "SENTETIK", ProfileVersion = "1", StatusChangedOn = new DateOnly(2026, 10, 20), ReceivedBy = "SENTETIK",
+            ReceivedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
+        };
+        if (status == CustomerInstrumentStatus.DishonouredSettled && settlementMovement)
+        {
+            db.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, InstrumentId = instrument.Id, Version = 2, FromStatus = 4, ToStatus = 10,
+                OccurredOn = new DateOnly(2026, 10, 20), RecordedBy = "SENTETIK", RecordedAtUtc = now, CorrelationId = "SENTETIK",
+            });
+        }
+
+        var item = new FinanceOpenItemRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable,
+            Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = instrument.Id, SourceLineId = Guid.NewGuid(),
+            SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('e', 64),
+            PartyId = instrument.PartyId, CompanyAccountId = instrument.CompanyAccountId, CurrencyId = Currency, OriginalAmountText = "100",
+            OutstandingAmountText = status == CustomerInstrumentStatus.DishonouredSettled ? "0" : "100",
+            Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now,
+            UpdatedBy = "SENTETIK-tahsilat", UpdatedAtUtc = now,
+        };
+        db.CustomerInstruments.Add(instrument);
+        db.OpenItems.Add(item);
+        await db.SaveChangesAsync();
+        return (item.Id, instrument.Id);
     }
 
     private static FinanceCommandRow Command(string correlation) => new()
@@ -112,7 +292,14 @@ public sealed class FinanceDishonouredInstrumentLinkTests
         return (item.Id, instrument.Id);
     }
 
-    private static FinanceDbContext Context(string database, AuditEventCollector? collector)
+    private sealed class RecordingCollector : IAuditEventCollector
+    {
+        public List<AuditEventDraft> Events { get; } = [];
+
+        public void Enqueue(AuditEventDraft auditEvent) => Events.Add(auditEvent);
+    }
+
+    private static FinanceDbContext Context(string database, IAuditEventCollector? collector)
     {
         var company = new CompanyContext();
         company.Set(Company);

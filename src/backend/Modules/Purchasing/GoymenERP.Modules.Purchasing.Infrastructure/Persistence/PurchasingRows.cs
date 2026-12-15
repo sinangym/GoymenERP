@@ -110,6 +110,17 @@ internal sealed class PurchaseOrderRow : IPurchasingTenantRow
     public long? MoneyProfileVersion { get; set; }
     public int? MoneyScale { get; set; }
     public int? UnitPriceScale { get; set; }
+
+    /// <summary>
+    /// KLN-D130: the Draft's current rejection mark — the last rejection only (who, when, why); all three or none, never the
+    /// preparer (binary comparison). Cleared by any later change or the preparer's resubmission.
+    /// </summary>
+    public string? RejectedBy { get; set; }
+    public DateTimeOffset? RejectedAtUtc { get; set; }
+    public string? RejectionReason { get; set; }
+
+    /// <summary>KLN-D130: the append-only rejection/resubmission history the rebuild replays (a JSON array); null for an order never rejected.</summary>
+    public string? ApprovalReturnHistoryJson { get; set; }
 }
 
 /// <summary>

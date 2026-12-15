@@ -309,9 +309,29 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSalesContracts", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddShipmentRiskExceptionUsages", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSubcontractServiceInvoices", StringComparison.Ordinal));
-        Assert.Equal(new[] { "AddSubcontractInvoiceLifecycle", "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing" },
+        Assert.Equal(new[] { "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing", "AddCustomerReturnDocumentDateIndex" },
             context.Database.GetMigrations().TakeLast(12).Select(name => name[(name.IndexOf('_') + 1)..]));
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    /// <summary>KLN-D126 company-wide customer return report: the read filters on CompanyId and CustomerDocumentDate and
+    /// orders by CustomerDocumentDate, so the table carries a non-unique (CompanyId, CustomerDocumentDate) index. The
+    /// migration is pure DDL; Down only drops the index and loses no data, so it needs no forward-fix guard.</summary>
+    [Fact]
+    public void The_customer_return_document_date_index_matches_the_report_read_and_its_migration_is_pure_ddl()
+    {
+        using var context = Context();
+        var entity = context.Model.FindEntityType(typeof(GoymenERP.Modules.Sales.Infrastructure.Persistence.CustomerReturnRow))!;
+        var index = Assert.Single(entity.GetIndexes(), candidate => candidate.GetDatabaseName() == "IX_CustomerReturns_CustomerDocumentDate");
+        Assert.Equal(new[] { "CompanyId", "CustomerDocumentDate" }, index.Properties.Select(property => property.Name));
+        Assert.False(index.IsUnique);
+        Assert.Null(index.GetFilter());
+        var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddCustomerReturnDocumentDateIndex();
+        var create = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>(Assert.Single(migration.UpOperations));
+        Assert.Equal("IX_CustomerReturns_CustomerDocumentDate", create.Name);
+        Assert.Equal(new[] { "CompanyId", "CustomerDocumentDate" }, create.Columns);
+        var drop = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropIndexOperation>(Assert.Single(migration.DownOperations));
+        Assert.Equal("IX_CustomerReturns_CustomerDocumentDate", drop.Name);
     }
 
     /// <summary>API-07 (SAT-D153…D162): the risk exception tables; Up adds the decision-once guard (51252) and the append-only

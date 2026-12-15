@@ -9,7 +9,7 @@ export const INVENTORY_COST_TEXT = {
   reason: 'Gerekçe', invalid: 'Tarih, açık dönem, karşı hesap ve gerekçeyi tamamlayın.', noPeriods: 'Açık dönem yok. Bu işlem dönem açmaz.',
   mapping: 'SMM hesabı onaylı satır düzeltmesinden veya ürünün ticari mal/mamul sınıfına ait etkin Finans eşlemesinden alınır.',
   negative: 'Negatif kaynak farkında SMM hesabı alacak, seçilen karşı hesap borç yönünde kullanılır.',
-  unknown: 'İşlemin sonucu doğrulanamadı. Seçimler kilitlendi; aynı isteği aynı anahtarla yeniden gönderin.', resend: 'Aynı isteği yeniden gönder',
+  unknown: 'İşlemin sonucu belirsiz; seçimler kilitli. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.', resend: 'Aynı isteği yeniden gönder',
   refused: 'İşlem tamamlanamadı.', done: 'İşlem kaydedildi.', classification: 'SMM sınıfı', trade: 'Ticari mal', manufactured: 'Mamul',
   preparedDate: 'Seçilen muhasebe tarihi', plan: 'Hesap planı sürümü', reverse: 'İptal ters kayıt önerisi hazırla',
   cancellation: 'Fatura iptal edilmiş. Önceki fiş korunur; seçtiğiniz açık dönemde ters kayıt ayrı onaylanır.',

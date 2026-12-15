@@ -34,7 +34,7 @@ class GlassBrowserSuiteContractTests(unittest.TestCase):
         self.assertIn("trace: 'off'", config)
         spec = (ROOT / "tests/e2e/glass-pg3/specs/glass-pg3.spec.ts").read_text(encoding="utf-8")
         self.assertIn("import AxeBuilder from '@axe-core/playwright'", spec)
-        self.assertIn("['default', 'glass', 'reduced-transparency']", spec)
+        self.assertIn("['default', 'off', 'reduced-transparency']", spec)
         self.assertIn("prefers-reduced-transparency", spec)
         self.assertNotIn("disableRules", spec)
         self.assertRegex(spec, r"expect\(\w+\.violations")

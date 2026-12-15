@@ -802,6 +802,9 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "CreatedAtUtc")
                         .HasDatabaseName("IX_CustomerReturns_Created");
 
+                    b.HasIndex("CompanyId", "CustomerDocumentDate")
+                        .HasDatabaseName("IX_CustomerReturns_CustomerDocumentDate");
+
                     b.HasIndex("CompanyId", "OriginalInvoiceId", "FinalizationSequence")
                         .IsUnique()
                         .HasDatabaseName("UX_CustomerReturns_FinalizationSequence")

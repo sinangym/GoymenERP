@@ -4,7 +4,7 @@ export const FINANCE_POLICY_TEXT = {
   operation: 'İşlem', currency: 'Para birimi', role: 'Onaylayıcı rol', step: 'Onay adımı', first: 'Birinci adım', second: 'İkinci adım', amount: 'Eşik tutarı', cashAccount: 'Kasa',
   from: 'İlk geçerli gün', through: 'Son geçerli gün (isteğe bağlı)', reason: 'Gerekçe', choose: 'Seçin', addRule: 'Matrise satır ekle', remove: 'Satırı çıkar',
   prepare: 'Taslak hazırla', publish: 'Yayımla', retire: 'Yayını sonlandır', retireFrom: 'İlk geçersiz gün', pending: 'Kaydediliyor…', retry: 'Aynı işlemi yeniden denetle',
-  unknown: 'Sonuç bilinmiyor. İstek ve işlem anahtarı korundu; aynı işlemi yeniden denetleyin.', saved: 'İşlem kaydedildi.', replay: 'Önceki işlemin kaydı doğrulandı.', refused: 'İşlem reddedildi. Güncel kayıt ve kaynak sürümlerini kontrol edin.',
+  unknown: 'Sonuç belirsiz; bekleyen işlem korundu. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden denetleyin. Böylece işlem iki kez kaydedilmez.', saved: 'İşlem kaydedildi.', replay: 'Önceki işlemin kaydı doğrulandı.', refused: 'İşlem reddedildi. Güncel kayıt ve kaynak sürümlerini kontrol edin.',
   history: 'Sürüm geçmişi', state: 'Durum', version: 'Sürüm', stateVersion: 'Durum sürümü', source: 'Kaynak sürümü', by: 'Hazırlayan', publishedBy: 'Yayımlayan',
   draft: 'Taslak', published: 'Yayımlanmış', retired: 'Sonlandırılmış', preview: 'Yayımlanmış kaydı denetle', previewAmount: 'Denetlenecek tutar / sayım farkı', previewDate: 'Denetleme iş günü',
   noPolicy: 'Bu tarih ve kapsam için okunabilir yayımlanmış kayıt yok.', exceeds: 'Fark eşik üstünde.', within: 'Fark eşik üstünde değil.', matches: 'Tutarın ulaştığı matris kuralları',

@@ -48,7 +48,10 @@ public sealed class InventoryStockProductFilterHost(
                 request.Filter.ThicknessMaxMm,
                 request.Filter.WidthMm,
                 request.Filter.WidthMinMm,
-                request.Filter.WidthMaxMm), cancellationToken);
+                request.Filter.WidthMaxMm,
+                request.Filter.LengthMm,
+                request.Filter.LengthMinMm,
+                request.Filter.LengthMaxMm), cancellationToken);
         }
         catch (ProductOperationException exception)
             when (exception.StatusCode == StatusCodes.Status403Forbidden)

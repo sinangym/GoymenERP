@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PurchaseOrderDetailPage } from './PurchaseOrderDetailPage'
 import type { PurchaseOrderAcceptanceHistory, PurchaseOrderLine } from './contract'
 import { PURCHASE_ORDER_DETAIL_TEXT as T } from './purchaseOrderDetailText'
+import { ORDER_REJECTION_TEXT } from './purchasingText'
 
 const scenario = vi.hoisted(() => ({
   status: 'Draft' as 'Draft' | 'Approved' | 'Cancelled',
@@ -24,6 +25,7 @@ const scenario = vi.hoisted(() => ({
   documentMounts: [] as Array<Record<string, unknown>>,
   supplierDisplay: undefined as unknown,
   pricing: undefined as undefined | Record<string, unknown>,
+  pdfMounts: [] as Array<Record<string, unknown>>,
 }))
 const COMPANY = '22222222-2222-4222-8222-222222222222'
 const ORDER = '11111111-1111-4111-8111-111111111111'
@@ -113,6 +115,9 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('./MixedServicePriceRevisionPanel', () => ({ MixedServicePriceRevisionPanel: (props: Record<string, unknown>) => { scenario.pricePanelMounts.push(props); return null } }))
 vi.mock('./AllocationLinkPanel', () => ({ AllocationLinkPanel: () => null }))
+vi.mock('./PurchaseOrderPdfAction', () => ({
+  PurchaseOrderPdfAction: (props: Record<string, unknown>) => { scenario.pdfMounts.push(props); return <div data-testid="purchase-order-pdf" /> },
+}))
 vi.mock('./api', () => ({ fetchPurchaseOrder: vi.fn() }))
 
 vi.mock('./approvalApi', () => ({
@@ -188,6 +193,7 @@ beforeEach(() => {
   scenario.lines = []
   scenario.acceptances = []
   scenario.documentMounts = []
+  scenario.pdfMounts = []
   scenario.supplierDisplay = supplier()
   sessionStorage.clear()
 })
@@ -639,6 +645,34 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
   })
 })
 
+describe('PurchaseOrderDetailPage PDF download (WP13)', () => {
+  it('offers "PDF indir" only under purchasing.orders.detail, bound to the exact order and company', () => {
+    const first = renderDetail()
+    expect(screen.queryByTestId('purchase-order-pdf')).toBeNull()
+    expect(scenario.pdfMounts).toHaveLength(0)
+    first.unmount()
+
+    scenario.capabilities = ['purchasing.orders.detail']
+    renderDetail()
+    expect(screen.getByTestId('purchase-order-pdf')).toBeTruthy()
+    expect(scenario.pdfMounts.at(-1)).toEqual({ orderId: ORDER, companyId: COMPANY, documentNumber: null })
+  })
+
+  it('offers no PDF for an answer about another order or company', () => {
+    scenario.capabilities = ['purchasing.orders.detail']
+    scenario.detailOrderId = OTHER_ORDER
+    const first = renderDetail()
+    expect(screen.queryByTestId('purchase-order-pdf')).toBeNull()
+    first.unmount()
+
+    scenario.detailOrderId = ORDER
+    scenario.detailCompanyId = OTHER_COMPANY
+    renderDetail()
+    expect(screen.queryByTestId('purchase-order-pdf')).toBeNull()
+    expect(scenario.pdfMounts).toHaveLength(0)
+  })
+})
+
 describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-05; No.161 §2)', () => {
   it('mounts the cancellation control only behind the purchasing.orders.cancel child capability, with the order and the fence', () => {
     scenario.status = 'Approved'
@@ -872,5 +906,41 @@ describe('PurchaseOrderDetailPage mixed price native owner mount', () => {
     else scenario.detailOrderId = OTHER_ORDER
     renderDetail()
     expect(scenario.pricePanelMounts).toEqual([])
+  })
+})
+
+describe('PurchaseOrderDetailPage rejected draft (KLN-D130; Sinan #1189 7698644929)', () => {
+  const rejection = { rejectedBy: 'SENTETIK-onayci', rejectedAtUtc: '2026-12-14T09:00:00Z', reason: 'SENTETIK teslim tarihi yanlış' }
+
+  it('shows the last rejection as "Reddedildi" and holds the approval until the preparer changes or resubmits', () => {
+    scenario.cancellation = null
+    scenario.pricing = { rejection }
+    renderDetail()
+    const card = screen.getByTestId('purchase-order-rejection')
+    expect(within(card).getByText(ORDER_REJECTION_TEXT.status)).toBeTruthy()
+    const facts = screen.getByTestId('purchase-order-rejection-facts')
+    expect(facts.textContent).toContain('SENTETIK-onayci')
+    expect(facts.textContent).toContain('SENTETIK teslim tarihi yanlış')
+    expect(facts.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-14T09:00:00Z')
+    expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
+    // Without purchasing.orders.create the banner stays, the command does not.
+    expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull()
+  })
+
+  it('offers "Yeniden gönder" behind the order create capability', () => {
+    scenario.cancellation = null
+    scenario.pricing = { rejection }
+    scenario.capabilities = ['purchasing.orders.create']
+    renderDetail()
+    expect(screen.getByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeTruthy()
+  })
+
+  it('draws no rejection banner and keeps the approval for an unmarked draft', () => {
+    scenario.cancellation = null
+    scenario.capabilities = ['purchasing.orders.create']
+    renderDetail()
+    expect(screen.queryByTestId('purchase-order-rejection')).toBeNull()
+    expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull()
+    expect(screen.getByRole('button', { name: T.approve })).toBeTruthy()
   })
 })

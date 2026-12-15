@@ -12,8 +12,9 @@
  *   risk is shown on its own and is never added to anything here.
  * - `canRecord` is the route owner's capability answer; the server checks every command on its own.
  *
- * Cari owns parties and accounts, so the account and the party are named by identity as typed. A company, actor or
- * session change remounts the screen, so no answer of the previous context is drawn.
+ * Cari owns parties and accounts: the account is chosen in Cari's own search-and-choose box (`PartyPicker`, the Cari
+ * list read of the active company) and a new collateral names that account's party; no identity is typed. A company,
+ * actor or session change remounts the screen, so no answer of the previous context is drawn.
  */
 
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
@@ -24,7 +25,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
-import { isBoundUuid } from './contract'
+import { PartyPicker, type PartyPickerChoice } from '../cari/PartyPicker'
 import { isDateOnly } from './dateOnly'
 import { amountInputFromWire, formatDecimalTextTr, parseAmountInput } from './decimalText'
 import type {
@@ -140,9 +141,7 @@ function CollateralScreen({ canRecord }: CollateralPageProps) {
   const { shell, namespace, companyId, attemptBinding } = useBinding()
   const scope = useQueryScope(namespace, shell.routeEntryGeneration)
   const reported = useReporter()
-  const [accountInput, setAccountInput] = useState('')
-  const [accountError, setAccountError] = useState(false)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<PartyPickerChoice | null>(null)
 
   const enabled = namespace !== null && companyId !== null
   const types = useQuery({
@@ -184,39 +183,20 @@ function CollateralScreen({ canRecord }: CollateralPageProps) {
     return frame(<StateBlock state={{ kind: 'no-authorized-company' }} subject={T.accountSubject} />)
   }
 
-  const lookup = (event: FormEvent) => {
-    event.preventDefault()
-    const account = accountInput.trim().toLowerCase()
-    if (!isBoundUuid(account)) {
-      setAccountError(true)
-      return
-    }
-    setAccountError(false)
-    setSelected(account)
-  }
-
   return frame(<>
-    <form className={styles.form} onSubmit={lookup} noValidate aria-label={T.lookupHeading} data-form="lookup">
+    <div className={styles.form} role="group" aria-label={T.lookupHeading} data-form="lookup">
       <p className={styles.hint}>{T.lookupHint}</p>
-      <div className={styles.field}>
-        <label htmlFor="collateral-lookup-account">{T.companyAccountId}</label>
-        <input id="collateral-lookup-account" type="text" autoComplete="off" value={accountInput}
-          onChange={(event) => setAccountInput(event.target.value)} aria-invalid={accountError}
-          aria-describedby={accountError ? 'collateral-lookup-account-error' : undefined} />
-        {accountError
-          ? <p id="collateral-lookup-account-error" className={styles.error} role="alert">{T.identityInvalid}</p>
-          : null}
-      </div>
-      <div className={styles.actions}>
-        <Button type="submit" variant="secondary">{T.show}</Button>
-        {selected !== null
-          ? <Button type="button" variant="ghost" onClick={() => setSelected(null)}>{T.close}</Button>
-          : null}
-      </div>
-    </form>
+      <PartyPicker id="collateral-lookup-account" companyId={companyId} label={T.party} value={selected}
+        onChange={setSelected} testId="collateral-party-picker" />
+      {selected !== null
+        ? <div className={styles.actions}>
+            <Button type="button" variant="ghost" onClick={() => setSelected(null)}>{T.close}</Button>
+          </div>
+        : null}
+    </div>
     {selected !== null
-      ? <AccountView key={selected} companyAccountId={selected} binding={attemptBinding} scope={scope}
-          candidates={candidates} canRecord={canRecord} />
+      ? <AccountView key={`${selected.partyId}|${selected.companyAccountId}`} account={selected} binding={attemptBinding}
+          scope={scope} candidates={candidates} canRecord={canRecord} />
       : null}
   </>)
 }
@@ -249,14 +229,16 @@ function FigureValue({ figure, currencies, testId }: {
 }
 
 interface AccountProps {
-  readonly companyAccountId: string
+  /** The account chosen in the Cari search box: its party, its company account and the server's name. */
+  readonly account: PartyPickerChoice
   readonly binding: CollateralAttemptBinding
   readonly scope: QueryScope
   readonly candidates: Candidates
   readonly canRecord: boolean
 }
 
-function AccountView({ companyAccountId, binding, scope, candidates, canRecord }: AccountProps) {
+function AccountView({ account: chosen, binding, scope, candidates, canRecord }: AccountProps) {
+  const { companyAccountId } = chosen
   const reported = useReporter()
   const [open, setOpen] = useState<{ readonly collateralId: string; readonly mode: 'change' | 'release' } | null>(null)
   const account = useQuery({
@@ -272,7 +254,7 @@ function AccountView({ companyAccountId, binding, scope, candidates, canRecord }
 
   const frame = (body: ReactNode) => (
     <section className={styles.detail} aria-labelledby={ACCOUNT_HEADING_ID} data-testid="finance-collateral-account">
-      <h2 id={ACCOUNT_HEADING_ID}>{`${T.heldHeading} — ${shortCollateralReference(companyAccountId)}`}</h2>
+      <h2 id={ACCOUNT_HEADING_ID}>{`${T.heldHeading} — ${chosen.label}`}</h2>
       {body}
     </section>
   )
@@ -346,7 +328,7 @@ function AccountView({ companyAccountId, binding, scope, candidates, canRecord }
       : null}
     {canRecord
       ? <CollateralForm key="record" mode="record" binding={binding} scope={scope} companyAccountId={companyAccountId}
-          held={null} candidates={candidates} defaultPartyId={current.held[0]?.partyId ?? ''} />
+          held={null} candidates={candidates} partyId={chosen.partyId} />
       : null}
     <HistoryTable outcome={history.data} typeNames={typeNames} currencyNames={currencyNames}
       onRetry={() => void history.refetch()} />
@@ -494,7 +476,6 @@ function CandidateSelect<I>({ id, label, placeholder, empty, subject, outcome, i
 }
 
 interface FormErrors {
-  readonly party: string | null
   readonly type: string | null
   readonly currency: string | null
   readonly amount: string | null
@@ -504,26 +485,26 @@ interface FormErrors {
 }
 
 const NO_ERRORS: FormErrors = {
-  party: null, type: null, currency: null, amount: null, validFrom: null, validUntil: null, documentReference: null,
+  type: null, currency: null, amount: null, validFrom: null, validUntil: null, documentReference: null,
 }
 
 /**
  * Record (a new collateral on the account) or change (a new revision of a held one). A changed type must be one of
  * Settings' active candidates; a change that keeps an inactive type is checked by the server.
  */
-function CollateralForm({ mode, binding, scope, companyAccountId, held, candidates, defaultPartyId = '' }: {
+function CollateralForm({ mode, binding, scope, companyAccountId, held, candidates, partyId = '' }: {
   readonly mode: 'record' | 'change'
   readonly binding: CollateralAttemptBinding
   readonly scope: QueryScope
   readonly companyAccountId: string
   readonly held: CollateralRecord | null
   readonly candidates: Candidates
-  readonly defaultPartyId?: string
+  /** The chosen account's party (record only): it comes from the Cari choice, never typed. */
+  readonly partyId?: string
 }) {
   const target = mode === 'record' ? companyAccountId : held?.collateralId ?? ''
   const attempt = useCollateralAttempt(binding, mode, target, useSettled(scope))
   const reload = useReload(scope)
-  const [partyId, setPartyId] = useState(defaultPartyId)
   const [typeId, setTypeId] = useState(held?.collateralTypeId ?? '')
   const [currencyId, setCurrencyId] = useState(held?.currencyId ?? '')
   const [amount, setAmount] = useState(held === null ? '' : amountInputFromWire(held.amount))
@@ -545,12 +526,10 @@ function CollateralForm({ mode, binding, scope, companyAccountId, held, candidat
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBlocked(false)
-    const party = partyId.trim().toLowerCase()
     const parsed = parseAmountInput(amount)
     const until = validUntil.length === 0 ? null : validUntil
     const reference = documentReference.length === 0 ? null : documentReference
     const next: FormErrors = {
-      party: mode === 'record' && !isBoundUuid(party) ? T.identityInvalid : null,
       type: typeId.length === 0 ? T.typeRequired : null,
       currency: currencyId.length === 0 ? T.currencyRequired : null,
       amount: parsed.ok ? null : T.amountError[parsed.error],
@@ -567,7 +546,7 @@ function CollateralForm({ mode, binding, scope, companyAccountId, held, candidat
     const payload = { collateralTypeId: typeId, currencyId, amount: parsed.wire, validFrom, validUntil: until,
       documentReference: reference, ...(bank === undefined ? {} : { bankInstitutionId: bank.bankInstitutionId, bankSourceVersion: bank.sourceVersion }) }
     const command: CollateralCommand = mode === 'record' || held === null
-      ? { operation: 'record', body: { partyId: party, companyAccountId, ...payload } }
+      ? { operation: 'record', body: { partyId, companyAccountId, ...payload } }
       : { operation: 'change', collateralId: held.collateralId, body: { expectedRevision: held.revision, ...payload } }
     if (await attempt.submit(command) === 'blocked') setBlocked(true)
   }
@@ -580,15 +559,6 @@ function CollateralForm({ mode, binding, scope, companyAccountId, held, candidat
     <h3 id={`${base}-heading`}>
       {mode === 'record' ? T.recordHeading : `${T.changeHeading} — ${shortCollateralReference(target)}`}
     </h3>
-    {mode === 'record'
-      ? <div className={styles.field}>
-          <label htmlFor={`${base}-party`}>{T.partyId}</label>
-          <input id={`${base}-party`} type="text" autoComplete="off" value={partyId}
-            onChange={(event) => setPartyId(event.target.value)} aria-invalid={errors.party !== null}
-            aria-describedby={described('party', errors.party)} />
-          {errors.party === null ? null : <p id={`${base}-party-error`} className={styles.error}>{errors.party}</p>}
-        </div>
-      : null}
     <CandidateSelect id={`${base}-type`} label={T.type} placeholder={T.typePlaceholder} empty={T.noTypes}
       subject={T.typeSubject} outcome={candidates.types} items={typeItems} value={typeId} onChange={setTypeId}
       onRetry={candidates.retryTypes} error={errors.type}
