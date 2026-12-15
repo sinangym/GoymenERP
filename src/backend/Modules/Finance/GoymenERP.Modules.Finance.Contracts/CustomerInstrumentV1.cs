@@ -285,9 +285,11 @@ public sealed record CustomerInstrumentRiskLine(Guid PartyId, Guid CompanyAccoun
 public sealed record CustomerInstrumentRiskTotal(Guid CurrencyId, CustomerInstrumentRiskFigures Figures);
 
 /// <summary>
-/// The risk view. <see cref="UncappedDishonoured"/> (SINAN-CEVAP 7699654748): true exactly when the view shows at least one
-/// live bounced / protested instrument with no item link of its own at its whole face value — the Sales risk caps such an
-/// instrument by the open receivable (SINAN-CEVAP 7697199223 item 3), this dated view does not, and says so.
+/// The risk view. <see cref="UncappedDishonoured"/> (SINAN-CEVAP 7699654748, 7711195449): true exactly when the view shows at
+/// least one bounced / protested instrument the Sales risk's shared pool would cap — a live one with no item link of its own
+/// (at its whole face value) or a linked KarsiliksizEvrak / re-opened one (at its dated remaining) — without that cap: the
+/// Sales risk caps them by the open receivable and the covering cheques (SINAN-CEVAP 7697199223 item 3, 7704604342 item 1,
+/// 7708109041), this view of an earlier day does not, and says so.
 /// </summary>
 public sealed record CustomerInstrumentRiskView(
     Guid CompanyId,

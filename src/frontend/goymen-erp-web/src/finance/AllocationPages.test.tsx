@@ -305,7 +305,7 @@ describe('AllocationPage', () => {
     const frozenReason = await screen.findByLabelText('Bırakma nedeni')
     expect((frozenReason as HTMLInputElement).disabled).toBe(true)
     expect((frozenReason as HTMLInputElement).value).toBe('Yanlış dağıtım')
-    fireEvent.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aynı isteği yeniden dene' }))
     await waitFor(() => expect(postCalls).toHaveLength(2))
 
     const firstHeaders = new Headers(postCalls[0].headers)
@@ -338,13 +338,13 @@ describe('AllocationPage', () => {
 
     fireEvent.change(await screen.findByLabelText('Bırakma nedeni'), { target: { value: 'Yanlış dağıtım' } })
     fireEvent.click(screen.getByRole('button', { name: 'Dağıtımı bırak' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden dene' }))
     await waitFor(() => expect(postCalls).toHaveLength(2))
     await waitFor(() => expect(currentShell().requestFenceGeneration).toBeGreaterThan(initial.requestFenceGeneration))
 
     await commitContext(shellFor(COMPANY_A, 2,
       [FINANCE_CAPABILITY.allocationsList, FINANCE_CAPABILITY.allocationsWrite]))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden dene' }))
     await waitFor(() => expect(postCalls).toHaveLength(3))
 
     const keys = postCalls.map((call) => new Headers(call.headers).get('Idempotency-Key'))
@@ -372,9 +372,9 @@ describe('AllocationPage', () => {
 
     fireEvent.change(await screen.findByLabelText('Bırakma nedeni'), { target: { value: 'Yanlış dağıtım' } })
     fireEvent.click(screen.getByRole('button', { name: 'Dağıtımı bırak' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden dene' }))
     await waitFor(() => expect(postCalls).toHaveLength(2))
-    fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden dene' }))
     await waitFor(() => expect(postCalls).toHaveLength(3))
 
     const keys = postCalls.map((call) => new Headers(call.headers).get('Idempotency-Key'))

@@ -208,12 +208,16 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         // Before the dishonour day the cheque was in the portfolio: no note.
         Assert.False(await UncappedAsync(run, owners, new DateOnly(2026, 12, 1)));
 
-        // An opening cheque dishonoured live is linked to its own re-opened item: shown, but never flagged.
+        // SINAN-CEVAP 7711195449: an opening cheque dishonoured live is linked to its own re-opened item; a past day shows its
+        // dated remaining (100, unchanged) without the pool, so the note is raised for it too; today's view needs none.
         var linked = Owners.For(CompanyA);
         var opening = await SeedOpeningChequeAsync(run, linked, "SENTETIK-NOT-ACILIS-1", "100.00");
         await DishonourAsync(run, linked, opening, new DateOnly(2026, 12, 1), "note-opening-bounce");
         Assert.Equal("100.00", (await RiskViewAsync(run, linked, new DateOnly(2026, 12, 10))).Dishonoured.Amount.Money!.Amount);
-        Assert.False(await UncappedAsync(run, linked, new DateOnly(2026, 12, 10)));
+        Assert.True(await UncappedAsync(run, linked, new DateOnly(2026, 12, 10)));
+        Assert.Equal("100.00", (await RiskViewAsync(run, linked, new DateOnly(2099, 12, 31))).Dishonoured.Amount.Money!.Amount);
+        Assert.False(await UncappedAsync(run, linked, new DateOnly(2099, 12, 31)));
+        Assert.False(await UncappedAsync(run, linked, new DateOnly(2026, 11, 30)));
     }
 
     [SqlServerFact]

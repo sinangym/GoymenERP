@@ -32,6 +32,27 @@ export const INVENTORY_STOCK_POSITIONS_ROUTE = '/stok/pozisyonlar' as const
 export const INVENTORY_TRANSFERS_ROUTE = '/stok/transferler' as const
 export const INVENTORY_TRANSFER_PLANNING_ROUTE = '/stok/transferler/planla' as const
 export const INVENTORY_TRANSFER_PLANNING_CAPABILITY = 'inventory.stock-transfer.write' as const
+/** E-10: the planning route's search parameter carrying a label code from an ST-01 row into the plan's label search. */
+export const INVENTORY_TRANSFER_PLAN_LABEL_PARAM = 'etiket' as const
+/** The longest label code the plan's label search accepts (its own field bound). */
+export const INVENTORY_TRANSFER_PLAN_LABEL_MAX_LENGTH = 64
+/** A label code the plan's label search accepts (trimmed, bounded, no control character), else null. */
+function plannableLabelCode(value: string | null | undefined): string | null {
+  const code = value?.trim() ?? ''
+  const control = [...code].some((character) => { const unit = character.charCodeAt(0); return unit <= 0x1f || (unit >= 0x7f && unit <= 0x9f) })
+  return code === '' || code.length > INVENTORY_TRANSFER_PLAN_LABEL_MAX_LENGTH || control ? null : code
+}
+/** E-10: the transfer planning screen with the row's label code as the label search; the user still chooses and sends. */
+export function inventoryTransferPlanFromLabelPath(labelCode: string): string {
+  const code = plannableLabelCode(labelCode)
+  return code === null
+    ? INVENTORY_TRANSFER_PLANNING_ROUTE
+    : `${INVENTORY_TRANSFER_PLANNING_ROUTE}?${new URLSearchParams({ [INVENTORY_TRANSFER_PLAN_LABEL_PARAM]: code }).toString()}`
+}
+/** The carried label code of the planning route, or null for none / a value the label search would refuse. */
+export function parseTransferPlanLabel(search: string): string | null {
+  return plannableLabelCode(new URLSearchParams(search).get(INVENTORY_TRANSFER_PLAN_LABEL_PARAM))
+}
 /** Existing action permissions, reached without granting the stock-position report. */
 export const INVENTORY_TRANSFER_ACTION_ROUTE = {
   'inventory.stock-transfer.overage-approve': '/stok/transferler/fazla-kabul-onaylari',

@@ -16,7 +16,7 @@ export const COGS_TEXT = {
   saved: 'Ürün sınıfı kaydedildi. Güncel değer yeniden okunuyor.',
   replayed: 'Önceki işlemin sonucu alındı. Güncel değer yeniden okunuyor.',
   unknown: 'İşlem sonucu belirsiz. Yeni değişiklik göndermeden aynı işlemin sonucunu alın.',
-  retry: 'Aynı işlemi aynı anahtarla tekrar gönder',
+  retry: 'Aynı işlemi tekrar gönder',
   refused: 'Ürün sınıfı değiştirilemedi. Girişleri kontrol edin.',
   unknownRefusal: 'Son deneme reddedildi; önceki belirsiz işlemin sonucu doğrulanmadı.',
   restoreAuthority: 'Aynı işlemin sonucunu almak için ürün sınıfı değiştirme yetkinizin yeniden doğrulanması gerekir.',

@@ -6,7 +6,7 @@ export const FISCAL_CORRECTION_TEXT = {
  original:'Kesinleşmiş kaynak değeri', selected:'Bu miktarın kaynak değeri', prior:'Önceden düzeltilen miktar / değer', from:'Kaynak hesap', to:'Hedef hesap', unit:'Kaynak birim kimliği', currency:'Para birimi kimliği',
  approve:'Düzeltme fişini onayla', reject:'Talebi reddet', decisionReason:'Karar gerekçesi', own:'Kendi hazırladığınız düzeltmeyi onaylayamazsınız.',
  external:'Mikro düzeltme kanıtı doğrulanana kadar dış mutabakat açıktır. Belge yüklemek mutabakatın tamamlandığı anlamına gelmez.',
- unknown:'İşlem sonucu belirsiz. Form kilitlidir; aynı anahtar ve içerikle yeniden sorgulayın.', retry:'Aynı isteği yeniden gönder', done:'İşlem sahibi tarafından kaydedildi.', refused:'İşlem kabul edilmedi. Güncel kaynağı yeniden okuyun.',
+ unknown:'İşlem sonucu belirsiz; form kilitli. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı içerikle yeniden sorgulayın. Böylece işlem iki kez kaydedilmez.', retry:'Aynı isteği yeniden gönder', done:'İşlem sahibi tarafından kaydedildi.', refused:'İşlem kabul edilmedi. Güncel kaynağı yeniden okuyun.',
  invalid:'Gerçek miktarı, muhasebe tarihini, açık dönemi ve gerekçeyi tamamlayın.',
  statuses:{Pending:'Farklı yetkili onayı bekliyor',Approved:'Düzeltme fişi kaydedildi',Rejected:'Reddedildi'},
  purposes:{'production-input':'Üretim girdisi',resale:'Ticari mal'},

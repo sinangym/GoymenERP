@@ -74,10 +74,12 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
         <tbody>{detailState.data.lines.map((line, index) => <tr key={line.lineId}><td>{index + 1}</td><td>{line.plannedKg}</td>
           <td>{line.actualShippedKg ?? T.unknown}</td><td>{line.differenceKg ?? T.unknown}</td><td>{T.statuses[line.status]}</td>
           <td><Link to={inventoryLabelDetailPath(line.labelId)}>{T.openLabel}</Link></td></tr>)}</tbody>
-      </table>{hasCapability(shell, TRANSFER_PLAN_CAPABILITY) ? null : <>
+      </table>
+        {/* E-14: the dispatch command runs under the same inventory.stock-transfer.write as the plan, and the cancel under its own
+            inventory.stock-transfer.cancel (KLN-D20); each panel gates its own controls, so a planner is never hidden from them. */}
         <TransferDispatchPanel transfer={detailState.data} onChanged={() => { void list.refetch(); void detail.refetch() }} />
         <TransferCancelPanel transfer={detailState.data} binding={transferCancelBinding(shell, selected)} canCancel={hasCapability(shell, INVENTORY_TRANSFER_CANCEL_CAPABILITY)}
-          onChanged={() => { void list.refetch(); void detail.refetch() }} /></>}</>}
+          onChanged={() => { void list.refetch(); void detail.refetch() }} /></>}
     </section>}
   </section>
 }
