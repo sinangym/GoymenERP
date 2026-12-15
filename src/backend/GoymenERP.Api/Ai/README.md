@@ -47,11 +47,13 @@ address only after a road word. Number runs follow one ordered rule table (`AiPe
 | 7 | plain and formatted digits together stay below seven | a number |
 
 A date counts as a date only with a valid day and month; from ten digits on, only a four-digit year in 2000–2099 counts
-(so "16.01.27 1250 adet" is masked while "15.01.2027 1250 adet" goes). A clock time ("08.30", "08:30") counts only next
-to a calendar date. A unit word already masked as a closed value still counts as the unit after a list. Conscious losses
+(so "16.01.27 1250 adet" is masked while "15.01.2027 1250 adet" goes). A clock time ("08.30", "08:30") is exempt only once, right
+after a calendar date; any other clock-shaped group counts like an amount. A unit word already masked as a closed value still counts as the unit after a list. Conscious losses
 (masked although they may be legitimate): unlabelled lists of formatted amounts ("1.250 2.500 3.750", "1.250,00
-2.400,00 3.150,00"). Residual risk (S10/S12): a number deliberately written as a list of formatted amounts followed by a
-unit or currency word, or as a date followed by a clock time, is not caught. Identifiers the server writes itself (tool ids, versions, field
+2.400,00 3.150,00"), two clock times without a date ("Vardiya 08.30 17.30"), a date with a two-digit year next to a
+four-digit count ("16.01.27 1250 adet"), and document numbers written with digit groups ("SP-2027-0145"). Residual risk (S10/S12): a number deliberately written as a list of formatted amounts followed by a
+unit or currency word, a number whose first part reads as a 2000–2099 date followed by a short group, or a date
+followed by one clock time, is not caught. Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
 to the request's server company; a real source must come with a cross-company test.
 

@@ -637,15 +637,18 @@ public static partial class AiPersonalDataPatternsV1
         var amountTokens = 0;
         var timeDigits = 0;
         var timeTokens = 0;
+        var exemptClockTimes = 0;
+        var previousWasCalendarDate = false;
         // From an identity length on, only a date with a realistic year stays out of the count.
         var strictDates = digits >= IdentityLengthDigits;
         for (var index = 0; index < tokens.Length; index++)
         {
             var token = tokens[index];
+            var afterDate = previousWasCalendarDate;
+            previousWasCalendarDate = false;
             if (index == clockHourIndex)
             {
-                timeDigits += token.Length;
-                timeTokens++;
+                CountClockTime(token.Length, afterDate);
                 continue;
             }
 
@@ -662,8 +665,7 @@ public static partial class AiPersonalDataPatternsV1
             consecutivePlainDigits = 0;
             if (TimeOfDayPattern().IsMatch(token))
             {
-                timeDigits += token.Count(char.IsAsciiDigit);
-                timeTokens++;
+                CountClockTime(token.Count(char.IsAsciiDigit), afterDate);
                 continue;
             }
 
@@ -672,6 +674,7 @@ public static partial class AiPersonalDataPatternsV1
             if (IsCalendarDate(token, strictDates))
             {
                 calendarDates++;
+                previousWasCalendarDate = true;
                 continue;
             }
 
@@ -681,12 +684,25 @@ public static partial class AiPersonalDataPatternsV1
             if (!ProperAmountPattern().IsMatch(token)) properAmountsOnly = false;
         }
 
-        // A clock time goes only beside a calendar date ("15.01.2027 08.30"); otherwise its digits count like an amount.
-        if (timeDigits > 0 && calendarDates == 0)
+        // A clock time is exempt only once, right after a calendar date ("15.01.2027 08.30"); any other clock-shaped
+        // group counts like an amount.
+        if (timeTokens > 0)
         {
             amountDigits += timeDigits;
             amountTokens += timeTokens;
             decimalAmountsOnly = false;
+        }
+
+        void CountClockTime(int clockDigits, bool rightAfterDate)
+        {
+            if (rightAfterDate && exemptClockTimes == 0)
+            {
+                exemptClockTimes++;
+                return;
+            }
+
+            timeDigits += clockDigits;
+            timeTokens++;
         }
 
         // Rule 3, formatted groups only: below a contact length; or a price list of at least three comma-decimal amounts
