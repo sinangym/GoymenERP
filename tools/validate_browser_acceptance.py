@@ -346,6 +346,17 @@ SUITE_IDENTITY_PERMISSIONS = {
         "sales.drafts.create",
         "sales.drafts.read",
         "sales.orders.approve",
+        # IP-27 (Finance 1.38): the maker (fin01-proposer) and checker (fin01-approver) names of the nine published
+        # declarations, held only by these disposable personas.
+        "finance.credits.read",
+        "finance.credits.propose",
+        "finance.credits.approve",
+        "finance.official-sales-invoices.record",
+        "finance.official-sales-invoices.withdraw",
+        "finance.official-sales-invoices.approve",
+        "accounting.normal-journal.draft.create",
+        "accounting.normal-journal.draft.approve",
+        "finance.party-balance-transfers.record",
     ),
     # SALES-A1's approval axis: the preparer creates and reads, the approver approves and reads, the reader reads.
     # SALES-A2a: the preparer reaches the Cari owner's contact information through its OWN party read.
@@ -622,6 +633,11 @@ def validate_suite_identity(suite: str, extra: dict, actor_ids: list[str]) -> No
                 "finance.allocation.read",
                 "finance.allocation.write",
                 "finance.manual-receipt.amount.read",
+                # IP-27 (Finance 1.38): the checker names of the published credit, official invoice and book value routes.
+                "finance.credits.read",
+                "finance.credits.approve",
+                "finance.official-sales-invoices.approve",
+                "accounting.normal-journal.draft.approve",
             ),
             "fin01-sales-preparer": ("sales.drafts.create", "sales.drafts.read"),
             "fin01-sales-approver": ("sales.drafts.read", "sales.orders.approve"),

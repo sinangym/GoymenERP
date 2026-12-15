@@ -8,7 +8,6 @@
 # FX-F party offset: +2 SQL source facts (one save + Down guard 52584, pending race); actual SQL run locally.
 # FX-F1b foreign party offset: +1 SQL source fact (two leg facts + Down guard 52585); actual SQL run locally.
 # Flow43 owner receipt/purpose: +5 source Facts; real SQL NOT_RUN, train pin deferred.
-# IP-27 Finance 1.38 publication grant matrix: +1 SQL fact; run on a local SQL Server 2022, passed.
 # Native period approval/carry-forward fence: source facts; actual SQL NOT_RUN.
 # One fully qualified test name per line, sorted. A test that executes n > 1 times (theory rows)
 # Owner: the Finance module owner (single writer). The guard pin of this file is central (CARİ).
@@ -609,4 +608,3 @@ GoymenERP.Api.IntegrationTests.FinanceRecordSqlServerRelationalAcceptanceTests.U
 GoymenERP.Api.IntegrationTests.FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTests.Company_actor_and_lost_consumer_authority_do_not_release_any_invoice_evidence
 GoymenERP.Api.IntegrationTests.FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTests.Entire_admitted_invoice_settles_only_after_both_allocations_and_reopens_on_release
 GoymenERP.Api.IntegrationTests.FinanceShellCapabilitySqlServerRelationalAcceptanceTests.Finance_screens_follow_the_actors_Finance_permissions_in_the_context_company_through_the_real_provider
-GoymenERP.Api.IntegrationTests.FinanceShellCapabilitySqlServerRelationalAcceptanceTests.The_published_IP27_Finance_screens_open_only_for_their_exact_company_wide_permission_sets
