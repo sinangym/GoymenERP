@@ -121,8 +121,9 @@ for rec in ls:
     parts = path.split(b'/')
     if path.startswith(b'/') or any(p in (b'', b'.', b'..', b'.git') for p in parts):
         sys.exit('extract: unsafe path in tree')
-    if kind == b'blob':
-        entries.append((mode, oid, path))
+    if kind != b'blob':   # a submodule (gitlink) cannot be copied: the copy would not be the exact commit
+        sys.exit('extract: submodule or non-file entry in tree')
+    entries.append((mode, oid, path))
 cat = subprocess.Popen(['git', '-C', repo, 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 root = os.path.realpath(dest)
 for mode, oid, path in entries:
@@ -192,7 +193,10 @@ end_gpt_processes() {
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
     pkill -KILL -u "$GPT_USER" 2>/dev/null
-    pgrep -u "$GPT_USER" >/dev/null 2>&1 || return 0
+    local rc=0
+    pgrep -u "$GPT_USER" >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 1 ] && return 0   # 1 = no process; 0 = still there; anything else = pgrep failed, not verified
+    [ "$rc" -eq 0 ] || return 1
     sleep 1
   done
   return 1
@@ -242,7 +246,9 @@ case "${1:-}" in
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
     # Codex reads project files (.codex/, .agents/) from its working directory; a commit that has them is not given to GPT
-    if git -C "$repo" ls-tree -r --name-only "$sha" | grep -qE '(^|/)\.(codex|agents)(/|$)'; then
+    # (the listing is taken whole first: with pipefail, grep -q ending early could make the pipeline fail open)
+    paths=$(git -C "$repo" ls-tree -r -z --name-only "$sha" | tr '\0' '\n') || { echo "gpt.sh: cannot list $sha" >&2; exit 2; }
+    if grep -qiE '(^|/)\.(codex|agents)(/|$)' <<<"$paths"; then
       echo "gpt.sh: $sha contains Codex project files (.codex/ or .agents/); review it without GPT" >&2; exit 2
     fi
     if [ "$1" = review ]; then   # a review always gets ../PR.diff: an empty or unknown base is a usage error

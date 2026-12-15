@@ -87,7 +87,7 @@ not log yours in. `"$G" status` shows the login.
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
-  commit, missing output directory or a commit that cannot be copied, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
+  commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit), 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, no lock within 2 h, or leftover `codexgpt` processes that
   cannot be ended before or after a review); 2 also for a review with an
   empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
