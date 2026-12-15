@@ -98,6 +98,12 @@ public sealed partial class AiExternalEgressGateV1(IAiExternalTransportV1 transp
     /// <summary>A string this long made only of base64 characters is binary content, not text the masker could check.</summary>
     private const int OpaqueStringMinimumLength = 256;
 
+    /// <summary>
+    /// Protocol metadata the adapter writes from reviewed configuration, never from content (the model identifier). Its
+    /// value is not text a person typed, and a dated model identifier would otherwise look like a number.
+    /// </summary>
+    private static readonly HashSet<string> ConfigurationOnlyKeys = new(StringComparer.Ordinal) { "model" };
+
     private static readonly HashSet<string> ImagePartTypes = new(StringComparer.Ordinal) { "image_url", "image", "input_image" };
 
     /// <summary>Binary parts no inspector clears today (files, documents, audio): refused outright.</summary>
@@ -128,7 +134,21 @@ public sealed partial class AiExternalEgressGateV1(IAiExternalTransportV1 transp
         try
         {
             using var document = JsonDocument.Parse(jsonBody);
-            if (!Walk(document.RootElement, clearance, ref images, 0)) return false;
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in root.EnumerateObject())
+                {
+                    if (!clearance.Session.Inspect(property.Name).IsClean) return false;
+                    // Only the request's own top-level configuration keys are exempt, never a key nested in content.
+                    if (ConfigurationOnlyKeys.Contains(property.Name) && property.Value.ValueKind == JsonValueKind.String) continue;
+                    if (!Walk(property.Value, clearance, ref images, 0)) return false;
+                }
+            }
+            else if (!Walk(root, clearance, ref images, 0))
+            {
+                return false;
+            }
         }
         catch (JsonException)
         {

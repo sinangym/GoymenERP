@@ -79,7 +79,7 @@ public sealed class ExternalAiAnswerComposer(
             else throw new AiExternalProviderException(AiExternalProviderFailuresV1.MalformedResponse);
         }
 
-        return new AiComposedTextV1(text, numbers.Distinct().ToArray(), result.UsageUnits);
+        return new AiComposedTextV1(text, numbers.Distinct().ToArray(), result.UsageUnits) { ServedBy = result.ServedBy };
     }
 
     /// <summary>Masks every string value (and property name) of a source document; numbers and booleans stay.</summary>

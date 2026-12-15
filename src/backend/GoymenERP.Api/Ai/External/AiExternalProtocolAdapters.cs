@@ -44,7 +44,11 @@ public sealed record AiExternalStructuredCallV1(
     string UserText,
     IReadOnlyList<AiExternalImagePartV1> Images,
     string SchemaName,
-    JsonObject JsonSchema);
+    JsonObject JsonSchema)
+{
+    public override string ToString() =>
+        $"{nameof(AiExternalStructuredCallV1)}({SchemaName}, text: redacted, images: {Images?.Count ?? 0})";
+}
 
 /// <summary>Untrusted structured answer: the JSON object text and the provider-reported input+output tokens.</summary>
 public sealed record AiExternalStructuredAnswerV1(string Json, int UsageUnits)
