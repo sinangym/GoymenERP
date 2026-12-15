@@ -19,6 +19,11 @@ internal sealed partial class FinanceManualBankPaymentWorkInboxSourceV1
         var banks = await dbContext.BankAccounts.AsNoTracking()
             .Where(r => r.CompanyId == context.CompanyId && r.Id == row.TreasuryAccountId)
             .ToDictionaryAsync(r => r.Id, r => r.DisplayName, token);
+        // E-35: a cash payment's treasury reference carries the cash account's name as its label.
+        foreach (var cash in await dbContext.CashAccounts.AsNoTracking()
+                     .Where(r => r.CompanyId == context.CompanyId && r.Id == row.TreasuryAccountId)
+                     .Select(r => new { r.Id, r.DisplayName }).ToListAsync(token))
+            banks.TryAdd(cash.Id, cash.DisplayName);
         var revisers = await FinanceDraftRevisers.ManualBankPaymentsAsync(dbContext, context.CompanyId, [itemId], token);
         if (await fence.CheckAsync(context, ApproverPermission, token) is not null) return null;
         if (row.Version < 1 || row.Version == long.MaxValue

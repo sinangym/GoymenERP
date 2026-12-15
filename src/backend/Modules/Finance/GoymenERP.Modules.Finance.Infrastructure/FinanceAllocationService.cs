@@ -62,7 +62,10 @@ public sealed class FinanceAllocationService(
         }
         if (await dbContext.ReversalProposals.AsNoTracking().AnyAsync(
                 row => (row.OriginalSourceId == source.Id || row.ReversalSourceId == source.Id) && row.Status == ReversalProposalStatuses.Approved,
-                cancellationToken))
+                cancellationToken)
+            // E-35 / FNS-D211: a rejected cash receipt is reversed by its rejection.
+            || await dbContext.ReceiptRejections.AsNoTracking().AnyAsync(
+                row => row.OriginalSourceId == source.Id || row.ReversalSourceId == source.Id, cancellationToken))
         {
             var refusal = Refused(context, CommandOutcome.ValidationFailed,
                 Issue("sourceId", "finance_source_already_reversed"));

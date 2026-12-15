@@ -10,7 +10,7 @@ export const BOOK_VALUE_TEXT = {
   uploadHeading: 'Defter değeri kaynak belgeleri', refresh: 'Belgeleri yenile', prepare: 'Onaya gönder',
   approve: 'İki gerçek TL değerini onayla', reject: 'Reddet', rejection: 'Ret gerekçesi',
   pending: 'Onay bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi', own: 'Hazırlayan kendi önerisini onaylayamaz veya reddedemez.',
-  retry: 'Aynı isteği yeniden gönder', unknown: 'İşlemin sonucu doğrulanamadı. Bilgiler kilitli; aynı anahtar ve gövdeyle yeniden gönderin.',
+  retry: 'Aynı isteği yeniden gönder', unknown: 'İşlemin sonucu doğrulanamadı. Bilgiler kilitli; sayfayı yenilemeyin, aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   completed: 'İşlem kaydedildi.', replay: 'İlk işlemin değişmez yanıtı gösteriliyor.',
   invalid: 'İki gerçek TL tutarını virgüllü ondalık biçiminde, kaynak belgeyi ve gerekçeyi kontrol edin.',
   conflict: 'Kayıt veya komut değişti. Son kaydı yeniden açıp gözden geçirin.',

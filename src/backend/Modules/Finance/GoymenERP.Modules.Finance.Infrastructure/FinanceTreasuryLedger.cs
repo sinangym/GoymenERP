@@ -87,7 +87,8 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             }
 
             var receipts = await dbContext.MoneyEvents.AsNoTracking()
-                .Where(row => row.CompanyId == companyId && row.TreasuryAccountId == accountId
+                .Where(row => row.CompanyId == companyId && row.TreasuryKind == TreasuryKinds.Bank
+                    && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
                 .Select(row => new { row.Kind, row.CurrencyId, row.AmountText, row.PosBankNetAmountText })
                 .ToListAsync(cancellationToken);
@@ -121,15 +122,7 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 incoming.Add(row.AmountText);
             }
 
-            var payments = await dbContext.OutgoingMoneyEvents.AsNoTracking()
-                .Where(row => row.CompanyId == companyId && row.TreasuryAccountId == accountId
-                    && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
-            foreach (var row in payments)
-            {
-                if (row.CurrencyId != currencyId) return null;
-                outgoing.Add(row.AmountText);
-            }
+            if (!await AddPaymentsAsync(TreasuryKinds.Bank)) return null;
             // P2-f1b: a given instrument's payment at maturity is the bank's one outflow for it (its movement row).
             var givenInstrumentPayments = await dbContext.GivenInstrumentMovements.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.BankAccountId == accountId
@@ -141,15 +134,26 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                 if (row.CurrencyId != currencyId) return null;
                 outgoing.Add(row.AmountText);
             }
-            var reversals = await dbContext.OutgoingMoneyEventReversals.AsNoTracking()
-                .Where(row => row.CompanyId == companyId && row.TreasuryAccountId == accountId
+        }
+        else
+        {
+            // E-35 (FNS-D206/D207): the cash book reads its own cash receipts (and their reversals) and its own cash payments
+            // (and their reversals); a bank event never reaches it, nor a cash event the bank book.
+            var cashReceipts = await dbContext.MoneyEvents.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && row.TreasuryKind == TreasuryKinds.Cash
+                    && row.TreasuryAccountId == accountId
                     && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
-                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
-            foreach (var row in reversals)
+                .Select(row => new { row.Kind, row.CurrencyId, row.AmountText, row.PosBankNetAmountText })
+                .ToListAsync(cancellationToken);
+            foreach (var row in cashReceipts)
             {
-                if (row.CurrencyId != currencyId) return null;
-                incoming.Add(row.AmountText);
+                if (row.CurrencyId != currencyId || row.PosBankNetAmountText is not null) return null;
+                if (row.Kind == MoneyEventKinds.ManualBankReceiptRecorded) incoming.Add(row.AmountText);
+                else if (row.Kind == MoneyEventKinds.ManualBankReceiptReversed) outgoing.Add(row.AmountText);
+                else return null;
             }
+
+            if (!await AddPaymentsAsync(TreasuryKinds.Cash)) return null;
         }
 
         var storedKind = kind == ExpensePaymentSourceKind.Bank
@@ -189,6 +193,30 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
         }
 
         return FinanceTreasuryBalance.TryCreate(incoming, outgoing);
+
+        // A manual payment of this kind is an outflow of its account; its approved reversal brings the amount back.
+        async Task<bool> AddPaymentsAsync(int treasuryKind)
+        {
+            var payments = await dbContext.OutgoingMoneyEvents.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && row.TreasuryKind == treasuryKind && row.TreasuryAccountId == accountId
+                    && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
+                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+            foreach (var row in payments)
+            {
+                if (row.CurrencyId != currencyId) return false;
+                outgoing.Add(row.AmountText);
+            }
+            var reversals = await dbContext.OutgoingMoneyEventReversals.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && row.TreasuryKind == treasuryKind && row.TreasuryAccountId == accountId
+                    && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
+                .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+            foreach (var row in reversals)
+            {
+                if (row.CurrencyId != currencyId) return false;
+                incoming.Add(row.AmountText);
+            }
+            return true;
+        }
     }
 }
 
@@ -234,10 +262,35 @@ public sealed class InternalLedgerTreasuryBalanceGuard(
             return new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode);
         var balance = await new FinanceTreasuryLedger(dbContext, companyContext)
             .ReadAsync(context.CompanyId, sourceKind, treasuryAccountId, money.CurrencyId, cancellationToken);
-        return balance is null
-            ? new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode)
-            : balance.Covers(amount)
-                ? new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Sufficient, null)
-                : new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Insufficient, TreasuryBalanceAnswer.InsufficientCode);
+        return Answer(balance is null ? null : balance.Covers(amount));
     }
+
+    /// <summary>
+    /// FNS-D214: the outflow is dated <paramref name="day"/>; the balance through that day and the balance with every
+    /// recorded movement (a later-dated one included) must both cover it, under the same SERIALIZABLE read.
+    /// </summary>
+    public async Task<TreasuryBalanceAnswer> CheckOutgoingOnAsync(
+        FinanceContext context, ExpensePaymentSourceKind sourceKind, Guid treasuryAccountId,
+        MoneyText money, DateOnly day, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (money is null || day == default || !dbContext.Database.IsRelational()
+            || dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable
+            || !FinanceExactDecimalText.TryParseNonNegative(money.Amount, out var amount))
+            return Answer(null);
+        var ledger = new FinanceTreasuryLedger(dbContext, companyContext);
+        var onDay = await ledger.ReadAsync(context.CompanyId, sourceKind, treasuryAccountId, money.CurrencyId,
+            cancellationToken, day);
+        if (onDay is null) return Answer(null);
+        var latest = await ledger.ReadAsync(context.CompanyId, sourceKind, treasuryAccountId, money.CurrencyId,
+            cancellationToken);
+        return Answer(latest is null ? null : onDay.Covers(amount) && latest.Covers(amount));
+    }
+
+    private static TreasuryBalanceAnswer Answer(bool? covers) => covers switch
+    {
+        null => new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode),
+        true => new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Sufficient, null),
+        false => new TreasuryBalanceAnswer(TreasuryBalanceOutcome.Insufficient, TreasuryBalanceAnswer.InsufficientCode),
+    };
 }

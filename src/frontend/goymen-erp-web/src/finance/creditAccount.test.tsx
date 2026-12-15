@@ -90,7 +90,7 @@ describe('source backed credit account workflow', () => {
         isReplay: true, originalCorrelationId: 'SENTETIK', issues: [] })
     }))
     const first = mount(); fireEvent.click(await screen.findByRole('button', { name: 'İncele' })); fireEvent.click(screen.getByRole('button', { name: 'Onayla' }))
-    await screen.findByText('Komutun sonucu doğrulanamadı. Form kilitlendi; aynı anahtarla yeniden sorgulayın.')
+    await screen.findByText('Komutun sonucu doğrulanamadı. Form kilitlendi; sayfayı yenilemeyin, aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     first.unmount(); approved = true; mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     await waitFor(() => expect(commands).toHaveLength(2))

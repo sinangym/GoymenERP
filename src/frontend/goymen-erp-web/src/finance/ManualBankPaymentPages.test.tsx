@@ -271,11 +271,11 @@ describe('manual bank payment pages', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }))
     fireEvent.change(screen.getByLabelText('Tutar'), { target: { value: '1300' } })
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }))
-    await screen.findByText('Sonuç bilinmiyor. Aynı anahtar ve değişmeyen alanlarla tekrar deneyin.')
+    await screen.findByText('Sonuç bilinmiyor. Alanları değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.')
     expect((screen.getByLabelText('Tutar') as HTMLInputElement).disabled).toBe(true)
     const [firstScope, firstKey, firstBody] = save.mock.calls[0]
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aynı anahtarla tekrar dene' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aynı isteği tekrar dene' }))
     await screen.findByText('Giden ödeme taslağı güncellendi.')
     expect(save.mock.calls[1][0]).toEqual(firstScope)
     expect(save.mock.calls[1][1]).toBe(firstKey)

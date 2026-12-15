@@ -24,9 +24,9 @@ export const PURCHASE_REQUEST_SOURCE_LABEL: Record<PurchaseRequestSummarySourceK
 /** Shared by the request and order create forms. */
 export const CREATE_FORM_TEXT = {
   previousUnknown: 'Önceki gönderimin sonucu bilinmiyor.',
-  unknownRetry: 'Sonuç bilinmiyor. Aynı anahtar ve içerikle yeniden gönderin.',
+  unknownRetry: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   stillUnknown: 'Önceki gönderimin sonucu hâlâ bilinmiyor.',
-  retrySameKey: 'Aynı anahtarla yeniden gönder',
+  retrySameKey: 'Aynı isteği yeniden gönder',
   closeForm: 'Formu kapat',
   replayed: 'Önceki kayıtlı sonuç yeniden gösterildi.',
   openSame: 'Aynı kaydı aç',
@@ -108,7 +108,7 @@ export const REQUEST_DETAIL_TEXT = {
   sourceReference: (documentId: string, documentLineId: string) => `belge …${documentId.slice(-8)} · satır …${documentLineId.slice(-8)}`,
   submitHeading: 'Talebi ihtiyaç havuzuna gönder',
   submitNote: 'Gönderim yalnız talep durumunu değiştirir; sipariş, fiyat veya stok hareketi üretmez.',
-  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar ve sürümle yeniden gönderin.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   sending: 'Gönderiliyor…',
   retry: 'Aynı gönderimi yeniden dene',
   submit: 'Gönder',
@@ -257,7 +257,7 @@ export const REQUEST_DECISION_TEXT = {
   reasonHint: 'Ret için gerekçe zorunludur (en fazla 4000 karakter).',
   reasonRequired: 'Ret gerekçesi boş olamaz.',
   reasonTooLong: 'Ret gerekçesi 4000 karakteri aşamaz; kısaltın.',
-  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar, sürüm ve gerekçeyle yeniden gönderin.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   retryApprove: 'Aynı onayı yeniden gönder',
   retryReject: 'Aynı reddi yeniden gönder',
   approved: 'Talep onaylandı ve yeniden okundu.',
@@ -280,7 +280,7 @@ export const REQUEST_DECISION_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   purchasing_request_rejection_reason_required: 'Ret gerekçesi zorunludur.',
   purchasing_request_rejection_reason_too_long: 'Ret gerekçesi 4000 karakteri aşamaz.',
   concurrent_change: 'Talep aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',
-  same_key_payload_mismatch: 'Aynı işlem anahtarı başka bir içerikle kullanıldı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }
 
 /** A1-1b (plan API-01b; ALS-D46, ALS-D47): the preparer's or submitter's withdrawal control's user texts. */
@@ -293,7 +293,7 @@ export const REQUEST_WITHDRAWAL_TEXT = {
   reasonHint: 'Geri çekme için gerekçe zorunludur (en fazla 4000 karakter).',
   reasonRequired: 'Geri çekme gerekçesi boş olamaz.',
   reasonTooLong: 'Geri çekme gerekçesi 4000 karakteri aşamaz; kısaltın.',
-  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar, sürüm ve gerekçeyle yeniden gönderin.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı geri çekmeyi yeniden gönder',
   withdrawn: 'Talep geri çekildi ve yeniden okundu.',
   replayed: 'Önceki geri çekme yanıtı yeniden gösterildi.',
@@ -325,7 +325,7 @@ export const ORDER_CANCELLATION_TEXT = {
   reasonTooLong: 'İptal gerekçesi 4000 karakteri aşamaz; kısaltın.',
   cancel: 'Kalanı iptal et',
   cancelling: 'İptal ediliyor…',
-  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar, sürüm ve gerekçeyle yeniden gönderin.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı iptali yeniden gönder',
   cancelled: 'Siparişin kabul edilmemiş kalanı iptal edildi ve kayıt yeniden okundu.',
   replayed: 'Önceki iptal yanıtı yeniden gösterildi.',
@@ -346,7 +346,7 @@ export const ORDER_CANCELLATION_PROBLEM_TEXT: Readonly<Record<string, string>> =
   purchasing_order_cancellation_reason_required: 'İptal gerekçesi zorunludur.',
   purchasing_order_cancellation_reason_too_long: 'İptal gerekçesi 4000 karakteri aşamaz.',
   concurrent_change: 'Sipariş aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',
-  same_key_payload_mismatch: 'Aynı işlem anahtarı başka bir içerikle kullanıldı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   purchasing_line_has_allocations: 'Siparişte etkin gelecek tedarik ayırması var; kalanı ayırmalarla birlikte iptal edin.',
 }
 
@@ -364,7 +364,7 @@ export const ORDER_REJECTION_TEXT = {
   resubmit: 'Yeniden gönder',
   resubmitting: 'Yeniden gönderiliyor…',
   resubmitHint: 'Siparişi yalnız hazırlayan kişi yeniden onaya gönderebilir; sunucu her gönderimde bunu yeniden doğrular.',
-  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar ve sürümle yeniden gönderin.',
+  unknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı gönderimi yeniden dene',
   resubmitted: 'Sipariş yeniden onaya gönderildi ve kayıt yeniden okundu.',
   replayed: 'Önceki yeniden gönderim yanıtı yeniden gösterildi.',
@@ -380,7 +380,7 @@ export const ORDER_RESUBMISSION_PROBLEM_TEXT: Readonly<Record<string, string>> =
   purchasing_order_not_preparer: 'Reddedilen siparişi yalnız hazırlayan kişi yeniden onaya gönderebilir.',
   purchasing_order_maker_unknown: 'Siparişi hazırlayan bilinmiyor; sipariş yeniden onaya gönderilemez.',
   concurrent_change: 'Sipariş aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',
-  same_key_payload_mismatch: 'Aynı işlem anahtarı başka bir içerikle kullanıldı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   forbidden: 'Bu siparişi yeniden onaya gönderme yetkiniz yok.',
 }
 
@@ -394,5 +394,5 @@ export const REQUEST_WITHDRAWAL_PROBLEM_TEXT: Readonly<Record<string, string>> =
   purchasing_request_withdrawal_reason_required: 'Geri çekme gerekçesi zorunludur.',
   purchasing_request_withdrawal_reason_too_long: 'Geri çekme gerekçesi 4000 karakteri aşamaz.',
   concurrent_change: 'Talep aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',
-  same_key_payload_mismatch: 'Aynı işlem anahtarı başka bir içerikle kullanıldı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }

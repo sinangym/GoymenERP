@@ -1111,7 +1111,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
 
                     b.ToTable("DocumentNumberCancellations", "settings", t =>
                         {
-                            t.HasCheckConstraint("CK_SettingsDocumentNumberCancellations_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6) AND [DocumentId] <> '00000000-0000-0000-0000-000000000000'");
+                            t.HasCheckConstraint("CK_SettingsDocumentNumberCancellations_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6,7,8) AND [DocumentId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_SettingsDocumentNumberCancellations_Recorded", "LEN([KeyHash]) = 64 AND LEN([RequestHash]) = 64 AND LEN(LTRIM(RTRIM([RecordedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0");
                         });
@@ -1141,7 +1141,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
 
                     b.ToTable("DocumentNumberCounters", "settings", t =>
                         {
-                            t.HasCheckConstraint("CK_SettingsDocumentNumberCounters_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6) AND [Year] BETWEEN 1 AND 9999 AND [LastSequence] > 0");
+                            t.HasCheckConstraint("CK_SettingsDocumentNumberCounters_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6,7,8) AND [Year] BETWEEN 1 AND 9999 AND [LastSequence] > 0");
                         });
                 });
 
@@ -1185,7 +1185,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_SettingsDocumentNumberFormats_Format", "LEN([Prefix]) BETWEEN 1 AND 16 AND [Prefix] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-Z0-9]%' AND [SequenceDigits] BETWEEN 1 AND 18");
 
-                            t.HasCheckConstraint("CK_SettingsDocumentNumberFormats_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6) AND [Version] > 0");
+                            t.HasCheckConstraint("CK_SettingsDocumentNumberFormats_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6,7,8) AND [Version] > 0");
 
                             t.HasCheckConstraint("CK_SettingsDocumentNumberFormats_Recorded", "LEN(LTRIM(RTRIM([RecordedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0");
                         });
@@ -1256,7 +1256,7 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations
 
                     b.ToTable("DocumentNumberReservations", "settings", t =>
                         {
-                            t.HasCheckConstraint("CK_SettingsDocumentNumberReservations_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6) AND [DocumentId] <> '00000000-0000-0000-0000-000000000000' AND [Year] = YEAR([BusinessDate]) AND [Sequence] > 0 AND [FormatVersion] > 0");
+                            t.HasCheckConstraint("CK_SettingsDocumentNumberReservations_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Series] IN (1,2,3,4,5,6,7,8) AND [DocumentId] <> '00000000-0000-0000-0000-000000000000' AND [Year] = YEAR([BusinessDate]) AND [Sequence] > 0 AND [FormatVersion] > 0");
 
                             t.HasCheckConstraint("CK_SettingsDocumentNumberReservations_Recorded", "LEN([Number]) > 0 AND LEN([KeyHash]) = 64 AND LEN([RequestHash]) = 64 AND LEN(LTRIM(RTRIM([RecordedBy]))) > 0");
                         });

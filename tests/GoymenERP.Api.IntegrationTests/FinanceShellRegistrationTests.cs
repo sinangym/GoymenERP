@@ -63,8 +63,9 @@ public sealed class FinanceShellRegistrationTests
         // FNS-D24 (Finance 1.11) the cash-transfer workspace and its commit control; F-018 L2 (Finance 1.12) the collateral
         // route and its record control; FIN-S9 (Finance 1.13) the opening-balance route and its propose/approve controls; WP12 (Finance 1.18) the bank-statement route and its import/match controls. A declaration still grants nothing: each route or control service measures its own
         // Finance permission afresh.
-        // All current Finance declarations, including the independently staged bank purpose.
-        Assert.Equal(70, finance.Length);
+        // All current Finance declarations, including the independently staged bank purpose; E-18 (Finance 1.35) adds
+        // the cash account master route and its three proposal controls; H-2 (Finance 1.36) the treasury desk route.
+        Assert.Equal(75, finance.Length);
         Assert.All(finance, item => Assert.Equal(
             !FinanceShellCapabilityRegistryTests.TrainStagedCapabilities.Contains(item.Declaration.CapabilityId),
             item.Declaration.ImplementationAvailable));

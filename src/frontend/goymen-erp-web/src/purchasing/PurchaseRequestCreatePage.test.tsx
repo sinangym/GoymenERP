@@ -67,13 +67,13 @@ describe('P-01 purchase request create recovery', () => {
     const first = render(<MemoryRouter><PurchaseRequestCreatePage /></MemoryRouter>)
 
     await fillAndSubmit(user)
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     await screen.findByText(/Önceki gönderimin sonucu hâlâ bilinmiyor/)
     expect(screen.getByRole('link', { name: 'Formu kapat' })).toBeTruthy()
 
     first.unmount()
     render(<MemoryRouter><PurchaseRequestCreatePage /></MemoryRouter>)
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
 
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(3))
     expect(api.create.mock.calls[2][0]).toEqual(api.create.mock.calls[0][0])

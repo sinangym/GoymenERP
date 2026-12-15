@@ -6,7 +6,7 @@
  * gösterilir; hiçbir içerik işaretleme/bağlantı olarak çizilmez.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { useShellState } from '../shell/shellContext'
@@ -30,6 +30,7 @@ import {
   type DraftInvalidField,
   type DraftKind,
   type DraftLine,
+  type DraftQuestion,
   type DraftRequest,
   type DraftScreenCode,
   type DraftTextSource,
@@ -38,12 +39,14 @@ import {
   DRAFT_FIELD_LABEL,
   DRAFT_FINDING_LABEL,
   DRAFT_KIND_LABEL,
+  DRAFT_QUESTION_SOURCE_LABEL,
   DRAFT_REASON_LABEL,
   DRAFT_STATUS_LABEL,
   DRAFT_TEXT,
   DRAFT_TEXT_SOURCE_LABEL,
   DRAFT_TIER_LABEL,
   DRAFT_UNREADABLE_LABEL,
+  draftQuestionText,
 } from './documentDraftText'
 import styles from './AiPanel.module.css'
 
@@ -264,8 +267,11 @@ function DraftView({ draft, companyId }: { readonly draft: DocumentDraft; readon
       <h4>{DRAFT_TEXT.headerHeading}</h4>
       <FieldTable fields={header} caption={DRAFT_TEXT.headerHeading} />
       {draft.counterparty.matchedPartyId !== null ? <p className={styles.hint}>{DRAFT_TEXT.matchedParty}</p> : null}
+      {draft.counterparty.matchedPartyId === null && draft.suggestedCounterpartyPartyId !== undefined
+        ? <p className={styles.hint}>{DRAFT_TEXT.suggestedParty}</p> : null}
       <h4>{DRAFT_TEXT.linesHeading}</h4>
       {draft.lines.length === 0 ? <p>{DRAFT_TEXT.linesEmpty}</p> : draft.lines.map((line) => <LineView key={line.lineNumber} line={line} />)}
+      {draft.questions !== undefined && draft.questions.length > 0 ? <QuestionList questions={draft.questions} /> : null}
       <p className={styles.hint}>{`${DRAFT_TEXT.sourceLabel}: ${draft.source.sha256.slice(0, 12)}`}</p>
       {canOpen ? (
         <button
@@ -278,6 +284,30 @@ function DraftView({ draft, companyId }: { readonly draft: DocumentDraft; readon
       ) : (
         <p className={styles.hint}>{DRAFT_TEXT.openInUnavailable}</p>
       )}
+    </section>
+  )
+}
+
+/** AI-D83: read-only guidance — the user picks on the owner form; a control here would write nothing. */
+function QuestionList({ questions }: { readonly questions: readonly DraftQuestion[] }) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} data-ai-draft-questions="true">
+      <h4 id={headingId}>{DRAFT_TEXT.questionsHeading}</h4>
+      <p className={styles.hint}>{DRAFT_TEXT.questionsIntro}</p>
+      <ul>
+        {questions.map((question) => {
+          const label = DRAFT_FIELD_LABEL[question.fieldCode] ?? question.fieldCode
+          const where = question.lineNumber === null ? '' : ` (${DRAFT_TEXT.questionLine} ${question.lineNumber})`
+          return (
+            <li key={`${question.fieldCode}:${question.lineNumber ?? 'header'}`} data-ai-draft-question={question.fieldCode}>
+              <p>{`${draftQuestionText(label)}${where}`}</p>
+              <p>{`${DRAFT_TEXT.questionOptions}: ${question.options.join(', ')}`}</p>
+              <p className={styles.hint}>{DRAFT_QUESTION_SOURCE_LABEL[question.optionSource] ?? question.optionSource}</p>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

@@ -26,7 +26,9 @@ internal static class FinancePartyBalanceTransferSnapshotReader
         var receipts = await database.ReceiptDrafts.AsNoTracking().Where(x => x.Stage == ReceiptStages.Recorded
                 && (x.PartyId == party && x.CompanyAccountId == account
                     || held.Any(a => a.Kind == FinanceBalanceAssignmentKinds.Receipt && a.SourceId == x.Id))
-                && !database.ReversalProposals.Any(r => (r.OriginalSourceId == x.Id || r.ReversalSourceId == x.Id) && r.Status == ReversalProposalStatuses.Approved))
+                && !database.ReversalProposals.Any(r => (r.OriginalSourceId == x.Id || r.ReversalSourceId == x.Id) && r.Status == ReversalProposalStatuses.Approved)
+                // E-35 / FNS-D211: a rejected cash receipt and its rejection reversal are reversed too.
+                && !database.ReceiptRejections.Any(r => r.OriginalSourceId == x.Id || r.ReversalSourceId == x.Id))
             .OrderBy(x => x.Id).Take(take).ToListAsync(cancellationToken);
         var payments = await database.ManualBankPayments.AsNoTracking().Where(x => x.Status == ManualBankPaymentStatuses.Recorded
                 && (x.PartyId == party && x.CompanyAccountId == account

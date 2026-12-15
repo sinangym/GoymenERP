@@ -9,13 +9,23 @@ namespace GoymenERP.Finance.UnitTests;
 internal sealed class SyntheticFinanceRecordNumbers : IFinanceDocumentNumberReservationV1
 {
     private static long sequence;
+
+    /// <summary>The purposes asked by this instance, in order (FNS-D209: the cash series are separate).</summary>
+    public List<SettingsFinanceDocumentPurposeV1> Purposes { get; } = [];
     public Task<SettingsDocumentNumberReservationV1> ReserveAsync(FinanceContext context, CommandMetadata metadata,
         FinanceAuditEnvelope envelope, SettingsFinanceDocumentPurposeV1 purpose, Guid sourceId, DateOnly businessDate,
         CancellationToken cancellationToken)
     {
         var next = Interlocked.Increment(ref sequence);
-        var series = purpose is SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
-            ? SettingsDocumentSeriesV1.FinanceReceipt : SettingsDocumentSeriesV1.FinanceVoucher;
+        Purposes.Add(purpose);
+        var series = purpose switch
+        {
+            SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
+                => SettingsDocumentSeriesV1.FinanceReceipt,
+            SettingsFinanceDocumentPurposeV1.CashReceiptRecord => SettingsDocumentSeriesV1.FinanceCashReceipt,
+            SettingsFinanceDocumentPurposeV1.CashPaymentRecord => SettingsDocumentSeriesV1.FinanceCashVoucher,
+            _ => SettingsDocumentSeriesV1.FinanceVoucher,
+        };
         return Task.FromResult(new SettingsDocumentNumberReservationV1(context.CompanyId, series, sourceId,
             businessDate, $"SENTETIK-{businessDate.Year:D4}-{next:D6}", "1", next, false));
     }

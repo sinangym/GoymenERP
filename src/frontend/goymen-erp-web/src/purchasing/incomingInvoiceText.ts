@@ -8,7 +8,7 @@ export const INCOMING_INVOICE_TEXT = {
   variances: 'Onay gerektiren farklar', expected: 'Beklenen', actual: 'Belgedeki', price: 'Fiyat', exchangeRate: 'Kur',
   invalidSelection: 'Her satır için gerçek kabul miktarı veya masraf net tutar payı seçin. Pozitif değerlerde en fazla altı ondalık basamak kullanılabilir.',
   invalidReason: 'Fark onayı için gerekçe girin.', approvalDone: 'Fark onayı kaydedildi.', sending: 'İşlem sürüyor…',
-  unknown: 'İşlemin sonucu kesinleşmedi. Yeni bir işlem başlatmadan aynı anahtarla sonucu doğrulayın.', retry: 'Aynı işlemi doğrula',
+  unknown: 'İşlemin sonucu kesinleşmedi. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemin sonucunu yeniden doğrulayın. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı işlemi doğrula',
   saved: 'İşlem kaydedildi.', conflict: 'Kayıt veya kaynak değişti. Güncel bilgiyi okuyup yeniden değerlendirin.',
   rejected: 'İşlem kabul edilmedi. Belge durumunu, seçilen payları ve yetkinizi kontrol edin.',
   matchingHint: 'Kabul fiyatı, kur ve tolerans sunucuda okunur. Burada toplam veya fark hesaplanmaz.',
