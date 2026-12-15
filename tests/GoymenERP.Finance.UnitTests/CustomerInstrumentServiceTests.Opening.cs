@@ -177,6 +177,39 @@ public sealed partial class CustomerInstrumentServiceTests
     }
 
     [Fact]
+    public async Task A_past_days_risk_view_notes_a_linked_dishonoured_cheque_without_changing_its_figure_and_today_needs_no_note()
+    {
+        // SINAN-CEVAP 7711195449 (extends 7699654748 item 1): the note covers linked dishonoured instruments too — only the text
+        // changes. An opening cheque bounced live (re-opened item 1000), nothing else: a past day shows 1000 with the note,
+        // today's (and later) view shows the same 1000 from the shared rule and needs no note.
+        await using var run = new Run();
+        var id = await SeedOpeningAsync(run, CustomerInstrumentStatus.InPortfolio);
+        await using (var clerk = run.Instruments("clerk", Company))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.ChangeStatusAsync(clerk.Context, Key("note-linked-bounce"),
+                Change(id, "1", CustomerInstrumentTransition.Dishonour, null), CancellationToken.None)).Outcome);
+        }
+
+        async Task<CustomerInstrumentRiskView> ViewAsync(DateOnly asOf)
+        {
+            await using var reader = run.Instruments("reader", Company);
+            return (await reader.Service.RiskAuthorizedAsync(reader.Context, new CustomerInstrumentRiskRequest(asOf, Party, Account),
+                CancellationToken.None)).Resource!;
+        }
+
+        var past = await ViewAsync(new DateOnly(2026, 12, 10));
+        Assert.True(past.UncappedDishonoured);
+        Assert.Equal((1, "1000.00"), (Assert.Single(past.Customers).Figures.Dishonoured.Count,
+            past.Customers[0].Figures.Dishonoured.Amount.Money!.Amount));
+        var today = await ViewAsync(new DateOnly(2099, 12, 31));
+        Assert.False(today.UncappedDishonoured);
+        Assert.Equal((1, "1000.00"), (Assert.Single(today.Customers).Figures.Dishonoured.Count,
+            today.Customers[0].Figures.Dishonoured.Amount.Money!.Amount));
+        // Before the dishonour it was in the portfolio: no note.
+        Assert.False((await ViewAsync(new DateOnly(2026, 9, 20))).UncappedDishonoured);
+    }
+
+    [Fact]
     public async Task A_plain_instrument_dishonour_writes_no_open_item()
     {
         await using var run = new Run();

@@ -1332,6 +1332,8 @@ SINAN-CEVAP 7655514554:
   çek/senet risk görünümü (`GET /api/v1/finance/customer-instruments/risk`) bağsız canlı karşılıksız evrakı tam tutarıyla
   gösterir ve böyle bir evrak gösterildiğinde yanıtta `uncappedDishonoured = true` döner; ekran (Çek/senet riski bloğu ve
   ana sayfa risk kartı) "geçmiş tarihte sınır uygulanmaz" notunu yalnız o zaman gösterir. Bugünkü satış riskinde sınır sürer.
+  SINAN-CEVAP 7711195449: not bağlı karşılıksız evrakı (`KarsiliksizEvrak` ve yeniden açılan kalem) da kapsar; geçmiş günde
+  o günkü kalanıyla, havuz uygulanmadan gösterilen bağlı evrak da bayrağı açar. Yalnız metin değişir, rakamlar aynı kalır.
   **Geri alınabilir uygulama ayrıntıları** (karar değil, değiştirilebilir): "en eski" sırası karşılıksız günü (`StatusChangedOn`),
   sonra vade, sonra kimliktir; bağlanmamış açılış 4/5 evrakı sınırsız ve tam tutarıyla kalır; havuz yalnız açık alacak
   kalemlerinden oluşur (dağıtılmamış tahsilat dağıtılana kadar düşmez); bakiye devriyle bu hesaba gelen ve evrakı başka hesapta
