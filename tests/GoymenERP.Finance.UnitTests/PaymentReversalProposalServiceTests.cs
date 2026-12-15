@@ -388,7 +388,7 @@ public sealed partial class PaymentReversalProposalServiceTests
                 .UseInMemoryDatabase(databaseName).Options, company);
         }
 
-        public Scope Scope(string actor, IFinancePermissionPort? permission = null)
+        public Scope Scope(string actor, IFinancePermissionPort? permission = null, TimeProvider? clock = null)
         {
             var company = new CompanyContext();
             company.Set(Company);
@@ -401,7 +401,7 @@ public sealed partial class PaymentReversalProposalServiceTests
                 new FinancePaymentReversalEnvelopes(
                     new FinanceAuditEnvelope(FinancePermissionNames.PaymentReversePropose, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinancePermissionNames.PaymentReverseApprove, ["SENTETIK-FINANCE"], "Web")),
-                TimeProvider.System);
+                clock ?? TimeProvider.System);
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"api23-{Guid.NewGuid():N}", null));
         }

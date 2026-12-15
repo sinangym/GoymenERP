@@ -187,7 +187,8 @@ export function FinanceSourceDetail({
           </>
         ) : <Fact term={DETAIL.bankAccount} value={bankName} />}
         <WithCurrencyCodes>{(codes) => <Fact term={DETAIL.currency} value={currencyShown(data.source.currencyId, codes)} />}</WithCurrencyCodes>
-        <Fact term={DETAIL.bankReference} value={data.bankReference} />
+        {/* E-35: a cash receipt has no bank reference (the server refuses one), so the empty line is not shown. */}
+        {data.source.treasuryKind === 'Cash' ? null : <Fact term={DETAIL.bankReference} value={data.bankReference} />}
         <Fact term={DETAIL.description} value={data.description} />
         <Fact term={DETAIL.recordedAt} value={data.recordedAtUtc} />
         <SourceLinkFact term={DETAIL.reversedBy} sourceId={data.reversalSourceId} />

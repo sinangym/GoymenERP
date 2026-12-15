@@ -17,9 +17,17 @@ internal static class FinanceCashMovementDate
     /// <summary>Null when <paramref name="occurredOn"/> is on or before the business day of <paramref name="now"/>.</summary>
     internal static (CommandOutcome Outcome, ValidationIssue Issue)? Refusal(DateOnly occurredOn, DateTimeOffset now,
         string field = "occurredOn")
+        => Decide(occurredOn, FinanceBusinessDay.TryDateOf(now, out var today) ? today : null, field);
+
+    /// <summary>
+    /// The answer for a known business day, or 503 when it is unknown (<paramref name="today"/> null: the zone could not be
+    /// resolved). Separate so the unavailable branch is testable on a host that has the zone.
+    /// </summary>
+    internal static (CommandOutcome Outcome, ValidationIssue Issue)? Decide(DateOnly occurredOn, DateOnly? today,
+        string field = "occurredOn")
     {
-        if (!FinanceBusinessDay.TryDateOf(now, out var today))
+        if (today is not { } businessDay)
             return (CommandOutcome.Unavailable, new ValidationIssue(field, FinanceBusinessDay.BusinessDayUnavailable));
-        return occurredOn > today ? (CommandOutcome.ValidationFailed, new ValidationIssue(field, FutureDatedCode)) : null;
+        return occurredOn > businessDay ? (CommandOutcome.ValidationFailed, new ValidationIssue(field, FutureDatedCode)) : null;
     }
 }

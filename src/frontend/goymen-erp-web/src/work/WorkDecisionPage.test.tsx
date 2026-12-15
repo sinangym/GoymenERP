@@ -1849,6 +1849,8 @@ it('rejects a cash receipt with a reason and no date and tells the reversal land
   ?json({companyId:COMPANY_A,kind:cashReceiptKind,itemId:id,state:'Rejected',replayed:false,originalCorrelationId:'SENTETIK-cash'}):json(cashReceiptPreview):undefined})
  mount(`/onaylarim/${cashReceiptKind}/${id}`,true);await screen.findByRole('button',{name:T.reject})
  expect(screen.getByText(T.cashReceiptRejectionDay)).toBeTruthy();expect(document.querySelector('input[type="date"]')).toBeNull()
+ // #1423 review P3-2: no delegation lease exists for this purpose, so no delegation is offered.
+ expect(screen.queryByRole('checkbox',{name:T.delegation})).toBeNull()
  expect((screen.getByRole('textbox',{name:T.reason}) as HTMLTextAreaElement).maxLength).toBe(1000)
  fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:'  SENTETIK sayım tutmadı  '}})
  fireEvent.click(screen.getByRole('button',{name:T.reject}));await screen.findByText(T.done)

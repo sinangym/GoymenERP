@@ -454,5 +454,7 @@ describe('FinanceSourceDetail — cash receipt (E-35)', () => {
     await screen.findByText(CASH_RECEIPT_APPROVAL_STATUS.Rejected)
     screen.getByText('SENTETIK sayım tutmadı')
     screen.getByText(CASH_ACCOUNT_FIELD)
+    // #1423 review P3-6: a cash receipt has no bank reference line.
+    expect(screen.queryByText('Banka referansı')).toBeNull()
   })
 })
