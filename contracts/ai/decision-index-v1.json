@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "cb38ada1903a9046c3ef759c790e86c00d667977881b9ea0a6e8883c122714f9",
+ "source_set_sha256": "144723a5e94dedef2dcc37436829856beaccd319fa2d5af7ff7d6c778fb7ae47",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1066,6 +1066,11 @@
    "sha256": "389331eb3de319e0627fad9fa31a5897e55993ac3566b04a4fd709a6b5b1274d"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+   "kind": "sinan_kararlari",
+   "sha256": "b8b40397f72718e7607c1d1fa9a2a244a94f063e385ad6915222b177e4d5aa4c"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1081,11 +1086,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1912,
+  "record_count": 1915,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1883,
+   "kilitli": 1886,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1094,7 +1099,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1767,
+   "sinan_karari": 1770,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1102,7 +1107,7 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1615,
+   "bulut_uygun_aday": 1618,
    "yerel_kalir": 297
   }
  },
@@ -62998,6 +63003,101 @@
    "scope": {
     "area": "Günlük rapor satır sınırı (K15)",
     "affected": "H-3 günlük kasa/banka raporu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D220",
+   "kind": "sinan_karari",
+   "title": "Virman muhasebe olayının zamanı (K16)",
+   "text": "Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse FNS-D213/D215 ret ters kaydıyla birlikte, ret gününe ters muhasebe olayı yayımlanır (kasa tahsilatı reddiyle aynı yöntem).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 23
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Virman muhasebe olayının zamanı (K16)",
+    "affected": "Virman, muhasebe olayı"
+   },
+   "references": [
+    "FNS-D213",
+    "FNS-D215"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D221",
+   "kind": "sinan_karari",
+   "title": "Döviz bozdurma virmanının onayı (K17)",
+   "text": "FNS-D208 dört göz kuralı (kaydeden ≠ onaylayan, ret ters kaydı, FNS-D213/D215/D220) farklı para birimli hesaplar arasındaki döviz bozdurma virmanına da uygulanır. Ters kayıt, ilk kayıttaki tutarları ve kuru aynen ters çevirir; yeni kur veya kur farkı hesabı bu kararla seçilmez (`NEEDS-SINAN` gerekirse ayrıca sorulur).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 24
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Döviz bozdurma virmanının onayı (K17)",
+    "affected": "Virman, döviz bozdurma"
+   },
+   "references": [
+    "FNS-D208",
+    "FNS-D213",
+    "FNS-D215",
+    "FNS-D220"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D222",
+   "kind": "sinan_karari",
+   "title": "Eski virmanlar (K18)",
+   "text": "Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 25
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Eski virmanlar (K18)",
+    "affected": "Virman, migration"
    },
    "references": [],
    "relations": [],
