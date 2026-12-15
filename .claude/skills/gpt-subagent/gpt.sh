@@ -18,7 +18,7 @@
 #                                         plus ../PR.diff (git diff <base>...<head>) beside the copy
 #   exit: 0 answer released · 2 usage, unknown commit/base, base without common history, empty diff, Codex project files
 #         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed ·
-#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait or leftover processes);
+#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait, not logged in or leftover processes);
 #         6 no verdict (a review answer that does not end in this head's signature line; withheld, log released if it passes);
 #         any other code is an unexpected error (setup before GPT ran; no summary line)
 #   gpt.sh selftest                       behaviour tests of the checks above (no GPT call); exit 0 when all pass
@@ -31,7 +31,7 @@ CODEX_VERSION=0.177.4
 WORKROOT=/var/tmp/gpt-subagent   # work directories (root-owned 755; see run|review)
 
 # Exit 0 only if no file contains a value from codexgpt's ChatGPT login (also base64, hex, reversed, or split by
-# any separators), a known token shape, or a long opaque mixed string. Fails closed when the login file cannot be
+# whitespace/quotes; values of 16+ characters also split by any separators), a known token shape, or a long opaque mixed string. Fails closed when the login file cannot be
 # read. The login file is read as codexgpt (with a timeout), never by root. Prints nothing secret. A deterministic check cannot catch every transformation: the poster still reads the
 # released text before posting (SKILL.md).
 login_text() { as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json"; }
@@ -220,19 +220,22 @@ as_gpt() {
   )
 }
 
-# Opens the lock file on fd 9; a link (also dangling) or a non-regular file is refused. /run is root-only.
+# Opens the lock file on fd 9; a link (also dangling) or a non-regular file is refused. Only root can create files in
+# /run; the lock file is created and kept root-only (600), so codexgpt can neither open it nor hold the lock.
 open_lock() {
   [ -z "${GPT_SUBAGENT_SELFTEST:-}" ] || { echo "gpt.sh: selftest call reached the lock; stopped" >&2; return 1; }
   if [ -L /run/gpt-subagent.lock ] || { [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock ]; }; then
     echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; return 1; fi
-  exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; return 1; }
-  chmod 600 /run/gpt-subagent.lock   # root only: codexgpt can neither open it nor hold the lock
+  local mask; mask=$(umask); umask 077   # created 600 from the start
+  exec 9>> /run/gpt-subagent.lock || { umask "$mask"; echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; return 1; }
+  umask "$mask"
+  chmod 600 /run/gpt-subagent.lock   # an older file made with another mode
 }
 
 # 0 if the last non-empty line of <file> is exactly "<label> APPROVE|REQUEST-CHANGES <sha>"
 verdict_ok() {
   local last
-  last=$(grep -v '^[[:space:]]*$' "$1" | tail -n 1 | tr -d '\r' || true)
+  last=$(grep -v '^[[:space:]]*$' "$1" | tail -n 1 | sed 's/\r$//' || true)   # only a line-ending CR is dropped
   [[ "$last" =~ ^$2\ (APPROVE|REQUEST-CHANGES)\ $3$ ]]
 }
 
@@ -317,6 +320,8 @@ Approve only if no P0/P1/P2 remains."
     else
       flock -w 7200 -s 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
     fi
+    # not logged in: a setup problem (5), not a withheld answer (3, which would use up the one re-run)
+    as_gpt timeout -k 5 10 test -s "$GPT_HOME/.codex/auth.json" || { echo "gpt.sh: $GPT_USER is not logged in (gpt.sh login)" >&2; exit 5; }
     # Layout: $top (root, 755) holds run.log (root only, 600) and two subdirectories:
     #   $work (the commit copy, handed to codexgpt) and $res (codexgpt's private output directory).
     # Root never writes into, or reads from, a path that the commit or codexgpt controls:
@@ -402,6 +407,7 @@ Approve only if no P0/P1/P2 remains."
     # GPT_SUBAGENT_SELFTEST makes open_lock refuse: a refusal that does not happen early ends 5, never at the lock
     inrepo() { (cd "$r" && GPT_SUBAGENT_SELFTEST=1 "$self" "$@"); }
     refuses() { local msg=$1; shift; exits 2 "$@" && grep -qF -- "$msg" "$t/why"; }   # exit 2 for this reason
+    stops() { local msg=$1; shift; exits 5 "$@" && grep -qF -- "$msg" "$t/why"; }     # exit 5 for this reason
     : > "$t/keep.md"; : > "$t/old.md"; : > "$t/old.md.log"
     check "wrong argument count: exit 2" refuses 'usage: gpt.sh review' inrepo review m low "$A" "$E" "$t/keep.md" 1
     check "  (and deletes nothing)" test -e "$t/keep.md"
@@ -416,7 +422,7 @@ Approve only if no P0/P1/P2 remains."
     check "commit with .codex/: exit 2" refuses 'contains Codex project files' inrepo run m low "$B" "$t/o.md" brief
     check "output not a .md path: exit 2" refuses 'must be a .md path' inrepo run m low "$A" "$t/keep" brief
     : > "$t/keep"; exits 2 inrepo run m low "$A" "$t/keep" brief || true; why=""; check "  (and deletes nothing)" test -e "$t/keep"
-    check "a valid call stops at the lock in a selftest (guard works)" exits 5 inrepo run m low "$A" "$t/o.md" brief
+    check "a valid call stops at the lock in a selftest (guard works)" stops 'selftest call reached the lock' inrepo run m low "$A" "$t/o.md" brief
     mkdir "$t/copy"   # the copy itself, without lock or Codex
     check "commit with a submodule is not copied" fails_with 'submodule' extract_tree "$r" "$D" "$t/copy"
     # signature line
@@ -424,12 +430,14 @@ Approve only if no P0/P1/P2 remains."
     printf 'P3 x\n\nDOCS-REVIEW-2 APPROVE %s\n\n' "$sha" > "$t/v1"; printf 'DOCS-REVIEW-2 REQUEST-CHANGES %s\r\n' "$sha" > "$t/v2"
     printf 'DOCS-REVIEW-2 APPROVE %s\nmore\n' "$sha" > "$t/v3"; printf 'DOCS-REVIEW-2 APPROVE %s extra\n' "$sha" > "$t/v4"
     printf 'DOCS-REVIEW-2 APPROVE %s\n' "$C" > "$t/v5"; : > "$t/v6"
+    printf 'DOCS-REVIEW-2 APP\rROVE %s\n' "$sha" > "$t/v7"
     check "verdict line accepted" verdict_ok "$t/v1" DOCS-REVIEW-2 "$sha"
     check "verdict line with CRLF accepted" verdict_ok "$t/v2" DOCS-REVIEW-2 "$sha"
     check "text after the verdict line: no verdict" refused verdict_ok "$t/v3" DOCS-REVIEW-2 "$sha"
     check "extra words on the verdict line: no verdict" refused verdict_ok "$t/v4" DOCS-REVIEW-2 "$sha"
     check "another head's SHA: no verdict" refused verdict_ok "$t/v5" DOCS-REVIEW-2 "$sha"
     check "empty answer: no verdict" refused verdict_ok "$t/v6" DOCS-REVIEW-2 "$sha"
+    check "CR inside the verdict line: no verdict" refused verdict_ok "$t/v7" DOCS-REVIEW-2 "$sha"
     check "other label: no verdict" refused verdict_ok "$t/v1" K3-REVIEW-B "$sha"
     # secret check against a fake login (never the real one)
     python3 -I -S /dev/fd/3 "$t" 3<<'PY'
@@ -446,7 +454,11 @@ email = 'selftest-' + rnd(8).lower() + '@example.invalid'
 short = secrets.choice(string.ascii_lowercase) + '@' + secrets.choice(string.ascii_lowercase) + '.io'   # under 8 characters
 part = lambda n: ''.join(secrets.choice(a) for _ in range(n))
 jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email, 'https://example.invalid/profile': {'email': short}}).encode()), rnd(43)])
-refresh = part(20) + '-' + part(19) + '_' + part(7)   # separators as in real tokens: the opaque rule alone misses it
+while True:   # separators as in real tokens (the opaque rule alone misses it); every 24-char window of its
+    refresh = part(20) + '-' + part(19) + '_' + part(7)   # lower-case hex has a letter, so upper-case hex is tested
+    h = refresh.encode().hex()
+    if not any(h[i:i + 24].isdigit() for i in range(len(h) - 23)):
+        break
 special = ''.join(part(3) + '??>' for _ in range(8))   # its base64 has '+' (urlsafe '-') in every 8 characters
 json.dump({'tokens': {'access_token': jwt, 'refresh_token': refresh, 'account_id': special}}, open(t + '/auth.json', 'w'))
 cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], 'base64': base64.b64encode(refresh[1:].encode()).decode(),

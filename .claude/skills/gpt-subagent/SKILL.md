@@ -82,13 +82,13 @@ not log yours in. `"$G" status` shows the login.
   Do not make secrets world-readable and do not pass paths outside the copy in a brief.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file (also the identifiers inside its tokens, unless they occur in the commit)
-  (also reversed, base64, hex, or split by any separators), a known token shape or a long random-looking string that does not occur in the commit
+  (also reversed, base64, hex, split by whitespace or quotes, and for values of 16+ characters split by any separators), a known token shape or a long random-looking string that does not occur in the commit
   (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
   commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit), 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released), 5 lockdown or lock cannot be
-  verified (Codex version, feature list, lock file, work root, no lock within 2 h, or leftover `codexgpt` processes that
+  verified (Codex version, feature list, lock file, work root, no lock within 2 h, `codexgpt` not logged in, or leftover `codexgpt` processes that
   cannot be ended before or after a review; a withheld run stays 3), 6 no verdict (a review answer that does not end in the head's signature line: the answer is withheld, the log released if both pass the check); 2 also for a review with an
   empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed as soon as the argument count is right and `<out>` is a `.md` path, before any other check (otherwise exit 2 and nothing is deleted).
 - `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
@@ -102,7 +102,7 @@ not log yours in. `"$G" status` shows the login.
   sign in again with a new device code.
 - One output file per task (`<out>` and `<out>.log`), so parallel runs (`&` + `wait`) never overwrite each other.
   All runs share the `codexgpt` user, so a `review` takes an exclusive lock (`/run/gpt-subagent.lock`, in the
-  root-only `/run`): no other GPT run can read its copy or answer while it runs, and it first ends leftover `codexgpt`
+  root-only lock file, 600, in `/run`): no other GPT run can read its copy or answer while it runs, and it first ends leftover `codexgpt`
   processes (a pending `login` too) and empties the work root `/var/tmp/gpt-subagent` (root-owned 755, so only
   `gpt.sh` creates entries there; anything else at that path stops the run with exit 5), and ends leftover
   processes again when it finishes; `login`/`logout` also take it exclusively (the
@@ -134,7 +134,7 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. `gpt.sh review` builds the
    standard brief itself, so neither the author nor the poster can add a view to it.
-2. Fetch the PR's base branch first (`git fetch -q origin <pr-base>`), then run it on the exact head:
+2. Fetch the PR's base branch and head first (`git fetch -q origin <pr-base> pull/<pr>/head`), then run it on the exact head:
    `"$G" review gpt-6.3-astra medium refs/remotes/origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
    copy, then holds `git diff origin/<pr-base>...<head-sha>`; full ref names here and in the setup, because a tag named
