@@ -2,7 +2,8 @@
 
 Bu liste canlıya geçiş (1 Ocak 2027) öncesinde kalan bütün kod işlerini tek yerde toplar. Üç kaynağı birleştirir:
 
-1. `docs/delivery/KAPANIS_PLANI_v1.md` iş paketleri (İP-01 … İP-26);
+1. `docs/delivery/KAPANIS_PLANI_v1.md` iş paketleri (İP-01 … İP-27; İP-27 KAPANIS_PLANI'nda değildir, 15 Aralık 2026'da
+   YOL-D172 ile eklendi);
 2. ekran paketleri H-1 … H-13 ve mevcut sistemle ekran karşılaştırmasından çıkan işler (E-01 … E-57);
 3. 14 Aralık 2026 karar dosyaları: `SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md` ve açık PR #1380 (EK6).
    EK6'daki kimlikler (KLN-D140–D146, ALS-D144, FNS-D185–D190, SAT-D509–D513, YOL-D129–D137, GOV-D25) #1380 merge
@@ -117,7 +118,7 @@ Durumlar ana oturumun 14 Aralık özetidir; her merge'de güncellenir.
 | İP-24 | Sinan teslimleri ve veri toplama | Z | Sürüyor | Sinan |
 | İP-25 | UAT yürütme | Z | Bekliyor | İP-11 |
 | İP-26 | Kalite takipleri | HDF | Sürüyor | — |
-| İP-27 | Yayında olmayan (staged) ekranların normal sunucuda yayına alınması; 6 K3 PR, para/stok önce; 24 Aralık'a kadar main'de (YOL-D172, YOL-D174–YOL-D177; `docs/operations/UAT_SENARYO_KARTLARI_v1.md` Ek A) | Z | Sürüyor (ayrı Claude oturumu) | — |
+| İP-27 | Yayında olmayan (staged) ekranların normal sunucuda yayına alınması; 6 K3 PR, para/stok önce; 24 Aralık'a kadar birleşir (YOL-D174); kararlar YOL-D172, YOL-D174–YOL-D177; ekran listesi `docs/operations/UAT_SENARYO_KARTLARI_v1.md` Ek A | Z | Sürüyor (ayrı Claude oturumu) | — |
 
 ## 5. Ekran ve özellik işleri
 

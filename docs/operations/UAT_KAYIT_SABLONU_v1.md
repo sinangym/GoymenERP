@@ -5,9 +5,10 @@
 - Dayandığı kararlar: YOL-D67 (UAT ekibi, kabul ölçütü), YOL-D88 (UAT verisi ve zamanı; YOL-D67'yi değiştirir),
   YOL-D89 (SENTETIK veri), YOL-D66 (geçici istisna kaydı), YOL-D64 ve YOL-D87 (durdurma koşulları, fark toleransı 0),
   YOL-D68 (test/UAT bayrakları), YOL-D90 (test ortamı ayrı, VPN arkasında), ROL-D30, ROL-D35, ROL-D39 (rol paketi,
-  süreç sahibi + yedek UAT'ye katılır), YOL-D164–YOL-D177 (`SINAN_KARARLARI_2026-12-15_UAT.md`: ikinci şirket, kritik
+  süreç sahibi + yedek UAT'ye katılır), YOL-D164–YOL-D180 (`SINAN_KARARLARI_2026-12-15_UAT.md`: ikinci şirket, kritik
   küme, 3 Ocak kontrolü, kodda olmayan ekranlar, Mikro aktarım satırı, kanıtların saklanması, iki aşamalı kabul,
-  açık karara bağlı kart, yayında olmayan ekranlar (İP-27) ve takvimi, test ortamı izinleri, gün sonu audit kontrolü).
+  açık karara bağlı kart, yayında olmayan ekranlar (İP-27) ve takvimi, test ortamı izinleri, gün sonu audit kontrolü,
+  taslak cari açma izni, kesin kabulün imzalayanı, test paketinde SYS'nin denetim kaydı okuma izni).
 - Senaryo kartları: [`UAT_SENARYO_KARTLARI_v1.md`](UAT_SENARYO_KARTLARI_v1.md).
 - Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md` §9.1 (UAT), §11 (geçici istisna kaydı).
 
@@ -18,7 +19,8 @@
 Bu belge karar üretmez. Karar dosyalarında olmayan her nokta **"Uygulama ayrıntısı (geri alınabilir)"** diye
 işaretlidir; açık nokta `NEEDS-SINAN` olarak Issue #1189'a yazılır. İlk taslağın altı `NEEDS-SINAN` maddesi
 YOL-D164–YOL-D169 ile (Issue #1189 yorum 7739558480), review turu 1'in dört sorusu YOL-D170–YOL-D173 ile (yorum
-7739934987), İP-27'nin dört sorusu YOL-D174–YOL-D177 ile (yorum 7740303026) yanıtlandı.
+7739934987), İP-27'nin dört sorusu YOL-D174–YOL-D177 ile (yorum 7740303026), review turu 2'nin üç sorusu
+YOL-D178–YOL-D180 ile (yorum 7740816424) yanıtlandı.
 
 **Depo kuralı.** Depo herkese açıktır. Bu şablon **boş** tutulur. Doldurulmuş kayıtlar, kişi adları, kişi–rol
 eşlemesi, gerçek belge numaraları, tutarlar ve ekran görüntüleri depoya girmez
@@ -59,7 +61,7 @@ gün izlenir (YOL-D166). Okunacak ekranların kritik kümeden seçilmesi Uygulam
 | Kod sürümü | Tren dalı adı + head SHA (tam 40 karakter) | `claude/tren-NN` @ `<sha>` |
 | Bayraklar | Açık bayrak listesi (YOL-D68); AI bayrakları ayrıca (AI-D81) | Hepsi açık; AI: ajan bayrakları listesi |
 | Dış etkiler | e-Belge: test sağlayıcısı veya portal + ETTN eşleme (YOL-D142); e-posta: test kutusu; Mikro aktarımı: **henüz yok** (İP-17) | Test sağlayıcısı / test kutusu / yok |
-| Rol paketi | Test ortamına uygulanan S-1a paketinin onay kaydı (ROL-D30, YOL-D175; Issue #1189 yorum no). İP-27 ekranlarının izinleri de bu paketten gelir; taslakta eksik izin çıkarsa ayrıca sorulur, pakete tahminle eklenmez. | #1189 yorum `<no>` |
+| Rol paketi | Test ortamına uygulanan S-1a paketinin onay kaydı (ROL-D30, YOL-D175; Issue #1189 yorum no). İP-27 ekranlarının izinleri de bu paketten gelir; taslakta eksik izin çıkarsa ayrıca sorulur, pakete tahminle eklenmez. Test paketinde SYS'deki kişiye `identity.audit.read` (Critical) verilir (§3.1, YOL-D180); ALM'nin taslak cari açma izni (`counterparty.parties.create`) rol taslağına ayrı PR'la eklenince pakete girer (YOL-D178). | #1189 yorum `<no>` |
 | Katılımcılar | Yalnız rol kodu + "sahip" / "yedek" (kişi adı depo dışı listede) | MUHM-sahip, MUHM-yedek, FIN-sahip |
 | Mutabakat aracı | İP-08 durumu: var / elle (runbook §5) | Elle |
 | Koşuyu açan | Proje sorumlusu (rol adı) | Proje sorumlusu |
@@ -97,7 +99,8 @@ gelir. Kart kimliği ve kartın içeriği `UAT_SENARYO_KARTLARI_v1.md`'dedir; ka
 
 Kartı oynayan kişi denetim kaydına bakmaz. SYS rolündeki kişi (sahip veya yedek) gün sonunda o günün koşularının
 denetim kayıtlarını `/ayarlar/denetim-kaydi`'nde toplu kontrol eder ve sonucu bu tabloya işler; yeni yetki verilmez
-(YOL-D173). Kontrol N-ORT-4'tür: kritik işlem kullanıcı, rol, önce/sonra ve nedenle görünür. Tablonun biçimi Uygulama
+(YOL-D173). Bunun için gereken `identity.audit.read` (Critical) test ortamı S-1a paketinde SYS'deki kişiye verilir;
+paketi Sinan onaylar (YOL-D180, ROL-D30). Canlı paketi ayrı sorulur. Kontrol N-ORT-4'tür: kritik işlem kullanıcı, rol, önce/sonra ve nedenle görünür. Tablonun biçimi Uygulama
 ayrıntısıdır (geri alınabilir).
 
 | Alan | Doldurma kuralı | SENTETIK örnek |
@@ -190,11 +193,12 @@ Her gün 15 dakika (KAPANIS_PLANI §6, runbook §9.1 adım 5). Not depo dışın
 | Senaryo kartı | Kartı oynayan süreç sahibi (denetim kaydı SYS gün sonu kontrolünden sonra, §3.1); yedeği de en az bir koşuda oynar. Kritik kümedeki (P2T = Evet) kartları süreç sahipleri imzalar. | Kart "Geçti" veya "İstisna" olduğunda | YOL-D67, YOL-D165, ROL-D35, ROL-D39 |
 | Kartın kontrolü | Oynayandan farklı bir kişi | Kart imzasından önce | Uygulama ayrıntısı (geri alınabilir) |
 | Alan özeti (süreç bazında) | O alanın süreç sahibi (müdür rolü) | UAT-1 ve UAT-2 sonunda | YOL-D67 |
+| Alanın istisnalarının kapanması | O alanın süreç sahibi: kendi alanındaki geçici istisnaların kapandığını imzalar | Kesin kabulden önce, alanın son istisnası kapanınca (§7.2) | YOL-D179 |
 | Mutabakat sonucu | Mizan–alt defter: MUHM; stok: OPM (değer için MUHM) | UAT-2 sonunda | YOL-D67; rol dağılımı runbook §13 (Uygulama ayrıntısı) |
 | Geçici istisna onayı | Kaydın onaylayanı | Kayıt açılırken | YOL-D66 |
 | UAT özet raporu | Proje sorumlusu hazırlar | UAT-2 (varsa UAT-3) sonunda | Uygulama ayrıntısı (geri alınabilir) |
 | UAT son kararı (UAT çıkışı ve canlı kararı) | Proje sahibi | Özet raporundan sonra; açık geçici istisna olabilir | YOL-D67, YOL-D88, YOL-D170 |
-| Kesin kabul | Proje sahibi (Uygulama ayrıntısı, geri alınabilir; imzalayan karara bağlanmadı) | Bütün geçici istisnalar kapanınca (§7.2) | YOL-D66, YOL-D170 |
+| Kesin kabul | Proje sahibi (Sinan) | Bütün geçici istisnalar kapanınca ve süreç sahipleri kendi alanlarının istisnalarının kapandığını imzalayınca (§7.2) | YOL-D66, YOL-D170, YOL-D179 |
 
 İmza şablonu (depo dışında doldurulur):
 
@@ -216,7 +220,7 @@ Kişi adları depo dışındadır.
 | Gün sonu denetim kaydı kontrolü (§3.1) | SYS | sahip / yedek | | | |
 | Mutabakat (mizan–alt defter; stok) | MUHM; OPM | sahip | | | |
 | UAT son kararı | Proje sahibi | — | | Kabul / Ret | |
-| Kesin kabul | Proje sahibi | — | | Kesin kabul | |
+| Kesin kabul | Proje sahibi (Sinan; YOL-D179) | — | | Kesin kabul | |
 
 ## 7. Çıkış ölçütleri
 
@@ -250,15 +254,16 @@ YOL-D167).
 
 1. Geçici istisna kaydındaki bütün kalemler kapandı; istisnaya alınan ve "Engellendi" kalan her kart (İP-17 Mikro
    aktarım satırı, İP-27 ekranları, ZNC-08 `OPEN-016` kararı ve kodu dahil) koşuldu ve "Geçti" oldu.
-2. §7.1'deki 3, 5 ve 6. maddeler kesin kabul anında da sağlanıyor.
-3. Proje sahibi kesin kabulü imzaladı (§6; imzalayan Uygulama ayrıntısıdır).
+2. §7.1'deki 3, 5 ve 6. maddeler kesin kabul anında da sağlanıyor (Uygulama ayrıntısı, geri alınabilir).
+3. Her süreç sahibi kendi alanındaki geçici istisnaların kapandığını imzaladı (§6; YOL-D179).
+4. Proje sahibi (Sinan) kesin kabulü imzaladı (§6; YOL-D179, YOL-D67'deki "son karar Sinan").
 
 Kesin kabul canlı kullanımın başlamasının şartı değildir; canlı kararı §7.1'e göre verilir (YOL-D170).
 
 ## 8. Bağlantılar
 
 - Runbook §9.1 UAT, §11 geçici istisna kaydı, §13 iletişim: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md`
-- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D177)
+- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D180)
 - UAT planı: `docs/delivery/KAPANIS_PLANI_v1.md` §6
 - U01–U32 durumu: `docs/delivery/GEREKSINIM_IZLENEBILIRLIK_v1.md` (Plan s.32–37 tablosu)
 - AT-001…AT-070: `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` §29, `docs/acceptance/ACCEPTANCE_MATRIX.csv`

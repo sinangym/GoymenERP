@@ -5,15 +5,16 @@
 - Kayıt şablonu: [`UAT_KAYIT_SABLONU_v1.md`](UAT_KAYIT_SABLONU_v1.md). Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md`
   §9.1 (PR #1439 ile gelir; bu tabanda henüz yoktur).
 - Dayandığı kararlar: YOL-D67, YOL-D88, YOL-D89, YOL-D66, YOL-D68, ROL-D30, ROL-D35, ROL-D39 ve her kartta adı geçen
-  kararlar; UAT kararları YOL-D164–YOL-D177 (`docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`). Roller:
+  kararlar; UAT kararları YOL-D164–YOL-D180 (`docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`). Roller:
   `docs/delivery/ROL_YETKI_TASLAGI_v1.md` §1 (16 rol).
 
 Bu belge karar üretmez. Kartlardaki beklenen sonuçlar niteldir: tutar, oran, tolerans veya formül yazılmaz; sayısal
 değer gereken yerde "Ayarlar'daki değer" ya da "backend hesabı" denir (AGENTS.md "Formula/UI/report aynı backend
 calculator"). Kararlarda olmayan nokta **"Uygulama ayrıntısı (geri alınabilir)"** diye işaretlidir; açık nokta
 `NEEDS-SINAN` olarak Issue #1189'a yazılır. İlk taslağın altı `NEEDS-SINAN` maddesi YOL-D164–YOL-D169 ile, review
-turu 1'in dört sorusu YOL-D170–YOL-D173 ile, İP-27'nin dört sorusu YOL-D174–YOL-D177 ile yanıtlandı (§5). Depo herkese açıktır: örnekler **SENTETIK**'tir,
-kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
+turu 1'in dört sorusu YOL-D170–YOL-D173 ile, İP-27'nin dört sorusu YOL-D174–YOL-D177 ile, review turu 2'nin üç
+sorusu YOL-D178–YOL-D180 ile yanıtlandı (§5). Depo herkese açıktır: örnekler **SENTETIK**'tir, kişiler rol adıyla
+yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 ## 1. Kartın okunuşu
 
@@ -35,7 +36,7 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 | N-ORT-1 | Aynı kaydı iki kullanıcı aynı anda değiştirir; ikinci kullanıcı çatışma ve fark görür, sessizce ezilmez. | AT-005 |
 | N-ORT-2 | Kaydetme başarısız olursa (ağ kesilir) form verisi kaybolmaz; aynı işlem yeniden gönderilince çift kayıt oluşmaz. | AT-006, AT-020 |
 | N-ORT-3 | Liste boşken "kayıt yok", filtre boşken "filtreye uyan kayıt yok" ayrı görünür; yükleniyor ve hata durumları Türkçe. | AGENTS.md PR kapısı |
-| N-ORT-4 | Kritik işlem denetim kaydında kullanıcı, rol, önce/sonra ve nedenle görünür. Kartı oynayan bakmaz; SYS rolündeki kişi gün sonunda o günün koşularını `/ayarlar/denetim-kaydi`'nde toplu kontrol eder ve şablon §3.1'e işler; yeni yetki verilmez. | AT-003, YOL-D173 |
+| N-ORT-4 | Kritik işlem denetim kaydında kullanıcı, rol, önce/sonra ve nedenle görünür. Kartı oynayan bakmaz; SYS rolündeki kişi gün sonunda o günün koşularını `/ayarlar/denetim-kaydi`'nde toplu kontrol eder ve şablon §3.1'e işler; kartı oynayanlara yeni yetki verilmez. Gereken `identity.audit.read` (Critical) test ortamı S-1a paketinde SYS'deki kişiye verilir (YOL-D180; paket onayı Sinan'da, ROL-D30). | AT-003, YOL-D173, YOL-D180 |
 | N-ORT-5 | Silme yoktur: iptal/ters kayıt geçmişi korur. | AT-007, AGENTS.md |
 | N-ORT-6 | Hazırlayan kendi kaydını onaylayamaz (onay olan her kartta). | ROL-D3, ROL-D28 |
 
@@ -101,7 +102,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: mükerrer uyarısı; ikinci borç kaydı oluşmaz.
 
 **UAT-ALS-09 — Karma siparişte satır onayı** · P2T: Evet
-- Rol: ALM (hazırlar), ALMM (stok/hammadde satırı), OPM (sarf/bakım/depo satırı), GM (yatırım/bütçe dışı satır) ·
+- Rol: ALM (hazırlar), ALMM (stok/hammadde satırı), sarf/bakım/depo satırında talebi açanın bölüm sorumlusu
+  (üretim/depo için OPM; limit üstünde GM de onaylar, ALS-D136), GM (yatırım/bütçe dışı satır) ·
   U/AT: U04 / AT-004 · Karar: YOL-D72, ALS-D129, ALS-D140, ALS-D136
 - Ekran: **Henüz yok** (İP-15). "Engellendi".
 - Beklenen (gelince): her satırı türüne göre ilgili onaycı onaylar; sipariş satırların hepsi karara bağlanınca yürür;
@@ -282,7 +284,11 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: iki hesap ters yönde etkilenir; eksi bakiyeye düşüren virman reddedilir.
 
 **UAT-KSB-03 — Döviz defter değeri** · P2T: Evet
-- Rol: FIN/MUH (hazırlar), FINM (onaylar) · U/AT: U26 / AT-011 · Karar: ROL-D3
+- Rol: MUH veya MUHM (hazırlar; `accounting.normal-journal.draft.create`), MUHM veya GM (onaylar;
+  `accounting.normal-journal.draft.approve`, K) · U/AT: U26 / AT-011 · Karar: ROL-D3
+- Not: roller rol–yetki taslağının CSV'sine göre yazıldı. Taslağın onay akışları tablosu (akış 46) hazırlayan olarak
+  FIN'i gösterir, ama CSV FIN'e `accounting.normal-journal.draft.create` vermez; FIN'in hazırlaması istenirse bu
+  "taslakta eksik izin"dir ve YOL-D175'e göre `NEEDS-SINAN` olarak sorulur. FINM bu onay iznini taşımaz.
 - Ekran: `/finans/doviz-defter-degeri-hazirla` (yayında değil, İP-27), `/finans/doviz-defter-degeri-onaylari` (yayında değil, İP-27). "Engellendi"
   (açılana kadar).
 - Beklenen: kur backend'den gelir (TCMB kaynağı açılması insan kapısıdır, YOL-D114); fark kaynak fişe düşer.
@@ -299,6 +305,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Rol: FIN, FINM, GM · Karar: FNS-D124, ROL-D44 · Ekran: `/finans/krediler` (yayında değil, İP-27), `/onaylarim` kredi onayları.
   "Engellendi" (açılana kadar).
 - Beklenen: kredi kullandırımı banka bakiyesini ve kredi borcunu artırır. Not: açılış tarihli eski kullandırım runbook §14 A5.
+- Not: kredi onayı (`finance.credits.approve`) Critical'dır; rol taslağında GM ve FINM hücreleri `IK`'dır (ROL-D44).
+  Tester bu iznin S-1a paket onayında kişiye seçildiğini kontrol eder; seçilmemişse onay adımı "Engellendi" (ortam/erişim).
 
 ### 2.7 Stok sayım ve transfer (STK)
 
@@ -433,9 +441,13 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 ### 2.10 Cari, risk ve limit (RSK)
 
 **UAT-RSK-01 — Taslak cari ve tamamlık kapısı** · P2T: Evet
-- Rol: MUHM veya GM (taslak açar ve aktive eder; rol–yetki taslağında `counterparty.parties.create` ve
-  `counterparty.accounts.create` yalnız GM ve MUHM'dedir), ALM (okur, cari açamaz) · U/AT: U02 / AT-014 ·
-  Karar: KIM-D63, KIM-D65, SAT-D192
+- Rol: ALM (taslak açar; KIM-D63, YOL-D178), MUHM veya GM (aktive eder) · U/AT: U02 / AT-014 ·
+  Karar: KIM-D63, KIM-D65, YOL-D178
+- Not: rol–yetki taslağında `counterparty.parties.create` bugün yalnız GM ve MUHM'dedir (SAT-D192). YOL-D178'e göre
+  ALM'ye bu izin ayrı bir rol taslağı PR'ıyla eklenir ve S-1a paketine girer; grant Sinan'ın paket onayıyladır
+  (ROL-D30). İzni içeren paket test ortamına uygulanana kadar ALM'nin taslak açma adımı "Engellendi" (ortam/erişim)
+  yazılır; aktivasyon adımı MUHM/GM ile koşulur. Taslak açmak için başka bir izin daha gerekiyorsa YOL-D175'e göre
+  `NEEDS-SINAN` olarak sorulur.
 - Ekran: `/cari/yeni`, `/cari/:id`.
 - Beklenen: eksik kimlikli cari taslak kalır, sipariş hazırlığında kullanılabilir; fatura, irsaliye ve ödemede durur.
 - Not: kimlik eksik kapı testi kodda kısmen (İP-16).
@@ -714,7 +726,7 @@ kez onaylar (ROL-D30); taslakta eksik izin çıkarsa ayrıca sorulur (YOL-D175).
 ## 5. Yanıtlanan sorular ve kalan açıklar
 
 İlk taslağın altı `NEEDS-SINAN` maddesi (Issue #1189 yorum 7739558480), review turu 1'in dört sorusu (yorum
-7739934987) ve İP-27'nin dört sorusu (yorum 7740303026) yanıtlandı ve
+7739934987), İP-27'nin dört sorusu (yorum 7740303026) ve review turu 2'nin üç sorusu (yorum 7740816424) yanıtlandı ve
 `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`'ye yazıldı:
 
 | # | Soru (özet) | Karar | Bu belgeye etkisi |
@@ -733,6 +745,9 @@ kez onaylar (ROL-D30); taslakta eksik izin çıkarsa ayrıca sorulur (YOL-D175).
 | 12 | İP-27 ekranlarının test ortamı izinleri | YOL-D175 | S-1a rol paketi, Sinan'ın tek onayı (ROL-D30); eksik izin ayrıca sorulur |
 | 13 | Ters kayıt onay ekranının okuma servisi | YOL-D176 | MUH-03: servis yazılır, ekran kendi rotasıyla açılır |
 | 14 | Belge şablonu ekranlarının ortak üst sayfası | YOL-D177 | Hazırla ve yayımla ayrı sayfa; izin ayrımı değişmez (Ek A) |
+| 15 | Taslak cari açma: KIM-D63 ile rol taslağı (SAT-D192) | YOL-D178 | RSK-01: ALM taslak açar, MUHM/GM aktive eder; ALM izni ayrı rol taslağı PR'ıyla eklenip paket uygulanana kadar ALM adımı "Engellendi" |
+| 16 | Kesin kabulün imzalayanı | YOL-D179 | Proje sahibi (Sinan); süreç sahipleri kendi alanlarındaki istisnaların kapandığını imzalar (şablon §6, §7.2) |
+| 17 | SYS'nin `identity.audit.read` izni test paketinde | YOL-D180 | N-ORT-4: test ortamı S-1a paketinde SYS'deki kişiye verilir; canlı paketi ayrı sorulur |
 
 Bu belgede açık `NEEDS-SINAN` kalmadı. Önceden açık olanlar sürer ve bu belge onları kapatmaz: `OPEN-016` (U29,
 ZNC-08), `OPEN-017` (RPO/RTO, ZNC-06). Yeni bir açık çıkarsa (ör. İP-27 ekranlarında rol–yetki taslağında eksik izin,
@@ -741,7 +756,7 @@ YOL-D175) Issue #1189'a `NEEDS-SINAN` olarak yazılır.
 ## 6. Bağlantılar
 
 - Kayıt şablonu: `docs/operations/UAT_KAYIT_SABLONU_v1.md`
-- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D177)
+- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D180)
 - Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md` §9.1, §11, §14
 - UAT planı: `docs/delivery/KAPANIS_PLANI_v1.md` §6; birleşik liste: `docs/delivery/CANLI_ONCESI_BIRLESIK_IS_LISTESI_v1.md`
 - U01–U32: `docs/delivery/GEREKSINIM_IZLENEBILIRLIK_v1.md`; AT-001…070: `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` §29

@@ -1,6 +1,6 @@
-# Sinan Kararları — 15 Aralık 2026 (UAT: şirket ayrımı kartları, kritik kart kümesi, 3 Ocak canlı kontrolü, kodda olmayan ekranlar, Mikro aktarım satırı, UAT-2 kanıtlarının saklanması, iki aşamalı kabul, açık karara bağlı kart, yayında olmayan ekranlar, gün sonu denetim kaydı kontrolü, İP-27 takvimi ve izinleri)
+# Sinan Kararları — 15 Aralık 2026 (UAT: şirket ayrımı kartları, kritik kart kümesi, 3 Ocak canlı kontrolü, kodda olmayan ekranlar, Mikro aktarım satırı, UAT-2 kanıtlarının saklanması, iki aşamalı kabul, açık karara bağlı kart, yayında olmayan ekranlar, gün sonu denetim kaydı kontrolü, İP-27 takvimi ve izinleri, taslak cari açma izni, kesin kabulün imzalayanı, test paketinde denetim kaydı okuma izni)
 
-Bu belge önceki karar dosyalarını silmez; YOL-D164–YOL-D177'yi ekler. Değiştirilen veya ayrıntılandırılan önceki
+Bu belge önceki karar dosyalarını silmez; YOL-D164–YOL-D180'i ekler. Değiştirilen veya ayrıntılandırılan önceki
 hükümler yalnız şunlardır; her biri ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan bir cümleyle de
 yazılıdır:
 
@@ -17,6 +17,9 @@ yazılıdır:
   İP-27'yi açar; YOL-D174 açma PR'larının 24 Aralık 2026'ya kadar birleşmesini ve 26–27 Aralık prova-2'de denenmesini
   ister (YOL-D140'taki 24 Aralık kod kesimiyle aynı), 28–30 Aralık yalnız düzeltmeler ve kanıtı geç kalan ekranlar
   içindir; yetişmeyen ekran YOL-D167 yolundan gider.
+- **SAT-D192** (cari yönetimi Muhasebe Müdürü + GM) ve rol–yetki taslağındaki `counterparty.parties.create` satırı:
+  YOL-D178 taslak cari açmada daha yeni KIM-D63'ün geçerli olduğunu belirler; ALM'ye cari oluşturma izni rol
+  taslağına ve S-1a paketine eklenir, aktivasyon MUHM/GM'de kalır.
 
 Diğer bütün hükümler geçerlidir; özellikle YOL-D64 (para ve adette fark toleransı 0, durdurma koşulları), YOL-D66'nın
 geçici istisna kaydının içeriği (sahibi, son tarihi, etkilediği kayıt, onaylayanı; süresi dolanın GM'ye uyarısı),
@@ -24,14 +27,16 @@ YOL-D67'nin öteki kabul ölçütleri (açık P0/P1 yok, mizan–alt defter ve s
 karar Sinan), YOL-D88 ve YOL-D89 (canlıya SENTETIK veri girmez) aynen sürer. Kişi adları ve kişi–rol eşlemesi depoya
 girmez (`SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK_EK1.md` Sınırlar); kişi–nöbet eşlemesi için YOL-D87 sürer.
 
-**Kaynak:** Sinan, 15 Aralık 2026, Claude oturumunda kart soruları; iki tur. İlk tur (#1–#6):
+**Kaynak:** Sinan, 15 Aralık 2026, Claude oturumunda kart soruları; dört tur. İlk tur (#1–#6):
 `docs/operations/UAT_SENARYO_KARTLARI_v1.md` §5'teki altı `NEEDS-SINAN` maddesi (İP-11); yanıtlar Issue #1189 yorum
 7739558480'de (15:10:02 UTC, yorum saati). İkinci tur (#7–#10): UAT belgelerinin review turu 1'de çıkan dört soru;
 yanıtlar Issue #1189 yorum 7739934987'de (15:22:15 UTC, yorum saati; yorumda 1–4 diye numaralıdır). Üçüncü tur
 (#11–#14): İP-27'nin (#9) takvimi, izinleri ve iki ekranı; yanıtlar Issue #1189 yorum 7740303026'da (15:33:38 UTC,
 yorum saati; yorumda 1–4 diye numaralıdır). Aynı yorum İP-27'nin altı K3 PR ile yürüyeceğini ve sırasını bilgi olarak
 yazar (finans → alış faturası → stok maliyeti → fason/plan üstü/üretim → muhasebe kurulum + ters kayıt → ayarlar + cari
-bağlama); bu sıra bir soru yanıtı değildir, karar satırı olarak yazılmadı. Üç yorum da
+bağlama); bu sıra bir soru yanıtı değildir, karar satırı olarak yazılmadı. Dördüncü tur (#15–#17): UAT belgelerinin
+review turu 2'de çıkan üç soru; yanıtlar Issue #1189 yorum 7740816424'te (15:50:09 UTC, yorum saati; yorumda 1–3 diye
+numaralıdır). Yorum, yanıtların YOL-D178–YOL-D180 olarak bu dosyaya yazılacağını da belirtir. Dört yorum da
 `NEEDS-SINAN + SINAN-CEVAP` olarak kayıtlıdır. Seçilen seçeneklerin adları ve açıklamaları yorumlardaki gibi aynen
 aktarılır. Yorumlar seçilmeyen seçenekleri yalnız adlarıyla kaydetti; açıklamaları kayıtlı olmadığından burada yalnız
 adları yazılıdır.
@@ -39,7 +44,8 @@ adları yazılıdır.
 **Kimlik kontrolü:** YOL-D serisinde en yüksek kimlik `origin/main`'de YOL-D128, `origin/claude/tren-12`'de YOL-D144;
 açık PR'ların (19) `origin/main`'e göre diff'lerinde `YOL-D1[5-9][0-9]` arandı, yalnız #1439'da YOL-D145–YOL-D163
 geçiyor. Bu belge YOL-D164'ten başlar. İkinci tur için açık PR'ların diff'lerinde `YOL-D1[7-9][0-9]` yeniden arandı
-(15 Aralık 2026); hiçbirinde geçmiyor, YOL-D170–YOL-D177 boştur.
+(15 Aralık 2026); hiçbirinde geçmiyor, YOL-D170–YOL-D177 boştur. Dördüncü tur için aynı arama yinelendi (15 Aralık
+2026); YOL-D178–YOL-D180 boştur.
 
 **Birleşme sırası bağımlılığı.** YOL-D154 (eski sistemin 2027 sonuna kadar salt okunur kalması) ve YOL-D157 yalnız
 PR #1439'dadır; bu belge onlara dayandığı için #1439'dan önce `main`'e girmez.
@@ -54,14 +60,17 @@ PR #1439'dadır; bu belge onlara dayandığı için #1439'dan önce `main`'e gir
 | 4 | 30 Aralık'ta kodda olmayan ekran açıkları kalırsa UAT çıkışı (YOL-D140) | **Geçici istisna kaydıyla geçer** | "Eksik kart "Engellendi" yazılır, YOL-D66 geçici istisna kaydına sahibi ve bitiş tarihiyle girer; P0/P1 değilse çıkışı durdurmaz. Para/stok/yetki kaybına yol açan eksik P1 sayılır." (Seçilmeyen: "Hepsi bitmeden geçmez".) |
 | 5 | KAPANIS §6 "Mikro aktarım satırı" (İP-17 henüz yok) | **"Engellendi" + geçici istisna** | "Kart Engellendi yazılır ve istisna kaydına girer; Ocak'ta Mikro'ya elle aktarım yolu kullanılır, İP-17 bitince kart koşar." (Seçilmeyen: "Çıkış koşulundan çıkar".) |
 | 6 | UAT-2 kanıtları ve bulgu kaydı (gerçek veri, repo dışı) | **Şirket içi ortak klasör, 2027 sonuna kadar** | "Proje sorumlusunun yönettiği ortak klasörde, ekran görüntüsü ve imzalı tutanaklarla; eski sistemin salt okunur kaldığı süre (YOL-D154) kadar saklanır." (Seçilmeyenler: "Aynı yer, 10 yıl"; "Sonra karar".) |
-| 7 | YOL-D66 ("geçici istisna kapanmadan prova/kabul tamam sayılmaz") ile YOL-D167/D168 (istisna açıkken UAT çıkışı) nasıl bağdaşsın? | **İki aşama** | "UAT çıkışı ve canlı kararı açık istisnayla verilebilir (D167); 'kesin kabul' bütün istisnalar kapanınca yazılır (D66). İkisi de korunur." (Seçilmeyenler: "D167 D66'yı daraltır"; "D66 geçerli".) |
-| 8 | ZNC-08 (U29) açık karar OPEN-016 yüzünden koşulamıyor; UAT'de nasıl işlensin? | **D167 gibi işlensin** | "Kart 'Engellendi' yazılır ve geçici istisna kaydına girer; OPEN-016 açık kalır, karar ve kod gelince kart koşulur; P0/P1 değilse çıkışı durdurmaz." (Seçilmeyenler: "OPEN-016'yı şimdi soralım"; "UAT kapsamından çıkar".) |
-| 9 | Kodda rotası olan ama sunucuda yayında olmayan (staged, ImplementationAvailable=false) ekranlar | **30 Aralık'a kadar aç** | "Yeni bir İP açılır; her ekran kabul kanıtıyla (gerçek SQL + tarayıcı) normal sunucuda yayına alınır, önce para/stok kartları; yetişmeyen D167'ye göre 'Engellendi' + istisna." (Seçilmeyenler: "Yalnız para/stok olanlar"; "Açılmasın".) |
-| 10 | Kartlardaki audit kontrolü (identity.audit.read yalnız SYS'de) | **SYS toplu kontrol** | "Kartı oynayan kişi audit'e bakmaz; SYS rolündeki kişi gün sonunda o günün koşularının denetim kayıtlarını toplu kontrol eder ve şablona işler. Yeni yetki verilmez." (Seçilmeyenler: "Müdür rollerine izin"; "Audit kontrolü kaldır".) |
-| 11 | İP-27: ekranlar ne zamana kadar açılsın? | **24 Aralık, prova-2'de dene** | "Bütün açma PR'ları 24 Aralık'a kadar birleşir; 26–27 Aralık prova-2 bunları da dener. 28–30 Aralık yalnız düzeltmeler ve kanıtı geç kalan ekranlar için kullanılır." (Seçilmeyenler: "30 Aralık'a kadar serbest"; "Yalnız para/stok 24 Aralık'a".) |
-| 12 | İP-27: test ortamında (prova-2/UAT) bu ekranların izinleri nereden gelsin? | **Onaylı rol paketi** | "İzinler rol taslağına göre S-1a rol paketinde bulunur; sen paketi test ortamı için bir kez onaylarsın (ROL-D30). Taslakta eksik izin çıkarsa ayrıca sorulur." (Seçilmeyen: "Ayrı prova listesi".) Yorumdaki ek: "Grant insan kapısı olarak kalır." |
-| 13 | İP-27: ters kayıt onay ekranının okuma servisi eksik | **Eksik servisi yaz** | "Eksik okuma servisi eklenir ve ekran kendi rotasıyla açılır." (Seçilmeyen: "Onaylarım'a taşı".) |
-| 14 | İP-27: belge şablonu ekranlarında izinsiz ortak üst sayfa | **Her iş ayrı sayfa** | "Hazırla ve yayımla ayrı sayfalar olur; her birini kendi izni açar. İzin ayrımı değişmez." (Seçilmeyen: "Yayımla, hazırla'nın altında".) |
+| 7 | YOL-D66 ("geçici istisna kapanmadan prova/kabul tamam sayılmaz") ile YOL-D167/D168 (istisna açıkken UAT çıkışı) nasıl bağdaşsın? | **İki aşama (Önerilen)** | "UAT çıkışı ve canlı kararı açık istisnayla verilebilir (D167); 'kesin kabul' bütün istisnalar kapanınca yazılır (D66). İkisi de korunur." (Seçilmeyenler: "D167 D66'yı daraltır"; "D66 geçerli".) |
+| 8 | ZNC-08 (U29) açık karar OPEN-016 yüzünden koşulamıyor; UAT'de nasıl işlensin? | **D167 gibi işlensin (Önerilen)** | "Kart 'Engellendi' yazılır ve geçici istisna kaydına girer; OPEN-016 açık kalır, karar ve kod gelince kart koşulur; P0/P1 değilse çıkışı durdurmaz." (Seçilmeyenler: "OPEN-016'yı şimdi soralım"; "UAT kapsamından çıkar".) |
+| 9 | Kodda rotası olan ama sunucuda yayında olmayan (staged, ImplementationAvailable=false) ekranlar | **30 Aralık'a kadar aç (Önerilen)** | "Yeni bir İP açılır; her ekran kabul kanıtıyla (gerçek SQL + tarayıcı) normal sunucuda yayına alınır, önce para/stok kartları; yetişmeyen D167'ye göre 'Engellendi' + istisna." (Seçilmeyenler: "Yalnız para/stok olanlar"; "Açılmasın".) |
+| 10 | Kartlardaki audit kontrolü (identity.audit.read yalnız SYS'de) | **SYS toplu kontrol (Önerilen)** | "Kartı oynayan kişi audit'e bakmaz; SYS rolündeki kişi gün sonunda o günün koşularının denetim kayıtlarını toplu kontrol eder ve şablona işler. Yeni yetki verilmez." (Seçilmeyenler: "Müdür rollerine izin"; "Audit kontrolü kaldır".) |
+| 11 | İP-27: ekranlar ne zamana kadar açılsın? | **24 Aralık, prova-2'de dene (Önerilen)** | "Bütün açma PR'ları 24 Aralık'a kadar birleşir; 26–27 Aralık prova-2 bunları da dener. 28–30 Aralık yalnız düzeltmeler ve kanıtı geç kalan ekranlar için kullanılır." (Seçilmeyenler: "30 Aralık'a kadar serbest"; "Yalnız para/stok 24 Aralık'a".) |
+| 12 | İP-27: test ortamında (prova-2/UAT) bu ekranların izinleri nereden gelsin? | **Onaylı rol paketi (Önerilen)** | "İzinler rol taslağına göre S-1a rol paketinde bulunur; sen paketi test ortamı için bir kez onaylarsın (ROL-D30). Taslakta eksik izin çıkarsa ayrıca sorulur." (Seçilmeyen: "Ayrı prova listesi".) Yorumdaki ek: "Grant insan kapısı olarak kalır." |
+| 13 | İP-27: ters kayıt onay ekranının okuma servisi eksik | **Eksik servisi yaz (Önerilen)** | "Eksik okuma servisi eklenir ve ekran kendi rotasıyla açılır." (Seçilmeyen: "Onaylarım'a taşı".) |
+| 14 | İP-27: belge şablonu ekranlarında izinsiz ortak üst sayfa | **Her iş ayrı sayfa (Önerilen)** | "Hazırla ve yayımla ayrı sayfalar olur; her birini kendi izni açar. İzin ayrımı değişmez." (Seçilmeyen: "Yayımla, hazırla'nın altında".) |
+| 15 | KIM-D63 ("satınalmacı yeni cariyi taslak açar; aktivasyon MUHM/GM'de") ile rol taslağı (`counterparty.parties.create` yalnız MUHM ve GM'de, SAT-D192) çelişiyor; hangisi geçerli? | **ALM'ye izin eklensin (Önerilen)** | "KIM-D63 geçerli olur: rol taslağında ALM'ye cari oluşturma izni eklenir ve S-1a paketine girer. Aktivasyon MUHM/GM'de kalır, eksik cari taslakta bekler." (Seçilmeyen: "Yalnız MUHM/GM açar".) Yorumdaki ek: "Grant, Sinan'ın paket onayıyla uygulanır (ROL-D30)." |
+| 16 | Kesin kabul kaydını (YOL-D170) kim imzalasın? | **Proje sahibi (Sinan) (Önerilen)** | "Süreç sahipleri kendi alanlarındaki istisnaların kapandığını imzalar; kesin kabulü proje sahibi verir. Bu, YOL-D67'deki 'son karar Sinan' kuralıyla aynıdır." (Seçilmeyenler: "GM"; "Proje sorumlusu + GM".) |
+| 17 | `identity.audit.read` (Critical, rol taslağında IK) test ortamı S-1a paketinde SYS'ye verilsin mi (YOL-D173 gün sonu audit kontrolü)? | **Evet, test paketinde (Önerilen)** | "identity.audit.read test ortamı S-1a paketinde SYS'deki kişiye verilir; paketi sen onaylarsın (ROL-D30). Canlı paketi ayrı sorulur." (Seçilmeyenler: "Test + canlı paketinde"; "Verilmesin".) |
 
 ## Kararlar
 
@@ -81,10 +90,13 @@ PR #1439'dadır; bu belge onlara dayandığı için #1439'dan önce `main`'e gir
 | YOL-D175 | İP-27 ekranlarının test ortamındaki izinleri (#12; ROL-D30'u uygular) | Test ortamında (prova-2/UAT) bu ekranların izinleri rol–yetki taslağına göre S-1a rol paketinde bulunur; Sinan paketi test ortamı için bir kez onaylar (ROL-D30). Taslakta eksik izin çıkarsa ayrıca sorulur. Grant insan kapısı olarak kalır. | Kayıt şablonu §2 (rol paketi), senaryo kartları Ek A |
 | YOL-D176 | Ters kayıt onay ekranı (#13; İP-27) | Ters kayıt öneri onay ekranının eksik okuma servisi (öneriyi kimliğiyle okuyan GET) yazılır; `/muhasebe/ters-kayit-onay/:proposalId` ekranı Onaylarım'a taşınmaz, kendi rotasıyla açılır. | Senaryo kartları MUH-03, Ek A |
 | YOL-D177 | Belge şablonu ekranları (#14; İP-27) | Belge şablonu ekranlarında izinsiz ortak üst sayfa kalmaz: hazırla ve yayımla ayrı sayfalar olur; her birini kendi izni açar. İzin ayrımı (hazırla / yayımla) değişmez. | Senaryo kartları Ek A (Ayarlar satırları) |
+| YOL-D178 | Taslak cari açma izni (#15; KIM-D63 ile SAT-D192/rol taslağı çelişkisini çözer) | Bu karar taslak cari açmada KIM-D63'ün SAT-D192'ye ve rol–yetki taslağındaki `counterparty.parties.create` satırına (yalnız GM ve MUHM) üstün olduğunu belirler: satınalmacı (ALM) yeni cariyi taslak açar. Rol–yetki taslağında ALM'ye `counterparty.parties.create` izni eklenir ve izin S-1a paketine girer. Aktivasyon MUHM/GM'de kalır; eksik cari taslakta bekler. Grant, Sinan'ın paket onayıyla uygulanır (ROL-D30). Rol–yetki taslağının (`ROL_YETKI_TASLAGI_v1.md`/`.csv`) güncellenmesi ayrı bir rol taslağı PR'ıyla yapılır; bu dosyanın PR'ı taslağa dokunmaz. | Rol–yetki taslağı (ayrı PR), S-1a paketi, senaryo kartları RSK-01 |
+| YOL-D179 | Kesin kabulün imzalayanı (#16; YOL-D170'i ayrıntılandırır, YOL-D67'yi uygular) | Kesin kabul kaydını proje sahibi (Sinan) imzalar. Süreç sahipleri kendi alanlarındaki geçici istisnaların kapandığını imzalar; kesin kabulü proje sahibi verir. Bu, YOL-D67'deki "son karar Sinan" kuralıyla aynıdır. | Kayıt şablonu §6, §7.2 |
+| YOL-D180 | Test paketinde denetim kaydı okuma izni (#17; YOL-D173'ü uygular, ROL-D30) | `identity.audit.read` (Critical; rol taslağında SYS hücresi `IK`) test ortamı S-1a paketinde SYS rolündeki kişiye verilir; paketi Sinan onaylar (ROL-D30). Canlı paketi ayrı sorulur. | Kayıt şablonu §2 (rol paketi), §3.1; senaryo kartları N-ORT-4 |
 
 ## Sınırlar
 
-- Bu dosya yalnız yukarıdaki on dört yanıtı kaydeder. UAT belgelerindeki "Uygulama ayrıntısı (geri alınabilir)" işaretli
+- Bu dosya yalnız yukarıdaki on yedi yanıtı kaydeder. UAT belgelerindeki "Uygulama ayrıntısı (geri alınabilir)" işaretli
   noktalar (kontrol eden kişi, özet raporu, kimlik biçimleri, U16–U20 motor sırası, kartın para/stok/yetki sınıflaması)
   karar değildir.
 - YOL-D169 yalnız UAT kanıtları ve bulgu kaydı içindir; genel saklama/imha politikası ve 2027 sonrası akıbet
@@ -93,7 +105,9 @@ PR #1439'dadır; bu belge onlara dayandığı için #1439'dan önce `main`'e gir
 - YOL-D164 canlıda ikinci şirket açmaz; YOL-D56'daki diğer grup şirketlerinin eklenmesi ayrı karardır. YOL-D164
   ROL-D39'u değiştirmez: ilk atama paketinin yalnız pilot şirketi kapsaması sürer; ikinci şirketteki rol ataması ayrı
   paket onayıdır (ROL-D30).
-- YOL-D170 kesin kabul kaydının biçimini ve imzalayanını belirlemez; kayıt şablonundaki satırı Uygulama ayrıntısıdır.
+- YOL-D170 kesin kabul kaydının biçimini belirlemez; kayıt şablonundaki satırın biçimi Uygulama ayrıntısıdır.
+  İmzalayan YOL-D179 ile karara bağlandı (proje sahibi; süreç sahipleri kendi alanlarındaki istisnaların kapandığını
+  imzalar).
 - YOL-D171 `OPEN-016`'yı kapatmaz ve U29 için bir politika seçmez; `OPEN-016` açıktır.
 - YOL-D172 hiçbir role izin vermez, grant veya Critical değiştirmez; GOV-D21 ve YOL-D140'taki merge dondurma günleri ve
   K3'teki iki bağımsız exact-head review aynen sürer. İP-27'nin birleşik iş listesine ve KAPANIS_PLANI'na eklenmesi bu
@@ -103,10 +117,17 @@ PR #1439'dadır; bu belge onlara dayandığı için #1439'dan önce `main`'e gir
 - YOL-D175 kimseye izin vermez: rol paketinin test ortamı onayı Sinan'ındır (ROL-D30); taslakta eksik izin çıkarsa
   `NEEDS-SINAN` olarak sorulur, tahminle pakete eklenmez. Canlı grant insan kapısıdır.
 - YOL-D176 ve YOL-D177 yeni izin adı açmaz ve izin ayrımını değiştirmez; yalnız ekranın açılma yolunu belirler.
-- YOL-D173 SYS'ye yeni izin vermez; SYS'nin denetim kaydı okuma izni rol–yetki taslağındaki işaretiyle ve ilk atama
-  paketinin onayıyla (ROL-D30) gelir.
+- YOL-D173 SYS'ye yeni izin vermez. SYS'nin denetim kaydı okuma izni (`identity.audit.read`, Critical, taslakta
+  `IK`) yalnız test ortamı S-1a paketi için YOL-D180 ile karara bağlandı; grant Sinan'ın paket onayıyla uygulanır
+  (ROL-D30). Canlı paketinde bu iznin SYS'ye verilip verilmeyeceği ayrı sorulur; bu dosya canlı paketi için karar
+  vermez.
+- YOL-D178 izni kendiliğinden vermez: ALM'nin `counterparty.parties.create` izni rol taslağına ayrı bir rol taslağı
+  PR'ıyla eklenir ve grant Sinan'ın paket onayıyla uygulanır (ROL-D30). Aktivasyon izni (MUHM/GM) değişmez.
+  Taslak cari açmak için ALM'ye başka bir izin (ör. `counterparty.accounts.create`) de gerekiyorsa bu karar onu
+  vermez; YOL-D175'e göre `NEEDS-SINAN` olarak ayrıca sorulur.
+- YOL-D179 kesin kabulün zamanını ve şartlarını değiştirmez (YOL-D66, YOL-D170).
 - YOL-D166 canlıda okuma için kişilere ek yetki vermez; 3 Ocak'ta kullanılan yetkiler canlı rol paketindedir (ROL-D30).
-- Bu dosya kod, test, seed, sözleşme, rol–yetki taslağı, `KARAR_SICILI` veya `ACIK_KARARLAR` değiştirmez; hiçbir
-  `OPEN-*` kapatılmaz (`OPEN-016`, `OPEN-017` açıktır).
+- Bu dosya kod, test, seed, sözleşme, rol–yetki taslağı, `KARAR_SICILI` veya `ACIK_KARARLAR` değiştirmez (YOL-D178'in
+  rol taslağı değişikliği ayrı PR'dadır); hiçbir `OPEN-*` kapatılmaz (`OPEN-016`, `OPEN-017` açıktır).
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
   aktivasyonu, `OPEN-*` kapatma ve `.claude/settings.json`.
