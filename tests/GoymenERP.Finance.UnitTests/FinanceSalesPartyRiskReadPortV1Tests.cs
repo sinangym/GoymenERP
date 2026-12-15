@@ -232,7 +232,9 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
 
         Assert.Equal(FinanceSalesPartyRiskReadPortV1.DocumentaryRiskSource, answer.DocumentaryRisk!.Source);
-        AssertAmounts(answer.DocumentaryRisk, new(Try, 90m), new(Usd, 12m));
+        // SINAN-CEVAP 7697199223 item 3: the bounced 50 is within the TRY receivable of 100; the protested USD note has no USD
+        // receivable to back it, so it counts 0 (the USD in the portfolio keeps its 5).
+        AssertAmounts(answer.DocumentaryRisk, new(Try, 90m), new(Usd, 5m));
         // The receivable stays gross; Sales takes the covered part out of the balance.
         Assert.Equal([new SalesPartyRiskAmountV1(Try, 100m)], answer.OpenReceivables.Amounts);
     }
@@ -636,6 +638,234 @@ public sealed class FinanceSalesPartyRiskReadPortV1Tests
         var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
         Assert.Equal((SalesPartyRiskFigureStateV1.Unavailable, FinanceSalesPartyRiskReadPortV1.OpenItemUnreadable),
             (answer.OpenReceivables.State, answer.OpenReceivables.ReasonCode));
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla", applying 7696971544 item 1): a bounced / protested instrument with
+    /// no item link of its own counts at most the account's open receivable in its currency, oldest dishonour first; the same
+    /// capped amount is its covering part.
+    /// </summary>
+    private static CustomerInstrumentRow Dishonoured(string amount, DateOnly dishonouredOn, Guid? currency = null,
+        int? openingStatus = null, CustomerInstrumentStatus status = CustomerInstrumentStatus.Bounced) => new()
+    {
+        Id = Guid.NewGuid(), CompanyId = Company, Version = 2, Kind = status == CustomerInstrumentStatus.Protested ? 2 : 1,
+        Status = (int)status, OpeningStatus = openingStatus, OpeningOn = openingStatus is null ? null : new DateOnly(2026, 9, 1),
+        PartyId = Party, CompanyAccountId = Account, SerialNumber = "SENTETIK-" + Guid.NewGuid().ToString("N")[..8],
+        Drawer = "SENTETIK", BankName = "SENTETIK BANKA", DueOn = new DateOnly(2026, 11, 1), ReceivedOn = new DateOnly(2026, 8, 1),
+        CurrencyId = currency ?? Try, AmountText = amount, ProfileId = "SENTETIK-profile", ProfileVersion = "1",
+        StatusChangedOn = dishonouredOn, ReceivedBy = "SENTETIK", UpdatedBy = "SENTETIK",
+    };
+
+    [Theory]
+    [InlineData("100.00", "100")]
+    [InlineData("70.00", "70")]
+    [InlineData("0.00", "0")]
+    public async Task A_plain_bounced_cheque_counts_at_most_the_open_receivable_and_falls_as_the_customer_pays(string outstanding,
+        string risk)
+    {
+        // Invoice 100 + bounced cheque 100 -> 100; the customer pays 30 -> 70; all paid -> 0 (no status step).
+        await using var run = await Run.CreateAsync([Row("100.00", outstanding)], payments: [],
+            instruments: [Dishonoured("100.00", new DateOnly(2026, 11, 20))]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        var expected = decimal.Parse(risk, System.Globalization.CultureInfo.InvariantCulture);
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, expected));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, expected));
+    }
+
+    [Fact]
+    public async Task Two_unlinked_dishonoured_cheques_share_the_open_receivable_oldest_first_and_only_in_their_own_currency()
+    {
+        // 60 (older) and 50 with an open receivable of 80 -> 60 + 20; a USD receivable never backs a TRY cheque.
+        var older = Dishonoured("60.00", new DateOnly(2026, 11, 10));
+        var newer = Dishonoured("50.00", new DateOnly(2026, 11, 20));
+        await using var run = await Run.CreateAsync([Row("80.00", "80.00"), Row("500.00", "500.00", currency: Usd)], payments: [],
+            instruments: [newer, older]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 80m));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 80m));
+        // #1365 review B P3-3: the order is per cheque (the totals cannot show it) — the older takes its whole 60, the newer
+        // what is left (20); with the days swapped the older 50 takes 50 and the newer 60 only 30.
+        Assert.Equal([(older.Id, "60"), (newer.Id, "20")], await PerChequeAsync(run, older.Id, newer.Id));
+        var olderSmall = Dishonoured("50.00", new DateOnly(2026, 11, 10));
+        var newerLarge = Dishonoured("60.00", new DateOnly(2026, 11, 20));
+        await using var swapped = await Run.CreateAsync([Row("80.00", "80.00")], payments: [], instruments: [newerLarge, olderSmall]);
+        Assert.Equal([(olderSmall.Id, "50"), (newerLarge.Id, "30")], await PerChequeAsync(swapped, olderSmall.Id, newerLarge.Id));
+        // Same dishonour day: the earlier due date goes first.
+        var dueFirst = Dishonoured("60.00", new DateOnly(2026, 11, 10));
+        dueFirst.DueOn = new DateOnly(2026, 10, 1);
+        var dueLater = Dishonoured("50.00", new DateOnly(2026, 11, 10));
+        await using var byDue = await Run.CreateAsync([Row("80.00", "80.00")], payments: [], instruments: [dueLater, dueFirst]);
+        Assert.Equal([(dueFirst.Id, "60"), (dueLater.Id, "20")], await PerChequeAsync(byDue, dueFirst.Id, dueLater.Id));
+        // Without a TRY receivable the TRY cheque counts 0 even though the account owes in USD.
+        await using var otherCurrency = await Run.CreateAsync([Row("500.00", "500.00", currency: Usd)], payments: [],
+            instruments: [Dishonoured("60.00", new DateOnly(2026, 11, 10))]);
+        AssertAmounts((await otherCurrency.Port(Company).ReadPartyRiskAsync(Party, Account)).DocumentaryRisk!,
+            new SalesPartyRiskAmountV1(Try, 0m));
+    }
+
+    /// <summary>
+    /// SINAN-CEVAP 7704604342 item 1 (extends 7699654748): the receivable a same-customer, same-currency cheque in the portfolio
+    /// or at the bank (the covering part's portfolio / bank instruments) already covers comes off the live bounced cheque's
+    /// pool before the oldest-first share-out. Sales: risk = max(0, balance − covering) + documentary — counted once.
+    /// </summary>
+    [Theory]
+    [InlineData("100.00", "0", "100")]
+    [InlineData("60.00", "40", "100")]
+    public async Task A_covering_portfolio_cheque_takes_its_receivable_out_of_the_live_bounced_cheques_pool(string portfolio,
+        string bouncedCounts, string documentary)
+    {
+        // Golden: invoice 100, bounced 100, portfolio 100 -> 100 (it was 200).
+        var bounced = Dishonoured("100.00", new DateOnly(2026, 11, 20));
+        var inPortfolio = Dishonoured(portfolio, new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.InPortfolio);
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00")], payments: [], instruments: [bounced, inPortfolio]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        var expected = decimal.Parse(documentary, System.Globalization.CultureInfo.InvariantCulture);
+        AssertAmounts(answer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 100m));
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, expected));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, expected));
+        Assert.Equal([(bounced.Id, bouncedCounts)], await PerChequeAsync(run, bounced.Id));
+        // The Sales formula with these figures: max(0, 100 − 100) + 100 = 100; the portfolio cheque is deducted once.
+        Assert.Equal(100m, Math.Max(0m, 100m - expected) + expected);
+    }
+
+    [Fact]
+    public async Task Only_a_same_currency_live_portfolio_or_bank_cheque_takes_its_receivable_out_of_the_pool()
+    {
+        // A USD portfolio cheque, an endorsed one (its receivable closed at the endorsement) and an opening portfolio cheque whose
+        // receivable the opening closed cover nothing of the TRY invoice: the bounced cheque keeps its 100.
+        var bounced = Dishonoured("100.00", new DateOnly(2026, 11, 20));
+        var usd = Dishonoured("100.00", new DateOnly(2026, 11, 1), currency: Usd, status: CustomerInstrumentStatus.InPortfolio);
+        var endorsedCheque = Dishonoured("100.00", new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.Endorsed);
+        endorsedCheque.EndorseePartyId = Guid.NewGuid();
+        endorsedCheque.EndorseeCompanyAccountId = Guid.NewGuid();
+        var openingClosed = Dishonoured("100.00", new DateOnly(2026, 9, 1), openingStatus: (int)CustomerInstrumentStatus.InPortfolio,
+            status: CustomerInstrumentStatus.InPortfolio);
+        await using var run = await Run.CreateAsync([Row("100.00", "100.00")], payments: [],
+            instruments: [bounced, usd, endorsedCheque, openingClosed]);
+
+        Assert.Equal([(bounced.Id, "100")], await PerChequeAsync(run, bounced.Id));
+        // At the bank (not yet collected) covers like the portfolio.
+        var atBank = Dishonoured("30.00", new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.AtBankForCollection);
+        atBank.TreasuryAccountId = Guid.NewGuid();
+        var second = Dishonoured("100.00", new DateOnly(2026, 11, 20));
+        await using var bank = await Run.CreateAsync([Row("100.00", "100.00")], payments: [], instruments: [second, atBank]);
+        Assert.Equal([(second.Id, "70")], await PerChequeAsync(bank, second.Id));
+    }
+
+    [Fact]
+    public async Task Two_live_bounced_cheques_share_what_the_covering_cheques_leave_oldest_first()
+    {
+        // Invoice 150, portfolio 50 -> pool 100; older bounced 60 takes 60, newer 70 takes 40.
+        var older = Dishonoured("60.00", new DateOnly(2026, 11, 10));
+        var newer = Dishonoured("70.00", new DateOnly(2026, 11, 20));
+        var inPortfolio = Dishonoured("50.00", new DateOnly(2026, 11, 1), status: CustomerInstrumentStatus.InPortfolio);
+        await using var run = await Run.CreateAsync([Row("150.00", "150.00")], payments: [], instruments: [newer, inPortfolio, older]);
+
+        Assert.Equal([(older.Id, "60"), (newer.Id, "40")], await PerChequeAsync(run, older.Id, newer.Id));
+        AssertAmounts((await run.Port(Company).ReadPartyRiskAsync(Party, Account)).DocumentaryRisk!,
+            new SalesPartyRiskAmountV1(Try, 150m));
+    }
+
+    [Fact]
+    public async Task A_receivable_item_held_by_a_linked_instrument_never_backs_an_unlinked_dishonoured_cheque()
+    {
+        // The opening re-opened receivable (80 open) belongs to its own bounced cheque (SINAN-CEVAP 7696971544 item 1: 100 - 20
+        // collected = 80); the plain bounced cheque has only the invoice of 30 to stand on.
+        var opening = Dishonoured("100.00", new DateOnly(2026, 11, 5), openingStatus: (int)CustomerInstrumentStatus.InPortfolio);
+        var reopened = Row("100.00", "80.00");
+        reopened.SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
+        reopened.SourceId = opening.Id;
+        var plain = Dishonoured("90.00", new DateOnly(2026, 11, 1));
+        await using var run = await Run.CreateAsync([reopened, Row("30.00", "30.00")], payments: [], instruments: [opening, plain]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        AssertAmounts(answer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 110m));
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 110m));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 110m));
+    }
+
+    [Fact]
+    public async Task A_linked_KarsiliksizEvrak_item_is_left_out_of_the_pool_of_the_unlinked_cheques()
+    {
+        var opening = Dishonoured("50.00", new DateOnly(2026, 9, 1), openingStatus: (int)CustomerInstrumentStatus.Bounced);
+        var item = Row("50.00", "50.00");
+        item.SourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
+        var plain = Dishonoured("40.00", new DateOnly(2026, 11, 1));
+        await using var run = await Run.CreateAsync([item], payments: [], instruments: [opening, plain]);
+        await using (var db = run.Context(Seeded()))
+        {
+            db.OpenItemOpeningBatchLines.Add(new FinanceOpenItemOpeningBatchLineRow
+            {
+                CompanyId = Company, BatchId = Guid.NewGuid(), LineNumber = 2, SourceSystem = "MIKRO", SourceId = "KE-1",
+                PartyCodeAsWritten = "CAR-SNT", PartyCode = "CAR-SNT", LegalName = "SENTETIK", PartyId = Party, CompanyAccountId = Account,
+                ItemKind = FinanceOpenItemOpeningBatchFormatV1.ItemDishonouredInstrument,
+                OpenItemSourceKind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable, DocumentNumber = "SENTETIK-KE-1",
+                DocumentDate = new DateOnly(2026, 9, 1), DueOn = new DateOnly(2026, 10, 20), CurrencyId = Try, CurrencyCode = "TRY",
+                OriginalAmountText = "50.00", OutstandingAmountText = "50.00", OpenItemId = item.Id, LinkedInstrumentId = opening.Id,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        // The linked cheque keeps its 50; the plain one has no other receivable: 0.
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 50m));
+    }
+
+    [Fact]
+    public async Task An_opening_bounced_cheque_left_unlinked_keeps_its_whole_face_value_without_an_open_receivable()
+    {
+        // README P2-e3 (#1325 review B P3-1): an opening instrument the receivables file did not link stays at its full risk;
+        // the open-receivable cap of SINAN-CEVAP 7697199223 item 3 is for live dishonoured instruments only.
+        await using var run = await Run.CreateAsync([], payments: [],
+            instruments: [Dishonoured("70.00", new DateOnly(2026, 9, 1), openingStatus: (int)CustomerInstrumentStatus.Bounced)]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 70m));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 70m));
+    }
+
+    [Fact]
+    public async Task A_dishonoured_opening_closed_instrument_counts_its_face_value_less_what_its_reopened_item_collected()
+    {
+        // SINAN-CEVAP 7696971544 item 1: reopened item 100, 40 collected -> 60, documentary and covering.
+        var opening = Dishonoured("100.00", new DateOnly(2026, 11, 5), openingStatus: (int)CustomerInstrumentStatus.AtBankForCollection);
+        var reopened = Row("100.00", "60.00");
+        reopened.SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable;
+        reopened.SourceId = opening.Id;
+        await using var run = await Run.CreateAsync([reopened], payments: [], instruments: [opening]);
+
+        var answer = await run.Port(Company).ReadPartyRiskAsync(Party, Account);
+
+        AssertAmounts(answer.OpenReceivables, new SalesPartyRiskAmountV1(Try, 60m));
+        AssertAmounts(answer.DocumentaryRisk!, new SalesPartyRiskAmountV1(Try, 60m));
+        AssertAmounts(answer.DocumentaryRiskCovering!, new SalesPartyRiskAmountV1(Try, 60m));
+    }
+
+    /// <summary>The amount each named cheque counts, from the one shared rule (in the order the ids are given).</summary>
+    private static async Task<List<(Guid, string)>> PerChequeAsync(Run run, params Guid[] ids)
+    {
+        await using var db = run.Context(Seeded());
+        var counted = await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(db, Company, Party, Account,
+            CancellationToken.None);
+        Assert.NotNull(counted);
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return [.. ids.Select(id => (id, decimal.Parse(counted!.Single(row => row.Id == id).Amount.Text, culture).ToString("0.##", culture)))];
+    }
+
+    private static CompanyContext Seeded()
+    {
+        var company = new CompanyContext();
+        company.Set(Company);
+        return company;
     }
 
     private static FinanceOpenItemRow Row(string original, string outstanding, int status = FinanceOpenItemStatuses.Open,

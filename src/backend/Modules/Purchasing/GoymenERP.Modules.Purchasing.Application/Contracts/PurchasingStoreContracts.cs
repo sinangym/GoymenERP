@@ -46,6 +46,12 @@ public static class PurchasingCommands
 
     public const string OrderCreateV1 = "purchasing.purchase-order.create.v1";
     public const string OrderApproveV1 = "purchasing.purchase-order.approve.v1";
+
+    /// <summary>KLN-D130: a Draft order gets a rejection mark with a reason and returns to its preparer, under <c>purchasing.orders.approve</c>.</summary>
+    public const string OrderRejectV1 = "purchasing.purchase-order.reject.v1";
+
+    /// <summary>KLN-D130: the preparer clears the rejection mark of an unchanged Draft, under the order create permission.</summary>
+    public const string OrderResubmitV1 = "purchasing.purchase-order.resubmit.v1";
     public const string OrderSupplierReviseV1 = "purchasing.purchase-order.supplier-revise.v1";
     public const string OrderSupplierRevisionPriceV1 = "purchasing.purchase-order.supplier-revision-price.v1";
 
@@ -92,14 +98,15 @@ public static class PurchasingCommands
     public static bool IsOrderCommand(string commandName) =>
         commandName is OrderCreateV1 or OrderApproveV1 or OrderCancelV1 or OrderLineScheduleV1 or OrderLineCloseV1 or OrderLineReopenV1
             or OrderExchangeRateChangeV1 or OrderFutureAllocationReleaseV1 or OrderCancelWithAllocationReleaseV1
-            or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1;
+            or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1 or OrderRejectV1 or OrderResubmitV1;
 
     public static bool IsRequestMutation(string commandName) =>
         commandName is RequestSubmitV1 or RequestApproveV1 or RequestRejectV1 or RequestWithdrawV1;
 
     public static bool IsOrderMutation(string commandName) =>
         commandName is OrderApproveV1 or OrderCancelV1 or OrderLineScheduleV1 or OrderLineCloseV1 or OrderLineReopenV1 or OrderExchangeRateChangeV1
-            or OrderCancelWithAllocationReleaseV1 or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1;
+            or OrderCancelWithAllocationReleaseV1 or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1
+            or OrderRejectV1 or OrderResubmitV1;
 
     /// <summary>API-11: the line closure commands (all take the §3.4 line lock and write a closure event + outbox message).</summary>
     public static bool IsLineClosure(string commandName) =>

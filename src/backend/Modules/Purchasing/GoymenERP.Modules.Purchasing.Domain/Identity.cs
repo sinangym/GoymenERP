@@ -107,6 +107,21 @@ public static class PurchasingRuleCodes
     public const string RequestWithdrawalReasonTooLong = "purchasing_request_withdrawal_reason_too_long";
 
     public const string OrderNotDraft = "purchasing_order_not_draft";
+
+    /// <summary>KLN-D130: the order carries a rejection mark; it is neither approved nor rejected again until its preparer changes or resubmits it.</summary>
+    public const string OrderRejected = "purchasing_order_rejected";
+
+    /// <summary>KLN-D130: a resubmission needs a rejection mark to clear.</summary>
+    public const string OrderNotRejected = "purchasing_order_not_rejected";
+
+    /// <summary>KLN-D130 (the ALS-D47 maker rule): only the order's recorded preparer resubmits it.</summary>
+    public const string OrderNotPreparer = "purchasing_order_not_preparer";
+
+    /// <summary>KLN-D130: a rejection needs a reason.</summary>
+    public const string OrderRejectionReasonRequired = "purchasing_order_rejection_reason_required";
+
+    /// <summary>KLN-D130: a rejection reason longer than the stored bound is refused, never cut.</summary>
+    public const string OrderRejectionReasonTooLong = "purchasing_order_rejection_reason_too_long";
     public const string OrderNotApproved = "purchasing_order_not_approved";
     public const string OrderWithoutLines = "purchasing_order_without_lines";
 

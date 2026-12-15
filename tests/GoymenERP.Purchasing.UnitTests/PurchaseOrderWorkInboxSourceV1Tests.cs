@@ -149,6 +149,31 @@ public sealed class PurchaseOrderWorkInboxSourceV1Tests
         Assert.Null(await Source(world).ReadDecisionAsync(world.Caller(CompanyA), own.Id, default));
     }
 
+    [Fact]
+    public async Task A_rejected_draft_is_neither_listed_nor_decidable_until_its_mark_is_cleared()
+    {
+        // KLN-D130: the rejection returned the draft to its preparer; it is back in the inbox once a change or a resubmission clears the mark.
+        var world = new PurchasingWorkInboxTestWorld();
+        var rejected = Order(CompanyA, PurchaseOrderStatus.Draft, Start, "SENTETIK-PO-REJECTED");
+        rejected.Version = 3;
+        rejected.RejectedBy = Approver;
+        rejected.RejectedAtUtc = Start.AddHours(1);
+        rejected.RejectionReason = "SENTETIK gerekce";
+        rejected.ApprovalReturnHistoryJson =
+            "[{\"orderVersionAfter\":3,\"kind\":1,\"recordedBy\":\"SENTETIK-approver\",\"recordedAtUtc\":\"2026-11-02T09:00:00+00:00\",\"reason\":\"SENTETIK gerekce\"}]";
+        var waiting = Order(CompanyA, PurchaseOrderStatus.Draft, Start.AddHours(2), "SENTETIK-PO-WAITING");
+        await world.SeedAsync(CompanyA, db => db.Orders.AddRange(rejected, waiting));
+
+        var listed = await Source(world).ListPendingAsync(world.Caller(CompanyA), 10, CancellationToken.None);
+        var decision = await Source(world).ReadDecisionAsync(world.Caller(CompanyA), rejected.Id, default);
+
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Found, listed.Outcome);
+        Assert.Equal([waiting.Id], listed.Items!.Select(item => item.ItemId));
+        Assert.NotNull(decision);
+        Assert.False(decision.Pending);
+        Assert.Equal("3", decision.SourceVersion);
+    }
+
     private static PurchaseOrderWorkInboxSourceV1 Source(PurchasingWorkInboxTestWorld world) =>
         new(world.Context(CompanyA), world.Fence(CompanyA));
 

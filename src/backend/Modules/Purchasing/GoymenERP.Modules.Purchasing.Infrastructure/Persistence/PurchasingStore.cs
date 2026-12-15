@@ -694,6 +694,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             ? MixedScheduleInvariant(order) : null;
         var versionBefore = order.Version;
         var rateChangeBefore = order.LastExchangeRateChange;
+        var approvalReturnsBefore = order.ApprovalReturns.Count;
         var before = Snapshot(order);
         var schedulesBefore = order.Lines.ToDictionary(line => line.Id, line => line.DeliverySchedule);
         var closureChangesBefore = order.Lines.ToDictionary(line => line.Id, line => line.LastClosureChange);
@@ -747,6 +748,13 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             throw new InvalidOperationException("Kur komutu tam olarak bir kur değişikliği kaydeder; başka komut kuru değiştirmez.");
         }
 
+        // KLN-D130: a rejection or a resubmission records exactly one approval-return step; every other command records none.
+        if (order.ApprovalReturns.Count - approvalReturnsBefore
+            != (commandName is PurchasingCommands.OrderRejectV1 or PurchasingCommands.OrderResubmitV1 ? 1 : 0))
+        {
+            throw new InvalidOperationException("Ret ve yeniden gönderim komutu tam olarak bir adım kaydeder; başka komut kaydetmez.");
+        }
+
         // A3 API-30: a schedule changes no ordered quantity, so only the schedule command is exempt; every other command keeps the check.
         // API-11: neither does a line closure or reopening (the ordered share stays; the closed remainder is not given back to the
         // request line's need, the ALS-D68 reading of a cancelled remainder), so it is exempt too.
@@ -792,6 +800,11 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         row.CancelledBy = order.Cancellation?.CancelledBy;
         row.CancelledAtUtc = order.Cancellation?.CancelledAtUtc;
         row.CancellationReason = order.Cancellation?.Reason;
+        // KLN-D130: the mark follows the domain (set by a rejection, cleared by every later step); the history only grows.
+        row.RejectedBy = order.Rejection?.RejectedBy;
+        row.RejectedAtUtc = order.Rejection?.RejectedAtUtc;
+        row.RejectionReason = order.Rejection?.Reason;
+        if (order.ApprovalReturns.Count != approvalReturnsBefore) row.ApprovalReturnHistoryJson = PurchaseOrderApprovalReturnHistory.Write(order);
         foreach (var lineRow in lineRows)
         {
             var line = order.Lines.Single(candidate => candidate.Id == lineRow.LineId);
@@ -1441,6 +1454,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var supplierHistory = PurchaseSupplierRevisionHistory.Read(row);
         var originalSupplier = supplierHistory is { Revisions.Length: > 0 } ? supplierHistory.Revisions[0].PreviousSupplierPartyId : row.SupplierPartyId;
         var supplierActions = supplierHistory?.ReplayActions(row);
+        // KLN-D130: each rejection and resubmission is replayed through the domain at the version it produced (Draft only).
+        var approvalReturns = new Queue<PurchaseOrderApprovalReturn>(PurchaseOrderApprovalReturnHistory.Read(row));
         if (supplierHistory is not null && serviceMemberships is { Count: > 0 })
             ApplyMixedSupplierHistory(row, supplierHistory, supplierActions!, mixedSupplierHistory);
         var order = row.SourceRequestId is { } sourceRequestId
@@ -1520,6 +1535,12 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 continue;
             }
 
+            if (approvalReturns.TryPeek(out var draftReturn) && draftReturn.OrderVersionAfter == draftVersionAfter)
+            {
+                PurchaseOrderApprovalReturnHistory.Replay(order, approvalReturns.Dequeue());
+                continue;
+            }
+
             break;
         }
 
@@ -1569,9 +1590,17 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 RecordedAtUtc = row.CancelledAtUtc ?? throw new InvalidOperationException("Missing cancellation time.") }];
         var orderedCancellations = new Queue<PurchaseOrderCancellationHistoryRow>(cancellations);
         while (orderedAcceptances.Count > 0 || revisions.Count > 0 || orderedClosures.Count > 0
-            || orderedAdjustments.Count > 0 || orderedCancellations.Count > 0 || rateChanges.Count > 0 || supplierActions is { Count: > 0 })
+            || orderedAdjustments.Count > 0 || orderedCancellations.Count > 0 || rateChanges.Count > 0 || supplierActions is { Count: > 0 }
+            || approvalReturns.Count > 0)
         {
             var expectedVersionAfter = checked(order.Version + 1);
+            // KLN-D130: a Draft reopened by a supplier revision can be rejected and resubmitted again.
+            if (approvalReturns.TryPeek(out var laterReturn) && laterReturn.OrderVersionAfter == expectedVersionAfter)
+            {
+                PurchaseOrderApprovalReturnHistory.Replay(order, approvalReturns.Dequeue());
+                continue;
+            }
+
             // A line may have been closed before its supplier was revised. Keep the owner's whole history in version order;
             // a rate change still goes through the domain's Draft-only rule after the supplier revision opens that draft.
             if (supplierActions is not null && supplierActions.Remove(expectedVersionAfter, out var supplierAction))
@@ -1652,6 +1681,10 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         if (order.Cancellation?.CancelledBy != row.CancelledBy || order.Cancellation?.CancelledAtUtc != row.CancelledAtUtc
             || order.Cancellation?.Reason != row.CancellationReason)
             throw new InvalidOperationException("Latest cancellation facts disagree with immutable history.");
+        // KLN-D130: the stored mark is exactly the one the replayed history leaves (the last rejection, unless a later step cleared it).
+        if (order.Rejection?.RejectedBy != row.RejectedBy || order.Rejection?.RejectedAtUtc != row.RejectedAtUtc
+            || order.Rejection?.Reason != row.RejectionReason)
+            throw new InvalidOperationException("Stored rejection mark disagrees with the replayed approval-return history.");
 
         foreach (var line in lines)
         {
@@ -1900,7 +1933,22 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         order.ServiceMembershipBatches,
     }, Json);
 
-    private static string Snapshot(PurchaseOrder order, bool ignoreScheduleAndVersion = false) => JsonSerializer.Serialize(new
+    /// <summary>
+    /// The audited order record. KLN-D130: a rejection mark is appended as <c>rejection</c> only while the order carries one, so the
+    /// snapshot of every order without a mark stays byte for byte what it was before the mark existed.
+    /// </summary>
+    private static string Snapshot(PurchaseOrder order, bool ignoreScheduleAndVersion = false)
+    {
+        var snapshot = SnapshotCore(order, ignoreScheduleAndVersion);
+        return order.Rejection is not { } rejection
+            ? snapshot
+            : string.Concat(snapshot.AsSpan(0, snapshot.Length - 1), ",\"rejection\":", JsonSerializer.Serialize(new
+            {
+                rejectedBy = rejection.RejectedBy, rejectedAtUtc = rejection.RejectedAtUtc, reason = rejection.Reason,
+            }, Json), "}");
+    }
+
+    private static string SnapshotCore(PurchaseOrder order, bool ignoreScheduleAndVersion) => JsonSerializer.Serialize(new
     {
         status = order.Status.ToString(),
         version = ignoreScheduleAndVersion ? (long?)null : order.Version,

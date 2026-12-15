@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>The purchasing routes' wire contract over a stub service (the Sales / Logistics HTTP acceptance pattern): metadata, statuses, headers, code boundary.</summary>
-public sealed class PurchasingHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
+public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     [Theory]
     [InlineData("permission_unregistered")]
@@ -1456,6 +1456,10 @@ public sealed class PurchasingHttpAcceptanceTests(GoymenErpApiFactory factory) :
         public Func<Task<PurchaseOrderResponse>> Approve { get; set; } = () => throw new InvalidOperationException("not expected");
         public Func<Guid, CancelPurchaseOrderRequest, Task<PurchaseOrderResponse>> CancelOrder { get; set; }
             = (_, _) => throw new InvalidOperationException("not expected");
+        public Func<Guid, RejectPurchaseOrderRequest, Task<PurchaseOrderResponse>> RejectOrder { get; set; }
+            = (_, _) => throw new InvalidOperationException("not expected");
+        public Func<Guid, ResubmitPurchaseOrderRequest, Task<PurchaseOrderResponse>> ResubmitOrder { get; set; }
+            = (_, _) => throw new InvalidOperationException("not expected");
         public Func<Guid, Task<PurchaseOrderCancelImpactView>> CancelImpact { get; set; } = _ => throw new InvalidOperationException("not expected");
         public Func<Guid, Guid, SetPurchaseOrderLineScheduleRequest, Task<PurchaseOrderResponse>> SetLineSchedule { get; set; }
             = (_, _, _) => throw new InvalidOperationException("not expected");
@@ -1568,6 +1572,20 @@ public sealed class PurchasingHttpAcceptanceTests(GoymenErpApiFactory factory) :
         {
             Calls++;
             return CancelOrder(orderId, request);
+        }
+
+        public Task<PurchaseOrderResponse> RejectOrderAsync(Guid orderId, RejectPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return RejectOrder(orderId, request);
+        }
+
+        public Task<PurchaseOrderResponse> ResubmitOrderAsync(Guid orderId, ResubmitPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return ResubmitOrder(orderId, request);
         }
 
         public Task<PurchaseOrderCancelImpactView> GetOrderCancelImpactAsync(Guid orderId, CancellationToken cancellationToken = default)

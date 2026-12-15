@@ -30,12 +30,14 @@ import { Button } from '../ui/Button'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { AllocationLinkPanel } from './AllocationLinkPanel'
 import { PurchaseOrderCancellationPanel } from './PurchaseOrderCancellationPanel'
+import { PurchaseOrderRejectionPanel } from './PurchaseOrderRejectionPanel'
 import { LineSchedulePanel } from './LineSchedulePanel'
 import { SupplierRevisionPanel } from './SupplierRevisionPanel'
 import { MixedServicePriceRevisionPanel } from './MixedServicePriceRevisionPanel'
 import { ORDER_CANCELLATION_TEXT, PURCHASE_ORDER_STATUS_LABEL } from './purchasingText'
 import { PURCHASE_ORDER_STATUS_TONE } from './purchaseOrderStatus'
-import type { PurchaseKgPrice, PurchaseOrderCurrency, PurchaseOrderLine, PurchaseOrderRealization } from './contract'
+import type { PurchaseKgPrice, PurchaseOrderCurrency, PurchaseOrderLine, PurchaseOrderReadSummary, PurchaseOrderRealization } from './contract'
+import { PurchaseOrderQuantityTotals } from './PurchaseOrderQuantities'
 import { ADDITIONAL_COST_CAPABILITY, additionalCostPath } from './additionalCostContract'
 import { ADDITIONAL_COST_TEXT } from './additionalCostText'
 
@@ -207,6 +209,8 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
   const actorId = shell.activeContext?.userId ?? null
   const canApprove = hasCapability(shell, PURCHASING_CAPABILITY.orderApprove)
   const canCancel = hasCapability(shell, PURCHASING_CAPABILITY.orderCancel)
+  // KLN-D130: the resubmission runs under the order create permission; only the preparer may send, which the server decides.
+  const canResubmit = hasCapability(shell, PURCHASING_CAPABILITY.orderCreate)
   // F-027 (UI-07, EK16 §2a): the line termin change control; the backend re-measures purchasing.orders.revise on every call.
   const canEditSchedule = hasCapability(shell, PURCHASING_CAPABILITY.orderLineScheduleWrite)
   const canReadSourceRequest = hasCapability(shell, PURCHASING_CAPABILITY.requestDetail)
@@ -286,6 +290,8 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
   if (state.kind !== 'ready') return frame(<StateBlock state={state} subject={T.subject} onRetry={() => void query.refetch()} />)
   const { order, lines, acceptances } = state.data
   const cancellation = state.data.cancellation ?? null
+  // KLN-D130: present only while the Draft carries its last rejection; the approval waits for the preparer.
+  const rejection = state.data.rejection
   // A2a-1 (PRS-02): prices are drawn only when the server says Visible; a body from before A2a-1 carries none.
   const pricesVisible = state.data.priceDisclosure === 'Visible'
   // AK-5: the kg price columns only when the server sent the indicator on some line.
@@ -318,6 +324,9 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
         {state.data.priceDisclosure === undefined ? null : <div><dt>{T.currency}</dt><dd>{currency === null ? T.currencyNone : currency.currencyCode}</dd></div>}
         <div><dt>{T.sourceRequest}</dt><dd className={styles.identifier}>{order.sourceRequestId === null ? T.sourceNotLinked : canReadSourceRequest && namespace !== null && order.id === orderId && order.companyId === companyId ? <Link className={styles.link} to={purchaseRequestDetailPath(order.sourceRequestId)} state={{ ns: namespace, requestId: order.sourceRequestId, orderId: order.id }}>{order.sourceRequestId}</Link> : order.sourceRequestId}</dd></div>
       </dl>
+      {/* hubvogal H-12: the server's per-unit quantities and receipt badge, when the read carries them. */}
+      <PurchaseOrderQuantityTotals totals={(order as PurchaseOrderReadSummary).quantityTotals}
+        receiptState={(order as PurchaseOrderReadSummary).receiptState} />
       <h3>{T.supplierHeading}</h3>
       <dl className={styles.facts} data-testid="purchase-order-supplier-facts">
         <div data-testid="purchase-order-supplier-identity"><dt>{T.supplierIdentity}</dt><dd><PurchaseOrderSupplierIdentity order={order} canOpenParty={canOpenParty && isCurrentDetail} /></dd></div>
@@ -325,6 +334,10 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
         <div><dt>{T.supplierAccountId}</dt><dd className={styles.identifier}>{order.companyAccountId}</dd></div>
       </dl>
     </section>
+    {isCurrentDetail && namespace !== null ? <div className={styles.section}><PurchaseOrderRejectionPanel
+      sessionEpoch={shell.sessionEpoch} fenceKey={`${namespace}::${shell.routeEntryGeneration}`} actorId={actorId}
+      companyId={companyId} order={order} rejection={rejection} canResubmit={canResubmit}
+      onSettled={() => query.refetch()} /></div> : null}
     <section className={styles.section} aria-labelledby="purchase-order-lines-heading" data-testid="purchase-order-lines">
       <h2 id="purchase-order-lines-heading">{T.linesHeading}</h2>
       {state.data.priceDisclosure === 'Withheld' ? <p data-testid="purchase-order-prices-withheld">{T.pricesWithheld}</p> : null}
@@ -429,7 +442,7 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
     /> : null}
     {isCurrentDetail && namespace !== null ? <SupplierConfirmationPanel companyId={companyId} orderId={order.id} orderVersion={order.version} namespace={namespace} /> : null}
     {canApprove ? outcomeNotice : null}
-    {canApprove && (order.status === 'Draft' || unresolved) ? <section className={styles.section}><h2>{T.approvalHeading}</h2><p>{T.approvalNote}</p>{attempt.phase === 'unknown' ? <p role="alert" className={styles.warning}>{T.approvalUnknown}</p> : null}<Button type="button" variant="primary" disabled={attempt.phase === 'submitting'} onClick={() => void sendApproval(attempt.phase === 'unknown' ? attempt.snapshot : undefined)}>{attempt.phase === 'submitting' ? T.approvalSending : attempt.phase === 'unknown' ? T.approvalRetry : T.approve}</Button></section> : null}
+    {canApprove && ((order.status === 'Draft' && rejection === undefined) || unresolved) ? <section className={styles.section}><h2>{T.approvalHeading}</h2><p>{T.approvalNote}</p>{attempt.phase === 'unknown' ? <p role="alert" className={styles.warning}>{T.approvalUnknown}</p> : null}<Button type="button" variant="primary" disabled={attempt.phase === 'submitting'} onClick={() => void sendApproval(attempt.phase === 'unknown' ? attempt.snapshot : undefined)}>{attempt.phase === 'submitting' ? T.approvalSending : attempt.phase === 'unknown' ? T.approvalRetry : T.approve}</Button></section> : null}
     {isCurrentDetail && namespace !== null && actorId !== null
       ? <div className={styles.section}><AllocationLinkPanel fenceKey={`${namespace}::${shell.routeEntryGeneration}`}
           actorId={actorId} companyId={companyId} order={order} lines={lines} canCancel={canCancel}
