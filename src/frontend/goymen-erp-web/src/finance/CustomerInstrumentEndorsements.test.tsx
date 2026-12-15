@@ -139,7 +139,7 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
 
     // No answer: the same key AND the first request are sent again (#1292 review P3-1); the inputs are frozen meanwhile.
     await commands[0].resolve(NO_REPLY)
-    await within(panel).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
+    await within(panel).findByText('Sonuç bilinmiyor. Yeni işlem başlatmayın; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     expect(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll })).toHaveProperty('disabled', true)
     expect(within(panel).getByRole('checkbox', { name: `${OVERDUE.select}: SENTETIK-CEK-2` })).toHaveProperty('disabled', true)
     expect(within(panel).getByLabelText(OVERDUE.occurredOn)).toHaveProperty('readOnly', true)
@@ -276,7 +276,7 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     expect('amountCurrencyId' in request).toBe(false)
 
     await commands[0].resolve(NO_REPLY)
-    await within(form).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
+    await within(form).findByText('Sonuç bilinmiyor. Yeni işlem başlatmayın; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     fireEvent.click(within(form).getByRole('button', { name: ALLOCATION.submit }))
     await waitFor(() => expect(commands).toHaveLength(2))
     expect((commands[1].request as unknown as Record<string, unknown>).allocationId).toBe(request.allocationId)
@@ -414,7 +414,7 @@ describe('Endorsement allocations (P2-f1c madde 2)', () => {
     expect(commands[0].request).toEqual({ allocationId: ALLOCATION_ID, expectedAllocationVersion: '1',
       expectedOpenItemVersion: '4', reason: 'SENTETIK yanlış fatura', economicDate: '2026-09-29' })
     await commands[0].resolve(NO_REPLY)
-    await within(form).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
+    await within(form).findByText('Sonuç bilinmiyor. Yeni işlem başlatmayın; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     // The item moved meanwhile (version 5): the resend is still the first request, under the same key.
     fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
     await waitFor(() => expect(commands).toHaveLength(2))

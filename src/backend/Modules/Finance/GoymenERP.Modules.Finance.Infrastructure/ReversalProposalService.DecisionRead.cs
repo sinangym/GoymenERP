@@ -78,7 +78,10 @@ public sealed partial class ReversalProposalService : IReceiptReversalDecisionRe
         // The existing Inbox discloses this company-bound display label under the same approval permission.
         // It is dynamic preview metadata, never part of the retained original-receipt facts or their digest.
         var bankName = await dbContext.BankAccounts.AsNoTracking().Where(row => row.CompanyId == context.CompanyId && row.Id == receipt.TreasuryAccountId)
-            .Select(row => row.DisplayName).SingleOrDefaultAsync(cancellationToken);
+            .Select(row => row.DisplayName).SingleOrDefaultAsync(cancellationToken)
+            // E-35: an approved cash receipt's treasury label is its cash account's name.
+            ?? await dbContext.CashAccounts.AsNoTracking().Where(row => row.CompanyId == context.CompanyId && row.Id == receipt.TreasuryAccountId)
+                .Select(row => row.DisplayName).SingleOrDefaultAsync(cancellationToken);
         if (await Fence() is { } afterBankLabel) return afterBankLabel;
         var treasuryAccountLabel = FinanceWorkInboxRead.Name(bankName, receipt.TreasuryAccountId);
         // One current proposal revision only; a concurrent native decision cannot mix pending/terminal human facts.

@@ -93,7 +93,8 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
     private static bool Eligible(SourceDetail detail, Guid companyId, Guid sourceId)
     {
         var source = detail.Source;
-        return source.Id == sourceId && source.CompanyId == companyId
+        // E-35: a cash receipt waits for its approval and has no posting rule yet (FNS-D207); it is unavailable here.
+        return source.Id == sourceId && source.CompanyId == companyId && source.TreasuryKind is null
             && source.Stage == SourceStage.Recorded && source.RecordedIdentityIsComplete(detail)
             && detail.ReversalSourceId is null && detail.ReversesSourceId is null
             && source.Amount is

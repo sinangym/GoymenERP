@@ -34,7 +34,12 @@ export interface ManualBankPaymentPreparation {
   readonly bankReference: string | null
   readonly description: string | null
   readonly purpose?: ManualBankPaymentPurpose | null
+  /** E-35 / FNS-D206: a cash payment says `Cash`; a bank payment omits the key (the server never writes it). */
+  readonly treasuryKind?: ManualPaymentTreasuryKind | null
 }
+
+/** E-35 / FNS-D206: the book a manual payment moves money out of. */
+export type ManualPaymentTreasuryKind = 'Bank' | 'Cash'
 
 export interface ManualBankPaymentDraftSaveRequest {
   readonly paymentId: string | null
@@ -152,8 +157,14 @@ function decodePreparation(value: unknown): ManualBankPaymentPreparation | null 
   // The server omits `purpose` for a payment saved before the field; when present it is one of the two known values.
   if (!isRecord(value)) return null
   const hasPurpose = Object.hasOwn(value, 'purpose')
-  if (!hasExactKeys(value, hasPurpose ? [...PREPARATION_KEYS, 'purpose'] : PREPARATION_KEYS)) return null
+  // E-35: a cash payment carries `treasuryKind`; a bank payment omits it, as before.
+  const hasTreasuryKind = Object.hasOwn(value, 'treasuryKind')
+  const keys: string[] = [...PREPARATION_KEYS]
+  if (hasPurpose) keys.push('purpose')
+  if (hasTreasuryKind) keys.push('treasuryKind')
+  if (!hasExactKeys(value, keys)) return null
   if (hasPurpose && !isPurpose(value.purpose)) return null
+  if (hasTreasuryKind && value.treasuryKind !== 'Bank' && value.treasuryKind !== 'Cash') return null
   if (
     !isBoundUuid(value.partyId)
     || !isBoundUuid(value.companyAccountId)
@@ -184,6 +195,7 @@ function decodePreparation(value: unknown): ManualBankPaymentPreparation | null 
     bankReference: value.bankReference,
     description: value.description,
     purpose: hasPurpose ? value.purpose as ManualBankPaymentPurpose : null,
+    ...(hasTreasuryKind ? { treasuryKind: value.treasuryKind as ManualPaymentTreasuryKind } : {}),
   }
 }
 

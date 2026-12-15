@@ -61,6 +61,11 @@ internal sealed partial class FinanceManualReceiptReversalWorkInboxSourceV1(
         var banks = await dbContext.BankAccounts.AsNoTracking()
             .Where(row => row.CompanyId == companyId && bankIds.Contains(row.Id))
             .ToDictionaryAsync(row => row.Id, row => row.DisplayName, cancellationToken);
+        // E-35: a cash receipt's treasury reference keeps its V1 role and carries the cash account's name as its label.
+        foreach (var cash in await dbContext.CashAccounts.AsNoTracking()
+                     .Where(row => row.CompanyId == companyId && bankIds.Contains(row.Id))
+                     .Select(row => new { row.Id, row.DisplayName }).ToListAsync(cancellationToken))
+            banks.TryAdd(cash.Id, cash.DisplayName);
         return (rows, new Lookup(receipts, banks));
     }
 

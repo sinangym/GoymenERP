@@ -174,7 +174,7 @@ function DecisionState({ command }: { readonly command: ReversalCommand }) {
   if (state.phase === 'unknown') {
     return (
       <div className={styles.attempt} role="status">
-        <p>Kararın sonucu bilinmiyor; yeni karar üretmeden aynı anahtarla yeniden gönderebilirsiniz.</p>
+        <p>Kararın sonucu bilinmiyor. Yeni karar vermeyin, sayfayı yenilemeyin; aynı kararı yeniden gönderin. Böylece karar iki kez kaydedilmez.</p>
         <button type="button" onClick={command.resend}>{RESEND_SAME}</button>
         <button type="button" onClick={command.abandon}>{ABANDON}</button>
       </div>
@@ -183,7 +183,7 @@ function DecisionState({ command }: { readonly command: ReversalCommand }) {
   if (state.phase === 'conflicted') {
     return (
       <div className={styles.attempt} role="status">
-        <p>İşlem anahtarı farklı içerikle çakıştı; güncel öneriyi yeniden okuyun.</p>
+        <p>Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Güncel öneriyi yeniden okuyun.</p>
         <button type="button" onClick={command.abandon}>{ABANDON}</button>
       </div>
     )

@@ -5,7 +5,7 @@ export const ADDITIONAL_COST_TEXT = {
   untyped: 'Masraf tipi listesi boş. Masrafın ne olduğunu genel açıklamaya yazın.', description: 'Genel açıklama', net: 'KDV hariç tutar',
   vat: 'KDV oranı', vatAmount: 'KDV tutarı', gross: 'KDV dahil tutar', acceptance: 'İlgili kabul (isteğe bağlı)', orderOnly: 'Siparişin kendisine bağla',
   reason: 'Kayıt gerekçesi', record: 'Ek masrafı kaydet', invalid: 'Tarih, cari, açıklama, tutar, KDV ve gerekiyorsa masraf tipini tamamlayın.',
-  unknown: 'Sonuç doğrulanamadı. Aynı içerik ve anahtarla yeniden deneyin.', retry: 'Aynı isteği yeniden dene', saving: 'Kaydediliyor…',
+  unknown: 'Sonuç doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı isteği yeniden dene', saving: 'Kaydediliyor…',
   saved: 'Ek masraf kaydedildi.', refused: 'Ek masraf uygulanmadı. Güncel kaynakları ve yetkilerinizi kontrol edin.',
   unavailableWrite: 'Ek masraf kaydı bu kapsamda henüz kullanımda değil.', back: 'Siparişe dön', window: 'En son 100 ek masraf gösterilir.',
 } as const

@@ -1,7 +1,8 @@
 # Review, merge ve karar dosyaları
 
 Ajan karşılıkları: [`review-signatures`](../../.claude/skills/review-signatures/SKILL.md) ·
-[`decision-docs-validation`](../../.claude/skills/decision-docs-validation/SKILL.md).
+[`decision-docs-validation`](../../.claude/skills/decision-docs-validation/SKILL.md) ·
+[`gpt-subagent`](../../.claude/skills/gpt-subagent/SKILL.md).
 Kaynak kurallar: [`AGENTS.md`](../../AGENTS.md), [`GOYMEN_ERP_HIZLI_TESLIM_v4.md`](../governance/GOYMEN_ERP_HIZLI_TESLIM_v4.md),
 `docs/decisions/SINAN_KARARLARI_2026-10-25_MERGE_YETKISI.md`, GOV-D1…D9 karar dosyaları.
 
@@ -18,6 +19,14 @@ DOCS-REVIEW-2 APPROVE <sha>
 REVIEW-READY <sha>               # yazar: head'i review için dondurur; review gelene kadar push yok
 DELTA-OK <sha>                   # reviewer: onaylanan head'den sonraki farkı onaylar
 ```
+
+GPT review'u (GOV-D26): iki review isteyen PR'da review'lardan biri (`K3-REVIEW-B` veya `DOCS-REVIEW-2`) GPT
+modelinin `.claude/skills/gpt-subagent` ile (`gpt.sh review`, standart brief) yaptığı review olabilir. İlk satır
+yukarıdaki sabit biçimdedir; ikinci satır reviewer'ı yazar: `Reviewer: <model> via Codex, effort <effort>, gpt.sh
+review <base> <sha>`. Aynı head'deki her GPT review koşusu (`gpt.sh review`) kayda geçer: exit 0 ve 3 review olarak
+yazılır (exit 3 yalnız koduyla), 2/4/5/6 PR gövdesinde yalnız koduyla (metinsiz) anılır; exit 3 veya 6 ile biten koşu head başına toplam bir kez, 2/4/5 ile biten sebebi düzeltildikten sonra yeniden koşulabilir; reviewer'ın
+yardımcı `gpt.sh run` çağrıları kendi çalışma notudur ve kendi review'unda anılır. K1/K2'de GPT yalnız ek görüştür (`NEEDS-SINAN`).
+AI güvenlik bulgusu (AI-D75) hiçbir review'da ayrıntısıyla yazılmaz (`gpt-subagent` 3. adım).
 
 Açık P0/P1 (veya engelleyici P2) varsa `APPROVE` yerine `REQUEST-CHANGES` / `CHANGES`. Gövde: bağımsızlık beyanı,
 kapsam, kontrol edilen kararlar, kontroller (CompanyId, yetki, idempotency, audit, eşzamanlılık, migration, OpenAPI ↔

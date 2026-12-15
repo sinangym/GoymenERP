@@ -5691,6 +5691,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TreasuryAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("TreasuryKind")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly?>("ValueOn")
                         .HasColumnType("date");
 
@@ -5717,6 +5720,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ManualBankPayments_Status", "([Status] = 0 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0) OR ([Status] = 1 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0) OR ([Status] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 AND [RecordedAtUtc] IS NOT NULL AND [BankResultConfirmed] = 1)");
 
                             t.HasCheckConstraint("CK_ManualBankPayments_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([PreparedBy]) > 0 AND (([LinkedDocumentId] IS NULL AND [LinkedDocumentVersion] IS NULL) OR ([LinkedDocumentId] IS NOT NULL AND [LinkedDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [LinkedDocumentVersion] IS NOT NULL AND LEN([LinkedDocumentVersion]) > 0))");
+
+                            t.HasCheckConstraint("CK_ManualBankPayments_TreasuryKind", "[TreasuryKind] = 0 OR ([TreasuryKind] = 1 AND [BankReference] IS NULL)");
 
                             t.HasCheckConstraint("CK_ManualBankPayments_Version", "[Version] >= 1");
                         });
@@ -5792,6 +5797,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TreasuryAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("TreasuryKind")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly?>("ValueOn")
                         .HasColumnType("date");
 
@@ -5809,6 +5817,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_MoneyEvents_Pos", "([PosCommissionAmountText] IS NULL AND [PosBankNetAmountText] IS NULL AND [PosCommissionBearer] IS NULL) OR ([PosCommissionAmountText] IS NOT NULL AND LEN([PosCommissionAmountText]) > 0 AND [PosBankNetAmountText] IS NOT NULL AND LEN([PosBankNetAmountText]) > 0 AND [PosCommissionBearer] IN (1, 2))");
 
                             t.HasCheckConstraint("CK_MoneyEvents_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+
+                            t.HasCheckConstraint("CK_MoneyEvents_TreasuryKind", "[TreasuryKind] = 0 OR ([TreasuryKind] = 1 AND [PosCommissionAmountText] IS NULL AND [PosBankNetAmountText] IS NULL AND [PosCommissionBearer] IS NULL AND [Kind] IN (1, 2))");
                         });
                 });
 
@@ -6178,6 +6188,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TreasuryAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("TreasuryKind")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId", "OriginalEventId")
@@ -6194,6 +6207,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_OutgoingMoneyEventReversals_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentId] <> '00000000-0000-0000-0000-000000000000' AND [OriginalEventId] <> '00000000-0000-0000-0000-000000000000' AND [ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> [OriginalEventId]");
 
                             t.HasCheckConstraint("CK_OutgoingMoneyEventReversals_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+
+                            t.HasCheckConstraint("CK_OutgoingMoneyEventReversals_TreasuryKind", "[TreasuryKind] IN (0, 1)");
                         });
                 });
 
@@ -6256,6 +6271,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TreasuryAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("TreasuryKind")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly?>("ValueOn")
                         .HasColumnType("date");
 
@@ -6271,6 +6289,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_OutgoingMoneyEvents_Purpose", "[Purpose] IS NULL OR [Purpose] IN (1, 2)");
 
                             t.HasCheckConstraint("CK_OutgoingMoneyEvents_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+
+                            t.HasCheckConstraint("CK_OutgoingMoneyEvents_TreasuryKind", "[TreasuryKind] IN (0, 1)");
                         });
                 });
 
@@ -6695,6 +6715,17 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(max)");
 
+                    b.Property<int?>("ApprovalStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("BankReference")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
@@ -6773,6 +6804,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TreasuryAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("TreasuryKind")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -6798,8 +6832,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "UpdatedAtUtc", "Id");
 
+                    b.HasIndex(new[] { "CompanyId", "ApprovalStatus", "RecordedAtUtc", "Id" }, "IX_ReceiptDrafts_PendingCashApproval")
+                        .HasFilter("[ApprovalStatus] = 1");
+
                     b.ToTable("ReceiptDrafts", "finance", t =>
                         {
+                            t.HasCheckConstraint("CK_ReceiptDrafts_Approval", "([ApprovalStatus] IS NULL AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR ([TreasuryKind] = 1 AND [Stage] = 1 AND [ApprovalStatus] IN (1, 3) AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR ([TreasuryKind] = 1 AND [Stage] = 1 AND [ApprovalStatus] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [RecordedBy] IS NOT NULL AND [ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2)");
+
                             t.HasCheckConstraint("CK_ReceiptDrafts_DocumentNumber", "([DocumentNumber] IS NULL AND [DocumentNumberFormatVersion] IS NULL) OR ([Stage] = 1 AND [DocumentNumber] IS NOT NULL AND LEN([DocumentNumber]) BETWEEN 1 AND 64 AND [DocumentNumberFormatVersion] IS NOT NULL AND TRY_CONVERT(bigint,[DocumentNumberFormatVersion]) IS NOT NULL AND TRY_CONVERT(bigint,[DocumentNumberFormatVersion]) > 0 AND [DocumentNumberFormatVersion] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%' AND LEFT([DocumentNumberFormatVersion],1) BETWEEN '1' AND '9')");
 
                             t.HasCheckConstraint("CK_ReceiptDrafts_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
@@ -6810,7 +6849,65 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_ReceiptDrafts_Text", "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([CreatedBy]) > 0 AND LEN([UpdatedBy]) > 0");
 
+                            t.HasCheckConstraint("CK_ReceiptDrafts_TreasuryKind", "[TreasuryKind] = 0 OR ([TreasuryKind] = 1 AND [BankReference] IS NULL AND [PosCommissionAmountText] IS NULL AND [PosBankNetAmountText] IS NULL AND [PosCommissionBearer] IS NULL)");
+
                             t.HasCheckConstraint("CK_ReceiptDrafts_Version", "[Version] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.ReceiptRejectionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("OriginalSourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("RejectedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RejectedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ReversalSourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "OriginalSourceId" }, "UX_ReceiptRejections_Original")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "CompanyId", "ReversalSourceId" }, "UX_ReceiptRejections_Reversal")
+                        .IsUnique();
+
+                    b.ToTable("ReceiptRejections", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReceiptRejections_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OriginalSourceId] <> '00000000-0000-0000-0000-000000000000' AND [ReversalSourceId] <> '00000000-0000-0000-0000-000000000000' AND [ReversalSourceId] <> [OriginalSourceId] AND LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([RejectedBy]) > 0 AND LEN([CorrelationId]) > 0 AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2");
                         });
                 });
 
@@ -7957,6 +8054,29 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.ReceiptRejectionRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.ReceiptDraftRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OriginalSourceId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.ReceiptDraftRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReversalSourceId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
