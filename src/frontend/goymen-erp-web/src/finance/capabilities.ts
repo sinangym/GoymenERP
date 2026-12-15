@@ -109,6 +109,8 @@ export const FINANCE_CAPABILITY = {
   cashAccountsPassivationPropose: 'finance.cash-accounts.passivation.propose',
   /** E-18: propose a passive account's reactivation (control of the list). */
   cashAccountsReactivationPropose: 'finance.cash-accounts.reactivation.propose',
+  /** H-2 (FNS-D204) Hazine masası — each treasury account's ledger balance as of a date, under `finance.treasury-balance.read`. */
+  treasuryDesk: 'finance.treasury-desk.view',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -146,6 +148,7 @@ export const FINANCE_ROUTE = {
   collateralsList: '/finans/teminatlar',
   openingBalancesList: '/finans/acilis-bakiyeleri',
   cashAccountsList: '/finans/kasa-hesaplari',
+  treasuryDesk: '/finans/hazine-masasi',
 } as const
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`
