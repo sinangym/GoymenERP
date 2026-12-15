@@ -3,7 +3,7 @@ using GoymenERP.BuildingBlocks.Ai;
 namespace GoymenERP.Ai.UnitTests;
 
 // AI-D78 (SINAN_KARARLARI_2026-12-14_AI_DIJITAL_EKIP S1/S10/S11/S12): personal data is masked inside the company,
-// counterparty titles become CARI-n, amounts/quantities/dates go as they are unless a switch is closed, and the residual
+// counterparty titles become CARI-n, amounts/quantities/dates go as they are unless a switch is closed (then the recognizable ones are masked), and the residual
 // check fails closed. Synthetic values only (SENTETIK); no real person, company or amount.
 public sealed class AiPersonalDataBoundaryTests
 {
@@ -120,24 +120,65 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.Null(session.MaskFreeText("SENTETIK 10 adet"));
     }
 
+    // P2-a answer (option B): a closed type is masked where it is recognizable, the rest of the text still leaves.
     [Theory]
-    [InlineData(AiEgressContentTypeV1.Amount)]
-    [InlineData(AiEgressContentTypeV1.Quantity)]
-    [InlineData(AiEgressContentTypeV1.Product)]
-    [InlineData(AiEgressContentTypeV1.Unit)]
-    [InlineData(AiEgressContentTypeV1.Date)]
-    [InlineData(AiEgressContentTypeV1.Ratio)]
-    [InlineData(AiEgressContentTypeV1.Margin)]
-    [InlineData(AiEgressContentTypeV1.ContractPrice)]
-    [InlineData(AiEgressContentTypeV1.Balance)]
-    [InlineData(AiEgressContentTypeV1.FreeText)]
-    public void A_closed_text_type_keeps_every_text_in_and_the_gate_check_refuses_it(AiEgressContentTypeV1 closed)
+    [InlineData(AiEgressContentTypeV1.Amount, "SENTETIK siparis 1.250,00 TL olsun", "1.250,00 TL")]
+    [InlineData(AiEgressContentTypeV1.Amount, "SENTETIK toplam 900 yazilsin", "900")]
+    [InlineData(AiEgressContentTypeV1.Balance, "SENTETIK bakiye: 4.000 kaldi", "4.000")]
+    [InlineData(AiEgressContentTypeV1.ContractPrice, "SENTETIK sozlesme fiyati 75 olarak", "75")]
+    [InlineData(AiEgressContentTypeV1.Ratio, "SENTETIK %18 uygulanir", "%18")]
+    [InlineData(AiEgressContentTypeV1.Ratio, "SENTETIK iskonto 5 verilsin", "5")]
+    [InlineData(AiEgressContentTypeV1.Margin, "SENTETIK marj 0,25 hedef", "0,25")]
+    [InlineData(AiEgressContentTypeV1.Quantity, "SENTETIK 40 adet gelsin", "40")]
+    [InlineData(AiEgressContentTypeV1.Unit, "SENTETIK 40 koli gelsin", "koli")]
+    [InlineData(AiEgressContentTypeV1.Product, "SENTETIK AB120 kodlu parca", "AB120")]
+    [InlineData(AiEgressContentTypeV1.Date, "SENTETIK 12.03.2027 gunu", "12.03.2027")]
+    [InlineData(AiEgressContentTypeV1.Date, "SENTETIK 5 Mart teslim", "5 Mart")]
+    public void A_closed_type_is_masked_where_it_is_recognized(AiEgressContentTypeV1 closed, string text, string value)
     {
         using var session = Session(closed);
 
-        Assert.Null(session.MaskFreeText("SENTETIK toplam 12.500, marj 0,25, 40 adet"));
-        Assert.Null(session.MaskValue("SENTETIK-URUN-7"));
-        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("SENTETIK 40 adet").Findings);
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.DoesNotContain(value, masked, StringComparison.Ordinal);
+        Assert.Contains("[[kapali-deger:", masked, StringComparison.Ordinal);
+        Assert.StartsWith("SENTETIK", masked, StringComparison.Ordinal);
+        Assert.Empty(session.Inspect(masked).Findings);
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect(text).Findings);
+        Assert.Equal(text, session.Restore(masked).Text);
+    }
+
+    [Theory]
+    [InlineData(AiEgressContentTypeV1.Amount, "SENTETIK siparisi yarin hazirla")]
+    [InlineData(AiEgressContentTypeV1.Balance, "SENTETIK musteriyi aradik")]
+    [InlineData(AiEgressContentTypeV1.ContractPrice, "SENTETIK teklif hazirlansin")]
+    [InlineData(AiEgressContentTypeV1.Ratio, "SENTETIK siparis 3 kalem")]
+    [InlineData(AiEgressContentTypeV1.Margin, "SENTETIK siparis 3 kalem")]
+    [InlineData(AiEgressContentTypeV1.Quantity, "SENTETIK siparis acilsin")]
+    [InlineData(AiEgressContentTypeV1.Unit, "SENTETIK siparis acilsin")]
+    [InlineData(AiEgressContentTypeV1.Product, "SENTETIK parca istendi")]
+    [InlineData(AiEgressContentTypeV1.Date, "SENTETIK en kisa zamanda")]
+    public void An_unrecognized_text_still_leaves_while_a_type_is_closed(AiEgressContentTypeV1 closed, string text)
+    {
+        using var session = Session(closed);
+
+        Assert.Equal(text, session.MaskFreeText(text));
+        Assert.Empty(session.Inspect(text).Findings);
+        Assert.Equal("SENTETIK-DEGER", session.MaskValue("SENTETIK-DEGER"));
+    }
+
+    [Fact]
+    public void Personal_data_is_still_masked_while_a_content_type_is_closed()
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        var masked = session.MaskFreeText("SENTETIK 0500 000 00 00 ara, toplam 900");
+
+        Assert.NotNull(masked);
+        Assert.Contains("[[telefon:", masked, StringComparison.Ordinal);
+        Assert.Contains("[[kapali-deger:", masked, StringComparison.Ordinal);
+        Assert.Empty(session.Inspect(masked).Findings);
     }
 
     [Fact]
