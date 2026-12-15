@@ -1,7 +1,8 @@
 # Sinan Kararları — 15 Aralık 2026 (geliştirmede GPT alt ajanı ve GPT review'u)
 
 Bu belge önceki karar dosyalarını silmez; GOV-D26'yı ekler. Açık PR #1380 GOV-D25'i kullandığı için numara GOV-D26'dır;
-bu dosya #1380'e veya #1382'ye içerikçe bağlı değildir. Değiştirilen önceki hükümler yalnız şunlardır; her biri ilgili
+bu dosya #1380'e veya #1382'ye içerikçe bağlı değildir. Okuma (geri alınabilir): Codex CLI alt ajanı şerit dağılımını
+değiştirmez (GOV-D25 dahil); GPT, işi alan şeridin oturumuna yardım eder, kendi şeridi olmaz. Değiştirilen önceki hükümler yalnız şunlardır; her biri ilgili
 karar satırının Karar sütununda "Bu karar …" diye başlayan etken bir cümleyle de yazılıdır:
 
 - **SAT-D13** ve onun teyit ettiği **ASSUMPTION-MERGE-1** (`SINAN_KARARLARI_2026-10-25_MERGE_YETKISI.md` M2; "Claude
@@ -13,7 +14,8 @@ karar satırının Karar sütununda "Bu karar …" diye başlayan etken bir cüm
 Diğer bütün hükümler geçerlidir; özellikle AGENTS.md'nin mimari değişmezleri ve yasakları, GOV-D21–GOV-D24, AI-D75 (AI
 güvenlik ayrıntısı depoya yazılmaz) ve insan kapıları aynen sürer.
 
-**Kaynak:** Sinan, 15 Aralık 2026 00:52–02:05 (İstanbul), Claude Code oturumu `session_015Usc2qbzjmmP5fNuYzLgFE`
+**Kaynak:** Sinan, 15 Aralık 2026 00:52–02:05 (İstanbul), Claude Code oturumu `session_015Usc2qbzjmmP5fNuYzLgFE`;
+kayıt Issue #1189 SINAN-CEVAP https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7732272685
 ("Sayfalama ve GPT model optimizasyonu"): AskUserQuestion kartları (S1, S2) ve serbest mesaj (S3). Sinan'ın serbest
 cevapları aynen aktarılır; soru metinleri ve seçenek açıklamaları anlamı korunarak kısaltılmıştır. "(Önerilen)"
 işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude Code'un Codex üzerinden GPT'yi alt ajan olarak
@@ -50,9 +52,10 @@ işaretleri soranındır. Bağlam: Sinan'ın paylaştığı ekran kaydı (Claude
   Kapatma doğrulanamazsa veya Codex sabitlenen sürümde değilse `gpt.sh` hiç çalışmaz; sürüm, araç listesi yeniden
   doğrulanmadan yükseltilmez.
 - GPT kendi ChatGPT giriş dosyasını okuyabildiğinden `gpt.sh` çıktıyı ve günlüğü, o dosyadaki bir değeri (bazı
-  kodlanmış hâlleri dahil), bilinen bir token biçimini ya da uzun opak bir diziyi içeriyorsa vermez (exit 3). Hiçbir otomatik kontrol her dönüşümü yakalayamadığından çıktıyı PR'a yazan oturum onu önce okur; şüphede
+  kodlanmış hâlleri dahil), bilinen bir token biçimini ya da commit'te geçmeyen uzun opak bir diziyi içeriyorsa vermez (exit 3). Hiçbir otomatik kontrol her dönüşümü yakalayamadığından çıktıyı PR'a yazan oturum onu önce okur; şüphede
   yazmaz, `gpt.sh logout` ile GPT'nin girişini kapatır, Sinan'dan ChatGPT tarafında da oturumları kapatmasını ve yeni cihaz koduyla giriş yapmasını ister.
-- Aktif 9 GöymenERP oturumuna yöntem ve kurallar iletildi.
+- Aktif 9 GöymenERP oturumuna yöntem ve kurallar, GOV-D26 tren-12 ile main'e girdikten sonra iletilir (kural o zaman
+  yürürlüğe girer).
 
 ## Sınırlar
 
