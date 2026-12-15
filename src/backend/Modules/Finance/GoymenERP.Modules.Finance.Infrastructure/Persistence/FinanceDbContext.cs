@@ -134,6 +134,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     internal DbSet<ExpensePaymentCommandRow> ExpensePaymentCommands => Set<ExpensePaymentCommandRow>();
 
+    internal DbSet<ExpensePaymentRejectionRow> ExpensePaymentRejections => Set<ExpensePaymentRejectionRow>();
+
     /// <summary>
     /// FNS-D24 (API-32/34): the transfer between two treasury accounts (one record for both legs, with the rate of a
     /// currency exchange) and its command receipts. Both append-only.
@@ -183,6 +185,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOpeningBalances(modelBuilder);
         ConfigureOfficialSalesInvoices(modelBuilder);
         ConfigureExpensePayments(modelBuilder);
+        ConfigureExpensePaymentRejections(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
         ConfigureRealizedExchangeDifferences(modelBuilder);
@@ -1265,15 +1268,28 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 "
         + "AND [RecordedAtUtc] IS NOT NULL AND [BankResultConfirmed] = 1)";
 
+    /// <summary>
+    /// The approve-then-record states (unchanged) for a payment whose <c>RecordApproval</c> is null, and FNS-D208's
+    /// record-first states otherwise: a draft that moved no money; a recorded payment pending or rejected (no approver); an
+    /// approved one whose after-record approver is neither its preparer nor its recorder (BIN2 identity columns).
+    /// </summary>
     internal const string ExpensePaymentStatusCheck =
-        "([Status] = 0 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL "
+        "([RecordApproval] IS NULL AND (([Status] = 0 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL "
         + "AND [RecordedAtUtc] IS NULL AND [PaymentConfirmed] = 0) OR "
         + "([Status] = 1 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL "
         + "AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL "
         + "AND [PaymentConfirmed] = 0) OR "
         + "([Status] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL "
         + "AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 "
-        + "AND [RecordedAtUtc] IS NOT NULL AND [PaymentConfirmed] = 1)";
+        + "AND [RecordedAtUtc] IS NOT NULL AND [PaymentConfirmed] = 1))) OR "
+        + "([RecordApproval] IS NOT NULL AND (([Status] = 0 AND [RecordApproval] = 0 AND [ApprovedBy] IS NULL "
+        + "AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [PaymentConfirmed] = 0) OR "
+        + "([Status] = 2 AND [RecordApproval] IN (1, 3) AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL "
+        + "AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 AND [RecordedAtUtc] IS NOT NULL AND [PaymentConfirmed] = 1) OR "
+        + "([Status] = 2 AND [RecordApproval] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 "
+        + "AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL "
+        + "AND LEN([RecordedBy]) > 0 AND [ApprovedBy] <> [RecordedBy] AND [RecordedAtUtc] IS NOT NULL "
+        + "AND [PaymentConfirmed] = 1)))";
 
     private void ConfigureExpensePayments(ModelBuilder modelBuilder)
     {
@@ -1342,6 +1358,42 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    /// <summary>FNS-D213: one rejection per payment; the rejecter is never the recorder; the reversal's own facts.</summary>
+    internal const string ExpensePaymentRejectionCheck =
+        "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [PaymentId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceKind] IN (0, 1) "
+        + "AND LEN([AmountText]) > 0 AND LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([RejectedBy]) > 0 "
+        + "AND LEN([CorrelationId]) > 0 "
+        + "AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2";
+
+    private void ConfigureExpensePaymentRejections(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<ExpensePaymentRejectionRow>();
+        entity.ToTable("ExpensePaymentRejections", Schema, table =>
+            table.HasCheckConstraint("CK_ExpensePaymentRejections_Shape", ExpensePaymentRejectionCheck));
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
+        entity.Property(x => x.OccurredOn).HasColumnType("date");
+        entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+        entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.RejectedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        entity.HasIndex(x => new { x.CompanyId, x.PaymentId }, "UX_ExpensePaymentRejections_Payment").IsUnique();
+        // The treasury ledger reads the reversals of one account.
+        entity.HasIndex(x => new { x.CompanyId, x.SourceKind, x.TreasuryAccountId, x.OccurredOn },
+            "IX_ExpensePaymentRejections_Account");
+        entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ExpensePaymentRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.PaymentId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     private void ConfigureCashTransfers(ModelBuilder modelBuilder)
@@ -2647,6 +2699,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             throw new InvalidOperationException("Kasa tahsilatı ret kayıtları append-only'dir.");
         }
 
+        if (ChangeTracker.Entries<ExpensePaymentRejectionRow>()
+                .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Masraf ödemesi ret kayıtları append-only'dir.");
+        }
+
         // FNS-D24: a committed transfer is the money fact of both legs; it and its receipt never change.
         if (ChangeTracker.Entries<CashTransferRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
@@ -2992,7 +3050,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ExpensePaymentRow.PreparedBy), nameof(ExpensePaymentRow.PreparedAtUtc),
                         nameof(ExpensePaymentRow.ApprovedBy), nameof(ExpensePaymentRow.ApprovedAtUtc),
                         nameof(ExpensePaymentRow.RecordedBy), nameof(ExpensePaymentRow.RecordedAtUtc),
-                        nameof(ExpensePaymentRow.PaymentConfirmed),
+                        nameof(ExpensePaymentRow.PaymentConfirmed), nameof(ExpensePaymentRow.RecordApproval),
                     ],
                     ManualBankPaymentRow =>
                     [
@@ -3189,6 +3247,39 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             return Only(ExpensePaymentPreparationColumns);
         }
 
+        var originalOrder = (int?)entry.OriginalValues[nameof(ExpensePaymentRow.RecordApproval)];
+        if (originalOrder is not null)
+        {
+            // FNS-D208 record-first: Draft -> Recorded (Pending), then one decision by someone other than the preparer and the
+            // recorder: Approved (the approver in ApprovedBy) or Rejected (its reversal is a separate append-only row).
+            if (originalStatus == ExpensePaymentStatuses.Draft && originalOrder == ExpensePaymentRecordApprovals.AwaitingRecord
+                && current.Status == ExpensePaymentStatuses.Recorded && current.RecordApproval == ExpensePaymentRecordApprovals.Pending)
+            {
+                return Only(nameof(ExpensePaymentRow.Status), nameof(ExpensePaymentRow.RecordedBy),
+                           nameof(ExpensePaymentRow.RecordedAtUtc), nameof(ExpensePaymentRow.PaymentConfirmed),
+                           nameof(ExpensePaymentRow.DocumentNumber), nameof(ExpensePaymentRow.DocumentNumberFormatVersion),
+                           nameof(ExpensePaymentRow.RecordApproval))
+                       && !string.IsNullOrWhiteSpace(current.RecordedBy)
+                       && current.RecordedAtUtc is not null
+                       && current.PaymentConfirmed;
+            }
+
+            if (originalStatus != ExpensePaymentStatuses.Recorded || originalOrder != ExpensePaymentRecordApprovals.Pending
+                || current.Status != ExpensePaymentStatuses.Recorded) return false;
+            if (current.RecordApproval == ExpensePaymentRecordApprovals.Approved)
+            {
+                return Only(nameof(ExpensePaymentRow.RecordApproval), nameof(ExpensePaymentRow.ApprovedBy),
+                           nameof(ExpensePaymentRow.ApprovedAtUtc))
+                       && !string.IsNullOrWhiteSpace(current.ApprovedBy) && current.ApprovedAtUtc is not null
+                       && !string.Equals(current.PreparedBy, current.ApprovedBy, StringComparison.Ordinal)
+                       && !string.Equals(current.RecordedBy, current.ApprovedBy, StringComparison.Ordinal);
+            }
+
+            return current.RecordApproval == ExpensePaymentRecordApprovals.Rejected
+                   && Only(nameof(ExpensePaymentRow.RecordApproval));
+        }
+
+        if (current.RecordApproval is not null) return false;
         if (originalStatus == ExpensePaymentStatuses.Draft && current.Status == ExpensePaymentStatuses.Approved)
         {
             return Only(nameof(ExpensePaymentRow.Status), nameof(ExpensePaymentRow.ApprovedBy),

@@ -139,6 +139,92 @@ public sealed class ExpensePaymentPersistenceModelTests
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
     }
 
+    /// <summary>FNS-D208: a record-first draft may not be approved before its record, even at the save guard.</summary>
+    [Fact]
+    public void A_record_first_draft_cannot_be_approved_before_its_record_at_the_save_guard()
+    {
+        using var context = Context();
+        var row = Draft();
+        row.RecordApproval = ExpensePaymentRecordApprovals.AwaitingRecord;
+        context.ExpensePayments.Attach(row);
+        row.Status = 1;
+        row.ApprovedBy = "SENTETIK-checker";
+        row.ApprovedAtUtc = DateTimeOffset.UnixEpoch;
+        row.Version = 2;
+
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
+    /// <summary>FNS-D208/D213: the recorder never approves a recorded payment, at the save guard as in the database check.</summary>
+    [Fact]
+    public void The_recorder_cannot_approve_the_recorded_payment_at_the_save_guard()
+    {
+        using var context = Context();
+        var row = Draft();
+        row.Status = 2;
+        row.RecordApproval = ExpensePaymentRecordApprovals.Pending;
+        row.RecordedBy = "SENTETIK-recorder";
+        row.RecordedAtUtc = DateTimeOffset.UnixEpoch;
+        row.PaymentConfirmed = true;
+        context.ExpensePayments.Attach(row);
+        row.RecordApproval = ExpensePaymentRecordApprovals.Approved;
+        row.ApprovedBy = row.RecordedBy;
+        row.ApprovedAtUtc = DateTimeOffset.UnixEpoch;
+        row.Version = 2;
+
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        Assert.Contains("[ApprovedBy] <> [RecordedBy]", FinanceDbContext.ExpensePaymentStatusCheck, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_rejection_is_its_own_unique_append_only_record_and_the_recorder_cannot_reject()
+    {
+        using var context = Context();
+        var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ExpensePaymentRejectionRow))!;
+
+        Assert.Equal((FinanceDbContext.Schema, "ExpensePaymentRejections"), (entity.GetSchema(), entity.GetTableName()));
+        Assert.Equal(FinanceDbContext.ExpensePaymentRejectionCheck,
+            Assert.Single(entity.GetCheckConstraints(), check => check.Name == "CK_ExpensePaymentRejections_Shape").Sql);
+        Assert.Contains("[RejectedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2",
+            FinanceDbContext.ExpensePaymentRejectionCheck, StringComparison.Ordinal);
+        var unique = Assert.Single(entity.GetIndexes(), index => index.GetDatabaseName() == "UX_ExpensePaymentRejections_Payment");
+        Assert.True(unique.IsUnique);
+        Assert.Equal(["CompanyId", "PaymentId"], unique.Properties.Select(property => property.Name).ToArray());
+        Assert.Equal(typeof(string), entity.FindProperty(nameof(ExpensePaymentRejectionRow.AmountText))!.ClrType);
+        Assert.Single(context.Model.FindEntityType(typeof(ExpensePaymentRejectionRow))!.GetDeclaredQueryFilters());
+
+        var stored = new ExpensePaymentRejectionRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, PaymentId = Guid.NewGuid(), TreasuryAccountId = Guid.NewGuid(),
+            CurrencyId = Guid.NewGuid(), AmountText = "10", OccurredOn = new DateOnly(2026, 12, 15), Reason = "SENTETIK",
+            RecordedBy = "SENTETIK-recorder", RejectedBy = "SENTETIK-checker", RejectedAtUtc = DateTimeOffset.UnixEpoch,
+            CorrelationId = "SENTETIK",
+        };
+        context.ExpensePaymentRejections.Attach(stored);
+        stored.Reason = "SENTETIK degisti";
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
+    [Fact]
+    public void The_record_approval_migration_is_pure_ddl_up_and_its_rollback_refuses_first_while_record_first_rows_exist()
+    {
+        using var context = Context();
+        Assert.Equal("20261215110653_AddExpensePaymentRecordApproval", context.Database.GetMigrations().Last());
+        var migration = new AddExpensePaymentRecordApproval();
+
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var column = Assert.Single(migration.UpOperations.OfType<AddColumnOperation>());
+        Assert.Equal(("ExpensePayments", nameof(ExpensePaymentRow.RecordApproval), true), (column.Table, column.Name, column.IsNullable));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52596", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[ExpensePaymentRejections]", guard, StringComparison.Ordinal);
+        Assert.Contains("THROW 52597", guard, StringComparison.Ordinal);
+        Assert.Contains("[RecordApproval] IS NOT NULL", guard, StringComparison.Ordinal);
+        Assert.Contains("forward fix", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
     private static ExpensePaymentRow Draft() => new()
     {
         Id = Guid.NewGuid(), CompanyId = Company, Version = 1, SourceKind = 1, TreasuryAccountId = Guid.NewGuid(),

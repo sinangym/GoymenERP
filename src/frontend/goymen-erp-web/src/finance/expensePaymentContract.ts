@@ -21,6 +21,17 @@ import {
 
 export type ExpensePaymentSourceKind = 'Bank' | 'Cash'
 export type ExpensePaymentStatus = 'Draft' | 'Approved' | 'Recorded'
+/** FNS-D208: where a record-first payment stands; a payment prepared before that order carries none. */
+export type ExpensePaymentRecordApprovalStatus = 'AwaitingRecord' | 'Pending' | 'Approved' | 'Rejected'
+
+/** FNS-D208/D213/D215: the decision after the record; a rejection names its reason and its reversal day. */
+export interface ExpensePaymentRecordApproval {
+  readonly status: ExpensePaymentRecordApprovalStatus
+  readonly decidedBy: string | null
+  readonly decidedAtUtc: string | null
+  readonly rejectionReason: string | null
+  readonly reversalOn: string | null
+}
 
 export const EXPENSE_SOURCE_KINDS: readonly ExpensePaymentSourceKind[] = ['Bank', 'Cash']
 
@@ -69,6 +80,7 @@ export interface ExpensePaymentView {
   readonly recordedAtUtc: string | null
   readonly paymentConfirmed: boolean
   readonly version: string
+  readonly recordApproval?: ExpensePaymentRecordApproval
 }
 
 export interface ExpensePaymentPage {
@@ -239,8 +251,36 @@ const VIEW_KEYS = [
   'version',
 ] as const
 
+const RECORD_APPROVAL_STATUSES: readonly ExpensePaymentRecordApprovalStatus[] = ['AwaitingRecord', 'Pending', 'Approved', 'Rejected']
+
+function decodeRecordApproval(value: unknown, dateValidator: (value: string) => boolean): ExpensePaymentRecordApproval | null {
+  if (!isRecord(value) || !hasExactKeys(value, ['status', 'decidedBy', 'decidedAtUtc', 'rejectionReason', 'reversalOn'])
+    || typeof value.status !== 'string' || !(RECORD_APPROVAL_STATUSES as readonly string[]).includes(value.status)) return null
+  const status = value.status as ExpensePaymentRecordApprovalStatus
+  const undecided = value.decidedBy === null && value.decidedAtUtc === null
+  const decided = isActor(value.decidedBy) && isInstant(value.decidedAtUtc)
+  const noRejection = value.rejectionReason === null && value.reversalOn === null
+  const rejection = typeof value.rejectionReason === 'string' && value.rejectionReason.trim().length > 0
+    && value.rejectionReason === value.rejectionReason.trim() && typeof value.reversalOn === 'string' && dateValidator(value.reversalOn)
+  const valid = status === 'AwaitingRecord' || status === 'Pending' ? undecided && noRejection
+    : status === 'Approved' ? decided && noRejection : decided && rejection
+  return valid ? {
+    status,
+    decidedBy: value.decidedBy as string | null,
+    decidedAtUtc: value.decidedAtUtc as string | null,
+    rejectionReason: value.rejectionReason as string | null,
+    reversalOn: value.reversalOn as string | null,
+  } : null
+}
+
 export function decodeExpensePaymentView(value: unknown, companyId: string, dateValidator: (value: string) => boolean = isDateOnly): Decoded<ExpensePaymentView> {
-  if (!isRecord(value) || !hasExactKeys(value, Object.hasOwn(value, 'documentNumber') ? [...VIEW_KEYS, 'documentNumber'] : VIEW_KEYS)) return FAIL
+  if (!isRecord(value)) return FAIL
+  const keys: string[] = [...VIEW_KEYS]
+  if (Object.hasOwn(value, 'documentNumber')) keys.push('documentNumber')
+  if (Object.hasOwn(value, 'recordApproval')) keys.push('recordApproval')
+  if (!hasExactKeys(value, keys)) return FAIL
+  const recordApproval = Object.hasOwn(value, 'recordApproval') ? decodeRecordApproval(value.recordApproval, dateValidator) : undefined
+  if (recordApproval === null) return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null || documentNumber !== undefined && value.status !== 'Recorded') return FAIL
   const preparation = decodePreparation(value.preparation, dateValidator)
@@ -266,10 +306,22 @@ export function decodeExpensePaymentView(value: unknown, companyId: string, date
     && value.preparedBy !== value.approvedBy
   const draft = value.approvedBy === null && value.approvedAtUtc === null && notRecorded
   const approved = approvedByOther && notRecorded
-  const recorded = approvedByOther
-    && isActor(value.recordedBy) && isInstant(value.recordedAtUtc) && value.paymentConfirmed === true
-  if ((status === 'Draft' && !draft) || (status === 'Approved' && !approved) || (status === 'Recorded' && !recorded)) {
-    return FAIL
+  const recordedFacts = isActor(value.recordedBy) && isInstant(value.recordedAtUtc) && value.paymentConfirmed === true
+  const recorded = approvedByOther && recordedFacts
+  if (recordApproval === undefined) {
+    if ((status === 'Draft' && !draft) || (status === 'Approved' && !approved) || (status === 'Recorded' && !recorded)) {
+      return FAIL
+    }
+  } else {
+    // FNS-D208: a record-first payment is a draft until its record, then waits for, or carries, the other person's decision.
+    const unapproved = value.approvedBy === null && value.approvedAtUtc === null
+    const consistent = recordApproval.status === 'AwaitingRecord' ? status === 'Draft' && draft
+      : status !== 'Recorded' || !recordedFacts ? false
+        : recordApproval.status === 'Approved'
+          ? recorded && value.approvedBy === recordApproval.decidedBy && value.approvedAtUtc === recordApproval.decidedAtUtc
+            && value.approvedBy !== value.recordedBy
+          : unapproved && (recordApproval.status === 'Pending' || recordApproval.decidedBy !== value.recordedBy)
+    if (!consistent) return FAIL
   }
 
   return ok({
@@ -286,6 +338,7 @@ export function decodeExpensePaymentView(value: unknown, companyId: string, date
     paymentConfirmed: value.paymentConfirmed,
     version: value.version,
     ...(documentNumber === undefined ? {} : { documentNumber }),
+    ...(recordApproval === undefined ? {} : { recordApproval }),
   })
 }
 

@@ -492,11 +492,16 @@ public sealed partial class ExpensePaymentServiceTests
             new MoneyText("1250.50", Currency), new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null,
             "SENTETIK kirtasiye"));
 
-    private sealed class Run(string databaseName) : IAsyncDisposable
+    /// <summary>
+    /// The in-memory store. By default every draft it stores is a draft prepared before FNS-D208 (its record-first marker is
+    /// absent, as for every row the migration found), so the approve-then-record goldens below keep proving that order;
+    /// <paramref name="recordFirst"/> keeps the service's own marker (the order of every draft prepared from now on).
+    /// </summary>
+    private sealed class Run(string databaseName, bool recordFirst = false) : IAsyncDisposable
     {
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(bool recordFirst = false)
         {
-            var run = new Run($"finance-fns-d25-{Guid.NewGuid():N}");
+            var run = new Run($"finance-fns-d25-{Guid.NewGuid():N}", recordFirst);
             await using var context = run.Context();
             context.BankAccounts.Add(new BankAccountRow
             {
@@ -563,14 +568,16 @@ public sealed partial class ExpensePaymentServiceTests
         }
 
         public Scope Scope(string actor, IFinancePermissionPort permission, IFinanceTreasuryBalanceGuard balance,
-            string? moneyOperation = FinanceMoneyOperations.ExpensePaymentV1)
+            string? moneyOperation = FinanceMoneyOperations.ExpensePaymentV1, TimeProvider? time = null)
         {
             var company = new CompanyContext();
             company.Set(Company);
             var collector = new AuditEventCollector();
             var context = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseInMemoryDatabase(databaseName)
-                .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options, company);
+                .AddInterceptors(recordFirst
+                    ? [new AuditSaveChangesInterceptor(collector, company)]
+                    : [new LegacyExpensePaymentDrafts(), new AuditSaveChangesInterceptor(collector, company)]).Options, company);
             var service = new ExpensePaymentService(context, company, new User(actor), permission,
                 new SingleExpenseItemCatalog(), balance, new SettingsPort(), new OpenPeriod(), collector,
                 new ExpensePaymentBinding(moneyOperation),
@@ -578,7 +585,7 @@ public sealed partial class ExpensePaymentServiceTests
                     Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
                     Envelope(FinancePermissionNames.ExpensePaymentApprove),
                     Envelope(FinancePermissionNames.ExpensePaymentRecord)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                time ?? TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"fns-d25-{Guid.NewGuid():N}", null));
         }
@@ -597,6 +604,7 @@ public sealed partial class ExpensePaymentServiceTests
         : IAsyncDisposable
     {
         public IExpensePaymentService Service => service;
+        public FinanceDbContext Db => db;
         public FinanceContext Context => context;
         public ValueTask DisposeAsync() => db.DisposeAsync();
     }

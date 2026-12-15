@@ -3,8 +3,9 @@ import { FinanceDocumentNumberFacts } from './FinanceDocumentNumberFacts'
  * F-25 — Finans → Masraf ödemeleri (FNS-D25): a payment not tied to a party, under the one "Masraf" item kept by
  * identity, with a mandatory description.
  *
- * The flow is the server's: a draft is saved, a DIFFERENT person approves it, and once the money has left the bank
- * or the till it is recorded. The screen shows the server's decisions only — eligibility, the money profile, the
+ * The flow is the server's. FNS-D208: a draft prepared today is recorded once the money has left the bank or the till,
+ * and a DIFFERENT person approves or rejects it afterwards in Onaylarım (a rejection books its reversal on the rejection
+ * day, FNS-D215). A draft prepared before that order keeps its approve-then-record order here. The screen shows the server's decisions only — eligibility, the money profile, the
  * currency and the balance check (FNS-D11/D22: a record that would take the account below zero is refused) are all
  * answered by the backend; nothing about money is worked out here.
  *
@@ -58,6 +59,7 @@ import {
   expenseItemLabel,
   issueMessage,
   SOURCE_KIND_LABEL,
+  RECORD_APPROVAL_LABEL,
   STATUS_LABEL,
 } from './expensePaymentText'
 import styles from './Finance.module.css'
@@ -130,8 +132,14 @@ function Instant({ value }: { readonly value: string | null }) {
 
 const amountText = (wire: string) => formatDecimalTextTr(wire) ?? wire
 
-function Status({ status }: { readonly status: ExpensePaymentStatus }) {
-  return <StatusIndicator tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusIndicator>
+function Status({ payment }: { readonly payment: ExpensePaymentView }) {
+  const after = payment.status === 'Recorded' ? payment.recordApproval?.status : undefined
+  if (after === 'Pending' || after === 'Approved' || after === 'Rejected') {
+    return <StatusIndicator tone={after === 'Pending' ? 'info' : after === 'Approved' ? 'success' : 'neutral'}>
+      {RECORD_APPROVAL_LABEL[after]}
+    </StatusIndicator>
+  }
+  return <StatusIndicator tone={STATUS_TONE[payment.status]}>{STATUS_LABEL[payment.status]}</StatusIndicator>
 }
 
 interface WorkspaceProps extends ExpensePaymentPageProps {
@@ -284,7 +292,7 @@ function PaymentList({ companyId, listKey, codes, itemCodes, onOpen }: ListProps
       cell: (row) => `${amountText(row.preparation.money.amount)} ${currencyShown(row.preparation.money.currencyId, codes)}`,
     },
     { key: 'description', header: T.columnDescription, cell: (row) => row.preparation.description },
-    { key: 'status', header: T.columnStatus, cell: (row) => <Status status={row.status} /> },
+    { key: 'status', header: T.columnStatus, cell: (row) => <Status payment={row} /> },
     {
       key: 'action',
       header: T.columnAction,
@@ -473,7 +481,7 @@ function PaymentFacts({ payment, codes, itemCodes }: {
   const { preparation } = payment
   return <dl className={styles.facts}>
     <FinanceDocumentNumberFacts number={payment.documentNumber} kind="voucher" recorded={payment.status === 'Recorded'} />
-    <div><dt>{T.columnStatus}</dt><dd><Status status={payment.status} /></dd></div>
+    <div><dt>{T.columnStatus}</dt><dd><Status payment={payment} /></dd></div>
     <div><dt>{T.columnSource}</dt><dd>{SOURCE_KIND_LABEL[preparation.sourceKind]}</dd></div>
     <div><dt>{T.columnItem}</dt><dd>{itemShown(preparation.expenseItemId, itemCodes)}</dd></div>
     <div><dt>{T.columnAmount}</dt><dd>{amountText(preparation.money.amount)}</dd></div>
@@ -488,6 +496,12 @@ function PaymentFacts({ payment, codes, itemCodes }: {
     <div><dt>{T.approvedAt}</dt><dd><Instant value={payment.approvedAtUtc} /></dd></div>
     <div><dt>{T.recordedBy}</dt><dd>{payment.recordedBy ?? T.noValue}</dd></div>
     <div><dt>{T.recordedAt}</dt><dd><Instant value={payment.recordedAtUtc} /></dd></div>
+    {payment.recordApproval?.status === 'Rejected' ? <>
+      <div><dt>{T.recordApprovalDecidedBy}</dt><dd>{payment.recordApproval.decidedBy ?? T.noValue}</dd></div>
+      <div><dt>{T.recordApprovalDecidedAt}</dt><dd><Instant value={payment.recordApproval.decidedAtUtc} /></dd></div>
+      <div><dt>{T.rejectionReason}</dt><dd>{payment.recordApproval.rejectionReason ?? T.noValue}</dd></div>
+      <div><dt>{T.reversalOn}</dt><dd>{payment.recordApproval.reversalOn === null ? T.noValue : formatDate(payment.recordApproval.reversalOn)}</dd></div>
+    </> : null}
   </dl>
 }
 
@@ -500,7 +514,12 @@ interface CommandsProps extends DetailProps {
 
 function PaymentCommands(props: CommandsProps) {
   const { payment } = props
-  if (payment.status === 'Draft' && props.canApprove) return <ApproveCommand {...props} />
+  const order = payment.recordApproval?.status
+  // FNS-D208: a record-first draft is recorded directly; its approval is given after the record, in Onaylarım.
+  if (payment.status === 'Draft' && order === 'AwaitingRecord') return props.canRecord ? <RecordCommand {...props} recordFirst /> : null
+  if (payment.status === 'Recorded' && order === 'Pending') return <p className={styles.hint} role="status">{T.recordApprovalPending}</p>
+  if (payment.status === 'Recorded' && order === 'Rejected') return <p className={styles.hint}>{T.rejectedNote}</p>
+  if (payment.status === 'Draft' && order === undefined && props.canApprove) return <ApproveCommand {...props} />
   if (payment.status === 'Approved' && props.canRecord) return <RecordCommand {...props} />
   return null
 }
@@ -523,7 +542,7 @@ function ApproveCommand({ companyId, actorId, binding, payment, onApplied, onSta
   </div>
 }
 
-function RecordCommand({ companyId, actorId, binding, payment, onApplied, onStarted, onReload }: CommandsProps) {
+function RecordCommand({ companyId, actorId, binding, payment, onApplied, onStarted, onReload, recordFirst = false }: CommandsProps & { readonly recordFirst?: boolean }) {
   const storeKey = pendingExpenseAttemptKey('record', binding.sessionEpoch, actorId, companyId, payment.id)
   const command = useExpenseCommand(companyId, storeKey, onApplied, onStarted)
   const [confirmed, setConfirmed] = useState(false)
@@ -540,6 +559,7 @@ function RecordCommand({ companyId, actorId, binding, payment, onApplied, onStar
     })
   }
   return <div className={styles.command}>
+    {recordFirst ? <p className={styles.hint}>{T.recordFirstHint}</p> : null}
     <p className={styles.hint}>{T.balanceNote}</p>
     {command.state.phase !== 'unknown' ? <>
       <label>

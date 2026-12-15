@@ -1,0 +1,372 @@
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace GoymenERP.Finance.UnitTests;
+
+/// <summary>
+/// FNS-D208, FNS-D210, FNS-D213, FNS-D215, FNS-D216 (Sinan, 14 December 2026): an expense payment prepared from now on is
+/// recorded first and decided afterwards by another person; a rejection writes its own reversal on the server's rejection day.
+/// Drafts prepared before the order keep the approve-then-record order. SENTETIK / NOT_ENV; not SQL or browser evidence.
+/// </summary>
+public sealed partial class ExpensePaymentServiceTests
+{
+    // 12:00 Istanbul on 15 December 2026: the business day is 2026-12-15.
+    private static readonly DateTimeOffset DecisionNoon = new(2026, 12, 15, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly DecisionDay = new(2026, 12, 15);
+
+    [Fact]
+    public async Task Fns_d208_new_draft_is_recorded_first_and_waits_for_another_person_without_an_accounting_event()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run);
+
+        Assert.Equal((ExpensePaymentStatus.Recorded, ExpensePaymentRecordApprovalStatusV1.Pending, null, "maker"),
+            (recorded.Status, recorded.RecordApproval!.Status, recorded.ApprovedBy, recorded.RecordedBy));
+        await using var verify = run.Context();
+        Assert.Equal(ExpensePaymentRecordApprovals.Pending, (await verify.ExpensePayments.SingleAsync()).RecordApproval);
+        Assert.Empty(await verify.OutboxMessages.ToListAsync());
+
+        // The approve-then-record command refuses a record-first payment: its approval comes after the record.
+        await using var checker = run.Scope("checker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient));
+        var legacy = await checker.Service.ApproveAsync(checker.Context, Key("approve-legacy"),
+            new ApproveExpensePaymentRequest(recorded.Id, recorded.Version), CancellationToken.None);
+        Assert.Equal((CommandOutcome.ValidationFailed, ExpensePaymentService.RecordsFirstCode),
+            (legacy.Outcome, Assert.Single(legacy.Issues).Code));
+    }
+
+    [Fact]
+    public async Task Fns_d208_new_draft_cannot_be_approved_before_its_record()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        ExpensePaymentCommandResult draft;
+        await using (var maker = run.Scope("maker", new AllowAll(), new UnavailableTreasuryBalanceGuard()))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), Draft(), CancellationToken.None);
+        }
+
+        Assert.Equal(ExpensePaymentRecordApprovalStatusV1.AwaitingRecord, draft.Resource!.RecordApproval!.Status);
+        await using var checker = run.Scope("checker", new AllowAll(), new UnavailableTreasuryBalanceGuard());
+        var approve = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
+            new ApproveExpensePaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+        var afterRecord = await RecordedApprovals(checker).ApproveRecordedAsync(checker.Context, Key("approve-2"),
+            new ApproveRecordedExpensePaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+
+        Assert.Equal(ExpensePaymentService.RecordsFirstCode, Assert.Single(approve.Issues).Code);
+        Assert.Equal((CommandOutcome.ValidationFailed, ExpensePaymentService.NotPendingCode),
+            (afterRecord.Outcome, Assert.Single(afterRecord.Issues).Code));
+    }
+
+    [Fact]
+    public async Task Fns_d208_recorder_and_preparer_cannot_decide_and_a_third_person_approves_with_the_accounting_event()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run, recorder: "recorder");
+
+        await using (var self = run.Scope("recorder", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient)))
+        {
+            var approve = await RecordedApprovals(self).ApproveRecordedAsync(self.Context, Key("approve-self"),
+                new ApproveRecordedExpensePaymentRequest(recorded.Id, recorded.Version), CancellationToken.None);
+            var reject = await RecordedApprovals(self).RejectRecordedAsync(self.Context, Key("reject-self"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal(ExpensePaymentService.DeciderIsRecorderCode, Assert.Single(approve.Issues).Code);
+            Assert.Equal(ExpensePaymentService.DeciderIsRecorderCode, Assert.Single(reject.Issues).Code);
+        }
+
+        await using (var preparer = run.Scope("maker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient)))
+        {
+            var approve = await RecordedApprovals(preparer).ApproveRecordedAsync(preparer.Context, Key("approve-maker"),
+                new ApproveRecordedExpensePaymentRequest(recorded.Id, recorded.Version), CancellationToken.None);
+            Assert.Equal("payment_approval_invalid", Assert.Single(approve.Issues).Code);
+        }
+
+        ExpensePaymentCommandResult approved;
+        await using (var checker = run.Scope("checker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient)))
+        {
+            approved = await RecordedApprovals(checker).ApproveRecordedAsync(checker.Context, Key("approve-checker"),
+                new ApproveRecordedExpensePaymentRequest(recorded.Id, recorded.Version), CancellationToken.None);
+        }
+
+        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentRecordApprovalStatusV1.Approved, "checker", "checker"),
+            (approved.Outcome, approved.Resource!.RecordApproval!.Status, approved.Resource.RecordApproval.DecidedBy,
+                approved.Resource.ApprovedBy));
+        await using var verify = run.Context();
+        var row = await verify.ExpensePayments.SingleAsync();
+        Assert.Equal((ExpensePaymentRecordApprovals.Approved, "checker", "recorder", "maker"),
+            (row.RecordApproval, row.ApprovedBy, row.RecordedBy, row.PreparedBy));
+        Assert.Single(await verify.OutboxMessages.ToListAsync());
+        Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Fns_d215_rejection_books_its_reversal_on_the_server_day_once_and_replays_the_same_answer()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run);
+        var request = new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "  SENTETIK yanlis kayit  ");
+        var guard = new DayBalance(TreasuryBalanceOutcome.Sufficient);
+
+        ExpensePaymentCommandResult rejected;
+        await using (var checker = run.Scope("checker", new AllowAll(), guard, time: new FixedClock(DecisionNoon)))
+        {
+            rejected = await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("reject-1"), request,
+                CancellationToken.None);
+        }
+
+        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentRecordApprovalStatusV1.Rejected, DecisionDay,
+                "SENTETIK yanlis kayit", null),
+            (rejected.Outcome, rejected.Resource!.RecordApproval!.Status, rejected.Resource.RecordApproval.ReversalOn,
+                rejected.Resource.RecordApproval.RejectionReason, rejected.Resource.ApprovedBy));
+        // FNS-D11 on the rejection day: asked for that day, with no outflow (the reversal brings the money back).
+        Assert.Equal((DecisionDay, "0"), (guard.Day, guard.Amount));
+
+        await using (var replayActor = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon.AddHours(2))))
+        {
+            var replay = await RecordedApprovals(replayActor).RejectRecordedAsync(replayActor.Context, Key("reject-1"),
+                request, CancellationToken.None);
+            Assert.Equal((CommandOutcome.Succeeded, true, rejected.OriginalCorrelationId),
+                (replay.Outcome, replay.IsReplay, replay.OriginalCorrelationId));
+        }
+
+        // The same key on a later business day is another request (its day is part of the payload), never a second reversal.
+        await using (var nextDay = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon.AddDays(1))))
+        {
+            var conflict = await RecordedApprovals(nextDay).RejectRecordedAsync(nextDay.Context, Key("reject-1"), request,
+                CancellationToken.None);
+            Assert.Equal(CommandOutcome.IdempotencyConflict, conflict.Outcome);
+        }
+
+        await using var verify = run.Context();
+        var rejection = await verify.ExpensePaymentRejections.SingleAsync();
+        Assert.Equal((DecisionDay, "maker", "checker", "1250.50", Bank, ExpensePaymentSourceKinds.Bank),
+            (rejection.OccurredOn, rejection.RecordedBy, rejection.RejectedBy, rejection.AmountText,
+                rejection.TreasuryAccountId, rejection.SourceKind));
+        var row = await verify.ExpensePayments.SingleAsync();
+        Assert.Equal((ExpensePaymentRecordApprovals.Rejected, null, ExpensePaymentStatuses.Recorded),
+            (row.RecordApproval, row.ApprovedBy, row.Status));
+        // A rejected payment never reaches accounting.
+        Assert.Empty(await verify.OutboxMessages.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(TreasuryBalanceOutcome.Insufficient, CommandOutcome.ValidationFailed, "finance_treasury_balance_insufficient")]
+    [InlineData(TreasuryBalanceOutcome.Unavailable, CommandOutcome.Unavailable, "finance_treasury_balance_unavailable")]
+    public async Task Fns_d11_rejection_is_refused_when_the_book_on_the_rejection_day_is_below_zero_or_unreadable(
+        TreasuryBalanceOutcome answer, CommandOutcome outcome, string code)
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run);
+
+        await using (var checker = run.Scope("checker", new AllowAll(), new DayBalance(answer), time: new FixedClock(DecisionNoon)))
+        {
+            var refused = await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("reject-1"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal((outcome, code), (refused.Outcome, Assert.Single(refused.Issues).Code));
+        }
+
+        await using var verify = run.Context();
+        Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
+        Assert.Equal(ExpensePaymentRecordApprovals.Pending, (await verify.ExpensePayments.SingleAsync()).RecordApproval);
+    }
+
+    [Fact]
+    public async Task Fns_d215_rejection_before_the_payment_date_is_refused()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run, Draft() with
+        {
+            Preparation = Draft().Preparation with { OccurredOn = DecisionDay.AddDays(3) },
+        });
+
+        await using var checker = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
+            time: new FixedClock(DecisionNoon));
+        var refused = await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("reject-1"),
+            new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+
+        Assert.Equal(ExpensePaymentService.ReversalBeforePaymentCode, Assert.Single(refused.Issues).Code);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Fns_d208_authority_lost_before_the_save_writes_no_decision(bool rejecting)
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run);
+        var permission = new LosesAuthority();
+
+        await using (var checker = run.Scope("checker", permission, new DayBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon)))
+        {
+            // The authority is lost once the decision is staged, before its save (the last fence that can prevent the write).
+            permission.Staged = checker.Db;
+            var result = rejecting
+                ? await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("decide-1"),
+                    new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None)
+                : await RecordedApprovals(checker).ApproveRecordedAsync(checker.Context, Key("decide-1"),
+                    new ApproveRecordedExpensePaymentRequest(recorded.Id, recorded.Version), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Denied, result.Outcome);
+        }
+
+        await using var verify = run.Context();
+        var row = await verify.ExpensePayments.SingleAsync();
+        Assert.Equal((ExpensePaymentRecordApprovals.Pending, null), (row.RecordApproval, row.ApprovedBy));
+        Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
+        Assert.Empty(await verify.OutboxMessages.ToListAsync());
+        Assert.DoesNotContain(await verify.ExpensePaymentCommands.ToListAsync(),
+            command => command.CommandName is ExpensePaymentService.ApproveRecordedCommand
+                or ExpensePaymentService.RejectRecordedCommand);
+    }
+
+    [Fact]
+    public async Task Fns_d216_future_dated_cash_payment_is_refused_at_draft_and_at_record()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var future = CashDraft() with { Preparation = CashDraft().Preparation with { OccurredOn = DecisionDay.AddDays(1) } };
+        await using (var maker = run.Scope("maker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon)))
+        {
+            var refused = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-future"), future, CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, "cash_movement_future_dated"),
+                (refused.Outcome, Assert.Single(refused.Issues).Code));
+            // A bank payment of the same date is not a cash book movement.
+            var bank = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-bank"),
+                Draft() with { Preparation = Draft().Preparation with { OccurredOn = DecisionDay.AddDays(1) } },
+                CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, bank.Outcome);
+        }
+
+        // Saved on the next day (then not in the future), recorded on a clock where it is again tomorrow: refused.
+        ExpensePaymentCommandResult draft;
+        await using (var maker = run.Scope("maker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon.AddDays(1))))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), future, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
+        }
+
+        await using var recorder = run.Scope("maker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient),
+            time: new FixedClock(DecisionNoon));
+        var record = await recorder.Service.RecordAsync(recorder.Context, Key("record-1"),
+            new RecordExpensePaymentRequest(draft.Resource!.Id, draft.Resource.Version, PaymentConfirmed: true),
+            CancellationToken.None);
+        Assert.Equal((CommandOutcome.ValidationFailed, "cash_movement_future_dated"),
+            (record.Outcome, Assert.Single(record.Issues).Code));
+    }
+
+    [Fact]
+    public async Task Fns_d208_draft_prepared_before_the_order_keeps_approve_then_record_and_is_not_an_after_record_item()
+    {
+        // The default store keeps every draft without the record-first marker, as the migration found the drafts of today.
+        await using var run = await Run.StartAsync();
+        ExpensePaymentCommandResult draft;
+        await using (var maker = run.Scope("maker", new AllowAll(), new UnavailableTreasuryBalanceGuard()))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), Draft(), CancellationToken.None);
+        }
+
+        await using (var checker = run.Scope("checker", new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient)))
+        {
+            // Recording the legacy draft before its approval stays refused, and it is not an after-record decision.
+            var early = await checker.Service.RecordAsync(checker.Context, Key("record-early"),
+                new RecordExpensePaymentRequest(draft.Resource!.Id, draft.Resource.Version, PaymentConfirmed: true),
+                CancellationToken.None);
+            Assert.Equal(CommandOutcome.ValidationFailed, early.Outcome);
+            var notPending = await RecordedApprovals(checker).ApproveRecordedAsync(checker.Context, Key("approve-after"),
+                new ApproveRecordedExpensePaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+            Assert.Equal(ExpensePaymentService.NotPendingCode, Assert.Single(notPending.Issues).Code);
+
+            var approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-1"),
+                new ApproveExpensePaymentRequest(draft.Resource.Id, draft.Resource.Version), CancellationToken.None);
+            Assert.Equal((CommandOutcome.Succeeded, null), (approved.Outcome, approved.Resource!.RecordApproval));
+            var recorded = await checker.Service.RecordAsync(checker.Context, Key("record-1"),
+                new RecordExpensePaymentRequest(approved.Resource.Id, approved.Resource.Version, PaymentConfirmed: true),
+                CancellationToken.None);
+            Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentStatus.Recorded, null),
+                (recorded.Outcome, recorded.Resource!.Status, recorded.Resource.RecordApproval));
+        }
+
+        await using var verify = run.Context();
+        Assert.Null((await verify.ExpensePayments.SingleAsync()).RecordApproval);
+        Assert.Single(await verify.OutboxMessages.ToListAsync());
+    }
+
+    private static async Task<ExpensePaymentView> DraftAndRecordAsync(Run run,
+        ExpensePaymentDraftSaveRequest? draftRequest = null, string recorder = "maker")
+    {
+        ExpensePaymentCommandResult draft;
+        await using (var maker = run.Scope("maker", new AllowAll(), new UnavailableTreasuryBalanceGuard()))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"), draftRequest ?? Draft(),
+                CancellationToken.None);
+        }
+
+        Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);
+        await using var scope = run.Scope(recorder, new AllowAll(), new FixedBalance(TreasuryBalanceOutcome.Sufficient));
+        var recorded = await scope.Service.RecordAsync(scope.Context, Key("record-1"),
+            new RecordExpensePaymentRequest(draft.Resource!.Id, draft.Resource.Version, PaymentConfirmed: true),
+            CancellationToken.None);
+        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentStatus.Recorded), (recorded.Outcome, recorded.Resource!.Status));
+        return recorded.Resource;
+    }
+
+    private static IExpensePaymentRecordApprovalService RecordedApprovals(Scope scope) =>
+        (IExpensePaymentRecordApprovalService)scope.Service;
+
+    /// <summary>Stores a new draft as a draft prepared before FNS-D208 (no record-first marker), as the migration left them.</summary>
+    private sealed class LegacyExpensePaymentDrafts : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            foreach (var entry in eventData.Context!.ChangeTracker.Entries<ExpensePaymentRow>()
+                         .Where(entry => entry.State == EntityState.Added))
+                entry.Entity.RecordApproval = null;
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    /// <summary>Answers the dated question and records what it was asked.</summary>
+    private sealed class DayBalance(TreasuryBalanceOutcome outcome) : IFinanceTreasuryBalanceGuard
+    {
+        public DateOnly? Day { get; private set; }
+        public string? Amount { get; private set; }
+
+        public Task<TreasuryBalanceAnswer> CheckOutgoingAsync(FinanceContext context, ExpensePaymentSourceKind sourceKind,
+            Guid treasuryAccountId, MoneyText money, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The rejection asks the dated balance only.");
+
+        public Task<TreasuryBalanceAnswer> CheckOutgoingOnAsync(FinanceContext context, ExpensePaymentSourceKind sourceKind,
+            Guid treasuryAccountId, MoneyText money, DateOnly day, CancellationToken cancellationToken)
+        {
+            Day = day;
+            Amount = money.Amount;
+            return Task.FromResult(new TreasuryBalanceAnswer(outcome, outcome switch
+            {
+                TreasuryBalanceOutcome.Insufficient => TreasuryBalanceAnswer.InsufficientCode,
+                TreasuryBalanceOutcome.Unavailable => TreasuryBalanceAnswer.UnavailableCode,
+                _ => null,
+            }));
+        }
+    }
+
+    /// <summary>Allows every check until the payment's decision is staged in <see cref="Staged"/>, then denies.</summary>
+    private sealed class LosesAuthority : IFinancePermissionPort
+    {
+        public FinanceDbContext? Staged { get; set; }
+
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(Staged?.ChangeTracker.Entries<ExpensePaymentRow>().Any(entry => entry.State == EntityState.Modified) == true
+                ? PermissionDecision.Denied : PermissionDecision.Allowed);
+    }
+}

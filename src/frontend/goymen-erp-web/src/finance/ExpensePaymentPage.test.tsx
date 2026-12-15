@@ -545,3 +545,49 @@ describe('ExpensePaymentPage draft', () => {
     })
   })
 })
+
+// FNS-D208/D213/D215: a draft prepared today is recorded first; its approval or rejection is given afterwards in Onaylarım.
+describe('ExpensePaymentPage record-first order', () => {
+  const awaiting = { status: 'AwaitingRecord', decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOn: null }
+  const recordFirstDraft = () => draft({ recordApproval: awaiting })
+  const pending = () => draft({
+    status: 'Recorded', recordedBy: MAKER, recordedAtUtc: '2026-11-10T09:00:00+00:00', paymentConfirmed: true, version: '2',
+    recordApproval: { ...awaiting, status: 'Pending' },
+  })
+  const rejected = () => draft({
+    status: 'Recorded', recordedBy: MAKER, recordedAtUtc: '2026-11-10T09:00:00+00:00', paymentConfirmed: true, version: '3',
+    recordApproval: { status: 'Rejected', decidedBy: ACTOR, decidedAtUtc: '2026-12-15T09:00:00+00:00',
+      rejectionReason: 'SENTETIK yanlış kayıt', reversalOn: '2026-12-15' },
+  })
+
+  it('records a record-first draft directly, without an approval button, and then shows it waiting for the decision', async () => {
+    signIn(MAKER)
+    const calls = reads(() => json(page([recordFirstDraft()])), (call) => {
+      if (call.method === 'GET' && call.url === DETAIL_URL) return json(recordFirstDraft())
+      if (call.method === 'POST' && call.url === RECORD_URL) return json(succeeded(pending()))
+      return undefined
+    })
+    show({ actorId: MAKER })
+    const { user, detail } = await openPayment()
+    expect(await within(detail).findByText(T.recordFirstHint)).toBeTruthy()
+    expect(within(detail).queryByRole('button', { name: T.approve })).toBeNull()
+    await user.click(within(detail).getByRole('checkbox'))
+    await user.click(within(detail).getByRole('button', { name: T.record }))
+    expect(await within(detail).findByText(T.recordApprovalPending)).toBeTruthy()
+    expect(within(detail).getAllByText('Kaydedildi, onay bekliyor').length).toBeGreaterThan(0)
+    expect(calls.find((call) => call.method === 'POST')?.body)
+      .toEqual({ paymentId: PAYMENT, expectedVersion: '1', paymentConfirmed: true })
+    expect(calls.some((call) => call.url === APPROVAL_URL)).toBe(false)
+  })
+
+  it('shows a rejected payment with its decider, reason and the reversal day, and offers no command', async () => {
+    reads(() => json(page([rejected()])), (call) => (call.url === DETAIL_URL ? json(rejected()) : undefined))
+    show()
+    const { detail } = await openPayment()
+    expect(await within(detail).findByText('SENTETIK yanlış kayıt')).toBeTruthy()
+    expect(within(detail).getByText('15.12.2026')).toBeTruthy()
+    expect(within(detail).getByText(T.rejectedNote)).toBeTruthy()
+    expect(within(detail).queryByRole('button', { name: T.record })).toBeNull()
+    expect(within(detail).queryByRole('button', { name: T.approve })).toBeNull()
+  })
+})

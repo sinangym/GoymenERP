@@ -31,6 +31,45 @@ internal sealed class ExpensePaymentRow : IFinanceNumberedSource
     public string? RecordedBy { get; set; }
     public DateTimeOffset? RecordedAtUtc { get; set; }
     public bool PaymentConfirmed { get; set; }
+
+    /// <summary>
+    /// FNS-D208: null for a payment prepared before the record-first order (approve -> record, unchanged); otherwise
+    /// <see cref="ExpensePaymentRecordApprovals"/>. For an approved record-first payment the after-record approver is kept
+    /// in <see cref="ApprovedBy"/> / <see cref="ApprovedAtUtc"/>; a rejection is its own <see cref="ExpensePaymentRejectionRow"/>.
+    /// </summary>
+    public int? RecordApproval { get; set; }
+}
+
+/// <summary>FNS-D208: the record-first order's states (null on the row is the earlier approve-then-record order).</summary>
+internal static class ExpensePaymentRecordApprovals
+{
+    public const int AwaitingRecord = 0;
+    public const int Pending = 1;
+    public const int Approved = 2;
+    public const int Rejected = 3;
+}
+
+/// <summary>
+/// FNS-D213/D215: the rejection of a recorded (record-first) expense payment by one person who is not its recorder, written in
+/// the same save as its reversal. The row IS the reversal's money fact: it brings the payment's exact amount back into the
+/// same treasury account on <see cref="OccurredOn"/>, the company business day of the rejection. Immutable (never updated or
+/// deleted); one per payment.
+/// </summary>
+internal sealed class ExpensePaymentRejectionRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid PaymentId { get; set; }
+    public int SourceKind { get; set; }
+    public Guid TreasuryAccountId { get; set; }
+    public Guid CurrencyId { get; set; }
+    public string AmountText { get; set; } = string.Empty;
+    public DateOnly OccurredOn { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string RecordedBy { get; set; } = string.Empty;
+    public string RejectedBy { get; set; } = string.Empty;
+    public DateTimeOffset RejectedAtUtc { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
 }
 
 internal static class ExpensePaymentStatuses
