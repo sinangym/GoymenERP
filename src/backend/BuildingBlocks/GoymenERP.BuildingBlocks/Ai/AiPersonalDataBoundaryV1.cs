@@ -466,9 +466,10 @@ public static partial class AiPersonalDataPatternsV1
     /// The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).
     /// Separators count only between two digits (a sign after the last digit is not part of the run), and every square
     /// bracket left after the issued tokens are taken out counts as a separator, so digits split by a bracket pair fail
-    /// closed.
+    /// closed. The mark of a masked closed value also joins digits here: it keeps the unit context after a list, but a
+    /// closed-value token written between two digit groups never splits a number.
     /// </summary>
-    [GeneratedRegex(@"[0-9](?:(?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5\[\]]|" + OtherSeparatorClass + @")*[0-9]){6,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[0-9](?:(?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5\[\]\uE000]|" + OtherSeparatorClass + @")*[0-9]){6,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]

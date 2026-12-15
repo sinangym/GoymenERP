@@ -75,9 +75,11 @@ public sealed class AiPersonalDataNumberPropertyTests
                             AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
                         var caught = !session.Inspect(text).IsClean;
                         var masked = session.MaskFreeText(text);
-                        // The digits of an issued token ("[[telefon:1]]") are not the number's digits.
+                        // The digits of a token masking issued ("[[telefon:1]]") are not the number's digits; token-shaped
+                        // text that was already in the input is not taken out.
                         var hidden = masked is null || !Windows(number).Any(window =>
-                            Digits(IssuedTokenPattern.Replace(masked, " ")).Contains(window, StringComparison.Ordinal));
+                            Digits(IssuedTokenPattern.Replace(masked, match => text.Contains(match.Value, StringComparison.Ordinal)
+                                ? match.Value : " ")).Contains(window, StringComparison.Ordinal));
                         if (!caught || !hidden) escaped.Add(text);
                     }
                 }

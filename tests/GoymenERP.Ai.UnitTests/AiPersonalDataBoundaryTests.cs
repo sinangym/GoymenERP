@@ -20,6 +20,28 @@ public sealed class AiPersonalDataBoundaryTests
     private static AiPersonalDataMaskingSessionV1 Session(params AiEgressContentTypeV1[] closed) =>
         new(Dictionary(), new AiEgressContentSwitchesV1(closed, "SENTETIK-POLICY"));
 
+    [Theory]
+    [InlineData("SENTETIK 40 adet", AiEgressContentTypeV1.Unit)]
+    [InlineData("SENTETIK Tel 0532 123 45 67", AiEgressContentTypeV1.Unit)]
+    public void A_token_issued_by_an_earlier_call_never_splits_a_number_in_a_later_call(string first, AiEgressContentTypeV1 closed)
+    {
+        using var session = Session(closed);
+        var issued = session.MaskFreeText(first);
+        Assert.NotNull(issued);
+        var token = Assert.Single(System.Text.RegularExpressions.Regex.Matches(issued, @"\[\[[a-z-]+:[0-9]+\]\]")).Value;
+
+        foreach (var written in new[] { "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL" })
+        {
+            var text = "SENTETIK " + written;
+            Assert.False(session.Inspect(text).IsClean);
+            var masked = session.MaskFreeText(text);
+            if (masked is null) continue;
+            var digits = new string(masked.Replace(token, " ", StringComparison.Ordinal).Where(char.IsAsciiDigit).ToArray());
+            Assert.DoesNotContain("3212345", digits, StringComparison.Ordinal);
+            Assert.True(session.Inspect(masked).IsClean);
+        }
+    }
+
     [Fact]
     public void Amounts_quantities_products_units_and_dates_go_as_they_are()
     {
