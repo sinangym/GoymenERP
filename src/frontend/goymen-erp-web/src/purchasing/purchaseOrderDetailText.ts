@@ -96,7 +96,7 @@ export const PURCHASE_ORDER_DETAIL_TEXT = {
   approvalApplied: 'Sipariş onaylandı ve yeniden okundu.',
   approvalFailed: (code: string | number) => `Onay kaydedilmedi (${code}). Kayıt yeniden okundu.`,
   approvalRefused: (text: string, code: string) => `Onay kaydedilmedi: ${text} (${code}). Kayıt yeniden okundu.`,
-  approvalUnknown: 'Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar ve sürümle yeniden gönderin.',
+  approvalUnknown: 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   approvalSending: 'Gönderiliyor…',
   approvalRetry: 'Aynı onayı yeniden gönder',
   approve: 'Onayla',
