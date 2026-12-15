@@ -116,6 +116,7 @@ public sealed partial class PurchaseOrder
         IReadOnlyDictionary<Guid, PurchaseOrderLineTheoreticalKilograms> theoreticalKilograms, IReadOnlySet<Guid>? retained)
     {
         RequireVersion(expectedVersion);
+        RequireNotRejected();
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(currentSelections);
         if (retained is { Count: > 0 } && (servicePriceRevisions.Count == 0 || retained.Any(id => services.All(x => x.OrderId != id))))
             throw new ArgumentException("Retained approval requires an actual parent price revision.");

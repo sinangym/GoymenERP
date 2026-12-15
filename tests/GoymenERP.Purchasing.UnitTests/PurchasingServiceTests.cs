@@ -852,7 +852,7 @@ public sealed partial class PurchasingServiceTests
                 return new PurchasingOrderStoreResult(attempt.Order, PurchasingWriteOutcome.Replayed, attempt.Correlation);
             }
 
-            var stored = _orders.SingleOrDefault(candidate => candidate.Order.Id == orderId);
+            var stored = _orders.SingleOrDefault(candidate => candidate.Order.Id == orderId && IsVisible(candidate));
             if (stored is null) return null;
             BeforeMutation?.Invoke();
             if (freshDecisionFence is not null) await freshDecisionFence(cancellationToken);
@@ -963,7 +963,7 @@ public sealed partial class PurchasingServiceTests
         }
 
         public Task<StoredPurchaseOrder?> FindOrderAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_orders.SingleOrDefault(candidate => candidate.Order.Id == orderId));
+            Task.FromResult(_orders.SingleOrDefault(candidate => candidate.Order.Id == orderId && IsVisible(candidate)));
 
         /// <summary>SINAN-CEVAP 7581557712: the invoiced service quantities the cancel-impact read binds (empty by default).</summary>
         public Dictionary<Guid, Quantity> InvoicedServiceQuantities { get; } = [];

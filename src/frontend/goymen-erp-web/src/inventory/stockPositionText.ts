@@ -33,6 +33,7 @@ export const STOCK_TEXT = {
   measure: {
     thickness: { name: 'Kalınlık', mode: 'Kalınlık koşulu', exact: 'Kalınlık (mm)', min: 'Kalınlık alt sınır (mm)', max: 'Kalınlık üst sınır (mm)' },
     width: { name: 'En', mode: 'En koşulu', exact: 'En (mm)', min: 'En alt sınır (mm)', max: 'En üst sınır (mm)' },
+    length: { name: 'Boy', mode: 'Boy koşulu', exact: 'Boy (mm)', min: 'Boy alt sınır (mm)', max: 'Boy üst sınır (mm)' },
   } satisfies Record<StockMeasure, { name: string; mode: string; exact: string; min: string; max: string }>,
   measureMode: { exact: 'Tam değer', range: 'Aralık' },
   measureProblem: {
@@ -65,6 +66,12 @@ export const STOCK_TEXT = {
   heat: 'Döküm',
   coil: 'Rulo',
   custodian: 'Malı tutan',
+  place: {
+    internal: 'İç lokasyon',
+    external: 'Dış lokasyon (cari elinde)',
+    legend: 'Lokasyon açıklaması',
+    legendText: 'İç lokasyon: mal şirketin kendi yerinde. Dış lokasyon: mal bir carinin (fason, emanet) yerinde.',
+  },
   column: {
     label: 'Etiket / lot',
     product: 'Ürün',
@@ -126,6 +133,18 @@ export function classificationText(value: StockClassification | null): string {
 export function ownerText(kind: StockPartyKind, id: string, companyId: string): string {
   if (kind === 'Counterparty') return 'Cari malı'
   return id === companyId ? 'Şirket malı' : STOCK_TEXT.unknown
+}
+
+export type StockPlaceKind = 'internal' | 'external'
+
+/**
+ * H-10 location legend. Read only from the row's own custodian (who holds the label at its place): the company itself
+ * is an internal place, a Cari (a third party's yard, consignment) is an external one. A company custodian that is not
+ * the selected company is not guessed and gets no mark. Colour is never the only signal: the text says it.
+ */
+export function stockPlaceKind(kind: StockPartyKind, id: string, companyId: string): StockPlaceKind | null {
+  if (kind === 'Counterparty') return 'external'
+  return id === companyId ? 'internal' : null
 }
 
 /** Who holds the stock, under the same rule; drawn only where it differs from the owner. */

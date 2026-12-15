@@ -218,6 +218,10 @@ export const RISK_AS_OF = 'Tarih itibarıyla'
 export const RISK_EMPTY = 'Çek/senet riski yok.'
 export const RISK_UNAVAILABLE = 'Çek/senet riski şu anda alınamıyor.'
 export const RISK_CUSTOMERS = 'Carilere göre'
+// SINAN-CEVAP 7699654748: shown only when the server says a live dishonoured instrument is shown at its whole face value.
+export const RISK_UNCAPPED_NOTE =
+  'Kendi açık kalemi olmayan karşılıksız/protestolu çek ve senetler bu görünümde tam tutarıyla gösterilir: geçmiş bir '
+  + 'tarihte açık alacak sınırı uygulanmaz. Satış riskinde bu evraklar müşterinin açık alacağıyla sınırlanır.'
 
 export const RISK_LABEL: Readonly<Record<CustomerInstrumentRiskBucketName, string>> = {
   inPortfolioNotDue: 'Portföyde — vadesi gelmemiş',

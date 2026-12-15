@@ -37,6 +37,7 @@ public sealed class PurchasingOrderReadServiceV1(
         {
             Acceptances = detail.Acceptances,
             Cancellation = detail.Cancellation,
+            Rejection = detail.Rejection,
             // A2a-1 (PRS-02): the owner's disclosure decision is carried as answered; nothing is added or recomputed here.
             PriceDisclosure = detail.PriceDisclosure,
             Currency = detail.Currency,
@@ -238,6 +239,8 @@ public sealed class PurchasingOrderReadServiceV1(
             // A2a-2: the owner's list "fiyat bekliyor" (null on a detail or when withheld) is carried as answered.
             PricePending = order.PricePending,
             DocumentNumber = order.DocumentNumber,
+            QuantityTotals = order.QuantityTotals,
+            ReceiptState = order.ReceiptState,
         };
 
     private static PurchasingServiceException Unavailable() =>

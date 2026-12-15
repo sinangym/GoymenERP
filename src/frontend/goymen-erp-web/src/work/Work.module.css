@@ -394,6 +394,20 @@
 }
 
 @media (max-width: 767px) {
+  /* Ekran kontrolü 14 Aralık: the module tabs stay on one row and scroll sideways inside the bar, not the page. */
+  .inboxPage .sources {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+
+  .inboxPage .source,
+  .inboxPage .sourceCurrent {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
   .inboxTableWrap {
     overflow-x: visible;
     border: 0;

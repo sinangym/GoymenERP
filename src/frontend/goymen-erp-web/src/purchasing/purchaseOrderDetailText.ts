@@ -106,6 +106,8 @@ export const PURCHASE_ORDER_DETAIL_TEXT = {
 export const ORDER_APPROVAL_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   purchasing_order_same_actor: 'Siparişi hazırlayan kişi aynı siparişi onaylayamaz; onayı başka bir yetkili vermelidir.',
   purchasing_order_maker_unknown: 'Siparişi hazırlayan bilinmiyor; görev ayrılığı doğrulanamadığından onay verilemez.',
+  // KLN-D130: a rejected Draft waits for its preparer's change or resubmission before it can be decided again.
+  purchasing_order_rejected: 'Sipariş reddedildi ve hazırlayana döndü; hazırlayan değiştirene ya da yeniden gönderene kadar onaylanamaz.',
   // AK-3 (SAT-D437): a piece line's product has no theoretical kg per piece on its card; fail-closed until the card has one.
   purchasing_theoretical_kilograms_missing: 'Adetli satırın ürün kartında teorik kg/adet kaynağı yok; kart tamamlanmadan sipariş onaylanamaz.',
 }

@@ -55,7 +55,14 @@ public sealed record ProductStockTechnicalMatchQueryV1(
     decimal? ThicknessMaxMm,
     decimal? WidthMm,
     decimal? WidthMinMm,
-    decimal? WidthMaxMm);
+    decimal? WidthMaxMm,
+    decimal? LengthMm = null,
+    decimal? LengthMinMm = null,
+    decimal? LengthMaxMm = null)
+{
+    /// <summary>H-10: any length predicate; a card whose template has no length role never matches one.</summary>
+    public bool HasLengthFilter => LengthMm.HasValue || LengthMinMm.HasValue || LengthMaxMm.HasValue;
+}
 
 public sealed record ProductStockTechnicalMatchSelectionV1(
     Guid ProductId,

@@ -100,5 +100,6 @@ export function riskBody(
     companyAccountId: party?.companyAccountId ?? null,
     customers: [{ partyId, companyAccountId, currencyId: INSTRUMENT_CURRENCY, figures }],
     totals: [{ currencyId: INSTRUMENT_CURRENCY, figures }],
+    uncappedDishonoured: false,
   }
 }

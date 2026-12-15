@@ -331,9 +331,9 @@ public sealed partial class ReportingServiceTests
             new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null);
         Assert.Equal(new[] { (ReportingHarness.Company, true) }, harness.PartyAging.Asked.ToArray());
         Assert.Equal(2, table.Rows.Count);
-        Assert.Equal(new string?[] { party.ToString("D"), account.ToString("D"), tryCurrency.ToString("D"), "100.5", "10", "0", "0", "5", "1", "116.5", "4", "false" },
+        Assert.Equal(new string?[] { party.ToString("D"), account.ToString("D"), tryCurrency.ToString("D"), "100.5", "10", "0", "0", "0", "5", "1", "116.5", "4", "false" },
             table.Rows[0].ToArray());
-        Assert.Equal(new string?[] { "0", "0", "7", "0", "0", "0", "7", "1", "false" }, table.Rows[1].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "0", "0", "0", "7", "0", "0", "0", "7", "1", "false" }, table.Rows[1].Skip(3).ToArray());
 
         Assert.Equal(403, (await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, ErpPermissions.FinanceOpenItemsRead)
             .RunAsync("party-aging", new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "payable" }, null, null))).StatusCode);
@@ -356,8 +356,8 @@ public sealed partial class ReportingServiceTests
         var table = await harness.Service(Reader, permissions).RunAsync("party-aging",
             new Dictionary<string, string?> { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }, null, null);
         Assert.Equal(2, table.Rows.Count);
-        Assert.Equal(new string?[] { "100", "0", "0", "0", "0", "0", "100", "1", "false" }, table.Rows[0].Skip(3).ToArray());
-        Assert.Equal(new string?[] { "0", "0", "40", "0", "0", "0", "40", "1", "true" }, table.Rows[1].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "100", "0", "0", "0", "0", "0", "0", "100", "1", "false" }, table.Rows[0].Skip(3).ToArray());
+        Assert.Equal(new string?[] { "0", "0", "0", "40", "0", "0", "0", "40", "1", "true" }, table.Rows[1].Skip(3).ToArray());
         Assert.Equal("dishonouredInstrument", ReportingCatalogV1.Find(ReportingCatalogV1.PartyAging)!.Columns[^1].Id);
         Assert.Equal("Karşılıksız evrak", ReportingTextsTrV1.Header("dishonouredInstrument"));
     }
@@ -397,8 +397,8 @@ public sealed partial class ReportingServiceTests
         Assert.Contains("sections/payables-aging.csv", archive.Entries.Select(entry => entry.FullName));
         Assert.Contains("sections/receivables-aging.csv", archive.Entries.Select(entry => entry.FullName));
         var payables = new StreamReader(archive.GetEntry("sections/payables-aging.csv")!.Open()).ReadToEnd();
-        // Due on the period end itself: 0 days overdue.
-        Assert.Contains(",0,40,0,0,0,0,40,1", payables);
+        // Due on the period end itself: the "due today" column (S-7), not overdue.
+        Assert.Contains(",0,40,0,0,0,0,0,40,1", payables);
     }
 
     [Fact]

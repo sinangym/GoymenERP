@@ -6,7 +6,8 @@ import { DURATION_DEFINED, type WorkInbox } from '../work/workInboxContract'
 import type { EChartOption } from '../ui/charts/EChart'
 
 export const RECEIVABLE_AGING_REPORT_ID = 'receivable-aging-summary'
-export const AGING_BUCKETS = ['notDue', 'overdue0To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown'] as const
+// S-7 (#1189 7697199223 md.2): due today is its own bucket; overdue starts the next day.
+export const AGING_BUCKETS = ['notDue', 'dueToday', 'overdue1To30', 'overdue31To60', 'overdue61To90', 'overdue90Plus', 'dueUnknown'] as const
 /** Every column the home aging card reads; a table without one of them is a malformed answer, never drawn from blanks. */
 export const AGING_CARD_COLUMNS = ['currencyId', ...AGING_BUCKETS, 'total', 'itemCount', 'dishonouredAmount'] as const
 
