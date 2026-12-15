@@ -35,7 +35,10 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
     // 1.17: LOJ-D22 pairs the native return-weighing control and entry under existing authority.
     // WP8 paired Work decisions and all existing native screen availability remain unchanged.
     // Source availability is not SQL/browser/CI acceptance or environment activation.
-    public const string OwnerContractVersion = "1.17";
+    // 1.18 IP-27 (Sinan, Issue #1189 comments 7739934987 item 3 and 7740303026): the eight subcontract delivery
+    // declarations (list, create, detail and its five controls) and the plan excess prepare control and approval route are
+    // published with ids, routes, permissions, context and scope unchanged; no role or user receives any name here.
+    public const string OwnerContractVersion = "1.18";
     public const string TransferDeparturesCapabilityId = LogisticsPermissionManifestV1.TransferDeparturesRecord;
     public const string PlanExcessPrepareCapabilityId = "logistics.shipments.plan-excess.prepare";
     public const string PlanExcessApproveCapabilityId = "logistics.shipments.plan-excess.approve";
@@ -96,11 +99,11 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
             ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
             ShellCapabilityScopeRequirement.CompanyWide,
             [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.LoadsRecord],
-            ImplementationAvailable: false, ParentCapabilityId: DetailCapabilityId),
+            ImplementationAvailable: true, ParentCapabilityId: DetailCapabilityId),
         new ShellCapabilityDeclaration(PlanExcessApproveCapabilityId, PlanExcessApproveCapabilityId,
             PlanExcessApproveRoutePath, PlanExcessApproveScreenId, ShellCapabilityRoutePrecedence.Static,
             ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
-            [ErpPermissions.LogisticsShipmentPlanExcessApprove], ImplementationAvailable: false),
+            [ErpPermissions.LogisticsShipmentPlanExcessApprove], ImplementationAvailable: true),
         new ShellCapabilityDeclaration(TransferDeparturesCapabilityId, TransferDeparturesCapabilityId,
             "/lojistik/transfer-cikislari", "STK-S8-DEPARTURE", ShellCapabilityRoutePrecedence.Static,
             ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,

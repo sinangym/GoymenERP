@@ -25,7 +25,7 @@ public sealed class ManufacturingShellCapabilityProviderContractTests
         var provider = new ManufacturingShellCapabilityProvider();
         var declarations = provider.GetDeclarations();
 
-        Assert.Equal(("MANUFACTURING", "1.15"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(("MANUFACTURING", "1.16"), (provider.Owner, provider.ContractVersion));
         Assert.Equal(21, declarations.Count);
         foreach (var declaration in declarations)
         {
@@ -38,7 +38,8 @@ public sealed class ManufacturingShellCapabilityProviderContractTests
                 (ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide),
                 (declaration.ContextRequirement, declaration.ScopeRequirement));
             Assert.Null(declaration.GlobalProductOperation);
-            Assert.Equal(declaration.CapabilityId != ManufacturingShellCapabilityProvider.ReopenCapabilityId, declaration.ImplementationAvailable);
+            // IP-27 (1.16): the reopen control is published too; nothing stays staged.
+            Assert.True(declaration.ImplementationAvailable);
         }
 
         var purpose = Assert.Single(declarations, item => item.CapabilityId == ManufacturingShellCapabilityProvider.PlanWorkDecisionCapabilityId);
@@ -115,7 +116,7 @@ public sealed class ManufacturingShellCapabilityProviderContractTests
             [ErpPermissions.ManufacturingOrdersRead, ErpPermissions.ManufacturingFactsCorrect]);
         AssertControl(declarations, detail, "manufacturing.orders.cancel",
             [ErpPermissions.ManufacturingOrdersRead, ErpPermissions.ManufacturingOrdersCancel]);
-        AssertControl(declarations, detail with { ImplementationAvailable = false }, "manufacturing.orders.reopen",
+        AssertControl(declarations, detail, "manufacturing.orders.reopen",
             [ErpPermissions.ManufacturingOrdersRead, ErpPermissions.ManufacturingOrdersReopen, ErpPermissions.AccountingPeriodsRead]);
         AssertControl(declarations, detail, "manufacturing.orders.facts",
             [ErpPermissions.ManufacturingOrdersRead, ErpPermissions.ManufacturingFactsRecord]);

@@ -229,14 +229,14 @@ public sealed class LogisticsPlanExcessWorkInboxSourceTests
     [Fact]
     public void Decision_purpose_has_the_paired_Work_implementation_and_preserves_native_screen_availability_and_permission()
     {
-        var provider = new LogisticsShellCapabilityProvider(); Assert.Equal("1.17", provider.ContractVersion);
+        var provider = new LogisticsShellCapabilityProvider(); Assert.Equal("1.18", provider.ContractVersion);
         var purpose = Assert.Single(provider.GetDeclarations(), value => value.CapabilityId == LogisticsShellCapabilityProvider.PlanExcessWorkDecisionCapabilityId);
         Assert.Equal("/onaylarim/logistics.plan-excess.v1/:approvalId", purpose.RoutePath); Assert.Null(purpose.ParentCapabilityId);
         Assert.True(purpose.ImplementationAvailable); Assert.Equal([LogisticsPlanExcessV1.ApprovePermission], purpose.RequiredPermissions);
         Assert.Equal(GoymenERP.BuildingBlocks.Shell.ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
         Assert.Equal(GoymenERP.BuildingBlocks.Shell.ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
         var native = Assert.Single(provider.GetDeclarations(), value => value.CapabilityId == LogisticsShellCapabilityProvider.PlanExcessApproveCapabilityId);
-        Assert.Equal(LogisticsPlanExcessWorkInboxSourceV1.ScreenPath, native.RoutePath); Assert.False(native.ImplementationAvailable);
+        Assert.Equal(LogisticsPlanExcessWorkInboxSourceV1.ScreenPath, native.RoutePath); Assert.True(native.ImplementationAvailable); // IP-27 (1.18)
     }
 
     private static void Line(F fixture, Guid instructionId, Guid lineId, decimal instructed = 100m, decimal approvedExcess = 0m,
