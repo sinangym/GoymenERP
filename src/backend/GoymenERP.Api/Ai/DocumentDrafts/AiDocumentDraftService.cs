@@ -155,7 +155,7 @@ public sealed class AiDocumentDraftService(
                 return new AiDocumentDraftResultV1(AiDocumentDraftStatusV1.Unreadable, null, [exception.Code]);
             }
 
-            reading = new Reading(AiDocumentReadingTiersV1.ExternalModel, external.Document, [], null);
+            reading = new Reading(AiDocumentReadingTiersV1.ExternalModel, Bounded(external.Document, limits), [], null);
             externalReading = external;
         }
 
@@ -200,7 +200,7 @@ public sealed class AiDocumentDraftService(
                 }
 
                 if (reading.Document.Lines.Count == 0)
-                    reading.Document.Lines.AddRange(externalReading.Document.Lines.Take(limits.MaxLines));
+                    reading.Document.Lines.AddRange(Bounded(externalReading.Document, limits).Lines);
             }
         }
 
@@ -246,7 +246,8 @@ public sealed class AiDocumentDraftService(
             var productUnits = matches.ProductsByLine
                 .Where(pair => pair.Value.Outcome == AiDraftMatchOutcomeV1.Matched)
                 .ToDictionary(pair => pair.Key, pair => pair.Value.UnitCodes);
-            var questions = AiDraftQuestionBuilderV1.Build(draft, productUnits, externalReading?.Questions ?? [], externalLimits);
+            var questions = AiDraftQuestionBuilderV1.Build(draft, productUnits, externalReading?.Questions ?? [], externalLimits,
+                limits.MaxCellCharacters);
             draft = draft with
             {
                 Questions = questions.Count == 0 ? null : questions,
@@ -297,6 +298,32 @@ public sealed class AiDocumentDraftService(
             logger.LogWarning("AI document draft external tier failed; the deterministic reading stands.");
             return null;
         }
+    }
+
+    /// <summary>The external reading under the same bounds as every other tier: line count and cell length.</summary>
+    private static AiExtractedDocumentV1 Bounded(AiExtractedDocumentV1 document, AiDocumentDraftLimits limits)
+    {
+        AiExtractedValueV1? Cell(AiExtractedValueV1? value) => value is null || value.Value.Length > limits.MaxCellCharacters ? null : value;
+        var bounded = new AiExtractedDocumentV1();
+        foreach (var field in new[]
+                 {
+                     AiDraftFieldCodesV1.DocumentNumber, AiDraftFieldCodesV1.DocumentDate, AiDraftFieldCodesV1.Currency,
+                     AiDraftFieldCodesV1.CounterpartyTaxId, AiDraftFieldCodesV1.CounterpartyName, AiDraftFieldCodesV1.PayableAmount,
+                 })
+        {
+            if (Cell(ExternalHeader(document, field)) is { } value) bounded.TryFillHeader(field, value);
+        }
+
+        foreach (var line in document.Lines.Take(limits.MaxLines))
+        {
+            bounded.Lines.Add(new AiExtractedLineV1
+            {
+                ProductCode = Cell(line.ProductCode), Description = Cell(line.Description), Quantity = Cell(line.Quantity),
+                Unit = Cell(line.Unit), UnitPrice = Cell(line.UnitPrice), LineAmount = Cell(line.LineAmount),
+            });
+        }
+
+        return bounded;
     }
 
     private bool ExternalTierOn(AiDocumentDraftLimits limits) =>

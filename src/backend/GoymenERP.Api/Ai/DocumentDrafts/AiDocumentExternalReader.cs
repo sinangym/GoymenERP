@@ -81,13 +81,18 @@ public sealed class ExternalModelAiDocumentReader(
         if (dictionary is null) return null;
         using var session = new AiPersonalDataMaskingSessionV1(dictionary, policy.ContentSwitches);
 
+        // Only document content leaves: with no text the request carries the image alone, so an image the inspector
+        // withholds leaves nothing to send and nothing is called (no answer from an empty request).
+        var documentText = string.IsNullOrWhiteSpace(input.Text) ? string.Empty : $"Taslak türü: {input.DraftKind}\n{input.Text}";
         var result = await model.ExtractAsync(new AiStructuredExtractionRequestV1(
             SystemInstruction,
-            $"Taslak türü: {input.DraftKind}\n{input.Text ?? string.Empty}",
+            documentText,
             input.Image is { } image ? [image] : [],
             SchemaName,
             Schema()), session, cancellationToken);
         if (result.Status != AiStructuredExtractionStatusV1.Extracted || result.Answer is not { } answer) return null;
+        // A withheld image means the model did not see the whole document: nothing it says is used.
+        if (result.ImagesWithheld > 0) return null;
 
         var document = new AiExtractedDocumentV1();
         foreach (var field in HeaderFields)
@@ -190,15 +195,6 @@ public sealed class ExternalModelAiDocumentReader(
     }
 }
 
-/// <summary>The registered default when no external provider is configured: never available.</summary>
-public sealed class UnavailableAiDocumentExternalReader : IAiDocumentExternalReaderV1
-{
-    public bool IsAvailable => false;
-
-    public Task<AiDocumentExternalReadingV1?> ReadAsync(AiDocumentExternalInputV1 input, CancellationToken cancellationToken = default) =>
-        Task.FromResult<AiDocumentExternalReadingV1?>(null);
-}
-
 /// <summary>
 /// AI-D83 questions: deterministic ones first (a matched product whose unit is missing or not offered → its units),
 /// then the model's alternatives for fields that are still missing or unverified. Bounded by configuration.
@@ -206,7 +202,7 @@ public sealed class UnavailableAiDocumentExternalReader : IAiDocumentExternalRea
 public static class AiDraftQuestionBuilderV1
 {
     public static IReadOnlyList<AiDraftQuestionV1> Build(AiDocumentDraftResponseV1 draft, IReadOnlyDictionary<int, IReadOnlyList<string>> productUnits,
-        IReadOnlyList<AiDocumentModelQuestionV1> modelQuestions, AiDocumentExternalTierLimits limits)
+        IReadOnlyList<AiDocumentModelQuestionV1> modelQuestions, AiDocumentExternalTierLimits limits, int maxOptionCharacters = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(limits);
@@ -222,8 +218,13 @@ public static class AiDraftQuestionBuilderV1
         {
             if (!IsOpen(draft, asked.FieldCode, asked.LineNumber)) continue;
             if (questions.Any(existing => existing.FieldCode == asked.FieldCode && existing.LineNumber == asked.LineNumber)) continue;
-            questions.Add(new AiDraftQuestionV1(asked.FieldCode, asked.LineNumber, [.. asked.Options.Take(limits.MaxQuestionOptions)],
-                AiDraftQuestionOptionSourcesV1.ModelSuggestion));
+            // Model options are external text: bounded like a cell and dropped when the quarantine screen finds anything.
+            var options = asked.Options
+                .Where(option => option.Length <= maxOptionCharacters && AiExternalContentQuarantineV1.Screen(option).Count == 0)
+                .Take(limits.MaxQuestionOptions)
+                .ToArray();
+            if (options.Length == 0) continue;
+            questions.Add(new AiDraftQuestionV1(asked.FieldCode, asked.LineNumber, options, AiDraftQuestionOptionSourcesV1.ModelSuggestion));
         }
 
         return [.. questions.Take(limits.MaxClarifyingQuestions)];
