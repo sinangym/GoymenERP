@@ -144,6 +144,8 @@ test.describe.serial('FIN01 official invoice import (real API, real SQL, real Ch
       moneyMovementEligible: true,
       branchName: null,
       branchCode: null,
+      // YOL-D118: the optional short code travels with the proposal (null when not given).
+      code: null,
       iban: allocationAccountIban,
       accountNumber: null,
     })
