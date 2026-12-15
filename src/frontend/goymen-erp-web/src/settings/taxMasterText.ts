@@ -122,7 +122,7 @@ export function taxRefusalText(status: number, code: string | null): string {
     case TAX_PROBLEM.versionConflict:
       return 'Kayıt siz açtıktan sonra değişti; güncel hâli yüklendi, yeniden deneyin.'
     case TAX_PROBLEM.idempotencyConflict:
-      return 'Bu işlem anahtarı başka bir istekle kullanılmış; formu yeniden açın.'
+      return 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi; formu yeniden açın.'
     case TAX_PROBLEM.exemptionCodeUnknown:
       return 'İstisna kodu, kaydın başladığı gün yürürlükteki istisna kod listesinde yok.'
     case TAX_PROBLEM.withholdingCodeUnknown:

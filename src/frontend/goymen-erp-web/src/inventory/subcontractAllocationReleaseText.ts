@@ -5,5 +5,5 @@ export const SUBCONTRACT_RELEASE_TEXT = {
   release: 'Kullanılmamış payın tamamını bırak', refresh: 'Yenile', next: 'Sonraki sayfa', first: 'İlk sayfa',
   empty: 'Bırakılabilecek etkin fason teslim ayırması yok.', forbidden: 'Bu işlem için fiziksel ayırma yazma yetkisi gerekir.',
   released: 'Bırakılan miktar (kg)', consumed: 'Önceden kullanılan miktar (kg)', saved: 'Kullanılmamış ayırma payı bırakıldı.',
-  retry: 'Aynı içerik ve anahtarla yeniden gönder', leave: 'Bu denemeden ayrıl', invalid: 'Kayıtlı ayırmayı ve gerekçeyi kontrol edin.',
+  retry: 'Aynı içerikle yeniden gönder', leave: 'Bu denemeden ayrıl', invalid: 'Kayıtlı ayırmayı ve gerekçeyi kontrol edin.',
 } as const

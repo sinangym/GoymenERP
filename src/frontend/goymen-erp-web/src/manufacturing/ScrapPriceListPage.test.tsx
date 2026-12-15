@@ -267,7 +267,7 @@ describe('ScrapPriceListPage', () => {
     await enter(user, 5, '7.25')
 
     const held = await screen.findByTestId('scrap-price-pending')
-    expect(within(held).getByText(/Gönderimin sonucu bilinmiyor/)).toBeTruthy()
+    expect(within(held).getByText(/Gönderimin sonucu belirsiz/)).toBeTruthy()
     // No second entry while the first is unknown.
     expect(screen.queryByRole('button', { name: 'Fiyatı kaydet' })).toBeNull()
 

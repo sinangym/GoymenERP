@@ -9,7 +9,7 @@ export const TRANSFER_PLAN_TEXT = {
   selected: 'Seçilen etiketler', planId: 'Transfer planı kimliği', plannedAt: 'Plan zamanı (yerel saat)', submit: 'Transfer planını oluştur',
   invalid: 'Etiketleri, farklı hedef yer veya zilyedi ve geçerli plan zamanını seçin.',
   pending: 'Transfer planı gönderiliyor…', saved: 'Transfer planı oluşturuldu.', replayed: 'Önceki transfer planı doğrulandı.',
-  unknown: 'Plan gönderiminin sonucu kesinleşmedi. Yeni plan açmadan aynı isteği aynı anahtarla tekrar gönderin.',
+  unknown: 'Sonuç belirsiz. Bu ekrandaki “Aynı plan isteğini tekrar gönder” düğmesini kullanın; yeni plan açmayın, sayfayı yenilemeyin. Böylece plan iki kez kaydedilmez.',
   retry: 'Aynı plan isteğini tekrar gönder', refused: 'Plan isteği kabul edilmedi. Aday bilgilerini kontrol edin.',
   companyCustodian: 'Şirket zilyetliği', partyCustodian: 'Cari zilyetliği', complete: 'Belgeler tamam', documentsPending: 'Belge bekliyor',
 } as const

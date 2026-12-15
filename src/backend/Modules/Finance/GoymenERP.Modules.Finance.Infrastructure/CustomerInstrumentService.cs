@@ -1274,9 +1274,13 @@ public sealed class CustomerInstrumentService(
             && status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested;
         var capToday = FinancePartyCollateralService.ReadDate(timeProvider) is { } today && asOf >= today;
         var capped = new Dictionary<Guid, FinanceExactDecimalText>();
+        // SINAN-CEVAP 7708109041: today the linked dishonoured instruments share the one pool too (the same rule as the Sales
+        // risk), so both kinds take the shared rule's amount; on an earlier day the linked ones keep their dated remaining.
+        bool Pooled(Guid id, int? openingStatus, int status) => Live(openingStatus, status)
+            || (collected.ContainsKey(id) && FinanceDishonouredInstrumentLink.IsLinkable(openingStatus, status));
         if (capToday)
         {
-            foreach (var account in rows.Where(row => Live(row.OpeningStatus, row.Fact.Status))
+            foreach (var account in rows.Where(row => Pooled(row.Id, row.OpeningStatus, row.Fact.Status))
                          .Select(row => (row.Fact.PartyId, row.Fact.CompanyAccountId)).Distinct())
             {
                 if (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, context.CompanyId, account.PartyId,
@@ -1293,17 +1297,14 @@ public sealed class CustomerInstrumentService(
         var uncapped = false;
         foreach (var row in rows)
         {
-            if (Live(row.OpeningStatus, row.Fact.Status))
+            if (Pooled(row.Id, row.OpeningStatus, row.Fact.Status) && capped.TryGetValue(row.Id, out var cap))
             {
-                if (capped.TryGetValue(row.Id, out var cap))
-                {
-                    // Capped to zero: no part of it is in the risk (a counted bucket never holds a zero amount).
-                    if (!cap.IsZero) facts.Add(row.Fact with { AmountText = cap.Text });
-                    continue;
-                }
-
-                uncapped = true;
+                // Capped to zero: no part of it is in the risk (a counted bucket never holds a zero amount).
+                if (!cap.IsZero) facts.Add(row.Fact with { AmountText = cap.Text });
+                continue;
             }
+
+            uncapped |= Live(row.OpeningStatus, row.Fact.Status);
 
             if (collected.TryGetValue(row.Id, out var part))
             {

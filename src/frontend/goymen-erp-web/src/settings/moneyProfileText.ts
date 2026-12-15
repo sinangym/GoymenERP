@@ -9,7 +9,7 @@ export const MONEY_PROFILE_TEXT = {
   companyScope: 'Değişiklik seçili şirkette ve seçilen işlemde geçerlidir.',
   previous: 'Önceki değer', next: 'Yeni değer', save: 'Yeni sürümü yayımla', cancel: 'Vazgeç',
   saved: 'Yeni para profili sürümü kaydedildi.', replay: 'Önceki isteğin sonucu gösterildi.',
-  unknown: 'Sonuç doğrulanamadı. Aynı isteği aynı anahtarla yeniden deneyin.', retry: 'Aynı isteği yeniden dene',
+  unknown: 'Sonuç belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı isteği yeniden dene',
   refused: 'İstek kabul edilmedi. Güncel bilgilerle yeniden deneyin.', pending: 'Kaydediliyor…',
   conflict: 'Profil değişti. Güncel bilgiler yüklendi.',
   initialSuggestion: 'Virman ve bozdurma için başlangıç önerisi',

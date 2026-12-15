@@ -1058,7 +1058,7 @@ it('keeps an abandoned atomic create frozen and explains the same-key retry with
   renderAt('/cari/yeni');await openCreate();const user=userEvent.setup();await fillValid(user)
   await user.type(screen.getByLabelText('VKN / TCKN (isteğe bağlı)'),'1234567890');await user.click(submitButton())
   await screen.findByText('İşlem sonucu belirsiz');await user.click(screen.getByRole('button',{name:'İşlemi bırak'}))
-  await screen.findByText(/Bilgiler ve işlem anahtarı korunur; yeni oluşturma başlatılmaz/)
+  await screen.findByText(/Bilgiler ve bekleyen işlem korunur; yeni oluşturma başlatılmaz/)
   expect(screen.queryByText(/önceki işlemi yeniden deneyin ya da bilgileri değiştirin/)).toBeNull()
   // Effective disabled state includes the native disabled fieldset ancestor.
   expect(screen.getByLabelText('VKN / TCKN (isteğe bağlı)').matches(':disabled')).toBe(true)
