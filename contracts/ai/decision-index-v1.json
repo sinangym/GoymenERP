@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "1d5fc7c91f28ba8201f57218d674f0cb01384b85627855141c9781d2af37a197",
+ "source_set_sha256": "7be28b8402e1102641858ec7a0381dcafa17bf64d72d030b75aecf3b0c22d419",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1028,7 +1028,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
    "kind": "sinan_kararlari",
-   "sha256": "b62e621a348375cce9c8dc577808e84b9e8904f9c595fae4b6aed7e66d186cbd"
+   "sha256": "ef956b2cdeeec2c0217b027899a0aeb7dff4c7cc6b4665041acfaa3a0fa17c72"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -1046,11 +1046,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1823,
+  "record_count": 1824,
   "conflict_count": 0,
   "ambiguous_relation_count": 31,
   "status_counts": {
-   "kilitli": 1794,
+   "kilitli": 1795,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1059,7 +1059,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1678,
+   "sinan_karari": 1679,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1067,7 +1067,7 @@
   "personal_data_candidate_count": 262,
   "masked_record_count": 262,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1542,
+   "bulut_uygun_aday": 1543,
    "yerel_kalir": 281
   }
  },
@@ -59310,7 +59310,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 31
+    "line": 32
    },
    "also_seen_in": [],
    "scope": {
@@ -59344,7 +59344,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 32
+    "line": 33
    },
    "also_seen_in": [],
    "scope": {
@@ -59375,7 +59375,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 33
+    "line": 34
    },
    "also_seen_in": [],
    "scope": {
@@ -59406,7 +59406,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 34
+    "line": 35
    },
    "also_seen_in": [],
    "scope": {
@@ -59435,7 +59435,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 35
+    "line": 36
    },
    "also_seen_in": [],
    "scope": {
@@ -59466,7 +59466,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 36
+    "line": 37
    },
    "also_seen_in": [],
    "scope": {
@@ -59497,7 +59497,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 37
+    "line": 38
    },
    "also_seen_in": [],
    "scope": {
@@ -59526,7 +59526,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 38
+    "line": 39
    },
    "also_seen_in": [],
    "scope": {
@@ -59558,7 +59558,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 39
+    "line": 40
    },
    "also_seen_in": [],
    "scope": {
@@ -59590,7 +59590,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
-    "line": 40
+    "line": 41
    },
    "also_seen_in": [],
    "scope": {
@@ -59601,6 +59601,35 @@
     "FNS-D213",
     "FNS-D214"
    ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D216",
+   "kind": "sinan_karari",
+   "title": "Kasa hareketlerinde ileri tarih (K12)",
+   "text": "Kasa tahsilatı, kasa ödemesi ve kasa virmanı en geç kayıt anındaki şirket iş gününün tarihiyle kaydedilir; ileri tarihli kasa hareketi reddedilir. Banka hareketlerinin tarih kuralı değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 42
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kasa hareketlerinde ileri tarih (K12)",
+    "affected": "Kasa tahsilatı, kasa ödemesi, virman"
+   },
+   "references": [],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",

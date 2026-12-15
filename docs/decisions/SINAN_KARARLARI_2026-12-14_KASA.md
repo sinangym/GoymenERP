@@ -1,11 +1,11 @@
 # Sinan Kararları — 14 Aralık 2026 (kasa tahsilat/tediye: izin, dört göz sırası, kapsam, belge serisi, onay izinleri, tahsilat reddi)
 
-Bu belge önceki karar dosyalarını silmez; FNS-D206–FNS-D215'i ekler. FNS-D204'ün ("Kasa tahsilat/tediye hareketi,
+Bu belge önceki karar dosyalarını silmez; FNS-D206–FNS-D216'yı ekler. FNS-D204'ün ("Kasa tahsilat/tediye hareketi,
 kasa bakiyesi ve günlük kasa raporu canlıdan önce yapılır. Hazırlayan ile onaylayan farklı kişidir. Silme yoktur;
 düzeltme ters kayıtla yapılır." — açık PR #1386) uygulama ayrıntılarını bağlar. FNS-D11 (eksi bakiye engeli),
 FNS-D22, FNS-D24, FNS-D34 (pasif kasaya hareket yok), FNS-D6 (her para birimi ayrı defter) aynen geçerlidir. FNS-D204 ve FNS-D200 açık PR #1386'dadır; bu dosya #1386'dan sonra merge edilir.
 
-**Kaynak:** Sinan, 14 Aralık 2026, Claude oturumu `session_015Usc2qJqNNq6jssQU5j5zM`, soru kartları (K1–K4; K5–K6 aynı gün, ilk review bulguları üzerine; K7–K8 aynı gün, kodlama sırasında; K9 aynı gün, review bulgusu üzerine; K10 15 Aralık, kodlama sırasında; K11 15 Aralık, review bulgusu üzerine). "(Önerilen)"
+**Kaynak:** Sinan, 14 Aralık 2026, Claude oturumu `session_015Usc2qJqNNq6jssQU5j5zM`, soru kartları (K1–K4; K5–K6 aynı gün, ilk review bulguları üzerine; K7–K8 aynı gün, kodlama sırasında; K9 aynı gün, review bulgusu üzerine; K10 15 Aralık, kodlama sırasında; K11 15 Aralık, review bulgusu üzerine; K12 15 Aralık, review bulgusu üzerine). "(Önerilen)"
 işaretleri soranındır. Kart metinleri birebir alınmıştır.
 
 ## Soru ve cevaplar
@@ -23,6 +23,7 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 | K9 | Virman veya masraf ödemesi kaydedildikten sonra onaylayan reddederse ters kayıt nasıl yazılsın? (Kasa tahsilatı için 'ret kendi ters kaydını yazar' seçtiniz.) | Tahsilattaki gibi (Önerilen) | Reddeden kararı verir, sistem ayrı bir 'ret' ters kaydı yazar; üçüncü kişi gerekmez; kaydeden ve reddeden denetim izinde ayrı görünür. (Seçilmeyen: "Üçüncü kişi onaylasın": Reddeden ters kaydı önerir, üçüncü bir kişi onaylayınca yazılır; para çıkışı olduğu için daha sıkı, ama bekleme doğurur.) |
 | K10 | Kasa tahsilatı Onaylarım'dan reddedilince yazılan ters kayıt hangi tarihe işlensin? (Para politikası; tahmin etmedim. Not: tarih ne olursa olsun, para kasadan çıkmışsa ret kaydedilemez — FNS-D11.) | Ret günü (Önerilen) | Ters kayıt reddin yapıldığı güne işlenir; geçmiş günlerin kasa bakiyesi ve raporları değişmez. Mevcut ters kayıt önerileri de karar günü tarihiyle çalışıyor. (Seçilmeyen: "Tahsilatın kendi günü": Ters kayıt tahsilatın tarihine geri yazılır; o günden bugüne kasa raporları geriye dönük değişir. "Reddeden seçsin": Onaylarım'da tarih alanı açılır, varsayılan bugün; reddeden geçmiş bir tarih de seçebilir.) |
 | K11 | Virman veya masraf ödemesi kaydedildikten sonra onaylayan reddederse, yazılan ters kayıt hangi tarihe işlensin? (Kasa tahsilatı için 'Ret günü' seçtiniz.) | Tahsilattaki gibi ret günü (Önerilen) | Ters kayıt reddin yapıldığı güne işlenir; geçmiş günlerin kasa/banka bakiyesi ve raporları değişmez; tüm kasa redleri aynı kurala uyar. (Seçilmeyen: "İşlemin kendi günü": Ters kayıt virmanın veya masraf ödemesinin tarihine geri yazılır; o günden bugüne raporlar geriye dönük değişir.) |
+| K12 | Kasa hareketleri (tahsilat, ödeme, virman) ileri bir tarihe kaydedilebilsin mi? Şu an açık dönem içinde gelecek tarihli kasa kaydı mümkün; bu durumda bakiye kontrolü 'bugün' ve 'en son' bakiyeye bakar ama aradaki bir günün eksiye düşmesini yakalamaz. | Kasada ileri tarih yok (Önerilen) | Kasa hareketleri en geç bugünün tarihiyle kaydedilir; kasa fiziksel para olduğu için ileri tarih anlamsız; ara günlerin eksiye düşmesi riski ortadan kalkar. (Seçilmeyen: "İleri tarih kalsın, her gün kontrol": İleri tarihli kasa kaydı serbest; bakiye kontrolü kayıt gününden son harekete kadar her günü tek tek kontrol eder (daha ağır kontrol). "Şimdilik böyle kalsın": Mevcut davranış sürer; ara gün riski bilinen kısıt olarak açılış listesine yazılır.) |
 
 ## Kararlar
 
@@ -38,6 +39,7 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 | FNS-D213 | Virman ve masraf ödemesi reddinin kaydı (K9) | Kaydedilmiş virmanı veya masraf ödemesini onaylayan reddederse, FNS-D211'deki gibi sistem ayrı bir "ret" ters kaydı yazar; üçüncü kişi onayı aranmaz; kaydeden ve reddeden denetim izinde ayrı görünür ve aynı kişi olamaz (FNS-D204). | Virman, masraf ödemesi |
 | FNS-D214 | Tahsilat reddinin ters kayıt tarihi (K10) | Kasa tahsilatı reddedildiğinde FNS-D211 ters kaydı reddin yapıldığı güne (ret günü) işlenir; geçmiş günlerin kasa bakiyesi ve raporları değişmez. FNS-D11 ret günündeki kasa bakiyesine uygulanır. | Kasa tahsilatı reddi, Onaylarım |
 | FNS-D215 | Virman ve masraf ödemesi reddinin ters kayıt tarihi (K11) | FNS-D213 ret ters kaydı, FNS-D214'teki gibi reddin yapıldığı güne işlenir; geçmiş günlerin kasa/banka bakiyesi ve raporları değişmez. | Virman, masraf ödemesi |
+| FNS-D216 | Kasa hareketlerinde ileri tarih (K12) | Kasa tahsilatı, kasa ödemesi ve kasa virmanı en geç kayıt anındaki şirket iş gününün tarihiyle kaydedilir; ileri tarihli kasa hareketi reddedilir. Banka hareketlerinin tarih kuralı değişmez. | Kasa tahsilatı, kasa ödemesi, virman |
 
 ## Sınırlar
 
@@ -47,7 +49,7 @@ işaretleri soranındır. Kart metinleri birebir alınmıştır.
 - Eşik veya tutar sınırı yoktur; dört göz her tutarda uygulanır (FNS-D204). Kasa sayımı ve gün sonu bu dosyanın
   kapsamında değildir.
 - Mikro aktarım dosyasına (FNS-D200, İP-17) kasa hareketlerinin girip girmeyeceği bu dosyada karara bağlanmadı.
-- FNS-D206–FNS-D215 para, yetki ve şema değiştiren K3 kod dilimleridir; iki bağımsız exact-head review ister. Bu dosya
+- FNS-D206–FNS-D216 para, yetki ve şema değiştiren K3 kod dilimleridir; iki bağımsız exact-head review ister. Bu dosya
   kodu değiştirmez; hiçbir `OPEN-*` kapatmaz.
 - İnsan kapıları değişmez: deployment, environment, secret, Settings etkinleştirme, grant/rol/Critical, production
   aktivasyonu, `OPEN-*` kapatma ve `.claude/settings.json`.
