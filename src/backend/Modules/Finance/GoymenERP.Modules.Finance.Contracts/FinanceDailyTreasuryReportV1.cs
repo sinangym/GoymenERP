@@ -109,9 +109,9 @@ public sealed record FinanceDailyTreasuryReportResultV1(
 public static class FinanceDailyTreasuryReportRules
 {
     /// <summary>
-    /// ASSUMPTION-FIN-DAILY-REPORT-ROWS (technical, reversible): one answer carries at most this many movements of the day; a
-    /// day with more is refused with <see cref="TooManyMovementsCode"/> rather than cut, because a cut list would not add up
-    /// to the totals it is shown with. Not a business policy — a response-size guard, like the party ledger's.
+    /// FNS-D219 (Sinan, 15 Dec 2026): one answer carries at most this many movements of the day; a day with more is
+    /// refused with <see cref="TooManyMovementsCode"/> rather than cut, because a cut list would not add up to the totals
+    /// it is shown with.
     /// </summary>
     public const int MaximumMovements = 2000;
 
