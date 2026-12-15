@@ -108,7 +108,9 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             "SELECT COUNT(*) FROM finance.MoneyEvents WHERE TreasuryKind = 1 AND TreasuryAccountId = @c AND Kind = 2",
             ("@c", cash)));
         Assert.Equal(1, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM finance.ReceiptDrafts WHERE Id = @a AND ApprovalStatus = 2 AND ApprovedBy <> RecordedBy",
+            // ApprovedBy is BIN2 and RecordedBy has the database collation: compared as CK_ReceiptDrafts_Approval does.
+            "SELECT COUNT(*) FROM finance.ReceiptDrafts WHERE Id = @a AND ApprovalStatus = 2 "
+            + "AND ApprovedBy COLLATE Latin1_General_100_BIN2 <> RecordedBy COLLATE Latin1_General_100_BIN2",
             ("@a", approvedId)));
     }
 
