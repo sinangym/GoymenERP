@@ -328,6 +328,10 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 40 liramız kaldı", "40")]
     [InlineData("SENTETIK 40 liranız kaldı", "40")]
     [InlineData("SENTETIK 40 Türk Lirasıdır", "40")]
+    [InlineData("SENTETIK 40 TLyse tamam", "40")]
+    [InlineData("SENTETIK 40 TLken aldık", "40")]
+    [InlineData("SENTETIK 40 TLcik kaldı", "40")]
+    [InlineData("SENTETIK 500  TL oldu", "500")]
     public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -359,6 +363,16 @@ public sealed class AiPersonalDataBoundaryTests
 
         Assert.Empty(session.Inspect("{\"question\":\"SENTETIK \\ud83d\\ude00 siparis\\n5 adet\\t\\u0027x\"}").Findings);
         Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("{\"question\":\"SENTETIK AB120\\n\"}").Findings);
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 7 bin 3 kalem")]
+    [InlineData("SENTETIK 12.500 40")]
+    public void A_count_beside_an_amount_still_goes_while_amount_is_closed(string text)
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        Assert.Equal(text, session.MaskFreeText(text));
     }
 
     [Theory]
@@ -472,6 +486,8 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Ankara Yolu No: 45 D: 3")]
     [InlineData("Ornek Koyu no:12")]
     [InlineData("Ankara Yolu No 45 Bursa")]
+    [InlineData("Ankara Yolu, No 45 Bursa")]
+    [InlineData("Bursa Asfaltı No 45")]
     public void Door_and_flat_markers_are_still_an_address(string text)
     {
         using var session = Session();
@@ -503,6 +519,29 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("45.67.8901 234")]
     [InlineData("123 45.67")]
     [InlineData("31.12.2026 5321 234")]
+    [InlineData("532 12.34.567")]
+    [InlineData("0 532 12.34.567")]
+    [InlineData("Tel: 0 532 12.34.567")]
+    [InlineData("90 532 12.34.567")]
+    [InlineData("05.32.1234 567")]
+    [InlineData("53 21.23.4567")]
+    [InlineData("532 12/34/567")]
+    [InlineData("1 23.45.6789")]
+    [InlineData("12.12.2026 532 12.34.567")]
+    [InlineData("123 4.567")]
+    [InlineData("123 4.567,89")]
+    [InlineData("12.12.2026 532 123")]
+    [InlineData("532 123 12.12.2026")]
+    [InlineData("12-12-2026 532 123")]
+    [InlineData("532 12-34-567")]
+    [InlineData("5321 23.45.67")]
+    [InlineData("12345 67.89.01")]
+    [InlineData("1234 56.78.901")]
+    [InlineData("53 21 23.45.67")]
+    [InlineData("123 45.67.8901")]
+    [InlineData("12.01.2027 12 345")]
+    [InlineData("555 12.34")]
+    [InlineData("555 1.234")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

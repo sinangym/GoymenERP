@@ -22,7 +22,7 @@ public static partial class AiClosedContentRecognizersV1
 
     /// <summary>Case and derivational endings a currency word or code takes, with or without an apostrophe ("TL'lik", "liraya").</summary>
     private const string CurrencySuffix =
-        @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|ligi|lugu|liga|luga|ligin|lugun|lik|luk|yla|yle|la|le|nin|nun|sini|sunu|sina|suna|sinda|sunda|sindan|sundan|siyla|suyla|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|ydi|ydu|ymis|ymus|dir|dur|tir|tur|di|du|ti|tu|mis|mus|in|un|i|u|e|a)){0,3}";
+        @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|ligi|lugu|liga|luga|ligin|lugun|lik|luk|yse|ysa|ken|cik|cuk|yla|yle|la|le|nin|nun|sini|sunu|sina|suna|sinda|sunda|sindan|sundan|siyla|suyla|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|ydi|ydu|ymis|ymus|dir|dur|tir|tur|di|du|ti|tu|mis|mus|in|un|i|u|e|a)){0,3}";
 
     /// <remarks>
     /// A short code takes only the listed endings (so "tl" never swallows another word); a currency name takes any ending
@@ -39,7 +39,7 @@ public static partial class AiClosedContentRecognizersV1
 
     private const string UnitWords = @"adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|boy|rulo|plaka|takim|set";
 
-    [GeneratedRegex(@"(?:" + Currency + @"\s?" + Amount + @")|(?:" + Amount + @"\s?-?" + Currency + ")", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:" + Currency + @"\s*" + Amount + @")|(?:" + Amount + @"\s*-?" + Currency + ")", RegexOptions.CultureInvariant)]
     private static partial Regex CurrencyAmount();
 
     [GeneratedRegex(@"\\(?:u[0-9A-Fa-f]{4}|[nrtbf""\\/])", RegexOptions.CultureInvariant)]

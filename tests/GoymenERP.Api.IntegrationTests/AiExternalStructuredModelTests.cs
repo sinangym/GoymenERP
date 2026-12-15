@@ -179,10 +179,13 @@ public sealed class AiExternalStructuredModelTests
         {
             Assert.Equal(AiGatewayStatusV1.Answered, result.Status);
             Assert.Equal("sentetik-yedek/sentetik-model", result.Answer!.ModelDeployment);
+            Assert.Equal(15, store.CommittedUnits);
         }
         else
         {
             Assert.Equal(AiGatewayStatusV1.Unavailable, result.Status);
+            // A provider error status carries no usage: the reservation closes at zero.
+            Assert.Equal(0, store.CommittedUnits);
         }
     }
 
