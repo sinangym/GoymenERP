@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "a0cff64895a243fc3f410f2a0c52a236ec412de75adfd2dad260acba28e6c206",
+ "source_set_sha256": "961b64edad7ad555f6273b0c52e4563f9ca2e8928793cd186bd074048546caf4",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1036,6 +1036,11 @@
    "sha256": "8ed86887e1926ab307203feb088f5312937cefce7b9cd72acf9fcb7e9401dc01"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+   "kind": "sinan_kararlari",
+   "sha256": "60dc4573622b242777da278a2869cada1c09234fe78e9f028778874adcf80c40"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1051,11 +1056,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1857,
+  "record_count": 1891,
   "conflict_count": 0,
-  "ambiguous_relation_count": 31,
+  "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1828,
+   "kilitli": 1862,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1064,16 +1069,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1712,
+   "sinan_karari": 1746,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 267,
-  "masked_record_count": 267,
+  "personal_data_candidate_count": 272,
+  "masked_record_count": 272,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1571,
-   "yerel_kalir": 286
+   "bulut_uygun_aday": 1600,
+   "yerel_kalir": 291
   }
  },
  "records": [
@@ -21728,6 +21733,12 @@
    ],
    "relations": [],
    "superseded_by": [
+    {
+     "by": "KLN-D152",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    },
     {
      "by": "ROL-D21",
      "type": "yerine_gecer",
@@ -60358,7 +60369,14 @@
     "SAT-D72"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "SAT-D524",
+     "type": "daraltir",
+     "confidence": "belirsiz",
+     "extent": "tam_veya_belirsiz"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -61058,6 +61076,1058 @@
    "masked": true,
    "cloud_eligibility": "yerel_kalir",
    "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D140",
+   "kind": "sinan_karari",
+   "title": "Kod kesim takvimi (T1, T4)",
+   "text": "Canlı öncesi yeni kod 24 Aralık 2026'ya kadar tren dalında yeşil olur; prova-2'de denenir. 28–30 Aralık yalnız prova-2 bulgularının düzeltmesine ayrılır. 19–20 Aralık merge dondurması GOV-D21'e göre sürer. 26–27 Aralık (prova-2) günlerinde de merge dondurulur (T4; [KİŞİ] seçimi koordinatöre bıraktı, `DELEGE-2026-12-14-02`, geri alınabilir: prova-2 sabit kodla koşar, bulgular 28–30 Aralık'ta düzeltilir). K3'te iki bağımsız exact-head review ve insan kapıları aynen sürer; kesim tarihi bir kapıyı atlatma gerekçesi değildir. 24 Aralık'a yetişmeyen ve canlıdan önce zorunlu olmayan iş birleşik listede \"canlı sonrası\" olarak işaretlenir ve [KİŞİ]'a yazılır. Canlıdan önce zorunlu bir iş yetişmezse YOL-D94'teki durdurma kuralları ve `NEEDS-SINAN` uygulanır; sessizce kaydırılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 89
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kod kesim takvimi (T1, T4)",
+    "affected": "Bütün şeritler, tren takvimi"
+   },
+   "references": [
+    "GOV-D21",
+    "YOL-D94"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D141",
+   "kind": "sinan_karari",
+   "title": "Birleşik iş listesi (T2)",
+   "text": "Canlı öncesi birleşik iş listesi `docs/delivery/CANLI_ONCESI_BIRLESIK_IS_LISTESI_v1.md` dosyasında tutulur. Eski ERP'nin adı, ekran görüntüsü ve verisi listeye yazılmaz; \"mevcut sistem\" denir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 90
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Birleşik iş listesi (T2)",
+    "affected": "`docs/delivery/`"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D520",
+   "kind": "sinan_karari",
+   "title": "Satırda fiyat (S-11)",
+   "text": "Birim fiyat fiyat listesinden otomatik gelir; kullanıcı değiştirebilir; listeden sapma rozetle gösterilir. Fiyat ve sapma backend hesaplayıcısından gelir, ekranda hesaplanmaz. Fiyat değiştirme ve onay kuralları değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 91
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Satırda fiyat (S-11)",
+    "affected": "Satış teklifi ve siparişi satır girişi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D521",
+   "kind": "sinan_karari",
+   "title": "Ürün aramada stok (S-12)",
+   "text": "Satış satırındaki ürün bulucu kullanılabilir miktarı gösterir. Lokasyon ve etiket ayrıntısı mevcut stok okuma yetkisiyle görünür. Rakam mevcut stok okuma portundan gelir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 92
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ürün aramada stok (S-12)",
+    "affected": "Ürün bulucu (satış)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D522",
+   "kind": "sinan_karari",
+   "title": "Cari durumu paneli (S-13)",
+   "text": "Satır girişindeki cari durumu paneli satış temsilcisi ve üstündeki kullanıcılara görünür. Kodda rol adı yazılmaz: panel, satış siparişi girebilen kullanıcıya açılır; risk ve bakiye tutarları mevcut cari/finans okuma izinlerine bağlıdır, izni olmayana \"Gizli\" yazar. Yeni izin açılmaz. Uygulama ayrıntısı (geri alınabilir): panelin hangi mevcut izinle açılacağı rol–yetki taslağıyla birlikte gösterilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 93
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Cari durumu paneli (S-13)",
+    "affected": "Satır girişi sağ paneli"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D523",
+   "kind": "sinan_karari",
+   "title": "İskonto tutarı ve vade farkı (S-15)",
+   "text": "İskonto tutarı ve vade farkı satır girişinde de girilir. Hesap mevcut backend hesaplayıcısıyla yapılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 94
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İskonto tutarı ve vade farkı (S-15)",
+    "affected": "Satır girişi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D524",
+   "kind": "sinan_karari",
+   "title": "Bağlantı (S-1)",
+   "text": "Bağlantı bir satış sözleşmesidir: Satış modülündeki mevcut satış sözleşmesi kaydı (SAT-D28) kullanılır ve ekranlara bağlanır. Sipariş satırı sözleşmeye bağlanır; kalan miktar sunucuda düşer; \"bağlantı kalan\" raporu olur. Yeni modül açılmaz. Bu karar KLN-D143'ü daraltır: bağlantının karşılığı yalnız talep → teklif → sipariş akışı değil, ayrıca sözleşme ve kalan takibidir. Kalan düşümü stok ve para etkili bir kuraldır; K3.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 95
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Bağlantı (S-1)",
+    "affected": "Satış sözleşmesi, satış siparişi, raporlar"
+   },
+   "references": [
+    "SAT-D28",
+    "KLN-D143"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "KLN-D143",
+     "confidence": "belirsiz",
+     "extent": "tam_veya_belirsiz",
+     "line": 95,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D525",
+   "kind": "sinan_karari",
+   "title": "Teklifte rezerv (S-2)",
+   "text": "Teklif stok ayırmaz; rezerv siparişte başlar. Mevcut kural teyit edilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 96
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Teklifte rezerv (S-2)",
+    "affected": "Satış teklifi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D145",
+   "kind": "sinan_karari",
+   "title": "Satırdan taslak ürün (S-14)",
+   "text": "Satır girişinden yalnız taslak ürün kartı açılabilir; ürün oluşturma yetkisi gerekir. Taslak, mevcut ürün onay akışından geçmeden satılamaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 97
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Satırdan taslak ürün (S-14)",
+    "affected": "Satır girişi, ürün kartı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D146",
+   "kind": "sinan_karari",
+   "title": "Adet/metre sütunları (S-7)",
+   "text": "Stok listesinde adet ve metre sütunları yalnız bu birimleri tanımlı ailelerde görünür; sütun seçiciyle gizlenebilir. Dönüşüm backend'dedir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 98
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Adet/metre sütunları (S-7)",
+    "affected": "Stok listesi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D147",
+   "kind": "sinan_karari",
+   "title": "Sözlük ve aile değerleri (S-29)",
+   "text": "Ürün sözlüğü ve aile değerlerini ürün yöneticisi Ayarlar'dan ekler. Değişiklik sürümlüdür; ikinci kişi onaylar (hazırlayan ≠ onaylayan). Yeni izin adı gerekirse kod önerir; izin adı ve rol ataması [KİŞİ]'ın açık onayıyla etkinleşir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 99
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sözlük ve aile değerleri (S-29)",
+    "affected": "Ayarlar, ürün kataloğu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D148",
+   "kind": "sinan_karari",
+   "title": "Toplu \"satışa hazır\" bayrağı (S-29b)",
+   "text": "Yeni bayrak açılmaz; mevcut etiket sınıfı ve blokaj yeter.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 100
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Toplu \"satışa hazır\" bayrağı (S-29b)",
+    "affected": "Stok, ürün"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KLN-D150",
+   "kind": "sinan_karari",
+   "title": "Sipariş listelerinde tutar sütunu (S-16)",
+   "text": "Satış ve satın alma sipariş listelerinde tutar sütunu ve para birimine göre alt toplam, fiyat görme izni (ROL-D60) olana görünür; olmayana \"Gizli\" yazar. Toplam sunucuda hesaplanır; farklı para birimleri çevrilip toplanmaz. Bu karar KLN-D145'i (satın alma sipariş listesine tutar sütunu eklenmez; aynı gün daha önceki kart) günceller: S-16 aynı listeyi doğrudan sordu ve sonra cevaplandı. KLN-D145'teki toplam kg ve durum rozetleri sürer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 101
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sipariş listelerinde tutar sütunu (S-16)",
+    "affected": "Satış ve satın alma sipariş listeleri"
+   },
+   "references": [
+    "ROL-D60",
+    "KLN-D145"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KLN-D151",
+   "kind": "sinan_karari",
+   "title": "Stok ürün toplamı (S-17)",
+   "text": "Stok listesindeki ürün toplamı sunucuda, filtrenin bütün sonucu üzerinden hesaplanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 102
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Stok ürün toplamı (S-17)",
+    "affected": "Stok listesi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KLN-D152",
+   "kind": "sinan_karari",
+   "title": "Dışa aktarım (S-8, S-8b, T5)",
+   "text": "Bütün listelerde \"Excel'e aktar\" olur. Listeyi okuyabilen kullanıcı dışa aktarabilir; ayrı dışa aktarım izni aranmaz. Her dışa aktarım denetim kaydına yazılır. Fiyat görme izni olmayanın dosyasında fiyat ve tutar sütunu olmaz. Bu karar SAT-D276'daki `sales.invoices.export` rol kısıtını genişletir (T5): satış faturası listesini okuyabilen kullanıcı da aktarabilir. İzin kontrolünün kodda değişmesi ve rol–yetki taslağının güncellenmesi bu kararla yapılır; grant insan kapısıdır. Yeni listelerde dışa aktarım, listenin okuma izniyle açılır. Maskesiz hassas alanın (21 Ekim EK-44/SY-08) dışa aktarımı için `platform.export.sensitive` izni aynen sürer. Uygulama ayrıntısı (geri alınabilir): dosya sunucuda üretilir; denetim kaydı kimi, hangi listeyi, hangi filtreyi, kaç satırı ve zamanı yazar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 103
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dışa aktarım (S-8, S-8b, T5)",
+    "affected": "Bütün listeler, denetim kaydı"
+   },
+   "references": [
+    "SAT-D276"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "SAT-D276",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 103,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KLN-D153",
+   "kind": "sinan_karari",
+   "title": "Bildirim zili (S-26)",
+   "text": "Onay bekleyen iş onaylayıcıya, reddedilen iş hazırlayana bildirim olarak gider. Üst sorumluya kopya kullanıcı ayarıyla isteğe bağlıdır. Bildirimde okundu işareti vardır. Bildirim yalnız alıcının okuma yetkisi olan belgeyi gösterir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 104
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Bildirim zili (S-26)",
+    "affected": "Üst bar, Onaylarım"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KLN-D154",
+   "kind": "sinan_karari",
+   "title": "Satış siparişi detay düzeni (T9)",
+   "text": "Sıra: başlık → özet (müşteri, tarih, durum) → eylem çubuğu → sekmeler. Özet başlığın parçası gibi okunur. Uygulama ayrıntısı (geri alınabilir).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 105
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Satış siparişi detay düzeni (T9)",
+    "affected": "Satış siparişi detayı (E-06, O-4)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D200",
+   "kind": "sinan_karari",
+   "title": "Mikro'ya aktarım (S-3)",
+   "text": "Mikro'ya aktarım İP-17'deki gibi dosya ile yapılır ve fiş numarası geri yazılır. Mevcut kararlar (FNS-D136, FNS-D138–FNS-D141) teyit edilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 106
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mikro'ya aktarım (S-3)",
+    "affected": "İP-17"
+   },
+   "references": [
+    "FNS-D138",
+    "FNS-D139",
+    "FNS-D140",
+    "FNS-D141",
+    "FNS-D136"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D201",
+   "kind": "sinan_karari",
+   "title": "DBS ve şirket kredi kartı (S-5)",
+   "text": "DBS limit/boşluk takibi ve şirket kredi kartı takibi canlıdan önce yapılır. DEC-FIN-008 ve FNS-D3 kuralları değişmez; banka ödemesi gelmeden DBS nakit sayılmaz. Kredi kartı takibinin kapsamı FNS-D9'daki tam takiptir (kart, limit, harcama, ekstre, ekstre ödemesi); bu karar yalnız zamanını canlı öncesine alır. Limit değerleri ve OPEN-010 oranları bu kararla seçilmez. K3.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 107
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "DBS ve şirket kredi kartı (S-5)",
+    "affected": "Finans, cari risk"
+   },
+   "references": [
+    "DEC-FIN-008",
+    "FNS-D3",
+    "FNS-D9",
+    "OPEN-010"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D202",
+   "kind": "sinan_karari",
+   "title": "İkincil kur (S-10)",
+   "text": "[KİŞİ]: \"Doğru olan eklenmesi ise eklensin\". Seçim (koordinatör, geri alınabilir, `DELEGE-2026-12-14-01`): FNS-D6 korunur; her para birimi ayrı defterde izlenir ve çevrilip toplanmaz. Mevcut sistemdeki \"cari kur grubu\"nun GöymenERP karşılığı para birimi bazlı defterdir. İkincil kur ve kur pozisyonu modeli eklenmez. Doğru olan ek, cari ekstrede bilgi amaçlı TL karşılığıdır (FNS-D189, FNS-D205). Seçim Issue #1189'a `DELEGE-2026-12-14-01` satırıyla yazılır; [KİŞİ] tek satırla değiştirebilir. Kod değişikliği gerektirmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 108
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İkincil kur (S-10)",
+    "affected": "Cari ekstre, finans"
+   },
+   "references": [
+    "FNS-D6",
+    "FNS-D189",
+    "FNS-D205"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D203",
+   "kind": "sinan_karari",
+   "title": "Banka bakiyesi (S-19)",
+   "text": "Banka hesabında kayıtlı hareketlerin bakiyesi ile son işlenmiş ekstre bakiyesi yan yana gösterilir; fark varsa uyarı çıkar. İki rakam da backend'den gelir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 109
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Banka bakiyesi (S-19)",
+    "affected": "Banka hesabı ekranı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D204",
+   "kind": "sinan_karari",
+   "title": "Kasa hareketi (S-25)",
+   "text": "Kasa tahsilat/tediye hareketi, kasa bakiyesi ve günlük kasa raporu canlıdan önce yapılır. Hazırlayan ile onaylayan farklı kişidir. Silme yoktur; düzeltme ters kayıtla yapılır. K3.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 110
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kasa hareketi (S-25)",
+    "affected": "Kasa (H-2, H-3)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D205",
+   "kind": "sinan_karari",
+   "title": "Ekstrede TL karşılığı (H-7)",
+   "text": "FNS-D189'daki bilgi amaçlı TL karşılığı ve para birimi bazında alt özet canlıdan önce yapılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 111
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ekstrede TL karşılığı (H-7)",
+    "affected": "Cari ekstre"
+   },
+   "references": [
+    "FNS-D189"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D60",
+   "kind": "sinan_karari",
+   "title": "Veri kapsamı ve fiyat görme (S-6, T6, T7)",
+   "text": "\"Kendi kayıtlarım / tüm kayıtlar\" veri kapsamı ve \"fiyat görme\" izni canlıdan önce, sunucu tarafında yapılır; ekran gizlemesi tek güvenlik değildir. Rol dağılımı (T6, T7; rol–yetki taslağına yazılır): satış ve satın alma temsilcisi yalnız kendi hazırladığı veya sorumlu olduğu kayıtları görür; müdür, muhasebe, GM ve admin tüm kayıtları görür. Fiyat görme izni satış, satın alma, muhasebe, finans, müdür, GM ve admin rollerindedir; depo, sevkiyat, üretim ve kalite rollerinde yoktur. Burada adı geçmeyen roller (ör. finans, depo, sevkiyat, üretim) için kapsam taslakta öneri olarak yazılır ve grant kartında sorulur. Kod rol adı içermez; izin adlarını K3 dilimi önerir ve taslağa yazar. S-6'ya göre izin adları ve rol ataması [KİŞİ]'ın onayıyla etkinleşir; grant insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 112
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Veri kapsamı ve fiyat görme (S-6, T6, T7)",
+    "affected": "Satış, satın alma ve finans listeleri ve okumaları"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "ALS-D150",
+   "kind": "sinan_karari",
+   "title": "Talepten sipariş (S-23)",
+   "text": "Talep satırı birden çok satın alma siparişine bölünebilir; kalan miktar sunucuda izlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 113
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Talepten sipariş (S-23)",
+    "affected": "Satın alma talebi, siparişi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ALS-D151",
+   "kind": "sinan_karari",
+   "title": "Sipariş detayında ret (S-24)",
+   "text": "Satın alma siparişi detayında onaylayana \"Onaylarım'da karar ver\" bağlantısı gösterilir. Ret Onaylarım'da kalır (KLN-D142, ALS-D144 sürer).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 114
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sipariş detayında ret (S-24)",
+    "affected": "Satın alma siparişi detayı"
+   },
+   "references": [
+    "KLN-D142",
+    "ALS-D144"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ALS-D152",
+   "kind": "sinan_karari",
+   "title": "Mal kabul alanları (S-27)",
+   "text": "Mal kabulde tedarikçi irsaliye no ve tarihi, menşe ve kalite alanları tutulur. Menşe ve kalite değerleri Ayarlar listesinden seçilir. Şema değişikliğidir; K3.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 115
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mal kabul alanları (S-27)",
+    "affected": "Mal kabul"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "URT-D120",
+   "kind": "sinan_karari",
+   "title": "Üretim emri numarası (S-20)",
+   "text": "Üretim emrinin okunur numarası şirket ve yıl bazında seri olarak verilir. Kimlik değişmez; numara ayrı alandır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 116
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Üretim emri numarası (S-20)",
+    "affected": "Üretim emri listesi ve detayı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "URT-D121",
+   "kind": "sinan_karari",
+   "title": "Plan–satış bağı (S-21)",
+   "text": "Siparişten açılan üretim planı satış satırına bağlanır. Stoka üretimde bağ zorunlu değildir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 117
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Plan–satış bağı (S-21)",
+    "affected": "Üretim planı, satış siparişi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "LOJ-D30",
+   "kind": "sinan_karari",
+   "title": "İrsaliye birleştirme (S-9)",
+   "text": "Kural şimdi seçilmez; canlıdaki kullanım ölçülür.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 118
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İrsaliye birleştirme (S-9)",
+    "affected": "Sevkiyat"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "LOJ-D31",
+   "kind": "sinan_karari",
+   "title": "Şoför ve araç bilgisi (S-28, T3, T8)",
+   "text": "[KİŞİ]: \"Hepsi tutulsun\". Satış irsaliyesinde plaka, dorse, nakliye firması, şoför adı, şoför telefonu ve şoför TC kimlik no tutulur. Ekranda ve dışa aktarımda TC kimlik no son 4 hane hariç, telefon 21 Ekim EK-44/SY-08 maskeleme kuralıyla gösterilir. Saklama süresi ALS-D39 gibi 10 yıldır (ticari defter süresi, T3); bu süre irsaliyenin saklama süresiyle aynıdır. Maskesiz TC kimlik no için yeni izin açılmaz (T8): tam numarayı yalnız mevcut hassas veri izni olan görür, diğer herkes maskeli görür; her maskesiz açılış denetim kaydına yazılır. Şema değişikliğidir; K3.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 119
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Şoför ve araç bilgisi (S-28, T3, T8)",
+    "affected": "Satış irsaliyesi, lojistik"
+   },
+   "references": [
+    "ALS-D39"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D142",
+   "kind": "sinan_karari",
+   "title": "e-Belge canlıda (S-4)",
+   "text": "Canlıda e-Fatura ve e-İrsaliye entegratör portalından kesilir; ETTN sistemde belgeyle eşlenir. İçeriden kesim İP-23 ile sonraki fazdır. Entegratör seçimi ve dış servis aktivasyonu insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 120
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "e-Belge canlıda (S-4)",
+    "affected": "Satış faturası, irsaliye"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D143",
+   "kind": "sinan_karari",
+   "title": "Dört rapor (S-22)",
+   "text": "Canlıdan önce dört rapor yapılır: sevkiyat raporu, para birimi bazında cari bakiye listesi, irsaliye satış/alış/fark raporu ve hazır stok raporu. Hepsi Raporlar menüsünde (KLN-D140), salt okunur, backend hesaplı, Excel'e aktarılabilir (KLN-D152).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 121
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dört rapor (S-22)",
+    "affected": "Rapor merkezi"
+   },
+   "references": [
+    "KLN-D140",
+    "KLN-D152"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D144",
+   "kind": "sinan_karari",
+   "title": "Hazır stok raporu (S-18)",
+   "text": "Kartlar: fiziksel, tahsisli, kullanılabilir, bloklu; birimi olan ailelerde adet/metre. Tahsisli vurgulu; sipariş bağlantısı ve Excel. Biten etiketler KLN-D146'ya göre listelenmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_EKRAN_DEGERLENDIRMESI.md",
+    "line": 122
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hazır stok raporu (S-18)",
+    "affected": "Rapor merkezi, stok"
+   },
+   "references": [
+    "KLN-D146"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
