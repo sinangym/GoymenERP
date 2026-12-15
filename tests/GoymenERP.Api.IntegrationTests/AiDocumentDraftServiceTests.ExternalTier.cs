@@ -179,7 +179,7 @@ public sealed partial class AiDocumentDraftServiceTests
             ],
         }),
         [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
-        transport,
+        new AiExternalEgressGateV1(transport),
         new ExternalSecrets(),
         new UnavailableAiImagePersonalDataInspector(),
         new ExternalHostEnvironment());
