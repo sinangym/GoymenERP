@@ -60,16 +60,16 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen (gelince): bölüm sorumlusu onaylar; Ayarlar'daki limitin üstünde GM de onaylar; limit kodda sabit değildir.
 
 **UAT-ALS-03 — Karma sipariş, kısmi kabul, tek borç** · P2T: Evet
-- Rol: ALM, ALMM, DEPO, MUH · U/AT: U04 / AT-024, AT-026 · Karar: ALS-D129, YOL-D72, ALS-D140
+- Rol: ALM, ALMM, DEPO, MUH · U/AT: U04 / AT-024, AT-026 · Karar: ALS-D129, ALS-D142, YOL-D72, ALS-D140
 - Ekran/adım: 1) Mal + hizmet satırlı sipariş (`/satinalma/siparisler/yeni`), onay. 2) DEPO malın bir kısmını kabul eder
-  (`/satinalma/siparisler/:id` mal kabul paneli). 3) Siparişteki hizmet satırının kabulü: ekran yolu
-  kodda doğrulanmadı (`/satinalma/hizmet-kabul-kontrolu` yalnız siparişsiz hizmetin kontrolüdür, ALS-D133); adım
-  "Engellendi" (G31). 4) MUH faturayı
+  (`/satinalma/siparisler/:id` mal kabul paneli). 3) Hizmet satırı için kabul adımı yoktur (ALS-D142):
+  hizmet satırı adım 4'teki faturayla kapanır. 4) MUH faturayı
   `/satinalma/faturalar` (yayında değil, İP-27)'da siparişe eşler; açılana kadar bu adım "Engellendi".
 - Beklenen: stok yalnız kabul edilen kg + adet kadar artar, kalan açık kalır; fatura tedarikçide **tek** borç açık kalemi
   üretir. Satır bazında onay YOL-D72'ye göre ilk canlı kullanımdan önce gereklidir (ALS-D140) ve **henüz yok** (İP-15):
   bu kart satır onayını doğrulamaz, siparişin tek onayla yürümesi "geçti" sayılmaz; satır onayı UAT-ALS-09'dadır.
-- Negatif: kabul edilmeyen miktar faturaya eşlenince uyarı; aynı kabul iki faturaya bağlanamaz (adım 4 ile birlikte).
+- Negatif: DEPO hizmet satırına mal kabulü kaydedemez ve stok artmaz (ALS-D142); kabul edilmeyen miktar faturaya
+  eşlenince uyarı; aynı kabul iki faturaya bağlanamaz (adım 4 ile birlikte).
 
 **UAT-ALS-04 — Siparişsiz / acil alış** · P2T: Evet
 - Rol: DEPO, ALM, ALMM, MUH · U/AT: U05 / AT-027 · Karar: ALS-D136, ALS-D53
@@ -195,7 +195,7 @@ yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-STS-07 — Müşteri iadesi** · P2T: Evet
 - Rol: SAT (talep; `/satis/iadeler/yeni` `sales.returns.write` + `sales.orders.price.read` ister, DEPO açamaz), DEPO
-  (iade tartımı), SATM/OPM (karar), MUH · U/AT: U14 / AT-028 · Karar: ROL-D3
+  (lojistik iade kabul talebi `logistics.customer-returns.request` ve tartım), SATM/OPM (karar), MUH · U/AT: U14 / AT-028 · Karar: ROL-D3
 - Ekran: `/satis/iadeler/yeni`, iade tartımı, `/onaylarim` iade kararı, `/raporlar/customer-returns`.
 - Beklenen: stok kg + adet iade kadar artar; iade kaynak sipariş, sevk ve fatura bağını korur.
 
@@ -718,7 +718,6 @@ stok veya yetki kaybına yol açıp açmadığını bulgu açılırken önem der
 | G28 | Karma siparişte satır onayı | ALS-09, ALS-03 (beklenen) | U04 | İP-15 |
 | G29 | Tedarikçi avansı ödemesi, proforma ve mahsup | ALS-10 | — | İP-15 |
 | G30 | Masraf merkezi (bölüm + hat/tesis) ve demirbaş kartı | ALS-11 | — | İP-15 |
-| G31 | Karma siparişte (ALS-D129) siparişli hizmet satırının kabul ekranı | ALS-03 (adım 3) | U04 | İP-14 |
 
 **Açık karara bağlı satır (G20).** ZNC-08'in engeli kod eksiği değil, açık karardır (`OPEN-016`). YOL-D171'e göre
 YOL-D167 gibi işlenir: kart "Engellendi" yazılır ve geçici istisna kaydına girer; P0/P1 değilse UAT çıkışını
