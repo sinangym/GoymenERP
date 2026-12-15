@@ -35,7 +35,7 @@ export const LINE_SCHEDULE_TEXT = {
   saving: 'Termin kaydediliyor…',
   retry: 'Aynı termin değişikliğini yeniden gönder',
   abandon: 'Bekleyen değişikliği bırak',
-  unknown: 'Termin değişikliğinin sonucu bilinmiyor. Aynı değişikliği aynı işlem anahtarıyla yeniden gönderebilirsiniz; ikinci bir kayıt oluşmaz.',
+  unknown: 'Termin değişikliğinin sonucu bilinmiyor. Yeni değişiklik başlatmayın, sayfayı yenilemeyin; aynı değişikliği yeniden gönderin. Böylece ikinci bir kayıt oluşmaz.',
   applied: 'Termin kaydedildi; sipariş yeni sürümüyle yeniden okundu.',
   replayed: 'Bu termin değişikliği daha önce kaydedilmişti; aynı sonuç gösteriliyor.',
   failed: 'Termin kaydedilemedi',
@@ -62,5 +62,5 @@ export const LINE_SCHEDULE_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   purchasing_schedule_total_mismatch: 'Dilimlerin toplamı satırın sipariş miktarına eşit değil.',
   purchasing_schedule_received_portion_locked: 'Teslim alınmış kısmın termini değiştirilemez.',
   concurrent_change: 'Sipariş aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',
-  same_key_payload_mismatch: 'Aynı işlem anahtarı başka bir içerikle kullanıldı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }

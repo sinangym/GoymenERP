@@ -28,7 +28,7 @@ export const UNORDERED_ACCEPTANCE_TEXT = {
   save: 'Fiilî kabulü kaydet',
   retry: 'Aynı kabul kaydını yeniden dene',
   sending: 'Kabul kaydı gönderiliyor.',
-  unknown: 'Sonuç doğrulanamadı. İlk kaydın etkisi bilinmeden yeni kabul göndermeyin; aynı kayıt ve anahtarla yeniden deneyin.',
+  unknown: 'Sonuç doğrulanamadı. İlk kaydın etkisi bilinmeden yeni kabul göndermeyin, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece kabul iki kez kaydedilmez.',
   failed: 'Kayıt uygulanmadı. Güncel seçimleri kontrol edin.',
   done: 'Fiilî kabul kaydı doğrulandı.',
   new: 'Yeni kabul kaydı',

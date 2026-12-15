@@ -26,10 +26,8 @@ export const COLLATERAL_TEXT = {
     'tek adımda hemen geçerli olur; her değişiklik eski ve yeni değerleriyle geçmişte kalır. Çek ve senet teminat türü ' +
     'değildir; evraklı risk ayrı gösterilir.',
   lookupHeading: 'Cari hesap seç',
-  lookupHint: 'Teminatlarını görmek istediğiniz cari hesabın kimliğini girin.',
-  companyAccountId: 'Cari hesap kimliği',
-  partyId: 'Cari kimliği',
-  identityInvalid: 'Geçerli bir kimlik girin.',
+  lookupHint: 'Teminatlarını görmek istediğiniz cari hesabı arayıp seçin.',
+  party: 'Cari hesap',
   show: 'Göster',
   close: 'Kapat',
   heldHeading: 'Tutulan teminatlar',
@@ -97,9 +95,9 @@ export const COLLATERAL_TEXT = {
   documentReferenceInvalid: 'Belge referansının başında veya sonunda boşluk olamaz.',
   submitting: 'Gönderiliyor…',
   unknownTitle: 'Sonuç bilinmiyor',
-  unknownBody: 'İsteğin sonucu alınamadı. Aynı isteği aynı anahtarla yeniden gönderin; sunucu ilk denemenin sonucunu verir.',
+  unknownBody: 'İsteğin sonucu alınamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Sunucu ilk denemenin sonucunu verir; işlem iki kez kaydedilmez.',
   unknownRecordWarning:
-    'Bu denemeyi bırakmadan önce cari hesabın teminatlarını yeniden yükleyip kaydın oluşup oluşmadığını kontrol edin; ' +
+    'Bu denemeyi bırakmadan önce cari hesabın teminatlarını ekranda yeniden okuyup kaydın oluşup oluşmadığını kontrol edin; ' +
     'aksi hâlde aynı teminat iki kez kaydedilebilir.',
   resend: 'Aynı isteği yeniden gönder',
   abandon: 'Bu denemeyi bırak',
@@ -116,7 +114,7 @@ export const COLLATERAL_TEXT = {
   refusedOther: 'İstek reddedildi.',
   outcome: {
     VersionConflict: 'Teminat siz bakarken değişti; güncel hâli yükleyip yeniden deneyin.',
-    IdempotencyConflict: 'Aynı anahtarla farklı bir istek gönderilmiş; işlem uygulanmadı.',
+    IdempotencyConflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
     ValidationFailed: 'İstek kabul edilmedi.',
     Denied: 'Bu işlem için yetkiniz yok.',
     Unavailable: 'Hizmet şu anda yanıt veremiyor.',
@@ -186,7 +184,7 @@ export const COLLATERAL_ISSUE: Readonly<Record<string, string>> = {
   finance_value_does_not_fit: 'Değer izin verilen uzunluğu aşıyor.',
   version_conflict: 'Teminat siz bakarken değişti.',
   concurrent_change: 'Aynı anda başka bir değişiklik kaydedildi; güncel hâli yükleyip yeniden deneyin.',
-  idempotency_key_invalid: 'İstek anahtarı geçersiz.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; işlem kaydedilmedi.',
   settings_decimal_scale_exceeded: 'Tutarın ondalık basamak sayısı izin verilenden fazla.',
   settings_access_denied: 'Ayarlar kaydını okuma yetkiniz yok.',
   finance_permission_mapping_unavailable: 'Yetki eşlemesi şu anda okunamıyor.',

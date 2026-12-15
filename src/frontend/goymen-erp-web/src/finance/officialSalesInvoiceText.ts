@@ -7,7 +7,7 @@ export const OFFICIAL_SALES_INVOICE_TEXT = {
   payableFunctionalAmount: 'Ödenecek tutar (TL)', taxBaseFunctionalAmount: 'Matrah (TL)', vatFunctionalAmount: 'KDV (TL)', withholdingFunctionalAmount: 'Tevkifat (TL)',
   pdf: 'Resmî fatura PDF belgesi', save: 'PDF ile kaydet', approve: 'Onayla', reject: 'Reddet', withdraw: 'Geri çek', reason: 'Ret gerekçesi',
   own: 'Kendi kaydınızı onaylayamaz veya reddedemezsiniz.', done: 'Resmî fatura işlemi kaydedildi.',
-  unknown: 'İşlemin sonucu doğrulanamadı. Aynı belge, istek ve anahtarla yeniden sorgulayın.', retry: 'Aynı fatura işlemini sürdür',
+  unknown: 'İşlemin sonucu doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı fatura işlemini sürdürün. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı fatura işlemini sürdür',
   waitingScan: 'PDF yüklendi; güvenli indirme durumu doğrulanınca kayıt sürdürülebilir.', scanRetry: 'PDF durumunu denetle ve sürdür',
   refused: 'İşlem uygulanmadı.', malformed: 'Yanıt doğrulanamadı.', sourceDateMissing: 'Eski kaynakta fatura tarihi yok.',
   duplicatePdf: 'Bu PDF başka bir resmî fatura kaydında kullanılıyor:', differences: 'Kaynaklar arasında fark var; onaylı manuel kayıt önceliklidir.',
