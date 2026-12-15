@@ -255,3 +255,36 @@ describe('Q7 actual recorded document number', () => {
     expect(decodeCashTransferView(view({ companyId: '99999999-9999-4999-8999-999999999999', documentNumber: number }), COMPANY).ok).toBe(false)
   })
 })
+
+describe('virman approval state (FNS-D208/D213/D215)', () => {
+  const pending = { status: 'Pending', decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOccurredOn: null }
+  const approved = { status: 'Approved', decidedBy: 'checker-b', decidedAtUtc: '2026-11-11T09:00:00+00:00', rejectionReason: null, reversalOccurredOn: null }
+  const rejected = { ...approved, status: 'Rejected', rejectionReason: 'SENTETIK yanlış hesap', reversalOccurredOn: '2026-11-12' }
+
+  it('decodes a waiting, an approved and a rejected virman and keeps a transfer without the rule unchanged', () => {
+    const waiting = decodeCashTransferView(view({ approval: pending }), COMPANY)
+    expect(waiting.ok && waiting.value.approval).toEqual(pending)
+    const decided = decodeCashTransferView(view({ version: '2', approval: approved }), COMPANY)
+    expect(decided.ok && decided.value.approval).toEqual(approved)
+    const reversed = decodeCashTransferView(view({ version: '2', approval: rejected }), COMPANY)
+    expect(reversed.ok && reversed.value.approval).toEqual(rejected)
+    const legacy = decodeCashTransferView(view(), COMPANY)
+    expect(legacy.ok && Object.hasOwn(legacy.value, 'approval')).toBe(false)
+  })
+
+  it('refuses a contradictory approval instead of guessing', () => {
+    for (const bad of [
+      view({ version: '2', approval: pending }),
+      view({ approval: approved }),
+      view({ version: '2', approval: { ...approved, decidedBy: 'treasurer-a' } }),
+      view({ version: '2', approval: { ...approved, rejectionReason: 'x' } }),
+      view({ version: '2', approval: { ...rejected, reversalOccurredOn: '2026-11-09' } }),
+      view({ version: '2', approval: { ...rejected, rejectionReason: ' ' } }),
+      view({ version: '2', approval: { ...rejected, rejectionReason: 'x'.repeat(1001) } }),
+      view({ version: '2', approval: { ...approved, status: 'Unknown' } }),
+      view({ version: '2', approval: { ...approved, extra: true } }),
+      view({ approval: null }),
+      view({ preparation: exchange(), approval: pending }),
+    ]) expect(decodeCashTransferView(bad, COMPANY).ok).toBe(false)
+  })
+})

@@ -66,6 +66,40 @@ export interface CashTransferView {
   readonly transferConfirmed: true
   readonly version: string
   readonly exchange?: CashTransferExchangeSnapshot
+  /** FNS-D208: present only on a virman recorded under the record-then-approve rule. */
+  readonly approval?: CashTransferApproval
+}
+
+/**
+ * FNS-D208/D213/D215: where a recorded virman stands. Pending (version 1) waits for a person other than its recorder; an
+ * approval moves no money; a rejection wrote the virman's reversal dated `reversalOccurredOn`, the server's rejection day.
+ */
+export type CashTransferApproval =
+  | { readonly status: 'Pending'; readonly decidedBy: null; readonly decidedAtUtc: null; readonly rejectionReason: null; readonly reversalOccurredOn: null }
+  | { readonly status: 'Approved'; readonly decidedBy: string; readonly decidedAtUtc: string; readonly rejectionReason: null; readonly reversalOccurredOn: null }
+  | { readonly status: 'Rejected'; readonly decidedBy: string; readonly decidedAtUtc: string; readonly rejectionReason: string; readonly reversalOccurredOn: string }
+
+const APPROVAL_KEYS = ['status', 'decidedBy', 'decidedAtUtc', 'rejectionReason', 'reversalOccurredOn'] as const
+const APPROVAL_REASON_LIMIT = 1000
+
+function decodeApproval(value: unknown, view: { readonly version: unknown; readonly recordedBy: string },
+  preparation: CashTransferPreparation, dateValidator: (value: string) => boolean): CashTransferApproval | null {
+  if (!isRecord(value) || !hasExactKeys(value, [...APPROVAL_KEYS]) || preparation.kind !== 'SameCurrency') return null
+  if (value.status === 'Pending')
+    return view.version === '1' && value.decidedBy === null && value.decidedAtUtc === null && value.rejectionReason === null
+      && value.reversalOccurredOn === null
+      ? { status: 'Pending', decidedBy: null, decidedAtUtc: null, rejectionReason: null, reversalOccurredOn: null } : null
+  if (view.version !== '2' || !isActor(value.decidedBy) || value.decidedBy === view.recordedBy || !isInstant(value.decidedAtUtc)) return null
+  if (value.status === 'Approved')
+    return value.rejectionReason === null && value.reversalOccurredOn === null
+      ? { status: 'Approved', decidedBy: value.decidedBy, decidedAtUtc: value.decidedAtUtc, rejectionReason: null, reversalOccurredOn: null }
+      : null
+  if (value.status !== 'Rejected' || typeof value.rejectionReason !== 'string' || value.rejectionReason !== value.rejectionReason.trim()
+    || value.rejectionReason.length === 0 || value.rejectionReason.length > APPROVAL_REASON_LIMIT
+    || typeof value.reversalOccurredOn !== 'string' || !dateValidator(value.reversalOccurredOn)
+    || value.reversalOccurredOn < preparation.occurredOn) return null
+  return { status: 'Rejected', decidedBy: value.decidedBy, decidedAtUtc: value.decidedAtUtc,
+    rejectionReason: value.rejectionReason, reversalOccurredOn: value.reversalOccurredOn }
 }
 
 export interface CashTransferComparisonSource {
@@ -342,7 +376,8 @@ export function decodeCashTransferTlReference(value: unknown): CashTransferTlRef
 
 export function decodeCashTransferView(value: unknown, companyId: string, dateValidator: (value: string) => boolean = isDateOnly): Decoded<CashTransferView> {
   if (!isRecord(value)) return FAIL
-  const keys = Object.hasOwn(value, 'exchange') ? [...VIEW_KEYS, 'exchange'] : [...VIEW_KEYS]
+  const keys: string[] = Object.hasOwn(value, 'exchange') ? [...VIEW_KEYS, 'exchange'] : [...VIEW_KEYS]
+  if (Object.hasOwn(value, 'approval')) keys.push('approval')
   if (!hasExactKeys(value, Object.hasOwn(value, 'documentNumber') ? [...keys, 'documentNumber'] : keys)) return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null) return FAIL
@@ -360,6 +395,10 @@ export function decodeCashTransferView(value: unknown, companyId: string, dateVa
   if (preparation.kind === 'CurrencyExchange' && preparation.rate === null) return FAIL
   const exchange = Object.hasOwn(value, 'exchange') ? decodeExchange(value.exchange, preparation, dateValidator) : undefined
   if (exchange === null || exchange !== undefined && (exchange.companyId !== companyId || exchange.transactionRate !== preparation.rate)) return FAIL
+  const approval = Object.hasOwn(value, 'approval')
+    ? decodeApproval(value.approval, { version: value.version, recordedBy: value.recordedBy as string }, preparation, dateValidator)
+    : undefined
+  if (approval === null) return FAIL
   return ok({
     id: value.id,
     companyId,
@@ -370,6 +409,7 @@ export function decodeCashTransferView(value: unknown, companyId: string, dateVa
     version: value.version,
     ...(documentNumber === undefined ? {} : { documentNumber }),
     ...(exchange === undefined ? {} : { exchange }),
+    ...(approval === undefined ? {} : { approval }),
   })
 }
 
