@@ -237,6 +237,39 @@ public sealed class FinanceDailyTreasuryReportServiceTests
             movements.Where(movement => movement.DocumentNumber is not null).Select(movement => movement.DocumentNumber!).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData(1000, 1000, true)]
+    [InlineData(1000, 1001, false)]
+    public async Task FNS_D219_counts_the_days_movements_over_all_accounts_and_refuses_the_2001st(int bankRows, int cashRows,
+        bool found)
+    {
+        Assert.Equal(2000, FinanceDailyTreasuryReportRules.MaximumMovements);
+        var (db, company) = await SeedAsync();
+        for (var index = 0; index < bankRows; index++)
+            db.OpeningBalanceMovements.Add(Opening(Bank, FinanceOpeningBalanceService.BankAccountKind, "1", Day));
+        for (var index = 0; index < cashRows; index++)
+            db.OpeningBalanceMovements.Add(Opening(Cash, FinanceOpeningBalanceService.CashAccountKind, "1", Day));
+        await db.SaveChangesAsync();
+
+        var result = await Service(db, company, new Permissions(PermissionDecision.Allowed))
+            .ReadAuthorizedAsync(Context(), Day, default);
+
+        if (found)
+        {
+            Assert.Equal(FinanceDailyTreasuryReportOutcomeV1.Found, result.Outcome);
+            var report = result.Report!;
+            Assert.Equal(2000, report.Accounts.Sum(account => account.Movements.Count));
+            Assert.Equal([1000, 0, 1000], report.Accounts.Select(account => account.Movements.Count));
+            Assert.Equal(("0", "2000", "0", "2000"), report.CompanyTotals.Where(total => total.CurrencyId == Try)
+                .Select(total => (total.OpeningBalance, total.IncomingTotal, total.OutgoingTotal, total.ClosingBalance)).Single());
+        }
+        else
+        {
+            Assert.Equal(FinanceDailyTreasuryReportOutcomeV1.TooManyMovements, result.Outcome);
+            Assert.Null(result.Report);
+        }
+    }
+
     private static FinanceDailyTreasuryReportService Service(FinanceDbContext db, CompanyContext company, Permissions permissions) =>
         new(db, company, new User(), permissions, new FixedClock(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero)));
 
