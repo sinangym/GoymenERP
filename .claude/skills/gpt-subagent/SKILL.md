@@ -38,6 +38,9 @@ Claude's check; an Astra review of a governance PR took 45–65 s.
 The goymenerp environment allows `auth.openai.com`, `chatgpt.com`, `api.openai.com` and its setup script installs
 `@openai/codex@0.177.4`. Never widen the network yourself; host changes are environment changes the user approves.
 
+Bootstrap: GOV-D26 enters main with the `claude/tren-12` → main merge. Until then `gpt.sh` is not on `origin/main`,
+the `git show` below fails, and no session uses GPT (the rule is not in force yet).
+
 ```bash
 git fetch -q origin +refs/heads/main:refs/remotes/origin/main   # repository root; gpt.sh runs as root: main's copy,
 G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review (an author's own selftest: below)

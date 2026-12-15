@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "eb4d42c45fbe4ca531296031186ceeb6de7f89f41287520efaef9ed244feff80",
+ "source_set_sha256": "9eaefc166e6d1fe69bd1561d2535a8efc77e031823cf37a346e97a5001753608",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1048,7 +1048,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
    "kind": "sinan_kararlari",
-   "sha256": "8375c23ba6261fe1d0b1f0a2486968c554884c89cf0a21d0def353fe086f622f"
+   "sha256": "79a964a055d181ed2f63895fb7f64b804276f9ab72525d3b6d182e4636be6054"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -62499,7 +62499,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md",
-    "line": 35
+    "line": 37
    },
    "also_seen_in": [],
    "scope": {
@@ -62517,7 +62517,7 @@
      "target": "SAT-D13",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 35,
+     "line": 37,
      "target_known": true
     },
     {
@@ -62525,7 +62525,7 @@
      "target": "ASSUMPTION-MERGE-1",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 35,
+     "line": 37,
      "target_known": false
     }
    ],
