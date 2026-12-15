@@ -92,7 +92,7 @@ public sealed class AiAnswerReceiptWriterV1(IAiAnswerReceiptPersistenceV1? persi
         && field.Status is AiDraftFieldStatusesV1.Verified or AiDraftFieldStatusesV1.Unverified or AiDraftFieldStatusesV1.Invalid
         && Tier(field.Source);
     private static bool Tier(string? tier) => tier is AiDocumentReadingTiersV1.StructuredFile or AiDocumentReadingTiersV1.PdfText
-        or AiDocumentReadingTiersV1.Ocr or AiDocumentReadingTiersV1.PastedText or AiDocumentReadingTiersV1.LocalModel;
+        or AiDocumentReadingTiersV1.Ocr or AiDocumentReadingTiersV1.PastedText || AiDocumentReadingTiersV1.IsModel(tier);
 
     private async Task<Guid?> RecordCoreAsync(Guid companyId, string actorId, string correlationId, AiGatewayAnswerV1 answer,
         bool generalChat, Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken)

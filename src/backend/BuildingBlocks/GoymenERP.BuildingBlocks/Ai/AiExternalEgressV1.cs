@@ -42,9 +42,14 @@ public sealed record AiExternalEgressPolicyV1
     /// <summary>ERP-000J §6: the IBAN pseudonym path also needs a recorded security/KVKK review (OPEN-020).</summary>
     public bool IbanKvkkReviewRecorded { get; }
     public string PolicyReference { get; }
+    /// <summary>
+    /// AI-D78 / S10: the administrator's content-type switches for masked free text and structured fields. Open unless
+    /// the policy closes a type; the master switch <see cref="ExternalEnabled"/> still decides whether anything leaves.
+    /// </summary>
+    public AiEgressContentSwitchesV1 ContentSwitches { get; }
 
     public AiExternalEgressPolicyV1(bool externalEnabled, IEnumerable<AiSensitiveDataTypeV1> allowedSensitiveTypes,
-        bool ibanKvkkReviewRecorded, string policyReference)
+        bool ibanKvkkReviewRecorded, string policyReference, AiEgressContentSwitchesV1? contentSwitches = null)
     {
         ArgumentNullException.ThrowIfNull(allowedSensitiveTypes);
         ArgumentException.ThrowIfNullOrWhiteSpace(policyReference);
@@ -56,6 +61,7 @@ public sealed record AiExternalEgressPolicyV1
         AllowedSensitiveTypes = new System.Collections.ObjectModel.ReadOnlySet<AiSensitiveDataTypeV1>(allowed);
         IbanKvkkReviewRecorded = ibanKvkkReviewRecorded;
         PolicyReference = policyReference;
+        ContentSwitches = contentSwitches ?? AiEgressContentSwitchesV1.AllOpen(policyReference);
     }
 
     public static AiExternalEgressPolicyV1 Disabled(string policyReference) => new(false, [], false, policyReference);

@@ -16,6 +16,12 @@ public sealed class AiExternalOptions
     /// <summary>The <see cref="AiExternalProviderOptions.Name"/> of the provider in use. Unset means none is selected.</summary>
     public string? ActiveProvider { get; set; }
 
+    /// <summary>
+    /// AI-D80: the backup provider entry, used for the comparison run and, when configured, when the primary call fails.
+    /// Unset means no backup. Same gates as the primary (attestations, key, egress, activation).
+    /// </summary>
+    public string? FallbackProvider { get; set; }
+
     /// <summary>Recorded human production activation reference. Required in the Production environment.</summary>
     public string? ProductionActivationRef { get; set; }
 
@@ -98,16 +104,21 @@ public static class AiExternalProviderResolver
     /// Resolves the selected provider entry from configuration alone (no secret, no network). The result is
     /// <see cref="AiExternalReadinessV1.AttestationMissing"/> unless all three AI-D5 / KVKK references are recorded.
     /// </summary>
-    public static AiExternalResolutionV1 Resolve(AiExternalOptions? options, IEnumerable<IAiExternalProtocolAdapterV1> adapters)
+    public static AiExternalResolutionV1 Resolve(AiExternalOptions? options, IEnumerable<IAiExternalProtocolAdapterV1> adapters) =>
+        ResolveNamed(options, options?.ActiveProvider, adapters);
+
+    /// <summary>Resolves one named entry (primary or AI-D80 backup) with exactly the same gates.</summary>
+    public static AiExternalResolutionV1 ResolveNamed(AiExternalOptions? options, string? providerName,
+        IEnumerable<IAiExternalProtocolAdapterV1> adapters)
     {
         ArgumentNullException.ThrowIfNull(adapters);
-        if (options is null || string.IsNullOrWhiteSpace(options.ActiveProvider))
+        if (options is null || string.IsNullOrWhiteSpace(providerName))
         {
             return new AiExternalResolutionV1(AiExternalReadinessV1.NotSelected, null);
         }
 
         var matches = (options.Providers ?? [])
-            .Where(entry => entry is not null && string.Equals(entry.Name, options.ActiveProvider, StringComparison.Ordinal))
+            .Where(entry => entry is not null && string.Equals(entry.Name, providerName, StringComparison.Ordinal))
             .ToArray();
         if (matches.Length != 1)
         {

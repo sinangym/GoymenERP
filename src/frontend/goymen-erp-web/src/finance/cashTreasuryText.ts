@@ -18,5 +18,6 @@ export const CASH_RECEIPT_APPROVAL_STATUS = {
 } as const
 export const CASH_OCCURRED_ON_FIELD = 'İşlem tarihi'
 export const CASH_PAYMENT_TITLE = 'Yeni kasa ödemesi'
+export const CASH_PAYMENT_START_INTRO = 'Cari hesabı, ödeme kasasını ve işlem tarihini seçin. Para profili sunucudan doğrulanır.'
 export const CASH_APPROVAL_FIELD = 'Kasa onayı'
 export const CASH_REJECTION_REASON_FIELD = 'Ret gerekçesi'

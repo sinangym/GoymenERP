@@ -94,7 +94,7 @@ public sealed partial class ExpensePaymentService(
         var preparation = request.Preparation;
         var shape = ExpensePaymentValidator.ValidateShape(preparation);
         if (shape.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. shape]);
-        // FNS-D216: a cash expense payment is dated no later than the company business day (also checked at the record).
+        // FNS-D216 / FNS-D217: a cash expense payment is not dated after today's business day (not terminal: the key stays free).
         if (preparation.SourceKind == ExpensePaymentSourceKind.Cash
             && FinanceCashMovementDate.Refusal(preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
             return Refused(context, cashDate.Outcome, cashDate.Issue);
@@ -302,6 +302,10 @@ public sealed partial class ExpensePaymentService(
             is { } invalid) return invalid;
 
         var now = timeProvider.GetUtcNow();
+        // FNS-D216 / FNS-D217: the stored date is checked again at record: a cash expense payment is never recorded for a later day.
+        if (preparation.SourceKind == ExpensePaymentSourceKind.Cash
+            && FinanceCashMovementDate.Refusal(row.OccurredOn, now) is { } cashDate)
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
         var period = await periodRule.CheckAsync(context, row.OccurredOn, row.ValueOn, now, cancellationToken);
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterPeriod) return afterPeriod;
         if (period.Outcome != RecordPeriodOutcome.Open)
@@ -309,10 +313,6 @@ public sealed partial class ExpensePaymentService(
                 ? CommandOutcome.Unavailable : CommandOutcome.ValidationFailed,
                 Issue("occurredOn", period.Code ?? (period.Outcome == RecordPeriodOutcome.Unavailable
                     ? RecordPeriodAnswer.RuleUnavailableCode : RecordPeriodAnswer.PeriodNotOpenCode)));
-        // FNS-D216: no cash expense payment is recorded with a date after the business day of the record.
-        if (preparation.SourceKind == ExpensePaymentSourceKind.Cash
-            && FinanceCashMovementDate.Refusal(row.OccurredOn, now) is { } cashDate)
-            return Refused(context, cashDate.Outcome, cashDate.Issue);
 
         // FNS-D11 / FNS-D22: the CURRENT balance at record time must cover the payment; never clipped.
         TreasuryBalanceAnswer? balance;

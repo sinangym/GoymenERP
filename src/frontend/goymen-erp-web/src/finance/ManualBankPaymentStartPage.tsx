@@ -15,6 +15,8 @@ import { MANUAL_BANK_PAYMENT_START_TEXT } from './partyFinanceEntryText'
 import {
   CASH_ACCOUNTS_SUBJECT,
   CASH_ACCOUNT_FIELD,
+  CASH_PAYMENT_START_INTRO,
+  CASH_PAYMENT_TITLE,
   NO_USABLE_CASH_ACCOUNT,
   TREASURY_KIND_FIELD,
   TREASURY_KIND_LABEL,
@@ -102,8 +104,8 @@ export function ManualBankPaymentStartPage({
 
   return (
     <section aria-labelledby="manual-bank-payment-start-title">
-      <h1 id="manual-bank-payment-start-title">Yeni giden banka ödemesi</h1>
-      <p>Cari hesabı, ödeme bankası ve işlem tarihini seçin. Para profili sunucudan doğrulanır.</p>
+      <h1 id="manual-bank-payment-start-title">{cash ? CASH_PAYMENT_TITLE : 'Yeni giden banka ödemesi'}</h1>
+      <p>{cash ? CASH_PAYMENT_START_INTRO : 'Cari hesabı, ödeme bankası ve işlem tarihini seçin. Para profili sunucudan doğrulanır.'}</p>
 
       {cash ? (
         cashAccounts.state.kind !== 'ready' ? (

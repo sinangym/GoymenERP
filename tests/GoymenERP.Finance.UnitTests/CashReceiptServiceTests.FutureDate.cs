@@ -54,4 +54,48 @@ public sealed partial class CashReceiptServiceTests
         await using var db = run.Context();
         Assert.Empty(await db.MoneyEvents.ToListAsync());
     }
+
+    [Fact]
+    public async Task A_cash_receipt_reversal_dated_after_the_business_day_is_refused_at_proposal_and_at_approval()
+    {
+        // FNS-D217 (Sinan, 15 December 2026 — "kasaya yazan her işlem"): the reversal takes money out of the cash book.
+        await using var run = new Run();
+        var cash = await run.SeedCashAccountAsync();
+        var recorded = (await run.RecordCashAsync(cash, "500.00", "reverse-future")).Resource!;
+        CommandResult approved;
+        await using (var checker = run.Approvals(Checker))
+        {
+            approved = await checker.Service.ApproveAsync(checker.Context, Key("approve-reverse-future"),
+                new ApproveCashReceiptRequest(recorded.Source.Id, recorded.Source.Version), CancellationToken.None);
+        }
+
+        ReversalProposalCommandResult proposed;
+        await using (var proposer = run.Proposals(Checker))
+        {
+            var future = await proposer.Service.ProposeAsync(proposer.Context, Key("propose-future"),
+                new ProposeReversalRequest(recorded.Source.Id, approved.Resource!.Source.Version, new DateOnly(2999, 1, 1),
+                    "SENTETIK"), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, "occurredOn", FinanceCashMovementDate.FutureDatedCode),
+                (future.Outcome, Assert.Single(future.Issues).Field, future.Issues[0].Code));
+            proposed = await proposer.Service.ProposeAsync(proposer.Context, Key("propose-today"),
+                new ProposeReversalRequest(recorded.Source.Id, approved.Resource.Source.Version, OccurredOn, "SENTETIK"),
+                CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
+        }
+
+        // The approval clock reads the 9th (Istanbul) while the proposal is dated the 10th.
+        run.Clock.Now = new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+
+        await using (var third = run.Proposals("SENTETIK-ucuncu"))
+        {
+            var refused = await third.Service.ApproveAsync(third.Context, Key("approve-reversal-future"),
+                new ApproveReversalRequest(proposed.Resource!.Id, proposed.Resource.Version), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceCashMovementDate.FutureDatedCode),
+                (refused.Outcome, Assert.Single(refused.Issues).Code));
+        }
+
+        Assert.Empty(run.Balance.Kinds);
+        await using var verify = run.Context();
+        Assert.DoesNotContain(await verify.MoneyEvents.ToListAsync(), row => row.Kind == MoneyEventKinds.ManualBankReceiptReversed);
+    }
 }

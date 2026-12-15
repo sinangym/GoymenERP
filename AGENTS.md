@@ -221,6 +221,10 @@ date" ayarı şimdilik kapalıdır (GOV-D3); açılması insan kapısıdır.
 - Migration ve rollback etkisi
 - Log/metric/trace
 - Unit + integration + gerektiğinde E2E
+- Yeni ekran veya uç nokta: `docs/release-knowledge/KAPSAM.csv` satırı, öğeyi anlatan sürüm notu (`RK-*.md`) ve AI araç
+  kataloğu güncellenir (araç bilerek yoksa satırda `-`); `tools/check_ai_knowledge_coverage.py` CI'da satırı olmayan
+  yeni öğeyi kırmızı yapar, notun ve kataloğun içeriğini review doğrular (AI-D86; ASSUMPTION-AID86-1, ayrıntı
+  `docs/release-knowledge/README.md`)
 - P0/P1 açık hata yok
 
 ## Yasaklar
