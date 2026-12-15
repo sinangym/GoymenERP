@@ -101,6 +101,10 @@ public sealed partial class ManualBankPaymentService(
         if (IsCash(request.Preparation) && request.Preparation.BankReference is not null)
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("bankReference", CashBankReferenceNotAllowedCode));
+        // FNS-D216: a cash payment is not dated after today's business day (not terminal: the key stays free).
+        if (IsCash(request.Preparation)
+            && FinanceCashMovementDate.Refusal(request.Preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
 
         ManualBankPaymentRow? row = null;
         if (request.PaymentId is { } paymentId)
@@ -332,6 +336,9 @@ public sealed partial class ManualBankPaymentService(
         // balance (it lives in separate credit accounts), so no overdraft exception applies here. FNS-D11: a cash payment
         // asks the cash account's own book (FNS-D6: in its own currency, never converted).
         var cashPayment = row.TreasuryKind == TreasuryKinds.Cash;
+        // FNS-D216: the stored date is checked again at record: a cash payment is never recorded for a later day.
+        if (cashPayment && FinanceCashMovementDate.Refusal(row.OccurredOn, now) is { } cashDate)
+            return Refused(context, cashDate.Outcome, cashDate.Issue);
         TreasuryBalanceAnswer? balance;
         try
         {

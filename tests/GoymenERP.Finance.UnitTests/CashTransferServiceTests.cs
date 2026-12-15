@@ -25,6 +25,27 @@ public sealed class CashTransferServiceTests
     private static readonly DateOnly OccurredOn = new(2026, 11, 10);
 
     [Fact]
+    public async Task A_transfer_with_a_cash_leg_dated_after_the_business_day_is_refused_at_preview_and_commit()
+    {
+        // FNS-D216 (Sinan, 15 December 2026 — "kasada ileri tarih yok").
+        await using var run = await Run.StartAsync();
+        var future = SameCurrency() with { OccurredOn = new DateOnly(2999, 1, 1) };
+        await using (var scope = run.Scope("treasurer", new AllowAll(), Sufficient()))
+        {
+            var preview = await scope.Service.PreviewAsync(scope.Context, future, CancellationToken.None);
+            var commit = await scope.Service.CommitAsync(scope.Context, Key("transfer-future"),
+                new CommitCashTransferRequest(future, TransferConfirmed: true), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceCashMovementDate.FutureDatedCode),
+                (preview.Outcome, Assert.Single(preview.Issues).Code));
+            Assert.Equal((CommandOutcome.ValidationFailed, FinanceCashMovementDate.FutureDatedCode),
+                (commit.Outcome, Assert.Single(commit.Issues).Code));
+        }
+
+        await using var verify = run.Context();
+        Assert.Equal(0, await verify.CashTransfers.CountAsync());
+    }
+
+    [Fact]
     public async Task Same_currency_commit_writes_one_record_one_command_and_one_audit_and_replays_without_a_second()
     {
         await using var run = await Run.StartAsync();

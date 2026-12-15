@@ -414,7 +414,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // E-35: +3 cash payment SQL facts (record/Down guard, bank-only Down, HTTP), ordinal-sorted; re-measured on the tren-12 combined tree (a76534a5 -> c57a5091).
                 // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
                 // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
-                "45c4b68882584c4eb86f1bb76687e4724ccf25980029397507e5fdcc3f00f278",
+                // FNS-D214 review: +1 cash receipt SQL fact (day covered, latest balance short), ordinal-sorted (45c4b688 -> 919ab6da).
+                "919ab6da42e4e8e0ceeb129334876b968402c7ae55607985c2afb199cb9433f0",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -2653,7 +2654,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (682a5ee3… -> dd1a498e…).
                         // tren-8 combined tree (FinanceModuleExtensions): re-fingerprinted on the train head (dd1a498e -> 0ee08b30).
                         // tren-9 combined tree (FinanceModuleExtensions, #1307/#1317/#1325/#1326/#1333): re-fingerprinted on the train head (0ee08b30 -> 7d2e45ae).
-                        "5f03863d350e3d0a3d824dedac1f06383b410fb62d75731e2705ed35e2e48f0e",
+                        // E-35 Onaylarım: registers FinanceCashReceiptWorkInboxSourceV1; no database API added (5f03863d -> 566b7e2e).
+                        "566b7e2ebe072dbd87c3d7ea4f09306384a94b146318dc3ec090051d3efdcc48",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2674,7 +2676,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 60f18042 -> fbc693bd; semantic K3 acceptance remains pending.
                 // E-35 #1414 review: the cash account rule is ManualBankPaymentService.CashAccountRefusal; no database API
                 // added, SqlClient count unchanged (9cdbeb8d -> 0a8b89ea).
-                        "0a8b89ea421dda77cd72d5e0d6563f6431dce1e7408caca33e271865377b95c3",
+                        // FNS-D216: cash receipt dated after the business day refused at draft save and record (FinanceCashMovementDate); no database API added (0a8b89ea -> 038ae835).
+                        "038ae8354c6177cf898e88ecd9fb1207733a0e15dbe05879c2144ed2008dcbc6",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2747,7 +2750,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted: #1293 A P2-2: re-derived on the B2c-2 head after the tren-6/tren-7 merges (train-side source change); API count unchanged (00556723… -> 067fd50c…).
                         // E-35: the cash payment branch (cash account eligibility, cash balance guard, cash voucher series, no bank
                         // transaction claim); same owner transaction, API counts unchanged (067fd50c -> 137c6dde).
-                        "f0f92eeb85f1095ad10b171d1af1d75ec743a489f21fbf342a04f247697097ac",
+                        // FNS-D216: cash payment dated after the business day refused at draft save and record; no database API added (f0f92eeb -> 0a19a4b4).
+                        "0a19a4b4419e9792ab641e56ea8fe8291e023446e329a5d6d1747f5aa3fe7da6",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2901,7 +2905,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured fbf58bbb -> 74a355d2; semantic K3 acceptance remains pending.
-                        "74a355d274940c7d71bdaa51d2ed9a93a1f55cfcc744a85bcd7353d135b73d88",
+                        // FNS-D216: a transfer with a cash leg dated after the business day is refused before any read; no database API added (74a355d2 -> 8fd7e6a9).
+                        "8fd7e6a93b8899fe6ad23fc741c83a505710c4073e350b953a00f32dfaf3b43b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

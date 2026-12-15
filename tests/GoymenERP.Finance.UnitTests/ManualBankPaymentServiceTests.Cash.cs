@@ -225,6 +225,30 @@ public sealed partial class ManualBankPaymentServiceTests
         Assert.NotEqual(ManualBankPaymentService.Hash(Draft()), ManualBankPaymentService.Hash(cash));
     }
 
+    [Fact]
+    public async Task A_cash_payment_dated_after_the_business_day_is_refused_at_draft_save_and_a_bank_one_is_not()
+    {
+        // FNS-D216 (Sinan, 15 December 2026 — "kasada ileri tarih yok"); the bank payment keeps its own date rule.
+        await using var run = await Run.StartAsync();
+        await SeedCashAsync(run, status: 2);
+        var farFuture = new DateOnly(2999, 1, 1);
+        ManualBankPaymentCommandResult cash;
+        ManualBankPaymentCommandResult bank;
+        await using (var maker = run.Scope("maker", new AllowAll()))
+        {
+            cash = await maker.Service.DraftSaveAsync(maker.Context, Key("cash-future"),
+                CashDraft() with { Preparation = CashDraft().Preparation with { OccurredOn = farFuture } }, CancellationToken.None);
+            bank = await maker.Service.DraftSaveAsync(maker.Context, Key("bank-future"),
+                Draft() with { Preparation = Draft().Preparation with { OccurredOn = farFuture } }, CancellationToken.None);
+        }
+
+        Assert.Equal((CommandOutcome.ValidationFailed, "occurredOn", FinanceCashMovementDate.FutureDatedCode),
+            (cash.Outcome, Assert.Single(cash.Issues).Field, cash.Issues[0].Code));
+        Assert.DoesNotContain(bank.Issues, issue => issue.Code == FinanceCashMovementDate.FutureDatedCode);
+        await using var verify = run.Context();
+        Assert.DoesNotContain(await verify.ManualBankPayments.ToListAsync(), row => row.TreasuryKind == TreasuryKinds.Cash);
+    }
+
     private static ManualBankPaymentDraftSaveRequest CashDraft() => new(null, null,
         new ManualBankPaymentPreparation(Party, Account, Cash, new MoneyText("1250.50", Currency),
             new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK kasa tediye",
