@@ -19,7 +19,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// The recorder can never decide; a distributed receipt or an uncovered cash book refuses the rejection and writes nothing.
 /// SENTETIK / NOT_ENV; the real-SQL proof is <c>FinanceRecordSqlServerRelationalAcceptanceTests.CashReceipt</c>.
 /// </summary>
-public sealed class CashReceiptServiceTests
+public sealed partial class CashReceiptServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid Currency = Guid.Parse("22222222-2222-4222-8222-222222222222");
@@ -27,7 +27,11 @@ public sealed class CashReceiptServiceTests
     private static readonly Guid Party = Guid.Parse("44444444-4444-4444-8444-444444444444");
     private static readonly Guid Account = Guid.Parse("55555555-5555-4555-8555-555555555555");
     private static readonly Guid Profile = Guid.Parse("66666666-6666-4666-8666-666666666666");
+    private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");
     private static readonly DateOnly OccurredOn = new(2026, 12, 10);
+    // FNS-D214: the decision's business day (Europe/Istanbul of the clock below: 2026-12-11 12:00 local).
+    private static readonly DateOnly Today = new(2026, 12, 11);
+    private static readonly DateTimeOffset Now = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
     private const string Cashier = "SENTETIK-kasiyer";
     private const string Checker = "SENTETIK-onaylayan";
 
@@ -124,7 +128,7 @@ public sealed class CashReceiptServiceTests
         await using (var checker = run.Approvals(Checker))
         {
             rejected = await checker.Service.RejectAsync(checker.Context, Key("reject"),
-                new RejectCashReceiptRequest(recorded.Source.Id, recorded.Source.Version, OccurredOn, "SENTETIK sayım farkı"),
+                new RejectCashReceiptRequest(recorded.Source.Id, recorded.Source.Version, Today, "SENTETIK sayım farkı"),
                 CancellationToken.None);
         }
 
@@ -158,7 +162,7 @@ public sealed class CashReceiptServiceTests
         var cash = await run.SeedCashAccountAsync();
         var recorded = (await run.RecordCashAsync(cash, "500.00", "reject-today")).Resource!;
         // 22:30 UTC on 14 December is already 15 December in Istanbul (UTC+3): FNS-D214 books the rejection day there.
-        run.Clock = new FixedClock(new DateTimeOffset(2026, 12, 14, 22, 30, 0, TimeSpan.Zero));
+        run.Clock.Now = new DateTimeOffset(2026, 12, 14, 22, 30, 0, TimeSpan.Zero);
 
         CommandResult rejected;
         await using (var checker = run.Approvals(Checker))
@@ -183,7 +187,7 @@ public sealed class CashReceiptServiceTests
         await using var run = new Run();
         var cash = await run.SeedCashAccountAsync();
         var recorded = (await run.RecordCashAsync(cash, "500.00", "refused")).Resource!;
-        var request = new RejectCashReceiptRequest(recorded.Source.Id, recorded.Source.Version, OccurredOn, "SENTETIK");
+        var request = new RejectCashReceiptRequest(recorded.Source.Id, recorded.Source.Version, Today, "SENTETIK");
 
         run.Gate.Answer = new ReversalAllocationAnswer(ReversalAllocationOutcome.HasAllocation, "finance_reversal_has_allocations");
         await using (var checker = run.Approvals(Checker))
@@ -225,7 +229,7 @@ public sealed class CashReceiptServiceTests
         await using (var checker = run.Approvals(Checker))
         {
             rejected = await checker.Service.RejectAsync(checker.Context, Key("reject-then-propose"),
-                new RejectCashReceiptRequest(recorded.Source.Id, recorded.Source.Version, OccurredOn, "SENTETIK"),
+                new RejectCashReceiptRequest(recorded.Source.Id, recorded.Source.Version, Today, "SENTETIK"),
                 CancellationToken.None);
         }
 
@@ -286,13 +290,14 @@ public sealed class CashReceiptServiceTests
             new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, reference, "SENTETIK kasa tahsilatı",
             TreasuryKind: kind));
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string databaseName = $"finance-cash-receipt-{Guid.NewGuid():N}";
         public SyntheticFinanceRecordNumbers Numbers { get; } = new();
         public CapturingBalance Balance { get; } = new();
         public SettableGate Gate { get; } = new();
-        public TimeProvider Clock { get; set; } = TimeProvider.System;
+        public SettableClock Clock { get; } = new(Now);
+        public SwitchablePermissions Permissions { get; } = new();
 
         public FinanceDbContext Context()
         {
@@ -326,15 +331,15 @@ public sealed class CashReceiptServiceTests
                 new RecordRequest(saved.Resource!.Source.Id, saved.Resource.Source.Version), CancellationToken.None);
         }
 
-        public Scope<IManualReceiptService> Receipts(string actor)
+        public Scope<IManualReceiptService> Receipts(string actor, Guid? company = null)
         {
-            var service = Service(actor, out var db, out var context);
+            var service = Service(actor, company ?? Company, new AllowAll(), out var db, out var context);
             return new Scope<IManualReceiptService>(db, service, context);
         }
 
-        public Scope<ICashReceiptApprovalService> Approvals(string actor)
+        public Scope<ICashReceiptApprovalService> Approvals(string actor, Guid? company = null)
         {
-            var service = Service(actor, out var db, out var context);
+            var service = Service(actor, company ?? Company, Permissions, out var db, out var context);
             return new Scope<ICashReceiptApprovalService>(db, service, context);
         }
 
@@ -354,16 +359,17 @@ public sealed class CashReceiptServiceTests
                 new FinanceContext(Company, actor, $"cash-{Guid.NewGuid():N}", null));
         }
 
-        private ReceiptDraftService Service(string actor, out FinanceDbContext db, out FinanceContext context)
+        private ReceiptDraftService Service(string actor, Guid company, IFinancePermissionPort permissions,
+            out FinanceDbContext db, out FinanceContext context)
         {
             var companyContext = new CompanyContext();
-            companyContext.Set(Company);
+            companyContext.Set(company);
             var collector = new AuditEventCollector();
             db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseInMemoryDatabase(databaseName)
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext)).Options, companyContext);
-            context = new FinanceContext(Company, actor, $"cash-{Guid.NewGuid():N}", null);
-            return new ReceiptDraftService(db, companyContext, new User(actor), new AllowAll(), new BankReader(), new PartyPort(),
+            context = new FinanceContext(company, actor, $"cash-{Guid.NewGuid():N}", null);
+            return new ReceiptDraftService(db, companyContext, new User(actor), permissions, new BankReader(), new PartyPort(),
                 new SettingsPort(), collector, new FinanceReceiptDraftBinding(FinanceMoneyOperations.ManualBankReceiptV1),
                 Envelope(FinancePermissionNames.DraftSave), Clock, Envelope(FinancePermissionNames.Record),
                 new OpenPeriod(), documentNumbers: Numbers, bankEvidence: new SyntheticFinanceBankEvidence(),
@@ -387,14 +393,11 @@ public sealed class CashReceiptServiceTests
         public ValueTask DisposeAsync() => db.DisposeAsync();
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     private sealed class CapturingBalance : IFinanceTreasuryBalanceGuard
     {
         public List<ExpensePaymentSourceKind> Kinds { get; } = [];
+        /// <summary>The day each dated check was asked for (FNS-D214); an undated check adds nothing here.</summary>
+        public List<DateOnly> Days { get; } = [];
         public TreasuryBalanceOutcome Answer { get; set; } = TreasuryBalanceOutcome.Sufficient;
 
         public Task<TreasuryBalanceAnswer> CheckOutgoingAsync(FinanceContext context, ExpensePaymentSourceKind sourceKind,
@@ -403,6 +406,13 @@ public sealed class CashReceiptServiceTests
             Kinds.Add(sourceKind);
             return Task.FromResult(new TreasuryBalanceAnswer(Answer,
                 Answer == TreasuryBalanceOutcome.Sufficient ? null : TreasuryBalanceAnswer.InsufficientCode));
+        }
+
+        public Task<TreasuryBalanceAnswer> CheckOutgoingOnAsync(FinanceContext context, ExpensePaymentSourceKind sourceKind,
+            Guid treasuryAccountId, MoneyText money, DateOnly day, CancellationToken cancellationToken)
+        {
+            Days.Add(day);
+            return CheckOutgoingAsync(context, sourceKind, treasuryAccountId, money, cancellationToken);
         }
     }
 
@@ -470,7 +480,7 @@ public sealed class CashReceiptServiceTests
     {
         public bool IsAuthenticated => true;
         public string? UserId => actor;
-        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { Company };
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { Company, OtherCompany };
         public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
     }
 }

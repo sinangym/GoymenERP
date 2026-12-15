@@ -262,7 +262,7 @@ describe('LabelAllocationPanel on the label detail', () => {
     expect(await screen.findByText(/Tahsis siz bakarken değişti/)).toBeTruthy()
 
     await user.click(within(line).getByRole('button', { name: 'Tahsisi değiştir' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
     await waitFor(() => expect(api.change).toHaveBeenCalledTimes(3))
     expect(api.change.mock.calls[2]).toEqual(api.change.mock.calls[1])
     expect(api.change.mock.calls[1][2].idempotencyKey).not.toBe(api.change.mock.calls[0][2].idempotencyKey)
@@ -349,8 +349,8 @@ describe('AT-063 release of an allocation on the label detail (existing Inventor
     expect(scenario.report).toHaveBeenCalledWith(403, { generation: 1 })
 
     await user.click(within(line).getByRole('button', { name: 'Serbest bırakmayı onayla' }))
-    expect(await screen.findByText(/Tahsis serbest bırakmanın sonucu bilinmiyor/)).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    expect(await screen.findByText(/Tahsis serbest bırakmanın sonucu belirsiz/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
     await waitFor(() => expect(api.release).toHaveBeenCalledTimes(4))
     expect(api.release.mock.calls[3]).toEqual(api.release.mock.calls[2])
     expect(api.release.mock.calls[2][2].idempotencyKey).not.toBe(api.release.mock.calls[1][2].idempotencyKey)

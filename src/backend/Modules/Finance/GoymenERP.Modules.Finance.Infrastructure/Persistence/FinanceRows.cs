@@ -58,8 +58,8 @@ internal sealed class ReceiptDraftRow : IFinanceNumberedSource
 
     /// <summary>
     /// FNS-D207: a recorded cash receipt waits for a second person (<see cref="ReceiptApprovalStatuses"/>); null for a bank
-    /// receipt, a draft and a generated reversal source. Approved carries who and when; a rejection is decided by the
-    /// reversal it creates (its proposal row holds the decider and the reason).
+    /// receipt, a draft and a generated reversal source. Approved carries who and when; a rejection writes its own reversal
+    /// and its <see cref="ReceiptRejectionRow"/> holds the rejecter, the reason and that reversal.
     /// </summary>
     public int? ApprovalStatus { get; set; }
     public string? ApprovedBy { get; set; }

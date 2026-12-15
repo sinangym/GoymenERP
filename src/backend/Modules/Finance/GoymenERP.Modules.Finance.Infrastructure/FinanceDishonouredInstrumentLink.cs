@@ -62,12 +62,12 @@ internal static class FinanceDishonouredInstrumentLink
     /// instrument's, so what the customer paid before go-live (document amount − the item's amount at load) is collected too,
     /// and the instrument keeps only the amount still open. P2-e3c: an instrument's re-opened receivable item
     /// (<c>SourceId</c> = the instrument) counts the same way, its document amount being its own initial amount. An instrument
-    /// with two linked items is unreadable (null), never summed. <paramref name="claimedItemIds"/>, when given, receives the id
-    /// of every linked item read (SINAN-CEVAP 7697199223 item 3: a receivable that backs a linked instrument never also backs
-    /// an unlinked one).
+    /// with two linked items is unreadable (null), never summed. <paramref name="claimedItems"/>, when given, receives every
+    /// linked item read with its instrument (item id → instrument id; SINAN-CEVAP 7697199223 item 3: a receivable that backs a
+    /// linked instrument never also backs an unlinked one).
     /// </summary>
     internal static async Task<IReadOnlyDictionary<Guid, string>?> CollectedAsync(FinanceDbContext dbContext,
-        IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken, ICollection<Guid>? claimedItemIds = null)
+        IReadOnlyCollection<Guid> instrumentIds, CancellationToken cancellationToken, IDictionary<Guid, Guid>? claimedItems = null)
     {
         if (instrumentIds.Count == 0) return new Dictionary<Guid, string>();
         var kind = FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable;
@@ -103,7 +103,8 @@ internal static class FinanceDishonouredInstrumentLink
                 return null;
             }
 
-            claimedItemIds?.Add(row.ItemId);
+            // One item backs one instrument; anything else is a record the rule cannot read.
+            if (claimedItems is not null && !claimedItems.TryAdd(row.ItemId, row.InstrumentId)) return null;
         }
 
         return collected;
@@ -221,20 +222,31 @@ internal static class FinanceDishonouredInstrumentLink
     }
 
     /// <summary>
-    /// SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla"): an unlinked dishonoured instrument's documentary amount is its
-    /// face value capped by what is left of its currency's open receivable pool (<paramref name="pool"/>, default when the
-    /// account has none), never below zero; <paramref name="left"/> is the pool after it.
+    /// SINAN-CEVAP 7697199223 item 3 ("Açık alacakla sınırla"), 7704604342 item 1 and 7708109041: a dishonoured instrument's
+    /// documentary amount out of the one pool of its currency (unlinked open items + linked instruments' remaining − covering
+    /// portfolio / bank face values; <see cref="FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync"/>): what it asks for
+    /// (a linked one its remaining, a live unlinked one its face value) capped by what is left of <paramref name="pool"/>
+    /// (default when there is none), never below zero; <paramref name="left"/> is the pool after it.
     /// </summary>
+    internal static FinanceExactDecimalText Capped(FinanceExactDecimalText amount, FinanceExactDecimalText pool,
+        out FinanceExactDecimalText left)
+    {
+        var zero = amount.Subtract(amount);
+        var available = pool.CompareTo(zero) > 0 ? pool : zero;
+        var wanted = amount.CompareTo(zero) > 0 ? amount : zero;
+        var capped = wanted.CompareTo(available) < 0 ? wanted : available;
+        left = available.Subtract(capped);
+        return capped;
+    }
+
+    /// <summary><see cref="Capped"/> of a face value text (false when it is not a positive exact decimal).</summary>
     internal static bool TryCapped(string amountText, FinanceExactDecimalText pool, out FinanceExactDecimalText capped,
         out FinanceExactDecimalText left)
     {
         capped = default;
         left = default;
         if (!FinanceExactDecimalText.TryParsePositive(amountText, out var amount)) return false;
-        var zero = amount.Subtract(amount);
-        var available = pool.CompareTo(zero) > 0 ? pool : zero;
-        capped = amount.CompareTo(available) < 0 ? amount : available;
-        left = available.Subtract(capped);
+        capped = Capped(amount, pool, out left);
         return true;
     }
 

@@ -131,6 +131,8 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'finance.official-invoice-import.approve',
   'finance.receipts.reverse.approve',
   'finance.bank-accounts.list',
+  'finance.cash-accounts.list',
+  'finance.treasury-desk.view',
   /**
    * Listed together with the routes that serve them (ACC-V0b). Each renders only where the server's
    * snapshot carries the capability — staged until the acc01 acceptance — and the propose screen and
@@ -354,6 +356,8 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.credit-limits.list': 'Kredi limitleri',
   'finance.collaterals.list': 'Müşteri teminatları',
   'finance.opening-balances.list': 'Açılış bakiyeleri',
+  'finance.cash-accounts.list': 'Kasa hesapları',
+  'finance.treasury-desk.view': 'Hazine masası',
   'finance.manual-bank-payment.work-decision': '',
   'finance.cash-receipt.work-decision': '',
   'price-lists.price-list-version.work-decision': '',
@@ -534,6 +538,17 @@ export type PriceListNavEntry = Extract<PriceListCapabilityId, 'price-lists.list
  */
 export type WorkNavEntry = 'work.nav.approvals' | 'work.nav.tasks' | 'work.nav.notifications'
 
+/**
+ * SINAN-CEVAP 7708216129 md.1 (#1189, 14 Aralık 2026; NEEDS-SINAN 7660971219, KLN-D1 "12 Raporlar"): the report centre
+ * is drawn for every signed-in actor. It is not a capability and opens no permission: the server lists only the reports
+ * the actor may read and re-authorizes every run; with none, the page says so.
+ */
+export type ReportsNavEntry = 'reports.nav.center'
+
+export const REPORTS_NAV_LABEL: Readonly<Record<ReportsNavEntry, string>> = {
+  'reports.nav.center': 'Rapor merkezi',
+}
+
 export const WORK_NAV_LABEL: Readonly<Record<WorkNavEntry, string>> = {
   'work.nav.approvals': 'Onaylarım',
   'work.nav.tasks': 'Görevlerim',
@@ -698,7 +713,7 @@ export const WORK_AREA_HUBS: readonly NavHub[] = [
 ]
 
 /** Anything a sidebar group may hold: a shell capability from `NAV_CAPABILITIES`, the price list, a Work page or an Ayarlar category. */
-export type NavEntryId = CapabilityId | PriceListNavEntry | WorkNavEntry | SettingsCategoryNavEntry
+export type NavEntryId = CapabilityId | PriceListNavEntry | WorkNavEntry | ReportsNavEntry | SettingsCategoryNavEntry
 
 /** One workspace entry per module; either existing action capability can open its fresh route gate.
  * The page and its owner API separately authorize preparation and publication. */
@@ -718,6 +733,7 @@ export type NavGroupId =
   | 'cari'
   | 'finance'
   | 'accounting'
+  | 'reports'
   | 'settings'
 
 export interface NavGroup {
@@ -736,16 +752,18 @@ export interface NavGroup {
  * The sidebar's work-area groups, in drawn order. KLN-D1/D2 (Sinan, 3 November 2026,
  * `docs/decisions/SINAN_KARARLARI_2026-11-03_MENU.md`) replaced the UX v1.2 order: Satış · Satın Alma · Üretim ·
  * Stok & Lojistik · Ürün & Hizmet · Cari · Finans & Hazine · Muhasebe · Ayarlar (Ana Veriler / Sistem Yönetimi).
- * Belgeler and Raporlar are menu headings in KLN-D1 too, but no published entry belongs to them
- * yet, so they are not drawn (below). "Ana sayfa" is not a group: it is the single `NAV_HOME` link above them.
+ * Belgeler is a menu heading in KLN-D1 too, but no published entry belongs to it yet, so it is not drawn (below).
+ * Raporlar is drawn for every signed-in actor (SINAN-CEVAP 7708216129 md.1). "Ana sayfa" is not a group: it is the single `NAV_HOME` link above them.
  * Only WHERE entries are drawn changed; every capability, route and leaf label is the same.
  *
  * A group is a HEADING, never a permission. It has no capability of its own and is drawn exactly when
  * at least one of its entries is granted, so an authorised entry can never be lost to its group, and a
  * group with nothing granted is not drawn at all.
  *
- * Raporlar and Belgeler are absent on purpose. They get a group the day a real, published workspace
- * exists for them; until then a group would be empty or a planned link, and neither is ever drawn.
+ * Belgeler is absent on purpose. It gets a group the day a real, published workspace exists for it; until then a
+ * group would be empty or a planned link, and neither is ever drawn. Raporlar is the one heading drawn without a
+ * capability: Sinan chose it for every signed-in actor (SINAN-CEVAP 7708216129 md.1); its page and the server still
+ * authorize every report.
  *
  * Leaf labels are `CAPABILITY_NAV_LABEL`'s, unchanged. The preview's proposed leaf names (e.g.
  * "Satış siparişleri", "Stok durumu") belong to their pages and are not this package's to change.
@@ -837,6 +855,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.expense-payments.workspace',
       'finance.cash-transfers.workspace',
       'finance.bank-accounts.list',
+      'finance.cash-accounts.list',
+      'finance.treasury-desk.view',
       'finance.customer-instruments.list',
       'finance.given-instruments.list',
       'finance.open-items.list',
@@ -856,6 +876,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     entries: ['accounting.journals.list', 'accounting.periods.list', 'hub.accounting-control', 'hub.cost-corrections',
       'finance.party-ledger.accounting', 'hub.account-definitions'],
   },
+  { id: 'reports', label: 'Raporlar', entries: ['reports.nav.center'] },
   {
     id: 'settings',
     label: 'Ayarlar',

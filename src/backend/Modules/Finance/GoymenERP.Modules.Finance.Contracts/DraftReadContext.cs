@@ -153,8 +153,9 @@ public sealed class DraftReadContextReader(ICompanyContext companyContext, ICurr
 
     /// <summary>
     /// E-35: the cash account through its owner's read. Only an approved, active account with no pending passivation can
-    /// take a receipt (the same rule as the receipt's own DraftSave and Record); anything else reads as not found. A host
-    /// without the cash owner is unavailable, never a fabricated account.
+    /// take a receipt (the same rule as the receipt's own DraftSave and Record); any other account is found but reads as not
+    /// usable (<c>IsActive</c> / <c>IsUsableForReceipt</c> false), and DraftSave and Record refuse it again. A host without the
+    /// cash owner is unavailable, never a fabricated account.
     /// </summary>
     private async Task<ReadResult<BankAccountView>> CashAccountAsync(FinanceContext context, Guid accountId,
         CancellationToken cancellationToken)

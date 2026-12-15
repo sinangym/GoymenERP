@@ -80,9 +80,18 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             Assert.Equal("Approved", (await Json(approved)).GetProperty("resource").GetProperty("cashApproval")
                 .GetProperty("status").GetString());
         }
+        // FNS-D214: the reversal is booked on the host's business day (Europe/Istanbul of the server clock); another day is 422.
+        var businessDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,
+            TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime);
+        using (var backdated = await checker.SendAsync(Post($"{FinanceEndpoints.ManualReceiptsPath}/{rejectedId:D}/cash-rejection",
+                   "SENTETIK-cash-receipt-reject-backdated", Guid.NewGuid().ToString("N"),
+                   new RejectCashReceiptRequest(rejectedId, rejectedVersion, new DateOnly(2026, 9, 18), "SENTETIK sayım farkı"))))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, backdated.StatusCode);
+        }
         using (var rejected = await checker.SendAsync(Post($"{FinanceEndpoints.ManualReceiptsPath}/{rejectedId:D}/cash-rejection",
                    "SENTETIK-cash-receipt-reject", Guid.NewGuid().ToString("N"),
-                   new RejectCashReceiptRequest(rejectedId, rejectedVersion, new DateOnly(2026, 9, 18), "SENTETIK sayım farkı"))))
+                   new RejectCashReceiptRequest(rejectedId, rejectedVersion, businessDay, "SENTETIK sayım farkı"))))
         {
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
             var resource = (await Json(rejected)).GetProperty("resource");

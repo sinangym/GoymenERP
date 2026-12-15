@@ -410,8 +410,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // FX-F3: +1 party offset reversal SQL fact, ordinal-sorted (28ca6876 -> f7341612).
                 // tren-9 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (f7341612 -> 0570688d).
                 // tren-11 combined tree (relational_inventory/finance.txt, #1365 and #1376 SQL facts): re-fingerprinted on the train head (0570688d -> caf12687).
-                // E-35: +3 cash payment SQL facts (record/Down guard, bank-only Down, HTTP), ordinal-sorted (caf12687 -> fd943bc1).
-                "2a6e595e267049aaaf8d4248637fad49f69487eff8ea3cca263309ce4638d659",
+                // tren-12 combined tree (relational_inventory/finance.txt, #1384 SQL facts): re-fingerprinted with guard_fingerprint.py while resyncing #1407 (caf12687 -> a76534a5).
+                // E-35: +3 cash payment SQL facts (record/Down guard, bank-only Down, HTTP), ordinal-sorted; re-measured on the tren-12 combined tree (a76534a5 -> c57a5091).
+                // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
+                // (2a6e595e -> 48f499e4); with the cash receipt facts re-measured on the tren-12 combined tree (c57a5091 -> 45c4b688).
+                "45c4b68882584c4eb86f1bb76687e4724ccf25980029397507e5fdcc3f00f278",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1194,7 +1197,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // tren-11 combined tree (FinanceDbContext, #1365 migration): re-fingerprinted on the train head (ce76181d -> a564a6f5).
             // E-35: TreasuryKind checks on the five money tables, the cash receipt approval check and pending-approval index,
             // and the recorded cash receipt's approve/reject transition in the immutability guard (a564a6f5 -> 8dedab6b).
-            "ddbe0b6e97c41f310bff64d739db91fa0735149e06d425a1ed1ad7c82199b3cd",
+            // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
+            "f2c95a6fd92f3885711516e9618597cccc66fbbfce332e3349eb3aa93996f5b2",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2668,7 +2672,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 60f18042 -> fbc693bd; semantic K3 acceptance remains pending.
-                        "9cdbeb8ddb85ed199d2809d9d65b954b5c630f6cff28f1152f69070a9b1ea2df",
+                // E-35 #1414 review: the cash account rule is ManualBankPaymentService.CashAccountRefusal; no database API
+                // added, SqlClient count unchanged (9cdbeb8d -> 0a8b89ea).
+                        "0a8b89ea421dda77cd72d5e0d6563f6431dce1e7408caca33e271865377b95c3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2685,7 +2691,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-8 combined tree (CustomerInstrumentService): re-fingerprinted on the train head (ab459bf4 -> 03bf9858).
                         // tren-9 combined tree (CustomerInstrumentService, #1325/#1326): re-fingerprinted on the train head (03bf9858 -> 7a7a7ca5).
                         // tren-11 combined tree (CustomerInstrumentService, #1365 P2-e3c): re-fingerprinted on the train head (7a7a7ca5 -> 0cf406b9).
-                        "0cf406b98253845dd4a6ec051ebbb82cdef19cbbabf50ac8738c3da5af60ab7f",
+                        // tren-12 combined tree (CustomerInstrumentService, #1384 P2-e3e): re-fingerprinted with guard_fingerprint.py while resyncing #1407; API count unchanged (0cf406b9 -> 9dd0d279).
+                        "9dd0d27947849755310aaa47fa646721c906c826879385b533d49266799f7ce3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -2884,7 +2891,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceDishonouredInstrumentLink.cs"] =
                     new(
                         // tren-11 combined tree (FinanceDishonouredInstrumentLink, #1365 P2-e3c): re-fingerprinted on the train head (968ddd41 -> 743e07de).
-                        "743e07de171d7ee20e3588b20c0651c853d416e2edd4960ed3808d158e636809",
+                        // tren-12 combined tree (FinanceDishonouredInstrumentLink, #1384 P2-e3e): re-fingerprinted with guard_fingerprint.py while resyncing #1407; API count unchanged (743e07de -> 74802e7b).
+                        "74802e7b0ca44cafce4e3865353357a2e196ddbded1fd7c6b50df25144c11d60",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             [".Local"] = 1
