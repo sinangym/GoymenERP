@@ -8,7 +8,7 @@ export const INVENTORY_COST_CANCELLATION_WORK_KIND = 'accounting.inventory-cost-
 export const INVENTORY_COST_CANCELLATION_WORK_TEXT = {
   title:'Kayıtlı maliyet paylarının iptali', original:'İptal öncesi özgün maliyet önerisi', prepared:'Onaya hazırlanan bileşen iptali', current:'Bu hazırlığın kayıtlı sonucu', source:'Kaynak faturanın iptal kaydı',
   readOnly:'Özgün öneri, iptal hazırlığı ve faturanın iptal bilgileri kayıtlı değerleriyle gösterilir.',
-  retained:'Önceki maliyet payı iptalinin sonucu doğrulanmalı. Aynı istek, iki sürüm ve anahtar korunur; güncel kayıt önceki kararın kanıtı değildir.',
+  retained:'Önceki maliyet payı iptalinin sonucu doğrulanmalı. Aynı istek ve iki sürüm korunur; güncel kayıt önceki kararın kanıtı değildir.',
   sourceFields:{companyId:'Şirket',cancellationId:'İptal kaydı',documentKind:'Kaynak belge türü',sourceDocumentId:'Kaynak belge',invoiceId:'Fatura',finalizedVersion:'Kesinleşme sürümü',cancelledBy:'İptal eden',cancelledAtUtc:'İptal zamanı',reason:'Fatura iptal gerekçesi',recordedAtUtc:'Kayıt zamanı'},
   originalVersion:'Özgün öneri sürümü',cancellationVersion:'İptal hazırlığı sürümü',
   salesInvoice:'Satış faturası',
