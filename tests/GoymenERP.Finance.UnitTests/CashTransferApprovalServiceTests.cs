@@ -359,8 +359,8 @@ public sealed class CashTransferApprovalServiceTests
         var model = context.GetService<IDesignTimeModel>().Model;
         var transfer = model.FindEntityType(typeof(CashTransferRow))!;
         Assert.False(transfer.FindProperty(nameof(CashTransferRow.RequiresApproval))!.IsNullable);
-        Assert.Equal(FinanceDbContext.CashTransferRequiresApprovalCheck,
-            Assert.Single(transfer.GetCheckConstraints(), check => check.Name == "CK_CashTransfers_RequiresApproval").Sql);
+        // The former CK_CashTransfers_RequiresApproval allowed every kind (both kinds wait, FNS-D221), so it is gone.
+        Assert.DoesNotContain(transfer.GetCheckConstraints(), check => check.Name == "CK_CashTransfers_RequiresApproval");
         var decision = model.FindEntityType(typeof(CashTransferDecisionRow))!;
         Assert.Equal(("finance", "CashTransferDecisions"), (decision.GetSchema(), decision.GetTableName()));
         Assert.Equal(FinanceDbContext.CashTransferDecisionCheck,
@@ -371,6 +371,11 @@ public sealed class CashTransferApprovalServiceTests
             .IsUnique);
         Assert.Equal(FinanceDbContext.IdentityCollation, decision.FindProperty(nameof(CashTransferDecisionRow.DecidedBy))!
             .GetCollation());
+        // #1441 review: the decision's recorder copy and the approval rule are the transfer's own (composite key).
+        Assert.Equal(["CompanyId", "TransferId", "RecordedBy", "TransferRequiresApproval"],
+            Assert.Single(decision.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(CashTransferRow))
+                .Properties.Select(property => property.Name));
+        Assert.Contains("[TransferRequiresApproval] = 1", FinanceDbContext.CashTransferDecisionCheck, StringComparison.Ordinal);
         // FNS-D223: the book value counter record, one per approved book value and one per transfer and rejection.
         var reversal = model.FindEntityType(typeof(CashExchangeBookValueReversalRow))!;
         Assert.Equal(("finance", "CashExchangeBookValueReversals"), (reversal.GetSchema(), reversal.GetTableName()));
@@ -380,8 +385,17 @@ public sealed class CashTransferApprovalServiceTests
             reversal.FindPrimaryKey()!.Properties.Select(property => property.Name));
         Assert.All(new[] { "UX_CashExchangeBookValueReversals_Transfer", "UX_CashExchangeBookValueReversals_TransferDecision" },
             name => Assert.True(Assert.Single(reversal.GetIndexes(), index => index.GetDatabaseName() == name).IsUnique));
-        Assert.Equal([typeof(CashExchangeBookValueDecisionRow), typeof(CashTransferDecisionRow)],
-            reversal.GetForeignKeys().Select(key => key.PrincipalEntityType.ClrType).OrderBy(type => type.Name));
+        Assert.Equal(["CompanyId", "ProposalId", "TransferId", "BookValueApproved", "CompanyId", "TransferId", "TransferDecisionId",
+                "TransferDecision"],
+            reversal.GetForeignKeys().OrderBy(key => key.PrincipalEntityType.ClrType.Name)
+                .SelectMany(key => key.Properties.Select(property => property.Name)));
+        Assert.Contains("[TransferDecision] = 3", FinanceDbContext.CashExchangeBookValueReversalCheck, StringComparison.Ordinal);
+        // FNS-D226: the closure of a pending proposal is the one decision its preparer may carry.
+        var bookValueDecision = model.FindEntityType(typeof(CashExchangeBookValueDecisionRow))!;
+        Assert.Equal(FinanceDbContext.CashExchangeBookValueDecisionCheck,
+            Assert.Single(bookValueDecision.GetCheckConstraints(), check => check.Name == "CK_CashExchangeBookValueDecisions_Checker").Sql);
+        Assert.Contains("[PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'işlem reddedildi')",
+            FinanceDbContext.CashExchangeBookValueDecisionCheck, StringComparison.Ordinal);
 
         var migration = new AddCashTransferApprovals();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
@@ -393,6 +407,107 @@ public sealed class CashTransferApprovalServiceTests
         Assert.Contains("[finance].[CashTransferDecisions]", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[RequiresApproval] = 1", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[finance].[CashExchangeBookValueReversals]", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_rejected_exchange_mirrors_its_legs_counters_its_approved_book_value_and_publishes_one_counter_event()
+    {
+        // FNS-D221/D223: the exchange waits; its rejection turns the recorded legs around (no new rate), is not blocked by an
+        // approved book value, keeps that book value and writes its counter record, and names it in the counter event.
+        await using var run = await Run.StartAsync();
+        var exchange = await run.InsertExchangeAsync();
+        var bookValue = await run.InsertBookValueAsync(exchange, "book-maker", approve: true);
+
+        CashTransferCommandResult rejected;
+        await using (var approvals = run.Approvals(Checker))
+            rejected = await approvals.Service.RejectAsync(approvals.Context, Key("reject-exchange"),
+                new(exchange.Id, exchange.Version, "SENTETIK yanlis kur"), CancellationToken.None);
+
+        Assert.Equal(CommandOutcome.Succeeded, rejected.Outcome);
+        Assert.Equal((CashTransferApprovalStatusV1.Rejected, "1", exchange.Exchange, exchange.Preparation),
+            (rejected.Resource!.Approval!.Status, rejected.Resource.Version, rejected.Resource.Exchange, rejected.Resource.Preparation));
+        // FNS-D11 on the leg the money leaves: the target account, in the target currency.
+        Assert.Equal([(ExpensePaymentSourceKind.Cash, CashLira, "1000.00", Today)], run.Balance.Checks);
+        await using var db = run.Context();
+        var decision = await db.CashTransferDecisions.SingleAsync();
+        var counter = await db.CashExchangeBookValueReversals.SingleAsync();
+        Assert.Equal((bookValue, exchange.Id, decision.Id, true, Today, Checker),
+            (counter.ProposalId, counter.TransferId, counter.TransferDecisionId, counter.BookValueApproved,
+                counter.ReversalOccurredOn, counter.ReversedBy));
+        Assert.True(Assert.Single(await db.CashExchangeBookValueDecisions.ToListAsync()).Approved);
+        var published = Assert.Single(await db.OutboxMessages.ToListAsync());
+        Assert.Equal((FinanceFinancialMovementEventsV1.CashExchangeRejectionReversed, 2L),
+            (published.EventType, published.AggregateVersion));
+        var payload = System.Text.Json.JsonSerializer.Deserialize<FinanceCashExchangeRejectionReversedV1>(published.PayloadJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal((bookValue, CashExchangeBookValueStatusV1.Approved), (payload.ReversedBookValue!.Id, payload.ReversedBookValue.Status));
+        Assert.Equal(exchange.Exchange, payload.Source.Exchange);
+    }
+
+    [Fact]
+    public async Task A_rejected_exchange_closes_its_pending_book_value_proposal_even_when_the_rejecter_prepared_it()
+    {
+        // FNS-D226: the pending proposal is closed in the same save with "islem reddedildi" and can no longer be approved.
+        await using var run = await Run.StartAsync();
+        var exchange = await run.InsertExchangeAsync();
+        var proposal = await run.InsertBookValueAsync(exchange, Checker, approve: false);
+
+        await using (var approvals = run.Approvals(Checker))
+            Assert.Equal(CommandOutcome.Succeeded, (await approvals.Service.RejectAsync(approvals.Context, Key("reject-closes"),
+                new(exchange.Id, exchange.Version, "SENTETIK yanlis kur"), CancellationToken.None)).Outcome);
+
+        await using var db = run.Context();
+        var closure = await db.CashExchangeBookValueDecisions.SingleAsync();
+        Assert.Equal((proposal, false, FinanceDbContext.TransferRejectedClosureReason, Checker, Checker),
+            (closure.ProposalId, closure.Approved, closure.Reason, closure.DecidedBy, closure.PreparedBy));
+        Assert.False((await db.CashExchangeBookValueReversals.SingleAsync()).BookValueApproved);
+        var view = CashExchangeBookValueServiceV1.View(await db.CashExchangeBookValueProposals.SingleAsync(), closure);
+        Assert.Equal((CashExchangeBookValueStatusV1.Rejected, "işlem reddedildi"), (view.Status, view.DecisionReason));
+        var payload = System.Text.Json.JsonSerializer.Deserialize<FinanceCashExchangeRejectionReversedV1>(
+            (await db.OutboxMessages.SingleAsync()).PayloadJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Null(payload.ReversedBookValue);
+    }
+
+    [Fact]
+    public async Task An_approved_exchange_settles_nothing_on_its_book_value_and_publishes_nothing()
+    {
+        await using var run = await Run.StartAsync();
+        var exchange = await run.InsertExchangeAsync();
+        await run.InsertBookValueAsync(exchange, "book-maker", approve: false);
+
+        await using (var approvals = run.Approvals(Checker))
+            Assert.Equal(CommandOutcome.Succeeded, (await approvals.Service.ApproveAsync(approvals.Context, Key("approve-exchange"),
+                new(exchange.Id, exchange.Version), CancellationToken.None)).Outcome);
+
+        await using var db = run.Context();
+        Assert.Empty(await db.CashExchangeBookValueDecisions.ToListAsync());
+        Assert.Empty(await db.CashExchangeBookValueReversals.ToListAsync());
+        Assert.Empty(await db.OutboxMessages.ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_virman_of_another_company_is_not_found_and_never_decided()
+    {
+        await using var run = await Run.StartAsync();
+        var foreign = await run.InsertLegacyAsync(Guid.Parse("99999999-9999-4999-8999-999999999999"), requiresApproval: true);
+
+        await using (var approvals = run.Approvals(Checker))
+        {
+            var approve = await approvals.Service.ApproveAsync(approvals.Context, Key("foreign-approve"),
+                new(foreign, "1"), CancellationToken.None);
+            var reject = await approvals.Service.RejectAsync(approvals.Context, Key("foreign-reject"),
+                new(foreign, "1", "SENTETIK"), CancellationToken.None);
+            Assert.All(new[] { approve, reject }, result =>
+            {
+                Assert.Equal(CommandOutcome.ValidationFailed, result.Outcome);
+                Assert.Null(result.Resource);
+            });
+        }
+
+        await using var db = run.Context();
+        Assert.Empty(await db.CashTransferDecisions.IgnoreQueryFilters().ToListAsync());
+        Assert.Empty(run.Balance.Checks);
     }
 
     private static async Task AssertUndecidedAsync(Run run)
@@ -411,10 +526,10 @@ public sealed class CashTransferApprovalServiceTests
 
     private static CommandMetadata Key(string value) => new(value);
 
-    private static CompanyContext Resolved()
+    private static CompanyContext Resolved(Guid? companyId = null)
     {
         var company = new CompanyContext();
-        company.Set(Company);
+        company.Set(companyId ?? Company);
         return company;
     }
 
@@ -462,12 +577,14 @@ public sealed class CashTransferApprovalServiceTests
         }
 
         /// <summary>A transfer as the migration leaves one recorded before the rule: RequiresApproval = 0.</summary>
-        public async Task<Guid> InsertLegacyAsync()
+        public async Task<Guid> InsertLegacyAsync(Guid? companyId = null, bool requiresApproval = false)
         {
-            await using var context = Context();
+            await using var context = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+                .UseInMemoryDatabase(databaseName).Options, Resolved(companyId));
             var row = new CashTransferRow
             {
-                Id = Guid.NewGuid(), CompanyId = Company, Version = 1, Kind = CashTransferKinds.SameCurrency,
+                Id = Guid.NewGuid(), CompanyId = companyId ?? Company, Version = 1, Kind = CashTransferKinds.SameCurrency,
+                RequiresApproval = requiresApproval,
                 SourceKind = CashTransferAccountKinds.Bank, SourceAccountId = Bank, SourceCurrencyId = Lira,
                 SourceAmountText = "5.00", SourceProfileId = Profile.ToString("D"), SourceProfileVersion = "1",
                 TargetKind = CashTransferAccountKinds.Cash, TargetAccountId = CashLira, TargetCurrencyId = Lira,
@@ -477,6 +594,62 @@ public sealed class CashTransferApprovalServiceTests
             context.CashTransfers.Add(row);
             await context.SaveChangesAsync();
             return row.Id;
+        }
+
+        /// <summary>
+        /// FNS-D221: a currency exchange recorded under the rule (25 EUR from the euro cash into 1000 TRY of the lira cash),
+        /// with its recorded rate and TL references, as the commit stores it.
+        /// </summary>
+        public async Task<CashTransferView> InsertExchangeAsync()
+        {
+            MoneyText source = new("25.00", Euro), target = new("1000.00", Lira);
+            var profile = new ProfileReference(Profile.ToString("D"), "1");
+            var snapshot = CashTransferExchangeCalculatorV1.Calculate(Company, OccurredOn, source, target, profile, profile,
+                new CashTransferComparisonSourceV1(Euro, "40", OccurredOn, "Tcmb",
+                    Guid.Parse("88888888-8888-4888-8888-888888888888"), "1", OccurredOn, "SENTETIK-tcmb"),
+                new CashTransferComparisonSourceV1(Lira, "1", OccurredOn, "FunctionalCurrency", null, null, null, null));
+            var row = new CashTransferRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, Version = 1, Kind = CashTransferKinds.CurrencyExchange,
+                SourceKind = CashTransferAccountKinds.Cash, SourceAccountId = CashEuro, SourceCurrencyId = Euro,
+                SourceAmountText = "25.00", SourceProfileId = profile.ProfileId, SourceProfileVersion = profile.Version,
+                TargetKind = CashTransferAccountKinds.Cash, TargetAccountId = CashLira, TargetCurrencyId = Lira,
+                TargetAmountText = "1000.00", TargetProfileId = profile.ProfileId, TargetProfileVersion = profile.Version,
+                RateText = snapshot.TransactionRate,
+                ExchangeSnapshotJson = System.Text.Json.JsonSerializer.Serialize(snapshot, FinanceJson.CreateOptions()),
+                OccurredOn = OccurredOn, TransferConfirmed = true, RecordedBy = Maker, RecordedAtUtc = Noon,
+                RequiresApproval = true,
+            };
+            await using var context = Context();
+            context.CashTransfers.Add(row);
+            await context.SaveChangesAsync();
+            return CashTransferService.View(row);
+        }
+
+        /// <summary>A prepared book value of the exchange (FNS-D63), approved by another person when asked.</summary>
+        public async Task<Guid> InsertBookValueAsync(CashTransferView exchange, string preparedBy, bool approve)
+        {
+            var json = FinanceJson.CreateOptions();
+            var sourceJson = System.Text.Json.JsonSerializer.Serialize(exchange, json);
+            var proposal = new CashExchangeBookValueProposalRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, TransferId = exchange.Id, TransferSourceJson = sourceJson,
+                TransferSourceHash = CashExchangeBookValueServiceV1.Hash(sourceJson),
+                PreparationJson = System.Text.Json.JsonSerializer.Serialize(new ProposeCashExchangeBookValueV1(exchange.Id, "1",
+                    "990.00", new CashExchangeBookValueEvidenceV1(Guid.NewGuid(), 1, new string('a', 64)), "SENTETIK defter",
+                    "1000.00"), json),
+                PreparedBy = preparedBy, PreparedAtUtc = Noon,
+            };
+            await using var context = Context();
+            context.CashExchangeBookValueProposals.Add(proposal);
+            if (approve)
+                context.CashExchangeBookValueDecisions.Add(new CashExchangeBookValueDecisionRow
+                {
+                    CompanyId = Company, ProposalId = proposal.Id, TransferId = exchange.Id, Approved = true,
+                    PreparedBy = preparedBy, DecidedBy = "book-checker", DecidedAtUtc = Noon,
+                });
+            await context.SaveChangesAsync();
+            return proposal.Id;
         }
 
         public async Task SetCashPassivationPendingAsync()

@@ -129,6 +129,46 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     }
 
     [SqlServerFact]
+    public async Task A_rejected_currency_exchange_closes_its_pending_book_value_proposal_and_takes_no_new_one()
+    {
+        // FNS-D226: the pending proposal closes in the rejection's save ("işlem reddedildi"), cannot be approved, and the
+        // rejected exchange takes no new proposal. The workspace shows the rejection.
+        await using var run = await Run.StartAsync();
+        var recorded = await run.RecordBookValueExchangeAsync();
+        CashExchangeBookValueViewV1 pending;
+        await using (var maker = run.OpenBookValue("SENTETIK-book-maker"))
+            pending = (await maker.Service.ProposeAsync(maker.Context, Key("closed-book"), BookRequest(recorded), default)).Resource!;
+
+        await using (var checker = run.OpenTransferApprovals(Approver))
+            Assert.Equal(CommandOutcome.Succeeded, (await checker.Service.RejectAsync(checker.Context, Key("closed-reject"),
+                new(recorded.Id, recorded.Version, "SENTETIK yanlış kur"), CancellationToken.None)).Outcome);
+
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions WHERE ProposalId = @id AND Approved = 0 "
+            + "AND Reason = N'işlem reddedildi' AND DecidedBy = @rejecter", ("@id", pending.Id), ("@rejecter", Approver)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.CashExchangeBookValueReversals WHERE ProposalId = @id AND BookValueApproved = 0",
+            ("@id", pending.Id)));
+        await using (var bookChecker = run.OpenBookValue("SENTETIK-book-checker"))
+        {
+            var approve = await bookChecker.Service.DecideAsync(bookChecker.Context, Key("closed-approve"),
+                new(pending.Id, "1", true, null), default);
+            Assert.Equal((CommandOutcome.VersionConflict, "cash_exchange_book_value_decided"), (approve.Outcome, approve.Code));
+            var workspace = (await bookChecker.Service.GetAsync(bookChecker.Context, recorded.Id, default)).Resource!;
+            Assert.Equal(CashTransferApprovalStatusV1.Rejected, workspace.Transfer.Approval!.Status);
+            Assert.Equal((CashExchangeBookValueStatusV1.Rejected, "işlem reddedildi"),
+                (Assert.Single(workspace.Proposals).Status, workspace.Proposals[0].DecisionReason));
+        }
+        await using (var maker = run.OpenBookValue("SENTETIK-book-maker"))
+        {
+            var again = await maker.Service.ProposeAsync(maker.Context, Key("closed-again"), BookRequest(recorded), default);
+            Assert.Equal((CommandOutcome.VersionConflict, CashExchangeBookValueServiceV1.TransferRejectedCode), (again.Outcome, again.Code));
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = N'finance.cash-exchange.book-value-approved.v1'"));
+    }
+
+    [SqlServerFact]
     public async Task A_permission_lost_during_the_virman_rejection_save_rolls_back_the_reversal_and_the_stored_answer()
     {
         await using var run = await Run.StartAsync();
@@ -177,13 +217,19 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
 
         const string insert = """
             INSERT INTO finance.CashTransferDecisions
-                (Id, CompanyId, TransferId, Decision, RecordedBy, DecidedBy, DecidedAtUtc, ReversalOccurredOn, Reason, CorrelationId)
-            VALUES (NEWID(), @company, @transfer, 2, @recorder, @decider, SYSUTCDATETIME(), NULL, NULL, N'SENTETIK')
+                (Id, CompanyId, TransferId, Decision, RecordedBy, DecidedBy, DecidedAtUtc, ReversalOccurredOn, Reason, CorrelationId,
+                 TransferRequiresApproval)
+            VALUES (NEWID(), @company, @transfer, 2, @recorder, @decider, SYSUTCDATETIME(), NULL, NULL, N'SENTETIK', 1)
             """;
         // FNS-D204: the recorder cannot decide (binary comparison).
         var self = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(insert, ("@company", CompanyA),
             ("@transfer", virman.Id), ("@recorder", Recorder), ("@decider", Recorder)));
         Assert.Equal(547, self.Number);
+        // #1441 review: the recorder copy is the transfer's own, so naming someone else as recorder does not let the real
+        // recorder decide.
+        var copy = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(insert, ("@company", CompanyA),
+            ("@transfer", virman.Id), ("@recorder", SecondApprover), ("@decider", Recorder)));
+        Assert.Equal(547, copy.Number);
         await run.ExecuteAsync(insert, ("@company", CompanyA), ("@transfer", virman.Id), ("@recorder", Recorder),
             ("@decider", Approver));
         var twice = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(insert, ("@company", CompanyA),
