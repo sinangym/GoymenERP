@@ -120,6 +120,47 @@ public sealed class FinanceCashReceiptWorkInboxSourceV1Tests : FinanceWorkInboxS
         Assert.False(db.ChangeTracker.HasChanges());
     }
 
+    [Fact]
+    public async Task Another_companys_receipt_and_cash_account_are_never_read_or_used_as_a_label()
+    {
+        // #1423 review P3-5: the list, the decision read and the cash-name read are all company-filtered.
+        var database = $"finance-cash-receipt-inbox-{Guid.NewGuid():N}";
+        var foreignCash = new CashAccountRow
+        {
+            Id = Guid.NewGuid(), CompanyId = OtherCompany, CurrencyId = Try, DisplayName = "SENTETIK yabanci kasa", Status = 2,
+            Version = 2, ProposedBy = "SENTETIK-kasa-oneren", ProposedAtUtc = Start, DecidedBy = "SENTETIK-kasa-onaylayan",
+            DecidedAtUtc = Start, UpdatedAtUtc = Start,
+        };
+        var foreign = Receipt(OtherCompany, Start.AddMinutes(-5), Maker, ReceiptApprovalStatuses.Pending, "10");
+        var own = Receipt(Company, Start, Maker, ReceiptApprovalStatuses.Pending, "20");
+        own.TreasuryAccountId = foreignCash.Id;
+        var otherContext = new CompanyContext();
+        otherContext.Set(OtherCompany);
+        await using (var seed = Db(database, otherContext))
+        {
+            seed.CashAccounts.Add(foreignCash);
+            seed.ReceiptDrafts.Add(foreign);
+            await seed.SaveChangesAsync();
+        }
+        var company = new CompanyContext();
+        company.Set(Company);
+        await using (var seed = Db(database, company))
+        {
+            seed.ReceiptDrafts.Add(own);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = Db(database, company);
+        var source = new FinanceCashReceiptWorkInboxSourceV1(db, new FinanceWorkInboxFence(company,
+            new FixedUser(Caller, [Company]), new FixedAuthority(true, true)));
+        var list = await source.ListPendingAsync(Context(), 10, CancellationToken.None);
+
+        var item = Assert.Single(list.Items!);
+        Assert.Contains(item.References, reference => reference.Role == "manual-receipt" && reference.RecordId == own.Id);
+        Assert.DoesNotContain(item.References, reference => reference.Label == "SENTETIK yabanci kasa");
+        Assert.Null(await source.ReadDecisionAsync(Context(), foreign.Id, CancellationToken.None));
+    }
+
     private static FinanceDbContext Db(string database, ICompanyContext company) => new(
         new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase(database).Options, company);
 

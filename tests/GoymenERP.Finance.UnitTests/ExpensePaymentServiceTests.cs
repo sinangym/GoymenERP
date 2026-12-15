@@ -563,7 +563,7 @@ public sealed partial class ExpensePaymentServiceTests
         }
 
         public Scope Scope(string actor, IFinancePermissionPort permission, IFinanceTreasuryBalanceGuard balance,
-            string? moneyOperation = FinanceMoneyOperations.ExpensePaymentV1)
+            string? moneyOperation = FinanceMoneyOperations.ExpensePaymentV1, TimeProvider? clock = null)
         {
             var company = new CompanyContext();
             company.Set(Company);
@@ -578,7 +578,7 @@ public sealed partial class ExpensePaymentServiceTests
                     Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
                     Envelope(FinancePermissionNames.ExpensePaymentApprove),
                     Envelope(FinancePermissionNames.ExpensePaymentRecord)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                clock ?? TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"fns-d25-{Guid.NewGuid():N}", null));
         }

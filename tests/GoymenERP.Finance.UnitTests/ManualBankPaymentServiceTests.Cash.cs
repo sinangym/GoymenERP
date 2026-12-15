@@ -249,6 +249,40 @@ public sealed partial class ManualBankPaymentServiceTests
         Assert.DoesNotContain(await verify.ManualBankPayments.ToListAsync(), row => row.TreasuryKind == TreasuryKinds.Cash);
     }
 
+    [Fact]
+    public async Task A_stored_cash_payment_date_after_the_business_day_is_refused_at_record_and_writes_no_money()
+    {
+        // FNS-D216: the record re-checks the stored date (as when the clock moved back since the draft was saved).
+        await using var run = await Run.StartAsync();
+        await SeedCashAsync(run, status: 2);
+        ManualBankPaymentCommandResult draft;
+        await using (var maker = run.Scope("maker", new AllowAll()))
+        {
+            draft = await maker.Service.DraftSaveAsync(maker.Context, Key("cash-draft"), CashDraft(), CancellationToken.None);
+        }
+        ManualBankPaymentCommandResult approved;
+        await using (var checker = run.Scope("checker", new AllowAll()))
+        {
+            approved = await checker.Service.ApproveAsync(checker.Context, Key("cash-approve"),
+                new ApproveManualBankPaymentRequest(draft.Resource!.Id, draft.Resource.Version), CancellationToken.None);
+        }
+        var balance = new Balance(TreasuryBalanceOutcome.Sufficient);
+        ManualBankPaymentCommandResult refused;
+        await using (var recorder = run.Scope("checker", new AllowAll(), balanceGuard: balance,
+            clock: FinanceCashDateTestClock.DayBefore(OccurredOn)))
+        {
+            refused = await recorder.Service.RecordAsync(recorder.Context, Key("cash-record-future"),
+                new RecordManualBankPaymentRequest(approved.Resource!.Id, approved.Resource.Version, true), CancellationToken.None);
+        }
+
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceCashMovementDate.FutureDatedCode),
+            (refused.Outcome, Assert.Single(refused.Issues).Code));
+        Assert.Empty(balance.Asked);
+        await using var verify = run.Context();
+        Assert.Empty(await verify.OutgoingMoneyEvents.ToListAsync());
+        Assert.Equal(TreasuryKinds.Cash, (await verify.ManualBankPayments.SingleAsync()).TreasuryKind);
+    }
+
     private static ManualBankPaymentDraftSaveRequest CashDraft() => new(null, null,
         new ManualBankPaymentPreparation(Party, Account, Cash, new MoneyText("1250.50", Currency),
             new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null, "SENTETIK kasa tediye",

@@ -35,4 +35,17 @@ public sealed class FinanceCashMovementDateTests
         Assert.Equal("transfer.occurredOn",
             FinanceCashMovementDate.Refusal(new DateOnly(2026, 12, 16), lateUtcEvening, "transfer.occurredOn")!.Value.Issue.Field);
     }
+
+    [Fact]
+    public void An_unknown_business_day_answers_unavailable_and_never_guesses()
+    {
+        // FinanceBusinessDay answers no day when the host cannot resolve Europe/Istanbul; nothing is guessed (503).
+        var unavailable = FinanceCashMovementDate.Decide(new DateOnly(2026, 12, 1), null);
+
+        Assert.Equal((CommandOutcome.Unavailable, "occurredOn", "finance_business_day_unavailable"),
+            (unavailable!.Value.Outcome, unavailable.Value.Issue.Field, unavailable.Value.Issue.Code));
+        Assert.Null(FinanceCashMovementDate.Decide(new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 15)));
+        Assert.Equal(FinanceCashMovementDate.FutureDatedCode,
+            FinanceCashMovementDate.Decide(new DateOnly(2026, 12, 16), new DateOnly(2026, 12, 15))!.Value.Issue.Code);
+    }
 }

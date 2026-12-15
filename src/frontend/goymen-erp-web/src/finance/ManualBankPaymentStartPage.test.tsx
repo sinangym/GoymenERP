@@ -166,7 +166,11 @@ describe('cash payment start (E-35, FNS-D206)', () => {
     // The Cari account comes from the Cari card (PartyPicker's initial choice); the cash book is chosen here.
     renderFinance(<ManualBankPaymentStartPage companyId={COMPANY_A} onContinue={onContinue}
       initialParty={{ partyId: PARTY, companyAccountId: COMPANY_ACCOUNT }} />, { port, shell: shellFor(COMPANY_A) })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Yeni giden banka ödemesi')
     fireEvent.change(screen.getByLabelText('Hesap türü'), { target: { value: 'Cash' } })
+    // #1423 review P3-1: the heading and the intro name the cash book once Kasa is chosen.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Yeni kasa ödemesi')
+    screen.getByText('Cari hesabı, ödeme kasasını ve işlem tarihini seçin. Para profili sunucudan doğrulanır.')
     await screen.findByRole('option', { name: 'SENTETIK kasa c1' })
     expect(screen.queryByRole('option', { name: 'SENTETIK kasa c2' })).toBeNull()
     expect(screen.queryByRole('option', { name: 'SENTETIK kasa c3' })).toBeNull()

@@ -2764,7 +2764,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured ecc74c33 -> 241069ec; semantic K3 acceptance remains pending.
-                        "241069ec558beddd8a3af4735fdbdf05af814fa0508ef21b11ae5b090b065d68",
+                        // FNS-D217: cash expense payment dated after the business day refused at draft save and record; no database API added (241069ec -> d390142e).
+                        "d390142e087203615fdf8e7b6a4336a312844626c2d315ac9643878759590247",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3394,7 +3395,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/PaymentReversalProposalService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 703f493f -> 17e26621; semantic K3 acceptance remains pending.
-                        "0395ae220ea80e169e6f260bdb2ebfc43680d534d21414def0ea4f61e31bd7a0",
+                        // FNS-D217: cash payment reversal dated after the business day refused at proposal and approval; no database API added (0395ae22 -> 57597aac).
+                        "57597aac63453832dbe903ba72a9da8d1c8d119704be30cf03d3086611e78c7c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3525,7 +3527,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new(
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                 // Source candidate cf039b3eb: measured ef6cf6d3 -> 163374fb; semantic K3 acceptance remains pending.
-                        "cc087bf5ebbbb5754064495b9fc4d484f12ef2bb6fefc8999c39fa067803f302",
+                        // FNS-D217: cash receipt reversal dated after the business day refused at proposal and approval; no database API added (cc087bf5 -> 4fcb0569).
+                        "4fcb056904f201876b3f9ef4c46ce4e79094d1dea1b420d6240da4f233089e1b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

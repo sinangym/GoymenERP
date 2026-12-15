@@ -354,7 +354,7 @@ public sealed partial class CashReceiptServiceTests
             var user = new User(actor);
             var service = new ReversalProposalService(db, companyContext, user, new AllowAll(), new OpenPeriod(), Gate,
                 collector, new FinanceReversalEnvelopes(Envelope(FinancePermissionNames.ReversePropose),
-                    Envelope(FinancePermissionNames.ReverseApprove)), TimeProvider.System, Balance);
+                    Envelope(FinancePermissionNames.ReverseApprove)), Clock, Balance);
             return new Scope<IReversalProposalService>(db, service,
                 new FinanceContext(Company, actor, $"cash-{Guid.NewGuid():N}", null));
         }

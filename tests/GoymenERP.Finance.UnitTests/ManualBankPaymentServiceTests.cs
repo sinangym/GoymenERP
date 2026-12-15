@@ -642,7 +642,8 @@ public sealed partial class ManualBankPaymentServiceTests
             IManualBankPaymentDocumentValidationPort? documentPort = null,
             ICompanyContext? companyContext = null,
             IFinanceTreasuryBalanceGuard? balanceGuard = null,
-            SyntheticFinanceRecordNumbers? numbers = null)
+            SyntheticFinanceRecordNumbers? numbers = null,
+            TimeProvider? clock = null)
         {
             var company = companyContext ?? new CompanyContext();
             if (!company.IsResolved) company.Set(Company);
@@ -658,7 +659,7 @@ public sealed partial class ManualBankPaymentServiceTests
                     Envelope(FinancePermissionNames.ManualBankPaymentDraftSave),
                     Envelope(FinancePermissionNames.ManualBankPaymentApprove),
                     Envelope(FinancePermissionNames.ManualBankPaymentRecord)),
-                TimeProvider.System,
+                clock ?? TimeProvider.System,
                 balanceGuard ?? new Balance(TreasuryBalanceOutcome.Sufficient), documentNumbers: numbers ?? new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope(context, service, new FinanceContext(Company, actor, $"r47-{Guid.NewGuid():N}", null),
                 company);

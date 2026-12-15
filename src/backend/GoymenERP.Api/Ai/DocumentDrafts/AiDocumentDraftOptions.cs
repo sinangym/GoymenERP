@@ -17,6 +17,18 @@ public sealed class AiDocumentDraftOptions
 
     public bool LocalModelEnabled { get; set; }
 
+    /// <summary>
+    /// AI-D78/AI-D83: the external model tier (after the deterministic tiers; also reads a photo when no local OCR exists).
+    /// Off by default; also needs a ready external provider. Every value it gives stays "doğrulanmadı".
+    /// </summary>
+    public bool ExternalModelEnabled { get; set; }
+
+    /// <summary>AI-D83: at most this many short questions per draft. Required (positive) while the external tier is on.</summary>
+    public int? MaxClarifyingQuestions { get; set; }
+
+    /// <summary>At most this many options per question. Required (positive) while the external tier is on.</summary>
+    public int? MaxQuestionOptions { get; set; }
+
     public int? MaxDocumentBytes { get; set; }
 
     public long? MaxExpandedBytes { get; set; }
@@ -41,7 +53,13 @@ public sealed record AiDocumentDraftLimits(
     int MaxCellCharacters,
     int MaxTextLength,
     bool LocalModelEnabled,
-    TimeSpan UnlinkedSourcePassivateAfter);
+    TimeSpan UnlinkedSourcePassivateAfter)
+{
+    /// <summary>The external tier with its question bounds; null keeps the tier off (fail-closed when bounds are missing).</summary>
+    public AiDocumentExternalTierLimits? ExternalTier { get; init; }
+}
+
+public sealed record AiDocumentExternalTierLimits(int MaxClarifyingQuestions, int MaxQuestionOptions);
 
 public static class AiDocumentDraftOptionsReader
 {
@@ -74,6 +92,11 @@ public static class AiDocumentDraftOptionsReader
         }
 
         return new AiDocumentDraftLimits(value.MaxDocumentBytes.Value, value.MaxExpandedBytes.Value, value.MaxLines.Value,
-            value.MaxCellCharacters.Value, value.MaxTextLength.Value, value.LocalModelEnabled, passivateAfter);
+            value.MaxCellCharacters.Value, value.MaxTextLength.Value, value.LocalModelEnabled, passivateAfter)
+        {
+            ExternalTier = value.ExternalModelEnabled && value.MaxClarifyingQuestions is > 0 && value.MaxQuestionOptions is > 0
+                ? new AiDocumentExternalTierLimits(value.MaxClarifyingQuestions.Value, value.MaxQuestionOptions.Value)
+                : null,
+        };
     }
 }
