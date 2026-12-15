@@ -1,6 +1,6 @@
 ---
 name: gpt-subagent
-description: Use when a Claude session wants to hand a bounded task to a GPT model (Sinan's ChatGPT Pro via Codex CLI) to speed up GöymenERP coding, testing or review and to save Claude tokens — repo-wide scans, test skeletons, long CI/log reading, golden table checks, or one of the two independent reviews of a K3/governance PR. Covers when it pays off, model choice (Sol fast / Astra deep / Luna cheap), the device-code login, the gpt.sh runner (unprivileged user without the session's tokens, network-less read-only sandbox, exact-commit copy, secret-checked output), the standard review brief and how Claude verifies the output (GOV-D26).
+description: Use when a Claude session wants to hand a bounded task to a GPT model (Sinan's ChatGPT Pro via Codex CLI) to speed up GöymenERP coding, testing or review and to save Claude tokens — repo-wide scans, test skeletons, reading long files in the repository, golden table checks, or one of the two independent reviews of a K3/governance PR. Covers when it pays off, model choice (Sol fast / Astra deep / Luna cheap), the device-code login, the gpt.sh runner (unprivileged user without the session's tokens, network-less read-only sandbox, exact-commit copy, secret-checked output), the standard review brief and how Claude verifies the output (GOV-D26).
 ---
 
 # GPT as a sub-agent (GOV-D26)
@@ -15,7 +15,7 @@ Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.m
 
 | Hand to GPT | Keep in Claude |
 |---|---|
-| Large, bounded, mechanical, easy to verify: list/scan across many files, test skeletons, reading long CI logs (pasted into the brief, at most about 100 KB; a log full of random-looking strings may be withheld), checking a golden table, drafting fixtures | K3 code (money, stock, production, permission, migration), decisions, wording of `docs/decisions/**` |
+| Large, bounded, mechanical, easy to verify: list/scan across many files, test skeletons, reading long files in the repository (generated contracts, inventories; GPT gets only repository content, so not CI logs), checking a golden table, drafting fixtures | K3 code (money, stock, production, permission, migration), decisions, wording of `docs/decisions/**` |
 | One of the two independent reviews of a K3/governance PR (below); extra findings on any diff | Small tasks — the brief + reading the result costs more than doing it |
 | Work that can run in parallel while Claude does something else | Anything needing secrets, deployment or production |
 
@@ -87,13 +87,13 @@ not log yours in. `"$G" status` shows the login.
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, and
   values from both are checked. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
-  commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit, or with a symlink that resolves outside the copy), 3 withheld, 4 Codex failed or its answer could not be read (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released), 5 lockdown or lock cannot be
-  verified (Codex version, feature list, lock file, work root, no lock within 2 h, `codexgpt` not logged in or its login unreadable before the run (then GPT is not started), or leftover `codexgpt` processes that
+  commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit, or with a symlink that resolves outside the copy), 3 withheld, 4 Codex failed or its answer could not be read (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released; a no-verdict run keeps 6), 5 lockdown or lock cannot be
+  verified (Codex version, feature list, lock file, work root, no lock within 2 h, `codexgpt` not logged in or its login unreadable or without tokens before the run (then GPT is not started), or leftover `codexgpt` processes that
   cannot be ended before or after a review; a run that was 3 or 6 keeps its code, and its files are removed), 6 no verdict (a review answer that does not end in the head's signature line: the answer is withheld, the log released if both pass the check); 2 also for a review with an
   empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed as soon as the argument count is right and `<out>` is a `.md` path, before any other check (otherwise exit 2 and nothing is deleted).
 - `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
   usage refusals (exit 2, each for its own reason; a selftest call that would reach the lock stops there), the
-  signature line, and the secret check (plain, reversed, base64 and urlsafe base64 (the latter also caught by the separator-free comparison), upper and lower hex, split by
+  signature line, and the secret check (plain, reversed, base64 and urlsafe base64 (both also caught by the separator-free comparison), upper and lower hex, split by
   spaces or dots, token claims, token shape, opaque string, unreadable login), each withheld by its own rule. Run it
   after changing `gpt.sh` and record the result in the PR.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
@@ -140,7 +140,7 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 2. Fetch the PR's base branch and head first (`git fetch -q origin +refs/heads/<pr-base>:refs/remotes/origin/<pr-base> +refs/pull/<pr>/head`), then run it on the exact head:
    `"$G" review gpt-6.3-astra medium refs/remotes/origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
-   copy, then holds `git diff origin/<pr-base>...<head-sha>`; full ref names here and in the setup, because a tag named
+   copy, then holds `git diff refs/remotes/origin/<pr-base>...<head-sha>`; full ref names here and in the setup, because a tag named
    like the branch would win over a short name). The answer is released only if its last line is
    `<K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <head-sha>`; otherwise the run ends 6 (no verdict). Codex
    does not load the commit's `AGENTS.md` as instructions (`project_doc_max_bytes=0`); GPT reads it as a file.

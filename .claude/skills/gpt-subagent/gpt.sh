@@ -18,7 +18,7 @@
 #                                         plus ../PR.diff (git diff <base>...<head>) beside the copy
 #   exit: 0 answer released · 2 usage, unknown commit/base, base without common history, empty diff, Codex project files
 #         in the commit, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed,
-#         its answer unreadable or the released files not written ·
+#         its answer unreadable or the released files not written (a no-verdict run keeps 6) ·
 #         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait, not logged in, login
 #         unreadable before the run, or leftover processes; a run that was 3 or 6 keeps its code);
 #         6 no verdict (a review answer that does not end in this head's signature line; withheld, log released if it passes);
@@ -370,7 +370,8 @@ hardening with no realistic failure are P3. Approve only if no P0/P1 and no such
     # `-c model_reasoning_effort` is marked deprecated in codex 0.177.4 but has no dedicated flag yet; re-check on upgrade.
     lockdown_args
     # the login as it is before the run: without it the secret check has no input, so GPT is not started
-    as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null && [ -s "$top/login.before" ] \
+    as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null \
+      && python3 -I -S -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and d.get("tokens") else 1)' "$top/login.before" \
       || { echo "gpt.sh: cannot read the $GPT_USER login before the run" >&2; exit 5; }
     export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha${base_sha:+ $base_sha}"
     # project_doc_max_bytes=0: the commit's AGENTS.md is not loaded as instructions; GPT reads it as a file under review
@@ -395,7 +396,8 @@ hardening with no realistic failure are P3. Approve only if no P0/P1 and no such
       if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log" || write_failed=1; else status=3; fi   # withheld wins
     fi
     if [ "$write_failed" = 1 ]; then   # a half-written release is removed; the review still ends its processes below
-      echo "gpt.sh: cannot write $out" >&2; rm -f -- "$out" "$out.log"; status=4
+      echo "gpt.sh: cannot write $out" >&2; rm -f -- "$out" "$out.log"
+      [ "$status" -eq 6 ] || status=4   # a no-verdict run keeps 6 (6 limits re-runs)
     fi
     if [ "$1" = review ] && ! end_gpt_processes; then   # nothing outlives a review
       echo "gpt.sh: $GPT_USER processes outlived the review; answer withheld" >&2; rm -f -- "$out" "$out.log"
@@ -435,6 +437,8 @@ hardening with no realistic failure are P3. Approve only if no P0/P1 and no such
     G=$(g commit-tree -m G -p "$A" "$(printf '100644 blob %s\tREADME\n120000 blob %s\tin\n' "$x" "$(printf 'README' | g hash-object -w --stdin)" | g mktree)")
     H=$(g commit-tree -m H -p "$A" "$(printf '100644 blob %s\tREADME\n040000 tree %s\tsub\n' "$x" \
       "$(printf '040000 tree %s\t.agents\n' "$(printf '100644 blob %s\tAGENTS.md\n' "$x" | g mktree)" | g mktree)" | g mktree)")   # .agents/ below the root
+    K=$(g commit-tree -m K -p "$A" "$(printf '100644 blob %s\tREADME\n040000 tree %s\t.Codex\n' "$x" \
+      "$(printf '100644 blob %s\tconfig.toml\n' "$x" | g mktree)" | g mktree)")   # upper-case variant
     E=$(g commit-tree -m E -p "$A" "$(printf '100644 blob %s\tREADME\n100644 blob %s\tNEW\n' "$x" "$x" | g mktree)")
     self=$(readlink -f -- "$0")
     # GPT_SUBAGENT_SELFTEST makes open_lock refuse: a refusal that does not happen early ends 5, never at the lock
@@ -454,6 +458,8 @@ hardening with no realistic failure are P3. Approve only if no P0/P1 and no such
     check "unknown base: exit 2" refuses 'unknown base' inrepo review m low nosuchbase "$E" "$t/o.md" 1 DOCS
     check "base without common history: exit 2" refuses 'no common history' inrepo review m low "$C" "$E" "$t/o.md" 1 DOCS
     check "commit with .codex/: exit 2" refuses 'contains Codex project files' inrepo run m low "$B" "$t/o.md" brief
+    check "commit with .Codex/ (any case): exit 2" refuses 'contains Codex project files' inrepo run m low "$K" "$t/o.md" brief
+    check "bad effort: exit 2" refuses 'bad model or effort' inrepo run m LOW "$A" "$t/o.md" brief
     check "commit with a nested .agents/: exit 2" refuses 'contains Codex project files' inrepo run m low "$H" "$t/o.md" brief
     check "output not a .md path: exit 2" refuses 'must be a .md path' inrepo run m low "$A" "$t/keep" brief
     : > "$t/keep"; exits 2 inrepo run m low "$A" "$t/keep" brief || true; why=""; check "  (and deletes nothing)" test -e "$t/keep"
