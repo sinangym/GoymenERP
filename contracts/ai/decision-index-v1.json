@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "961b64edad7ad555f6273b0c52e4563f9ca2e8928793cd186bd074048546caf4",
+ "source_set_sha256": "77fc49f197fb3dbd54533daa183ff99f7eb317bd338c42a5d24f9e65f7d2ca9d",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1041,6 +1041,11 @@
    "sha256": "60dc4573622b242777da278a2869cada1c09234fe78e9f028778874adcf80c40"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+   "kind": "sinan_kararlari",
+   "sha256": "ef956b2cdeeec2c0217b027899a0aeb7dff4c7cc6b4665041acfaa3a0fa17c72"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1056,11 +1061,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1891,
+  "record_count": 1902,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1862,
+   "kilitli": 1873,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1069,16 +1074,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1746,
+   "sinan_karari": 1757,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 272,
-  "masked_record_count": 272,
+  "personal_data_candidate_count": 274,
+  "masked_record_count": 274,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1600,
-   "yerel_kalir": 291
+   "bulut_uygun_aday": 1609,
+   "yerel_kalir": 293
   }
  },
  "records": [
@@ -62120,6 +62125,347 @@
    "references": [
     "KLN-D146"
    ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D206",
+   "kind": "sinan_karari",
+   "title": "Kasa hareketi izinleri (K1)",
+   "text": "Kasa tahsilat ve kasa ödeme, mevcut manuel tahsilat (`finance.manual-receipt.*`) ve manuel banka ödemesi (`finance.manual-bank-payment.*`) izinleriyle yapılır; kasa için yeni izin adı açılmaz. Bu izne sahip kullanıcı, işlemi onaylı ve aktif kasalarda da yapar; kasa bazında ayrı yetki kapsamı yoktur. Banka ve kasa sorumluluğu izin düzeyinde ayrılmaz ([KİŞİ] bu sonucu bilerek seçti). İstisna FNS-D210'daki iki yeni onay iznidir. Kasa ana kaydı izinleri (FNS-D33) değişmez. Grant ve rol ataması insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kasa hareketi izinleri (K1)",
+    "affected": "Finans tahsilat ve ödeme"
+   },
+   "references": [
+    "FNS-D210",
+    "FNS-D33"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D207",
+   "kind": "sinan_karari",
+   "title": "Kasa tahsilatında dört göz sırası (K2)",
+   "text": "Kasa tahsilatı önce kaydedilir; kasa bakiyesi ve cari kayıtla birlikte değişir; FNS-D11 eksi bakiye engeli kayıt anında uygulanır. Ardından kaydedenden farklı bir kişi onaylar. Onaylayan reddederse tahsilat ters kayıtla geri alınır; silme yoktur. Onay bekleyen tahsilatın listede ve Onaylarım'da görünmesi uygulama ayrıntısıdır (geri alınabilir). Kasa ödemesi (tediye) için mevcut ödeme sırası sürer: taslak → farklı kişinin onayı → kayıt (mevcut kural; kartta ayrıca sorulmadı).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kasa tahsilatında dört göz sırası (K2)",
+    "affected": "Kasa tahsilatı, Onaylarım"
+   },
+   "references": [
+    "FNS-D11"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D208",
+   "kind": "sinan_karari",
+   "title": "Dört göz ve ters kayıt kapsamı ve sırası (K3, K5)",
+   "text": "Canlıdan önce kasa virmanına ve masraf ödemesine de hazırlayan ≠ onaylayan kuralı ve ters kayıtla düzeltme eklenir. Bugün tek kişiyle yapılan virman ve ters kaydı olmayan masraf ödemesi bu kurala geçer. Sıra (K5): virman ve masraf ödemesi önce kaydedilir, kasa/banka bakiyesi hemen değişir; ardından kaydedenden farklı bir kişi onaylar; reddederse işlem ters kayıtla geri alınır. Bu, bugünkü masraf ödemesi sırasını (taslak → onay → kayıt) değiştirir. FNS-D11 eksi bakiye engeli kayıt anında uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dört göz ve ters kayıt kapsamı ve sırası (K3, K5)",
+    "affected": "Virman, masraf ödemesi"
+   },
+   "references": [
+    "FNS-D11"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D209",
+   "kind": "sinan_karari",
+   "title": "Kasa belge serisi (K4)",
+   "text": "Kasa tahsilatı ve kasa ödemesi banka serisinden ayrı, kendi belge numarası serileriyle numaralanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kasa belge serisi (K4)",
+    "affected": "Belge numaralama (KIM-D53)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D210",
+   "kind": "sinan_karari",
+   "title": "Kayıt sonrası onay izinleri (K6)",
+   "text": "Kayıttan sonra onay için iki yeni izin adı açılır: tahsilat onayı (izin adı banka ve kasa tahsilatı için ortaktır; banka tahsilatının akışı bu kararla değişmez) ve virman onayı. Masraf ödemesinin kayıt sonrası onayı mevcut masraf ödemesi onay iznini kullanır (masraf ödemesinde onay izni zaten vardır; kartta ayrıca sorulmadı). Kod izin adlarını önerir; izin adları ve rol ataması [KİŞİ]'ın onayıyla etkinleşir; grant insan kapısıdır (grant kartında `NEEDS-SINAN`).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 36
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıt sonrası onay izinleri (K6)",
+    "affected": "Finans izinleri, Onaylarım"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D211",
+   "kind": "sinan_karari",
+   "title": "Tahsilat reddinin kaydı (K7)",
+   "text": "Kaydedilmiş kasa tahsilatını onaylayan reddederse sistem ayrı bir \"tahsilat reddi\" ters kaydı yazar. Karar tek kişinin (reddedenin) kararıdır; üçüncü kişi onayı aranmaz. Denetim izinde kaydeden ve reddeden ayrı görünür; reddeden kaydedenle aynı kişi olamaz. Ters kaydın eksi bakiye engeli (FNS-D11) uygulanır; bu yüzden tahsil edilen para kasadan çıkmışsa ret kaydedilemez ve tahsilat onay bekler durumda kalır. Mevcut ters kayıt önerisi (öneren ≠ onaylayan) akışı diğer ters kayıtlar için değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 37
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Tahsilat reddinin kaydı (K7)",
+    "affected": "Kasa tahsilatı, ters kayıt"
+   },
+   "references": [
+    "FNS-D11"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D212",
+   "kind": "sinan_karari",
+   "title": "Dağıtılmış tahsilatın reddi (K8)",
+   "text": "Faturaya veya açık kaleme dağıtılmış bir tahsilat, dağıtım geri alınmadan reddedilemez; ters kayıttaki mevcut dağıtım kuralı aynen uygulanır. Ret dağıtımı kendiliğinden kaldırmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 38
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Dağıtılmış tahsilatın reddi (K8)",
+    "affected": "Kasa tahsilatı, dağıtım"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D213",
+   "kind": "sinan_karari",
+   "title": "Virman ve masraf ödemesi reddinin kaydı (K9)",
+   "text": "Kaydedilmiş virmanı veya masraf ödemesini onaylayan reddederse, FNS-D211'deki gibi sistem ayrı bir \"ret\" ters kaydı yazar; üçüncü kişi onayı aranmaz; kaydeden ve reddeden denetim izinde ayrı görünür ve aynı kişi olamaz (FNS-D204).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 39
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Virman ve masraf ödemesi reddinin kaydı (K9)",
+    "affected": "Virman, masraf ödemesi"
+   },
+   "references": [
+    "FNS-D211",
+    "FNS-D204"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D214",
+   "kind": "sinan_karari",
+   "title": "Tahsilat reddinin ters kayıt tarihi (K10)",
+   "text": "Kasa tahsilatı reddedildiğinde FNS-D211 ters kaydı reddin yapıldığı güne (ret günü) işlenir; geçmiş günlerin kasa bakiyesi ve raporları değişmez. FNS-D11 ret günündeki kasa bakiyesine uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 40
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Tahsilat reddinin ters kayıt tarihi (K10)",
+    "affected": "Kasa tahsilatı reddi, Onaylarım"
+   },
+   "references": [
+    "FNS-D211",
+    "FNS-D11"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D215",
+   "kind": "sinan_karari",
+   "title": "Virman ve masraf ödemesi reddinin ters kayıt tarihi (K11)",
+   "text": "FNS-D213 ret ters kaydı, FNS-D214'teki gibi reddin yapıldığı güne işlenir; geçmiş günlerin kasa/banka bakiyesi ve raporları değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 41
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Virman ve masraf ödemesi reddinin ters kayıt tarihi (K11)",
+    "affected": "Virman, masraf ödemesi"
+   },
+   "references": [
+    "FNS-D213",
+    "FNS-D214"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D216",
+   "kind": "sinan_karari",
+   "title": "Kasa hareketlerinde ileri tarih (K12)",
+   "text": "Kasa tahsilatı, kasa ödemesi ve kasa virmanı en geç kayıt anındaki şirket iş gününün tarihiyle kaydedilir; ileri tarihli kasa hareketi reddedilir. Banka hareketlerinin tarih kuralı değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-14_KASA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-14",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-14_KASA.md",
+    "line": 42
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kasa hareketlerinde ileri tarih (K12)",
+    "affected": "Kasa tahsilatı, kasa ödemesi, virman"
+   },
+   "references": [],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
