@@ -56,6 +56,25 @@ public sealed partial class ReceiptDraftService
             result => result.Outcome == CommandOutcome.Succeeded);
     }
 
+    /// <summary>
+    /// FNS-D214 (Sinan, 15 December 2026): a rejection decided in Onaylarım books its reversal on the rejection day — today's
+    /// company business day (Europe/Istanbul, <see cref="FinanceBusinessDay"/>) at the decision. When the zone cannot be
+    /// resolved nothing is guessed: unavailable, nothing written. The date then enters the ordinary rejection (its payload hash
+    /// included), so a retry with the same key on a later business day is an idempotency conflict, never a second reversal.
+    /// </summary>
+    public Task<CommandResult> RejectOnDecisionDayAsync(FinanceContext context, CommandMetadata metadata,
+        RejectCashReceiptOnDecisionDayRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        if (!FinanceBusinessDay.TryToday(timeProvider, out var today))
+            return Task.FromResult(Refused(context, CommandOutcome.Unavailable,
+                Issue("occurredOn", FinanceBusinessDay.BusinessDayUnavailable)));
+        return RejectAsync(context, metadata,
+            new RejectCashReceiptRequest(request.SourceId, request.ExpectedVersion, today, request.Reason), cancellationToken);
+    }
+
     private async Task<CommandResult> DecideAsync(FinanceContext context, CommandMetadata metadata, string commandName,
         Guid sourceId, string expectedVersion, string payloadHash, RejectCashReceiptRequest? rejection,
         CancellationToken cancellationToken)

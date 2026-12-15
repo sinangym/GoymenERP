@@ -85,11 +85,14 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.34 (P2-f1b; FNS-D134, SINAN-CEVAP 7555933914 item 3): the given (own) cheque / note register opens at
 /// <c>/finans/verilen-cek-senetleri</c> under <c>finance.given-instrument.read</c>. Issue, payment and return/cancel are
 /// the screen's own narrow permissions, measured by the endpoint; no role or user receives these names here.</para>
+/// <para>1.35 (E-35; FNS-D207, FNS-D210, FNS-D214): a recorded cash receipt is decided in Onaylarım at
+/// <c>/onaylarim/finance.cash-receipt.v1/:approvalId</c> under <c>finance.manual-receipt.approve</c> (registered, not granted;
+/// no role or user receives it here).</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.34";
+    public const string OwnerContractVersion = "1.35";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -171,6 +174,7 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string OpeningBalanceReversalWorkDecisionCapabilityId = "finance.opening-balance-reversal.work-decision";
     public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
     public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
+    public const string CashReceiptWorkDecisionCapabilityId = "finance.cash-receipt.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
     public const string ManualBankPaymentListScreenId = "F-02-PAYMENTS";
@@ -367,6 +371,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(ManualReceiptReversalWorkDecisionCapabilityId, "finance-manual-receipt-reversal-work-decision",
                 "/onaylarim/finance.manual-receipt-reversal.v1/:approvalId", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReverseApprove]),
+            Declaration(CashReceiptWorkDecisionCapabilityId, "finance-cash-receipt-work-decision",
+                "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
             Declaration(CreditMovementWorkDecisionCapabilityId, "finance-credit-movement-work-decision",
                 "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
