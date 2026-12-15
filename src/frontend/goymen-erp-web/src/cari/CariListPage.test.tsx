@@ -181,7 +181,10 @@ describe('C-01 capability gating (DEC-GOV-007 / ERP-000K §8.1)', () => {
     expect(await findStateBlock('not-found')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Cari Kartlar' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Cari kartlar' })).toBeNull()
-    expect(screen.getByText(/henüz uygulanmış modül yok/i)).toBeTruthy()
+    // Nothing granted: the sidebar draws only Raporlar › Rapor merkezi, for every signed-in actor
+    // (SINAN-CEVAP 7708216129 md.1), so its "no module" line is not shown.
+    expect(screen.getByRole('link', { name: 'Rapor merkezi' }).getAttribute('href')).toBe('/raporlar')
+    expect(screen.queryByText(/henüz uygulanmış modül yok/i)).toBeNull()
   })
 
   it('does not call the counterparty API when the capability is absent', async () => {
