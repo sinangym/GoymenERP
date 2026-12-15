@@ -1,11 +1,13 @@
-# Sinan Kararları — 15 Aralık 2026 (canlı geçiş runbook'u: prova raporu, istisna kaydı, kesim saati ve geçiş günleri, stok sayımı, kart dondurma, geri dönüş, prova-3 ve Şubat planı, prova-2 sonrası erteleme, geç belge, e-Belge ve e-posta uzlaştırması, eski sistem, Mikro aktarımı, stok kg mutabakatı)
+# Sinan Kararları — 15 Aralık 2026 (canlı geçiş runbook'u: prova raporu, istisna kaydı, kesim saati ve geçiş günleri, stok sayımı, kart dondurma, geri dönüş, prova-3 ve Şubat planı, prova-2 sonrası erteleme, geç belge, e-Belge ve e-posta uzlaştırması, eski sistem, Mikro aktarımı, stok kg, adet ve etiket mutabakatı)
 
-Bu belge önceki karar dosyalarını silmez; YOL-D145–YOL-D162'yi ekler. Değiştirilen veya ayrıntılandırılan önceki
+Bu belge önceki karar dosyalarını silmez; YOL-D145–YOL-D163'ü ekler. Değiştirilen veya ayrıntılandırılan önceki
 hükümler yalnız şunlardır; her biri ilgili karar satırının Karar sütununda "Bu karar …" diye başlayan bir cümleyle de
 yazılıdır:
 
 - **YOL-D64** ("kg'de kantar politikası"): YOL-D159 açılış stok kg mutabakatında toleransı 0 yapar; sayım esas alınır.
-  YOL-D161 bu mutabakatın engelleyen kontrolünü ve Mikro ↔ sayım farklarının kaydını belirler.
+  YOL-D161 bu mutabakatın engelleyen kontrolünü ve Mikro ↔ sayım farklarının kaydını belirler. YOL-D163 aynı kuralı
+  açılış stok adet ve etiket mutabakatına uygular; YOL-D64'teki "adette fark 0" hükmünü açılışta imzalı sayım
+  tutanağı ↔ ERP açılışı farkı olarak okur.
 - **YOL-D58** (geç devir penceresi; varsayılan süre 90 gün uygulama ayrıntısı): YOL-D152 1 Ocak 2027 açılışında
   pencerenin 15 Ocak 2027'de kapanmasını belirler.
 - **YOL-D87** ("durdurma koşulu oluşursa Şubat başına kadar Mikro'da devam edilir"): YOL-D158 yeni açılış tarihini
@@ -13,11 +15,12 @@ yazılıdır:
 - **YOL-D94** (prova-2 başarısızsa erteleme veya prova-3): YOL-D151 prova-3 de başarısız olursa yapılacakları
   belirler; YOL-D162 GM'nin prova-3 yerine ertelemeyi seçmesi halinde yeni açılış tarihini ve prova şartını belirler.
 
-Diğer bütün hükümler geçerlidir; özellikle YOL-D64'teki para ve adette fark toleransı 0, durdurma koşulları ve RTO,
-YOL-D66, YOL-D83, YOL-D87'deki 3 Ocak "devam/dur" yetkisi (GM), YOL-D89, YOL-D90, YOL-D97, YOL-D140 ve YOL-D142 aynen
+Diğer bütün hükümler geçerlidir; özellikle YOL-D64'teki para ve adette fark toleransı 0 (açılış stok adedinde
+YOL-D163'teki okumayla), durdurma koşulları ve RTO, YOL-D66, YOL-D83, YOL-D87'deki 3 Ocak "devam/dur" yetkisi (GM),
+YOL-D89, YOL-D90, YOL-D97, YOL-D140 ve YOL-D142 aynen
 sürer.
 
-**Kaynak:** Sinan, 15 Aralık 2026, Claude oturumunda kart soruları (altı tur). Sorular
+**Kaynak:** Sinan, 15 Aralık 2026, Claude oturumunda kart soruları (yedi tur). Sorular
 `docs/operations/CANLI_GECIS_RUNBOOK_v1.md` (PR #1439) §14/§15 için Issue #1189 yorum 7737784337'deki
 `NEEDS-SINAN` listesinden ve PR #1439 review'larının bulgularından gelir; "md." o listedeki madde numarasıdır.
 Yanıtlar Issue #1189'a SINAN-CEVAP olarak yazıldı:
@@ -30,10 +33,12 @@ Yanıtlar Issue #1189'a SINAN-CEVAP olarak yazıldı:
 - yorum 7738791330 (5. tur, 14:44:48 UTC, yorum saati): prova-3 başarısızlığında Şubat planı (4. turdaki md. 6
   sorusu yalnız durdurmayı kapsıyordu);
 - yorum 7738925498 (6. tur, 14:49:18 UTC, yorum saati): PR #1439 tur 4 review bulguları — stok kg kapısı
-  (YOL-D159 uygulaması) ve prova-2 başarısızlığında GM'nin prova-3 yerine ertelemeyi seçmesi (YOL-D94).
+  (YOL-D159 uygulaması) ve prova-2 başarısızlığında GM'nin prova-3 yerine ertelemeyi seçmesi (YOL-D94);
+- yorum 7739069018 (7. tur, 14:54:02 UTC, yorum saati): PR #1439 tur 5 review bulgusu — stok adet ve etiket
+  mutabakatı (YOL-D64 "adette fark 0").
 
 Seçilen seçeneklerin adları ve açıklamaları SINAN-CEVAP yorumlarındaki gibi aynen aktarılır. Soru metinleri
-`NEEDS-SINAN` listesindeki maddelerin kısaltmasıdır; #9, #17 ve #18 review bulgularından, #16 4. tur yanıtının
+`NEEDS-SINAN` listesindeki maddelerin kısaltmasıdır; #9, #17, #18 ve #19 review bulgularından, #16 4. tur yanıtının
 kapsamından gelir. SINAN-CEVAP yorumları seçilmeyen seçenekleri yalnız adlarıyla kaydetti; açıklamaları kayıtlı
 olmadığından burada yalnız adları yazılıdır.
 
@@ -63,6 +68,7 @@ yalnız #1439'da (bu dal) YOL-D142 geçiyor, YOL-D144'ün üstünde kimlik yok. 
 | 16 | Prova-3 de başarısız olursa (YOL-D151) yeni açılış 1 Şubat 2027 ve Ocak sonunda yeni başarılı prova-2 şartı geçerli olsun mu? | Evet, aynı kural | "Durdurmadaki gibi: açılış 1 Şubat 2027, 31.01.2027 bakiyeleriyle; Ocak sonunda gerçek veriyle yeni prova-2 başarılı olmadan geçilmez." (Seçilmeyenler: "1 Şubat, iki prova şart"; "GM tarih belirler".) |
 | 17 | Review bulgusu: Stok kg kapısı (YOL-D159 uygulaması) nasıl ölçülür? | Geçer; ERP=sayım farkı 0 olmalı | "Engelleyen kontrol: imzalı sayım tutanağı ↔ ERP açılışı, fark 0. Mikro ↔ sayım farkları her biri gerekçeli, imzalı listede; gerekçesiz fark aşamayı durdurur." (Seçilmeyenler: "Mikro farkı da aşamayı durdurur"; "Fark GM'ye gider".) |
 | 18 | Review bulgusu: Prova-2 başarısız ve GM prova-3 yerine erteleme seçerse (YOL-D94) yeni tarih ne olur? | Aynı kural: 1 Şubat + yeni prova-2 | "Durdurma ve prova-3 başarısızlığındaki gibi: açılış 1 Şubat 2027, 31.01.2027 bakiyeleriyle; Ocak sonunda yeni prova-2 başarılı olmadan geçilmez." (Seçilmeyen: "GM tarih belirler".) |
+| 19 | Review bulgusu: Stok adet ve etiket mutabakatı (YOL-D64 'adette fark 0'): kg'deki gibi sayım esas alınsın mı? (Etiketler ERP sayımında oluşuyor, Mikro'da karşılığı yok.) | kg ile aynı kural | "Engelleyen kontrol: imzalı sayım tutanağı ↔ ERP açılışı adet ve etiket farkı 0. Mikro ↔ sayım adet farkları gerekçeli imzalı listede; etiket Mikro ile karşılaştırılmaz." (Seçilmeyen: "Adette Mikro farkı da durdurur".) |
 
 ## Kararlar
 
@@ -86,10 +92,11 @@ yalnız #1439'da (bu dal) YOL-D142 geçiyor, YOL-D144'ün üstünde kimlik yok. 
 | YOL-D160 | Prova-3 başarısızlığında yeni açılış (#16) | YOL-D151 halinde de YOL-D158'deki kural uygulanır: yeni açılış 1 Şubat 2027'de, 31.01.2027 bakiyeleriyle yapılır; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez. | Runbook §8 |
 | YOL-D161 | Stok kg kapısı (#17) | Bu karar YOL-D159'u uygular: açılış stok kg mutabakatında engelleyen kontrol imzalı sayım tutanağı ↔ ERP açılışıdır; fark 0 olmalıdır. Mikro ↔ sayım farklarının her biri gerekçeli olarak imzalı bir listeye yazılır; gerekçesiz fark aşamayı durdurur. | Runbook §1, §5, §8, §9.3 |
 | YOL-D162 | Prova-2 başarısızlığında erteleme (#18) | Bu karar YOL-D94'ü tamamlar: prova-2 başarısız olur ve GM prova-3 yerine ertelemeyi seçerse YOL-D158 ve YOL-D160'taki kural uygulanır: yeni açılış 1 Şubat 2027'de, 31.01.2027 bakiyeleriyle yapılır; Ocak sonunda yeni bir prova-2 başarılı olmadan geçilmez. | Runbook §1, §8 |
+| YOL-D163 | Stok adet ve etiket mutabakatı (#19) | Bu karar YOL-D161'deki kuralı açılış stok adet ve etiket mutabakatına uygular: engelleyen kontrol imzalı sayım tutanağı ↔ ERP açılışıdır; adet ve etiket farkı 0 olmalıdır. Mikro ↔ sayım adet farkları YOL-D161'deki gibi gerekçeli, imzalı listeye yazılır; gerekçesiz fark aşamayı durdurur. Etiket Mikro ile karşılaştırılmaz. Bu karar YOL-D64'teki "adette fark 0" hükmünü açılış stoku için imzalı sayım tutanağı ↔ ERP açılışı farkı olarak okur. | Runbook §1, §5, §8, §9.3 |
 
 ## Sınırlar
 
-- Bu dosya yalnız yukarıdaki on sekiz yanıtı kaydeder. Runbook'taki "Uygulama ayrıntısı (geri alınabilir)" işaretli
+- Bu dosya yalnız yukarıdaki on dokuz yanıtı kaydeder. Runbook'taki "Uygulama ayrıntısı (geri alınabilir)" işaretli
   adımlar (kim yapar sütunları, gün içi dağılımın bu saatlerin dışındaki kısmı, Excel'in tutuluşu, elle yollar) karar
   değildir.
 - Runbook §15'teki `NEEDS-SINAN` maddeleri bu yanıtlarla kapanır. Önceden açık olanlar sürer: TCMB kur kaynağı ve
@@ -97,7 +104,8 @@ yalnız #1439'da (bu dal) YOL-D142 geçiyor, YOL-D144'ün üstünde kimlik yok. 
   mevcut sistemin 2027 sonundaki arşiv/kapatma kararı (YOL-D154).
 - YOL-D159 Ayarlar'daki tolerans değerini kararla 0 yapar; değerin Ayarlar'a girilmesi S-7 kurulum işidir ve S-7
   değerleri depoya yazılmaz (YOL-D91). YOL-D159 YOL-D64'teki kantar politikasını açılış mutabakatı dışındaki işlemler
-  (ör. kantar tartımı) için değiştirmez. YOL-D161'de sayım tutanağının toplam dosyasını kimin hazırladığı ve
+  (ör. kantar tartımı) için değiştirmez; YOL-D163 de YOL-D64'teki "adette fark 0" hükmünü yalnız açılış stok
+  mutabakatı için okur. YOL-D161 ve YOL-D163'te sayım tutanağının toplam dosyasını kimin hazırladığı ve
   Mikro ↔ sayım listesini kimin hazırlayıp imzaladığı uygulama ayrıntısıdır (runbook §5).
 - YOL-D152'nin geç devir penceresini 15 Ocak 2027'de kapatması, 1 Ocak 2027 açılışında bu pencereyi kullanan
   diğer kararları da bağlar: YOL-D61 (çıkarılan satırın yeniden yüklenmesi), KIM-D110 (hareketsiz cari) ve

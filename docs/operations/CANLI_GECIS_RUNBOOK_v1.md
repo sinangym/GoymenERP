@@ -3,7 +3,7 @@
 - Tarih: 15 Aralık 2026
 - İş paketi: `docs/delivery/KAPANIS_PLANI_v1.md` İP-10 (P33-02, P33-06, P33-11, P2-3)
 - Dayandığı kararlar: YOL-D56, YOL-D64, YOL-D66; ayrıca YOL-D58, YOL-D67, YOL-D87, YOL-D88, YOL-D89, YOL-D94,
-  YOL-D140, GOV-D21, YOL-D145–YOL-D162 (`docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md`) ve bu
+  YOL-D140, GOV-D21, YOL-D145–YOL-D163 (`docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md`) ve bu
   belgede adı geçen diğer kararlar.
 - İlgili belgeler: `docs/operations/CANLI_ORTAM_KURULUM_REHBERI_v1.md`,
   `docs/operations/YEDEK_GERI_YUKLEME_RUNBOOK_v1.md`, `docs/operations/veri/acilis_sablonlari/README.md`,
@@ -16,8 +16,8 @@
 Bu belge karar üretmez. Karar dosyalarında olmayan her nokta ya "Uygulama ayrıntısı (geri alınabilir)" diye
 işaretlidir ya da `NEEDS-SINAN` olarak Issue #1189'a yazılır (§15). Çelişkide karar dosyası geçerlidir.
 
-Bu runbook için sorulan `NEEDS-SINAN` listesi Issue #1189 yorum 7737784337'dedir. Yanıtlar altı turda geldi,
-`SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md` dosyasına YOL-D145–YOL-D162 olarak yazıldı ve ilgili bölümlere
+Bu runbook için sorulan `NEEDS-SINAN` listesi Issue #1189 yorum 7737784337'dedir. Yanıtlar yedi turda geldi,
+`SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md` dosyasına YOL-D145–YOL-D163 olarak yazıldı ve ilgili bölümlere
 işlendi. Madde numaraları ("md.") o listedeki numaralardır.
 
 | Tur | SINAN-CEVAP yorumu | Kararlar |
@@ -28,6 +28,7 @@ işlendi. Madde numaraları ("md.") o listedeki numaralardır.
 | 4 | 7738382321 (md. 1 saat planı, 6, 12) | YOL-D157–YOL-D159 |
 | 5 | 7738791330 (prova-3 başarısızlığında Şubat planı) | YOL-D160 |
 | 6 | 7738925498 (tur 4 review: stok kg kapısı; prova-2 sonrası erteleme) | YOL-D161–YOL-D162 |
+| 7 | 7739069018 (tur 5 review: stok adet ve etiket mutabakatı) | YOL-D163 |
 
 Depo herkese açıktır. Bu belgede firma adı, tutar, adres veya parola yoktur. Kişi adı yalnız karar kaynağı
 gösteriminde (`SINAN-CEVAP`, `NEEDS-SINAN`) geçer. Kişi–rol ve kişi–nöbet eşlemesi depoya girmez (YOL-D87); depo
@@ -68,13 +69,17 @@ kabulü tamamlanınca aynı runbook'la eklenir (YOL-D56).
 | 2027 sonuna kadar | Başarılı canlıdan sonra mevcut sistem salt okunur | YOL-D154 |
 | Yalnız durdurma, prova-3 başarısızlığı veya prova-2 başarısızlığında GM'nin erteleme seçmesi halinde: 1 Şubat 2027 | Yeni açılış, 31.01.2027 bakiyeleriyle; Ocak sonunda yeni bir prova-2 başarılı olmadan geçilmez | YOL-D158, YOL-D160, YOL-D162 |
 
-Geçişte uygulanan hedefler (YOL-D64, YOL-D87, YOL-D97, YOL-D159, YOL-D161). Bunlar geçişin kabul ölçütüdür; `OPEN-017`'yi
+Geçişte uygulanan hedefler (YOL-D64, YOL-D87, YOL-D97, YOL-D159, YOL-D161, YOL-D163). Bunlar geçişin kabul ölçütüdür; `OPEN-017`'yi
 kapatmaz (§15):
 
 - Para ve adette fark toleransı **0** (YOL-D64). Açılış stok kg mutabakatında da tolerans **0**'dır; açılış sayıma
   dayanır ve Mikro ile farkta sayım esas alınır (YOL-D159). Engelleyen kontrol imzalı sayım tutanağı ↔ ERP
   açılışıdır, fark 0. Mikro ↔ sayım farklarının her biri gerekçeli, imzalı listeye yazılır; gerekçesiz fark aşamayı
   durdurur (YOL-D161; §5).
+- Açılış stok adet ve etiket mutabakatında aynı kural uygulanır: engelleyen kontrol imzalı sayım tutanağı ↔ ERP
+  açılışıdır, adet ve etiket farkı 0. Mikro ↔ sayım adet farkları aynı gerekçeli, imzalı listeye yazılır; etiket
+  Mikro ile karşılaştırılmaz. YOL-D64'teki "adette fark 0" açılış stokunda sayım ↔ ERP farkı olarak okunur
+  (YOL-D163; §5).
 - RTO 4 saat. RPO sunucu arızasında 15 dakikadır; tesis kaybında en çok bir haftalık veri kaybı kabul edilmiştir.
   `OPEN-017`'ye göre RPO/RTO hâlâ geçici varsayımdır; gerçek geri yükleme ölçümüyle kilitlenmesi açıktır.
 - Durdurma koşulları: açıklanamayan para farkı, kritik yetki ihlali, geri yükleme (restore) başarısızlığı.
@@ -198,8 +203,11 @@ Her prova ve geçişte aşağıdaki kontroller yapılır. İki tür ölçüm var
   `kind` ve `measure` alanlarına göre okunur. Bir kontrol ancak iki şartla tamamdır: o kontrolün `kind`/`measure`
   çifti iki girdi dosyasında da en az bir satırla bulunur ve raporun `differences` listesinde o çiftte satır yoktur.
   Araç yalnız dosyalarda bulunan satırları karşılaştırdığından, iki dosyaya da hiç yazılmamış bir kontrol boş
-  `differences` ile geçmiş görünür; bu yüzden kontrol başına iki dosyadaki satır sayısı rapora eklenir (Uygulama
-  ayrıntısı, geri alınabilir).
+  `differences` ile geçmiş görünür. Aracın raporunda yalnız toplam sayılar vardır (`compared`, `sourceRows`,
+  `erpRows`); kontrol başına satır sayısı yoktur. Bu yüzden her kontrolün `kind`/`measure` çiftinin iki dosyada da
+  bulunduğunu hazırlayan kişi iki CSV'ye bakarak denetler ve çift başına satır sayılarını mutabakat kaydına yazar
+  (Uygulama ayrıntısı, geri alınabilir). Bu sayımın araç raporuna eklenmesi küçük bir araç iyileştirmesidir ve İP-08
+  açığıdır (§14 A6).
 - **Tolerans.** Açılış mutabakatında bütün araç kontrolleri tolerans 0 ile koşar; bu, aracın `--tolerances`
   dosyası **olmadan** çalıştırılmasıyla uygulanır (dosya yoksa izin verilen fark 0'dır). Ayarlar'daki tolerans
   ekranları açılış mutabakatını okumaz. YOL-D159'daki Ayarlar değerinin ilgili S-7 alanına girilmesi kurulum işidir
@@ -212,9 +220,9 @@ Her prova ve geçişte aşağıdaki kontroller yapılır. İki tür ölçüm var
 
 - *Kaynak toplamları* (`--source`): Mikro'dan ve mevcut sistemden toplam çıkaran bir araç depoda yoktur. Dosya
   sahibi, dökümden ve Mikro raporundan toplamları sözleşme biçimiyle elle doldurur; onaycı rol kontrol eder.
-  İstisna: `stock-opening-count` / `kg` satırlarının kaynağı Mikro değil, **imzalı sayım tutanağının** toplamlarıdır
-  (YOL-D161). Sayım tutanağı toplamlarının CSV'sini kimin hazırladığı ve kimin kontrol ettiği Uygulama ayrıntısıdır
-  (geri alınabilir; öneri: OPM hazırlar, tutanağı imzalayan muhasebe kişisi kontrol eder).
+  İstisna: `stock-opening-count` / `kg`, `pieces` ve `labels` satırlarının kaynağı Mikro değil, **imzalı sayım
+  tutanağının** toplamlarıdır (YOL-D161, YOL-D163). Sayım tutanağı toplamlarının CSV'sini kimin hazırladığı ve
+  kimin kontrol ettiği Uygulama ayrıntısıdır (geri alınabilir; öneri: OPM hazırlar, tutanağı imzalayan muhasebe kişisi kontrol eder).
 - *ERP toplamları* (`--erp`): ERP'de toplam dışa aktarımı **henüz yok** (İP-08 bekliyor). Geçici yol: dosya sahibi
   onaylı partinin ekran toplamlarını ve ilgili liste ekranlarını kullanarak doldurur; onaycı rol kontrol eder.
 - Prova-1'de (SENTETIK) aracı Claude şeridi çalıştırabilir. Gerçek döküm ve canlı veride aracı MUHM ya da BT
@@ -232,8 +240,8 @@ python3 tools/migration/reconcile_opening_totals.py --source kaynak_toplamlar.cs
 | Cari sayısı | Araç: `counterparties` / `count` | Fark 0 | MUHM | KIM-D110 |
 | Ürün kartı sayısı | Araç: `products` / `count` | Fark 0 | Süreç sahibi | KIM-D90 |
 | Stok kg: sayım ↔ ERP (engelleyen) | Araç: `stock-opening-count` / `kg` (anahtar lokasyon × Mikro kodu). Kaynak = imzalı sayım tutanağının toplamları; ERP = yüklenen açılış. `--tolerances` dosyası yok. | Fark 0; fark varsa aşama tamam sayılmaz (YOL-D159, YOL-D161) | OPM | YOL-D64, YOL-D159, YOL-D161, KIM-D90 |
-| Stok kg: Mikro ↔ sayım (liste) | **Elle/liste:** Mikro kg toplamları ↔ imzalı sayım tutanağı, aynı anahtarla. Farkları bulmak için araç ayrı bir koşuda (kaynak = Mikro, ERP = sayım toplamları) çalıştırılabilir; bu koşunun çıkış kodu aşamayı belirlemez (Uygulama ayrıntısı, geri alınabilir). | Fark olabilir; sayım esas alınır. Her fark gerekçesiyle imzalı listeye yazılır. Aşamayı durdurmaz; **gerekçesi olmayan bir fark aşamayı durdurur** (YOL-D161). Kanıt: gerekçeli, imzalı fark listesi; listeyi kimin hazırlayıp imzaladığı Uygulama ayrıntısıdır (geri alınabilir; öneri: OPM hazırlar, muhasebe imzalar). | OPM | YOL-D159, YOL-D161 |
-| Stok adet ve etiket | Araç: `stock-opening-count` / `pieces`, `labels` | Fark 0 | OPM | YOL-D64 |
+| Stok adet ve etiket: sayım ↔ ERP (engelleyen) | Araç: `stock-opening-count` / `pieces`, `labels` (kg ile aynı anahtar). Kaynak = imzalı sayım tutanağının toplamları; ERP = yüklenen açılış. `--tolerances` dosyası yok. | Fark 0; fark varsa aşama tamam sayılmaz (YOL-D163) | OPM | YOL-D64, YOL-D161, YOL-D163 |
+| Stok kg ve adet: Mikro ↔ sayım (liste) | **Elle/liste:** Mikro kg ve adet toplamları ↔ imzalı sayım tutanağı, aynı anahtarla. Etiket Mikro ile karşılaştırılmaz (YOL-D163). Farkları bulmak için araç ayrı bir koşuda (kaynak = Mikro, ERP = sayım toplamları) çalıştırılabilir; bu koşunun çıkış kodu aşamayı belirlemez (Uygulama ayrıntısı, geri alınabilir). | Fark olabilir; sayım esas alınır. Her fark gerekçesiyle imzalı listeye yazılır. Aşamayı durdurmaz; **gerekçesi olmayan bir fark aşamayı durdurur** (YOL-D161). Kanıt: gerekçeli, imzalı fark listesi; listeyi kimin hazırlayıp imzaladığı Uygulama ayrıntısıdır (geri alınabilir; öneri: OPM hazırlar, muhasebe imzalar). | OPM (öneri) | YOL-D159, YOL-D161, YOL-D163 |
 | Stok kg maliyeti | Araç: `stock-opening-cost` / `unitCostPerKg` | Fark 0 | MUH | YOL-D80, KIM-D100 |
 | Cari bakiyeleri | Araç: `receivables`, `payables` / `count`, `outstandingAmount` (cari × kalem türü × para birimi) | Fark 0 | FIN | YOL-D52, YOL-D107, YOL-D110 |
 | Çek portföyü | Araç: `cheques-notes` / `count`, `amount` (yön × durum × para birimi) | Fark 0 | FIN | YOL-D53, YOL-D107 |
@@ -246,8 +254,8 @@ python3 tools/migration/reconcile_opening_totals.py --source kaynak_toplamlar.cs
 
 Bir aşama ancak o aşamada koşan araç kontrollerinin hepsi tamamsa (her kontrolün `kind`/`measure` çifti iki dosyada
 da var ve raporun `differences` listesinde o çiftte satır yok; tek koşuda çıkış kodu `0`) ve elle satırların hepsinde
-imzalı kanıt varsa tamam sayılır. Mikro ↔ sayım stok kg listesindeki farklar aşamayı durdurmaz; listede gerekçesi
-olmayan bir fark aşamayı durdurur (YOL-D161).
+imzalı kanıt varsa tamam sayılır. Mikro ↔ sayım stok kg ve adet listesindeki farklar aşamayı durdurmaz; listede
+gerekçesi olmayan bir fark aşamayı durdurur (YOL-D161, YOL-D163).
 Aşamaya göre koşmayan satırlar (Uygulama ayrıntısı, geri alınabilir):
 
 - Prova-1: `cheques-notes` (çekler prova-1'de yüklenmez) ve `stock-opening-cost` (maliyet giriş ekranı yok, §14
@@ -364,10 +372,14 @@ sorusudur ve GM'ye prova raporuyla gider.
 8. Proje sorumlusu: prova-2 raporunu yazar, imzalar ve GM'ye verir (YOL-D145).
 9. 27 Aralık'tan sonra yeni kart açma dondurulur (YOL-D149, §9.2).
 
-**Çıkış kriterleri:** para ve adette fark 0; stok kg'de engelleyen kontrol (sayım ↔ ERP) farkı 0 ve Mikro ↔ sayım
-listesindeki her farkın gerekçesi imzalı (YOL-D159, YOL-D161); stok değeri ↔ 150/153 farkı 0; geri yükleme
-başarılı; açık P0/P1 yok. Provada fiziksel sayım yoktur (sayım 1 Ocak'tadır, YOL-D148); provada sayım tutanağının
-yerine provada yüklenen sayım dosyasının toplamları kullanılır (Uygulama ayrıntısı, geri alınabilir).
+**Çıkış kriterleri:** para ve adette fark 0; stok kg, adet ve etikette engelleyen kontrol (sayım ↔ ERP) farkı 0 ve
+Mikro ↔ sayım (kg ve adet) listesindeki her farkın gerekçesi imzalı (YOL-D159, YOL-D161, YOL-D163); stok değeri
+↔ 150/153 farkı 0; geri yükleme başarılı; açık P0/P1 yok. Provada fiziksel sayım yoktur (sayım 1 Ocak'tadır,
+YOL-D148); provada sayım tutanağının yerine provada yüklenen sayım dosyasının toplamları kullanılır (Uygulama ayrıntısı, geri alınabilir). Bu yüzden
+provada sayım ↔ ERP kontrolü yalnız sayım dosyasının ERP'ye doğru yüklendiğini gösterir. Provada sayım dosyası
+Mikro dökümünden doldurulduğu için (§7 adım 6) Mikro ↔ sayım listesinin boş çıkması ya da yalnız eşleme farklarını
+göstermesi beklenir (ör. KIM-D90: bir Mikro kodunun birden çok ERP kartına düşmesi); bu, Mikro ile fiziksel sayımın
+karşılaştırması değildir.
 
 **Kanıt/kayıt:** imzalı prova-2 raporu, mutabakat raporu (proje sahibine depo dışında), §5 elle kontrol
 kanıtları, geri yükleme kaydı.
@@ -472,8 +484,9 @@ senaryo kontrolü, 18:00'de GM kararı. Adımların bu plan içindeki sırası v
 4. Dosya sahipleri (1 Ocak öğleden sonra): §4.2 sırasıyla kart ve bakiye dosyalarını canlıya yükler; onaycılar
    onaylar. Her dosyada tarih 31.12.2026'dır (YOL-D83, YOL-D157).
 5. Dosya sahipleri + MUHM (2 Ocak): §5 mutabakatını depo dışında çalıştırır; farkları kapatır (YOL-D125,
-   YOL-D157). Stok kg'de engelleyen kontrol imzalı sayım tutanağı ↔ ERP açılışıdır, fark 0'dır; Mikro ↔ sayım
-   farklarının her biri gerekçesiyle imzalı listeye yazılır, gerekçesiz fark aşamayı durdurur (YOL-D159, YOL-D161).
+   YOL-D157). Stok kg, adet ve etikette engelleyen kontrol imzalı sayım tutanağı ↔ ERP açılışıdır, fark 0'dır;
+   Mikro ↔ sayım kg ve adet farklarının her biri gerekçesiyle imzalı listeye yazılır, gerekçesiz fark aşamayı
+   durdurur; etiket Mikro ile karşılaştırılmaz (YOL-D159, YOL-D161, YOL-D163).
 6. FIN (3 Ocak, Pazar): teminatları tek tek girer. Karar YOL-D79'dur (cari kartındaki Finans panelinden); girişin
    panelin bağlantısıyla açılan Finans › Teminatlar (`/finans/teminatlar`) ekranında yapılması Uygulama
    ayrıntısıdır (geri alınabilir; §4.2 #13).
@@ -485,8 +498,8 @@ senaryo kontrolü, 18:00'de GM kararı. Adımların bu plan içindeki sırası v
    verir.
 10. GM (3 Ocak, 18:00): "devam/dur" kararını verir ve kayda yazdırır (YOL-D87, YOL-D157).
 
-**Çıkış kriterleri:** §5'teki bütün kontroller tamam (araç kontrolleri iki dosyada da var ve farksız, stok kg'de
-sayım ↔ ERP farkı 0; elle satırlar imzalı, Mikro ↔ sayım listesindeki her fark gerekçeli; `credits` satırı ilk
+**Çıkış kriterleri:** §5'teki bütün kontroller tamam (araç kontrolleri iki dosyada da var ve farksız, stok kg, adet
+ve etikette sayım ↔ ERP farkı 0; elle satırlar imzalı, Mikro ↔ sayım listesindeki her fark gerekçeli; `credits` satırı ilk
 haftaya kaldı diye kayıtlı); kritik yetki ihlali yok; yedek doğrulaması geçti; açılış onayları tamam;
 kalan eksikler geçici istisna kaydında.
 
@@ -647,13 +660,13 @@ bağlıdır. 24 Aralık'a yetişmeyen zorunlu iş için YOL-D140 kuralı ve `NEE
 | A3 | Açılış stok maliyeti giriş ekranı (tekil ve toplu) | Backend ucu var; ön yüzde yalnız onay kartı var | §4.2 #6, §6 adım 5, §8 adım 3 | Prova-1 maliyetsiz. Prova-2'ye yetişmezse YOL-D94/YOL-D140 kuralı uygulanır ve `NEEDS-SINAN` yazılır. |
 | A4 | Stok değeri ↔ 150/153 sistem kontrolü ve onayı durdurma (YOL-D92 tolerans ayarı) | Kodda yok | §5 stok değeri satırı, fark adımı 4 | MUH elle hesaplar, MUHM imzalar; fark varsa onaycı onaylamaz. |
 | A5 | Banka kredilerinde açılış tarihli, eski kullandırımlı kayıt | İP-04 kısmen (kasa/banka); kredi ekranı var, açılış tarihli giriş doğrulanmadı | §4.2 #14, §12 ilk hafta | İlk haftadan önce test ortamında bir kredi açılış tarihiyle denenir. Olmazsa YOL-D93'teki yol seçimi için `NEEDS-SINAN` yazılır. |
-| A6 | ERP toplam dışa aktarımı, mizan ↔ alt defter aracı, günlük fark raporu, ERP'de yazmayı durdurma mekanizması | İP-08, bekliyor (prova-2 için gerekli) | §5, §10.1 adım 2, §12 adım 2 | §5'teki elle toplamlar ve imzalı kanıtlar; durdurma için API'yi durdurma (insan kapısı). |
+| A6 | ERP toplam dışa aktarımı, mutabakat aracı raporunda kontrol (`kind`/`measure`) başına satır sayısı, mizan ↔ alt defter aracı, günlük fark raporu, ERP'de yazmayı durdurma mekanizması | İP-08, bekliyor (prova-2 için gerekli) | §5, §10.1 adım 2, §12 adım 2 | §5'teki elle toplamlar ve imzalı kanıtlar; satır sayıları hazırlayanca iki CSV'den çıkarılır (§5); durdurma için API'yi durdurma (insan kapısı). |
 | A7 | Geçici istisna iş kutusu ekranı | İP-10 K2 parçası, kodda yok | §11 | Paylaşımlı Excel (YOL-D146). |
 
 ## 15. Açık noktalar
 
 Bu runbook için sorulan `NEEDS-SINAN` listesinin (Issue #1189 yorum 7737784337) bütün maddeleri yanıtlandı
-(YOL-D145–YOL-D162; belgenin başındaki tur tablosu). Bu runbook'ta açık `NEEDS-SINAN` kalmadı. Yeni bir açık çıkarsa
+(YOL-D145–YOL-D163; belgenin başındaki tur tablosu). Bu runbook'ta açık `NEEDS-SINAN` kalmadı. Yeni bir açık çıkarsa
 Issue #1189'a `NEEDS-SINAN` olarak yazılır; yanıta kadar bu runbook tahminle doldurmaz.
 
 Önceden açık olanlar (bu belge kapatmaz): TCMB kur kaynağı ve elle kur (YOL-D114); outbox dağıtıcısının açılması
