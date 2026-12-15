@@ -311,6 +311,27 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 40 sterlinlik", "40")]
     [InlineData("SENTETIK 2 bin 500 TL", "2 bin")]
     [InlineData("SENTETIK 10K TL", "10")]
+    [InlineData("SENTETIK 40 lirasını ödedi", "40")]
+    [InlineData("SENTETIK 40 lirasına aldı", "40")]
+    [InlineData("SENTETIK 40 lirasından fazla", "40")]
+    [InlineData("SENTETIK 40 liralığı geldi", "40")]
+    [InlineData("SENTETIK 40 dolarlığa aldı", "40")]
+    [InlineData("SENTETIK 40 liradır", "40")]
+    [InlineData("SENTETIK 40 liraydı", "40")]
+    [InlineData("SENTETIK 40 dolardı", "40")]
+    [InlineData("SENTETIK 40 eurodur", "40")]
+    [InlineData("SENTETIK 40 TLydi", "40")]
+    [InlineData("SENTETIK 40 liraymış", "40")]
+    [InlineData("SENTETIK 40 liralığına", "40")]
+    [InlineData("SENTETIK 40 liralıktı", "40")]
+    [InlineData("SENTETIK 40 liram kaldı", "40")]
+    [InlineData("SENTETIK 40 liramız kaldı", "40")]
+    [InlineData("SENTETIK 40 liranız kaldı", "40")]
+    [InlineData("SENTETIK 40 Türk Lirasıdır", "40")]
+    [InlineData("SENTETIK 40 TLyse tamam", "40")]
+    [InlineData("SENTETIK 40 TLken aldık", "40")]
+    [InlineData("SENTETIK 40 TLcik kaldı", "40")]
+    [InlineData("SENTETIK 500  TL oldu", "500")]
     public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -321,6 +342,50 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.DoesNotContain(value, masked, StringComparison.Ordinal);
         Assert.Empty(session.Inspect(masked).Findings);
         Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect(text).Findings);
+    }
+
+    [Theory]
+    [InlineData("SENTETIK lirada bir artış var")]
+    [InlineData("SENTETIK dolarda kur yükseldi")]
+    [InlineData("SENTETIK 3 ayda biter")]
+    [InlineData("SENTETIK 5 ya da 6 kalem")]
+    public void A_currency_word_without_a_number_or_a_number_without_a_currency_still_goes(string text)
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        Assert.Equal(text, session.MaskFreeText(text));
+    }
+
+    [Fact]
+    public void Json_escapes_of_an_emoji_or_a_line_break_are_not_taken_for_a_product_code()
+    {
+        using var session = Session(AiEgressContentTypeV1.Product);
+
+        Assert.Empty(session.Inspect("{\"question\":\"SENTETIK \\ud83d\\ude00 siparis\\n5 adet\\t\\u0027x\"}").Findings);
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("{\"question\":\"SENTETIK AB120\\n\"}").Findings);
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 7 bin 3 kalem")]
+    [InlineData("SENTETIK 12.500 40")]
+    public void A_count_beside_an_amount_still_goes_while_amount_is_closed(string text)
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        Assert.Equal(text, session.MaskFreeText(text));
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 12.01.2027 5 adet")]
+    [InlineData("SENTETIK 1.250,00 3 kalem")]
+    [InlineData("SENTETIK 7 bin 3 kalem")]
+    [InlineData("SENTETIK 12.500 40")]
+    public void A_short_count_next_to_a_date_or_an_amount_is_not_a_number(string text)
+    {
+        using var session = Session();
+
+        Assert.Equal(text, session.MaskFreeText(text));
+        Assert.Empty(session.Inspect(text).Findings);
     }
 
     [Fact]
@@ -420,6 +485,9 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("Ankara Yolu No: 45 D: 3")]
     [InlineData("Ornek Koyu no:12")]
+    [InlineData("Ankara Yolu No 45 Bursa")]
+    [InlineData("Ankara Yolu, No 45 Bursa")]
+    [InlineData("Bursa Asfaltı No 45")]
     public void Door_and_flat_markers_are_still_an_address(string text)
     {
         using var session = Session();
@@ -433,6 +501,7 @@ public sealed class AiPersonalDataBoundaryTests
     [Theory]
     [InlineData("Sipariş No: 4512")]
     [InlineData("fatura no: 77")]
+    [InlineData("Sipariş No 45")]
     public void A_document_number_marker_is_not_an_address(string text)
     {
         using var session = Session();
@@ -447,6 +516,32 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("123 45.678 901")]
     [InlineData("532 1.234 567")]
     [InlineData("12.345 67 89")]
+    [InlineData("45.67.8901 234")]
+    [InlineData("123 45.67")]
+    [InlineData("31.12.2026 5321 234")]
+    [InlineData("532 12.34.567")]
+    [InlineData("0 532 12.34.567")]
+    [InlineData("Tel: 0 532 12.34.567")]
+    [InlineData("90 532 12.34.567")]
+    [InlineData("05.32.1234 567")]
+    [InlineData("53 21.23.4567")]
+    [InlineData("532 12/34/567")]
+    [InlineData("1 23.45.6789")]
+    [InlineData("12.12.2026 532 12.34.567")]
+    [InlineData("123 4.567")]
+    [InlineData("123 4.567,89")]
+    [InlineData("12.12.2026 532 123")]
+    [InlineData("532 123 12.12.2026")]
+    [InlineData("12-12-2026 532 123")]
+    [InlineData("532 12-34-567")]
+    [InlineData("5321 23.45.67")]
+    [InlineData("12345 67.89.01")]
+    [InlineData("1234 56.78.901")]
+    [InlineData("53 21 23.45.67")]
+    [InlineData("123 45.67.8901")]
+    [InlineData("12.01.2027 12 345")]
+    [InlineData("555 12.34")]
+    [InlineData("555 1.234")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();

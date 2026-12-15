@@ -165,6 +165,7 @@ public sealed partial class AiDocumentDraftServiceTests
 
         Assert.NotNull(reading);
         Assert.Null(reading.CounterpartyPartyId);
+        Assert.Equal("Sentetik Örnek Metal A.Ş.", reading.Document.CounterpartyName?.Value);
     }
 
     [Fact]
@@ -185,6 +186,23 @@ public sealed partial class AiDocumentDraftServiceTests
         Assert.Null(reading.Document.DocumentNumber);
         Assert.Null(reading.Document.CounterpartyName);
         Assert.Equal(["TRY"], Assert.Single(reading.Questions).Options);
+    }
+
+    [Theory]
+    [InlineData("cari-9")]
+    [InlineData("Cari - 9")]
+    [InlineData("[[ kisi:9 ]]")]
+    [InlineData("[[KISI : 9]]")]
+    [InlineData("CARİ-9")]
+    [InlineData("cari \u2013 9")]
+    [InlineData("CARI_9")]
+    [InlineData("CARI 9")]
+    [InlineData("[[kisi:9]")]
+    public void A_token_variant_is_never_used_as_a_value(string value)
+    {
+        Assert.True(ExternalModelAiDocumentReader.HoldsUnknownToken(value));
+        Assert.False(ExternalModelAiDocumentReader.HoldsUnknownToken("SENTETIK KUTU-40"));
+        Assert.False(ExternalModelAiDocumentReader.HoldsUnknownToken("SENTETIK ticari - 3 kalem"));
     }
 
     [Fact]

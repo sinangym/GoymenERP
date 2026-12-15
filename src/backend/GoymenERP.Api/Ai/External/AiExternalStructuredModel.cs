@@ -77,9 +77,9 @@ public sealed record AiStructuredExtractionResultV1(
 
 /// <summary>
 /// AI-D80: the provider-neutral structured-output caller shared by document extraction and the external composer.
-/// Primary = <see cref="AiExternalOptions.ActiveProvider"/>; only when the content could not leave toward it (it is not
-/// ready, or the transport has no egress) and a ready <see cref="AiExternalOptions.FallbackProvider"/> exists, the backup
-/// is tried once, so the content never reaches two processors. Every call is masked with the
+/// Primary = <see cref="AiExternalOptions.ActiveProvider"/>; only when it is not ready and a ready
+/// <see cref="AiExternalOptions.FallbackProvider"/> exists, the backup is tried once, so the content never reaches two
+/// processors and the planned processor is the one that serves. Every call is masked with the
 /// caller's AI-D78 session, images pass the local inspector, and the request goes through
 /// <see cref="AiExternalEgressGateV1"/>. No key, body or answer is logged.
 /// </summary>
@@ -142,8 +142,8 @@ public sealed partial class AiExternalStructuredModelV1(
     }
 
     /// <summary>
-    /// Runs the call on the primary; the backup is tried once only when the content did not leave toward the primary
-    /// (it was not ready, or the transport reported no egress before sending). Any answer from the primary, an error
+    /// Runs the call on the primary; the backup is tried once only when the primary was not ready (egress availability
+    /// is part of readiness, so nothing was built or sent). Any answer from the primary, an error
     /// status included, a timeout, a cut or oversized answer or a model refusal means the content reached it, so the
     /// content is not handed to a second processor. Never throws for a provider failure.
     /// </summary>
@@ -151,9 +151,9 @@ public sealed partial class AiExternalStructuredModelV1(
         AiPersonalDataMaskingSessionV1 session, CancellationToken cancellationToken = default)
     {
         var primary = await ExtractWithAsync(options.CurrentValue?.ActiveProvider, request, session, cancellationToken);
-        var contentDidNotReachPrimary = primary.Status == AiStructuredExtractionStatusV1.NotReady
-            || (primary.Status == AiStructuredExtractionStatusV1.Failed
-                && primary.FailureCode == AiExternalProviderFailuresV1.EgressUnavailable);
+        // Only a primary that was not ready (so nothing was built or sent) hands over to the backup: the processor the
+        // gateway reserved with (PlannedServedBy) is then always the one that receives the content.
+        var contentDidNotReachPrimary = primary.Status == AiStructuredExtractionStatusV1.NotReady;
         var backup = options.CurrentValue?.FallbackProvider;
         if (!contentDidNotReachPrimary || string.IsNullOrWhiteSpace(backup)
             || string.Equals(backup, options.CurrentValue?.ActiveProvider, StringComparison.Ordinal))

@@ -388,6 +388,9 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>A digit run shorter than this is never a contact or identity number.</summary>
     private const int ContactNumberMinimumDigits = 7;
 
+    /// <summary>A lone count of at most this many digits beside a date or an amount is a quantity, not part of a number.</summary>
+    private const int ShortCountMaximumDigits = 3;
+
     /// <summary>From this many digits a run is never treated as an amount or quantity (phone and identity lengths).</summary>
     private const int IdentityLengthDigits = 10;
 
@@ -429,11 +432,12 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>
     /// A line holding a Turkish address marker, matched on FOLDED text (lower case, Turkish letters to ASCII): mahalle,
     /// cadde, sokak, bulvar, apartman, site and their common abbreviations, door/floor/flat numbers ("no:", "d:", except
-    /// right after a document word such as "sipariş no:"), postal code. The
+    /// right after a document word such as "sipariş no:"; "no 45" without a colon right after a road word such as
+    /// "Ankara Yolu No 45"), postal code. The
     /// whole line is masked: a partial address is still personal data (fail-closed).
     /// </summary>
     [GeneratedRegex(
-        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|(?<=(?:yolu|yol|cadde(?:si)?|sokag?i|bulvari|caddesi|asfalti|asfalt|cevre\s+yolu|otoyolu)\s*,?\s+)no\.?\s*(?=[0-9])|(?<!(?:siparis|fatura|irsaliye|teklif|belge|evrak|fis|makbuz|dosya|referans|ref|stok|urun|kalem|seri|parti|lot|sevk|emri|emir|kayit|talep|proje|sozlesme|siparisi|faturasi|irsaliyesi)\s*\.?\s*)(?<!-)(?:no|d)\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
         RegexOptions.CultureInvariant)]
     internal static partial Regex AddressLinePattern();
 
@@ -520,13 +524,16 @@ public static partial class AiPersonalDataPatternsV1
         var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length < 2) return false;
         var consecutivePlainDigits = 0;
-        var hasPlainGroup = false;
+        var plainGroups = 0;
+        var plainDigits = 0;
+        var amountDigits = 0;
         foreach (var token in tokens)
         {
             if (token.All(char.IsAsciiDigit))
             {
                 if (token.Length > 1 && token[0] == '0') return false;
-                hasPlainGroup = true;
+                plainGroups++;
+                plainDigits += token.Length;
                 consecutivePlainDigits += token.Length;
                 if (consecutivePlainDigits >= ContactNumberMinimumDigits) return false;
                 continue;
@@ -534,10 +541,30 @@ public static partial class AiPersonalDataPatternsV1
 
             consecutivePlainDigits = 0;
             if (!IsFormattedValue(token)) return false;
+            // Only a real calendar date stays out of the count; anything else formatted counts toward a number length.
+            if (!IsCalendarDate(token)) amountDigits += token.Count(char.IsAsciiDigit);
         }
 
-        // A plain group mixed with formatted ones reaching a contact length reads as a contact or account number.
-        return !(hasPlainGroup && digits >= ContactNumberMinimumDigits);
+        if (plainGroups == 0) return true;
+        // From an identity length on, a run holding a plain group is never an amount or a count, dates included.
+        if (digits >= IdentityLengthDigits) return false;
+        // One short count written after a date or an amount ("12.01.2027 5", "1.250,00 3") is a quantity. A number's
+        // prefix comes first, so a short plain group in front is not exempt.
+        if (plainGroups == 1 && plainDigits <= ShortCountMaximumDigits && tokens[^1].All(char.IsAsciiDigit)) return true;
+        // Otherwise plain groups mixed with formatted ones reaching a contact length read as a contact or account number.
+        return plainDigits + amountDigits < ContactNumberMinimumDigits;
+    }
+
+    /// <summary>A date shape whose day and month are in range (day.month.year or year-month-day).</summary>
+    private static bool IsCalendarDate(string token)
+    {
+        if (!DateShapePattern().IsMatch(token)) return false;
+        var parts = token.Split(['.', '/', '-']);
+        if (parts.Length != 3) return false;
+        var yearFirst = parts[0].Length == 4;
+        var day = int.Parse(yearFirst ? parts[2] : parts[0], CultureInfo.InvariantCulture);
+        var month = int.Parse(parts[1], CultureInfo.InvariantCulture);
+        return day is >= 1 and <= 31 && month is >= 1 and <= 12;
     }
 
     /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>
