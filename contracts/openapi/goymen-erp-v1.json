@@ -355581,7 +355581,8 @@
       "FinanceTreasuryAccountKindV1": {
         "enum": [
           "Bank",
-          "Cash"
+          "Cash",
+          null
         ]
       },
       "FinanceTreasuryBalanceResponseV1": {
@@ -367521,6 +367522,16 @@
               },
               {
                 "$ref": "#/components/schemas/ManualBankPaymentPurpose"
+              }
+            ]
+          },
+          "treasuryKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FinanceTreasuryAccountKindV1"
               }
             ]
           }

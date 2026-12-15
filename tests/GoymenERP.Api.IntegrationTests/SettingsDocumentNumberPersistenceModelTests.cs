@@ -14,8 +14,8 @@ public sealed class SettingsDocumentNumberPersistenceModelTests
     public void The_number_series_and_operational_policy_migration_is_DDL_with_a_first_forward_fix_guard_and_matching_snapshot()
     {
         using var database = Create();
-        Assert.Equal(new[] { "20261116220424_AddDocumentNumberSeriesAndOperationalPolicies", "20261117001828_AddManufacturingProfileBaselineTransfers", "20261117085524_AddPurchaseInvoiceVariancePolicies", "20261117111242_AddWarehouseTransferScalePolicies", "20261117200733_AddFinanceDocumentNumberSeries", "20261117220044_AddFinancePolicyFamilies", "20261120101534_HardenWorkCenterSafetyBufferNullPairs", "20261122181548_AddWorkApprovalDurationPolicies", "20261122202227_AddLegalDeadlineCalendars", "20261122202350_AddAiGatewayPolicyAndBudgetLedger", "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit" },
-            database.Database.GetMigrations().TakeLast(12));
+        Assert.Equal(new[] { "20261116220424_AddDocumentNumberSeriesAndOperationalPolicies", "20261117001828_AddManufacturingProfileBaselineTransfers", "20261117085524_AddPurchaseInvoiceVariancePolicies", "20261117111242_AddWarehouseTransferScalePolicies", "20261117200733_AddFinanceDocumentNumberSeries", "20261117220044_AddFinancePolicyFamilies", "20261120101534_HardenWorkCenterSafetyBufferNullPairs", "20261122181548_AddWorkApprovalDurationPolicies", "20261122202227_AddLegalDeadlineCalendars", "20261122202350_AddAiGatewayPolicyAndBudgetLedger", "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries" },
+            database.Database.GetMigrations().TakeLast(13));
         Assert.False(database.Database.HasPendingModelChanges());
         var migration = new AddDocumentNumberSeriesAndOperationalPolicies();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
@@ -43,6 +43,27 @@ public sealed class SettingsDocumentNumberPersistenceModelTests
             Assert.Contains("[settings].[" + table + "] WHERE [Series] IN (5,6)", guard);
         Assert.All(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
             check => Assert.Contains("[Series] IN (1,2,3,4)", check.Sql));
+    }
+
+    [Fact]
+    public void Cash_series_widen_only_the_four_identity_checks_and_refuse_Down_while_a_cash_series_is_in_use()
+    {
+        // FNS-D209 (E-35): the cash receipt (7) and cash payment (8) series; no format is seeded.
+        using var database = Create();
+        Assert.False(database.Database.HasPendingModelChanges());
+        var migration = new AddCashDocumentNumberSeries();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is InsertDataOperation);
+        var checks = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToArray();
+        Assert.Equal(4, checks.Length);
+        Assert.All(checks, check => Assert.Contains("[Series] IN (1,2,3,4,5,6,7,8)", check.Sql));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52588", guard);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        foreach (var table in new[] { "DocumentNumberFormats", "DocumentNumberCounters", "DocumentNumberReservations", "DocumentNumberCancellations" })
+            Assert.Contains("[settings].[" + table + "] WHERE [Series] IN (7, 8)", guard);
+        Assert.All(migration.DownOperations.OfType<AddCheckConstraintOperation>(),
+            check => Assert.Contains("[Series] IN (1,2,3,4,5,6)", check.Sql));
     }
 
     [Fact]
