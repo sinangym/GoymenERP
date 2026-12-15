@@ -38,13 +38,13 @@ address only after a road word. Number runs follow one ordered rule table (`AiPe
 | # | The run leaves as it is when | Otherwise |
 |---|---|---|
 | A | (Sinan, Issue #1189 7731948908, P2-1 option A) three or more formatted amounts (thousands dots and/or a decimal part) followed by a unit or currency word, whatever the length ("12,50 13,40 14,30 TL", "1.250 2.500 3.750 adet") | — |
-| H | (hard invariant) it has fewer than ten digits, or exactly one 2000–2099 calendar date and one other group of fewer than seven digits ("15.01.2027 12500 adet") | a number, whatever the date, clock, unit, currency or list context; rules 0–7 apply only below ten digits |
+| H | (hard invariant) it has fewer than ten digits, or it is dated values: at least one 2000–2099 calendar date and otherwise nothing ("Vadeler 15.01.2027 15.02.2027"), one group of fewer than seven digits ("15.01.2027 12500 adet"), or formatted amounts of fewer than ten digits each followed by a unit or currency word ("15.01.2027 1.250.000,00 TL") | a number, whatever the date, clock, unit, currency or list context; rules 0–7 apply only below ten digits |
 | 0 | it is one count, ", " and one amount, below ten digits ("KUTU-40, 1.250,50 TL") | judged whole |
 | 1 | it has fewer than seven digits, or is a single amount or date | — |
 | 2 | — | seven consecutive plain digits, a plain group led by zero or an unformatted group make it a number |
 | 3 | formatted groups only: below seven digits; three or more comma-decimal prices below ten digits; two or more formatted amounts followed by a unit or currency word ("1.250 2.500 adet", "12,5 13,4 kg") | a number |
 | 4 | a calendar date and one count of at most four digits (five when a unit follows) | — |
-| 5 | — | from ten digits on, a run holding a plain group is a number |
+| 5 | — | (subsumed by H) |
 | 6 | one short count (three digits at most) written last, after a date or an amount | — |
 | 7 | plain and formatted digits together stay below seven | a number |
 
@@ -56,8 +56,9 @@ lists of ten or more digits without a unit or currency word, or with only two va
 "Tutarlar 1.250,00 2.400,00 TL"), two clock times without a date ("Vardiya 08.30 17.30"), a date with a two-digit year next to a
 four-digit count ("16.01.27 1250 adet"), and document numbers written with digit groups ("SP-2027-0145"). Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
-2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456") is not caught; below ten digits, a
-date followed by one clock time goes. The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
+2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts and a unit or
+currency word, is not caught; below ten digits, a date followed by one clock time goes, and so does a count followed by
+", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
 grouping of seven sample numbers (two to five groups, six separators plus comma-decimal and thousands forms, six
 contexts): 89 814 combinations must be masked or caught; the 72 combinations in the accepted list form are counted,
 not asserted. Identifiers the server writes itself (tool ids, versions, field
