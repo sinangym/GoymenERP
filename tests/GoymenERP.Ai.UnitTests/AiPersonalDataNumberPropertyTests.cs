@@ -24,7 +24,12 @@ public sealed class AiPersonalDataNumberPropertyTests
         "1234567890", // tax-number length
     ];
 
-    private static readonly string[] Separators = [" ", ".", ",", "/", "-", ", "];
+    private static readonly string[] Separators =
+    [
+        " ", ".", ",", "/", "-", ", ", " - ",
+        // Every other punctuation separator, with and without spaces around it.
+        ":", ";", "|", "*", "+", "~", "#", "\\", "=", "'", "\"", "!", "?", "&", "%", " : ", " | ",
+    ];
 
     private static readonly (string Prefix, string Suffix)[] Contexts =
     [

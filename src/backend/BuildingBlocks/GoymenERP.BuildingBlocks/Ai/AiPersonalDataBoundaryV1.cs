@@ -432,7 +432,7 @@ public static partial class AiPersonalDataPatternsV1
     private const int IbanMinimumDigits = 12;
 
     /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
-    [GeneratedRegex(@"(?:[0-9][\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]*){7,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[0-9][\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5:;|*+~#\\='""!?&%]*){7,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -446,11 +446,38 @@ public static partial class AiPersonalDataPatternsV1
     internal static partial Regex IbanPattern();
 
     /// <summary>
-    /// A run of digits joined by horizontal whitespace, dashes (any Unicode dash), dots, slashes or brackets, optionally
-    /// after a plus sign. No letter boundary: a number written right after or before a word is still a number.
+    /// A run of digits joined by horizontal whitespace, dashes (any Unicode dash), dots, slashes, brackets or any other
+    /// punctuation separator (<see cref="OtherSeparatorPattern"/>), optionally after a plus sign. No letter boundary: a
+    /// number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*[\-\p{Pd}./(),_\u00B7\u2219\u22C5][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*[\-\p{Pd}./(),_\u00B7\u2219\u22C5:;|*+~#\\='""!?&%][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
+
+    /// <summary>
+    /// A punctuation separator between two digit groups that is neither a dash, dot, slash, comma nor bracket
+    /// (":", ";", "|", "*", "+", "~", "#", "\", "=", quotes, "!", "?", "&amp;", "%"). Inside a run it only splits groups; the
+    /// colon of a clock time ("08:30") is kept by <see cref="SplitOtherSeparators"/>.
+    /// </summary>
+    [GeneratedRegex(@"(?<=[0-9])[^\S\r\n]*[:;|*+~#\\='""!?&%][^\S\r\n]*(?=[0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex OtherSeparatorPattern();
+
+    /// <summary>The colon of a two-digit clock time: an hour 00–23 not led by another digit, then minutes 00–59.</summary>
+    [GeneratedRegex(@"(?<![0-9])(?:[01][0-9]|2[0-3])\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ClockHourEndPattern();
+
+    [GeneratedRegex(@"\A[0-5][0-9](?![0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex ClockMinutesStartPattern();
+
+    /// <summary>
+    /// Every other punctuation separator becomes a space, so its groups are judged like space-separated groups; a clock
+    /// colon stays and the group reads as a clock time ("08:30").
+    /// </summary>
+    internal static string SplitOtherSeparators(string run) =>
+        OtherSeparatorPattern().Replace(run, match =>
+            match.Value == ":" && ClockHourEndPattern().IsMatch(run.AsSpan(0, match.Index).ToString())
+                && ClockMinutesStartPattern().IsMatch(run.AsSpan(match.Index + 1).ToString())
+                ? ":"
+                : " ");
 
     /// <summary>An amount or quantity shape: thousands groups of three and an optional decimal part (both conventions).</summary>
     [GeneratedRegex(@"\A(?:[0-9]{1,3}(?:([., ])[0-9]{3})(?:\1[0-9]{3})*(?:[.,][0-9]{1,4})?|(?:0|[1-9][0-9]{0,8})(?:[.,][0-9]{1,4})?)\z", RegexOptions.CultureInvariant)]
@@ -600,6 +627,7 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     private static bool IsBenignRun(string run, bool followedByMeasure, bool followedByClockMinutes = false)
     {
+        run = SplitOtherSeparators(run);
         // Rule A, Sinan's decision (Issue #1189, 7731948908, P2-1 option A): a list of at least three formatted amounts
         // ending with a unit or currency word is prices or quantities and goes whatever its length; the risk of a number
         // deliberately written that way is accepted.
@@ -711,7 +739,8 @@ public static partial class AiPersonalDataPatternsV1
             }
 
             consecutivePlainDigits = 0;
-            if (TimeOfDayPattern().IsMatch(token))
+            // A clock time may close a comma list ("08:30, 1.250 adet"); only its own digits count.
+            if (TimeOfDayPattern().IsMatch(token.TrimEnd(',', ';')))
             {
                 CountClockTime(token.Count(char.IsAsciiDigit), afterDate);
                 continue;

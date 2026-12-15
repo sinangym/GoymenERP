@@ -55,17 +55,22 @@ adet" goes, "Tutarlar 1.250,00 2.400,00 TL" is masked). Conscious losses (masked
 lists of ten or more digits without a unit or currency word, or with only two values ("1.250,00 2.400,00 3.150,00",
 "Tutarlar 1.250,00 2.400,00 TL"), two clock times without a date ("Vardiya 08.30 17.30"), a date with a two-digit year next to a
 four-digit count ("16.01.27 1250 adet"), three plain quantities separated by commas ("1250, 2500, 3750 adet"), a date
-range written with a hyphen ("15.01.2027-20.01.2027"), and document numbers written with digit groups ("SP-2027-0145").
-A formatted amount never starts with a zero unless it is a lone "0" before a decimal part ("0,50"), so a number led by
-its trunk zero never passes as an amount. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
+range written with a hyphen ("15.01.2027-20.01.2027"), a date next to an amount of seven or more digits without a unit
+or currency word ("15.01.2027 1.250.000"), two clock times joined by a dash ("Vardiya 08:30-17:30"), digit groups
+joined by other punctuation ("A1;2345;678"), and document numbers written with digit groups ("SP-2027-0145").
+Any punctuation between two digit groups (":", ";", "|", "*", "+", "~", "#", "\\", "=", quotes, "!", "?", "&", "%", as well
+as dashes, dots, slashes and commas) joins them into one run; only the colon of a two-digit clock time ("08:30") stays
+a clock time. A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
+("0,50"); a number written as three or more amounts that start with "0," still goes under rule A, the same accepted
+risk. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
 2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts of fewer than ten digits
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
 decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
 ", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
-grouping of seven sample numbers (two to five groups, six separators plus comma-decimal and thousands forms, eight
-contexts, with the date before or after the values): 119 728 combinations must be masked or caught, with no seven-digit
-stretch of the number left; the 120
+grouping of seven sample numbers (two to five groups, twenty-three separators plus comma-decimal and thousands forms,
+eight contexts, with the date before or after the values): 476 992 combinations must be masked or caught, with no
+seven-digit stretch of the number left; the 120
 combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the
 test itself, not copied from the production pattern). Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
