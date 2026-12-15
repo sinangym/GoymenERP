@@ -170,10 +170,50 @@ public sealed class ExpensePaymentPersistenceModelTests
         row.RecordApproval = ExpensePaymentRecordApprovals.Approved;
         row.ApprovedBy = row.RecordedBy;
         row.ApprovedAtUtc = DateTimeOffset.UnixEpoch;
-        row.Version = 2;
+        // The decision keeps the recorded version (Accounting binds to it); only the recorder as approver is refused here.
 
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
         Assert.Contains("[ApprovedBy] <> [RecordedBy]", FinanceDbContext.ExpensePaymentStatusCheck, StringComparison.Ordinal);
+    }
+
+    /// <summary>A record-first decision keeps the recorded version Accounting binds to; stepping it is refused at the guard.</summary>
+    [Fact]
+    public void A_record_first_decision_keeps_the_recorded_version_at_the_save_guard()
+    {
+        ExpensePaymentRow Pending(FinanceDbContext context)
+        {
+            var row = Draft();
+            row.Status = 2;
+            row.RecordApproval = ExpensePaymentRecordApprovals.Pending;
+            row.RecordedBy = "SENTETIK-recorder";
+            row.RecordedAtUtc = DateTimeOffset.UnixEpoch;
+            row.PaymentConfirmed = true;
+            context.ExpensePayments.Add(row);
+            context.SaveChanges();
+            row.RecordApproval = ExpensePaymentRecordApprovals.Approved;
+            row.ApprovedBy = "SENTETIK-checker";
+            row.ApprovedAtUtc = DateTimeOffset.UnixEpoch;
+            return row;
+        }
+
+        FinanceDbContext InMemory()
+        {
+            var company = new CompanyContext();
+            company.Set(Company);
+            return new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+                .UseInMemoryDatabase($"expense-record-first-version-{Guid.NewGuid():N}").Options, company);
+        }
+
+        using (var stepped = InMemory())
+        {
+            Pending(stepped).Version = 2;
+            Assert.Throws<InvalidOperationException>(() => stepped.SaveChanges());
+        }
+
+        using var kept = InMemory();
+        var row = Pending(kept);
+        kept.SaveChanges();
+        Assert.Equal((1L, ExpensePaymentRecordApprovals.Approved), (row.Version, row.RecordApproval));
     }
 
     [Fact]

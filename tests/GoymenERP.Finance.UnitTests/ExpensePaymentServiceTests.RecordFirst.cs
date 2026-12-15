@@ -104,9 +104,13 @@ public sealed partial class ExpensePaymentServiceTests
         Assert.Equal((ExpensePaymentRecordApprovals.Approved, "checker", "recorder", "maker"),
             (row.RecordApproval, row.ApprovedBy, row.RecordedBy, row.PreparedBy));
         // FNS-D224: only the record's event; the approval publishes nothing new.
-        Assert.Equal(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded,
-            Assert.Single(await verify.OutboxMessages.ToListAsync()).EventType);
+        var published = Assert.Single(await verify.OutboxMessages.ToListAsync());
+        Assert.Equal(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, published.EventType);
         Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
+        // The approval keeps the recorded version the event (and the Accounting binding) names (#1441's rule).
+        Assert.Equal((recorded.Version, recorded.Version),
+            (approved.Resource.Version, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(published.AggregateVersion, row.Version);
     }
 
     [Fact]
@@ -167,7 +171,11 @@ public sealed partial class ExpensePaymentServiceTests
         Assert.Equal((ExpensePaymentRecordApprovalStatusV1.Rejected, "checker", DecisionDay, (DateTimeOffset?)DecisionNoon),
             (reversed.RecordApproval!.Status, reversed.RecordApproval.DecidedBy, reversed.RecordApproval.ReversalOn,
                 reversed.RecordApproval.DecidedAtUtc));
-        Assert.Equal(row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), reversed.Version);
+        // The rejection keeps the recorded version: the record's event, the Accounting binding and the counter name the same one.
+        Assert.Equal((recorded.Version, recorded.Version),
+            (row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), reversed.Version));
+        var recordedEvent = Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRecorded);
+        Assert.Equal(recordedEvent.AggregateVersion, counter.AggregateVersion);
     }
 
     [Theory]

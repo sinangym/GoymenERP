@@ -21,7 +21,7 @@ public sealed class WorkRecordedExpensePaymentDecisionHostTests
     private static ExpensePaymentView Value(bool approve) => new(Id, Company, ExpensePaymentStatus.Recorded,
         new ExpensePaymentPreparation(ExpensePaymentSourceKind.Cash, Cash, Item, new MoneyText("125.00", Currency),
             new ProfileReference("SENTETIK", "1"), new DateOnly(2026, 12, 14), null, null, "SENTETIK gider"),
-        Preparer, At.AddHours(-2), approve ? Actor : null, approve ? At.AddHours(1) : null, Recorder, At, true, "3",
+        Preparer, At.AddHours(-2), approve ? Actor : null, approve ? At.AddHours(1) : null, Recorder, At, true, "2",
         RecordApproval: new ExpensePaymentRecordApprovalView(
             approve ? ExpensePaymentRecordApprovalStatusV1.Approved : ExpensePaymentRecordApprovalStatusV1.Rejected,
             Actor, At.AddHours(1), approve ? null : Reason, approve ? null : new DateOnly(2026, 12, 15)));
@@ -35,7 +35,8 @@ public sealed class WorkRecordedExpensePaymentDecisionHostTests
     {
         var run = new Rig();
         run.Source.Pending = !replay;
-        run.Source.Version = replay ? "3" : "2";
+        // A decided payment keeps its recorded version (Accounting binds to it), so a replay reads the same version.
+        run.Source.Version = "2";
         run.Owner.Answer = new(CommandOutcome.Succeeded, Value(approve), replay, replay ? "SENTETIK-original" : "SENTETIK-work", []);
 
         var preview = await run.Host.PreviewAsync(run.Source.Kind, Id, default);

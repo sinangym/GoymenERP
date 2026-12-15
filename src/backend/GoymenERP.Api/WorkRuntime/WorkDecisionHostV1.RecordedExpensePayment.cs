@@ -78,7 +78,8 @@ public sealed partial class WorkDecisionHostV1
             || approval.DecidedAtUtc is not { } decidedAt || decidedAt == default || decidedAt.Offset != TimeSpan.Zero
             || decidedAt < snapshot.Item.WaitingSinceUtc
             || view.RecordedBy != snapshot.Item.PreparedBy
-            || view.Version != (long.Parse(request.ExpectedVersion, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture)
+            // The decided payment keeps its recorded version (Accounting binds to it).
+            || view.Version != request.ExpectedVersion
             || (request.Approve
                 ? view.ApprovedBy != actor || approval.RejectionReason is not null || approval.ReversalOn is not null
                 : view.ApprovedBy is not null || approval.RejectionReason != request.Reason || approval.ReversalOn is null)

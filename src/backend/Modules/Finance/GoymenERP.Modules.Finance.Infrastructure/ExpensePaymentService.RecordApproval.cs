@@ -151,7 +151,10 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
             row.RecordApproval = ExpensePaymentRecordApprovals.Rejected;
         }
 
-        row.Version = checked(row.Version + 1);
+        // The decided payment keeps its recorded version (the cash transfer approval's rule, #1441): the recorded event, the
+        // Accounting journal binding and the counter event all name it, so a decision never moves the version Accounting reads.
+        // One decision only: a second one finds the payment no longer pending. Two deciders racing on the same row meet in the
+        // SERIALIZABLE transaction (one is the deadlock victim and answers unavailable), never as two decisions.
         var view = View(row, stored);
         var result = new ExpensePaymentCommandResult(CommandOutcome.Succeeded, view, IsReplay: false, context.CorrelationId, []);
         AddCommand(context, commandName, keyHash, payloadHash, row.Id, result, now);

@@ -3231,7 +3231,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     {
         var originalStatus = (int)entry.OriginalValues[nameof(ExpensePaymentRow.Status)]!;
         var originalVersion = (long)entry.OriginalValues[nameof(ExpensePaymentRow.Version)]!;
-        if (current.Version != originalVersion + 1)
+        var originalOrder = (int?)entry.OriginalValues[nameof(ExpensePaymentRow.RecordApproval)];
+        // A record-first decision keeps the recorded version (Accounting binds to it); every other transition steps it by one.
+        var deciding = originalStatus == ExpensePaymentStatuses.Recorded && originalOrder == ExpensePaymentRecordApprovals.Pending;
+        if (current.Version != (deciding ? originalVersion : originalVersion + 1))
         {
             return false;
         }
@@ -3247,7 +3250,6 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             return Only(ExpensePaymentPreparationColumns);
         }
 
-        var originalOrder = (int?)entry.OriginalValues[nameof(ExpensePaymentRow.RecordApproval)];
         if (originalOrder is not null)
         {
             // FNS-D208 record-first: Draft -> Recorded (Pending), then one decision by someone other than the preparer and the
