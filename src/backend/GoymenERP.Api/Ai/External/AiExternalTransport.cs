@@ -61,6 +61,9 @@ public sealed class AiExternalProviderException(string failureCode)
     : Exception($"External AI provider call failed: {failureCode}.")
 {
     public string FailureCode { get; } = failureCode;
+
+    /// <summary>Units the provider reported for a call that still failed (e.g. an answer outside the schema).</summary>
+    public int UsageUnits { get; init; }
 }
 
 /// <summary>

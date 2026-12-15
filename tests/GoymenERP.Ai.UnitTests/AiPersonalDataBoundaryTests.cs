@@ -247,7 +247,7 @@ public sealed class AiPersonalDataBoundaryTests
 
     public static TheoryData<string> GeneratedDigitRuns()
     {
-        // Synthetic digit runs (a leading 5, then zeros) cut into groups that are neither thousands formatting nor dates,
+        // Synthetic digit runs cut into groups that are neither thousands formatting nor dates,
         // joined by every separator the legacy screen knew. Each one is a legacy finding.
         int[][] groupings =
         [
@@ -259,15 +259,176 @@ public sealed class AiPersonalDataBoundaryTests
         {
             foreach (var separator in new[] { " ", "-", "/", " - " })
             {
-                var groups = grouping.Select((size, index) => (index == 0 ? "5" : "0") + new string('0', size - 1));
-                var run = string.Join(separator, groups);
-                // Calendar dates are a conscious exception (AI-D78: dates go out).
-                if (System.Text.RegularExpressions.Regex.IsMatch(run, @"\A[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}\z")) continue;
-                data.Add(run);
+                // Two families: later groups led by a zero, and groups with no leading zero at all (mixed digits).
+                var zeroLed = grouping.Select((size, index) => (index == 0 ? "5" : "0") + new string('0', size - 1));
+                var mixed = grouping.Select((size, index) =>
+                    string.Concat(Enumerable.Range(0, size).Select(position => (char)('1' + (index + position) % 9))));
+                foreach (var run in new[] { string.Join(separator, zeroLed), string.Join(separator, mixed) })
+                {
+                    // Calendar dates are a conscious exception (AI-D78: dates go out).
+                    if (System.Text.RegularExpressions.Regex.IsMatch(run, @"\A[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}\z")) continue;
+                    data.Add(run);
+                }
             }
         }
 
         return data;
+    }
+
+    // Review round on option B: written and signed currency forms, the type word on either side, fixed order,
+    // structural identifiers, door/flat markers and mixed digit groups.
+    [Theory]
+    [InlineData("SENTETIK TL 1.250,00 odenecek", "1.250,00")]
+    [InlineData("SENTETIK USD 500 gonderildi", "500")]
+    [InlineData("SENTETIK 1.250 lira oldu", "1.250")]
+    [InlineData("SENTETIK 500 dolar oldu", "500")]
+    [InlineData("SENTETIK 300 euro oldu", "300")]
+    [InlineData("SENTETIK 200 avro oldu", "200")]
+    [InlineData("SENTETIK 50 sterlin oldu", "50")]
+    [InlineData("SENTETIK 1.000 Türk lirası oldu", "1.000")]
+    [InlineData("SENTETIK 1.250.-TL oldu", "1.250")]
+    [InlineData("SENTETIK 5 bin TL oldu", "5 bin")]
+    [InlineData("SENTETIK 1.250 tutarında fatura", "1.250")]
+    public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.DoesNotContain(value, masked, StringComparison.Ordinal);
+        Assert.Empty(session.Inspect(masked).Findings);
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect(text).Findings);
+    }
+
+    [Fact]
+    public void A_type_word_after_the_number_is_recognized_and_a_longer_word_is_not()
+    {
+        using var session = Session(AiEgressContentTypeV1.Margin);
+
+        Assert.DoesNotContain("12", session.MaskFreeText("SENTETIK 12 marj hedef"), StringComparison.Ordinal);
+        Assert.Equal("SENTETIK kargo 5 gunde gelir", session.MaskFreeText("SENTETIK kargo 5 gunde gelir"));
+    }
+
+    [Fact]
+    public void Product_and_unit_closed_still_let_a_plain_question_go()
+    {
+        using var session = Session(AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Unit);
+
+        Assert.Equal("SENTETIK stok durumu nedir", session.MaskFreeText("SENTETIK stok durumu nedir"));
+        Assert.Empty(session.Inspect("SENTETIK stok durumu nedir").Findings);
+        Assert.DoesNotContain("AB120", session.MaskFreeText("SENTETIK urun: AB120 lazim"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Declared_structural_terms_are_not_taken_for_closed_values_but_personal_data_still_counts()
+    {
+        const string content = "{\"question\":\"SENTETIK\",\"tools\":[{\"toolId\":\"decisions.lookup.v1\",\"version\":\"v1\",\"fields\":[\"set\",\"kg\"]}]}";
+        using var session = Session(AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Unit);
+
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect(content).Findings);
+        session.DeclareStructuralTerms(["decisions.lookup.v1", "v1", "set", "kg"]);
+        Assert.Empty(session.Inspect(content).Findings);
+        Assert.Contains(AiPersonalDataKindV1.Phone, session.Inspect(content + " 0500 000 00 00").Findings);
+    }
+
+    [Fact]
+    public void Quantity_and_unit_closed_together_mask_both_whatever_the_order()
+    {
+        using var forward = Session(AiEgressContentTypeV1.Quantity, AiEgressContentTypeV1.Unit);
+        using var backward = Session(AiEgressContentTypeV1.Unit, AiEgressContentTypeV1.Quantity);
+
+        foreach (var session in new[] { forward, backward })
+        {
+            var masked = session.MaskFreeText("SENTETIK 40 adet gelsin");
+            Assert.NotNull(masked);
+            Assert.DoesNotContain("40", masked, StringComparison.Ordinal);
+            Assert.DoesNotContain("adet", masked, StringComparison.Ordinal);
+            Assert.Empty(session.Inspect(masked).Findings);
+        }
+    }
+
+    [Fact]
+    public void A_masked_closed_value_seen_again_is_not_reported_as_a_name()
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        Assert.NotNull(session.MaskFreeText("SENTETIK toplam 900"));
+        Assert.DoesNotContain(AiPersonalDataKindV1.PersonName, session.Inspect("SENTETIK 900 adet").Findings);
+    }
+
+    [Theory]
+    [InlineData("Ankara Yolu No: 45 D: 3")]
+    [InlineData("Ornek Koyu no:12")]
+    public void Door_and_flat_markers_are_still_an_address(string text)
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText(text);
+
+        Assert.NotNull(masked);
+        Assert.Contains("[[adres:", masked, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Sipariş No: 4512")]
+    [InlineData("fatura no: 77")]
+    public void A_document_number_marker_is_not_an_address(string text)
+    {
+        using var session = Session();
+
+        Assert.DoesNotContain("[[adres:", session.MaskFreeText(text) ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("532 123 45.67")]
+    [InlineData("212 444 55.66")]
+    [InlineData("Hesap 12.345.678 901")]
+    [InlineData("123 45.678 901")]
+    [InlineData("532 1.234 567")]
+    public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
+    {
+        using var session = Session();
+
+        Assert.False(session.Inspect("SENTETIK " + run).IsClean);
+        var masked = session.MaskFreeText("SENTETIK " + run);
+        Assert.NotNull(masked);
+        Assert.Empty(session.Inspect(masked).Findings);
+    }
+
+    [Fact]
+    public void A_word_starting_with_sn_is_not_an_honorific()
+    {
+        using var session = Session();
+
+        Assert.Equal("SENTETIK snow test", session.MaskFreeText("SENTETIK snow test"));
+    }
+
+    [Fact]
+    public void Digits_outside_the_basic_plane_count_as_digits()
+    {
+        var zero = char.ConvertFromUtf32(0x1E950);
+        var five = char.ConvertFromUtf32(0x1E955);
+        var run = zero + five + string.Concat(Enumerable.Repeat(zero, 9));
+        using var session = Session();
+
+        Assert.False(session.Inspect("SENTETIK " + run).IsClean);
+    }
+
+    [Fact]
+    public void Restore_json_walks_objects_inside_arrays_and_objects()
+    {
+        using var session = Session();
+        var masked = session.MaskFreeText("Sayın Örnekoğlu");
+        Assert.NotNull(masked);
+
+        var json = "{\"items\":[{\"name\":\"" + masked + "\",\"n\":null,\"q\":[1,{\"x\":\"" + masked + "\"}]}],\"o\":{\"k\":true}}";
+        var restored = System.Text.Json.Nodes.JsonNode.Parse(session.RestoreJson(json, out var unknown))!;
+
+        Assert.Equal(0, unknown);
+        Assert.Equal("Sayın Örnekoğlu", restored["items"]![0]!["name"]!.GetValue<string>());
+        Assert.Equal("Sayın Örnekoğlu", restored["items"]![0]!["q"]![1]!["x"]!.GetValue<string>());
+        Assert.True(restored["o"]!["k"]!.GetValue<bool>());
     }
 
     [Theory]

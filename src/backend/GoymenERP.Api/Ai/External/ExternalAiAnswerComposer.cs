@@ -44,6 +44,8 @@ public sealed class ExternalAiAnswerComposer(
 
     public AiModelPlacementV1 Placement => AiModelPlacementV1.Cloud;
 
+    public string? PlannedServedBy() => model.PlannedServedBy();
+
     public async Task<AiComposedTextV1> ComposeAsync(AiComposeRequestV1 request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -67,16 +69,19 @@ public sealed class ExternalAiAnswerComposer(
             new AiStructuredExtractionRequestV1(SystemInstruction, user.ToString(), [], SchemaName, AnswerSchema),
             session, cancellationToken);
         if (result.Status != AiStructuredExtractionStatusV1.Extracted || result.Answer is not { } answer)
-            throw new AiExternalProviderException(result.FailureCode ?? AiExternalProviderFailuresV1.NotReady);
+            throw new AiExternalProviderException(result.FailureCode ?? AiExternalProviderFailuresV1.NotReady)
+            {
+                UsageUnits = Math.Max(0, result.UsageUnits),
+            };
 
         var text = answer["text"] is JsonValue value && value.TryGetValue<string>(out var read) ? read : null;
         if (string.IsNullOrWhiteSpace(text) || answer["citedSources"] is not JsonArray cited)
-            throw new AiExternalProviderException(AiExternalProviderFailuresV1.MalformedResponse);
+            throw new AiExternalProviderException(AiExternalProviderFailuresV1.MalformedResponse) { UsageUnits = Math.Max(0, result.UsageUnits) };
         var numbers = new List<int>();
         foreach (var item in cited)
         {
             if (item is JsonValue number && number.TryGetValue<int>(out var n)) numbers.Add(n);
-            else throw new AiExternalProviderException(AiExternalProviderFailuresV1.MalformedResponse);
+            else throw new AiExternalProviderException(AiExternalProviderFailuresV1.MalformedResponse) { UsageUnits = Math.Max(0, result.UsageUnits) };
         }
 
         return new AiComposedTextV1(text, numbers.Distinct().ToArray(), result.UsageUnits) { ServedBy = result.ServedBy };

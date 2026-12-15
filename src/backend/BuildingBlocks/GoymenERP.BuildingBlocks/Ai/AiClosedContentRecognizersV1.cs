@@ -6,17 +6,32 @@ namespace GoymenERP.BuildingBlocks.Ai;
 /// <summary>
 /// AI-D78 / S10 / S12 and Sinan's answer to P2-a (Issue #1189, "Tanınanı maskele, gerisi gitsin"): when the
 /// administrator closes a content type, its values are masked wherever they can be recognized in text — an amount with
-/// a currency sign, a ratio with a percent sign, a number written next to the type's own word, a unit word, a product
-/// code, a date — and the rest of the text still leaves. Personal-data masking is unchanged and runs independently. A
-/// value written without any recognizable sign is not caught; that residual risk stays with the company (S10/S12).
-/// Every pattern runs on FOLDED text (lower case, Turkish letters to ASCII) with issued tokens hidden, so a token's own
-/// digits are never taken for a value.
+/// a currency sign, code or word (before or after it), a ratio with a percent sign, a number written next to the type's
+/// own word (before or after it), a unit word, a product code, a date — and the rest of the text still leaves. Personal
+/// data masking is unchanged and runs independently. A value written without any recognizable sign is not caught; that
+/// residual risk stays with the company (S10/S12). Every pattern runs on FOLDED text (lower case, Turkish letters to
+/// ASCII) with issued tokens and declared structural terms hidden, so neither a token's digits nor a tool identifier is
+/// ever taken for a value.
 /// </summary>
 public static partial class AiClosedContentRecognizersV1
 {
     private const string Number = @"[-+]?[0-9](?:[0-9.,  ]*[0-9])?";
 
-    [GeneratedRegex(@"(?:[₺$€£]\s?" + Number + @")|(?:" + Number + @"\s?(?:[₺$€£]|(?<![a-z])(?:tl|try|usd|eur|gbp)(?![a-z])))", RegexOptions.CultureInvariant)]
+    /// <summary>A number with an optional ".-" ending and an optional magnitude word ("5 bin").</summary>
+    private const string Amount = Number + @"(?:[.,]-)?(?:\s?(?:bin|milyon|milyar)(?![\p{L}]))?";
+
+    private const string CurrencyWord =
+        @"(?:tl|try|usd|eur|gbp|(?:turk\s+)?lira(?:si|yi|ya|dan)?|dolar(?:i|a|dan)?|euro(?:yu|ya|dan)?|avro(?:yu|ya|dan)?|sterlin(?:i|e|den)?)(?![\p{L}])";
+
+    private const string Currency = @"(?:[₺$€£]|(?<![\p{L}])" + CurrencyWord + ")";
+
+    /// <summary>Common Turkish suffixes a type word may carry ("tutarında", "bakiyesi"); anything else is another word.</summary>
+    private const string Suffix =
+        "(?:i|u|in|un|ini|unu|inin|unun|a|e|ya|ye|da|de|ta|te|dan|den|tan|ten|inda|unda|indan|undan|ina|una|lar|ler|lari|leri|si|su|sinin|sunun|sina|suna|sinda|sunda|yla|yle|la|le|li|lu|lik|luk)?";
+
+    private const string UnitWords = @"adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|boy|rulo|plaka|takim|set";
+
+    [GeneratedRegex(@"(?:" + Currency + @"\s?" + Amount + @")|(?:" + Amount + @"\s?-?" + Currency + ")", RegexOptions.CultureInvariant)]
     private static partial Regex CurrencyAmount();
 
     [GeneratedRegex(@"(?:%\s?" + Number + @")|(?:" + Number + @"\s?%)", RegexOptions.CultureInvariant)]
@@ -25,8 +40,6 @@ public static partial class AiClosedContentRecognizersV1
     [GeneratedRegex(@"(?<![0-9])(?:[0-9]{1,2}[./\-][0-9]{1,2}[./\-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])|(?<![0-9])[0-9]{1,2}\s+(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)(?:\s+[0-9]{2,4})?", RegexOptions.CultureInvariant)]
     private static partial Regex DateValue();
 
-    private const string UnitWords = @"adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|boy|rulo|plaka|takim|set";
-
     [GeneratedRegex(@"(?<![\p{L}])(?:" + UnitWords + @")(?![\p{L}])", RegexOptions.CultureInvariant)]
     private static partial Regex UnitWord();
 
@@ -34,8 +47,16 @@ public static partial class AiClosedContentRecognizersV1
     private static partial Regex QuantityBeforeUnit();
 
     /// <summary>A code token holding letters and digits (product code, dimension code).</summary>
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?=[\p{L}\p{N}\-_/.x]*\p{L})(?=[\p{L}\p{N}\-_/.x]*\p{N})[\p{L}\p{N}](?:[\p{L}\p{N}\-_/.]*[\p{L}\p{N}])?(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?=[\p{L}\p{N}\-_/.]*\p{L})(?=[\p{L}\p{N}\-_/.]*\p{N})[\p{L}\p{N}](?:[\p{L}\p{N}\-_/.]*[\p{L}\p{N}])?(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
     private static partial Regex ProductCode();
+
+    /// <summary>The fixed order: a quantity is read before its unit word is masked, amounts before codes.</summary>
+    private static readonly AiEgressContentTypeV1[] Order =
+    [
+        AiEgressContentTypeV1.Quantity, AiEgressContentTypeV1.Amount, AiEgressContentTypeV1.Balance,
+        AiEgressContentTypeV1.ContractPrice, AiEgressContentTypeV1.Margin, AiEgressContentTypeV1.Ratio,
+        AiEgressContentTypeV1.Date, AiEgressContentTypeV1.Product, AiEgressContentTypeV1.Unit,
+    ];
 
     private static readonly Dictionary<AiEgressContentTypeV1, string> Keywords = new()
     {
@@ -50,37 +71,58 @@ public static partial class AiClosedContentRecognizersV1
         [AiEgressContentTypeV1.Unit] = "birim",
     };
 
-    private static readonly Dictionary<AiEgressContentTypeV1, Regex> KeywordValues = Keywords.ToDictionary(
+    private static readonly Dictionary<AiEgressContentTypeV1, Regex[]> KeywordValues = Keywords.ToDictionary(
         pair => pair.Key,
-        pair => new Regex(
-            @"(?<![\p{L}])(?:" + pair.Value + @")\p{L}*(?:\s*[:=]\s*|\s+(?:\p{L}+\s+){0,2})(?<v>"
-            + (pair.Key is AiEgressContentTypeV1.Product or AiEgressContentTypeV1.Unit ? @"[^\s,;]+" : Number + @"(?:\s?(?:%|tl|try|usd|eur|gbp|[₺$€£]))?")
-            + ")",
-            RegexOptions.CultureInvariant | RegexOptions.Compiled));
+        pair => KeywordPatterns(pair.Key, "(?<![\\p{L}])(?:" + pair.Value + ")" + Suffix + "(?![\\p{L}])"));
+
+    private static Regex[] KeywordPatterns(AiEgressContentTypeV1 type, string word)
+    {
+        const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.Compiled;
+        if (type is AiEgressContentTypeV1.Product or AiEgressContentTypeV1.Unit)
+        {
+            // A free word after "ürün"/"birim" is a value only when it is set off ("ürün: X") or reads as a code.
+            return
+            [
+                new Regex(word + @"\s*[:=]\s*(?<v>[^\s,;#]+)", options),
+                new Regex(word + @"\s+(?<v>(?=[^\s,;#]*[0-9])[^\s,;#]+)", options),
+            ];
+        }
+
+        var value = "(?<v>" + Amount + @"(?:\s?(?:%|" + Currency + "))?)";
+        return
+        [
+            // The nearest number after the word (up to two words between), or the number right before it.
+            new Regex(word + @"(?:\s*[:=]\s*|\s+(?:\p{L}+\s+){0,2}?)" + value, options),
+            new Regex("(?<v>" + Amount + @")(?:\s?(?:%|" + Currency + @"))?\s+" + word, options),
+        ];
+    }
 
     /// <summary>Masks every recognizable value of every closed type; the rest of the text is returned unchanged.</summary>
-    public static string Mask(string text, AiEgressContentSwitchesV1 switches, Func<string, string> token)
+    public static string Mask(string text, AiEgressContentSwitchesV1 switches, Func<string, string> token,
+        IReadOnlyCollection<string>? structuralTerms = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(switches);
         ArgumentNullException.ThrowIfNull(token);
         var result = text;
-        foreach (var type in switches.Closed)
+        foreach (var type in Order.Where(switches.Closed.Contains))
         {
             foreach (var (pattern, group) in Recognizers(type))
-                result = Replace(result, pattern, group, token);
+                result = Replace(result, pattern, group, token, structuralTerms);
         }
 
         return result;
     }
 
     /// <summary>True when a recognizable value of a closed type is still present (the gate's residual check).</summary>
-    public static bool ContainsClosedValue(string text, AiEgressContentSwitchesV1 switches)
+    public static bool ContainsClosedValue(string text, AiEgressContentSwitchesV1 switches,
+        IReadOnlyCollection<string>? structuralTerms = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(switches);
-        var folded = Hidden(text);
-        return switches.Closed.Any(type => Recognizers(type).Any(recognizer => recognizer.Pattern.IsMatch(folded)));
+        var folded = Hidden(text, structuralTerms);
+        return Order.Where(switches.Closed.Contains)
+            .Any(type => Recognizers(type).Any(recognizer => recognizer.Pattern.IsMatch(folded)));
     }
 
     private static IEnumerable<(Regex Pattern, string? Group)> Recognizers(AiEgressContentTypeV1 type)
@@ -110,16 +152,34 @@ public static partial class AiClosedContentRecognizersV1
                 break;
         }
 
-        if (KeywordValues.TryGetValue(type, out var keyword)) yield return (keyword, "v");
+        if (KeywordValues.TryGetValue(type, out var keywords))
+        {
+            foreach (var keyword in keywords) yield return (keyword, "v");
+        }
     }
 
-    /// <summary>Folded copy with issued tokens replaced by opaque placeholders of the same length.</summary>
-    private static string Hidden(string text) =>
-        AiTurkishTextV1.Fold(AiPersonalDataPatternsV1.TokenPattern().Replace(text, match => new string('#', match.Length)));
-
-    private static string Replace(string text, Regex pattern, string? group, Func<string, string> token)
+    /// <summary>
+    /// Folded copy with issued tokens and declared structural terms (tool identifiers, versions, field names the server
+    /// itself writes) replaced by opaque placeholders of the same length.
+    /// </summary>
+    private static string Hidden(string text, IReadOnlyCollection<string>? structuralTerms)
     {
-        var folded = Hidden(text);
+        var hidden = AiPersonalDataPatternsV1.TokenPattern().Replace(text, match => new string('#', match.Length));
+        var folded = AiTurkishTextV1.Fold(hidden);
+        if (structuralTerms is not { Count: > 0 }) return folded;
+        foreach (var term in structuralTerms.Where(term => !string.IsNullOrWhiteSpace(term)).Select(AiTurkishTextV1.Fold).Distinct())
+        {
+            folded = Regex.Replace(folded, @"(?<![\p{L}\p{N}])" + Regex.Escape(term) + @"(?![\p{L}\p{N}])",
+                match => new string('#', match.Length), RegexOptions.CultureInvariant);
+        }
+
+        return folded;
+    }
+
+    private static string Replace(string text, Regex pattern, string? group, Func<string, string> token,
+        IReadOnlyCollection<string>? structuralTerms)
+    {
+        var folded = Hidden(text, structuralTerms);
         var spans = pattern.Matches(folded)
             .Select(match => group is null ? (match.Index, match.Length) : (match.Groups[group].Index, match.Groups[group].Length))
             .Where(span => span.Item2 > 0)
