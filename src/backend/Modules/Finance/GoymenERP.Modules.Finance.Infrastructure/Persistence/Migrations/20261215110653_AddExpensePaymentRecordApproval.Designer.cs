@@ -1703,6 +1703,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(20)");
 
                     b.Property<int?>("RecordApproval")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<DateTimeOffset?>("RecordedAtUtc")

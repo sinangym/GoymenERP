@@ -1324,6 +1324,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.PreparedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        // FNS-D208/D213 (#1445 review B P3-1): an after-record decision keeps the version, so the decision state is a
+        // concurrency token too; a second decider's update then matches no row even outside a Serializable read.
+        entity.Property(x => x.RecordApproval).IsConcurrencyToken();
         entity.HasIndex(x => new { x.CompanyId, x.PreparedAtUtc, x.Id });
         // The cash passivation reading asks whether a recorded cash payment names the account.
         entity.HasIndex(x => new { x.CompanyId, x.SourceKind, x.TreasuryAccountId, x.Status });

@@ -39,6 +39,8 @@ public sealed class ExpensePaymentPersistenceModelTests
         Assert.DoesNotContain(design.GetProperties(), property => property.ClrType == typeof(decimal));
         Assert.Equal(typeof(Guid), design.FindProperty(nameof(ExpensePaymentRow.ExpenseItemId))!.ClrType);
         Assert.True(design.FindProperty(nameof(ExpensePaymentRow.Version))!.IsConcurrencyToken);
+        // FNS-D208/D213: a decision keeps the version, so its state is the token that refuses a second decider.
+        Assert.True(design.FindProperty(nameof(ExpensePaymentRow.RecordApproval))!.IsConcurrencyToken);
         Assert.False(design.FindProperty(nameof(ExpensePaymentRow.Description))!.IsNullable);
         Assert.Equal(1000, design.FindProperty(nameof(ExpensePaymentRow.Description))!.GetMaxLength());
 

@@ -121,7 +121,8 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
         // FNS-D204 / FNS-D208 / FNS-D213: the decider is never the recorder (ordinal, as the database's BIN2 check) ...
         if (string.Equals(row.RecordedBy, context.ActorId, StringComparison.Ordinal))
             return Refused(context, CommandOutcome.ValidationFailed, Issue("approval", DeciderIsRecorderCode));
-        // ... nor the preparer or a reviser of the draft (FNS-D118: everyone who prepared it is on the preparer's side).
+        // ... nor the preparer or a reviser of the draft (FNS-D231 for the approval; FNS-D118: everyone who prepared it is on the
+        // preparer's side). The same exclusion on the rejection is the conservative reading and stays NEEDS-SINAN.
         var revisedByDecider = string.Equals(row.PreparedBy, context.ActorId, StringComparison.Ordinal)
             || await RevisedByAsync(row.Id, context.ActorId, cancellationToken);
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterRevisers) return afterRevisers;
@@ -154,7 +155,8 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
         // The decided payment keeps its recorded version (the cash transfer approval's rule, #1441): the recorded event, the
         // Accounting journal binding and the counter event all name it, so a decision never moves the version Accounting reads.
         // One decision only: a second one finds the payment no longer pending. Two deciders racing on the same row meet in the
-        // SERIALIZABLE transaction (one is the deadlock victim and answers unavailable), never as two decisions.
+        // SERIALIZABLE transaction (one is the deadlock victim and answers unavailable), never as two decisions; RecordApproval
+        // is also a concurrency token, so a decision saved over a payment that is no longer pending matches no row.
         var view = View(row, stored);
         var result = new ExpensePaymentCommandResult(CommandOutcome.Succeeded, view, IsReplay: false, context.CorrelationId, []);
         AddCommand(context, commandName, keyHash, payloadHash, row.Id, result, now);

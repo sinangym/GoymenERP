@@ -371,8 +371,6 @@ public sealed partial class ExpensePaymentService(
         AddCommand(context, RecordCommand, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, row, envelopes.Record, "finance.expense-payment.recorded.v1", "Record",
             versionBefore, before);
-        // The financial-movement event names the separately approved payment; a record-first payment publishes it when its
-        // after-record approval is given (ApproveRecordedAsync), and a rejected one never.
         // FNS-D224: the accounting event is published at the record in both orders (record-first: still pending approval).
         FinanceFinancialMovementOutboxV1.Expense(dbContext, context, View(row));
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave) return beforeSave;
