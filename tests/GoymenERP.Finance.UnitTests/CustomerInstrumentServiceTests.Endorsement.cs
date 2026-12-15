@@ -24,7 +24,8 @@ public sealed partial class CustomerInstrumentServiceTests
     public async Task An_endorsement_closes_the_receivable_and_the_supplier_debt_once_and_its_dishonour_reopens_both_once()
     {
         await using var run = new Run();
-        await run.SeedOpenItemAsync("1000.00");
+        // SINAN-CEVAP 7697199223 item 3: the bounced cheque (no item of its own) counts at most the readable open receivable.
+        await run.SeedOpenItemAsync("1000.00", FinanceOpenItemSourceKinds.OpeningReceivableInvoice);
         var instrument = await run.ReceiveAsync(Receive());
 
         var endorse = Endorse(instrument.Id, "1");

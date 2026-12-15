@@ -8,6 +8,8 @@ export const CHART_SERIES_TOKENS = [
   '--goy-ds-color-success-dot',
   '--goy-ds-color-neutral-dot',
   '--goy-ds-color-info-dot',
+  // The aging chart has seven buckets (S-7 due today); a seventh colour keeps the last one from repeating the first.
+  '--goy-ds-color-text-tertiary',
 ] as const
 
 export interface ChartColors {

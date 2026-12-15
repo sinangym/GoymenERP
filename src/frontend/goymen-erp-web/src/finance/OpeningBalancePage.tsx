@@ -22,6 +22,8 @@
 
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
@@ -61,6 +63,7 @@ import {
   OPENING_BALANCE_TARGET,
   OPENING_BALANCE_TEXT as T,
   OPENING_PERIOD_NOTICE,
+  OPENING_PERIOD_SETTINGS_LINK,
   openingBalanceIssueText,
   shortOpeningReference,
 } from './OpeningBalanceText'
@@ -192,9 +195,14 @@ function OpeningBalanceScreen({ canPropose, canApprove }: OpeningBalancePageProp
   }
   const periodState = period.data.data.state
   if (periodState !== 'Open') {
-    return frame(<p className={styles.notice} role="status" data-period={periodState}>
-      {OPENING_PERIOD_NOTICE[periodState]}
-    </p>)
+    return frame(<>
+      <p className={styles.notice} role="status" data-period={periodState}>
+        {OPENING_PERIOD_NOTICE[periodState]}
+      </p>
+      {periodState === 'Unavailable'
+        ? <p><Link to={CAPABILITY_ROUTE[CAPABILITY.settingsFinanceOpeningPeriod]}>{OPENING_PERIOD_SETTINGS_LINK}</Link></p>
+        : null}
+    </>)
   }
 
   return frame(<>

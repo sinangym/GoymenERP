@@ -877,7 +877,8 @@ public static partial class InventoryEndpoints
                 and not "productId" and not "locationId" and not "classification"
                 and not "ownerKind" and not "ownerId" and not "productFamilyId"
                 and not "thicknessMm" and not "thicknessMinMm" and not "thicknessMaxMm"
-                and not "widthMm" and not "widthMinMm" and not "widthMaxMm")
+                and not "widthMm" and not "widthMinMm" and not "widthMaxMm"
+                and not "lengthMm" and not "lengthMinMm" and not "lengthMaxMm")
             || query.Any(parameter => parameter.Value.Count != 1))
         {
             return false;
@@ -910,7 +911,10 @@ public static partial class InventoryEndpoints
             || !TryReadOptionalMeasure(query, "thicknessMaxMm", out var thicknessMaxMm)
             || !TryReadOptionalMeasure(query, "widthMm", out var widthMm)
             || !TryReadOptionalMeasure(query, "widthMinMm", out var widthMinMm)
-            || !TryReadOptionalMeasure(query, "widthMaxMm", out var widthMaxMm))
+            || !TryReadOptionalMeasure(query, "widthMaxMm", out var widthMaxMm)
+            || !TryReadOptionalMeasure(query, "lengthMm", out var lengthMm)
+            || !TryReadOptionalMeasure(query, "lengthMinMm", out var lengthMinMm)
+            || !TryReadOptionalMeasure(query, "lengthMaxMm", out var lengthMaxMm))
         {
             return false;
         }
@@ -938,9 +942,11 @@ public static partial class InventoryEndpoints
         parsed = new InventoryStockPositionQueryV1(
             q, limit, cursor, productId, locationId, classification, ownerKind, ownerId,
             productFamilyId, thicknessMm, thicknessMinMm, thicknessMaxMm,
-            widthMm, widthMinMm, widthMaxMm);
+            widthMm, widthMinMm, widthMaxMm, lengthMm, lengthMinMm, lengthMaxMm);
         return !(thicknessMm.HasValue && (thicknessMinMm.HasValue || thicknessMaxMm.HasValue))
             && !(widthMm.HasValue && (widthMinMm.HasValue || widthMaxMm.HasValue))
+            && !(lengthMm.HasValue && (lengthMinMm.HasValue || lengthMaxMm.HasValue))
+            && (!lengthMinMm.HasValue || !lengthMaxMm.HasValue || lengthMinMm <= lengthMaxMm)
             && (!thicknessMinMm.HasValue || !thicknessMaxMm.HasValue
                 || thicknessMinMm <= thicknessMaxMm)
             && (!widthMinMm.HasValue || !widthMaxMm.HasValue || widthMinMm <= widthMaxMm);

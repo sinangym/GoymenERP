@@ -49,7 +49,10 @@ internal sealed record InventoryStockPositionReadQuery(
     decimal? WidthMm,
     decimal? WidthMinMm,
     decimal? WidthMaxMm,
-    InventoryStockPositionPosition? After);
+    InventoryStockPositionPosition? After,
+    decimal? LengthMm = null,
+    decimal? LengthMinMm = null,
+    decimal? LengthMaxMm = null);
 
 internal interface IInventoryStockPositionCursorCodec
 {
@@ -113,7 +116,10 @@ internal sealed class InventoryStockPositionService(
             query.WidthMm,
             query.WidthMinMm,
             query.WidthMaxMm,
-            null);
+            null,
+            query.LengthMm,
+            query.LengthMinMm,
+            query.LengthMaxMm);
         if (query.Cursor is not null)
         {
             if (string.IsNullOrWhiteSpace(query.Cursor))
@@ -192,7 +198,8 @@ internal sealed class InventoryStockPositionService(
                         scope.ActorId,
                         selections,
                         new(query.ProductFamilyId, query.ThicknessMm, query.ThicknessMinMm,
-                            query.ThicknessMaxMm, query.WidthMm, query.WidthMinMm, query.WidthMaxMm)),
+                            query.ThicknessMaxMm, query.WidthMm, query.WidthMinMm, query.WidthMaxMm,
+                            query.LengthMm, query.LengthMinMm, query.LengthMaxMm)),
                         cancellationToken),
                     scope,
                     cancellationToken);
@@ -444,6 +451,12 @@ internal sealed class InventoryStockPositionService(
         && ValidMeasure(query.WidthMm)
         && ValidMeasure(query.WidthMinMm)
         && ValidMeasure(query.WidthMaxMm)
+        && ValidMeasure(query.LengthMm)
+        && ValidMeasure(query.LengthMinMm)
+        && ValidMeasure(query.LengthMaxMm)
+        && !(query.LengthMm.HasValue && (query.LengthMinMm.HasValue || query.LengthMaxMm.HasValue))
+        && (!query.LengthMinMm.HasValue || !query.LengthMaxMm.HasValue
+            || query.LengthMinMm <= query.LengthMaxMm)
         && !(query.ThicknessMm.HasValue
             && (query.ThicknessMinMm.HasValue || query.ThicknessMaxMm.HasValue))
         && !(query.WidthMm.HasValue && (query.WidthMinMm.HasValue || query.WidthMaxMm.HasValue))

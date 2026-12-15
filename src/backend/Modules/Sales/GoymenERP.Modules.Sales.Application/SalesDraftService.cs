@@ -401,14 +401,22 @@ public sealed partial class SalesDraftService(
         }
 
         // Another company's draft is null under the tenant filter: 404, never 403 (#257).
-        return draft is null
-            ? throw new SalesDraftServiceException(404, "not_found")
-            : Detail(
-                draft,
-                await DiscloseAsync(scope, cancellationToken),
-                IsOwn(scope, draft),
-                IsOwn(scope, draft) && scope.IsSalesSupport);
+        if (draft is null) throw new SalesDraftServiceException(404, "not_found");
+        // hubvogal H-9: the draft READ (never a command answer) carries the per-unit quantity totals.
+        return Detail(
+            draft,
+            await DiscloseAsync(scope, cancellationToken),
+            IsOwn(scope, draft),
+            IsOwn(scope, draft) && scope.IsSalesSupport) with { QuantityTotals = QuantityTotals(draft) };
     }
+
+    /// <summary>hubvogal H-9: the active lines summed per order unit, first appearance first; a unit is never converted (S-3).</summary>
+    internal static IReadOnlyList<SalesOrderDraftQuantityTotalV1> QuantityTotals(SalesOrderDraft draft) =>
+        [.. draft.Lines
+            .GroupBy(line => line.OrderUnit.UnitId)
+            .Select(group => new SalesOrderDraftQuantityTotalV1(group.Key, group.First().OrderUnit.UnitCode,
+                group.First().OrderUnit.DimensionCode, group.First().OrderUnit.IsKilogram,
+                group.Sum(line => line.Quantity.Value).ToString(CultureInfo.InvariantCulture)))];
 
     /// <summary>K3 Head B: the archived approved revisions of a draft, oldest first, under the draft read; another company's draft is 404.</summary>
     public async Task<SalesOrderDraftRevisionsResponse> GetDraftRevisionsAsync(Guid draftId, CancellationToken cancellationToken = default)

@@ -22,6 +22,7 @@ public sealed partial class ReportingServiceTests
         // Two parties in TRY (summed together), one of them also in USD (never added to TRY), and a dishonoured TRY instrument.
         harness.PartyAging.Receivables.Add(new(partyA, account, SummaryTry, new DateOnly(2026, 12, 1), "100.50"));
         harness.PartyAging.Receivables.Add(new(partyB, account, SummaryTry, new DateOnly(2026, 11, 22), "10"));
+        harness.PartyAging.Receivables.Add(new(partyA, account, SummaryTry, new DateOnly(2026, 11, 21), "3"));
         harness.PartyAging.Receivables.Add(new(partyB, account, SummaryTry, new DateOnly(2026, 10, 1), "20"));
         harness.PartyAging.Receivables.Add(new(partyA, account, SummaryTry, new DateOnly(2026, 9, 1), "30"));
         harness.PartyAging.Receivables.Add(new(partyA, account, SummaryTry, new DateOnly(2026, 8, 1), "5"));
@@ -44,8 +45,8 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(("asOf", ReportingParameterKindV1.Date, true), (parameter.Id, parameter.Kind, parameter.Required));
         Assert.Equal(new[]
         {
-            ("currencyId", ReportingColumnKindV1.Identifier), ("notDue", ReportingColumnKindV1.Number), ("overdue0To30", ReportingColumnKindV1.Number),
-            ("overdue31To60", ReportingColumnKindV1.Number), ("overdue61To90", ReportingColumnKindV1.Number),
+            ("currencyId", ReportingColumnKindV1.Identifier), ("notDue", ReportingColumnKindV1.Number), ("dueToday", ReportingColumnKindV1.Number),
+            ("overdue1To30", ReportingColumnKindV1.Number), ("overdue31To60", ReportingColumnKindV1.Number), ("overdue61To90", ReportingColumnKindV1.Number),
             ("overdue90Plus", ReportingColumnKindV1.Number), ("dueUnknown", ReportingColumnKindV1.Number), ("total", ReportingColumnKindV1.Number),
             ("itemCount", ReportingColumnKindV1.Number), ("dishonouredAmount", ReportingColumnKindV1.Number),
         }, report.Columns.Select(column => (column.Id, column.Kind)).ToArray());
@@ -62,10 +63,11 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(new[] { new DateOnly(2026, 11, 22) }, harness.PartyAging.AskedAsOf.ToArray());
         Assert.Equal(ReportingCatalogV1.Find("receivable-aging-summary")!.Columns.Select(column => column.Id), table.Columns);
         Assert.Equal(2, table.Rows.Count);
-        // TRY: 100.5 not due; 10 due today (0-30); 20 + 40 (dishonoured, 38 days) in 31-60; 30 (82 days) in 61-90; 5 in 90+; 1 unknown.
-        Assert.Equal(new string?[] { SummaryTry.ToString("D"), "100.5", "10", "60", "30", "5", "1", "206.5", "7", "40" }, table.Rows[0].ToArray());
+        // TRY: 100.5 not due; 10 due today (S-7: its own column, not overdue); 3 one day overdue (1-30); 20 + 40 (dishonoured,
+        // 38 days) in 31-60; 30 (82 days) in 61-90; 5 in 90+; 1 unknown.
+        Assert.Equal(new string?[] { SummaryTry.ToString("D"), "100.5", "10", "3", "60", "30", "5", "1", "209.5", "8", "40" }, table.Rows[0].ToArray());
         // USD stays its own row: 7 is never converted or added to TRY, and the payable 999 is never read.
-        Assert.Equal(new string?[] { SummaryUsd.ToString("D"), "0", "0", "7", "0", "0", "0", "7", "1", "0" }, table.Rows[1].ToArray());
+        Assert.Equal(new string?[] { SummaryUsd.ToString("D"), "0", "0", "0", "7", "0", "0", "0", "7", "1", "0" }, table.Rows[1].ToArray());
         Assert.Equal(new ReportingSummaryItemV1("currencies", "2"), Assert.Single(table.Summary));
         Assert.False(table.HasMore);
     }
@@ -129,6 +131,6 @@ public sealed partial class ReportingServiceTests
         var file = await harness.Service(Reader, [.. OpenItemRead, ErpPermissions.ReportingExport]).ExportAsync("receivable-aging-summary",
             new ReportingExportRequestV1("csv", SummaryAsOf(), 1, 100, ["total"]));
         var text = System.Text.Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
-        Assert.Equal($"Toplam açık,Para birimi kimliği\r\n206.5,{SummaryTry:D}\r\n7,{SummaryUsd:D}\r\n", text);
+        Assert.Equal($"Toplam açık,Para birimi kimliği\r\n209.5,{SummaryTry:D}\r\n7,{SummaryUsd:D}\r\n", text);
     }
 }
