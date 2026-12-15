@@ -46,12 +46,12 @@ def claims(token):   # a JWT's decoded payload holds identifiers (account, user,
     except (IndexError, ValueError):
         return None
 claimvals = set()
-def walk(x, into=vals, minlen=16):
+def walk(x, into=vals, minlen=16):   # in a token's claims an e-mail address counts from 3 characters
     if isinstance(x, dict):
         for v in x.values(): walk(v, into, minlen)
     elif isinstance(x, list):
         for v in x: walk(v, into, minlen)
-    elif isinstance(x, str) and len(x) >= minlen and not re.match(r'https?://|\d{4}-\d\d-\d\dT', x):
+    elif isinstance(x, str) and len(x) >= (3 if into is claimvals and '@' in x else minlen) and not re.match(r'https?://|\d{4}-\d\d-\d\dT', x):
         into.add(x); into.update(p for p in x.split('.') if len(p) >= 16)   # public URLs and timestamps skipped
         if x.startswith('eyJ') and x.count('.') == 2:
             walk(claims(x), claimvals, 8)
@@ -221,6 +221,7 @@ open_lock() {
   if [ -L /run/gpt-subagent.lock ] || { [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock ]; }; then
     echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; return 1; fi
   exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; return 1; }
+  chmod 600 /run/gpt-subagent.lock   # root only: codexgpt can neither open it nor hold the lock
 }
 
 # 0 if the last non-empty line of <file> is exactly "<label> APPROVE|REQUEST-CHANGES <sha>"
@@ -250,21 +251,21 @@ case "${1:-}" in
     ;;
   run|review)
     base=""; base_sha=""
-    # an older answer under the output name goes before any check, also when the arguments are wrong
-    # (only a *.md path in the output position is removed, so a misplaced argument never deletes another file)
-    if [ "$1" = review ]; then o=${6:-}; else o=${5:-}; fi
-    case "$o" in *.md) rm -f -- "$o" "$o.log" ;; esac
     if [ "$1" = review ]; then
       [ $# -eq 8 ] || { echo "usage: gpt.sh review <model> <effort> <base> <head> <out.md> <pr-number> <K3|DOCS>" >&2; exit 2; }
       model=$2; effort=$3; base=$4; commit=$5; out=$6; pr=$7; class=$8
+      [[ "$out" == *.md ]] || { echo "gpt.sh: <out> must be a .md path" >&2; exit 2; }   # never deletes another file
+      rm -f -- "$out" "$out.log"   # once the argument count is right, before any other check: a failed call never
+                                   # leaves an older answer under this name (a wrong count deletes nothing)
       [[ "$pr" =~ ^[0-9]+$ ]] || { echo "gpt.sh: PR number must be digits" >&2; exit 2; }
       case "$class" in K3) label=K3-REVIEW-B ;; DOCS) label=DOCS-REVIEW-2 ;; *) echo "gpt.sh: class is K3 or DOCS" >&2; exit 2 ;; esac
     else
       [ $# -eq 6 ] || { echo "usage: gpt.sh run <model> <effort> <commit> <out.md> \"<brief>\"" >&2; exit 2; }
       model=$2; effort=$3; commit=$4; out=$5; brief=$6
+      [[ "$out" == *.md ]] || { echo "gpt.sh: <out> must be a .md path" >&2; exit 2; }
+      rm -f -- "$out" "$out.log"
     fi
     [[ "$model" =~ ^[A-Za-z0-9._-]+$ && "$effort" =~ ^[a-z]+$ ]] || { echo "gpt.sh: bad model or effort" >&2; exit 2; }
-    rm -f -- "$out" "$out.log"   # before any check: a failed call never leaves an older answer under this name
     repo=$(git rev-parse --show-toplevel)
     sha=$(git -C "$repo" rev-parse --verify --quiet "$commit^{commit}") || { echo "gpt.sh: unknown commit $commit" >&2; exit 2; }
     # Codex reads project files (.codex/, .agents/) from its working directory; a commit that has them is not given to GPT
@@ -375,6 +376,8 @@ Approve only if no P0/P1/P2 remains."
       why=""
     }
     exits() { local want=$1 got=0; shift; why=1; "$@" >/dev/null 2>"$t/why" || got=$?; [ "$got" -eq "$want" ]; }
+    withheld() { local rule=$1; shift; exits 3 "$@" && grep -qF "($rule)" "$t/why"; }   # withheld by this rule
+    fails_with() { local msg=$1; shift; why=1; ! "$@" >/dev/null 2>"$t/why" && grep -qF "$msg" "$t/why"; }
     refused() { ! "$@"; }
     # a throwaway repository: A (plain), B (Codex project file), C (no common history with A), D (submodule)
     r=$t/repo; git init -q "$r"
@@ -388,8 +391,10 @@ Approve only if no P0/P1/P2 remains."
     D=$(g commit-tree -m D -p "$A" "$(printf '100644 blob %s\tREADME\n160000 commit %s\tsub\n' "$x" "$A" | g mktree)")
     self=$(readlink -f -- "$0")
     inrepo() { (cd "$r" && "$self" "$@"); }
-    : > "$t/old.md"; : > "$t/old.md.log"
-    check "wrong argument count removes an older answer, exit 2" exits 2 inrepo review m low "$A" "$A" "$t/old.md" 1
+    : > "$t/keep.md"; : > "$t/old.md"; : > "$t/old.md.log"
+    check "wrong argument count: exit 2" exits 2 inrepo review m low "$A" "$A" "$t/keep.md" 1
+    check "  (and deletes nothing)" test -e "$t/keep.md"
+    check "a refused call removes an older answer, exit 2" exits 2 inrepo review m low "$A" "$A" "$t/old.md" 1x DOCS
     check "  (answer and log gone)" refused test -e "$t/old.md" -o -e "$t/old.md.log"
     check "PR number not digits: exit 2" exits 2 inrepo review m low "$A" "$A" "$t/o.md" 1x DOCS
     check "class not K3/DOCS: exit 2" exits 2 inrepo review m low "$A" "$A" "$t/o.md" 1 K2
@@ -398,7 +403,10 @@ Approve only if no P0/P1/P2 remains."
     check "unknown base: exit 2" exits 2 inrepo review m low nosuchbase "$A" "$t/o.md" 1 DOCS
     check "base without common history: exit 2" exits 2 inrepo review m low "$C" "$A" "$t/o.md" 1 DOCS
     check "commit with .codex/: exit 2" exits 2 inrepo run m low "$B" "$t/o.md" brief
-    check "commit with a submodule cannot be copied: exit 2" exits 2 inrepo run m low "$D" "$t/o.md" brief
+    check "output not a .md path: exit 2" exits 2 inrepo run m low "$A" "$t/keep" brief
+    : > "$t/keep"; exits 2 inrepo run m low "$A" "$t/keep" brief || true; why=""; check "  (and deletes nothing)" test -e "$t/keep"
+    mkdir "$t/copy"   # the copy itself, without lock or Codex
+    check "commit with a submodule is not copied" fails_with 'submodule' extract_tree "$r" "$D" "$t/copy"
     # signature line
     sha=$A
     printf 'P3 x\n\nDOCS-REVIEW-2 APPROVE %s\n\n' "$sha" > "$t/v1"; printf 'DOCS-REVIEW-2 REQUEST-CHANGES %s\r\n' "$sha" > "$t/v2"
@@ -416,27 +424,32 @@ Approve only if no P0/P1/P2 remains."
 import base64, json, os, secrets, string, sys
 t = sys.argv[1]
 a = string.ascii_letters + string.digits
-def rnd(n):
+def rnd(n):   # random-looking by the check's own measure (>= 25 % upper, >= 25 % lower, >= 3 digits)
     while True:
         s = ''.join(secrets.choice(a) for _ in range(n))
-        if sum(c.isdigit() for c in s) >= 3: return s
+        if sum(c.isdigit() for c in s) >= 3 and sum(c.isupper() for c in s) >= n / 4 and sum(c.islower() for c in s) >= n / 4:
+            return s
 b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
 email = 'selftest-' + rnd(8).lower() + '@example.invalid'
-jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email}).encode()), rnd(43)])
-refresh = rnd(48)
+short = secrets.choice(string.ascii_lowercase) + '@' + secrets.choice(string.ascii_lowercase) + '.io'   # under 8 characters
+part = lambda n: ''.join(secrets.choice(a) for _ in range(n))
+jwt = '.'.join([b64(b'{"alg":"none"}'), b64(json.dumps({'email': email, 'https://example.invalid/profile': {'email': short}}).encode()), rnd(43)])
+refresh = part(20) + '-' + part(19) + '_' + part(7)   # separators as in real tokens: the opaque rule alone misses it
 json.dump({'tokens': {'access_token': jwt, 'refresh_token': refresh}}, open(t + '/auth.json', 'w'))
 cases = {'clean': 'Bulgu yok.\n', 'plain': refresh, 'reversed': refresh[::-1], 'base64': base64.b64encode(refresh[1:].encode()).decode(),
          'hexupper': refresh.encode().hex().upper(), 'split': '"' + '" "'.join(refresh[i:i + 6] for i in range(0, 48, 6)) + '"',
-         'claim': email, 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
+         'claim': email, 'shortclaim': short, 'shape': 'sk-' + rnd(24), 'opaque': rnd(44)}
 for k, v in cases.items():
     open(t + '/s_' + k, 'w').write('x ' + v + ' y\n')
 PY
     login_text() { cat -- "$t/auth.json"; }
     unset GPT_LOGIN_BEFORE; export GPT_REPO=$r GPT_SHA=$A
     check "clean text released" secret_check "$t/s_clean"
-    for k in plain reversed base64 hexupper split claim shape opaque; do
-      check "login value or secret-like text withheld ($k)" exits 3 secret_check "$t/s_$k"
+    for k in plain reversed base64 hexupper split claim shortclaim; do
+      check "login value withheld ($k)" withheld 'login value' secret_check "$t/s_$k"
     done
+    check "token shape withheld" withheld 'token shape' secret_check "$t/s_shape"
+    check "opaque string withheld" withheld 'opaque string' secret_check "$t/s_opaque"
     login_text() { return 1; }
     check "unreadable login: withheld" exits 3 secret_check "$t/s_clean"
     echo "selftest: $fails failed"

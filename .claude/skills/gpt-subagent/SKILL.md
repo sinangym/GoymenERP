@@ -90,8 +90,8 @@ not log yours in. `"$G" status` shows the login.
   commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit), 3 withheld, 4 Codex failed or the released files could not be written (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, no lock within 2 h, or leftover `codexgpt` processes that
   cannot be ended before or after a review; a withheld run stays 3), 6 no verdict (a review answer that does not end in the head's signature line: the answer is withheld, the log released if both pass the check); 2 also for a review with an
-  empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed first, also when the arguments are wrong (only a `*.md` path in the output position).
-- `"$G" selftest` (root, after setup; calls no model, uses a fake login) runs the behaviour tests of these checks:
+  empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed as soon as the argument count is right and `<out>` is a `.md` path, before any other check (otherwise exit 2 and nothing is deleted).
+- `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
   usage refusals (exit 2), the signature line, and the secret check (plain, reversed, base64, hex, split, token claim,
   token shape, opaque string, unreadable login). Run it after changing `gpt.sh` and record the result in the PR.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
@@ -145,10 +145,10 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    is replaced by `AI-D75: bir bulgu depo dışında Sinan'a verildi`; the author fixes it from the local output and
    gives the detail to Sinan outside the repository. Nothing else in the output is changed.
 4. Every GPT review run on the same head that reached GPT is posted, including REQUEST-CHANGES and withheld (exit 3)
-   runs. Do not re-run to get a different verdict; only a withheld run (exit 3) or a run without a verdict (exit 6)
-   may be re-run, once; an exit-0 run that the poster does not post because it looks encoded or out of place counts
-   as withheld. A run that ended 2, 4, 5 or 6 gave no verdict: fix the cause, run again, and name the failed run in
-   the PR body. A new head gets
+   runs. Do not re-run to get a different verdict. A withheld run (exit 3) or a run without a verdict (exit 6) may be
+   re-run once, and is named in the PR body; an exit-0 run that the poster does not post because it looks encoded or
+   out of place counts as withheld. A run that ended 2, 4 or 5 failed before or around GPT and has no verdict: fix
+   the cause, run again (no limit), and name the failed run in the PR body. A new head gets
    a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
 

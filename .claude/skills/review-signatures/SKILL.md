@@ -43,7 +43,7 @@ GPT review (GOV-D26): in a PR that needs two reviews, one (`K3-REVIEW-B` or `DOC
 review run with `.claude/skills/gpt-subagent` (`gpt.sh review`, standard brief). Its first line keeps the exact form
 above; the second line names the reviewer: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`.
 Every GPT review run (`gpt.sh review`) on that head that reached GPT is posted (runs ending 2/4/5/6 are named in the
-PR body; only an exit 3 or 6 run may be re-run, once); a reviewer's helper `gpt.sh run` calls are its working
+PR body; an exit 3 or 6 run may be re-run once, a 2/4/5 run after fixing its cause); a reviewer's helper `gpt.sh run` calls are its working
 notes and are named in its own review. In K1/K2 GPT is a second opinion only (`NEEDS-SINAN`).
 An AI security finding (AI-D75) is not posted in detail, in any review (`gpt-subagent` step 3).
 
