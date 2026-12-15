@@ -1,4 +1,4 @@
-# Sinan Kararları — 15 Aralık 2026 (Kasa EK7: muhasebe ters fiş dilimi — kapalı dönem, kesinleşmemiş asıl fiş, onaylayan, GM sınırı, belge numarası)
+# Sinan Kararları — 15 Aralık 2026 (Kasa EK7: muhasebe ters fiş dilimi — kapalı dönem, kesinleşmemiş asıl fiş, onaylayan, GM sınırı, ERP muhasebe fişi numarası)
 
 Bu belge önceki karar dosyalarını silmez; FNS-D235–FNS-D239'u ekler. FNS-D206–FNS-D234
 (`SINAN_KARARLARI_2026-12-14_KASA.md`, `…_2026-12-15_KASA_EK1.md` … `…_EK6.md`) aynen geçerlidir. Bu kararlar FNS-D227 ve
@@ -12,8 +12,9 @@ açıklamalarıyla aşağıdadır.
 
 **K36 düzeltmesi:** K36'nın ilk kartı yanlış bir öncüle dayanıyordu: "Muhasebede mevcut ters fişlerin kullandığı seri"
 diye bir şey yoktur. ERP'de muhasebe fişinin numarası veya serisi yoktur; muhasebe fişi numarası Mikro aktarımından sonra
-ERP'ye geri yazılır (FNS-D138). Soru aynı oturumda doğru öncülle yeniden soruldu (K36-D); FNS-D239 yalnız K36-D cevabına
-dayanır. İlk cevap kayıt için aşağıda durur ve karar üretmez.
+ERP'ye geri yazılır (FNS-D138). Soru aynı oturumda doğru öncülle yeniden soruldu (K36-D). Sinan K36-D cevabından hemen sonra
+"Erp numara verisn olacaktı" yazdı; kapsam sorusuna (K36-E) serbest metinle cevap verdi. FNS-D239 yalnız K36-E cevabına
+dayanır. K36 ve K36-D cevapları kayıt için aşağıda durur ve karar üretmez.
 
 ## Soru ve cevaplar
 
@@ -24,7 +25,8 @@ dayanır. İlk cevap kayıt için aşağıda durur ve karar üretmez.
 | K34 | Sistemin oluşturduğu ters fiş önerisini kim onaylayamasın? | **Finans'ta reddeden ve kaydeden onaylayamasın (Önerilen)** | Ters fişin 'hazırlayanı' Finans'taki reddeden sayılır; o kişi ve işlemi kaydeden muhasebede onaylayamaz. Başka bir muhasebe onaylayıcısı gerekir. (Seçilmeyen: "Yalnız muhasebe yetkisi yeter": Muhasebe onay yetkisi olan herkes onaylayabilir; Finans'taki kişiler ayrıca dışlanmaz.) |
 | K35 | Ters fişe genel müdür tutar sınırı (FNS-D136) uygulansın mı? | **Evet, normal ters fiş gibi (Önerilen)** | Mevcut ters fiş kuralları aynen: sınırı aşan ters fiş GM onayı ister. (Seçilmeyen: "Hayır, sınır uygulanmasın": Ret zaten Finans'ta dört gözle onaylandığı için muhasebe ters fişinde GM sınırı aranmaz.) |
 | K36 | Ret sonucu oluşan ters kayıtların (kasa/banka ters kaydı ve muhasebe ters fişi) belge numarası hangi seriden versin? | **Mevcut ters fiş serisi (Önerilen)** | Muhasebede mevcut ters fişlerin kullandığı seri aynen kullanılır; kasa/banka ters kaydı asıl hareketin numarasına bağlı görünür. Yeni seri açılmaz. (Seçilmeyen: "Ayrı 'ret' serisi": Retten doğan ters kayıtlar için ayrı bir numara serisi açılır (örn. RET-); seri tanımı ve ayarı gerekir.) Öncülü yanlış; yerine K36-D geçer. |
-| K36-D | Düzeltme: Muhasebede ERP tarafında fiş numarası/serisi yok; muhasebe fiş numarası Mikro'dan geri yazılıyor (FNS-D138). Retten doğan ters kayıtların numarası için hangisi? | **ERP numara vermesin, Mikro'nunki gelsin (Önerilen)** | Muhasebe ters fişi asıl fişe bağlı olarak görünür; numarası Mikro aktarımından sonra geri yazılır. Kasa/banka ters kaydı asıl hareketin numarası altında görünür. Yeni seri açılmaz. (Seçilmeyen: "ERP'de muhasebe fişi serisi açılsın": Tüm muhasebe fişleri (asıl ve ters) için ERP tarafında yeni bir numara serisi açılır; seri tanımı, ayar ve Mikro eşleştirmesi gerekir.) |
+| K36-D | Düzeltme: Muhasebede ERP tarafında fiş numarası/serisi yok; muhasebe fiş numarası Mikro'dan geri yazılıyor (FNS-D138). Retten doğan ters kayıtların numarası için hangisi? | **ERP numara vermesin, Mikro'nunki gelsin (Önerilen)** | Muhasebe ters fişi asıl fişe bağlı olarak görünür; numarası Mikro aktarımından sonra geri yazılır. Kasa/banka ters kaydı asıl hareketin numarası altında görünür. Yeni seri açılmaz. (Seçilmeyen: "ERP'de muhasebe fişi serisi açılsın": Tüm muhasebe fişleri (asıl ve ters) için ERP tarafında yeni bir numara serisi açılır; seri tanımı, ayar ve Mikro eşleştirmesi gerekir.) Sinan hemen düzeltti: "Erp numara verisn olacaktı"; yerine K36-E geçer. |
+| K36-E | K36: ERP fiş numarası versin. Hangi fişlere ERP numarası verilsin ve Mikro numarası ne olsun? | **Serbest metin:** "Bence bunlar erp üretmesi lazım gibi mikroya bağımlı kalmadan gibi" | — (Sunulan seçenekler: "Tüm muhasebe fişleri, Mikro no da saklansın (Önerilen)": Asıl ve ters tüm muhasebe fişleri ERP'de kesinleşince ERP serisinden numara alır. Mikro aktarımından sonra Mikro fiş numarası da (FNS-D138) yanında saklanır; ikisi birlikte görünür. Seri tanımı/ayarı ayrı dilimde kurulur. · "Yalnız retten doğan ters fişler": Sadece ret sonucu oluşan muhasebe ters fişleri ERP numarası alır; diğer muhasebe fişleri bugünkü gibi yalnız Mikro numarasıyla kalır. İki farklı numaralama düzeni oluşur. · "Tüm fişler, Mikro no gösterilmesin": Tüm muhasebe fişleri ERP numarası alır; Mikro numarası ERP ekranlarında gösterilmez. FNS-D138'deki geri yazma değişir.) |
 
 ## Kararlar
 
@@ -34,7 +36,7 @@ dayanır. İlk cevap kayıt için aşağıda durur ve karar üretmez.
 | FNS-D236 | Asıl muhasebe fişi kesinleşmemişse (K33) | Reddedilen işlemin asıl muhasebe fişi henüz kesinleşmemişse (taslakta ya da hiç hazırlanmamış) karşı olay bekletilir; asıl fiş kesinleştiği anda ters fiş önerisi kendiliğinden oluşur ve onaya düşer. Asıl fiş veya karşı olay silinmez; ret nedeniyle asıl taslak iptal edilmez. | Muhasebe ters fişi, Finans karşı olayı |
 | FNS-D237 | Sistemin oluşturduğu ters fiş önerisinin onaylayanı (K34) | Ters fiş önerisinin hazırlayanı Finans'ta işlemi reddeden kişi sayılır. Finans'ta reddeden ve işlemi kaydeden kişi bu öneriyi Muhasebe'de onaylayamaz; onay, muhasebe onay yetkisi olan başka bir kişi tarafından verilir (FNS-D136 hazırlayan ≠ onaylayan ilkesi). | Muhasebe ters fişi, dört göz |
 | FNS-D238 | GM tutar sınırı (K35) | FNS-D136'daki şirket bazında ayarlanabilir tutar sınırı bu ters fişlere de aynen uygulanır: sınırı aşan ters fiş Muhasebe Müdürü onayına ek olarak GM onayı ister. Sınırın değeri bu kararla değişmez. Uygulama notu: bugünkü ters fiş onayında GM sınırı adımı yoktur; dilim bu adımı kurar. | Muhasebe ters fişi, onay akışı |
-| FNS-D239 | Ters kayıtların belge numarası (K36-D) | ERP retten doğan muhasebe ters fişine numara vermez ve yeni seri açmaz. Ters fiş asıl fişe bağlı görünür; numarası, diğer muhasebe fişleri gibi Mikro aktarımından sonra geri yazılan Mikro fiş numarasıdır (FNS-D138). Kasa/banka ters kaydı asıl hareketin numarası altında görünür. | Muhasebe ters fişi, kasa/banka ters kaydı |
+| FNS-D239 | Muhasebe fişi ve ters kayıtların belge numarası (K36-E) | Muhasebe fişlerinin (asıl ve ters, retten doğan ters fiş dahil) numarasını ERP kendisi üretir; ERP numarası Mikro'ya bağımlı değildir, Mikro aktarımını beklemez. Ters fiş asıl fişe bağlı görünür. Kasa/banka ters kaydı asıl hareketin numarası altında görünür (K36 ve K36-D'de aynı). FNS-D138'deki Mikro fiş numarasının geri yazılması bu kararla kaldırılmaz. | Muhasebe ters fişi, kasa/banka ters kaydı |
 
 ## Sınırlar
 
@@ -42,13 +44,18 @@ dayanır. İlk cevap kayıt için aşağıda durur ve karar üretmez.
   - Eski virmanlarda "kural öncesi" görünümü (EK3/EK4'ten açık).
   - Günlük kasa/banka raporunda (H-3) kendi hesaplar arası virmanın toplamda nasıl gösterileceği (EK6'dan açık).
   - Onay yetkilerinin kimlere verileceği (grant), Muhasebe ters fiş onayı dahil.
+  - ERP muhasebe fişi numarasının biçimi (ön ek, yıl/dönem sıfırlaması, şirket bazında seri), hangi anda verileceği (taslak mı
+    kesinleşme mi), Mikro'ya aktarılıp aktarılmayacağı ve geri yazılan Mikro numarasının ERP ekranlarında gösterilip
+    gösterilmeyeceği (FNS-D239).
   - Asıl muhasebe fişi hiç kesinleşmezse (taslakta kalır veya hiç hazırlanmazsa) bekleyen karşı olayın ne olacağı.
 - Bu kararlar mevcut ters fiş mekaniğini (asıl satırların ters yönde tek ters fişle yazılması, bir asıl fiş için en çok bir ters
   fiş) değiştirmez; yeni hesap veya satır kuralı seçmez.
 - "Kasa/banka ters kaydının asıl hareketin numarası altında görünmesi" yalnız görünümdür; yeni belge serisi veya numara
   biçimi seçmez.
-- Olgu (kod): ERP'de muhasebe fişi numarası/serisi yoktur; ters fiş asıl fişe bağ (`LinkedJournalId`) ile bağlanır; Mikro fiş
-  numarası aktarımdan sonra geri yazılır (FNS-D138). FNS-D239 bu düzeni değiştirmez.
+- Olgu (kod, bu karar anında): ERP'de muhasebe fişi numarası/serisi yoktur; ters fiş asıl fişe bağ (`LinkedJournalId`) ile
+  bağlanır; Mikro fiş numarası aktarımdan sonra geri yazılır (FNS-D138). FNS-D239 ERP numarası için ayrı bir Muhasebe dilimi
+  gerektirir (seri, ayar, migration; K3); bu dosya o dilimin biçimini seçmez. FNS-D227/D229 ters fiş dilimi numarayı bu
+  dilimden bağımsız olarak asıl fişe bağla gösterir; ERP numarası dilimi gelince ters fiş de numara alır.
 - Sıra: bu dosya EK6'ya (#1448) atıf yapar; trene EK3 → EK4 → EK5 → EK6 → EK7 sırasıyla girer.
 - Grant/rol ataması, deployment, environment, secret, Settings etkinleştirme, Critical, production, `OPEN-*` kapatma ve
   `.claude/settings.json` insan kapıları aynen sürer.
