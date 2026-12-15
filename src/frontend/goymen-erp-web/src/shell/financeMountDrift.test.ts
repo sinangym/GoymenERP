@@ -74,6 +74,7 @@ const ROUTED = [
   [CAPABILITY.financeCreditLimitsList, FINANCE_CAPABILITY.creditLimitsList, FINANCE_ROUTE.creditLimitsList],
   [CAPABILITY.financeCollateralsList, FINANCE_CAPABILITY.collateralsList, FINANCE_ROUTE.collateralsList],
   [CAPABILITY.financeOpeningBalancesList, FINANCE_CAPABILITY.openingBalancesList, FINANCE_ROUTE.openingBalancesList],
+  [CAPABILITY.financeCashAccountsList, FINANCE_CAPABILITY.cashAccountsList, FINANCE_ROUTE.cashAccountsList],
 ] as const
 
 /**
@@ -110,6 +111,9 @@ const CONTROLS: readonly string[] = [
   FINANCE_CAPABILITY.openingBalancesPropose,
   FINANCE_CAPABILITY.openingBalancesApprove,
   FINANCE_CAPABILITY.allocationsWrite,
+  FINANCE_CAPABILITY.cashAccountsPropose,
+  FINANCE_CAPABILITY.cashAccountsPassivationPropose,
+  FINANCE_CAPABILITY.cashAccountsReactivationPropose,
 ]
 
 describe('shell ↔ Finance lane capability ids', () => {
@@ -264,6 +268,7 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.credit-limits.list': 'Kredi limitleri',
       'finance.collaterals.list': 'Müşteri teminatları',
       'finance.opening-balances.list': 'Açılış bakiyeleri',
+      'finance.cash-accounts.list': 'Kasa hesapları',
     })
   })
 })
