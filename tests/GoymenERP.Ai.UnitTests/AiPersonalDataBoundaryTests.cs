@@ -103,6 +103,7 @@ public sealed class AiPersonalDataBoundaryTests
     {
         using var session = Session();
         var token = session.MaskFreeText("Sayın \"Örnekoğlu\"")!;
+        Assert.DoesNotContain("Örnekoğlu", token, StringComparison.Ordinal);
 
         var json = session.RestoreJson("{\"note\":\"" + token.Replace("\"", "\\\"", StringComparison.Ordinal) + "\",\"n\":3}", out var unknown);
 
@@ -203,21 +204,72 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.Equal(text, session.MaskFreeText(text));
     }
 
-    [Theory]
-    [InlineData("0 500 000 00 00")]
-    [InlineData("tel 0500-000-00-00")]
-    [InlineData("500.000.00.00")]
-    [InlineData("10000000146")]
-    [InlineData("444 00 00")]
-    [InlineData("hesap 1234567890123")]
-    public void The_gate_check_is_never_looser_than_the_legacy_digit_screen(string text)
+    public static TheoryData<string> GeneratedDigitRuns()
     {
+        // Synthetic digit runs (a leading 5, then zeros) cut into groups that are neither thousands formatting nor dates,
+        // joined by every separator the legacy screen knew. Each one is a legacy finding.
+        int[][] groupings =
+        [
+            [3, 7], [4, 6], [1, 3, 7], [2, 3, 7], [3, 5, 2], [6, 5], [7, 4], [3, 3, 2, 2], [3, 4], [2, 2, 3], [5, 2], [4, 3],
+            [1, 2, 4], [3, 2, 2], [2, 5], [3, 4, 4], [2, 3, 2, 2, 2], [1, 3, 3, 2, 2],
+        ];
+        var data = new TheoryData<string>();
+        foreach (var grouping in groupings)
+        {
+            foreach (var separator in new[] { " ", "-", "/", " - " })
+            {
+                var groups = grouping.Select((size, index) => (index == 0 ? "5" : "0") + new string('0', size - 1));
+                var run = string.Join(separator, groups);
+                // Calendar dates are a conscious exception (AI-D78: dates go out).
+                if (System.Text.RegularExpressions.Regex.IsMatch(run, @"\A[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}\z")) continue;
+                data.Add(run);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(GeneratedDigitRuns))]
+    public void The_gate_is_never_looser_than_the_legacy_digit_screen_outside_amounts_and_dates(string run)
+    {
+        var text = "SENTETIK " + run + " sonu";
         Assert.Contains(AiOutboundTextFindingV1.DigitSequence, AiOutboundTextScreenV1.Screen(text).Findings);
         using var session = Session();
 
         Assert.False(session.Inspect(text).IsClean);
         var masked = session.MaskFreeText(text);
-        Assert.True(masked is null || session.Inspect(masked).IsClean);
+        Assert.NotNull(masked);
+        Assert.DoesNotContain(AiOutboundTextFindingV1.DigitSequence,
+            AiOutboundTextScreenV1.Screen(System.Text.RegularExpressions.Regex.Replace(masked, @"\[\[[a-z-]+:[0-9]+\]\]", " ")).Findings);
+    }
+
+    [Theory]
+    [InlineData("12.01.2027 2.000 adet")]
+    [InlineData("1.250.000,00 TL")]
+    [InlineData("12,50 13,40 14,30 TL")]
+    public void The_conscious_exceptions_are_formatted_amounts_and_dates(string text)
+    {
+        using var session = Session();
+
+        Assert.Equal(text, session.MaskFreeText(text));
+    }
+
+    [Theory]
+    [InlineData("0500,000,00,00")]
+    [InlineData("0500_000_00_00")]
+    [InlineData("0500\u00B7000\u00B700\u00B700")]
+    [InlineData("\u0660\u0665\u0660\u0660\u0660\u0660\u0660\u0660\u0660\u0660\u0660")]
+    [InlineData("0\u034F5\u034F0\u034F0 000 00 00")]
+    [InlineData("0\uFE0F500 000 00 00")]
+    public void Unusual_separators_digits_and_marks_do_not_hide_a_number(string run)
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText("SENTETIK " + run);
+
+        Assert.NotNull(masked);
+        Assert.DoesNotMatch(@"[0-9]{3}", System.Text.RegularExpressions.Regex.Replace(masked, @"\[\[[a-z-]+:[0-9]+\]\]", string.Empty));
     }
 
     [Theory]
@@ -227,6 +279,10 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SAYIN ÖRNEKOĞLU")]
     [InlineData("örnekoğlu hanım aradı")]
     [InlineData("Ah\u200Bmet Örnekoğlu")]
+    [InlineData("Ahmetle görüştük")]
+    [InlineData("Sn Örnekoğlu")]
+    [InlineData("Sayın Dr. Örnekoğlu")]
+    [InlineData("Sayın \"Örnekoğlu\"")]
     public void Person_name_shapes_are_masked_in_any_letter_case(string text)
     {
         using var session = Session();
@@ -235,6 +291,45 @@ public sealed class AiPersonalDataBoundaryTests
 
         Assert.NotNull(masked);
         Assert.Contains("[[kisi:", masked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_second_given_name_takes_the_surname_with_it()
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText("Mehmet Ali Örnekoğlu aradı")!;
+
+        Assert.DoesNotContain("Örnekoğlu", masked, StringComparison.Ordinal);
+        Assert.Contains("aradı", masked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_hyphenated_surname_and_an_honorific_never_nest_tokens()
+    {
+        using var session = Session();
+
+        var masked = session.MaskFreeText("Mehmet-Örnekoğlu ve Mehmet Ali Örnekoğlu Bey aradı")!;
+
+        Assert.DoesNotContain("Örnekoğlu", masked, StringComparison.Ordinal);
+        Assert.Equal(0, session.Restore(masked).UnknownTokenCount);
+        Assert.DoesNotMatch(@"\[\[[a-z-]+:[0-9]+\]\]", session.Restore(masked).Text);
+    }
+
+    [Fact]
+    public void A_dictionary_name_with_a_turkish_ending_is_still_masked()
+    {
+        using var session = Session();
+
+        Assert.DoesNotContain("Yetkiliad", session.MaskFreeText("Sentetik Yetkiliadıyla konuştuk")!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_document_number_line_is_not_taken_for_an_address()
+    {
+        using var session = Session();
+
+        Assert.Equal("Sipariş No: SO-77", session.MaskFreeText("Sipariş No: SO-77"));
     }
 
     [Fact]
