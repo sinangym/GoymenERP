@@ -41,7 +41,7 @@ The goymenerp environment allows `auth.openai.com`, `chatgpt.com`, `api.openai.c
 ```bash
 git fetch -q origin main                      # from the repository root; gpt.sh runs as root, so use main's copy,
 G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review
-git show origin/main:.claude/skills/gpt-subagent/gpt.sh > "$G" && chmod 700 "$G"
+git show refs/remotes/origin/main:.claude/skills/gpt-subagent/gpt.sh > "$G" && chmod 700 "$G"
 "$G" setup                                    # Codex CLI, user "codexgpt", public CA bundle copy
 "$G" login > "$SCRATCH/codex_login.log" 2>&1  # Bash tool with run_in_background; SCRATCH = your scratchpad
 ```
@@ -82,18 +82,20 @@ not log yours in. `"$G" status` shows the login.
   Do not make secrets world-readable and do not pass paths outside the copy in a brief.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
   the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file (also the identifiers inside its tokens, unless they occur in the commit)
-  (also some encoded forms), a known token shape or a long random-looking string that does not occur in the commit
+  (also reversed, base64, hex, or split by any separators), a known token shape or a long random-looking string that does not occur in the commit
   (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
-  commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit), 3 withheld, 4 Codex failed or the released files could not be written (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
+  commit, missing output directory or a commit that cannot be copied (also one with a submodule, so the copy is always the exact commit), 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3) or the released files could not be written (then nothing is released), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, no lock within 2 h, or leftover `codexgpt` processes that
   cannot be ended before or after a review; a withheld run stays 3), 6 no verdict (a review answer that does not end in the head's signature line: the answer is withheld, the log released if both pass the check); 2 also for a review with an
   empty or unknown base, a base without common history, or an empty diff, and for a commit that contains Codex project files (`.codex/`, `.agents/`), which Codex would read from its working directory; any other code is an unexpected error (setup before GPT ran). An older `<out>`/`<out>.log` is removed as soon as the argument count is right and `<out>` is a `.md` path, before any other check (otherwise exit 2 and nothing is deleted).
 - `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
-  usage refusals (exit 2), the signature line, and the secret check (plain, reversed, base64, hex, split, token claim,
-  token shape, opaque string, unreadable login). Run it after changing `gpt.sh` and record the result in the PR.
+  usage refusals (exit 2, each for its own reason; a selftest call that would reach the lock stops there), the
+  signature line, and the secret check (plain, reversed, base64 and urlsafe base64, upper and lower hex, split by
+  spaces or dots, token claims, token shape, opaque string, unreadable login), each withheld by its own rule. Run it
+  after changing `gpt.sh` and record the result in the PR.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to
@@ -109,7 +111,8 @@ not log yours in. `"$G" status` shows the login.
   `codexgpt`.
 - GPT can read any world-readable path, such as the session checkout (with uncommitted changes and `.git`) and other
   users' public files; it cannot read root-only files. The brief points only at the copy, and a review reads only
-  the copy and `../PR.diff`. Do not leave secrets in world-readable files.
+  the copy and `../PR.diff`. Do not leave secrets in world-readable files, and never put a secret on a command line
+  while GPT may run (other processes' command lines are readable).
 - In `codex exec` there is no chat user: what GPT sends with its message-to-user tool is printed to the run log
   (checked 15 Dec with a marker text), so the secret check covers it with the log.
 - GPT may read its own ChatGPT login into the model's context; that only sends OpenAI its own token. The risk is
@@ -132,9 +135,10 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. `gpt.sh review` builds the
    standard brief itself, so neither the author nor the poster can add a view to it.
 2. Fetch the PR's base branch first (`git fetch -q origin <pr-base>`), then run it on the exact head:
-   `"$G" review gpt-6.3-astra medium origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
+   `"$G" review gpt-6.3-astra medium refs/remotes/origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
-   copy, then holds `git diff origin/<pr-base>...<head-sha>`). The answer is released only if its last line is
+   copy, then holds `git diff origin/<pr-base>...<head-sha>`; full ref names here and in the setup, because a tag named
+   like the branch would win over a short name). The answer is released only if its last line is
    `<K3-REVIEW-B|DOCS-REVIEW-2> <APPROVE|REQUEST-CHANGES> <head-sha>`; otherwise the run ends 6 (no verdict). Codex
    does not load the commit's `AGENTS.md` as instructions (`project_doc_max_bytes=0`); GPT reads it as a file.
 3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
@@ -144,12 +148,11 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    that describes an AI security gap (the brief has GPT start it with `AI-D75`, and the poster also checks the rest)
    is replaced by `AI-D75: bir bulgu depo dışında Sinan'a verildi`; the author fixes it from the local output and
    gives the detail to Sinan outside the repository. Nothing else in the output is changed.
-4. Every GPT review run on the same head that reached GPT is posted, including REQUEST-CHANGES and withheld (exit 3)
-   runs. Do not re-run to get a different verdict. A withheld run (exit 3) or a run without a verdict (exit 6) may be
-   re-run once, and is named in the PR body; an exit-0 run that the poster does not post because it looks encoded or
-   out of place counts as withheld. A run that ended 2, 4 or 5 failed before or around GPT and has no verdict: fix
-   the cause, run again (no limit), and name the failed run in the PR body. A new head gets
-   a new run.
+4. Every GPT review run on the same head is recorded: an exit-0 run is posted as a review (REQUEST-CHANGES too); a
+   withheld run (exit 3) is posted as a review that gives only the exit code; runs ending 2, 4, 5 or 6 are named in
+   the PR body. Do not re-run to get a different verdict: a run ending 3 or 6 may be re-run once; a run ending 2, 4
+   or 5 failed before or around GPT and is re-run after fixing its cause. An exit-0 run that the poster does not
+   post because it looks encoded or out of place counts as withheld. A new head gets a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
 
 The standard brief is the `brief=` text in `gpt.sh` (review mode); quote it from the run log in the posted review.

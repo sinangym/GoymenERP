@@ -42,8 +42,8 @@ Use `REQUEST-CHANGES` in place of `APPROVE` when a P0/P1 (or a blocking P2) is o
 GPT review (GOV-D26): in a PR that needs two reviews, one (`K3-REVIEW-B` or `DOCS-REVIEW-2`) may be a GPT model's
 review run with `.claude/skills/gpt-subagent` (`gpt.sh review`, standard brief). Its first line keeps the exact form
 above; the second line names the reviewer: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`.
-Every GPT review run (`gpt.sh review`) on that head that reached GPT is posted (runs ending 2/4/5/6 are named in the
-PR body; an exit 3 or 6 run may be re-run once, a 2/4/5 run after fixing its cause); a reviewer's helper `gpt.sh run` calls are its working
+Every GPT review run (`gpt.sh review`) on that head is recorded: exit 0 and 3 as reviews, 2/4/5/6 in the PR body;
+an exit 3 or 6 run may be re-run once, a 2/4/5 run after fixing its cause (`gpt-subagent` step 4); a reviewer's helper `gpt.sh run` calls are its working
 notes and are named in its own review. In K1/K2 GPT is a second opinion only (`NEEDS-SINAN`).
 An AI security finding (AI-D75) is not posted in detail, in any review (`gpt-subagent` step 3).
 
