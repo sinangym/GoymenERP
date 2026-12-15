@@ -182,7 +182,8 @@ PY
 
 # Features GPT keeps; every other enabled Codex feature is switched off per run (apps/connectors such as Sinan's
 # ChatGPT connectors (remote tools that can write to outside systems), plugins, browser, computer use, multi-agent, image generation …), so
-# GPT's only tool is the sandboxed shell. New features in a Codex upgrade are off unless added here.
+# GPT keeps only the tools listed in SKILL.md (shell/code-mode exec, patch, clock, user message, sub-agents), all inside
+# the read-only sandbox, and no connector, web, browser or image tool. New features in a Codex upgrade are off unless added here.
 # (the configuration whose tool inventory was verified, SKILL.md; matched word by word, whitespace or newlines between)
 KEEP_FEATURES="shell_tool shell_snapshot unified_exec unified_exec_tty sqlite item_ids
   concurrent_reasoning_summaries reasoning_effort_override compaction_image_budget
@@ -371,7 +372,7 @@ hardening with no realistic failure are P3. Approve only if no P0/P1 and no such
     lockdown_args
     # the login as it is before the run: without it the secret check has no input, so GPT is not started
     as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" > "$top/login.before" 2>/dev/null \
-      && python3 -I -S -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and d.get("tokens") else 1)' "$top/login.before" \
+      && python3 -I -S -c 'import json, sys; d = json.load(open(sys.argv[1])); t = d.get("tokens") if isinstance(d, dict) else None; sys.exit(0 if isinstance(t, dict) and (t.get("access_token") or t.get("refresh_token")) else 1)' "$top/login.before" \
       || { echo "gpt.sh: cannot read the $GPT_USER login before the run" >&2; exit 5; }
     export GPT_LOGIN_BEFORE="$top/login.before" GPT_REPO="$repo" GPT_SHA="$sha${base_sha:+ $base_sha}"
     # project_doc_max_bytes=0: the commit's AGENTS.md is not loaded as instructions; GPT reads it as a file under review
@@ -387,13 +388,13 @@ hardening with no realistic failure are P3. Approve only if no P0/P1 and no such
         status=3   # checked first: a withheld answer never releases its log either
       elif [ "$1" = review ] && ! verdict_ok "$top/out.md" "$label" "$sha"; then
         echo "gpt.sh: the answer does not end in '$label APPROVE|REQUEST-CHANGES $sha'; no verdict" >&2; status=6
-        cp -- "$top/run.log" "$out.log" || write_failed=1
+        cp --remove-destination -- "$top/run.log" "$out.log" || write_failed=1
       else
-        { cp -- "$top/out.md" "$out" && cp -- "$top/run.log" "$out.log"; } || write_failed=1
+        { cp --remove-destination -- "$top/out.md" "$out" && cp --remove-destination -- "$top/run.log" "$out.log"; } || write_failed=1
       fi
     else
       status=4
-      if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log" || write_failed=1; else status=3; fi   # withheld wins
+      if secret_check "$top/run.log"; then cp --remove-destination -- "$top/run.log" "$out.log" || write_failed=1; else status=3; fi   # withheld wins
     fi
     if [ "$write_failed" = 1 ]; then   # a half-written release is removed; the review still ends its processes below
       echo "gpt.sh: cannot write $out" >&2; rm -f -- "$out" "$out.log"

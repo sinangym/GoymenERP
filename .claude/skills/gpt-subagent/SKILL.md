@@ -9,7 +9,7 @@ Decision: `docs/decisions/SINAN_KARARLARI_2026-12-15_GPT_ALT_AJAN.md` GOV-D26. A
 The session chooses what goes to GPT, balancing speed and Claude/ChatGPT limits; not every session has to use it,
 and it is skipped when it will not help. GPT-written code or text never enters a PR before Claude has checked it.
 
-Human guide (same rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when a rule changes.
+Human guide (the review-recording and re-run rules, narrative form): [`docs/engineering/reviews-and-merge.md`](../../../docs/engineering/reviews-and-merge.md). Keep both in sync when one of those rules changes.
 
 ## When it pays off
 
@@ -40,7 +40,7 @@ The goymenerp environment allows `auth.openai.com`, `chatgpt.com`, `api.openai.c
 
 ```bash
 git fetch -q origin +refs/heads/main:refs/remotes/origin/main   # repository root; gpt.sh runs as root: main's copy,
-G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review (except its selftest, below)
+G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review (an author's own selftest: below)
 git show refs/remotes/origin/main:.claude/skills/gpt-subagent/gpt.sh > "$G" && chmod 700 "$G"
 "$G" setup                                    # Codex CLI, user "codexgpt", public CA bundle copy
 "$G" login > "$SCRATCH/codex_login.log" 2>&1  # Bash tool with run_in_background; SCRATCH = your scratchpad
@@ -94,10 +94,10 @@ not log yours in. `"$G" status` shows the login.
 - `"$G" selftest` (root, after setup; calls no model, takes no lock, uses a fake login) runs the behaviour tests of these checks:
   usage refusals (exit 2, each for its own reason; a selftest call that would reach the lock stops there), the
   signature line, and the secret check (plain, reversed, base64 and urlsafe base64 (both also caught by the separator-free comparison), upper and lower hex, split by
-  spaces or dots, token claims, token shape, opaque string, unreadable login), each withheld by its own rule. Run it
-  after changing `gpt.sh` and record the result in the PR: the changed copy's `selftest` is the one mode that may run
-  from a branch (copy the branch's file to the scratchpad and run only `selftest`; it calls no model, takes no lock and
-  uses a fake login); every other mode runs main's copy.
+  spaces or dots, token claims, token shape, opaque string, unreadable login), each withheld by its own rule. The author
+  of a change to `gpt.sh` runs the selftest of their own changed copy (code they wrote, from their own branch, in
+  their own session) and records the result in the PR; nobody runs another author's branch copy of `gpt.sh` in any
+  mode, since it runs as root: a reviewer reads it instead. Every other run uses main's copy.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` (it waits at most 60 s for a running task and then ends 5: end that task or log out again; the ChatGPT-side step below works regardless), ask Sinan to end
@@ -136,9 +136,10 @@ not log yours in. `"$G" status` shows the login.
 The other review is a Claude reviewer as before. The GPT review must not carry the author's context (SAT-D13):
 
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. `gpt.sh review` builds the
-   standard brief itself, so neither the author nor the poster can add a view to it. The brief gives the same
-   severity scale as the Claude reviewer's (a P2 behaves wrongly or unsafely in realistic use, or contradicts the code
-   or another rule; wording, tests for correct behaviour and hardening with no realistic failure are P3).
+   standard brief itself, so neither the author nor the poster can add a view to it. The brief gives a severity
+   scale (a P2 behaves wrongly or unsafely in realistic use, or contradicts the code
+   or another rule; wording, tests for correct behaviour and hardening with no realistic failure are P3) for the review-signatures rule (changes on P0/P1 or a blocking P2);
+   give the Claude reviewer the same scale.
 2. Fetch the PR's base branch and head first (`git fetch -q origin +refs/heads/<pr-base>:refs/remotes/origin/<pr-base> +refs/pull/<pr>/head`), then run it on the exact head:
    `"$G" review gpt-6.3-astra medium refs/remotes/origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" <pr> <K3|DOCS>`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
