@@ -15,8 +15,8 @@
 #                                         e.g. gpt.sh run gpt-6.2-sol low HEAD "$SCRATCH/out_scan.md" "List ..."
 #   gpt.sh review <model> <effort> <base> <head> <out.md> "<brief>"
 #                                         like run on <head>, plus ../PR.diff (git diff <base>...<head>) beside the copy
-#   exit: 0 answer released · 2 usage/unknown commit or base · 3 withheld by the secret check · 4 Codex failed ·
-#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root or lock wait);
+#   exit: 0 answer released · 2 usage, unknown commit/base, missing output directory or copy failure · 3 withheld by the secret check · 4 Codex failed ·
+#         5 lockdown or lock cannot be verified (Codex version, feature list, lock file, work root, lock wait or leftover processes);
 #         any other code is an unexpected error (setup before GPT ran, or copying a released file; no summary line)
 set -euo pipefail
 
@@ -34,13 +34,28 @@ secret_check() {
   as_gpt timeout -k 5 10 cat -- "$GPT_HOME/.codex/auth.json" 2>/dev/null | python3 -I -S /dev/fd/3 "$@" 3<<'PY'
 import base64, json, os, re, sys
 vals = set()
-def walk(x):
+def claims(token):   # a JWT's decoded payload holds identifiers (account, user, e-mail) that must not be posted either
+    try:
+        seg = token.split('.')[1]
+        return json.loads(base64.urlsafe_b64decode(seg + '=' * (-len(seg) % 4)))
+    except (IndexError, ValueError):
+        return None
+claimvals = set()
+def walk(x, into=vals, minlen=16):
     if isinstance(x, dict):
-        for v in x.values(): walk(v)
+        for v in x.values(): walk(v, into, minlen)
     elif isinstance(x, list):
-        for v in x: walk(v)
-    elif isinstance(x, str) and len(x) >= 16 and not re.match(r'https?://|\d{4}-\d\d-\d\dT', x):
-        vals.add(x); vals.update(p for p in x.split('.') if len(p) >= 16)   # public URLs and timestamps skipped
+        for v in x: walk(v, into, minlen)
+    elif isinstance(x, str) and len(x) >= minlen and not re.match(r'https?://|\d{4}-\d\d-\d\dT', x):
+        into.add(x); into.update(p for p in x.split('.') if len(p) >= 16)   # public URLs and timestamps skipped
+        if x.startswith('eyJ') and x.count('.') == 2:
+            walk(claims(x), claimvals, 8)
+def in_commit(s):   # s occurs in the public commit (searched in git's objects; s goes on stdin, not on a command line)
+    import subprocess
+    repo, shas = os.environ.get('GPT_REPO'), os.environ.get('GPT_SHA', '').split()
+    return bool(repo) and any(subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-f', '-', sha], input=(s + '\n').encode(),
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+                              for sha in shas)
 try:
     walk(json.load(sys.stdin))
     before = os.environ.get('GPT_LOGIN_BEFORE')   # login as it was before the run (tokens may refresh meanwhile)
@@ -50,6 +65,7 @@ except (OSError, ValueError):
     print('secret check: login file unreadable; withheld', file=sys.stderr); sys.exit(3)
 if not vals:
     print('secret check: no login values; withheld', file=sys.stderr); sys.exit(3)
+vals.update(c for c in claimvals - vals if not in_commit(c))   # a claim value that is public text (a plain word) is not one
 variants = set()
 for v in vals:
     raw = v.encode()
@@ -73,12 +89,7 @@ def opaque(text):
         if (len(re.findall('[A-Z]', t)) / n >= 0.25 and len(re.findall('[a-z]', t)) / n >= 0.25
                 and len(re.findall('[0-9]', t)) >= 3):
             hits.add(t)
-    repo, shas = os.environ.get('GPT_REPO'), os.environ.get('GPT_SHA', '').split()
-    for sha in shas:   # the commit (and a review's base); searched in git's objects, never in files codexgpt controls
-        if hits and repo:
-            import subprocess
-            hits = {t for t in hits if subprocess.run(['git', '-C', repo, 'grep', '-q', '-F', '-e', t, sha],
-                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0}
+    hits = {t for t in hits if not in_commit(t)}   # the commit and a review's base, never files codexgpt controls
     return bool(hits)
 for path in sys.argv[1:]:
     text = open(path, errors='replace').read()
@@ -174,6 +185,17 @@ gpt_env() {
   done
 }
 
+# Ends every codexgpt process (also a pending `login`); fails if any is still there after 10 s.
+end_gpt_processes() {
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pkill -KILL -u "$GPT_USER" 2>/dev/null
+    pgrep -u "$GPT_USER" >/dev/null 2>&1 || return 0
+    sleep 1
+  done
+  return 1
+}
+
 as_gpt() {
   gpt_env
   # close inherited descriptors (lock, caller's sockets) so only stdin/stdout/stderr reach the GPT side
@@ -240,7 +262,7 @@ case "${1:-}" in
       flock -w 7200 -x 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
       # no other GPT run is active now: end leftover codexgpt processes (also a pending `login`) and remove the work
       # directories of earlier runs, so this review cannot be read by, or read, anything left from them
-      pkill -KILL -u "$GPT_USER" 2>/dev/null || true
+      end_gpt_processes || { echo "gpt.sh: leftover $GPT_USER processes could not be ended" >&2; exit 5; }
       find "$WORKROOT" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
     else
       flock -w 7200 -s 9 || { echo "gpt.sh: lock wait timed out" >&2; exit 5; }
@@ -261,6 +283,7 @@ case "${1:-}" in
     extract_tree "$repo" "$sha" "$work" || { echo "gpt.sh: cannot copy commit $sha (reason above)" >&2; exit 2; }
     if [ "$1" = review ]; then
       git -C "$repo" diff --no-ext-diff --no-textconv "$base_sha...$sha" > "$top/PR.diff"
+      [ -s "$top/PR.diff" ] || { echo "gpt.sh: nothing to review between $base and $sha" >&2; exit 2; }
       chmod 644 "$top/PR.diff"
     fi
     chown -R "$GPT_USER:$GPT_USER" "$work" "$res"
@@ -275,7 +298,6 @@ case "${1:-}" in
     # exit: 0 released · 2 usage · 3 withheld by the secret check · 4 Codex failed (log released if it passes the check)
     status=0
     if [ "$codex_exit" -eq 0 ] && as_gpt timeout -k 5 30 cat -- "$res/out.md" > "$top/out.md"; then
-      # the answer decides the exit; the log (everything GPT read) is only kept locally, and only if it passes too
       # the answer is released only if both the answer and the log (everything GPT read and did) pass the check;
       # a log that fails means GPT handled a login value, so the answer is withheld too
       if secret_check "$top/out.md" && secret_check "$top/run.log"; then
@@ -288,7 +310,9 @@ case "${1:-}" in
       status=4
       if secret_check "$top/run.log"; then cp -- "$top/run.log" "$out.log"; else status=3; fi   # withheld wins
     fi
-    if [ "$1" = review ]; then pkill -KILL -u "$GPT_USER" 2>/dev/null || true; fi   # nothing outlives a review
+    if [ "$1" = review ] && ! end_gpt_processes; then   # nothing outlives a review
+      echo "gpt.sh: $GPT_USER processes outlived the review; answer withheld" >&2; rm -f -- "$out" "$out.log"; status=5
+    fi
     echo "commit=$sha model=$model effort=$effort codex_exit=$codex_exit exit=$status out=$out log=$out.log"
     exit "$status"
     ;;

@@ -79,15 +79,16 @@ not log yours in. `"$G" status` shows the login.
   world-readable system files and **its own ChatGPT login** (`/home/codexgpt/.codex/auth.json`, which Codex needs).
   Do not make secrets world-readable and do not pass paths outside the copy in a brief.
 - Because a prompt injection in repository text could make GPT print that login, `gpt.sh` releases the answer and
-  the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file
+  the log only after a secret check, and withholds both (exit 3) when either contains a value from that login file (also the identifiers inside its tokens, unless they occur in the commit)
   (also some encoded forms), a known token shape or a long random-looking string that does not occur in the commit
   (checked with `git grep` on the commit's objects, and a review's base, not on GPT's copy); it also withholds when the login file cannot be read. A log that fails withholds the answer too: it means
   GPT handled a login value. The login is read as `codexgpt` with a timeout (never by root) before and after the run, so a token
   refreshed meanwhile is covered. Files are created root-only (umask 077) until the check passes. A withheld run
-  names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage or unknown
-  commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
-  verified (Codex version, feature list, lock file, work root, or no lock within 2 h); 2 also for a review with an
-  empty or unknown base or a brief whose full SHAs are not exactly the reviewed head; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
+  names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage, unknown
+  commit, missing output directory or a commit that cannot be copied, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check; if it does not, the exit is 3), 5 lockdown or lock cannot be
+  verified (Codex version, feature list, lock file, work root, no lock within 2 h, or leftover `codexgpt` processes that
+  cannot be ended before or after a review); 2 also for a review with an
+  empty or unknown base, an empty diff, or a brief whose full SHAs are not exactly the reviewed head; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to
@@ -124,7 +125,7 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. If the author runs it, use
    only the standard brief below, unchanged except for the placeholders.
-2. Run it on the exact head: `"$G" review gpt-6.3-astra medium origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
+2. Fetch the PR's base branch first (`git fetch -q origin <pr-base>`), then run it on the exact head: `"$G" review gpt-6.3-astra medium origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
    (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
    copy, then holds `git diff origin/<pr-base>...<head-sha>`).
 3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
@@ -135,7 +136,8 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    is replaced by `AI-D75: bir bulgu depo dışında Sinan'a verildi`; the author fixes it from the local output and
    gives the detail to Sinan outside the repository. Nothing else in the output is changed.
 4. Every GPT review run on the same head that reached GPT is posted, including REQUEST-CHANGES and withheld (exit 3)
-   runs. Do not re-run to get a different verdict; only a withheld run (no verdict) may be re-run, once. A run that
+   runs. Do not re-run to get a different verdict; only a withheld run (no verdict) may be re-run, once; an exit-0
+   run that the poster does not post because it looks encoded or out of place counts as withheld. A run that
    ended 2, 4 or 5 gave no verdict: fix the cause, run again, and name the failed run in the PR body. A new head gets
    a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
