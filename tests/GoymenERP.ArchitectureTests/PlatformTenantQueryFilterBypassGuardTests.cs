@@ -2695,7 +2695,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // tren-9 combined tree (CustomerInstrumentService, #1325/#1326): re-fingerprinted on the train head (03bf9858 -> 7a7a7ca5).
                         // tren-11 combined tree (CustomerInstrumentService, #1365 P2-e3c): re-fingerprinted on the train head (7a7a7ca5 -> 0cf406b9).
                         // tren-12 combined tree (CustomerInstrumentService, #1384 P2-e3e): re-fingerprinted with guard_fingerprint.py while resyncing #1407; API count unchanged (0cf406b9 -> 9dd0d279).
-                        "9dd0d27947849755310aaa47fa646721c906c826879385b533d49266799f7ce3",
+                        // #1414 head e00d9864 (reopened-risk opening change), measured after merging into E-35 Onaylarım (9dd0d279 -> 6e93e9c6).
+                        "6e93e9c602cfcc2141cf9558d68d24b26e7f586ab868b5cd6af5a7ac7665592d",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

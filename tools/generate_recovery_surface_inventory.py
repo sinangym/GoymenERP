@@ -159,12 +159,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # E-35 #1414 review fixes (FNS-D214 dating, fences; same file set): helper measured 2138 risky inputs.
 # E-35 cash receipt on the tren-12 combined tree (with #1407/#1411/#1413): measured 2138 risky inputs, 460 migrations.
 # E-35 Onaylarım (+2 Work inbox source files) and FNS-D216 (cash date check): helper measured 2140 risky inputs, 460 migrations.
+# Merged with #1414 head e00d9864 (CustomerInstrumentService reopened-risk change; same file set): helper measured 2140 risky inputs.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2140
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '45e89584b2ea68a718b5aaa2d4ec0c76ae9c9b632fbd36d707ef9a5864041e84'
+    'f191d10e887b90db954d0206fc750adc67e5bb996174b3c83536852367ef346a'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -2024,7 +2025,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     # P2-f1b (#1266, tren-5) given instrument writer: blob sha256 of the B2c-1 branch head (claude/tren-6 merge); K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/GivenInstrumentService.cs": 'a225e56851d4ecfb53cbc5574424964d16a533416936869d359aff03d12aea26',
     # tren-12 combined tree (#1384 P2-e3e): blob re-measured by print_recovery_actuals.py while resyncing #1407.
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '9dd0d27947849755310aaa47fa646721c906c826879385b533d49266799f7ce3',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CustomerInstrumentService.cs": '6e93e9c602cfcc2141cf9558d68d24b26e7f586ab868b5cd6af5a7ac7665592d',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInstrumentOpeningBatchService.Store.cs": '75c571d6b47d36c316d590aded239854f1c8813314ab42f1ec9fe7376fbc98a7',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
