@@ -52,7 +52,7 @@ import { readOrganizationManifest } from '../src/manifest.js'
 const manifest = readOrganizationManifest()
 const GROUP = 'o-03-conflict-unknown-replay'
 const TARGET_CODE = 'OSM-H0'
-const RESEND_BUTTON = /Aynı işlem anahtarıyla tekrar gönder/
+const RESEND_BUTTON = /Aynı işlemi tekrar gönder/
 const RELOAD_BUTTON = 'Güncel kaydı yükle'
 
 let active: LiveRecorder | null = null

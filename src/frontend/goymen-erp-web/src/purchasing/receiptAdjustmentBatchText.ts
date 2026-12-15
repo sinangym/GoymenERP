@@ -6,7 +6,7 @@ export const RECEIPT_BATCH_ADJUSTMENT_TEXT = {
   location: 'Yeni kabul asıl kabulün konumuna yazılır; güncel uygunluğunu sunucu doğrular.',
   reason: 'Ortak gerekçe', save: 'Seçili düzeltmeleri birlikte kaydet', invalid: 'Bir ile yüz arasında kabul seçip miktarları, etiketleri ve ortak gerekçeyi tamamlayın.',
   pending: 'Belirsiz sonuçtaki seçili kabuller ve miktarlar donduruldu.', sending: 'Birlikte düzeltme gönderiliyor…',
-  unknown: 'Sonuç doğrulanamadı. Yeni içerik göndermeyin; aynı işlemi aynı anahtarla yeniden gönderin.', retry: 'Aynı toplu işlemi yeniden gönder',
+  unknown: 'Sonuç doğrulanamadı. Yeni içerik göndermeyin, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı toplu işlemi yeniden gönder',
   saved: 'Birlikte düzeltme kaydedildi.', replayed: 'Önceki birlikte düzeltmenin sonucu alındı.',
   version: 'Son sipariş sürümü', general: 'Genel satır', opened: 'Yeniden açılan alış miktarı', allocatable: 'Ayırılabilir tedarik miktarı',
 } as const

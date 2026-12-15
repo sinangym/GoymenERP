@@ -16,6 +16,8 @@ public sealed class FinanceManualReceiptPermissionRegistrationTests
     // FIN-T05: Record joins them. It DOES move money, and it is still not Critical — Critical governs
     // grant-time dual control (ADR-004 §6), and no source makes recording a receipt a segregated duty.
     [InlineData(FinancePermissionNames.Record, ErpPermissions.FinanceManualReceiptRecord)]
+    // E-35 / FNS-D210: the approval after record; registered, company-wide, not Critical, granted to nobody.
+    [InlineData(FinancePermissionNames.ReceiptApprove, ErpPermissions.FinanceManualReceiptApprove)]
     public void The_owner_name_is_the_registered_central_name(string ownerName, string centralName)
     {
         Assert.Equal(ownerName, centralName);

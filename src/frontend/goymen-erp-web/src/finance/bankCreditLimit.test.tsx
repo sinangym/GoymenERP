@@ -50,7 +50,7 @@ describe('bank group credit limit', () => {
     }))
     const namespace = `SENTETIK:${crypto.randomUUID()}`
     const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CreditLimitsPanel account={account} namespace={namespace} refreshVersion={0} /></QueryClientProvider>)
-    const first = mount(); fireEvent.click(await screen.findByRole('button', { name: 'Limiti onayla' })); await screen.findByText('Sonuç doğrulanamadı; aynı istek ve anahtarla yeniden sorgulayın.')
+    const first = mount(); fireEvent.click(await screen.findByRole('button', { name: 'Limiti onayla' })); await screen.findByText('Sonuç doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     first.unmount(); status = 403; const second = mount(); fireEvent.click(await screen.findByRole('button', { name: 'Aynı limit isteğini yeniden gönder' }))
     await waitFor(() => { expect(requests).toHaveLength(2); expect((screen.getByRole('button', { name: 'Aynı limit isteğini yeniden gönder' }) as HTMLButtonElement).disabled).toBe(false) })
     second.unmount(); status = 200; mount(); fireEvent.click(await screen.findByRole('button', { name: 'Aynı limit isteğini yeniden gönder' })); await screen.findByText('Limit işlemi kaydedildi.')

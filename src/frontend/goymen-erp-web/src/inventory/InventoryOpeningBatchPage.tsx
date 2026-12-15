@@ -74,7 +74,7 @@ function OpeningBatchUpload({ companyId }: { readonly companyId: string }) {
       setMessage(openingBatchProblemText(outcome.status, outcome.code))
       return
     }
-    setMessage(T.unknownOutcome)
+    setMessage(T.previewUnknown)
   }
 
   async function submit(file: OpeningBatchFile, previewed: OpeningBatchPreview, key: string) {

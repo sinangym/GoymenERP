@@ -144,7 +144,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
     inFlight.current = false
     if (outcome.type === 'failed' && (outcome.status === 401 || outcome.status === 403)) boundary.report(outcome.status, security)
     if (outcome.type === 'unknown') {
-      setAttempt({ phase: 'unknown', snapshot, reason: unresolvedSince ?? 'Sonuç bilinmiyor. Aynı anahtar ve içerikle yeniden gönderin.' })
+      setAttempt({ phase: 'unknown', snapshot, reason: unresolvedSince ?? 'Sonuç belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.' })
       return
     }
     if (outcome.type === 'failed' && unresolvedSince !== undefined) {
@@ -218,9 +218,9 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
     (attempt.phase === 'failed' && attempt.unresolvedSince !== undefined)
   return <main className={styles.page}>
     <header className={styles.header}><div><h1>Yeni açılış sayımı</h1></div><Link to={INVENTORY_OPENING_ROUTE.home}>← İlk stok</Link></header>
-    {attempt.phase === 'unknown' ? <section className={styles.warningCard} role="alert"><p>{attempt.reason}</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot, attempt.reason)}>Aynı anahtarla yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section> : null}
+    {attempt.phase === 'unknown' ? <section className={styles.warningCard} role="alert"><p>{attempt.reason}</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot, attempt.reason)}>Yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section> : null}
     {attempt.phase === 'failed' && attempt.unresolvedSince !== undefined && attempt.snapshot !== undefined
-      ? <section className={styles.warningCard} role="alert"><p>{attempt.message} Önceki gönderimin sonucu hâlâ bilinmiyor.</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot!, attempt.unresolvedSince)}>Aynı anahtarla yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section>
+      ? <section className={styles.warningCard} role="alert"><p>{attempt.message} Önceki gönderimin sonucu hâlâ bilinmiyor.</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot!, attempt.unresolvedSince)}>Yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section>
       : attempt.phase === 'failed' ? <p role="alert" className={styles.error}>{attempt.message}</p> : null}
     {formError === null ? null : <p role="alert" className={styles.error}>{formError}</p>}
     <form className={styles.form} onSubmit={submit} noValidate>

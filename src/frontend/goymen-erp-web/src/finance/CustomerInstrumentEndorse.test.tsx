@@ -110,7 +110,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
     expect(stored[0].endsWith(`:${INSTRUMENT_COMPANY}:${INSTRUMENT_ID}`)).toBe(true)
 
     await commands[0].resolve(NO_REPLY)
-    await within(form).findByText('Sonuç bilinmiyor. Aynı işlem aynı anahtarla yeniden gönderilebilir.')
+    await within(form).findByText('Sonuç bilinmiyor. Yeni işlem başlatmayın; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
     await waitFor(() => expect(commands).toHaveLength(2))
     expect(commands[1].key).toBe(commands[0].key)

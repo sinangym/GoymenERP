@@ -1,6 +1,6 @@
 export const SALES_QUOTE_CONVERSION_WORK_TEXT={
  title:'Teklif dönüşüm talebi karar bilgileri',readOnly:'Seçili talep ve teklifin bütün kayıtlı bilgileri salt okunurdur. Fiyatlar yalnız sunucunun görünür yanıtında gösterilir.',
- retained:'Önceki kararınız yeniden doğrulanıyor. Özgün teklif ve talep sürümleri, seçili talep, karar ve anahtar korunuyor; güncel teklif eski kararın yerine gösterilmiyor.',
+ retained:'Önceki kararınız yeniden doğrulanıyor. Özgün teklif ve talep sürümleri, seçili talep ve karar korunuyor; güncel teklif eski kararın yerine gösterilmiyor.',
  approved:'Bu talebin teklif dönüşüm onayı kayıtlıdır. Talep mevcut koşullar altında reddedilebilir; son kontrol sunucudadır.',
  request:'Seçili dönüşüm talebi',quote:'Teklif bilgileri',lines:'Teklif satırları',revisions:'Teklif revizyonları',approvals:'Kayıtlı dönüşüm onayları',requests:'Bağlı satış talepleri',expiry:'Geçerlilik durumu',loss:'Kayıtlı kayıp',conversion:'Kayıtlı sipariş dönüşümü',terms:'Vade koşulları',none:'Yok',visible:'Görünür',hidden:'Yetki kapsamında gizli',yes:'Evet',no:'Hayır',
  bases:{OrderDate:'Sipariş tarihi',ShipmentDate:'Sevk tarihi'},

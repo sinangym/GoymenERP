@@ -9,7 +9,7 @@ import detailResponseRaw from './examples/detail-response.json?raw'
 import { decodeDraftDetailWithParty } from './contract'
 import { DraftView } from './SalesDraftDetailPage'
 import { ORDER_TAB, ORDER_TABS, parseOrderTab } from './orderTabs'
-import { ORDER_TABS_TEXT, SALES_DOCUMENTS_TEXT } from './salesText'
+import { ORDER_DETAIL_TEXT, ORDER_TABS_TEXT, SALES_DOCUMENTS_TEXT } from './salesText'
 import { COMPANY_A, HARNESS_PARTY_DISPLAY, installFetch, json, renderSalesApp } from './testHarness'
 
 const DRAFT = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
@@ -68,6 +68,61 @@ describe('S-04 locked tabs', () => {
     const tabs = screen.getByTestId('sales-order-tabs')
     expect(tabs.contains(screen.getByTestId('sales-order-summary'))).toBe(false)
     expect(tabs.contains(screen.getByTestId('sales-approval'))).toBe(false)
+  })
+
+  it('E-06: puts the main action bar and the tabs right under the header, and the order cards in an open fold after them', () => {
+    render(
+      <DraftView
+        detail={isolatedDetail()}
+        canOpenParty={false}
+        backLink={null}
+        commands={<div data-testid="test-commands" />}
+        userClose={<section data-testid="test-user-close" />}
+      />,
+    )
+    const follows = (earlier: Element, later: Element) =>
+      (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    const header = screen.getByTestId('sales-order-summary')
+    const commands = screen.getByTestId('test-commands')
+    const tabs = screen.getByTestId('sales-order-tabs')
+    const cards = screen.getByTestId('sales-order-cards')
+    expect(follows(header, commands)).toBe(true)
+    expect(follows(commands, tabs)).toBe(true)
+    expect(follows(tabs, cards)).toBe(true)
+    // The action bar is no longer inside the approval card; the approval, closing and technical cards sit in the fold.
+    expect(screen.getByTestId('sales-approval').contains(commands)).toBe(false)
+    expect(cards.contains(screen.getByTestId('sales-approval'))).toBe(true)
+    expect(cards.contains(screen.getByTestId('test-user-close'))).toBe(true)
+    expect(cards.contains(screen.getByTestId('sales-draft-technical-ids'))).toBe(true)
+    expect(cards.tagName).toBe('DETAILS')
+    expect((cards as HTMLDetailsElement).open).toBe(true)
+    expect(within(cards).getByText(ORDER_DETAIL_TEXT.orderCards).tagName).toBe('SUMMARY')
+  })
+
+  it('E-06: copies the document number with "Kopyala" and says when the browser refuses it', async () => {
+    const detail = isolatedDetail()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } })
+    render(<DraftView detail={detail} canOpenParty={false} backLink={null} />)
+    const copy = screen.getByRole('button', { name: ORDER_DETAIL_TEXT.copyDocumentNoLabel(detail.draft.documentNo) })
+    expect(copy.textContent).toBe(ORDER_DETAIL_TEXT.copyDocumentNo)
+    expect(within(screen.getByTestId('sales-order-summary')).getByRole('heading', { level: 1 }).textContent).toBe(detail.draft.documentNo)
+    fireEvent.click(copy)
+    await waitFor(() =>
+      expect(screen.getByTestId('sales-document-no-copy-status').textContent).toBe(ORDER_DETAIL_TEXT.copiedDocumentNo))
+    expect(writeText).toHaveBeenCalledWith(detail.draft.documentNo)
+
+    writeText.mockRejectedValueOnce(new Error('denied'))
+    fireEvent.click(copy)
+    await waitFor(() =>
+      expect(screen.getByTestId('sales-document-no-copy-status').textContent).toBe(ORDER_DETAIL_TEXT.copyDocumentNoFailed))
+
+    cleanup()
+    vi.stubGlobal('navigator', { ...window.navigator, clipboard: undefined })
+    render(<DraftView detail={detail} canOpenParty={false} backLink={null} />)
+    fireEvent.click(screen.getByTestId('sales-document-no-copy'))
+    await waitFor(() =>
+      expect(screen.getByTestId('sales-document-no-copy-status').textContent).toBe(ORDER_DETAIL_TEXT.copyDocumentNoFailed))
   })
 
   it('switches by click and by ←/→/Home/End with a roving tabindex (WAI-ARIA tabs)', () => {

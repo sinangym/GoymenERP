@@ -11,7 +11,7 @@ export const SUBCONTRACT_DELIVERY_TEXT = {
   correctionWarning: 'Etkin faturaya bağlı tartım düzeltilemez. Önce fatura iptal edilmelidir; ilk tartım ve düzeltme geçmişi korunur.',
   ship: 'Yüklenmiş talimatın tamamını kesin sevk et', occurred: 'Sevk zamanı', shipped: 'Kesin sevk kg', loaded: 'Yüklenmiş kg', instructed: 'Talimat kg',
   net: 'Güncel kantar net kg', difference: 'Kantar ile fiilî yükleme farkı kg', revision: 'Tartım sürümü', history: 'Tartım düzeltme geçmişi',
-  pending: 'Komut sonucu bekleniyor.', unknown: 'Sonuç kesinleşmedi. Aynı anahtar ve değişmeyen içerikle yeniden sorgulayın.', retry: 'Aynı komutu yeniden sorgula',
+  pending: 'Komut sonucu bekleniyor.', unknown: 'Sonuç belirsiz. Yeni işlem başlatmayın, içeriği değiştirmeyin, sayfayı yenilemeyin; aynı komutu yeniden sorgulayın. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı komutu yeniden sorgula',
   finalCheck: 'Talimatı yeniden oku ve denemeyi kapat',
   finalCheckHelp: 'Talimat yeniden okunur; hiçbir komut gönderilmez. Komut uygulanmışsa sonuç gösterilir; uygulanmadığı kesinse deneme kapatılır ve ekran açılır.',
   finalOpen: 'Talimat okunamadı ya da komutun uygulanıp uygulanmadığı okumadan anlaşılamadı; deneme açık kalıyor. Aynı komutu yeniden sorgulayarak kesinleştirin.',

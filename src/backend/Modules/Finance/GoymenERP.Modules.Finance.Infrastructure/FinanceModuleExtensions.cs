@@ -165,6 +165,8 @@ public static class FinanceModuleExtensions
         // collateral, its utilization and the documentary risk from the calculators above. It writes nothing.
         services.AddScoped<IFinancePartyCreditPanelReader>(CreatePartyCreditPanelService);
         services.AddScoped<IManualReceiptService>(CreateReceiptDraftService);
+        // E-35 (FNS-D207/D210/D211): approving or rejecting a recorded cash receipt is the receipt owner's own command.
+        services.AddScoped<ICashReceiptApprovalService>(CreateReceiptDraftService);
         services.TryAddScoped<IManualBankPaymentDocumentValidationPort,
             UnavailableManualBankPaymentDocumentValidationPort>();
         services.AddScoped<IManualBankPaymentService>(CreateManualBankPaymentService);
@@ -471,7 +473,11 @@ public static class FinanceModuleExtensions
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
                 provider.GetService<ISettingsDocumentNumberSeriesV1>()),
-            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>(),
+            approvalEnvelope: Envelope(provider, FinancePermissionNames.ReceiptApprove, permissions,
+                FinanceAction.ApproveRecordedReceipt),
+            balanceGuard: provider.GetService<IFinanceTreasuryBalanceGuard>(),
+            allocationGate: provider.GetService<IFinanceReversalAllocationGate>());
     }
 
     private static ReversalProposalService CreateReversalProposalService(IServiceProvider provider)

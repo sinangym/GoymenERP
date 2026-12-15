@@ -25,9 +25,13 @@ public sealed partial class PaymentReversalProposalService : IPaymentReversalDec
             join bank in dbContext.BankAccounts.AsNoTracking().Where(row => row.CompanyId == context.CompanyId)
                 on payment.TreasuryAccountId equals bank.Id into banks
             from bank in banks.DefaultIfEmpty()
+            // E-35: a cash payment's treasury label is its cash account's name.
+            join cashAccount in dbContext.CashAccounts.AsNoTracking().Where(row => row.CompanyId == context.CompanyId)
+                on payment.TreasuryAccountId equals cashAccount.Id into cashAccounts
+            from cashAccount in cashAccounts.DefaultIfEmpty()
             where proposal.CompanyId == context.CompanyId && proposal.Id == proposalId
                 && payment.CompanyId == context.CompanyId && money.CompanyId == context.CompanyId
-            select new { Proposal = proposal, Payment = payment, Event = money, BankName = bank == null ? null : bank.DisplayName }).SingleOrDefaultAsync(token);
+            select new { Proposal = proposal, Payment = payment, Event = money, BankName = bank != null ? bank.DisplayName : cashAccount != null ? cashAccount.DisplayName : null }).SingleOrDefaultAsync(token);
         if (await Fence() is { } after) return after;
         if (found is null) return new(ReadOutcome.Unavailable, null);
         var view = View(found.Proposal);

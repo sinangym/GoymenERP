@@ -29,7 +29,7 @@ export const customerReturnText = {
   approved: "Onaylandı",
   rejected: "Reddedildi",
   sending: "İşlem gönderiliyor...",
-  unknown: "Sonuç belirsiz. Yeni işlem oluşturmayın; aynı işlem anahtarıyla yeniden deneyin.",
+  unknown: "Sonuç belirsiz. Yeni işlem oluşturmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.",
   commandFailed: "İşlem tamamlanamadı.",
   commandSucceeded: "İşlem kaydedildi.",
 } as const;

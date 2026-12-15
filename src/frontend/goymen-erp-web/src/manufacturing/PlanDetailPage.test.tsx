@@ -135,7 +135,7 @@ describe('plan approval and order creation', () => {
     renderAt(`/uretim/plan/${PLAN}`)
 
     await user.click(await screen.findByRole('button', { name: 'Planı onayla' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     expect(await screen.findByText('Plan onaylandı ve güncel kayıt yeniden okundu.')).toBeTruthy()
 
     const [first, second] = requestsFor(recorded, `/manufacturing/plans/${PLAN}/approval`, 'POST')
@@ -172,7 +172,7 @@ describe('plan approval and order creation', () => {
     renderAt(`/uretim/plan/${PLAN}`)
 
     await user.click(await screen.findByRole('button', { name: 'Üretim emri oluştur' }))
-    await user.click(await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     expect(await screen.findByText(/Önceki emir oluşturma sonucu yeniden gösterildi/)).toBeTruthy()
 
     const [first, second] = requestsFor(recorded, '/manufacturing/orders', 'POST')
@@ -261,7 +261,7 @@ describe('plan approval and order creation', () => {
     renderAt(`/uretim/plan/${PLAN}`)
 
     await screen.findByRole('heading', { name: 'Plan yeniden açıldı' })
-    expect(screen.queryByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Planı onayla' })).toBeNull()
     expect(requestsFor(recorded, `/manufacturing/plans/${PLAN}/approval`, 'POST')).toHaveLength(0)
   })
@@ -290,7 +290,7 @@ describe('plan approval and order creation', () => {
     renderAt(`/uretim/plan/${PLAN}`)
 
     await screen.findByRole('heading', { name: 'Plan yeniden açıldı' })
-    expect(screen.queryByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Üretim emri oluştur' })).toBeNull()
     expect(requestsFor(recorded, '/manufacturing/orders', 'POST')).toHaveLength(0)
   })
@@ -607,7 +607,7 @@ describe('reload safety of the pending plan command slot', () => {
     // No new lifecycle can be started — not even a "current" v2 → v3 revise — and nothing is retried.
     expect(screen.queryByRole('button', { name: 'Planı düzenle' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Planı onayla' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Taslak planı düzenle' })).toBeNull()
     expect(commandPosts(recorded)).toHaveLength(0)
     // Read and back navigation stay; the evidence is neither replayed nor deleted.
@@ -640,7 +640,7 @@ describe('reload safety of the pending plan command slot', () => {
     await readBack()
     expect(screen.queryByRole('button', { name: 'Planı düzenle' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Planı onayla' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     await waitFor(() => expect(commandPosts(recorded)).toHaveLength(1))
 
     const [sent] = commandPosts(recorded)
@@ -648,7 +648,7 @@ describe('reload safety of the pending plan command slot', () => {
     expect(sent.headers['Idempotency-Key']).toBe(FIRST_KEY)
     // The stored v1 body, not one rebuilt from the v2 just read.
     expect(sent.body).toEqual(FIRST_REQUEST)
-    expect(await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeTruthy()
     expect(sessionStorage.getItem(slot())).toBe(raw)
   })
 
@@ -707,7 +707,7 @@ describe('reload safety of the pending plan command slot', () => {
     await user.type(kg, '700')
     await user.type(screen.getByRole('textbox', { name: 'Düzenleme gerekçesi' }), 'İkinci düzenleme')
     await user.click(screen.getByRole('button', { name: 'Değişikliği kaydet' }))
-    await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' })
+    await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' })
   }
 
   /** The identity re-read the orchestrator acts on; resolves once the next session has bootstrapped. */
@@ -742,7 +742,7 @@ describe('reload safety of the pending plan command slot', () => {
     expect(screen.getByRole('alert').textContent).toMatch(text)
     expect(screen.queryByRole('button', { name: 'Planı düzenle' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Planı onayla' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Aynı isteği yeniden gönder' })).toBeNull()
     expect(commandPosts(recorded)).toHaveLength(posts)
   }
 
@@ -768,7 +768,7 @@ describe('reload safety of the pending plan command slot', () => {
       await readBack()
       expect(screen.queryByRole('button', { name: 'Planı düzenle' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Planı onayla' })).toBeNull()
-      await user.click(await screen.findByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+      await user.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
       await waitFor(() => expect(commandPosts(recorded)).toHaveLength(2))
       const [, replay] = commandPosts(recorded)
       expect(replay.url).toBe(lost.url)
@@ -794,7 +794,7 @@ describe('reload safety of the pending plan command slot', () => {
     // No reset, no re-bootstrap, the same attempt still offered.
     expect(requestsFor(recorded, '/shell/capabilities')).toHaveLength(bootstraps)
     expect(storedRevises()).toEqual(stored)
-    await user.click(screen.getByRole('button', { name: 'Aynı istek ve anahtarla yeniden gönder' }))
+    await user.click(screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     await waitFor(() => expect(commandPosts(recorded)).toHaveLength(2))
     const [, replay] = commandPosts(recorded)
     expect(replay.headers['Idempotency-Key']).toBe(lost.headers['Idempotency-Key'])

@@ -39,7 +39,7 @@ export const INVOICE_IMPORT_TEXT = {
   admissionInvalid: 'Tedarikçi, para birimi, bütün satır kartları ve ödeme tarih/tutarlarını tamamlayın.',
   recordInvoice: 'Kaynak faturayı kaydet', recording: 'Kaynak fatura kaydediliyor…', recorded: 'Kaynak fatura kaydedildi',
   recordedHint: 'Mal kabul eşleştirmesi ve kesinleştirme için fatura kaydına geçin.', openRecorded: 'Fatura kaydını aç',
-  frozenImport: 'Belirsiz sonucun özgün belge ve eşleme isteği korunuyor. Tekrar düğmesi aynı içeriği ve anahtarı kullanır.',
+  frozenImport: 'Belirsiz sonucun özgün belge ve eşleme isteği korunuyor. Tekrar düğmesi aynı isteği yeniden gönderir; işlem iki kez kaydedilmez.',
 } as const
 
 // Names are the file-reader contract's explicit mapping keys, not inferred vendor column names.

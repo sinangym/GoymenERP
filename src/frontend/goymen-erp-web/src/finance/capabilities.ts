@@ -101,6 +101,16 @@ export const FINANCE_CAPABILITY = {
   openingBalancesPropose: 'finance.opening-balances.propose',
   /** FNS-D23: a manager approves or rejects a proposal, never their own (control of the list). */
   openingBalancesApprove: 'finance.opening-balances.approve',
+  /** E-18 (API-30) Kasa Hesapları — the cash account master, under `finance.cash-account.read`. */
+  cashAccountsList: 'finance.cash-accounts.list',
+  /** E-18: propose a new cash account (control of the list; another actor decides it in the Work inbox). */
+  cashAccountsPropose: 'finance.cash-accounts.propose',
+  /** E-18: propose an account's passivation (control of the list; the server refuses a non-zero balance). */
+  cashAccountsPassivationPropose: 'finance.cash-accounts.passivation.propose',
+  /** E-18: propose a passive account's reactivation (control of the list). */
+  cashAccountsReactivationPropose: 'finance.cash-accounts.reactivation.propose',
+  /** H-2 (FNS-D204) Hazine masası — each treasury account's ledger balance as of a date, under `finance.treasury-balance.read`. */
+  treasuryDesk: 'finance.treasury-desk.view',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -137,6 +147,8 @@ export const FINANCE_ROUTE = {
   creditLimitsList: '/finans/kredi-limitleri',
   collateralsList: '/finans/teminatlar',
   openingBalancesList: '/finans/acilis-bakiyeleri',
+  cashAccountsList: '/finans/kasa-hesaplari',
+  treasuryDesk: '/finans/hazine-masasi',
 } as const
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`
@@ -147,11 +159,29 @@ export const manualBankPaymentDetailPath = (paymentId: string) =>
   `/finans/odemeler/${encodeURIComponent(paymentId)}`
 
 /**
- * The entry into a new draft: the Cari account screen links here with the party and its company
- * account (Finance has no party picker; the draft-context read validates both server-side).
+ * DEC-FIN-016: on the new-receipt page this query parameter opens the customer cheque / note form instead of the bank /
+ * POS receipt draft (`RECEIPT_INSTRUMENT_CHEQUE`); any other value, or none, is the bank / POS draft.
  */
-export const receiptDraftPath = (partyId: string, companyAccountId: string) =>
-  `/finans/tahsilatlar/yeni?${new URLSearchParams({ partyId, companyAccountId }).toString()}`
+export const RECEIPT_INSTRUMENT_QUERY = 'arac'
+export const RECEIPT_INSTRUMENT_CHEQUE = 'cek'
+
+/**
+ * The entry into a new draft: the Cari account screen (and the receipt list's Cari search box) links here with the
+ * party and its company account; the draft-context read validates both server-side. `instrument` opens the cheque /
+ * note form on the same page.
+ */
+export const receiptDraftPath = (partyId: string, companyAccountId: string, instrument?: 'cheque') => {
+  const params = new URLSearchParams({ partyId, companyAccountId })
+  if (instrument === 'cheque') params.set(RECEIPT_INSTRUMENT_QUERY, RECEIPT_INSTRUMENT_CHEQUE)
+  return `/finans/tahsilatlar/yeni?${params.toString()}`
+}
+
+/**
+ * The entry into a new outgoing bank payment for one Cari account: the start page opens with that account chosen, and
+ * the bank, date and money profile are still chosen there and validated by the draft-context read.
+ */
+export const manualBankPaymentStartPath = (partyId: string, companyAccountId: string) =>
+  `${FINANCE_ROUTE.manualBankPaymentsCreate}?${new URLSearchParams({ partyId, companyAccountId }).toString()}`
 
 /**
  * DEC-FIN-016: this query parameter names the instrument whose detail is open on the dedicated portfolio route.

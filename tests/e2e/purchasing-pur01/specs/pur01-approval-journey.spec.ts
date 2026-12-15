@@ -522,7 +522,7 @@ test('PUR01 approves through the real API, reopens the same record and replays t
   })
 
   await page.getByRole('button', { name: 'Onayla' }).click()
-  await expect(page.getByText('Sonuç bilinmiyor. Yeni işlem başlatmadan aynı anahtar ve sürümle yeniden gönderin.')).toBeVisible()
+  await expect(page.getByText('Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.')).toBeVisible()
   expect(withheldStatus, 'the first approval reached and committed in the real API').toBe(200)
 
   const committed = await readOrder(page, approverActor)

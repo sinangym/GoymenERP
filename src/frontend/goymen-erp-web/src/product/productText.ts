@@ -365,11 +365,11 @@ export const PRODUCT_ACTIVATION_TEXT = {
   validationTitle: 'Aktivasyon uygulanmadı; önce şunları düzeltin:',
   unknownTitle: 'Aktivasyon sonucu doğrulanamadı',
   unknownDetail:
-    'İşlem uygulanmış olabilir. Aynı işlem anahtarıyla tekrar deneyerek sonucu güvenle doğrulayın.',
+    'İşlem uygulanmış olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi tekrar deneyerek sonucu güvenle doğrulayın. Böylece işlem iki kez kaydedilmez.',
   retrySameAttempt: 'Aynı aktivasyonu tekrar dene',
   refresh: 'Kartı yenile',
   unsavedTitle: 'Sonucu bilinmeyen aktivasyon var',
-  unsavedDetail: 'Sayfadan ayrılırsanız bu işlemin aynı anahtarla doğrulanması yarıda kalır.',
+  unsavedDetail: 'Sayfadan ayrılırsanız bu işlemin güvenle doğrulanması yarıda kalır.',
   unsavedStay: 'Sayfada kal',
   unsavedLeave: 'İşlemi bırak',
 } as const
@@ -449,9 +449,9 @@ export const PRODUCT_LIFECYCLE_TEXT = {
   notFound: 'Ürün artık bu bağlamda görünmüyor.',
   unauthenticated: 'Oturum sonlandı; değişiklik uygulanmadı.',
   unknownDetail:
-    'İşlem uygulanmış olabilir. Aynı işlem anahtarıyla tekrar deneyerek sonucu güvenle doğrulayın.',
+    'İşlem uygulanmış olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi tekrar deneyerek sonucu güvenle doğrulayın. Böylece işlem iki kez kaydedilmez.',
   refresh: 'Kartı yenile',
-  unsavedDetail: 'Sayfadan ayrılırsanız bu işlemin aynı anahtarla doğrulanması yarıda kalır.',
+  unsavedDetail: 'Sayfadan ayrılırsanız bu işlemin güvenle doğrulanması yarıda kalır.',
   unsavedStay: 'Sayfada kal',
   unsavedLeave: 'İşlemi bırak',
   /** The Inactive banner's own line: when and why, from the newest deactivation in the history. */
