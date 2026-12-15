@@ -388,6 +388,9 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>A digit run shorter than this is never a contact or identity number.</summary>
     private const int ContactNumberMinimumDigits = 7;
 
+    /// <summary>A lone count of at most this many digits beside a date or an amount is a quantity, not part of a number.</summary>
+    private const int ShortCountMaximumDigits = 3;
+
     /// <summary>From this many digits a run is never treated as an amount or quantity (phone and identity lengths).</summary>
     private const int IdentityLengthDigits = 10;
 
@@ -520,13 +523,16 @@ public static partial class AiPersonalDataPatternsV1
         var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length < 2) return false;
         var consecutivePlainDigits = 0;
-        var hasPlainGroup = false;
+        var plainGroups = 0;
+        var plainDigits = 0;
+        var amountDigits = 0;
         foreach (var token in tokens)
         {
             if (token.All(char.IsAsciiDigit))
             {
                 if (token.Length > 1 && token[0] == '0') return false;
-                hasPlainGroup = true;
+                plainGroups++;
+                plainDigits += token.Length;
                 consecutivePlainDigits += token.Length;
                 if (consecutivePlainDigits >= ContactNumberMinimumDigits) return false;
                 continue;
@@ -534,10 +540,16 @@ public static partial class AiPersonalDataPatternsV1
 
             consecutivePlainDigits = 0;
             if (!IsFormattedValue(token)) return false;
+            // A date stays a date; only amount-shaped groups count toward a number length.
+            if (!DateShapePattern().IsMatch(token)) amountDigits += token.Count(char.IsAsciiDigit);
         }
 
-        // A plain group mixed with formatted ones reaching a contact length reads as a contact or account number.
-        return !(hasPlainGroup && digits >= ContactNumberMinimumDigits);
+        if (plainGroups == 0) return true;
+        // One short count next to a date or an amount ("12.01.2027 5", "1.250,00 3") is not a number, unless the whole
+        // run reaches an identity length.
+        if (plainGroups == 1 && plainDigits <= ShortCountMaximumDigits && digits < IdentityLengthDigits) return true;
+        // Otherwise plain groups mixed with amount-shaped ones reaching a contact length read as a contact or account number.
+        return plainDigits + amountDigits < ContactNumberMinimumDigits;
     }
 
     /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>

@@ -311,6 +311,14 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 40 sterlinlik", "40")]
     [InlineData("SENTETIK 2 bin 500 TL", "2 bin")]
     [InlineData("SENTETIK 10K TL", "10")]
+    [InlineData("SENTETIK 40 lirasını ödedi", "40")]
+    [InlineData("SENTETIK 40 lirasına aldı", "40")]
+    [InlineData("SENTETIK 40 lirasından fazla", "40")]
+    [InlineData("SENTETIK 40 liralığı geldi", "40")]
+    [InlineData("SENTETIK 40 dolarlığa aldı", "40")]
+    [InlineData("SENTETIK 40 liradır", "40")]
+    [InlineData("SENTETIK 40 liraydı", "40")]
+    [InlineData("SENTETIK 40 dolardı", "40")]
     public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -321,6 +329,38 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.DoesNotContain(value, masked, StringComparison.Ordinal);
         Assert.Empty(session.Inspect(masked).Findings);
         Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect(text).Findings);
+    }
+
+    [Theory]
+    [InlineData("SENTETIK lirada bir artış var")]
+    [InlineData("SENTETIK dolarda kur yükseldi")]
+    [InlineData("SENTETIK 3 ayda biter")]
+    [InlineData("SENTETIK 5 ya da 6 kalem")]
+    public void A_currency_word_without_a_number_or_a_number_without_a_currency_still_goes(string text)
+    {
+        using var session = Session(AiEgressContentTypeV1.Amount);
+
+        Assert.Equal(text, session.MaskFreeText(text));
+    }
+
+    [Fact]
+    public void Json_escapes_of_an_emoji_or_a_line_break_are_not_taken_for_a_product_code()
+    {
+        using var session = Session(AiEgressContentTypeV1.Product);
+
+        Assert.Empty(session.Inspect("{\"question\":\"SENTETIK \\ud83d\\ude00 siparis\\n5 adet\\t\\u0027x\"}").Findings);
+        Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("{\"question\":\"SENTETIK AB120\\n\"}").Findings);
+    }
+
+    [Theory]
+    [InlineData("SENTETIK 12.01.2027 5 adet")]
+    [InlineData("SENTETIK 1.250,00 3 kalem")]
+    public void A_short_count_next_to_a_date_or_an_amount_is_not_a_number(string text)
+    {
+        using var session = Session();
+
+        Assert.Equal(text, session.MaskFreeText(text));
+        Assert.Empty(session.Inspect(text).Findings);
     }
 
     [Fact]

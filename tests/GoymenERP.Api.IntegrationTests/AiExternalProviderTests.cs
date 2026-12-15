@@ -256,6 +256,7 @@ public sealed class AiExternalProviderTests
     [InlineData("ürün stoğu nedir")]
     [InlineData("sipariş durumu nedir")]
     [InlineData("Örnek'in açık işleri + gecikenler <bugün> & yarın")]
+    [InlineData("acil 😀 siparişler\n5 kalem bekliyor\tkontrol")]
     public async Task AI_D78_a_turkish_question_goes_with_product_closed_and_is_sent_unescaped(string question)
     {
         var harness = new Harness();
@@ -268,7 +269,10 @@ public sealed class AiExternalProviderTests
 
         // The decoded user content carries the question as written, not escape sequences.
         var sent = Assert.Single(harness.Transport.Requests).JsonBody;
-        Assert.Contains(DecodedStrings(JsonDocument.Parse(sent).RootElement), text => text.Contains(question, StringComparison.Ordinal));
+        var content = Assert.Single(DecodedStrings(JsonDocument.Parse(sent).RootElement), text => text.StartsWith("{\"question\"", StringComparison.Ordinal));
+        Assert.Equal("SENTETIK " + question, JsonDocument.Parse(content).RootElement.GetProperty("question").GetString());
+        // Turkish letters and punctuation are written as they are; only JSON's own escapes (line breaks, emoji) remain.
+        Assert.DoesNotContain("\\u00", content, StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> DecodedStrings(JsonElement element) => element.ValueKind switch

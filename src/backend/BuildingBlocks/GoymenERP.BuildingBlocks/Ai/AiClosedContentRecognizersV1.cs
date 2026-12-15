@@ -22,7 +22,7 @@ public static partial class AiClosedContentRecognizersV1
 
     /// <summary>Case and derivational endings a currency word or code takes, with or without an apostrophe ("TL'lik", "liraya").</summary>
     private const string CurrencySuffix =
-        @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|lik|luk|yla|yle|la|le|nin|nun|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|in|un|i|u|e|a)){0,2}";
+        @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|ligi|lugu|liga|luga|ligin|lugun|lik|luk|yla|yle|la|le|nin|nun|sini|sunu|sina|suna|sinda|sunda|sindan|sundan|siyla|suyla|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|ydi|ydu|ymis|ymus|dir|dur|tir|tur|di|du|ti|tu|mis|mus|in|un|i|u|e|a)){0,3}";
 
     private const string CurrencyWord =
         @"(?:y?tl|try|usd|eur|gbp|(?:turk\s+)?lira|dolar|euro|avro|sterlin)" + CurrencySuffix + @"(?![\p{L}])";
@@ -37,6 +37,9 @@ public static partial class AiClosedContentRecognizersV1
 
     [GeneratedRegex(@"(?:" + Currency + @"\s?" + Amount + @")|(?:" + Amount + @"\s?-?" + Currency + ")", RegexOptions.CultureInvariant)]
     private static partial Regex CurrencyAmount();
+
+    [GeneratedRegex(@"\\(?:u[0-9A-Fa-f]{4}|[nrtbf""\\/])", RegexOptions.CultureInvariant)]
+    private static partial Regex JsonEscapePattern();
 
     [GeneratedRegex(@"(?:%\s?" + Number + @")|(?:" + Number + @"\s?%)", RegexOptions.CultureInvariant)]
     private static partial Regex Percent();
@@ -172,6 +175,9 @@ public static partial class AiClosedContentRecognizersV1
     private static string Hidden(string text, IReadOnlyCollection<string>? structuralTerms)
     {
         var hidden = AiPersonalDataPatternsV1.TokenPattern().Replace(text, match => new string('#', match.Length));
+        // JSON escape sequences (an emoji, a line break) are encoding, not content; the gate inspects every decoded string
+        // separately, so here they only blank out (same length) instead of reading as a code.
+        hidden = JsonEscapePattern().Replace(hidden, match => new string(' ', match.Length));
         var folded = AiTurkishTextV1.Fold(hidden);
         if (structuralTerms is not { Count: > 0 }) return folded;
         foreach (var term in structuralTerms.Where(term => !string.IsNullOrWhiteSpace(term) && term.Any(char.IsLetter))

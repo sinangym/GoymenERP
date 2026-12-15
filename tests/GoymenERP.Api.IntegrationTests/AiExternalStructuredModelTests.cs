@@ -124,7 +124,7 @@ public sealed class AiExternalStructuredModelTests
     }
 
     [Fact]
-    public async Task A_transport_without_egress_lets_the_backup_serve()
+    public async Task A_send_time_egress_refusal_never_hands_the_call_to_a_processor_other_than_the_plan()
     {
         var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
         harness.Options.Providers.Add(Entry("sentetik-yedek", AiExternalProtocolsV1.OpenAiChatCompletions));
@@ -132,12 +132,79 @@ public sealed class AiExternalStructuredModelTests
         harness.Transport.RefuseFirst = true;
         harness.Transport.Queue(200, OpenAiBody("{\"customer\":\"x\"}"));
         using var session = Session();
+        var model = harness.Model();
 
-        var result = await harness.Model().ExtractAsync(Request("SENTETIK"), session);
+        Assert.Equal("sentetik-ana/sentetik-model", model.PlannedServedBy());
+        var result = await model.ExtractAsync(Request("SENTETIK"), session);
 
-        Assert.Equal(AiStructuredExtractionStatusV1.Extracted, result.Status);
-        Assert.Equal("sentetik-yedek", result.ProviderName);
-        Assert.Equal(1, result.Attempts);
+        Assert.Equal(AiStructuredExtractionStatusV1.Failed, result.Status);
+        Assert.Empty(harness.Transport.Requests);
+        Assert.Equal(0, harness.Logs.BackupLines);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Through_the_real_gateway_the_ledger_and_the_answer_name_the_planned_backup(bool backupAnswers)
+    {
+        var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);
+        harness.Options.Providers.Add(Entry("sentetik-yedek", AiExternalProtocolsV1.OpenAiChatCompletions));
+        harness.Options.FallbackProvider = "sentetik-yedek";
+        harness.Options.Providers[0].MaxOutputTokens = 0;
+        if (backupAnswers) harness.Transport.Respond(200, OpenAiBody("{\"text\":\"[1] SENTETIK talimat: 42.\",\"citedSources\":[1]}"));
+        else harness.Transport.Respond(500, "{}");
+        var company = Guid.Parse("7a9f0000-0000-4000-8000-0000000000c1");
+        var store = new InMemoryAiGatewayStore(company);
+        store.Policy = store.Policy with
+        {
+            Routes = [new GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsAiModelRouteV1(
+                AiTaskKindV1.Answer, AiDataClassV1.Internal, AiModelPlacementV1.Cloud, InMemoryAiGatewayStore.CloudDeployment)],
+        };
+        var composer = new ExternalAiAnswerComposer(harness.Model(),
+            new FixedPolicySource(new AiExternalEgressPolicyV1(true, [], false, "SENTETIK-POLICY")),
+            new FixedDictionarySource(AiPersonalDataDictionaryV1.Empty));
+        var gateway = new AiGateway(Microsoft.Extensions.Options.Options.Create(GatewayRuntime()), new TestHostEnvironment(),
+            new ReadyExternalPlanner(), [composer], store, store);
+
+        var result = await gateway.ComposeAsync(new AiGatewayRequestV1(AiFeatureV1.Panel, AiTaskKindV1.Answer,
+            "SENTETIK bekleyen talimat sayisi nedir?", AiDataClassV1.Internal,
+            [new AiGroundingItemV1("test.pending-instructions.v1", "1", "{\"bekleyenTalimat\":42}",
+                new AiSourceV1("test.pending-instructions.v1", "1", "loading-instruction", Guid.Parse("7a9f0000-0000-4000-8000-0000000000c2"), "SENTETIK talimat", "rv-9",
+                    DateTimeOffset.UnixEpoch, AiDataClassV1.Internal))],
+            new AiGatewayCallerV1(company, "sentetik-aktor", "corr-sentetik", null)));
+
+        Assert.Equal("sentetik-yedek/sentetik-model", Assert.Single(store.Reservations).ModelDeployment);
+        Assert.Single(harness.Transport.Requests);
+        if (backupAnswers)
+        {
+            Assert.Equal(AiGatewayStatusV1.Answered, result.Status);
+            Assert.Equal("sentetik-yedek/sentetik-model", result.Answer!.ModelDeployment);
+        }
+        else
+        {
+            Assert.Equal(AiGatewayStatusV1.Unavailable, result.Status);
+        }
+    }
+
+    private static AiRuntimeOptions GatewayRuntime() => new()
+    {
+        Enabled = true,
+        Provider = AiProviderKindsV1.External,
+        PolicyRef = "TEST-AI-POLICY",
+        PolicyVersion = 3,
+        MaxQuestionLength = 400,
+        MaxArgumentBytes = 256,
+        MaxToolCallsPerRequest = 3,
+        MaxDataClass = AiDataClassV1.Confidential,
+        AllowedTools = [],
+    };
+
+    private sealed class ReadyExternalPlanner : IAiModelProviderV1, IAiProviderReadinessV1
+    {
+        public string ProviderKind => AiProviderKindsV1.External;
+        public bool IsReady(IHostEnvironment environment) => true;
+        public Task<AiModelPlanV1> PlanAsync(AiModelRequestV1 request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AiModelPlanV1([]));
     }
 
     [Fact]
