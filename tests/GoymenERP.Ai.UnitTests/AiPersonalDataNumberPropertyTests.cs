@@ -29,8 +29,8 @@ public sealed class AiPersonalDataNumberPropertyTests
         " ", ".", ",", "/", "-", ", ", " - ",
         // Every other punctuation separator, with and without spaces around it.
         ":", ";", "|", "*", "+", "~", "#", "\\", "=", "'", "\"", "!", "?", "&", "%", " : ", " | ",
-        // Any other Unicode punctuation or symbol (currency signs and token brackets excepted).
-        "@", "^", "`", "<", ">", "{", "}", "×", "°", "§", "¦", "•",
+        // Any other Unicode punctuation or symbol, currency signs and single square brackets included.
+        "@", "^", "`", "<", ">", "{", "}", "×", "°", "§", "¦", "•", "$", "€", "₺", "[", "]",
     ];
 
     private static readonly (string Prefix, string Suffix)[] Contexts =

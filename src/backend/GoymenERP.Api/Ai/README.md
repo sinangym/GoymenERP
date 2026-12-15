@@ -64,8 +64,10 @@ document numbers listed with ";", "#" or "|"
 ("Siparişler 4512; 4513; 4514", "Sipariş #4512 #4513"); a calculation line of three or more formatted amounts ending
 with a unit goes under rule A ("1.250 + 2.500 = 3.750 adet"), and document numbers written with digit groups ("SP-2027-0145").
 Any Unicode punctuation or symbol between two digit groups (":", ";", "|", "*", "+", "=", "%", "#", "@", quotes, "×",
-"°" and the rest of the P and S classes, as well as dashes, dots, slashes and commas) joins them into one run; only
-currency signs and the square brackets of a masked token do not. The colon of a two-digit clock time ("08:30") stays a
+"°", currency signs, a single square bracket and the rest of the P and S classes, as well as dashes, dots, slashes and
+commas) joins them into one run; only the doubled square brackets that delimit a masked token ("[[telefon:1]]") do
+not, and digits split by them stay a residual risk of the same class as digits split by letters. A currency sign inside
+a run marks its values as amounts, like a currency word after it. The colon of a two-digit clock time ("08:30") stays a
 clock time unless the clock is glued to more digits by another sign. One clock time right after a date belongs to the
 date when, with it, the other value stays below ten digits ("15.01.2027 08:30 100 adet", "15.01.2027 08:30, 1.250
 adet"). A single formatted amount never starts with a zero unless it is a lone "0" before a decimal part
@@ -76,8 +78,8 @@ unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a n
 together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
 decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
 ", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
-grouping of seven sample numbers (two to five groups, thirty-six separators, comma-decimal and thousands forms, and
-the first two groups written as a clock time, eight contexts, with the date before or after the values): 717 456
+grouping of seven sample numbers (two to five groups, forty-one separators, comma-decimal and thousands forms, and
+the first two groups written as a clock time, eight contexts, with the date before or after the values): 816 696
 combinations must be masked or caught, with no
 seven-digit stretch of the number left; the 120
 combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the

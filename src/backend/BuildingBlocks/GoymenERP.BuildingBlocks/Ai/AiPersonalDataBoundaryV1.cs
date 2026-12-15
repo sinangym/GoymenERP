@@ -430,11 +430,13 @@ public static partial class AiPersonalDataPatternsV1
     private const int IbanMinimumDigits = 12;
 
     /// <summary>
-    /// Any other punctuation or symbol (Unicode P and S classes) between digit groups: everything except currency signs,
-    /// the square brackets of a masked token, and the dashes, dots, slashes, commas, brackets and middle dots the run
-    /// already treats as its own separators.
+    /// Any other punctuation or symbol (Unicode P and S classes, currency signs included) between digit groups:
+    /// everything except the dashes, dots, slashes, commas, brackets and middle dots the run already treats as its own
+    /// separators, and the doubled square brackets that delimit a masked token ("[[telefon:1]]"); a single square bracket
+    /// is a separator like any other.
     /// </summary>
-    private const string OtherSeparatorClass = @"[\p{P}\p{S}-[\p{Sc}\-\p{Pd}./(),_\u00B7\u2219\u22C5\[\]]]";
+    private const string OtherSeparatorClass =
+        @"(?:[\p{P}\p{S}-[\-\p{Pd}./(),_\u00B7\u2219\u22C5\[\]]]|(?<!\[)\[(?!\[)|(?<!\])\](?!\]))";
 
     /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
     [GeneratedRegex(@"(?:[0-9](?:[\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]|" + OtherSeparatorClass + @")*){7,}", RegexOptions.CultureInvariant)]
@@ -629,6 +631,8 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     private static bool IsBenignRun(string run, bool followedByMeasure)
     {
+        // A currency sign inside the run marks its values as amounts, like a currency word after it.
+        followedByMeasure |= run.Any(character => char.GetUnicodeCategory(character) == UnicodeCategory.CurrencySymbol);
         run = SplitOtherSeparators(run);
         // Rule A, Sinan's decision (Issue #1189, 7731948908, P2-1 option A): a list of at least three formatted amounts
         // ending with a unit or currency word is prices or quantities and goes whatever its length; the risk of a number
