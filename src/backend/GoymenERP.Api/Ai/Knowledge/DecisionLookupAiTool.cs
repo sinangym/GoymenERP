@@ -16,9 +16,10 @@ namespace GoymenERP.Api.Ai.Knowledge;
 /// <see cref="ErpPermissions.AiDecisionsRead"/>. Registered here, callable only when <c>Ai:AllowedTools</c> admits it
 /// (default deny). WP-A4: the index is the packaged one, and it is used ONLY when a person holding
 /// <c>ai.knowledge.approve</c> has approved exactly the packaged bytes for the group (AI-D32 "onaylı karar dizini", AI-D46);
-/// otherwise the tool is closed (unavailable). Names are masked at generation (plan D2, AI-D36). Records labelled
-/// <c>yerel_kalir</c> (a money amount or a person name even masked, AI-D34 d / AI-D49: in-house model only) are withheld from
-/// this Internal-class tool and only counted.
+/// otherwise the tool is closed (unavailable). Names are masked at generation (plan D2, AI-D36). Under AI-D78/AI-D93 a masked
+/// record and a record with a money amount are cloud candidates; on the way to an external model the gateway masks the
+/// recognizable values of a content type an administrator closed (AI-D94). A record still labelled <c>yerel_kalir</c>
+/// (personal data that was not masked: fail-closed) is withheld from this Internal-class tool and only counted.
 /// </summary>
 public sealed partial class DecisionLookupAiTool(
     IAiDecisionIndexSource indexSource,
@@ -55,7 +56,7 @@ public sealed partial class DecisionLookupAiTool(
             Catalogue: "contracts/ai/tool-catalog-v1.json",
             AuthorizationPolicy: "ai.panel.use+ai.decisions.read+approved-package@2",
             SourceContract: "contracts/ai/decision-index-v1.json",
-            RedactionPolicy: "ai-d36-mask-at-generation+ai-d34d-local-only-withheld@2"));
+            RedactionPolicy: "ai-d36-mask-at-generation+ai-d78-mask-at-egress+unmasked-withheld@3"));
 
     public async Task<AiReadResultV1> ReadAsync(AiToolInputV1 input, AiServerContextV1 context, CancellationToken cancellationToken = default)
     {
@@ -96,7 +97,7 @@ public sealed partial class DecisionLookupAiTool(
             return new AiReadResultV1(AiToolOutcomeV1.NotFound);
         }
 
-        // AI-D34 d: content labelled local-only never leaves through this Internal-class tool; it is only counted.
+        // Fail-closed: content labelled local-only never leaves through this Internal-class tool; it is only counted.
         var releasable = matches.Where(record => record.CloudDataClass <= Descriptor.DataClass).ToArray();
         var released = releasable.Take(query.Limit).ToArray();
         var content = new DecisionLookupContentV1(

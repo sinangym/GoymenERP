@@ -162,10 +162,13 @@ class FixtureTests(unittest.TestCase):
         self.assertNotIn("Ayşe", rendered)
         self.assertNotIn("ayse@example.com", rendered)
 
-    def test_cloud_eligibility_follows_content(self) -> None:
-        self.assertEqual("yerel_kalir", self.notes["RK-TST-YAYINDA"]["cloud_eligibility"])
-        self.assertEqual(("yerel_kalir", "confidential"),
+    def test_cloud_eligibility_follows_ai_d78(self) -> None:
+        # AI-D78/AI-D93: masked notes and notes with a money amount are cloud candidates (AI-D94 masks a closed type).
+        self.assertEqual(("bulut_uygun_aday", "internal"),
+                         (self.notes["RK-TST-YAYINDA"]["cloud_eligibility"], self.notes["RK-TST-YAYINDA"]["cloud_data_class"]))
+        self.assertEqual(("bulut_uygun_aday", "internal"),
                          (self.notes["RK-TST-TUTAR"]["cloud_eligibility"], self.notes["RK-TST-TUTAR"]["cloud_data_class"]))
+        self.assertEqual(["para_tutari"], self.notes["RK-TST-TUTAR"]["commercial_signals"])
 
     def test_identity_must_match_the_file_name(self) -> None:
         (self.root / GENERATOR.NOTES_DIRECTORY / "RK-TST-BASKA.md").write_text(MONEY, encoding="utf-8")

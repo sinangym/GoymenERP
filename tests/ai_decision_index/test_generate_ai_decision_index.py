@@ -278,20 +278,34 @@ class FixtureTests(unittest.TestCase):
         finally:
             GENERATOR.mask_text = original
 
-    def test_cloud_eligibility_follows_content_and_data_class(self) -> None:
+    def test_cloud_eligibility_follows_ai_d78(self) -> None:
+        # AI-D78/AI-D93: a masked record and a record with a money amount are cloud candidates; the money signal stays
+        # on the record so the gateway can mask a closed content type at the egress (AI-D94).
         self.assertEqual(("bulut_uygun_aday", "internal"),
                          (self.records["TST-D3"]["cloud_eligibility"], self.records["TST-D3"]["cloud_data_class"]))
-        self.assertEqual(("yerel_kalir", "confidential"),
+        self.assertTrue(self.records["TST-D16"]["masked"])
+        self.assertEqual(("bulut_uygun_aday", "internal"),
                          (self.records["TST-D16"]["cloud_eligibility"], self.records["TST-D16"]["cloud_data_class"]))
-        self.assertEqual(("yerel_kalir", "confidential"),
+        self.assertEqual(("bulut_uygun_aday", "internal"),
                          (self.records["TST-D17"]["cloud_eligibility"], self.records["TST-D17"]["cloud_data_class"]))
         self.assertEqual(["para_tutari"], self.records["TST-D17"]["commercial_signals"])
         counts = self.index["statistics"]["cloud_eligibility_counts"]
         self.assertEqual(len(self.index["records"]), sum(counts.values()))
+        self.assertIn("AI-D78", self.index["cloud_eligibility_basis"])
+
+    def test_unmasked_personal_data_stays_local(self) -> None:
+        self.assertEqual("yerel_kalir", GENERATOR.cloud_label(["kisi_adi"], [], masked=False))
+        self.assertEqual("bulut_uygun_aday", GENERATOR.cloud_label(["kisi_adi"], ["para_tutari"], masked=True))
+        self.assertEqual("bulut_uygun_aday", GENERATOR.cloud_label([], ["para_tutari"], masked=False))
 
     def test_tampered_cloud_label_fails_the_invariants(self) -> None:
         record = next(r for r in self.index["records"] if r["id"] == "TST-D17")
-        record["cloud_eligibility"] = "bulut_uygun_aday"
+        record["cloud_eligibility"] = "yerel_kalir"
+        self.assertTrue(any("bulut" in error for error in GENERATOR.check_invariants(self.index)))
+
+    def test_unmasked_personal_record_labelled_cloud_fails_the_invariants(self) -> None:
+        record = next(r for r in self.index["records"] if r["id"] == "TST-D16")
+        record["masked"] = False
         self.assertTrue(any("bulut" in error for error in GENERATOR.check_invariants(self.index)))
 
     def test_numeric_rows_and_goldens(self) -> None:
