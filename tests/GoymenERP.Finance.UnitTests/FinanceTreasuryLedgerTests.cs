@@ -41,6 +41,38 @@ public sealed class FinanceTreasuryLedgerTests
     }
 
     [Fact]
+    public async Task E35_each_book_reads_only_its_own_kinds_cash_receipts_cash_payments_and_their_reversals()
+    {
+        // E-35 (FNS-D6 / FNS-D206): a cash event never reaches the bank book and a bank event never the cash book, even for
+        // the same account identity. Cash: in 300 + 40 (payment reversal), out 50 (receipt reversal) + 100 (payment) = 190.
+        var company = Resolved(Company);
+        await using var db = Context(company);
+        db.BankAccounts.Add(new BankAccountRow { Id = Bank, CompanyId = Company, CurrencyId = Currency,
+            DisplayName = "SENTETIK banka", Status = 2, Version = 2 });
+        db.CashAccounts.Add(new CashAccountRow { Id = Bank, CompanyId = Company, CurrencyId = Currency,
+            DisplayName = "SENTETIK kasa", Status = 2, Version = 2 });
+        var cashReceipt = Receipt(1, "300"); cashReceipt.TreasuryKind = TreasuryKinds.Cash;
+        var cashReceiptReversal = Receipt(2, "50"); cashReceiptReversal.TreasuryKind = TreasuryKinds.Cash;
+        var cashPayment = Outgoing("100"); cashPayment.TreasuryKind = TreasuryKinds.Cash;
+        db.MoneyEvents.AddRange(cashReceipt, cashReceiptReversal, Receipt(1, "7000"));
+        db.OutgoingMoneyEvents.AddRange(cashPayment, Outgoing("9"));
+        db.OutgoingMoneyEventReversals.Add(new OutgoingMoneyEventReversalRow { Id = Guid.NewGuid(), CompanyId = Company,
+            TreasuryAccountId = Bank, CurrencyId = Currency, AmountText = "40", TreasuryKind = TreasuryKinds.Cash });
+        await db.SaveChangesAsync();
+        var ledger = new FinanceTreasuryLedger(db, company);
+
+        var cash = Assert.IsType<FinanceTreasuryBalance>(
+            await ledger.ReadAsync(Company, ExpensePaymentSourceKind.Cash, Bank, Currency, CancellationToken.None));
+        Assert.True(cash.Covers(Parse("190")));
+        Assert.False(cash.Covers(Parse("190.01")));
+
+        var bank = Assert.IsType<FinanceTreasuryBalance>(
+            await ledger.ReadAsync(Company, ExpensePaymentSourceKind.Bank, Bank, Currency, CancellationToken.None));
+        Assert.True(bank.Covers(Parse("6991")));
+        Assert.False(bank.Covers(Parse("6991.01")));
+    }
+
+    [Fact]
     public async Task Ledger_rejects_wrong_company_account_currency_and_unknown_immutable_money_kind()
     {
         var company = Resolved(Company);

@@ -66,6 +66,10 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAiOwnerToolV1, ReleaseKnowledgeLookupAiTool>());
         services.AddScoped<AiToolCatalog>();
         services.AddScoped<AiCapabilityService>();
+        // AI-D81/AI-D82: first-wave role cards and per-agent flags. Nothing is enabled by default; an agent without a
+        // recorded passed security run stays closed and every screen keeps its normal form.
+        services.AddOptions<Agents.AiAgentOptions>().Bind(configuration.GetSection(Agents.AiAgentOptions.SectionName));
+        services.AddScoped<Agents.AiAgentAvailabilityService>();
         // WP-A1 gateway: the Settings-owned policy port and usage ledger come from the Settings module. Only the in-process
         // Fake composers are registered (one per placement); the runtime never admits the Fake kind in Production, and no
         // external or local composer exists until the provider and hardware decisions (OPEN-020, OPEN-014).
@@ -75,6 +79,8 @@ public static class AiRuntimeServiceCollectionExtensions
         // Ai:Provider is External and a provider is ready; every call is AI-D78-masked and goes through the egress gate.
         services.TryAddScoped<AiExternalStructuredModelV1>();
         services.AddScoped<IAiAnswerComposerV1, ExternalAiAnswerComposer>();
+        // AI-D80: the provider comparison candidates (test environment only; refused in Production).
+        services.TryAddScoped<Evaluation.AiProviderComparisonCandidateFactoryV1>();
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<ScheduledTasks.AiScheduledTaskBackgroundGatewayV1>();
         services.AddScoped<AiAskService>();

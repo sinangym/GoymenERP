@@ -153,9 +153,13 @@ public sealed partial class PartyLedgerService(
             .Select(row => row.SourceId).ToList();
         var originals = reversalSourceIds.Count == 0
             ? new Dictionary<Guid, Guid>()
-            : await dbContext.ReversalProposals.AsNoTracking()
+            : (await dbContext.ReversalProposals.AsNoTracking()
                 .Where(row => row.ReversalSourceId.HasValue && reversalSourceIds.Contains(row.ReversalSourceId.Value))
-                .ToDictionaryAsync(row => row.ReversalSourceId!.Value, row => row.OriginalSourceId, cancellationToken);
+                .Select(row => new { Reversal = row.ReversalSourceId!.Value, row.OriginalSourceId })
+                // E-35 / FNS-D211: a cash receipt's rejection reversal points at its receipt the same way.
+                .Concat(dbContext.ReceiptRejections.Where(row => reversalSourceIds.Contains(row.ReversalSourceId))
+                    .Select(row => new { Reversal = row.ReversalSourceId, row.OriginalSourceId }))
+                .ToListAsync(cancellationToken)).ToDictionary(row => row.Reversal, row => row.OriginalSourceId);
         var collectionSourceIds = moneyEvents.Where(row => row.Kind == MoneyEventKinds.CustomerInstrumentCollected)
             .Select(row => row.SourceId).ToList();
         var instruments = collectionSourceIds.Count == 0
@@ -386,6 +390,8 @@ public sealed partial class PartyLedgerService(
             : (await dbContext.ReversalProposals.AsNoTracking()
                 .Where(row => row.ReversalSourceId.HasValue && reversalSourceIds.Contains(row.ReversalSourceId.Value))
                 .Select(row => row.ReversalSourceId!.Value)
+                .Concat(dbContext.ReceiptRejections.Where(row => reversalSourceIds.Contains(row.ReversalSourceId))
+                    .Select(row => row.ReversalSourceId))
                 .ToListAsync(cancellationToken)).ToHashSet();
 
         var transfers = await FinancePartyBalanceTransferLedger.ReadAsync(dbContext, partyId, accountId, null, null, cancellationToken);

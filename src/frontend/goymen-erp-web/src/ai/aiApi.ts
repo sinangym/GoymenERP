@@ -16,6 +16,7 @@ import {
   type AiAskRequest,
   type AiCapabilities,
 } from './aiContract'
+import { AI_AGENTS_PATH, decodeAiAgents, type AiAgents } from './aiAgentsContract'
 import { AI_DOCUMENT_DRAFT_PATH, decodeDocumentDraft, type DocumentDraft, type DraftRequest } from './documentDraftContract'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
@@ -57,6 +58,11 @@ async function send<T>(
 
 export function fetchAiCapabilities(companyId: string, signal?: AbortSignal): Promise<ViewOutcome<AiCapabilities>> {
   return send(AI_CAPABILITIES_PATH, { headers: headers(companyId) }, decodeAiCapabilities, signal)
+}
+
+/** AI-D81/AI-D82: agent flags for "Dijital Ekip". A failure means "normal form", never an error page for the ERP flow. */
+export function fetchAiAgents(companyId: string, signal?: AbortSignal): Promise<ViewOutcome<AiAgents>> {
+  return send(AI_AGENTS_PATH, { headers: headers(companyId) }, decodeAiAgents, signal)
 }
 
 export function askAi(request: AiAskRequest, companyId: string, signal?: AbortSignal): Promise<ViewOutcome<AiAskAnswer>> {

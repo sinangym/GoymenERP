@@ -1126,6 +1126,15 @@ format administration retain their existing purpose gates. The first Down operat
 while any of the four series tables contains a receipt/voucher row; old series alone can roll back.
 SQL/Unit/HTTP/UI acceptance sources accompany this change; runtime remains **NOT_RUN**.
 
+### Finance cash receipt and cash voucher series — E-35 / FNS-D209
+
+`AddCashDocumentNumberSeries` (EF-generated `20261214203948`) widens the same four series identity CHECKs to include
+`FinanceCashReceipt=7` and `FinanceCashVoucher=8`; the Finance purposes `CashReceiptRecord=6` / `CashPaymentRecord=7`
+reserve from them under the manual receipt / manual payment record permissions (FNS-D206, no new permission). No company
+format, prefix, counter, role or grant is seeded: until a company records its cash formats through the format admin, a
+cash record is refused with `settings_number_series_format_missing`. The first Down operation refuses with
+**THROW 52588** while any of the four series tables contains a cash series row (forward fix); runtime remains **NOT_RUN**.
+
 ## AI gateway policy and usage ledger (WP-A1; AI-D24, AI-D30, AI-D34 d)
 
 | Item | Contract |

@@ -75,6 +75,19 @@ public sealed partial class ReversalProposalService(
                 Issue("sourceId", "finance_reversal_source_not_original_receipt"));
         }
 
+        // E-35 / FNS-D207/D211: a cash receipt waiting for its approval is decided by approval or rejection, not by a
+        // reversal proposal; a rejected one is already reversed by its rejection.
+        if (original.ApprovalStatus == ReceiptApprovalStatuses.Pending)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("sourceId", ReceiptDraftService.CashApprovalPendingCode));
+        }
+
+        if (original.ApprovalStatus == ReceiptApprovalStatuses.Rejected)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("sourceId", "finance_source_already_reversed"));
+        }
+
         ReversalProposalRow proposal;
         try
         {
@@ -209,7 +222,9 @@ public sealed partial class ReversalProposalService(
         try
         {
             balance = await (balanceGuard ?? new UnavailableTreasuryBalanceGuard()).CheckOutgoingAsync(context,
-                ExpensePaymentSourceKind.Bank, original.TreasuryAccountId,
+                // E-35 / FNS-D11: a cash receipt's reversal takes money out of the CASH book.
+                original.TreasuryKind == TreasuryKinds.Cash ? ExpensePaymentSourceKind.Cash : ExpensePaymentSourceKind.Bank,
+                original.TreasuryAccountId,
                 new MoneyText(originalEvent.PosBankNetAmountText ?? originalEvent.AmountText, original.CurrencyId),
                 cancellationToken);
         }

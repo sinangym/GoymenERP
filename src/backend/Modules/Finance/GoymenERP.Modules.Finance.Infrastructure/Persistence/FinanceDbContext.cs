@@ -106,6 +106,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     internal DbSet<FinancePaymentAllocationStateRow> PaymentAllocationStates => Set<FinancePaymentAllocationStateRow>();
 
     internal DbSet<ReversalProposalRow> ReversalProposals => Set<ReversalProposalRow>();
+    internal DbSet<ReceiptRejectionRow> ReceiptRejections => Set<ReceiptRejectionRow>();
 
     internal DbSet<ManualBankPaymentRow> ManualBankPayments => Set<ManualBankPaymentRow>();
 
@@ -162,6 +163,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureSourceAllocationStates(modelBuilder);
         ConfigureAllocations(modelBuilder);
         ConfigureReversalProposals(modelBuilder);
+        ConfigureReceiptRejections(modelBuilder);
         ConfigureManualBankPayments(modelBuilder);
         ConfigureOutgoingMoneyEvents(modelBuilder);
         ConfigureCustomerInstruments(modelBuilder);
@@ -251,6 +253,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_ReceiptDrafts_Stage", StageCheck);
             // DEC-FIN-014: a bank transfer carries no POS fact; a POS collection carries all three.
             table.HasCheckConstraint("CK_ReceiptDrafts_Pos", PosCheck);
+            // FNS-D206/D207: a cash receipt has no bank reference and no POS fact; only a recorded cash receipt waits for
+            // the second person, who is not its recorder.
+            table.HasCheckConstraint("CK_ReceiptDrafts_TreasuryKind", ReceiptTreasuryKindCheck);
+            table.HasCheckConstraint("CK_ReceiptDrafts_Approval", ReceiptApprovalCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -270,7 +276,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         // DEC-FIN-014: exact text like the amount; no database decimal is a money scale.
         entity.Property(x => x.PosCommissionAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.PosBankNetAmountText).HasColumnType("varchar(max)").IsUnicode(false);
+        entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.UpdatedAtUtc, x.Id });
+        // FNS-D207: Onaylarim lists the recorded cash receipts that wait for the second person.
+        entity.HasIndex(x => new { x.CompanyId, x.ApprovalStatus, x.RecordedAtUtc, x.Id }, "IX_ReceiptDrafts_PendingCashApproval")
+            .HasFilter("[ApprovalStatus] = 1");
         // The list's stable order (FIN-T04b): newest created first; an edit never moves a draft between pages.
         entity.HasIndex(x => new { x.CompanyId, x.CreatedAtUtc, x.Id });
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
@@ -371,6 +381,35 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "AND [PosBankNetAmountText] IS NOT NULL AND LEN([PosBankNetAmountText]) > 0 "
         + "AND [PosCommissionBearer] IN (1, 2))";
 
+    /// <summary>FNS-D206: the stored treasury kind is Bank (0, the default of every older row) or Cash (1).</summary>
+    internal const string TreasuryKindCheck = "[TreasuryKind] IN (0, 1)";
+
+    /// <summary>FNS-D206: a cash receipt source carries no bank reference and no POS fact.</summary>
+    internal const string ReceiptTreasuryKindCheck =
+        "[TreasuryKind] = 0 OR ([TreasuryKind] = 1 AND [BankReference] IS NULL AND [PosCommissionAmountText] IS NULL "
+        + "AND [PosBankNetAmountText] IS NULL AND [PosCommissionBearer] IS NULL)";
+
+    /// <summary>
+    /// FNS-D207: no approval state (a bank receipt, a draft, a generated reversal source), or a recorded cash receipt that is
+    /// pending, approved by someone other than its recorder, or rejected (the rejecter, the reason and the reversal are on its
+    /// ReceiptRejections row; the database does not tie Rejected to that row, the service writes both in one save).
+    /// </summary>
+    internal const string ReceiptApprovalCheck =
+        "([ApprovalStatus] IS NULL AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR "
+        + "([TreasuryKind] = 1 AND [Stage] = 1 AND [ApprovalStatus] IN (1, 3) AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR "
+        + "([TreasuryKind] = 1 AND [Stage] = 1 AND [ApprovalStatus] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 "
+        + "AND [ApprovedAtUtc] IS NOT NULL AND [RecordedBy] IS NOT NULL "
+        + "AND [ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2)";
+
+    /// <summary>FNS-D206: a cash money event carries no POS fact and is a receipt or its reversal, never an instrument collection.</summary>
+    internal const string MoneyEventTreasuryKindCheck =
+        "[TreasuryKind] = 0 OR ([TreasuryKind] = 1 AND [PosCommissionAmountText] IS NULL AND [PosBankNetAmountText] IS NULL "
+        + "AND [PosCommissionBearer] IS NULL AND [Kind] IN (1, 2))";
+
+    /// <summary>FNS-D206: a cash payment (tediye) carries no bank reference.</summary>
+    internal const string ManualBankPaymentTreasuryKindCheck =
+        "[TreasuryKind] = 0 OR ([TreasuryKind] = 1 AND [BankReference] IS NULL)";
+
     /// <summary>
     /// FIN-T05a: one money event per (company, source, kind). Its source is the company's receipt source, and every
     /// fact is non-empty; the row is append-only (the write guard).
@@ -393,6 +432,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 "
                 + "AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
             table.HasCheckConstraint("CK_MoneyEvents_Pos", PosCheck);
+            table.HasCheckConstraint("CK_MoneyEvents_TreasuryKind", MoneyEventTreasuryKindCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -443,6 +483,41 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .HasFilter("[Status] = 0").IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.OriginalSourceId }, "UX_ReversalProposals_ApprovedOriginal")
             .HasFilter("[Status] = 1").IsUnique();
+        entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ReceiptDraftRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.OriginalSourceId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ReceiptDraftRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.ReversalSourceId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    /// <summary>E-35 / FNS-D211: one rejection per receipt, one reversal per rejection, rejecter never the recorder.</summary>
+    internal const string ReceiptRejectionCheck =
+        "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [OriginalSourceId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [ReversalSourceId] <> '00000000-0000-0000-0000-000000000000' AND [ReversalSourceId] <> [OriginalSourceId] "
+        + "AND LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([RejectedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        + "AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2";
+
+    private void ConfigureReceiptRejections(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<ReceiptRejectionRow>();
+        entity.ToTable("ReceiptRejections", Schema, table =>
+            table.HasCheckConstraint("CK_ReceiptRejections_Shape", ReceiptRejectionCheck));
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.OccurredOn).HasColumnType("date");
+        entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+        entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.RejectedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        entity.HasIndex(x => new { x.CompanyId, x.OriginalSourceId }, "UX_ReceiptRejections_Original").IsUnique();
+        entity.HasIndex(x => new { x.CompanyId, x.ReversalSourceId }, "UX_ReceiptRejections_Reversal").IsUnique();
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<ReceiptDraftRow>().WithMany()
@@ -1377,6 +1452,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_ManualBankPayments_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_ManualBankPayments_Status", ManualBankPaymentStatusCheck);
             table.HasCheckConstraint("CK_ManualBankPayments_Purpose", ManualBankPaymentPurposeCheck);
+            table.HasCheckConstraint("CK_ManualBankPayments_TreasuryKind", ManualBankPaymentTreasuryKindCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1412,6 +1488,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_OutgoingMoneyEvents_Text",
                 "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
             table.HasCheckConstraint("CK_OutgoingMoneyEvents_Purpose", ManualBankPaymentPurposeCheck);
+            table.HasCheckConstraint("CK_OutgoingMoneyEvents_TreasuryKind", TreasuryKindCheck);
         });
         entity.HasKey(x => x.Id);
         // API-23: the reversal references the original event within the same company.
@@ -1483,6 +1560,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> [OriginalEventId]");
             table.HasCheckConstraint("CK_OutgoingMoneyEventReversals_Text",
                 "LEN([AmountText]) > 0 AND LEN([ProfileId]) > 0 AND LEN([ProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_OutgoingMoneyEventReversals_TreasuryKind", TreasuryKindCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
@@ -2563,6 +2641,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             throw new InvalidOperationException("Masraf ödemesi komut kayıtları append-only'dir.");
         }
 
+        if (ChangeTracker.Entries<ReceiptRejectionRow>()
+                .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Kasa tahsilatı ret kayıtları append-only'dir.");
+        }
+
         // FNS-D24: a committed transfer is the money fact of both legs; it and its receipt never change.
         if (ChangeTracker.Entries<CashTransferRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
@@ -2598,10 +2682,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             }
 
             if (entry.State == EntityState.Modified
-                && entry.Entity is ReceiptDraftRow
-                && (int)entry.OriginalValues[nameof(ReceiptDraftRow.Stage)]! != ReceiptStages.Draft)
+                && entry.Entity is ReceiptDraftRow recordedReceipt
+                && (int)entry.OriginalValues[nameof(ReceiptDraftRow.Stage)]! != ReceiptStages.Draft
+                && !IsAllowedCashReceiptDecision(entry, recordedReceipt))
             {
-                // FIN-T05a: a recorded source never changes again; its correction is a reversal (FIN-T06).
+                // FIN-T05a: a recorded source never changes again; its correction is a reversal (FIN-T06). FNS-D207: the one
+                // exception is a pending cash receipt's single decision step by someone other than its recorder.
                 throw new InvalidOperationException("Kesin kayda alınmış finans kaynağı değişmez.");
             }
 
@@ -2785,7 +2871,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ReceiptDraftRow.UpdatedBy), nameof(ReceiptDraftRow.Stage),
                         nameof(ReceiptDraftRow.RecordedAtUtc), nameof(ReceiptDraftRow.RecordedBy),
                         nameof(ReceiptDraftRow.PosCommissionAmountText), nameof(ReceiptDraftRow.PosBankNetAmountText),
-                        nameof(ReceiptDraftRow.PosCommissionBearer),
+                        nameof(ReceiptDraftRow.PosCommissionBearer), nameof(ReceiptDraftRow.TreasuryKind),
+                        nameof(ReceiptDraftRow.ApprovalStatus), nameof(ReceiptDraftRow.ApprovedBy),
+                        nameof(ReceiptDraftRow.ApprovedAtUtc),
                     ],
                     // Initial approval, D4's two-step IBAN transition and YOL-D118's one-step code; the state-aware
                     // guard above prevents these columns from becoming general-purpose mutable fields.
@@ -3120,6 +3208,34 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                && current.PaymentConfirmed;
     }
 
+    /// <summary>
+    /// FNS-D207: a recorded cash receipt changes once, Pending -> Approved (by someone other than its recorder) or
+    /// Pending -> Rejected (its reversal is a separate counter-event), with one version step and nothing else.
+    /// </summary>
+    private static bool IsAllowedCashReceiptDecision(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IFinanceTenantRow> entry,
+        ReceiptDraftRow current)
+    {
+        if ((int)entry.OriginalValues[nameof(ReceiptDraftRow.Stage)]! != ReceiptStages.Recorded
+            || current.Stage != ReceiptStages.Recorded || current.TreasuryKind != TreasuryKinds.Cash
+            || (int)entry.OriginalValues[nameof(ReceiptDraftRow.TreasuryKind)]! != TreasuryKinds.Cash
+            || entry.OriginalValues[nameof(ReceiptDraftRow.ApprovalStatus)] is not ReceiptApprovalStatuses.Pending
+            || current.Version != (long)entry.OriginalValues[nameof(ReceiptDraftRow.Version)]! + 1)
+            return false;
+        var modified = entry.Properties
+            .Where(property => property.IsModified && !property.Metadata.IsConcurrencyToken)
+            .Select(property => property.Metadata.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        if (current.ApprovalStatus == ReceiptApprovalStatuses.Approved)
+            return modified.All(name => name is nameof(ReceiptDraftRow.ApprovalStatus) or nameof(ReceiptDraftRow.ApprovedBy)
+                    or nameof(ReceiptDraftRow.ApprovedAtUtc))
+                && !string.IsNullOrWhiteSpace(current.ApprovedBy) && current.ApprovedAtUtc is not null
+                && !string.Equals(current.ApprovedBy, current.RecordedBy, StringComparison.Ordinal);
+        return current.ApprovalStatus == ReceiptApprovalStatuses.Rejected
+            && modified.All(name => name is nameof(ReceiptDraftRow.ApprovalStatus))
+            && current.ApprovedBy is null && current.ApprovedAtUtc is null;
+    }
+
     private static bool IsAllowedManualBankPaymentTransition(
         Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IFinanceTenantRow> entry,
         ManualBankPaymentRow current)
@@ -3140,7 +3256,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 nameof(ManualBankPaymentRow.ValueOn), nameof(ManualBankPaymentRow.BankReference),
                 nameof(ManualBankPaymentRow.Description), nameof(ManualBankPaymentRow.LinkedDocumentId),
                 nameof(ManualBankPaymentRow.LinkedDocumentVersion), nameof(ManualBankPaymentRow.PreparedBy),
-                nameof(ManualBankPaymentRow.PreparedAtUtc));
+                nameof(ManualBankPaymentRow.PreparedAtUtc), nameof(ManualBankPaymentRow.TreasuryKind));
         }
 
         if (originalStatus == ManualBankPaymentStatuses.Draft && current.Status == ManualBankPaymentStatuses.Approved)

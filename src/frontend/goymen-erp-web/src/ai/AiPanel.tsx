@@ -3,6 +3,8 @@ import { BANK_PREPARATION_TEXT } from './bankInstitutionPreparationText'
 import { WorkCommandPreparationPanel, type WorkCommandRecord } from './WorkCommandPreparationPanel'
 import { WORK_COMMAND_TEXT } from './workCommandText'
 import { AiFeedbackPanel } from './AiFeedbackPanel'
+import { DigitalTeamPanel } from './DigitalTeamPanel'
+import { DIGITAL_TEAM_TEXT } from './digitalTeamText'
 /**
  * Plan AI-5 — her sayfada sağ AI paneli; plan AI-3 — salt-okuma runtime'ı.
  *
@@ -197,7 +199,7 @@ const WORK_NOTE_RECORD_TYPES: Readonly<Partial<Record<AiOpenRecordScreen['contex
 }
 
 function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed, workUnavailable }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
-  const [section, setSection] = useState<'ask' | 'draft' | 'settings' | 'commands'>('ask')
+  const [section, setSection] = useState<'ask' | 'draft' | 'settings' | 'commands' | 'team'>('ask')
   const [mode, setMode] = useState<AiAskMode>(AI_ASK_MODE.erp)
   const noteType = recordAllowed && recordScreen ? WORK_NOTE_RECORD_TYPES[recordScreen.context.targetKind] : undefined
   const commandRecord = noteType && recordScreen ? { type: noteType, id: recordScreen.context.targetId } : undefined
@@ -212,8 +214,9 @@ function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed
         </button>
         <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>{BANK_PREPARATION_TEXT.tab}</button>
         <button type="button" aria-pressed={section === 'commands'} onClick={() => setSection('commands')}>{WORK_COMMAND_TEXT.tab}</button>
+        <button type="button" aria-pressed={section === 'team'} onClick={() => setSection('team')}>{DIGITAL_TEAM_TEXT.tab}</button>
       </div>
-      {section === 'commands' ? <WorkCommandPreparationPanel companyId={companyId} record={commandRecord} /> : section === 'settings' ? <BankInstitutionPreparationPanel companyId={companyId} /> : section === 'draft' ? (
+      {section === 'team' ? <DigitalTeamPanel companyId={companyId} /> : section === 'commands' ? <WorkCommandPreparationPanel companyId={companyId} record={commandRecord} /> : section === 'settings' ? <BankInstitutionPreparationPanel companyId={companyId} /> : section === 'draft' ? (
         <DocumentDraftPanel companyId={companyId} />
       ) : <>
         <div role="group" aria-label={AI_TEXT.modesLabel} className={styles.form}>

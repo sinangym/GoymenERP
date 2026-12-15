@@ -71,6 +71,18 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1Tests
     }
 
     [Fact]
+    public async Task A_cash_receipt_fails_closed_because_it_has_no_posting_rule_yet()
+    {
+        var bank = Detail();
+        var provider = Provider(
+            new FixedReceipt(bank with { Source = bank.Source with { TreasuryKind = FinanceTreasuryAccountKindV1.Cash } }),
+            new SequencePermissions(PermissionDecision.Allowed, PermissionDecision.Allowed),
+            Catalog(Rule()));
+
+        Assert.Null(await provider.ResolveAsync(Company, Source));
+    }
+
+    [Fact]
     public async Task Missing_exact_source_version_binding_fails_closed()
     {
         var rule = Rule();

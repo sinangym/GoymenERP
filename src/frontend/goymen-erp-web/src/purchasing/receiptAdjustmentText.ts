@@ -12,7 +12,7 @@ export const RECEIPT_ADJUSTMENT_TEXT = {
   original: 'Asıl kabul', originalQuantity: 'Kabul edilen miktar', originalKg: 'Ölçülmüş kg',
   invalid: 'Miktarları, konumu ve gerekçeyi kontrol edin. Miktarlar pozitif ve en çok üç, birim maliyet en çok dört ondalık olmalıdır.',
   save: 'İşlemi kaydet', sending: 'İşlem gönderiliyor…', saved: 'İşlem kaydedildi.', replayed: 'Önceki işlemin sonucu alındı.',
-  unknown: 'İşlemin sonucu henüz doğrulanamadı. Yeni işlem başlatmayın; aynı içeriği aynı anahtarla yeniden gönderin.',
+  unknown: 'İşlemin sonucu henüz doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı işlemi yeniden gönder', netOpened: 'Yeniden açılan alış miktarı', allocatable: 'Ayırılabilir tedarik miktarı',
   reopened: 'Yeniden açılan ayırma', released: 'Sınır nedeniyle bırakılan ayırma', unheld: 'Gelecek ayırmaya dönmeyen pay',
   newLabelSaved: 'Yeni kabul etiketi kaydedildi.', approved: 'Maliyet istisnası onaylandı.', rejected: 'Maliyet istisnası reddedildi.',

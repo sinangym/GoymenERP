@@ -33,7 +33,7 @@ const ACCEPTED = '3'
 const MEASURED_KG = '3.2'
 // Deliberately outside the journey spec's `SYNPUR01-LABEL-%` count.
 const LABEL_CODE = 'SYNPUR01-REFENCE-1'
-const UNKNOWN = 'Sonuç bilinmiyor; kabul kaydedilmiş olabilir. Aynı anahtar ve içerikle yeniden deneyin. Yeni kabul başlatılmadı.'
+const UNKNOWN = 'Sonuç bilinmiyor; kabul kaydedilmiş olabilir. Yeni kabul başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece kabul iki kez kaydedilmez.'
 const REPLAYED = 'Önceki mal kabulü yeniden gösterildi; ikinci stok girişi oluşturulmadı.'
 const ONCE: ReceiptEffects = {
   acceptancesOnOrder: 1, acceptance: 1, lots: 1, labelsByIdOrCode: 1, receiptMovements: 1,

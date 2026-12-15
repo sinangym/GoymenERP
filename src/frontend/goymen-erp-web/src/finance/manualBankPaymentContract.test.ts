@@ -54,6 +54,16 @@ describe('manual bank payment v1 decoder', () => {
     for (const bad of ['Refund', null, 1, '']) expect(decodeManualBankPaymentView(withPurpose(bad), COMPANY).ok).toBe(false)
   })
 
+  it('E-35 / FNS-D206: reads a cash payment, keeps a bank payment without the key, and rejects an unknown or null kind', () => {
+    const base = recorded()
+    const withKind = (treasuryKind: unknown) => recorded({ preparation: { ...base.preparation, treasuryKind } })
+    const cash = decodeManualBankPaymentView(withKind('Cash'), COMPANY)
+    expect(cash.ok && cash.value.preparation.treasuryKind).toBe('Cash')
+    const bank = decodeManualBankPaymentView(base, COMPANY)
+    expect(bank.ok && Object.hasOwn(bank.value.preparation, 'treasuryKind')).toBe(false)
+    for (const bad of ['Kasa', null, 1, '']) expect(decodeManualBankPaymentView(withKind(bad), COMPANY).ok).toBe(false)
+  })
+
   it('accepts a canonical linked document and rejects malformed identity or version', () => {
     const documentId = '88888888-8888-4888-8888-888888888888'
     expect(decodeManualBankPaymentView(recorded({ linkedDocument: { documentId, version: 'owner-v7' } }), COMPANY).ok)

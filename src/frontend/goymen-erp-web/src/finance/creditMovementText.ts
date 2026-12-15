@@ -13,7 +13,7 @@ export const CREDIT_MOVEMENT_TEXT = {
   amount: 'Kaynak para birimi tutarı', tl: 'Belgedeki TL karşılığı (bilinmiyorsa boş)', bank: 'Belgede gerçek banka giriş / çıkışı var', bankAccount: 'Banka hesabı',
   bankAmount: 'Belgedeki gerçek banka tutarı', bankReference: 'Banka hareket referansı', select: 'Seçiniz', propose: 'Onaya gönder', approve: 'Onayla', reject: 'Reddet',
   correction: 'Açılışı ters kayıt + yeni kayıt ile düzelt', correctionNotice: 'Özgün açılış korunur. Seçilen açık dönem tarihinde ters kayıt ve yeni kaynak birlikte oluşur.',
-  empty: 'Gerçek hareket bulunmuyor.', unknown: 'Sonuç doğrulanamadı; aynı istek ve anahtarla yeniden sorgulayın.', retry: 'Aynı isteği yeniden gönder',
+  empty: 'Gerçek hareket bulunmuyor.', unknown: 'Sonuç doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.', retry: 'Aynı isteği yeniden gönder',
   own: 'Kendi hareket önerinize karar veremezsiniz.', done: 'Hareket kaydedildi.', refused: 'Hareket uygulanmadı. Güncel kaydı ve kaynak değerleri kontrol edin.',
   noBanks: 'Bu para biriminde hareket yapabilen onaylı banka hesabı bulunamadı.', unknownTl: 'TL karşılığı bilinmiyor', reversal: 'Ters kaydı oluşturuldu',
   statuses: { Proposed: 'Onay bekliyor', Approved: 'Onaylandı', Rejected: 'Reddedildi' }, remove: 'Kalemi kaldır', addComponent: 'Kaynak kalemi ekle', cancel: 'Vazgeç',

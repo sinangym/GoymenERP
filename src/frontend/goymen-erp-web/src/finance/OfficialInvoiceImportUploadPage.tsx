@@ -150,7 +150,7 @@ export function OfficialInvoiceImportUploadForm({ context, client }: {
         <button type="button" disabled={frozen || phase === 'previewing' || file === null || batchVersion.trim().length === 0}
           onClick={runPreview}>Önizle</button>
         <button type="button" disabled={attempt === null || phase === 'sending'} onClick={upload}>
-          {phase === 'unknown' ? 'Aynı anahtar ve dosyayla yeniden gönder' : 'Onaya gönder'}
+          {phase === 'unknown' ? 'Aynı dosyayı yeniden gönder' : 'Onaya gönder'}
         </button>
       </div>
       {phase === 'previewing' ? <p role="status">Seçilen dosya doğrulanıyor…</p> : null}
@@ -158,7 +158,7 @@ export function OfficialInvoiceImportUploadForm({ context, client }: {
       {preview === null ? null : <OfficialInvoiceTaxWarningList warnings={preview.taxWarnings} />}
       {phase === 'sending' ? <p role="status">Fatura kaynağı bekleyen onaya kaydediliyor…</p> : null}
       {phase === 'unknown' ? <p role="status">Sonuç bilinmiyor; yeni işlem üretmeden aynı istek yeniden gönderilebilir.</p> : null}
-      {phase === 'conflicted' ? <p role="alert">Aynı işlem anahtarı farklı içerikle çakıştı; yeni kayıt yapılmadı.</p> : null}
+      {phase === 'conflicted' ? <p role="alert">Bu işlem daha önce farklı içerikle gönderilmiş; yeni kayıt yapılmadı.</p> : null}
       {issues.map((issue, index) => <p role="alert" key={`${issue.field}-${issue.code}-${index}`}>{officialInvoiceIssueLine(issue.field, issue.code)}</p>)}
       {batch === null ? null : (
         <article aria-label="Bekleyen fatura kaynağı">
