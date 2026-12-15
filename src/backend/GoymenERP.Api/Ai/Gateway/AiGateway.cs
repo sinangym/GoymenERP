@@ -129,7 +129,7 @@ public sealed class AiGateway(
             return string.IsNullOrWhiteSpace(composed?.Text) || composed.CitedSources is not { Count: 0 }
                 ? AiGatewayResultV1.Of(AiGatewayStatusV1.Unavailable)
                 : new AiGatewayResultV1(AiGatewayStatusV1.Answered,
-                    new AiGatewayAnswerV1(composed.Text, Grounded: false, [], route.ModelDeployment, route.Placement,
+                    new AiGatewayAnswerV1(composed.Text, Grounded: false, [], composed.ServedBy ?? route.ModelDeployment, route.Placement,
                         policy.VersionText, units), null);
         }
 
@@ -142,7 +142,7 @@ public sealed class AiGateway(
                 item.Source.Title, item.Source.SourceVersion, item.Source.AsOfUtc))
             .ToArray();
         return new AiGatewayResultV1(AiGatewayStatusV1.Answered,
-            new AiGatewayAnswerV1(composed.Text, Grounded: true, citations, route.ModelDeployment, route.Placement,
+            new AiGatewayAnswerV1(composed.Text, Grounded: true, citations, composed!.ServedBy ?? route.ModelDeployment, route.Placement,
                 policy.VersionText, units), null);
     }
 

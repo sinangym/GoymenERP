@@ -224,12 +224,20 @@ public sealed partial class AiPersonalDataMaskingSessionV1 : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(modelText);
         var unknown = 0;
-        var restored = AiPersonalDataPatternsV1.TokenPattern().Replace(modelText, match =>
+        var restored = modelText;
+        // Raw values never hold issued tokens, but a second pass is cheap insurance against a nested token.
+        for (var pass = 0; pass < 2; pass++)
         {
-            if (valuesByToken.TryGetValue(match.Value, out var raw)) return raw;
-            unknown++;
-            return match.Value;
-        });
+            var unknownThisPass = 0;
+            restored = AiPersonalDataPatternsV1.TokenPattern().Replace(restored, match =>
+            {
+                if (valuesByToken.TryGetValue(match.Value, out var raw)) return raw;
+                unknownThisPass++;
+                return match.Value;
+            });
+            unknown = unknownThisPass;
+        }
+
         return new AiRestoredTextV1(restored, unknown);
     }
 
@@ -361,11 +369,8 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>An IBAN body holds at least this many digits; fewer means a product or document code.</summary>
     private const int IbanMinimumDigits = 12;
 
-    /// <summary>Phone-like grouping: groups of this many digits at most, separated by spaces.</summary>
-    private const int PhoneGroupMaximumDigits = 4;
-
     /// <summary>The legacy free-text digit screen (AI-D4); the gate is never looser than it (parity rule).</summary>
-    [GeneratedRegex(@"(?:[0-9][\s\-.()/]*){7,}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[0-9][\s\-\p{Pd}.()/,_\u00B7\u2219\u22C5]*){7,}", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyDigitSequencePattern();
 
     [GeneratedRegex(@"\[\[[a-z-]+:[0-9]{1,6}\]\]|CARI-[0-9]{1,6}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -382,7 +387,7 @@ public static partial class AiPersonalDataPatternsV1
     /// A run of digits joined by horizontal whitespace, dashes (any Unicode dash), dots, slashes or brackets, optionally
     /// after a plus sign. No letter boundary: a number written right after or before a word is still a number.
     /// </summary>
-    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n\-\p{Pd}./()]*[\-\p{Pd}./()][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\+?\(?[0-9](?:[0-9]|[^\S\r\n]*[\-\p{Pd}./(),_\u00B7\u2219\u22C5][^\S\r\n]*(?=[0-9(])|[^\S\r\n]+(?=[0-9(]))*", RegexOptions.CultureInvariant)]
     internal static partial Regex NumberRunPattern();
 
     /// <summary>An amount or quantity shape: thousands groups of three and an optional decimal part (both conventions).</summary>
@@ -399,7 +404,7 @@ public static partial class AiPersonalDataPatternsV1
     /// whole line is masked: a partial address is still personal data (fail-closed).
     /// </summary>
     [GeneratedRegex(
-        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|no\s?:|kat\s?:|daire\s?:|d\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
+        @"[^\r\n]*(?<![\p{L}])(?:mah(?:alle(?:si)?)?\.?|mh\.?|cad(?:de(?:si)?)?\.?|cd\.?|sok(?:ak|agi)?\.?|sk\.?|bulvar(?:i)?|blv\.?|bul\.|apt\.?|apartman(?:i)?|site(?:si)?(?=\s)|kat\s?:|daire\s?:|posta\s+kodu)(?![\p{L}])[^\r\n]*",
         RegexOptions.CultureInvariant)]
     internal static partial Regex AddressLinePattern();
 
@@ -408,7 +413,7 @@ public static partial class AiPersonalDataPatternsV1
     private static partial Regex WordPattern();
 
     /// <summary>Honorifics on FOLDED text: one or two words before bey/hanim/bay/bayan, or sayin/sn. before a name.</summary>
-    [GeneratedRegex(@"(?:(?<![\p{L}])\p{L}+(?:\s+\p{L}+)?\s+(?:bey|hanim|bay|bayan)(?![\p{L}]))|(?:(?<![\p{L}])(?:sayin|sn\.)\s*\p{L}+(?:\s+\p{L}+)?)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<![\p{L}])\p{L}+(?:[\s\-]+\p{L}+)?\s+(?:bey|hanim|bay|bayan)(?![\p{L}]))|(?:(?<![\p{L}])(?:sayin|sn)\.?\s*(?:(?:dr|prof|doc|av|muh|uzm|op|ecz)\.?\s*)*[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?\p{L}+(?:[\s\-]+\p{L}+)?[""'\u201C\u201D\u2018\u2019\u00AB\u00BB]?)", RegexOptions.CultureInvariant)]
     private static partial Regex HonorificPattern();
 
     /// <summary>Common Turkish given names (public, generic; not people of this company). A hit only masks more.</summary>
@@ -470,18 +475,44 @@ public static partial class AiPersonalDataPatternsV1
         return AiPersonalDataKindV1.UnclassifiedNumber;
     }
 
+    /// <summary>
+    /// Benign means: fewer than seven digits, or one amount/date token, or a space-separated list whose tokens are dates
+    /// or FORMATTED amounts (a thousands separator or a decimal part). Plain digit groups next to each other are summed:
+    /// once consecutive plain groups reach seven digits the run is a contact or identity number (fail-closed), whatever
+    /// the grouping. This keeps the gate at least as strict as the legacy digit screen outside amounts and dates.
+    /// </summary>
     private static bool IsBenignRun(string run)
     {
-        var trimmed = run.Trim().Trim('-', '/', '.', '(', ')');
+        var trimmed = run.Trim().Trim('-', '/', '.', '(', ')', ',', '_');
         var digits = trimmed.Count(char.IsAsciiDigit);
         if (digits < ContactNumberMinimumDigits) return true;
         if (IsBenignToken(trimmed)) return true;
         var tokens = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length < 2 || !tokens.All(IsBenignToken)) return false;
-        // "0532 123 45 67" fails above (leading zero); "532 123 45 67" is grouped like a phone number.
-        var phoneGrouped = tokens.All(token => token.All(char.IsAsciiDigit) && token.Length <= PhoneGroupMaximumDigits);
-        return !phoneGrouped;
+        if (tokens.Length < 2) return false;
+        var consecutivePlainDigits = 0;
+        foreach (var token in tokens)
+        {
+            if (token.All(char.IsAsciiDigit))
+            {
+                if (token.Length > 1 && token[0] == '0') return false;
+                consecutivePlainDigits += token.Length;
+                if (consecutivePlainDigits >= ContactNumberMinimumDigits) return false;
+                continue;
+            }
+
+            consecutivePlainDigits = 0;
+            if (!IsFormattedValue(token)) return false;
+        }
+
+        return true;
     }
+
+    /// <summary>A date, or an amount written with a thousands separator or a decimal part (never an identity length).</summary>
+    private static bool IsFormattedValue(string token) =>
+        token.Count(char.IsAsciiDigit) < IdentityLengthDigits
+        && (DateShapePattern().IsMatch(token)
+            || (AmountShapePattern().IsMatch(token) && token.IndexOfAny(['.', ',', ' ']) > 0
+                && !(token.Length > 1 && token[0] == '0' && char.IsAsciiDigit(token[1]))));
 
     private static bool IsBenignToken(string token)
     {
@@ -534,20 +565,46 @@ public static partial class AiPersonalDataPatternsV1
         return builder.ToString();
     }
 
+    /// <summary>Turkish case and possessive endings written without an apostrophe ("Ahmetle", "Ayşe'ye").</summary>
+    private static readonly string[] NameSuffixes =
+    [
+        "le", "la", "yle", "yla", "e", "a", "ye", "ya", "i", "u", "yi", "yu", "in", "un", "nin", "nun", "de", "da", "te", "ta",
+        "den", "dan", "ten", "tan", "ler", "lar", "ciler", "cilar", "ci", "cu", "gil", "giller",
+    ];
+
+    private static bool IsGivenName(string foldedWord)
+    {
+        if (FoldedGivenNames.Contains(foldedWord)) return true;
+        foreach (var suffix in NameSuffixes)
+        {
+            if (foldedWord.Length > suffix.Length && foldedWord.EndsWith(suffix, StringComparison.Ordinal)
+                && FoldedGivenNames.Contains(foldedWord[..^suffix.Length]))
+                return true;
+        }
+
+        return false;
+    }
+
     private static List<(int Start, int Length)> GivenNameSpans(string text)
     {
-        var folded = AiTurkishTextV1.Fold(TokenPattern().Replace(text, match => new string(' ', match.Length)));
+        // Tokens become opaque non-space placeholders: a span never reaches across an issued token (no token in a token).
+        var folded = AiTurkishTextV1.Fold(TokenPattern().Replace(text, match => new string('#', match.Length)));
         var words = WordPattern().Matches(folded).ToArray();
         var spans = new List<(int, int)>();
         for (var index = 0; index < words.Length; index++)
         {
-            if (!FoldedGivenNames.Contains(words[index].Value)) continue;
+            if (!IsGivenName(words[index].Value)) continue;
             var start = words[index].Index;
             var end = start + words[index].Length;
-            if (index + 1 < words.Length && string.IsNullOrWhiteSpace(folded[end..words[index + 1].Index]))
+            // A given name takes the following word (surname) with it; a second given name ("Mehmet Ali") takes one more.
+            var taken = 0;
+            while (index + 1 < words.Length && taken < 2 && IsNameGap(folded[end..words[index + 1].Index]))
             {
+                var nextIsGiven = IsGivenName(words[index + 1].Value);
                 end = words[index + 1].Index + words[index + 1].Length;
                 index++;
+                taken++;
+                if (!nextIsGiven) break;
             }
 
             spans.Add((start, end - start));
@@ -555,6 +612,9 @@ public static partial class AiPersonalDataPatternsV1
 
         return spans;
     }
+
+    private static bool IsNameGap(string gap) =>
+        gap.Length > 0 && gap.All(character => char.IsWhiteSpace(character) || character is '-' or '\'' or '\u2019');
 
     private static bool HasNameShape(string text) =>
         HonorificPattern().IsMatch(AiTurkishTextV1.Fold(text)) || GivenNameSpans(text).Count > 0;
@@ -602,7 +662,19 @@ public static class AiTurkishTextV1
         var builder = new StringBuilder(composed.Length);
         foreach (var character in composed)
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.Format) continue;
+            var category = CharUnicodeInfo.GetUnicodeCategory(character);
+            if (category == UnicodeCategory.Format) continue;
+            // A combining mark or variation selector that does not sit on a letter only hides what is around it.
+            if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark
+                && (builder.Length == 0 || !char.IsLetter(builder[^1])))
+                continue;
+            // Decimal digits of every script count as digits for the detectors (they leave as ASCII digits).
+            if (category == UnicodeCategory.DecimalDigitNumber && !char.IsAsciiDigit(character))
+            {
+                builder.Append((char)('0' + (int)CharUnicodeInfo.GetNumericValue(character)));
+                continue;
+            }
+
             builder.Append(character);
         }
 
@@ -687,6 +759,20 @@ public static class AiTurkishTextV1
         return builder.ToString();
     }
 
+    /// <summary>Turkish endings written straight onto a name or title ("…yla", "…'nin" without the apostrophe).</summary>
+    private static readonly HashSet<string> TermSuffixes = new(StringComparer.Ordinal)
+    {
+        "le", "la", "yle", "yla", "e", "a", "ye", "ya", "i", "u", "yi", "yu", "in", "un", "nin", "nun", "de", "da", "te", "ta",
+        "den", "dan", "ten", "tan", "ler", "lar", "dir", "dur", "tir", "tur",
+    };
+
+    private static bool IsSuffixOnly(string folded, int start)
+    {
+        var end = start;
+        while (end < folded.Length && char.IsLetter(folded[end])) end++;
+        return (end == folded.Length || !char.IsLetterOrDigit(folded[end])) && TermSuffixes.Contains(folded[start..end]);
+    }
+
     private static int IndexOfTerm(string folded, string term, int start)
     {
         var index = start;
@@ -694,7 +780,7 @@ public static class AiTurkishTextV1
         {
             var before = index == 0 || !char.IsLetterOrDigit(folded[index - 1]);
             var end = index + term.Length;
-            var after = end >= folded.Length || !char.IsLetterOrDigit(folded[end]);
+            var after = end >= folded.Length || !char.IsLetterOrDigit(folded[end]) || IsSuffixOnly(folded, end);
             if (before && after) return index;
             index++;
         }
