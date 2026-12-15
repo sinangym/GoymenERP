@@ -3,7 +3,7 @@
 - Tarih: 15 Aralık 2026
 - İş paketi: `docs/delivery/KAPANIS_PLANI_v1.md` İP-10 (P33-02, P33-06, P33-11, P2-3)
 - Dayandığı kararlar: YOL-D56, YOL-D64, YOL-D66; ayrıca YOL-D58, YOL-D67, YOL-D87, YOL-D88, YOL-D89, YOL-D94,
-  YOL-D140, GOV-D21, YOL-D145–YOL-D159 (`docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md`) ve bu
+  YOL-D140, GOV-D21, YOL-D145–YOL-D160 (`docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md`) ve bu
   belgede adı geçen diğer kararlar.
 - İlgili belgeler: `docs/operations/CANLI_ORTAM_KURULUM_REHBERI_v1.md`,
   `docs/operations/YEDEK_GERI_YUKLEME_RUNBOOK_v1.md`, `docs/operations/veri/acilis_sablonlari/README.md`,
@@ -16,8 +16,8 @@
 Bu belge karar üretmez. Karar dosyalarında olmayan her nokta ya "Uygulama ayrıntısı (geri alınabilir)" diye
 işaretlidir ya da `NEEDS-SINAN` olarak Issue #1189'a yazılır (§15). Çelişkide karar dosyası geçerlidir.
 
-Bu runbook için sorulan `NEEDS-SINAN` listesi Issue #1189 yorum 7737784337'dedir. Yanıtlar dört turda geldi,
-`SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md` dosyasına YOL-D145–YOL-D159 olarak yazıldı ve ilgili bölümlere
+Bu runbook için sorulan `NEEDS-SINAN` listesi Issue #1189 yorum 7737784337'dedir. Yanıtlar beş turda geldi,
+`SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md` dosyasına YOL-D145–YOL-D160 olarak yazıldı ve ilgili bölümlere
 işlendi. Madde numaraları ("md.") o listedeki numaralardır.
 
 | Tur | SINAN-CEVAP yorumu | Kararlar |
@@ -26,6 +26,7 @@ işlendi. Madde numaraları ("md.") o listedeki numaralardır.
 | 2 | 7737949198 (md. 4, 5, 7, 10) | YOL-D149–YOL-D152 |
 | 3 | 7737992822 (e-Belge geri dönüşü, CUTOVER_RUNBOOK md. 9, md. 9, 11) | YOL-D153–YOL-D156 |
 | 4 | 7738382321 (md. 1 saat planı, 6, 12) | YOL-D157–YOL-D159 |
+| 5 | 7738791330 (prova-3 başarısızlığında Şubat planı) | YOL-D160 |
 
 Depo herkese açıktır. Bu belgede firma adı, tutar, adres veya parola yoktur. Kişi adı yalnız karar kaynağı
 gösteriminde (`SINAN-CEVAP`, `NEEDS-SINAN`) geçer. Kişi–rol ve kişi–nöbet eşlemesi depoya girmez (YOL-D87); depo
@@ -359,7 +360,7 @@ düzeltilmiş prova-3 yapılır (YOL-D94). Prova-3 aynı adımları ve aynı ç�
 
 **Prova-3 de başarısızsa** (YOL-D151): 1 Ocak açılışı yapılmaz; canlı Şubat başına ertelenir. Ocak'ta Mikro ve
 mevcut sistemle devam edilir; Şubat başı için yeni prova planı kurulur. Yeni açılış 1 Şubat 2027'dir, 31.01.2027
-bakiyeleriyle; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez (YOL-D158).
+bakiyeleriyle; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez (YOL-D160).
 
 ## 9. İşletme kabulü (UAT), delta ve geçiş
 
@@ -628,7 +629,7 @@ bağlıdır. 24 Aralık'a yetişmeyen zorunlu iş için YOL-D140 kuralı ve `NEE
 ## 15. Açık noktalar
 
 Bu runbook için sorulan `NEEDS-SINAN` listesinin (Issue #1189 yorum 7737784337) bütün maddeleri yanıtlandı
-(YOL-D145–YOL-D159; belgenin başındaki tur tablosu). Bu runbook'ta açık `NEEDS-SINAN` kalmadı. Yeni bir açık çıkarsa
+(YOL-D145–YOL-D160; belgenin başındaki tur tablosu). Bu runbook'ta açık `NEEDS-SINAN` kalmadı. Yeni bir açık çıkarsa
 Issue #1189'a `NEEDS-SINAN` olarak yazılır; yanıta kadar bu runbook tahminle doldurmaz.
 
 Önceden açık olanlar (bu belge kapatmaz): TCMB kur kaynağı ve elle kur (YOL-D114); outbox dağıtıcısının açılması
