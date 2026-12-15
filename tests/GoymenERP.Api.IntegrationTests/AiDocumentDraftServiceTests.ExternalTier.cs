@@ -200,6 +200,7 @@ public sealed partial class AiDocumentDraftServiceTests
     [InlineData("[[kisi:9]")]
     [InlineData("CARI\u22129")]
     [InlineData("CARI\uFF0D9")]
+    [InlineData("CARI.9")]
     public void A_token_variant_is_never_used_as_a_value(string value)
     {
         Assert.True(ExternalModelAiDocumentReader.HoldsUnknownToken(value));

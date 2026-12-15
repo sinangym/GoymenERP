@@ -394,6 +394,9 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>A single count of at most this many digits next to a calendar date is a quantity ("15.01.2027 1250").</summary>
     private const int DateCountMaximumDigits = 4;
 
+    /// <summary>A run of decimal amounts only is a price list from this many amounts on.</summary>
+    private const int PriceListMinimumAmounts = 3;
+
     /// <summary>From this many digits a run is never treated as an amount or quantity (phone and identity lengths).</summary>
     private const int IdentityLengthDigits = 10;
 
@@ -524,6 +527,14 @@ public static partial class AiPersonalDataPatternsV1
     /// </summary>
     private static bool IsBenignRun(string run)
     {
+        // A comma followed by a space separates values in a list ("KUTU-40, 1.250,50 TL"): each part is judged alone.
+        if (run.Contains(", ", StringComparison.Ordinal))
+            return run.Split(", ", StringSplitOptions.RemoveEmptyEntries).All(IsBenignRunPart);
+        return IsBenignRunPart(run);
+    }
+
+    private static bool IsBenignRunPart(string run)
+    {
         var trimmed = run.Trim().Trim('-', '/', '.', '(', ')', ',', '_');
         var digits = trimmed.Count(char.IsAsciiDigit);
         if (digits < ContactNumberMinimumDigits) return true;
@@ -536,6 +547,7 @@ public static partial class AiPersonalDataPatternsV1
         var amountDigits = 0;
         var calendarDates = 0;
         var decimalAmountsOnly = true;
+        var amountTokens = 0;
         foreach (var token in tokens)
         {
             if (token.All(char.IsAsciiDigit))
@@ -557,13 +569,15 @@ public static partial class AiPersonalDataPatternsV1
                 continue;
             }
 
+            amountTokens++;
             amountDigits += token.Count(char.IsAsciiDigit);
             if (!DecimalAmountPattern().IsMatch(token)) decimalAmountsOnly = false;
         }
 
-        // Formatted groups only: a price list ("12,50 13,40 14,30") goes; any other shape reaching an identity length
-        // without the dates is a number written with separators.
-        if (plainGroups == 0) return amountDigits < IdentityLengthDigits || decimalAmountsOnly;
+        // Formatted groups only: below a contact length, or a price list of at least three decimal amounts
+        // ("12,50 13,40 14,30"), it goes; any other shape is a number written with separators.
+        if (plainGroups == 0)
+            return amountDigits < ContactNumberMinimumDigits || (decimalAmountsOnly && amountTokens >= PriceListMinimumAmounts);
         // A date and one count written next to it ("15.01.2027 100 adet", "2027-01-15 1250") is a date and a quantity.
         if (calendarDates > 0 && amountDigits == 0 && plainGroups == 1 && plainDigits <= DateCountMaximumDigits) return true;
         // From an identity length on, a run holding a plain group is never an amount or a count, dates included.

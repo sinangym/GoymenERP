@@ -39,7 +39,7 @@ public static partial class AiClosedContentRecognizersV1
 
     private const string UnitWords = @"adet|ad\.|kg|kilo(?:gram)?|gr|gram|ton|mt|metre|m2|m3|cm|mm|lt|litre|paket|koli|boy|rulo|plaka|takim|set";
 
-    [GeneratedRegex(@"(?:" + Currency + @"\s*" + Amount + @")|(?:" + Amount + @"\s*-?" + Currency + ")", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:" + Currency + @"[ \t\u00A0]*" + Amount + @")|(?:" + Amount + @"[ \t\u00A0]*-?" + Currency + ")", RegexOptions.CultureInvariant)]
     private static partial Regex CurrencyAmount();
 
     [GeneratedRegex(@"\\(?:u[0-9A-Fa-f]{4}|[nrtbf""\\/])", RegexOptions.CultureInvariant)]

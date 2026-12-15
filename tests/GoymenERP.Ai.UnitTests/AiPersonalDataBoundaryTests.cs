@@ -349,6 +349,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK dolarda kur yükseldi")]
     [InlineData("SENTETIK 3 ayda biter")]
     [InlineData("SENTETIK 5 ya da 6 kalem")]
+    [InlineData("SENTETIK kalem 40\n\nTL cinsinden")]
     public void A_currency_word_without_a_number_or_a_number_without_a_currency_still_goes(string text)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -382,6 +383,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("12.01.2027 15 adet eksik geldi")]
     [InlineData("Sevkiyat 2027-01-15 50 palet")]
     [InlineData("15.01.2027 1250 TL ödeme")]
+    [InlineData("KUTU-40, 1.250,50 TL")]
     [InlineData("SENTETIK 1.250,00 3 kalem")]
     [InlineData("SENTETIK 7 bin 3 kalem")]
     [InlineData("SENTETIK 12.500 40")]
@@ -552,6 +554,11 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("532.123 456.789")]
     [InlineData("53.212.345 67.89")]
     [InlineData("12.12.202 5321 234")]
+    [InlineData("532,12 34,56")]
+    [InlineData("53.21 23.45.67")]
+    [InlineData("5.321 234.567")]
+    [InlineData("Tel 532.123 45.67")]
+    [InlineData("31.12.2026 5.321 234.567")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();
