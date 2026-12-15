@@ -49,8 +49,9 @@ public static class FinancePermissionNames
     public const string CashTransferRead = "finance.cash-transfers.read";
     public const string CashTransferCommit = "finance.cash-transfers.commit";
 
-    // FNS-D208 / FNS-D210: approving or rejecting a RECORDED same-currency virman (record first, then a different person
-    // decides; a rejection writes its own reversal, FNS-D213/D215). Registered only; the grant is a human gate.
+    // FNS-D208 / FNS-D210 / FNS-D221: approving or rejecting a RECORDED virman, same currency or currency exchange (record
+    // first, then a different person decides; a rejection writes its own reversal, FNS-D213/D215). Registered only; the
+    // grant is a human gate.
     public const string CashTransferApprove = "finance.cash-transfers.approve";
 
     // API-23: maker-checker reversal of a recorded outgoing payment. Registration only; a human grants them, and the

@@ -69,9 +69,11 @@ public sealed record CashTransferPreviewResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashTransferExchangeSnapshotV1? Exchange = null);
 
 /// <summary>
-/// The view of a transfer. <see cref="Approval"/> is present only on a virman recorded under FNS-D208 (record first, then a
-/// different person approves or rejects); a currency exchange and a virman recorded before that rule omit it (their shape,
-/// and every hash bound to it, are unchanged). <see cref="Version"/> is 1 while the virman waits and 2 once it is decided.
+/// The view of a transfer. <see cref="Approval"/> is present on every transfer recorded under FNS-D208/D221 (record first,
+/// then a different person approves or rejects; same currency or currency exchange); a transfer recorded before that rule
+/// omits it (FNS-D222: its shape, and every hash bound to it, are unchanged). <see cref="Version"/> stays the recorded "1"
+/// after a decision (FNS-D220: the recorded event, the Accounting journal binding and an exchange's book value name it);
+/// the one decision is told by <see cref="Approval"/>, and Onaylarım keeps its own snapshot version.
 /// </summary>
 public sealed record CashTransferView(
     Guid Id,

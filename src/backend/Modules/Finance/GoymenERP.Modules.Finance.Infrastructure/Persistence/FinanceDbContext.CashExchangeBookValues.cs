@@ -30,21 +30,23 @@ public sealed partial class FinanceDbContext
         var decision = model.Entity<CashExchangeBookValueDecisionRow>();
         decision.ToTable("CashExchangeBookValueDecisions", Schema, table => {
             table.HasTrigger("TR_CashExchangeBookValueDecisions_Immutable");
-            table.HasCheckConstraint("CK_CashExchangeBookValueDecisions_Checker",
-                "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND [PreparedBy] <> [DecidedBy] AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
+            table.HasCheckConstraint("CK_CashExchangeBookValueDecisions_Checker", CashExchangeBookValueDecisionCheck);
         });
         decision.HasKey(x => new { x.CompanyId, x.ProposalId });
         decision.Property(x => x.PreparedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         decision.Property(x => x.DecidedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         decision.Property(x => x.Reason).HasMaxLength(1000);
         decision.HasIndex(x => new { x.CompanyId, x.TransferId }).IsUnique().HasFilter("[Approved] = 1");
+        // The counter record (FNS-D223) or closure (FNS-D226) names the decision with its outcome.
+        decision.HasAlternateKey(x => new { x.CompanyId, x.ProposalId, x.TransferId, x.Approved })
+            .HasName("AK_CashExchangeBookValueDecisions_Outcome");
         decision.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
         decision.HasOne<CashExchangeBookValueProposalRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.ProposalId, x.TransferId, x.PreparedBy })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.TransferId, x.PreparedBy }).OnDelete(DeleteBehavior.Restrict);
 
-        // FNS-D221/D223: the counter record of an approved book value whose exchange was rejected; it points at that
-        // approved decision and at the virman's rejection (the reversal), never replaces either.
+        // FNS-D223/D226: what a rejected exchange did to its book value. Both keys are composite, so the database ties the
+        // company, the transfer, the virman decision being a rejection and the book value decision's outcome together.
         var reversal = model.Entity<CashExchangeBookValueReversalRow>();
         reversal.ToTable("CashExchangeBookValueReversals", Schema, table =>
             table.HasCheckConstraint("CK_CashExchangeBookValueReversals_Shape", CashExchangeBookValueReversalCheck));
@@ -56,10 +58,13 @@ public sealed partial class FinanceDbContext
         reversal.HasIndex(x => x.TransferDecisionId, "UX_CashExchangeBookValueReversals_TransferDecision").IsUnique();
         reversal.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
         reversal.HasOne<CashExchangeBookValueDecisionRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.ProposalId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.ProposalId }).OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => new { x.CompanyId, x.ProposalId, x.TransferId, x.BookValueApproved })
+            .HasPrincipalKey(x => new { x.CompanyId, x.ProposalId, x.TransferId, x.Approved })
+            .HasConstraintName("FK_CashExchangeBookValueReversals_BookValueDecision").OnDelete(DeleteBehavior.Restrict);
         reversal.HasOne<CashTransferDecisionRow>().WithMany()
-            .HasForeignKey(x => x.TransferDecisionId).HasPrincipalKey(x => x.Id).OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.TransferDecisionId, x.TransferDecision })
+            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.Id, x.Decision })
+            .HasConstraintName("FK_CashExchangeBookValueReversals_TransferRejection").OnDelete(DeleteBehavior.Restrict);
 
         var command = model.Entity<CashExchangeBookValueCommandRow>();
         command.ToTable("CashExchangeBookValueCommands", Schema, table => {
@@ -78,7 +83,20 @@ public sealed partial class FinanceDbContext
 
     internal const string CashExchangeBookValueReversalCheck =
         "[ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' "
-        + "AND [TransferDecisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0";
+        + "AND [TransferDecisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        + "AND [TransferDecision] = 3";
+
+    /// <summary>FNS-D226: the reason that closes a pending book value proposal of a rejected exchange.</summary>
+    internal const string TransferRejectedClosureReason = "işlem reddedildi";
+
+    /// <summary>
+    /// The preparer never decides a book value (four eyes), except the FNS-D226 closure written by the exchange's rejection:
+    /// it approves nothing, and the rejecter may be the person who prepared the book value.
+    /// </summary>
+    internal const string CashExchangeBookValueDecisionCheck =
+        "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 "
+        + "AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'" + TransferRejectedClosureReason + "')) "
+        + "AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))";
 
     private void GuardCashExchangeBookValues()
     {

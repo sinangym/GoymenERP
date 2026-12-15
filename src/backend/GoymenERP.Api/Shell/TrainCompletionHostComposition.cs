@@ -98,7 +98,10 @@ public static class TrainCompletionHostComposition
             new(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.CashTransferRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.CashExchangeRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
-            new(FinanceFinancialMovementEventsV1.CashExchangeBookValueApproved, FinanceFinancialMovementEventsV1.SchemaVersion));
+            new(FinanceFinancialMovementEventsV1.CashExchangeBookValueApproved, FinanceFinancialMovementEventsV1.SchemaVersion),
+            // FNS-D220/D221/D227: the rejection counter events; the Accounting consumer is the go-live-gated follow-up slice.
+            new(FinanceFinancialMovementEventsV1.CashTransferRejectionReversed, FinanceFinancialMovementEventsV1.SchemaVersion),
+            new(FinanceFinancialMovementEventsV1.CashExchangeRejectionReversed, FinanceFinancialMovementEventsV1.SchemaVersion));
         services.AddWorkOutboxEventSource<SalesOutboxEventSourceV1>(SalesOutboxContractV1.SourceName,
             SalesOutboxContractV1.Publishes.ToArray());
         services.AddWorkNotificationHostV1(InventoryOutboxContractV1.SourceName, AccountingPurchaseInvoiceFinalizedInboxV1.SourceName);

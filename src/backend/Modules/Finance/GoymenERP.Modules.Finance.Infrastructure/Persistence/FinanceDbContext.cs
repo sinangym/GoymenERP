@@ -1379,11 +1379,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CashTransfers_Version", "[Version] = 1");
             table.HasCheckConstraint("CK_CashTransfers_ExchangeSnapshot",
                 "[ExchangeSnapshotJson] IS NULL OR ([Kind] = 1 AND ISJSON([ExchangeSnapshotJson]) = 1)");
-            // FNS-D208/D221: a same-currency virman and a currency exchange both wait for the record-then-approve decision.
-            table.HasCheckConstraint("CK_CashTransfers_RequiresApproval", CashTransferRequiresApprovalCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        // FNS-D204/D208: a decision row names its transfer together with the transfer's own recorder and its approval
+        // rule, so the database ties the decision's recorder copy (checked against the decider) to the transfer itself.
+        entity.HasAlternateKey(x => new { x.CompanyId, x.Id, x.RecordedBy, x.RequiresApproval })
+            .HasName("AK_CashTransfers_CompanyId_Id_RecordedBy_RequiresApproval");
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.SourceAmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
@@ -1439,9 +1441,6 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCashTransferDecisions(modelBuilder);
     }
 
-    /// <summary>FNS-D208: only a same-currency virman (Kind 0) can wait for the record-then-approve decision.</summary>
-    internal const string CashTransferRequiresApprovalCheck = "[RequiresApproval] = 0 OR [Kind] IN (0, 1)";
-
     /// <summary>
     /// FNS-D208/D213/D215: one decision per virman by someone other than its recorder (binary comparison, as the service's
     /// ordinal one). An approval carries no reversal day and no reason; a rejection (its reversal) carries both.
@@ -1452,7 +1451,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "AND LEN([RecordedBy]) > 0 AND LEN([DecidedBy]) > 0 AND LEN([CorrelationId]) > 0 "
         + "AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2 "
         + "AND (([Decision] = 2 AND [ReversalOccurredOn] IS NULL AND [Reason] IS NULL) "
-        + "OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0))";
+        + "OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0)) "
+        + "AND [TransferRequiresApproval] = 1";
 
     private void ConfigureCashTransferDecisions(ModelBuilder modelBuilder)
     {
@@ -1470,10 +1470,17 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.HasIndex(x => new { x.CompanyId, x.TransferId }, "UX_CashTransferDecisions_Transfer").IsUnique();
         // The treasury ledger reads the rejections (the reversals) by their day.
         entity.HasIndex(x => new { x.CompanyId, x.Decision, x.ReversalOccurredOn }, "IX_CashTransferDecisions_Reversal");
+        // FNS-D204/D208 (#1441 review): the recorder copy and the approval rule are the transfer's own (composite key), so
+        // the decider check above compares with the transfer's real recorder and a transfer recorded before the rule
+        // (RequiresApproval = 0) cannot take a decision.
         entity.HasOne<CashTransferRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.TransferId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.RecordedBy, x.TransferRequiresApproval })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.RecordedBy, x.RequiresApproval })
+            .HasConstraintName("FK_CashTransferDecisions_CashTransfers_Transfer")
             .OnDelete(DeleteBehavior.Restrict);
+        // The book value counter record names the decision with its transfer and its kind (a rejection).
+        entity.HasAlternateKey(x => new { x.CompanyId, x.TransferId, x.Id, x.Decision })
+            .HasName("AK_CashTransferDecisions_Transfer_Decision");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
 /// <summary>
-/// FNS-D208, FNS-D210, FNS-D213, FNS-D215 (Sinan, 14 December 2026), FNS-D220/D221 (15 December 2026): the decision after a
+/// FNS-D208, FNS-D210, FNS-D213, FNS-D215 (Sinan, 14 December 2026), FNS-D220…D223, FNS-D226 (15 December 2026): the decision after a
 /// virman — same currency or currency exchange — is recorded.
 /// The virman is already in the treasury ledger (both balances changed at record, FNS-D11 checked then); another person
 /// (never the recorder, FNS-D204) approves it or rejects it under <c>finance.cash-transfers.approve</c>.
@@ -21,9 +21,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// ters kaydı", <see cref="CashTransferDecisionRow"/>): dated the rejection day — the company business day (Europe/Istanbul)
 /// of the server clock at the decision (<see cref="FinanceBusinessDay"/>), never a client date — it brings the source leg back
 /// to the source account and takes the target leg out of the target account, with the recorded amounts (an exchange's
-/// amounts, rate and TL references turned around exactly: no new rate, no exchange difference, FNS-D221) and, for a
-/// same-currency virman, publishes its counter event (FNS-D220; an exchange has no accounting journal in this wave, FNS-D63 (1),
-/// so its rejection writes only the cash/bank reversal). Past days do not change. FNS-D11 is checked on
+/// amounts, rate and TL references turned around exactly: no new rate, no exchange difference, FNS-D221) and publishes its
+/// counter event (FNS-D220: <c>finance.cash-transfer.rejection-reversed.v1</c>, or for an exchange
+/// <c>finance.cash-exchange.rejection-reversed.v1</c>). A rejected exchange's book value is settled in the same save: an
+/// approved one gets its counter record (FNS-D223; it is never changed or deleted) and a pending proposal is closed with
+/// "işlem reddedildi" (FNS-D226). An approved journal or book value never blocks the rejection. Past days do not change. FNS-D11 is checked on
 /// the target account's balance of the rejection day and its latest balance (<see cref="IFinanceTreasuryBalanceGuard.CheckOutgoingOnAsync"/>):
 /// when the money already left the target account the rejection is refused and the virman keeps waiting.
 /// </para>
@@ -175,30 +177,35 @@ public sealed class CashTransferApprovalService(
             context.CorrelationId, []);
         AddCommand(context, commandName, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, current, decided, decision);
-        // FNS-D220/D221/D223: the recorded event was published when the virman was recorded; an approval publishes nothing
-        // new. A rejection publishes its counter event in this same save, dated the decision (the reversal's day is in the
-        // source). A rejected exchange's approved book value gets its counter record here too (the original stays), and the
-        // exchange's counter event names it. A pending book value proposal is left as it is (NEEDS-SINAN).
+        // FNS-D220/D221/D223/D226: the recorded event was published when the virman was recorded; an approval publishes
+        // nothing new. A rejection publishes its counter event in this same save, dated the decision (the reversal's day is
+        // in the source). For a rejected exchange the same save also settles its book value: an approved one gets its
+        // counter record (the original stays) and the counter event names it; a pending proposal is closed with
+        // "işlem reddedildi" and can no longer be approved.
         if (rejectionReason is not null)
         {
             if (decided.Preparation.Kind == CashTransferKind.SameCurrency)
                 FinanceFinancialMovementOutboxV1.TransferRejectionReversed(dbContext, context, decided);
             else
             {
-                var bookValue = await ApprovedBookValueAsync(row.Id, cancellationToken);
+                var (approvedBookValue, pendingProposal) = await BookValueAsync(row.Id, cancellationToken);
                 if (await FenceAsync(context, cancellationToken) is { } afterBookValue)
                 {
                     dbContext.ChangeTracker.Clear();
                     return Refused(context, afterBookValue);
                 }
-                if (bookValue is not null)
-                    dbContext.CashExchangeBookValueReversals.Add(new CashExchangeBookValueReversalRow
+                if (approvedBookValue is not null) AddBookValueOutcome(context, decision, approvedBookValue.Id, true, now);
+                if (pendingProposal is not null)
+                {
+                    dbContext.CashExchangeBookValueDecisions.Add(new CashExchangeBookValueDecisionRow
                     {
-                        CompanyId = context.CompanyId, ProposalId = bookValue.Id, TransferId = row.Id,
-                        TransferDecisionId = decision.Id, ReversalOccurredOn = decision.ReversalOccurredOn!.Value,
-                        ReversedBy = context.ActorId, ReversedAtUtc = now, CorrelationId = context.CorrelationId,
+                        CompanyId = context.CompanyId, ProposalId = pendingProposal.Id, TransferId = row.Id, Approved = false,
+                        PreparedBy = pendingProposal.PreparedBy, DecidedBy = context.ActorId, DecidedAtUtc = now,
+                        Reason = FinanceDbContext.TransferRejectedClosureReason,
                     });
-                FinanceFinancialMovementOutboxV1.ExchangeRejectionReversed(dbContext, context, decided, bookValue);
+                    AddBookValueOutcome(context, decision, pendingProposal.Id, false, now);
+                }
+                FinanceFinancialMovementOutboxV1.ExchangeRejectionReversed(dbContext, context, decided, approvedBookValue);
             }
         }
 
@@ -212,16 +219,34 @@ public sealed class CashTransferApprovalService(
         return await SaveAsync(context, commandName, keyHash, payloadHash, cancellationToken) ?? result;
     }
 
-    /// <summary>FNS-D223: the exchange's approved book value (at most one per transfer), or null.</summary>
-    private async Task<CashExchangeBookValueViewV1?> ApprovedBookValueAsync(Guid transferId, CancellationToken cancellationToken)
+    /// <summary>
+    /// FNS-D223/D226: the exchange's approved book value (at most one per transfer) and its pending proposal (at most one,
+    /// and never beside an approved one: the proposal command refuses both cases).
+    /// </summary>
+    private async Task<(CashExchangeBookValueViewV1? Approved, CashExchangeBookValueProposalRow? Pending)> BookValueAsync(
+        Guid transferId, CancellationToken cancellationToken)
     {
-        var approved = await dbContext.CashExchangeBookValueDecisions.AsNoTracking()
-            .SingleOrDefaultAsync(candidate => candidate.TransferId == transferId && candidate.Approved, cancellationToken);
-        if (approved is null) return null;
-        var proposal = await dbContext.CashExchangeBookValueProposals.AsNoTracking()
-            .SingleAsync(candidate => candidate.Id == approved.ProposalId && candidate.TransferId == transferId, cancellationToken);
-        return CashExchangeBookValueServiceV1.View(proposal, approved);
+        var proposals = await dbContext.CashExchangeBookValueProposals.AsNoTracking()
+            .Where(candidate => candidate.TransferId == transferId).ToListAsync(cancellationToken);
+        var decisions = await dbContext.CashExchangeBookValueDecisions.AsNoTracking()
+            .Where(candidate => candidate.TransferId == transferId).ToListAsync(cancellationToken);
+        var approved = decisions.SingleOrDefault(candidate => candidate.Approved);
+        var pending = proposals.Where(proposal => decisions.All(decision => decision.ProposalId != proposal.Id)).ToList();
+        if (pending.Count > 1 || approved is not null && pending.Count > 0)
+            throw new InvalidOperationException("Döviz bozdurmanın defter değeri durumu okunamadı.");
+        return (approved is null ? null
+                : CashExchangeBookValueServiceV1.View(proposals.Single(proposal => proposal.Id == approved.ProposalId), approved),
+            pending.SingleOrDefault());
     }
+
+    private void AddBookValueOutcome(FinanceContext context, CashTransferDecisionRow decision, Guid proposalId, bool approved,
+        DateTimeOffset now) =>
+        dbContext.CashExchangeBookValueReversals.Add(new CashExchangeBookValueReversalRow
+        {
+            CompanyId = context.CompanyId, ProposalId = proposalId, TransferId = decision.TransferId,
+            TransferDecisionId = decision.Id, BookValueApproved = approved, ReversalOccurredOn = decision.ReversalOccurredOn!.Value,
+            ReversedBy = context.ActorId, ReversedAtUtc = now, CorrelationId = context.CorrelationId,
+        });
 
     /// <summary>
     /// FNS-D213/D215 + FNS-D11/D34/D50: why the rejection cannot write its reversal now (null when it can). The day is the

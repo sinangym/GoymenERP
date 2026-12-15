@@ -95,6 +95,9 @@ internal sealed class CashTransferDecisionRow : IFinanceTenantRow
     public DateOnly? ReversalOccurredOn { get; set; }
     public string? Reason { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>Always true: part of the composite key to the transfer, so only a transfer under the rule is decided.</summary>
+    public bool TransferRequiresApproval { get; set; } = true;
 }
 
 internal static class CashTransferDecisions

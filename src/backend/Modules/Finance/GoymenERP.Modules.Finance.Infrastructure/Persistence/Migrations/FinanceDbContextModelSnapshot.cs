@@ -535,6 +535,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "ProposalId");
 
+                    b.HasAlternateKey("CompanyId", "ProposalId", "TransferId", "Approved")
+                        .HasName("AK_CashExchangeBookValueDecisions_Outcome");
+
                     b.HasIndex("CompanyId", "TransferId")
                         .IsUnique()
                         .HasFilter("[Approved] = 1");
@@ -545,7 +548,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasTrigger("TR_CashExchangeBookValueDecisions_Immutable");
 
-                            t.HasCheckConstraint("CK_CashExchangeBookValueDecisions_Checker", "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND [PreparedBy] <> [DecidedBy] AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
+                            t.HasCheckConstraint("CK_CashExchangeBookValueDecisions_Checker", "LEN([PreparedBy]) > 0 AND LEN([DecidedBy]) > 0 AND ([PreparedBy] <> [DecidedBy] OR ([Approved] = 0 AND [Reason] = N'işlem reddedildi')) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND LEN([Reason]) > 0))");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -608,6 +611,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProposalId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("BookValueApproved")
+                        .HasColumnType("bit");
+
                     b.Property<string>("CorrelationId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -625,6 +631,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(128)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<int>("TransferDecision")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("TransferDecisionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -632,6 +641,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("CompanyId", "ProposalId");
+
+                    b.HasIndex("CompanyId", "ProposalId", "TransferId", "BookValueApproved");
+
+                    b.HasIndex("CompanyId", "TransferId", "TransferDecisionId", "TransferDecision");
 
                     b.HasIndex(new[] { "CompanyId", "TransferId" }, "UX_CashExchangeBookValueReversals_Transfer")
                         .IsUnique();
@@ -641,7 +654,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CashExchangeBookValueReversals", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_CashExchangeBookValueReversals_Shape", "[ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' AND [TransferDecisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                            t.HasCheckConstraint("CK_CashExchangeBookValueReversals_Shape", "[ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' AND [TransferDecisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0 AND [TransferDecision] = 3");
                         });
                 });
 
@@ -751,7 +764,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TransferId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("TransferRequiresApproval")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("CompanyId", "TransferId", "Id", "Decision")
+                        .HasName("AK_CashTransferDecisions_Transfer_Decision");
+
+                    b.HasIndex("CompanyId", "TransferId", "RecordedBy", "TransferRequiresApproval");
 
                     b.HasIndex(new[] { "CompanyId", "Decision", "ReversalOccurredOn" }, "IX_CashTransferDecisions_Reversal");
 
@@ -760,7 +781,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CashTransferDecisions", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_CashTransferDecisions_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' AND LEN([RecordedBy]) > 0 AND LEN([DecidedBy]) > 0 AND LEN([CorrelationId]) > 0 AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2 AND (([Decision] = 2 AND [ReversalOccurredOn] IS NULL AND [Reason] IS NULL) OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0))");
+                            t.HasCheckConstraint("CK_CashTransferDecisions_Shape", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' AND LEN([RecordedBy]) > 0 AND LEN([DecidedBy]) > 0 AND LEN([CorrelationId]) > 0 AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2 AND (([Decision] = 2 AND [ReversalOccurredOn] IS NULL AND [Reason] IS NULL) OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0)) AND [TransferRequiresApproval] = 1");
                         });
                 });
 
@@ -881,6 +902,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("CompanyId", "Id", "RecordedBy", "RequiresApproval")
+                        .HasName("AK_CashTransfers_CompanyId_Id_RecordedBy_RequiresApproval");
+
                     b.HasIndex("CompanyId", "DocumentNumber")
                         .IsUnique()
                         .HasFilter("[DocumentNumber] IS NOT NULL");
@@ -908,8 +932,6 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_CashTransfers_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceAccountId] <> '00000000-0000-0000-0000-000000000000' AND [TargetAccountId] <> '00000000-0000-0000-0000-000000000000' AND [SourceCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [TargetCurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_CashTransfers_Kind", "([Kind] = 0 AND [SourceCurrencyId] = [TargetCurrencyId] AND [SourceAmountText] = [TargetAmountText] AND [RateText] IS NULL) OR ([Kind] = 1 AND [SourceCurrencyId] <> [TargetCurrencyId] AND [RateText] IS NOT NULL AND LEN([RateText]) > 0)");
-
-                            t.HasCheckConstraint("CK_CashTransfers_RequiresApproval", "[RequiresApproval] = 0 OR [Kind] IN (0, 1)");
 
                             t.HasCheckConstraint("CK_CashTransfers_Text", "LEN([SourceAmountText]) > 0 AND LEN([TargetAmountText]) > 0 AND LEN([SourceProfileId]) > 0 AND LEN([SourceProfileVersion]) > 0 AND LEN([TargetProfileId]) > 0 AND LEN([TargetProfileVersion]) > 0 AND LEN([RecordedBy]) > 0 AND ([Reference] IS NULL OR LEN(LTRIM(RTRIM([Reference]))) > 0) AND ([Description] IS NULL OR LEN(LTRIM(RTRIM([Description]))) > 0)");
 
@@ -7153,17 +7175,21 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashExchangeBookValueReversalRow", b =>
                 {
-                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashTransferDecisionRow", null)
-                        .WithMany()
-                        .HasForeignKey("TransferDecisionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashExchangeBookValueDecisionRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "ProposalId")
+                        .HasForeignKey("CompanyId", "ProposalId", "TransferId", "BookValueApproved")
+                        .HasPrincipalKey("CompanyId", "ProposalId", "TransferId", "Approved")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_CashExchangeBookValueReversals_BookValueDecision");
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashTransferDecisionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TransferId", "TransferDecisionId", "TransferDecision")
+                        .HasPrincipalKey("CompanyId", "TransferId", "Id", "Decision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CashExchangeBookValueReversals_TransferRejection");
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashTransferCommandRow", b =>
@@ -7192,10 +7218,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashTransferRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "TransferId")
-                        .HasPrincipalKey("CompanyId", "Id")
+                        .HasForeignKey("CompanyId", "TransferId", "RecordedBy", "TransferRequiresApproval")
+                        .HasPrincipalKey("CompanyId", "Id", "RecordedBy", "RequiresApproval")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_CashTransferDecisions_CashTransfers_Transfer");
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.CashTransferRow", b =>
