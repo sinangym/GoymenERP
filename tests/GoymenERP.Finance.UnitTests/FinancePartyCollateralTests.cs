@@ -562,6 +562,22 @@ public sealed class FinancePartyCollateralTests
     }
 
     [Fact]
+    public async Task Linked_dishonoured_cheques_of_two_parties_on_one_account_leave_the_account_views_documentary_risk_unreadable()
+    {
+        // #1384 review A P3-1: since SINAN-CEVAP 7708109041 a linked cheque is shared out of its customer's pool too, so one
+        // account holding the linked cheques of two parties has no single pool: the figure is not answered.
+        await using var run = new Run();
+        await run.SeedReopenedAsync("40", Party);
+        await run.SeedReopenedAsync("50", OtherParty);
+
+        var view = (await run.GetAccountAsync(Reader, Account, new InstrumentReaderPermission(),
+            new UnavailableFinanceCollateralTypeCatalogReader())).Resource!;
+
+        Assert.Equal((PartyCollateralFigureState.Unavailable, 0, FinancePartyCollateralFigures.DocumentaryRiskUnreadable),
+            (view.DocumentaryRisk.State, view.DocumentaryRisk.Amounts.Count, view.DocumentaryRisk.ReasonCode));
+    }
+
+    [Fact]
     public async Task Reads_follow_the_read_authority_and_candidates_the_record_authority()
     {
         await using var run = new Run();
@@ -698,6 +714,33 @@ public sealed class FinancePartyCollateralTests
                 Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
                 SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('a', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = amount,
+                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "SENTETIK",
+                CreatedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        /// <summary>An instrument whose receivable the opening closed, bounced live, and its re-opened receivable item.</summary>
+        public async Task SeedReopenedAsync(string amount, Guid party)
+        {
+            await using var context = Memory(CompanyA);
+            var now = DateTimeOffset.UtcNow;
+            var cheque = new CustomerInstrumentRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, Version = 2, Kind = 1, Status = (int)CustomerInstrumentStatus.Bounced,
+                OpeningStatus = (int)CustomerInstrumentStatus.InPortfolio, OpeningOn = Today.AddDays(-60), PartyId = party,
+                CompanyAccountId = Account, SerialNumber = $"SENTETIK-{Guid.NewGuid():N}", Drawer = "SENTETIK keşideci",
+                DueOn = Today.AddDays(-30), ReceivedOn = Today.AddDays(-90), CurrencyId = Currency, AmountText = amount,
+                ProfileId = "SENTETIK-profile", ProfileVersion = "1", StatusChangedOn = Today.AddDays(-10), ReceivedBy = Recorder,
+                ReceivedAtUtc = At, UpdatedBy = Recorder, UpdatedAtUtc = At,
+            };
+            context.CustomerInstruments.Add(cheque);
+            context.OpenItems.Add(new FinanceOpenItemRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, SourceKind = FinanceOpenItemSourceKinds.OpeningInstrumentReopenedReceivable,
+                Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = cheque.Id, SourceLineId = Guid.NewGuid(),
+                SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('a', 64),
+                PartyId = party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = amount,
                 OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "SENTETIK",
                 CreatedAtUtc = now, UpdatedBy = "SENTETIK", UpdatedAtUtc = now,
             });
