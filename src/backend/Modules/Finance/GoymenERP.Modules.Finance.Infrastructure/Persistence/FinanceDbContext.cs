@@ -142,6 +142,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     internal DbSet<CashTransferCommandRow> CashTransferCommands => Set<CashTransferCommandRow>();
 
+    /// <summary>FNS-D208/D213: the one decision on a recorded virman (approval, or the rejection that is its reversal).</summary>
+    internal DbSet<CashTransferDecisionRow> CashTransferDecisions => Set<CashTransferDecisionRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -1376,6 +1379,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CashTransfers_Version", "[Version] = 1");
             table.HasCheckConstraint("CK_CashTransfers_ExchangeSnapshot",
                 "[ExchangeSnapshotJson] IS NULL OR ([Kind] = 1 AND ISJSON([ExchangeSnapshotJson]) = 1)");
+            // FNS-D208: only a same-currency virman waits for the record-then-approve decision.
+            table.HasCheckConstraint("CK_CashTransfers_RequiresApproval", CashTransferRequiresApprovalCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1430,6 +1435,48 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        ConfigureCashTransferDecisions(modelBuilder);
+    }
+
+    /// <summary>FNS-D208: only a same-currency virman (Kind 0) can wait for the record-then-approve decision.</summary>
+    internal const string CashTransferRequiresApprovalCheck = "[RequiresApproval] = 0 OR [Kind] = 0";
+
+    /// <summary>
+    /// FNS-D208/D213/D215: one decision per virman by someone other than its recorder (binary comparison, as the service's
+    /// ordinal one). An approval carries no reversal day and no reason; a rejection (its reversal) carries both.
+    /// </summary>
+    internal const string CashTransferDecisionCheck =
+        "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [TransferId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([RecordedBy]) > 0 AND LEN([DecidedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        + "AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND (([Decision] = 2 AND [ReversalOccurredOn] IS NULL AND [Reason] IS NULL) "
+        + "OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0))";
+
+    private void ConfigureCashTransferDecisions(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<CashTransferDecisionRow>();
+        entity.ToTable("CashTransferDecisions", Schema, table =>
+            table.HasCheckConstraint("CK_CashTransferDecisions_Shape", CashTransferDecisionCheck));
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.DecidedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.ReversalOccurredOn).HasColumnType("date");
+        entity.Property(x => x.Reason).HasMaxLength(1000);
+        entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        // One decision per virman: a second decider loses the race on this index and gets the winner's answer.
+        entity.HasIndex(x => new { x.CompanyId, x.TransferId }, "UX_CashTransferDecisions_Transfer").IsUnique();
+        // The treasury ledger reads the rejections (the reversals) by their day.
+        entity.HasIndex(x => new { x.CompanyId, x.Decision, x.ReversalOccurredOn }, "IX_CashTransferDecisions_Reversal");
+        entity.HasOne<CashTransferRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.TransferId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     /// <summary>SINAN-CEVAP 7545246157: null (saved before the field) or one of <see cref="ManualBankPaymentPurpose"/>.</summary>
@@ -2651,6 +2698,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         if (ChangeTracker.Entries<CashTransferRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CashTransferCommandRow>()
+                .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
+            // FNS-D208/D213: the decision on a virman (and the rejection's reversal) is written once and never changes.
+            || ChangeTracker.Entries<CashTransferDecisionRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Virman ve döviz bozdurma kayıtları ile komut kayıtları append-only'dir.");
