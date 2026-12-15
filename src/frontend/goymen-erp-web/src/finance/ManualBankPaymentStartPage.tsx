@@ -149,4 +149,3 @@ function eligibleTreasuryAccount(item: BankAccountMasterItem): boolean {
     && item.card.moneyEligibility === 'Eligible'
     && item.card.iban !== null
 }
-
