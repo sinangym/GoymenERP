@@ -1,6 +1,6 @@
 /**
  * A-PG4: the top bar's user menu — the signed-in user's name as a disclosure button; its panel holds the
- * "Görünüm: Cam efekti" switch (off by default). A disclosure, not role="menu": the panel holds a switch, not commands.
+ * "Görünüm: Cam efekti" switch (on by default since #1189 7699096055 md.4; the user can turn it off). A disclosure, not role="menu": the panel holds a switch, not commands.
  * Escape or a click outside closes it; Escape hands focus back to the button.
  */
 import { useEffect, useId, useRef, useState } from 'react'

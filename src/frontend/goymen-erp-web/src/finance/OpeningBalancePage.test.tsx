@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openingBalanceAttemptStoreKey, PROPOSAL_TARGET } from './OpeningBalanceCommand'
 import { OpeningBalancePage } from './OpeningBalancePage'
@@ -11,6 +12,7 @@ import {
   OPENING_BALANCE_TARGET,
   OPENING_BALANCE_TEXT as T,
   OPENING_PERIOD_NOTICE,
+  OPENING_PERIOD_SETTINGS_LINK,
   openingBalanceIssueText,
   shortOpeningReference,
 } from './OpeningBalanceText'
@@ -104,7 +106,7 @@ function signIn(companyId: string | null = OB_COMPANY, sessionBinding: string | 
 function renderPage(canPropose = false, canApprove = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } })
   return render(<QueryClientProvider client={client}>
-    <OpeningBalancePage canPropose={canPropose} canApprove={canApprove} />
+    <MemoryRouter><OpeningBalancePage canPropose={canPropose} canApprove={canApprove} /></MemoryRouter>
   </QueryClientProvider>)
 }
 
@@ -153,6 +155,10 @@ describe('OpeningBalancePage period gate', () => {
     expect(root().querySelector('form')).toBeNull()
     expect(listReads(calls)).toHaveLength(0)
     expect(calls.some((call) => call.url.endsWith('/currency-candidates'))).toBe(false)
+    // Ekran kontrolü 14 Aralık: an undefined or unreadable period points to the Settings screen; a closed one does not.
+    const link = screen.queryByRole('link', { name: OPENING_PERIOD_SETTINGS_LINK })
+    if (state === 'Unavailable') expect(link?.getAttribute('href')).toBe('/ayarlar/finans-acilis-donemi')
+    else expect(link).toBeNull()
   })
 
   it('shows an unreadable period as an error and reports 403 to the boundary', async () => {

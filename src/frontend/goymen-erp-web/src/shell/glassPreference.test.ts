@@ -1,4 +1,5 @@
-// A-PG4: the glass switch's saved choice (SINAN-CEVAP #1189, 10 Dec 2026: visible to everyone, off by default).
+// A-PG4: the glass switch's saved choice (SINAN-CEVAP #1189, 10 Dec 2026: visible to everyone; on by default since
+// SINAN-CEVAP #1189 7699096055 md.4, 14 Dec 2026, and the user can turn it off).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GLASS_PREFERENCE_KEY, applyGlassPreference, readGlassPreference, writeGlassPreference } from './glassPreference'
 
@@ -15,18 +16,18 @@ afterEach(() => {
 })
 
 describe('A-PG4 glass preference', () => {
-  it('uses the key goy.ui.glass and reads off unless the saved value is exactly soft', () => {
+  it('uses the key goy.ui.glass and reads soft (the default) unless the saved value is exactly off', () => {
     expect(GLASS_PREFERENCE_KEY).toBe('goy.ui.glass')
-    expect(readGlassPreference()).toBe('off')
-    for (const [saved, expected] of [['soft', 'soft'], ['off', 'off'], ['SOFT', 'off'], ['premium', 'off'], ['', 'off']] as const) {
+    expect(readGlassPreference()).toBe('soft')
+    for (const [saved, expected] of [['soft', 'soft'], ['off', 'off'], ['OFF', 'soft'], ['premium', 'soft'], ['', 'soft']] as const) {
       window.localStorage.setItem(GLASS_PREFERENCE_KEY, saved)
       expect(readGlassPreference(), saved).toBe(expected)
     }
   })
 
-  it('reads off when the storage cannot be read', () => {
+  it('reads the default soft when the storage cannot be read', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    expect(readGlassPreference()).toBe('off')
+    expect(readGlassPreference()).toBe('soft')
   })
 
   it('sets data-goy-glass only for soft', () => {

@@ -211,7 +211,10 @@ public sealed partial class CustomerInstrumentServiceTests
     public async Task An_opening_bounced_cheque_moves_no_balance_and_stays_in_the_documentary_risk_with_its_open_receivable()
     {
         await using var run = new Run();
-        await run.SeedOpenItemAsync("1000.00");
+        // An opening bounced cheque the receivables file did not link keeps its whole face value: the open-receivable cap of
+        // SINAN-CEVAP 7697199223 item 3 is for live dishonoured instruments only. The receivable is seeded as a kind the Sales
+        // risk reads (an opening receivable invoice) so that the risk's receivable figure is readable as well.
+        await run.SeedOpenItemAsync("1000.00", FinanceOpenItemSourceKinds.OpeningReceivableInvoice);
         await SeedOpeningAsync(run, CustomerInstrumentStatus.Bounced);
 
         // SINAN-CEVAP 7555933914 item 6: the receivable stays open as the receivables opening file carries it; the

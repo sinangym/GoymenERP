@@ -72,14 +72,24 @@ describe('customer instrument decoders', () => {
       INSTRUMENT_COMPANY).ok).toBe(true)
   })
 
-  it('P2-e3: a settled dishonoured opening instrument decodes with its label and refuses a bank or an endorsee', () => {
+  it('P2-e3 / P2-e3c: a settled dishonoured instrument decodes with its label, may keep its endorsee, and refuses a bank', () => {
     const settled = decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled' }), INSTRUMENT_COMPANY)
     expect(settled.ok && settled.value.status).toBe('DishonouredSettled')
     expect(STATUS_LABEL.DishonouredSettled).toBe('Karşılıksız evrak alacağı tahsil edildi (riskten çıktı)')
+    // #1365 review B P1-1: an instrument whose receivable the opening closed and that came back from an endorsement keeps
+    // its endorsee when its re-opened receivable settles it (CK_CustomerInstruments_State admits it).
+    const endorsed = decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', endorseePartyId: SUPPLIER_PARTY,
+      endorseeCompanyAccountId: SUPPLIER_ACCOUNT }), INSTRUMENT_COMPANY)
+    expect(endorsed.ok && endorsed.value.endorseeCompanyAccountId).toBe(SUPPLIER_ACCOUNT)
+    // Still refused: a bank or a collection source, half an endorsee, or the instrument's own account as its endorsee.
     expect(decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', treasuryAccountId: INSTRUMENT_BANK }),
       INSTRUMENT_COMPANY).ok).toBe(false)
+    expect(decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', collectionSourceId: SUPPLIER_PARTY }),
+      INSTRUMENT_COMPANY).ok).toBe(false)
+    expect(decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', endorseePartyId: SUPPLIER_PARTY }),
+      INSTRUMENT_COMPANY).ok).toBe(false)
     expect(decodeCustomerInstrument(instrumentBody({ status: 'DishonouredSettled', endorseePartyId: SUPPLIER_PARTY,
-      endorseeCompanyAccountId: SUPPLIER_ACCOUNT }), INSTRUMENT_COMPANY).ok).toBe(false)
+      endorseeCompanyAccountId: 'c6000000-0000-4000-8000-000000000006' }), INSTRUMENT_COMPANY).ok).toBe(false)
   })
 
   it('P2-f1a: an endorsed instrument names its supplier account, and only an endorsed one may', () => {

@@ -197,16 +197,19 @@ describe('WP8 native Purchasing request purpose',()=>{
 
 const orderKind='purchasing.order.v1',orderCap='purchasing.order.work-decision'
 const orderPath=`/work/decisions/${orderKind}/${id}`,orderRoute=`/onaylarim/${orderKind}/${id}`
-const orderPreview={...preview,kind:orderKind,documentLabel:'SENTETIK siparis',rejectionSupported:false}
+const orderPreview={...preview,kind:orderKind,documentLabel:'SENTETIK siparis',rejectionSupported:true}
 
-describe('WP8 native purchase order approve-only purpose',()=>{
- it('shows approval alone for a purpose-only approver and grants no order browse or create access',async()=>{
+describe('WP8 native purchase order purpose (approve and KLN-D130 reject)',()=>{
+ it('shows approval and a reasoned rejection for a purpose-only approver and grants no order browse or create access',async()=>{
   const calls=installFetch({capabilities:[orderCap],respond:url=>url.includes(orderPath)?json(orderPreview):undefined})
   const router=mount(orderRoute,true);await screen.findByText('SENTETIK siparis',{exact:false})
-  expect(screen.getByRole('button',{name:T.approve})).toBeTruthy()
-  expect(screen.getByText(T.approvalOnly)).toBeTruthy()
-  expect(screen.queryByRole('button',{name:T.reject})).toBeNull()
-  expect(screen.queryByRole('textbox',{name:T.reason})).toBeNull()
+  expect((screen.getByRole('button',{name:T.approve}) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.queryByText(T.approvalOnly)).toBeNull()
+  expect(screen.getByText(T.rejectionReasonRequired(4000))).toBeTruthy()
+  expect((screen.getByRole('textbox',{name:T.reason}) as HTMLTextAreaElement).maxLength).toBe(4000)
+  expect((screen.getByRole('button',{name:T.reject}) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:'   '}})
+  expect((screen.getByRole('button',{name:T.reject}) as HTMLButtonElement).disabled).toBe(true)
   for(const route of ['/satinalma/siparisler','/satinalma/siparisler/yeni',`/satinalma/siparisler/${id}`]) {
    await act(async()=>{await router.navigate(route)})
    await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
@@ -230,7 +233,32 @@ describe('WP8 native purchase order approve-only purpose',()=>{
   expect(sent[1].headers['Idempotency-Key']).toBe(sent[0].headers['Idempotency-Key'])
   expect(calls.filter(call=>call.url.includes(orderPath)&&call.method==='GET').length).toBeGreaterThanOrEqual(3)
  })
- it.each([{companyId:COMPANY_B},{rejectionSupported:true},{rejectionSupported:undefined}])('rejects an untrusted order preview %j before any decision',async delta=>{
+ it('sends the complete 4000-character rejection with the displayed version and reads the Draft returned to its preparer',async()=>{
+  let decided=false
+  const calls=installFetch({capabilities:[orderCap],respond:(url,init)=>{
+   if(!url.includes(orderPath))return undefined
+   if(init?.method==='POST'){decided=true;return json({companyId:COMPANY_A,kind:orderKind,itemId:id,state:'Draft',replayed:false,originalCorrelationId:'SENTETIK'})}
+   return json(decided?{...orderPreview,pending:false,sourceVersion:'8'}:orderPreview)
+  }})
+  mount(orderRoute);await screen.findByText('SENTETIK siparis',{exact:false})
+  const reason='R'.repeat(4000)
+  fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:`  ${reason}  `}})
+  await userEvent.setup().click(screen.getByRole('button',{name:T.reject}));await screen.findByText(T.done);await screen.findByText(T.closed)
+  const sent=calls.filter(call=>call.method==='POST')
+  expect(sent).toHaveLength(1);expect(sent[0].body).toEqual({expectedVersion:'7',approve:false,reason,delegationId:null})
+  expect(sent[0].headers['Idempotency-Key']).toBeTruthy()
+ })
+ it('does not send or silently cut an overlong order rejection',async()=>{
+  const calls=installFetch({capabilities:[orderCap],respond:url=>url.includes(orderPath)?json(orderPreview):undefined})
+  mount(orderRoute);await screen.findByText('SENTETIK siparis',{exact:false})
+  const input=screen.getByRole('textbox',{name:T.reason}) as HTMLTextAreaElement
+  fireEvent.change(input,{target:{value:'R'.repeat(4001)}})
+  expect(input.value).toHaveLength(4001)
+  expect((screen.getByRole('button',{name:T.reject}) as HTMLButtonElement).disabled).toBe(true)
+  await userEvent.setup().click(screen.getByRole('button',{name:T.reject}))
+  expect(calls.some(call=>call.method==='POST')).toBe(false)
+ })
+ it.each([{companyId:COMPANY_B},{rejectionSupported:false},{rejectionSupported:undefined}])('rejects an untrusted order preview %j before any decision',async delta=>{
   const calls=installFetch({capabilities:[orderCap],respond:url=>url.includes(orderPath)?json({...orderPreview,...delta}):undefined})
   mount(orderRoute);await waitFor(()=>expect(document.querySelector('[data-state="malformed-response"]')).not.toBeNull())
   expect(screen.queryByText('SENTETIK siparis',{exact:false})).toBeNull()
