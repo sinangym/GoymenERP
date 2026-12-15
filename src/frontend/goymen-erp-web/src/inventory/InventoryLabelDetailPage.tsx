@@ -160,6 +160,7 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
     [ROW_ACTION_TARGET.count]: canRecordCount || canApproveCount,
     [ROW_ACTION_TARGET.scrap]: canRecordScrap || canApproveScrap,
     [ROW_ACTION_TARGET.transformation]: canTransform && actorId !== null,
+    [ROW_ACTION_TARGET.print]: canReadLabel && actorId !== null,
   }
   if (identity.companyId !== companyId || identity.labelId !== labelId || balances.labelId !== labelId ||
     genealogy.labelId !== labelId || movementTimeline.labelId !== labelId) {
@@ -173,8 +174,8 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
       <div><h1>{identity.code}</h1></div>
       <span>{identity.documentStatus}</span>
     </header>
-    {canReadLabel && actorId !== null ? <LabelPrintPanel labelId={identity.labelId} companyId={companyId}
-      actorId={actorId} namespace={namespace} /> : null}
+    {canReadLabel && actorId !== null ? <ActionTarget id={ROW_ACTION_TARGET.print} target={target}><LabelPrintPanel labelId={identity.labelId} companyId={companyId}
+      actorId={actorId} namespace={namespace} /></ActionTarget> : null}
     {target !== null && !offered[target]
       ? <p role="status">İstenen işlem bu etikette sizin için açık değil; etiket bilgileri gösteriliyor.</p>
       : null}

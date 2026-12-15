@@ -1262,7 +1262,8 @@ public sealed class CustomerInstrumentService(
         // risk (the one rule, FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync) when the view's day is the company
         // business day TODAY or later — the receivables it caps by are today's. On an earlier day it keeps its whole face value
         // (the open receivable of that day is not reconstructed) and the view flags it (UncappedDishonoured); so does a view
-        // whose business day cannot be read (no guess).
+        // whose business day cannot be read (no guess). SINAN-CEVAP 7711195449: a linked one shown with its dated remaining
+        // (not the pool's share) raises the same flag.
         var linked = rows.Where(row => FinanceDishonouredInstrumentLink.IsLinkable(row.OpeningStatus, row.Fact.Status))
             .Select(row => row.Id).ToList();
         if (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(dbContext, linked, asOf, cancellationToken) is not { } collected)
@@ -1274,9 +1275,13 @@ public sealed class CustomerInstrumentService(
             && status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested;
         var capToday = FinancePartyCollateralService.ReadDate(timeProvider) is { } today && asOf >= today;
         var capped = new Dictionary<Guid, FinanceExactDecimalText>();
+        // SINAN-CEVAP 7708109041: today the linked dishonoured instruments share the one pool too (the same rule as the Sales
+        // risk), so both kinds take the shared rule's amount; on an earlier day the linked ones keep their dated remaining.
+        bool Pooled(Guid id, int? openingStatus, int status) => Live(openingStatus, status)
+            || (collected.ContainsKey(id) && FinanceDishonouredInstrumentLink.IsLinkable(openingStatus, status));
         if (capToday)
         {
-            foreach (var account in rows.Where(row => Live(row.OpeningStatus, row.Fact.Status))
+            foreach (var account in rows.Where(row => Pooled(row.Id, row.OpeningStatus, row.Fact.Status))
                          .Select(row => (row.Fact.PartyId, row.Fact.CompanyAccountId)).Distinct())
             {
                 if (await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(dbContext, context.CompanyId, account.PartyId,
@@ -1293,18 +1298,17 @@ public sealed class CustomerInstrumentService(
         var uncapped = false;
         foreach (var row in rows)
         {
-            if (Live(row.OpeningStatus, row.Fact.Status))
+            if (Pooled(row.Id, row.OpeningStatus, row.Fact.Status) && capped.TryGetValue(row.Id, out var cap))
             {
-                if (capped.TryGetValue(row.Id, out var cap))
-                {
-                    // Capped to zero: no part of it is in the risk (a counted bucket never holds a zero amount).
-                    if (!cap.IsZero) facts.Add(row.Fact with { AmountText = cap.Text });
-                    continue;
-                }
-
-                uncapped = true;
+                // Capped to zero: no part of it is in the risk (a counted bucket never holds a zero amount).
+                if (!cap.IsZero) facts.Add(row.Fact with { AmountText = cap.Text });
+                continue;
             }
 
+            // SINAN-CEVAP 7711195449 (extends 7699654748 item 1): every dishonoured instrument the shared pool would cap (a live
+            // unlinked one, and a linked KarsiliksizEvrak / re-opened one) that this view shows without it — on an earlier day,
+            // or when the business day cannot be read — raises the note. Only the text changes, never a figure.
+            var pooledNotCapped = Pooled(row.Id, row.OpeningStatus, row.Fact.Status);
             if (collected.TryGetValue(row.Id, out var part))
             {
                 if (!FinanceDishonouredInstrumentLink.TryRemaining(row.Fact.AmountText, part, out var remaining))
@@ -1314,11 +1318,16 @@ public sealed class CustomerInstrumentService(
 
                 // Fully collected by the view's day: left out like a settled one (its settlement step is recorded on the day
                 // the last collection was saved, which may be later than that collection's economic date).
-                if (!remaining.IsZero) facts.Add(row.Fact with { AmountText = remaining.Text });
+                if (!remaining.IsZero)
+                {
+                    facts.Add(row.Fact with { AmountText = remaining.Text });
+                    uncapped |= pooledNotCapped;
+                }
             }
             else
             {
                 facts.Add(row.Fact);
+                uncapped |= pooledNotCapped;
             }
         }
         // Settings is an owner read; the fresh re-check below comes after it, before anything is answered.

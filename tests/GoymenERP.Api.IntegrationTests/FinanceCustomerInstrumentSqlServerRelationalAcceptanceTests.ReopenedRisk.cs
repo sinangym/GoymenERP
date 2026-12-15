@@ -208,12 +208,16 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         // Before the dishonour day the cheque was in the portfolio: no note.
         Assert.False(await UncappedAsync(run, owners, new DateOnly(2026, 12, 1)));
 
-        // An opening cheque dishonoured live is linked to its own re-opened item: shown, but never flagged.
+        // SINAN-CEVAP 7711195449: an opening cheque dishonoured live is linked to its own re-opened item; a past day shows its
+        // dated remaining (100, unchanged) without the pool, so the note is raised for it too; today's view needs none.
         var linked = Owners.For(CompanyA);
         var opening = await SeedOpeningChequeAsync(run, linked, "SENTETIK-NOT-ACILIS-1", "100.00");
         await DishonourAsync(run, linked, opening, new DateOnly(2026, 12, 1), "note-opening-bounce");
         Assert.Equal("100.00", (await RiskViewAsync(run, linked, new DateOnly(2026, 12, 10))).Dishonoured.Amount.Money!.Amount);
-        Assert.False(await UncappedAsync(run, linked, new DateOnly(2026, 12, 10)));
+        Assert.True(await UncappedAsync(run, linked, new DateOnly(2026, 12, 10)));
+        Assert.Equal("100.00", (await RiskViewAsync(run, linked, new DateOnly(2099, 12, 31))).Dishonoured.Amount.Money!.Amount);
+        Assert.False(await UncappedAsync(run, linked, new DateOnly(2099, 12, 31)));
+        Assert.False(await UncappedAsync(run, linked, new DateOnly(2026, 11, 30)));
     }
 
     [SqlServerFact]
@@ -339,6 +343,52 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         company.Set(CompanyA);
         var risk = await new FinanceSalesPartyRiskReadPortV1(read, company).ReadPartyRiskAsync(owners.Party, owners.Account);
         Assert.Equal([30.00m], risk.BalanceDeductions!.Amounts.Select(amount => amount.Amount));
+    }
+
+    [SqlServerFact]
+    public async Task A_covering_portfolio_cheque_takes_its_receivable_out_of_an_opening_KarsiliksizEvrak_cheques_risk_today()
+    {
+        // SINAN-CEVAP 7708109041 golden: KarsiliksizEvrak item 100, its opening bounced cheque 100, a portfolio cheque 100 ->
+        // documentary 100 (it was 200), in the Sales risk and in today's risk view; a past day's view keeps the dated 100.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        var cheque = await SeedOpeningBouncedChequeAsync(run, owners, "SENTETIK-KE-HAVUZ-1", "100.00");
+        await SeedDishonouredItemAsync(run, owners, "100.00", cheque);
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+
+        await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-KE-HAVUZ-PORTFOY-1", Money = new MoneyText("100.00", Currency),
+        });
+        await AssertRiskAsync(run, owners, receivable: 100m, documentary: 100m);
+
+        var today = await RiskViewAsync(run, owners, new DateOnly(2099, 12, 31));
+        Assert.Equal((0, "0.00"), (today.Dishonoured.Count, today.Dishonoured.Amount.Money!.Amount));
+        Assert.Equal((1, "100.00"), (today.OpenExposure.Count, today.OpenExposure.Amount.Money!.Amount));
+        var past = await RiskViewAsync(run, owners, new DateOnly(2026, 12, 10));
+        Assert.Equal((1, "100.00"), (past.Dishonoured.Count, past.Dishonoured.Amount.Money!.Amount));
+        // The pool changes no status: the cheque stays bounced until its item is collected.
+        Assert.Equal("4|1", await InstrumentAsync(run, cheque));
+    }
+
+    [SqlServerFact]
+    public async Task A_portfolio_cheque_never_covers_a_reopened_receivable_a_balance_transfer_moved_to_another_customer()
+    {
+        // #1384 review A P2-1, SINAN-CEVAP 7709839625 item 1 ("Karşılanmasın, risk tam kalsın"): the opening cheque bounced
+        // (re-opened 100), the balance transfer moved that receivable to the successor; a portfolio cheque the old account
+        // received afterwards does not cover it: the old account's documentary risk is 100 + 100 = 200, not 100.
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        var opening = await SeedOpeningChequeAsync(run, owners, "SENTETIK-ACILIS-DEVIR-HAVUZ-1", "100.00");
+        await DishonourAsync(run, owners, opening, new DateOnly(2026, 9, 25), "devir-havuz-bounce");
+        await TransferAsync(run, owners, "devir-havuz");
+        await run.ReceiveAsync(owners, Receive(owners) with
+        {
+            SerialNumber = "SENTETIK-DEVIR-HAVUZ-PORTFOY-1", Money = new MoneyText("100.00", Currency),
+        });
+
+        await AssertRiskAsync(run, owners, receivable: null, documentary: 200m);
     }
 
     private static async Task<bool> UncappedAsync(Run run, Owners owners, DateOnly asOf)
