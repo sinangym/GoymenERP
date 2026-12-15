@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import detailResponseRaw from './examples/detail-response.json?raw'
 import statusResponseRaw from './examples/status-response.json?raw'
 import { decodeDraftDetail, type DraftDetail } from './contract'
-import { decodeOrderStatus, salesDraftStatusPath } from './orderStatus'
+import { decodeOrderStatus, incompleteCloseAxes, salesDraftStatusPath } from './orderStatus'
 
 type Body = Record<string, any>
 
@@ -83,6 +83,51 @@ describe('decodeOrderStatus', () => {
     expect(decoded?.realization.lines.map((line) => [line.lineNo, line.state, line.shipped, line.deviation, line.band, line.warning]))
       .toEqual([[1, 'Completed', '1015', '15', 'Warn', true], [2, 'NotStarted', '0', '25.5', null, false]])
     expect(decoded?.realization.lines[0].approvedReturned).toBe('2.5')
+  })
+
+  it('reads the owner axes in every state the server answers (NoSource, Unreadable, Partial, Completed)', () => {
+    // SalesOrderOwnerAxesHostV1: Missing=NoSource, Unknown=Unreadable, Open=Partial, Complete=Completed.
+    for (const state of ['NoSource', 'Unreadable', 'Partial', 'Completed']) {
+      const body = status()
+      body.source.state = state
+      body.invoicing.state = state
+      body.financialClosure.state = state
+      expect(decodeOrderStatus(body, detail)).toMatchObject({ source: state, invoicing: state, financialClosure: state })
+    }
+    const mixed = status()
+    mixed.source.state = 'Completed'
+    mixed.invoicing.state = 'Partial'
+    mixed.financialClosure.state = 'Unreadable'
+    expect(decodeOrderStatus(mixed, detail)).toMatchObject({ source: 'Completed', invoicing: 'Partial', financialClosure: 'Unreadable' })
+  })
+
+  it('refuses an owner axis state the server does not answer, and readyToClose beside an Unreadable or NoSource one', () => {
+    for (const state of ['Complete', 'completed', 'NotStarted', 'PolicyUnavailable', '', 'Kısmi']) {
+      for (const axis of ['source', 'invoicing', 'financialClosure']) {
+        const body = status()
+        body[axis].state = state
+        expect(decodeOrderStatus(body, detail)).toBeNull()
+      }
+    }
+    const unreadable = status()
+    unreadable.source.state = 'Completed'
+    unreadable.invoicing.state = 'Completed'
+    unreadable.financialClosure.state = 'Unreadable'
+    unreadable.readyToClose = true
+    expect(decodeOrderStatus(unreadable, detail)).toBeNull()
+  })
+
+  it('E-12: lists as incomplete only what the backend readiness rule would; an owner axis is complete only when Completed', () => {
+    const body = status()
+    body.source.state = 'Completed'
+    body.invoicing.state = 'Partial'
+    body.financialClosure.state = 'Unreadable'
+    const decoded = decodeOrderStatus(body, detail)
+    expect(decoded).not.toBeNull()
+    // Realization is Partial here; lifecycle Active, approval Approved and acceptance NotRequired are complete.
+    expect(incompleteCloseAxes(decoded!)).toEqual(['realization', 'invoicing', 'financialClosure'])
+    const noSource = decodeOrderStatus(status(), detail)
+    expect(incompleteCloseAxes(noSource!)).toEqual(['source', 'realization', 'invoicing', 'financialClosure'])
   })
 
   it('reads an approved approval-band over-delivery (SAT-D30) and an awaiting one', () => {

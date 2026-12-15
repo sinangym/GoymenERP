@@ -238,3 +238,63 @@ describe('transfer page preserves write flow independently of report read', () =
     expect(screen.getByText(T.saved)).toBeTruthy(); expect(commands()).toHaveLength(1)
   })
 })
+
+describe('E-10 label code carried from a stock row', () => {
+  function mountAt(entry: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } }); clients.push(client)
+    return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><TransferPlanPanel onPlanned={onPlanned} /></MemoryRouter></QueryClientProvider>)
+  }
+  const labelReads = () => requests.filter((request) => request.url.includes('/transfer-plan-candidates?'))
+  const box = (code: string) => screen.getByRole('checkbox', { name: `${T.select}: ${code}` }) as HTMLInputElement
+
+  it('starts the label search with the carried code and ticks its one exact candidate; nothing is sent', async () => {
+    sourceRows = [label(), { ...label(), labelId: LABEL2, labelCode: 'SENTETIK-0010' }]
+    mountAt('/stok/transferler/planla?etiket=SENTETIK-001')
+    await screen.findByRole('checkbox', { name: `${T.select}: SENTETIK-001` })
+    expect(labelReads()[0].url).toContain('q=SENTETIK-001')
+    expect((screen.getByRole('searchbox', { name: T.labelQuery }) as HTMLInputElement).value).toBe('SENTETIK-001')
+    await waitFor(() => expect(box('SENTETIK-001').checked).toBe(true))
+    expect(box('SENTETIK-0010').checked).toBe(false)
+    expect(screen.getByText(`${T.selected}: SENTETIK-001`)).toBeTruthy()
+    expect(commands()).toHaveLength(0)
+  })
+
+  it('ticks nothing when the code is ambiguous, absent or not plannable, and the user chooses as before', async () => {
+    sourceRows = [label(), { ...label(), labelId: LABEL2 }]
+    const first = mountAt('/stok/transferler/planla?etiket=SENTETIK-001')
+    await screen.findAllByRole('checkbox', { name: `${T.select}: SENTETIK-001` })
+    expect(screen.getAllByRole('checkbox', { name: `${T.select}: SENTETIK-001` }).every((input) => !(input as HTMLInputElement).checked)).toBe(true)
+    first.unmount()
+
+    sourceRows = [{ ...label(), physicalKg: '0' }]
+    const second = mountAt('/stok/transferler/planla?etiket=SENTETIK-001')
+    await screen.findByRole('checkbox', { name: `${T.select}: SENTETIK-001` })
+    expect(box('SENTETIK-001').checked).toBe(false)
+    second.unmount()
+
+    sourceRows = [label()]
+    mountAt('/stok/transferler/planla?etiket=BASKA-ETIKET')
+    await screen.findByRole('checkbox', { name: `${T.select}: SENTETIK-001` })
+    expect(box('SENTETIK-001').checked).toBe(false)
+    expect(commands()).toHaveLength(0)
+  })
+
+  it('ignores a carried value the label search would refuse and starts without a search', async () => {
+    mountAt(`/stok/transferler/planla?etiket=${'x'.repeat(65)}`)
+    await screen.findByRole('checkbox', { name: `${T.select}: SENTETIK-001` })
+    expect(labelReads()[0].url).not.toContain('q=')
+    expect(box('SENTETIK-001').checked).toBe(false)
+  })
+
+  it('does not tick again after the user unticks it or searches something else', async () => {
+    mountAt('/stok/transferler/planla?etiket=SENTETIK-001')
+    await waitFor(() => expect(box('SENTETIK-001').checked).toBe(true))
+    const user = userEvent.setup()
+    await user.click(box('SENTETIK-001'))
+    expect(box('SENTETIK-001').checked).toBe(false)
+    await user.click(screen.getByRole('button', { name: T.refresh }))
+    await waitFor(() => expect(labelReads().length).toBeGreaterThan(1))
+    await screen.findByRole('checkbox', { name: `${T.select}: SENTETIK-001` })
+    expect(box('SENTETIK-001').checked).toBe(false)
+  })
+})

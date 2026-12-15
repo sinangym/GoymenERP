@@ -43,6 +43,47 @@ public sealed class FinanceDishonouredInstrumentLinkTests
     }
 
     [Fact]
+    public async Task A_covering_portfolio_cheque_lowers_only_the_risk_the_settlement_step_still_follows_the_item_alone()
+    {
+        // SINAN-CEVAP 7708109041: a portfolio cheque of the same customer takes the linked cheque's documentary amount to 0, yet
+        // the cheque steps to 10 only when its item is fully collected — not before, not because of the pool.
+        var database = $"ke-link-{Guid.NewGuid():N}";
+        var (itemId, instrumentId) = await SeedAsync(database);
+        await using (var seed = Context(database, null))
+        {
+            var cheque = await seed.CustomerInstruments.AsNoTracking().SingleAsync(row => row.Id == instrumentId);
+            seed.CustomerInstruments.Add(new CustomerInstrumentRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, Version = 1, Kind = 1, Status = (int)CustomerInstrumentStatus.InPortfolio,
+                PartyId = cheque.PartyId, CompanyAccountId = cheque.CompanyAccountId, SerialNumber = "SENTETIK-PORTFOY-1",
+                Drawer = "SENTETIK", BankName = "SENTETIK BANKA", DueOn = new DateOnly(2027, 1, 20), ReceivedOn = new DateOnly(2026, 12, 1),
+                CurrencyId = Currency, AmountText = "900", ProfileId = "SENTETIK", ProfileVersion = "1",
+                StatusChangedOn = new DateOnly(2026, 12, 1), ReceivedBy = "SENTETIK", ReceivedAtUtc = DateTimeOffset.UtcNow,
+                UpdatedBy = "SENTETIK", UpdatedAtUtc = DateTimeOffset.UtcNow,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = Context(database, null))
+        {
+            var counted = await FinanceSalesPartyRiskReadPortV1.DocumentaryInstrumentsAsync(db, Company, null,
+                (await db.CustomerInstruments.AsNoTracking().SingleAsync(row => row.Id == instrumentId)).CompanyAccountId,
+                CancellationToken.None);
+            Assert.True(Assert.Single(counted!, row => row.Id == instrumentId).Amount.IsZero);
+
+            var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+            item.OutstandingAmountText = "300";
+            item.Version = 2;
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            Assert.Empty(db.CustomerInstrumentMovements.Local);
+            item.OutstandingAmountText = "0";
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            Assert.Equal((4, 10), (Assert.Single(db.CustomerInstrumentMovements.Local).FromStatus,
+                Assert.Single(db.CustomerInstrumentMovements.Local).ToStatus));
+        }
+    }
+
+    [Fact]
     public async Task The_linked_instrument_changing_in_the_same_save_as_its_item_is_refused_not_skipped()
     {
         // Review B v2 P3-2: fail closed.

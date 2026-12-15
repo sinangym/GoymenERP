@@ -4,8 +4,9 @@
  * state filter is the server's; paging follows the owner's cursor and never sorts, filters or counts on the client.
  *
  * Read-only (AT-025: purchase receipts and transfer documents never appear here). Each note shows its lines — the Sales order
- * line, product and the exactly recorded shipped quantity in the order unit — and no price or amount. The invoicing state is
- * "not tracked yet" (no invoice owner), never a guessed "faturalanmadı".
+ * line, product and the exactly recorded shipped quantity in the order unit — and no price or amount. The server answers no
+ * invoicing state on this read, so the list says it does not show one and where issued invoices are seen — never a guessed
+ * "faturalanmadı".
  */
 
 import { useState } from 'react'
@@ -51,7 +52,7 @@ function DispatchList({ namespace }: { readonly namespace: string | null }) {
       </div>
       <DispatchTabs />
       <p className={styles.muted}>{T.intro}</p>
-      <p className={styles.muted}>{C.invoicingNoSource}</p>
+      <p className={styles.muted}>{C.invoicingNotShown}</p>
       <div className={styles.toolbar}>
         <Field id="sales-dispatch-filter" label={T.filter} className={styles.filter}>
           {(control) => (

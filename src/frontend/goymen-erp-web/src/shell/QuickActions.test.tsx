@@ -1,6 +1,8 @@
 /**
- * H-11 (hubvogal): the home quick actions row. Each link only for an actor who may open its screen; with none, no row.
- * "Raporlar" only while the report catalogue lists a report. SENTETIK data only.
+ * H-11 (hubvogal): the home quick actions row. Each gated link only for an actor who may open its screen.
+ * "Raporlar" is drawn for every signed-in actor whose capability snapshot is readable, whatever the report catalogue
+ * lists (SINAN-CEVAP 7708216129 md.1); the report centre says when nothing is readable. Fail-closed: no row.
+ * SENTETIK data only.
  */
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -36,9 +38,10 @@ const links = () => within(screen.getByRole('navigation', { name: T.label })).ge
   .map((link) => [link.textContent, link.getAttribute('href')])
 
 describe('H-11 home quick actions', () => {
-  it('draws no row at all when the actor may open none of them', () => {
+  it('draws only Raporlar when the actor may open no gated action (SINAN-CEVAP 7708216129 md.1)', () => {
     renderRow()
-    expect(screen.queryByTestId('home-quick-actions')).toBeNull()
+    expect(screen.getByTestId('home-quick-actions')).toBeTruthy()
+    expect(links()).toEqual([[T.reports, REPORTING_ROUTE.center]])
   })
 
   it('draws every action the actor may open, in order, each to its own screen', () => {
@@ -55,23 +58,26 @@ describe('H-11 home quick actions', () => {
     ])
   })
 
-  it('shows only the actions granted: an order creator sees only "Yeni satış siparişi"', () => {
+  it('shows only the actions granted: an order creator sees only "Yeni satış siparişi" (and the ungated Raporlar)', () => {
     fakes.capabilities.add(CAPABILITY.salesDraftsCreate)
     renderRow()
-    expect(links()).toEqual([[T.newOrder, CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate]]])
+    expect(links()).toEqual([
+      [T.newOrder, CAPABILITY_ROUTE[CAPABILITY.salesDraftsCreate]],
+      [T.reports, REPORTING_ROUTE.center],
+    ])
   })
 
   it('opens the Work inbox for Onaylarım when the actor holds only an inbox kind, like the home entry', () => {
     fakes.capabilities.add(WORK_INBOX_CAPABILITIES[0])
     renderRow()
-    expect(links()).toEqual([[T.approvals, WORK_ROUTE.queue]])
+    expect(links()).toEqual([[T.approvals, WORK_ROUTE.queue], [T.reports, REPORTING_ROUTE.center]])
   })
 
-  it('shows Raporlar only while the catalogue lists a report', () => {
+  it('shows Raporlar even when the catalogue lists no report: the report centre says so (SINAN-CEVAP 7708216129 md.1)', () => {
     fakes.reports = []
     fakes.capabilities.add(CAPABILITY.salesDraftsCreate)
     renderRow()
-    expect(links().map(([label]) => label)).not.toContain(T.reports)
+    expect(links().filter(([label]) => label === T.reports)).toEqual([[T.reports, REPORTING_ROUTE.center]])
   })
 
   it('draws nothing while the capability snapshot is unresolved (fail-closed)', () => {
@@ -80,5 +86,12 @@ describe('H-11 home quick actions', () => {
     fakes.failClosed = true
     renderRow()
     expect(screen.queryByTestId('home-quick-actions')).toBeNull()
+  })
+
+  it('draws no row and no Raporlar link for a fail-closed actor holding nothing (SINAN-CEVAP 7708216129 md.1 is for readable snapshots)', () => {
+    fakes.failClosed = true
+    renderRow()
+    expect(screen.queryByTestId('home-quick-actions')).toBeNull()
+    expect(screen.queryByRole('link', { name: T.reports })).toBeNull()
   })
 })

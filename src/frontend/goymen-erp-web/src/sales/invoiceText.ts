@@ -129,3 +129,38 @@ export const INVOICE_FINALIZATION_TEXT = {
   versionConflict: 'Fatura siz gördükten sonra değişti; güncel sürüm yeniden okundu.',
   stateConflict: 'Fatura bu işlem için uygun durumda değil.',
 } as const
+
+/**
+ * E-04: the invoice's lines, VAT groups, totals and exchange rate as the server answered them (`GET /sales/invoices/{id}`).
+ * Every amount is the server's text in the server's order; the screen adds, splits and rounds nothing.
+ */
+export const INVOICE_CONTENT_TEXT = {
+  linesHeading: 'Fatura satırları',
+  linesCaption: 'Fatura satırları (sunucunun sırasıyla)',
+  linesEmpty: 'Sunucu bu fatura için satır bildirmedi.',
+  lineNo: 'Satır',
+  dispatchNote: 'İrsaliye',
+  serviceLine: 'Hizmet satırı (irsaliyesiz)',
+  quantity: 'Miktar',
+  netUnitPrice: 'Net birim fiyat',
+  vatPercent: 'KDV (%)',
+  netAmount: 'Net tutar',
+  vatAmount: 'KDV tutarı',
+  withheldVatAmount: 'Tevkifat',
+  grossAmount: 'Brüt tutar',
+  payableAmount: 'Ödenecek tutar',
+  vatGroupsHeading: 'KDV dağılımı',
+  vatGroupsCaption: 'KDV oranına göre gruplar (sunucunun hesabı)',
+  vatGroupsEmpty: 'Sunucu bu fatura için KDV grubu bildirmedi.',
+  vatGroupLineCount: 'Satır sayısı',
+  totalsHeading: 'Fatura toplamları',
+  totals: 'Fatura toplamları (belge para birimi, sunucunun hesabı)',
+  functionalTotals: 'Yerel para karşılığı (sunucunun hesabı)',
+  rateHeading: 'Kur bilgisi',
+  rate: 'Kur',
+  rateDay: 'Kur günü',
+  bulletinDate: 'Bülten tarihi',
+  /** Rate and functional totals both absent: the invoice is in the functional currency (TL), which needs no rate. */
+  rateNotApplicable: 'Fatura yerel para biriminde (TL) kesildiği için kur uygulanmaz.',
+  rateMissing: 'Sunucu bu fatura için kur bildirmedi.',
+} as const
