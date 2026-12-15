@@ -3,8 +3,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useShellState } from '../shell/shellContext'
 import { isDateOnly } from './dateOnly'
 import { amountInputFromWire, parseAmountInput } from './decimalText'
-import { decodeReadResult, isBoundUuid, isOpaqueVersion, type ProfileReference } from './contract'
-import { useFinancePort } from './financePort'
+import { decodeBankAccountPage, decodeReadResult, type ProfileReference } from './contract'
+import { useFinancePort, useFinanceRead } from './financePort'
+import { formatDecimalTextTr } from './decimalText'
+import { WithCurrencyCodes, currencyShown } from './currencyCodes'
+import { BANK_NAME_UNAVAILABLE } from './financeText'
+import { MANUAL_BANK_PAYMENT_LIST_TEXT as LIST, MANUAL_BANK_PAYMENT_STATUS_LABEL } from './manualBankPaymentText'
 import { issueText, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
 import {
   decodeManualBankPaymentCommandResult,
@@ -51,7 +55,7 @@ function PaymentFacts({ payment }: { readonly payment: ManualBankPaymentView }) 
   return (
     <dl>
       <FinanceDocumentNumberFacts number={payment.documentNumber} kind="voucher" recorded={payment.status === 'Recorded'} />
-      <dt>Durum</dt><dd>{payment.status}</dd>
+      <dt>Durum</dt><dd data-status={payment.status}>{MANUAL_BANK_PAYMENT_STATUS_LABEL[payment.status]}</dd>
       <dt>Tutar</dt><dd>{payment.preparation.money.amount}</dd>
       <dt>İşlem tarihi</dt><dd>{payment.preparation.occurredOn}</dd>
       <dt>Banka referansı</dt><dd>{payment.preparation.bankReference ?? 'Yok'}</dd>
@@ -77,8 +81,6 @@ export function ManualBankPaymentCreatePage({
   const [bankReference, setBankReference] = useState('')
   const [description, setDescription] = useState('')
   const [purpose, setPurpose] = useState<ManualBankPaymentPurpose | ''>('')
-  const [documentId, setDocumentId] = useState('')
-  const [documentVersion, setDocumentVersion] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [saved, setSaved] = useState<ManualBankPaymentView | null>(null)
   const [busy, setBusy] = useState(false)
@@ -88,11 +90,7 @@ export function ManualBankPaymentCreatePage({
     event.preventDefault()
     if (port === null || busy) return
     const parsed = parseAmountInput(amount)
-    const hasDocumentId = documentId.trim() !== ''
-    const hasDocumentVersion = documentVersion.trim() !== ''
-    if (!parsed.ok || !isDateOnly(occurredOn) || (valueOn !== '' && !isDateOnly(valueOn))
-      || hasDocumentId !== hasDocumentVersion
-      || (hasDocumentId && (!isBoundUuid(documentId.trim()) || !isOpaqueVersion(documentVersion.trim())))) {
+    if (!parsed.ok || !isDateOnly(occurredOn) || (valueOn !== '' && !isDateOnly(valueOn))) {
       setMessage('Tutar ve tarih alanlarını kontrol edin.')
       return
     }
@@ -100,6 +98,8 @@ export function ManualBankPaymentCreatePage({
       setMessage(MANUAL_BANK_PAYMENT_PURPOSE_TEXT.required)
       return
     }
+    // No document is typed: a linked document would come from a document choice the server offers, and it offers none
+    // yet, so a new draft links none.
     const request: ManualBankPaymentDraftSaveRequest = {
       paymentId: null,
       expectedVersion: null,
@@ -115,9 +115,7 @@ export function ManualBankPaymentCreatePage({
         description: description.trim() === '' ? null : description.trim(),
         purpose,
       },
-      linkedDocument: hasDocumentId
-        ? { documentId: documentId.trim(), expectedVersion: documentVersion.trim() }
-        : null,
+      linkedDocument: null,
     }
     setBusy(true)
     const reply = await port.saveManualBankPaymentDraft({ companyId }, attemptKey.current, request)
@@ -152,8 +150,8 @@ export function ManualBankPaymentCreatePage({
       <p>Para etkisi yalnız ayrı onay ve gerçekleşme doğrulamasından sonra oluşur.</p>
       <form onSubmit={submit}>
         <label>Tutar<input aria-label="Tutar" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
-        <label>İşlem tarihi<input aria-label="İşlem tarihi" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value)} /></label>
-        <label>Valör<input aria-label="Valör" value={valueOn} onChange={(event) => setValueOn(event.target.value)} /></label>
+        <label>İşlem tarihi<input aria-label="İşlem tarihi" type="date" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value)} /></label>
+        <label>Valör<input aria-label="Valör" type="date" value={valueOn} onChange={(event) => setValueOn(event.target.value)} /></label>
         <label>Banka referansı (opsiyonel)<input aria-label="Banka referansı (opsiyonel)" value={bankReference} onChange={(event) => setBankReference(event.target.value)} /></label>
         <label>Açıklama<textarea aria-label="Açıklama" value={description} onChange={(event) => setDescription(event.target.value)} /></label>
         <label>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label}
@@ -162,8 +160,6 @@ export function ManualBankPaymentCreatePage({
             <option value="">{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.choose}</option>
             {MANUAL_BANK_PAYMENT_PURPOSES.map((value) => <option key={value} value={value}>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT[value]}</option>)}
           </select></label>
-        <label>Belge kimliği (opsiyonel)<input aria-label="Belge kimliği (opsiyonel)" value={documentId} onChange={(event) => setDocumentId(event.target.value)} /></label>
-        <label>Belge sürümü (opsiyonel)<input aria-label="Belge sürümü (opsiyonel)" value={documentVersion} onChange={(event) => setDocumentVersion(event.target.value)} /></label>
         <button type="submit" disabled={busy}>{busy ? 'Kaydediliyor' : 'Taslağı kaydet'}</button>
       </form>
       {message === null ? null : <p role="status">{message}</p>}
@@ -204,15 +200,54 @@ export function ManualBankPaymentListPage({
       <h1>Giden banka ödemeleri</h1>
       {onCreate === undefined ? null : <button type="button" onClick={onCreate}>Yeni</button>}
       {items === null || items.length === 0 ? <p role="status">{message}</p> : (
-        <table><thead><tr><th>İşlem</th><th>Durum</th><th>Tutar</th><th /></tr></thead><tbody>
-          {items.map((payment) => <tr key={payment.id}>
-            <td>{payment.preparation.occurredOn}</td><td>{payment.status}</td>
-            <td>{payment.preparation.money.amount}</td>
-            <td><button type="button" onClick={() => onOpen(payment.id)}>Aç</button></td>
-          </tr>)}
-        </tbody></table>
+        <ManualBankPaymentTable items={items} onOpen={onOpen} />
       )}
     </section>
+  )
+}
+
+/**
+ * The list's rows: only the record's own fields. The bank account is named from the bank-account read (a failed read
+ * says the name is unavailable, the row stays); the currency by its code from a real read or its labelled reference;
+ * the Cari account by reference, because the payment carries no Cari name. The amount is the record's, only formatted.
+ */
+function ManualBankPaymentTable({ items, onOpen }: {
+  readonly items: readonly ManualBankPaymentView[]
+  readonly onOpen: (paymentId: string) => void
+}) {
+  const banks = useFinanceRead('bank-accounts', [], (port, scope, signal) => port.listBankAccounts(scope, signal),
+    decodeBankAccountPage)
+  const bankName = (id: string) => banks.state.kind === 'ready'
+    ? banks.state.data.items.find((account) => account.id === id)?.displayName ?? BANK_NAME_UNAVAILABLE
+    : BANK_NAME_UNAVAILABLE
+  return (
+    <WithCurrencyCodes>
+      {(codes) => (
+        <table>
+          <caption>{LIST.caption}</caption>
+          <thead><tr>
+            <th scope="col">{LIST.column.occurredOn}</th>
+            <th scope="col">{LIST.column.party}</th>
+            <th scope="col">{LIST.column.bank}</th>
+            <th scope="col">{LIST.column.currency}</th>
+            <th scope="col">{LIST.column.amount}</th>
+            <th scope="col">{LIST.column.status}</th>
+            <th scope="col">{LIST.column.action}</th>
+          </tr></thead>
+          <tbody>
+            {items.map((payment) => <tr key={payment.id} data-payment={payment.id}>
+              <td>{payment.preparation.occurredOn}</td>
+              <td>{LIST.partyReference(payment.preparation.partyId)}</td>
+              <td>{bankName(payment.preparation.treasuryAccountId)}</td>
+              <td>{currencyShown(payment.preparation.money.currencyId, codes)}</td>
+              <td>{formatDecimalTextTr(payment.preparation.money.amount) ?? payment.preparation.money.amount}</td>
+              <td data-status={payment.status}>{MANUAL_BANK_PAYMENT_STATUS_LABEL[payment.status]}</td>
+              <td><button type="button" onClick={() => onOpen(payment.id)}>Aç</button></td>
+            </tr>)}
+          </tbody>
+        </table>
+      )}
+    </WithCurrencyCodes>
   )
 }
 
@@ -274,8 +309,6 @@ function ManualBankPaymentDetailContent({
   const [bankReference, setBankReference] = useState('')
   const [description, setDescription] = useState('')
   const [purpose, setPurpose] = useState<ManualBankPaymentPurpose | ''>('')
-  const [documentId, setDocumentId] = useState('')
-  const [documentVersion, setDocumentVersion] = useState('')
   const editAttempt = useRef<{
     readonly key: string
     readonly request: ManualBankPaymentDraftSaveRequest
@@ -308,8 +341,6 @@ function ManualBankPaymentDetailContent({
     setBankReference(payment.preparation.bankReference ?? '')
     setDescription(payment.preparation.description ?? '')
     setPurpose(payment.preparation.purpose ?? '')
-    setDocumentId(payment.linkedDocument?.documentId ?? '')
-    setDocumentVersion(payment.linkedDocument?.version ?? '')
     editAttempt.current = null
     setUnknownEdit(false)
     setEditing(true)
@@ -323,11 +354,7 @@ function ManualBankPaymentDetailContent({
     let attempt = editAttempt.current
     if (attempt === null) {
       const parsed = parseAmountInput(amount)
-      const hasDocumentId = documentId.trim() !== ''
-      const hasDocumentVersion = documentVersion.trim() !== ''
-      if (!parsed.ok || !isDateOnly(occurredOn) || (valueOn !== '' && !isDateOnly(valueOn))
-        || hasDocumentId !== hasDocumentVersion
-        || (hasDocumentId && (!isBoundUuid(documentId.trim()) || !isOpaqueVersion(documentVersion.trim())))) {
+      if (!parsed.ok || !isDateOnly(occurredOn) || (valueOn !== '' && !isDateOnly(valueOn))) {
         setMessage('Tutar ve tarih alanlarını kontrol edin.')
         return
       }
@@ -350,9 +377,10 @@ function ManualBankPaymentDetailContent({
           description: description.trim() === '' ? null : description.trim(),
           purpose,
         },
-        linkedDocument: hasDocumentId
-          ? { documentId: documentId.trim(), expectedVersion: documentVersion.trim() }
-          : null,
+        // The draft keeps the document it already links, as the server read it; nothing is typed.
+        linkedDocument: payment.linkedDocument === null
+          ? null
+          : { documentId: payment.linkedDocument.documentId, expectedVersion: payment.linkedDocument.version },
       }
       attempt = { key: key(), request }
       editAttempt.current = attempt
@@ -446,9 +474,9 @@ function ManualBankPaymentDetailContent({
       {editing && payment.status === 'Draft' && canEdit ? <form onSubmit={saveEdit}>
         <label>Tutar<input aria-label="Tutar" disabled={busy || unknownEdit} value={amount}
           onChange={(event) => setAmount(event.target.value)} /></label>
-        <label>İşlem tarihi<input aria-label="İşlem tarihi" disabled={busy || unknownEdit} value={occurredOn}
+        <label>İşlem tarihi<input aria-label="İşlem tarihi" type="date" disabled={busy || unknownEdit} value={occurredOn}
           onChange={(event) => setOccurredOn(event.target.value)} /></label>
-        <label>Valör<input aria-label="Valör" disabled={busy || unknownEdit} value={valueOn}
+        <label>Valör<input aria-label="Valör" type="date" disabled={busy || unknownEdit} value={valueOn}
           onChange={(event) => setValueOn(event.target.value)} /></label>
         <label>Banka referansı (opsiyonel)<input aria-label="Banka referansı (opsiyonel)"
           disabled={busy || unknownEdit} value={bankReference}
@@ -461,12 +489,6 @@ function ManualBankPaymentDetailContent({
             <option value="">{MANUAL_BANK_PAYMENT_PURPOSE_TEXT.choose}</option>
             {MANUAL_BANK_PAYMENT_PURPOSES.map((value) => <option key={value} value={value}>{MANUAL_BANK_PAYMENT_PURPOSE_TEXT[value]}</option>)}
           </select></label>
-        <label>Belge kimliği (opsiyonel)<input aria-label="Belge kimliği (opsiyonel)"
-          disabled={busy || unknownEdit} value={documentId}
-          onChange={(event) => setDocumentId(event.target.value)} /></label>
-        <label>Belge sürümü (opsiyonel)<input aria-label="Belge sürümü (opsiyonel)"
-          disabled={busy || unknownEdit} value={documentVersion}
-          onChange={(event) => setDocumentVersion(event.target.value)} /></label>
         <button type="submit" disabled={busy}>{busy
           ? 'Kaydediliyor'
           : unknownEdit ? 'Aynı anahtarla tekrar dene' : 'Değişiklikleri kaydet'}</button>
