@@ -582,8 +582,9 @@ public static partial class AiPersonalDataPatternsV1
     /// A. (Sinan, Issue #1189 7731948908) three or more formatted amounts followed by a unit or currency word go,
     ///    whatever their length;
     /// H. from ten digits on the run is a number, whatever its context, except dated values: at least one 2000–2099
-    ///    calendar date and otherwise nothing, a single group of fewer than seven digits, or formatted amounts of fewer
-    ///    than ten digits each followed by a unit or currency word; every rule below applies only to shorter runs;
+    ///    calendar date and otherwise nothing, a single group of fewer than seven digits, or formatted amounts followed by
+    ///    a unit or currency word, below ten digits together or three or more of them; every rule below applies only to
+    ///    shorter runs;
     /// 0. a count, a comma and a space, then one amount, below ten digits ("40, 1.250,50");
     /// 1. fewer than seven digits, or a single amount/date token;
     /// 2. consecutive plain groups reaching seven digits, a plain group led by zero, or an unformatted group: a number;
@@ -629,8 +630,9 @@ public static partial class AiPersonalDataPatternsV1
     /// <summary>
     /// Rule H's exception, for runs of ten or more digits: at least one calendar date (four-digit year in the business
     /// range), and the other groups are either none ("15.01.2027 15.02.2027"), one group shorter than a contact number
-    /// ("15.01.2027 12500 adet"), or formatted amounts each shorter than an identity number followed by a unit or currency
-    /// word ("15.01.2027 1.250.000,00 TL", "15.01.2027 1.250 2.500 adet").
+    /// ("15.01.2027 12500 adet"), or formatted amounts followed by a unit or currency word whose digits together stay below
+    /// an identity length ("15.01.2027 1.250.000,00 TL", "15.01.2027 1.250 2.500 adet"), or that form Sinan's list of three
+    /// or more amounts (rule A).
     /// </summary>
     private static bool IsDatedValues(string run, bool followedByMeasure)
     {
@@ -642,8 +644,11 @@ public static partial class AiPersonalDataPatternsV1
         if (others.Length == groups.Length) return false;
         if (others.Length == 0) return true;
         if (others.Length == 1 && others[0].Count(char.IsAsciiDigit) < ContactNumberMinimumDigits) return true;
-        return followedByMeasure && others.All(token =>
-            FormattedAmountPattern().IsMatch(token) && token.Count(char.IsAsciiDigit) < IdentityLengthDigits);
+        if (!followedByMeasure || !others.All(token => FormattedAmountPattern().IsMatch(token))) return false;
+        // Below an identity length all together, or Sinan's list form (three or more amounts, rule A); two dated amounts
+        // reaching an identity length stay a number, as they do without the date.
+        return others.Sum(token => token.Count(char.IsAsciiDigit)) < IdentityLengthDigits
+            || others.Length >= PriceListMinimumAmounts;
     }
 
     /// <summary>True when a unit or currency word (or a masked closed value) follows position <paramref name="end"/>.</summary>

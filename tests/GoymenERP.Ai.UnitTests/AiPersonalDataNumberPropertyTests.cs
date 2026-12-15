@@ -28,10 +28,11 @@ public sealed class AiPersonalDataNumberPropertyTests
 
     private static readonly (string Prefix, string Suffix)[] Contexts =
     [
-        ("", ""), ("", " adet"), ("", " TL"), ("15.01.2027 ", ""), ("15.01.2027 ", " TL"), ("1.250,00 ", ""), ("Tel: ", ""),
+        ("", ""), ("", " adet"), ("", " TL"), (DateSample + " ", ""), (DateSample + " ", " TL"), ("", " " + DateSample + " TL"), ("1.250,00 ", ""), ("Tel: ", ""),
     ];
 
     private const int ContactWindowDigits = 7;
+    private const string DateSample = "15.01.2027";
 
     [Fact]
     public void Every_grouping_of_a_number_in_every_context_is_masked_or_caught()
@@ -49,7 +50,9 @@ public sealed class AiPersonalDataNumberPropertyTests
                     foreach (var (prefix, suffix) in Contexts)
                     {
                         var text = "SENTETIK " + prefix + written + suffix;
-                        if (suffix is " adet" or " TL" && (IsAcceptedAmountList(written) || IsAcceptedDatedAmounts(prefix, written)))
+                        var dated = prefix.Contains(DateSample, StringComparison.Ordinal) || suffix.Contains(DateSample, StringComparison.Ordinal);
+                        var measured = suffix.EndsWith(" adet", StringComparison.Ordinal) || suffix.EndsWith(" TL", StringComparison.Ordinal);
+                        if (measured && ((!dated && IsAcceptedAmountList(written)) || (dated && IsAcceptedDatedAmounts(written))))
                         {
                             exemptCount++;
                             continue;
@@ -94,11 +97,15 @@ public sealed class AiPersonalDataNumberPropertyTests
         return groups.Length >= 3 && groups.All(IsProperAmount);
     }
 
-    /// <summary>The documented residual risk: a calendar date, then formatted amounts below ten digits, then a unit.</summary>
-    private static bool IsAcceptedDatedAmounts(string prefix, string written)
+    /// <summary>
+    /// The documented residual risk: a calendar date, then formatted amounts and a unit, below ten digits together or
+    /// three or more of them (Sinan's list form). Two dated amounts reaching ten digits are asserted like any other run.
+    /// </summary>
+    private static bool IsAcceptedDatedAmounts(string written)
     {
         var groups = written.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return prefix.Length > 0 && groups.All(group => IsProperAmount(group) && group.Count(char.IsAsciiDigit) < 10);
+        return groups.All(IsProperAmount)
+            && (groups.Sum(group => group.Count(char.IsAsciiDigit)) < 10 || groups.Length >= 3);
     }
 
     /// <summary>

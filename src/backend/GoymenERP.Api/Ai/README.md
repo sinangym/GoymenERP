@@ -38,7 +38,7 @@ address only after a road word. Number runs follow one ordered rule table (`AiPe
 | # | The run leaves as it is when | Otherwise |
 |---|---|---|
 | A | (Sinan, Issue #1189 7731948908, P2-1 option A) three or more formatted amounts (thousands dots and/or a decimal part) followed by a unit or currency word, whatever the length ("12,50 13,40 14,30 TL", "1.250 2.500 3.750 adet") | — |
-| H | (hard invariant) it has fewer than ten digits, or it is dated values: at least one 2000–2099 calendar date and otherwise nothing ("Vadeler 15.01.2027 15.02.2027"), one group of fewer than seven digits ("15.01.2027 12500 adet"), or formatted amounts of fewer than ten digits each followed by a unit or currency word ("15.01.2027 1.250.000,00 TL") | a number, whatever the date, clock, unit, currency or list context; rules 0–7 apply only below ten digits |
+| H | (hard invariant) it has fewer than ten digits, or it is dated values: at least one 2000–2099 calendar date and otherwise nothing ("Vadeler 15.01.2027 15.02.2027"), one group of fewer than seven digits ("15.01.2027 12500 adet"), or formatted amounts followed by a unit or currency word, below ten digits together ("15.01.2027 1.250.000,00 TL", "15.01.2027 1.250 2.500 adet") or three or more of them (rule A's list) | a number, whatever the date, clock, unit, currency or list context; rules 0–7 apply only below ten digits |
 | 0 | it is one count, ", " and one amount, below ten digits ("KUTU-40, 1.250,50 TL") | judged whole |
 | 1 | it has fewer than seven digits, or is a single amount or date | — |
 | 2 | — | seven consecutive plain digits, a plain group led by zero or an unformatted group make it a number |
@@ -59,11 +59,13 @@ range written with a hyphen ("15.01.2027-20.01.2027"), and document numbers writ
 A formatted amount never starts with a zero unless it is a lone "0" before a decimal part ("0,50"), so a number led by
 its trunk zero never passes as an amount. Residual risk (S10/S12): a number deliberately written as three or more formatted amounts followed by a
 unit or currency word goes (risk accepted by Sinan, Issue #1189 7731948908); a number whose first part reads as a
-2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts and a unit or
-currency word, is not caught; below ten digits, a date followed by one clock time goes, and so does a count followed by
+2000–2099 date followed by a group of fewer than seven digits ("05.06.2023 456"), or by formatted amounts of fewer than ten digits
+together and a unit or currency word, is not caught (a date with three or more amounts falls under Sinan's list
+decision); below ten digits, a date followed by one clock time goes, and so does a count followed by
 ", " and one decimal amount (rule 0). The property test (`AiPersonalDataNumberPropertyTests`) fixes every other
-grouping of seven sample numbers (two to five groups, six separators plus comma-decimal and thousands forms, seven
-contexts): 104 762 combinations must be masked or caught, with no seven-digit stretch of the number left; the 105
+grouping of seven sample numbers (two to five groups, six separators plus comma-decimal and thousands forms, eight
+contexts, with the date before or after the values): 119 728 combinations must be masked or caught, with no seven-digit
+stretch of the number left; the 120
 combinations in the accepted list or dated-amount form are counted, not asserted (their amount test is written in the
 test itself, not copied from the production pattern). Identifiers the server writes itself (tool ids, versions, field
 names) are declared as structure and are not taken for closed values; personal-data detection still sees them. The dictionary and policy sources are scoped
