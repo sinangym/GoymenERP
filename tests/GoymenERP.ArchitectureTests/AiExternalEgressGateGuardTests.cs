@@ -35,7 +35,6 @@ public sealed partial class AiExternalEgressGateGuardTests
             new[]
             {
                 "src/backend/GoymenERP.Api/Ai/AiRuntimeServiceCollectionExtensions.cs",
-                "src/backend/GoymenERP.Api/Ai/Evaluation/AiProviderComparisonV1.cs",
                 GatePath,
                 ExternalRoot + "AiExternalTransport.cs",
             }.Order(StringComparer.Ordinal),

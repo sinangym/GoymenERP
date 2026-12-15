@@ -21,7 +21,7 @@ public sealed class AiProviderComparisonCandidateFactoryV1(
     IHostEnvironment environment,
     IOptionsMonitor<AiExternalOptions> externalOptions,
     IEnumerable<IAiExternalProtocolAdapterV1> adapters,
-    IAiExternalTransportV1 transport,
+    AiExternalEgressGateV1 gate,
     IErpSecretReaderV1 secrets,
     IAiExternalEgressPolicySourceV1 policySource,
     IAiPersonalDataDictionarySourceV1 dictionarySource,
@@ -42,8 +42,8 @@ public sealed class AiProviderComparisonCandidateFactoryV1(
         if (AiExternalProviderResolver.Resolve(pinned.CurrentValue, adapters).Readiness == AiExternalReadinessV1.NotSelected)
             throw new ArgumentException("Unknown provider entry.", nameof(providerName));
 
-        var planner = new ExternalAiModelProvider(pinned, adapters, transport, secrets, policySource, environment, dictionarySource);
-        var model = new AiExternalStructuredModelV1(pinned, adapters, transport, secrets, imageInspector, environment);
+        var planner = new ExternalAiModelProvider(pinned, adapters, gate, secrets, policySource, environment, dictionarySource);
+        var model = new AiExternalStructuredModelV1(pinned, adapters, gate, secrets, imageInspector, environment);
         var gateway = new AiGateway(runtimeOptions, environment, planner,
             [new ExternalAiAnswerComposer(model, policySource, dictionarySource)], gatewayPolicies, budgetLedger);
         return new AiEvalCandidateV1(providerName, AiEvalCandidateKindV1.External, planner, gateway);

@@ -65,7 +65,7 @@ public sealed class AiProviderComparisonTests
                 Providers = [Entry("sentetik-openai", AiExternalProtocolsV1.OpenAiChatCompletions), Entry("sentetik-anthropic", AiExternalProtocolsV1.AnthropicMessages)],
             }),
             [new OpenAiChatCompletionsProtocolAdapter(), new AnthropicMessagesProtocolAdapter()],
-            transport,
+            new AiExternalEgressGateV1(transport),
             new Secrets(),
             new Policy(),
             new Dictionary(),
