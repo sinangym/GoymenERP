@@ -37,9 +37,10 @@ internal sealed class CashTransferRow : IFinanceNumberedSource
     public DateTimeOffset RecordedAtUtc { get; set; }
 
     /// <summary>
-    /// FNS-D208: true for a same-currency virman recorded under the record-then-approve rule; it then waits for one
-    /// <see cref="CashTransferDecisionRow"/> by another person. False for a currency exchange and for a virman recorded before
-    /// the rule (the migration's default: treated as already approved, it never waits). Set once at insert, like every column.
+    /// FNS-D208/D221: true for every virman recorded under the record-then-approve rule, same currency or currency exchange;
+    /// it then waits for one <see cref="CashTransferDecisionRow"/> by another person. False for a virman recorded before the
+    /// rule (FNS-D222, the migration's default: treated as already approved, it never waits and has no approver). Set once
+    /// at insert, like every column.
     /// </summary>
     public bool RequiresApproval { get; set; }
 }

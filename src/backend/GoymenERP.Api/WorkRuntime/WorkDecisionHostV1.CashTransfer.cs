@@ -6,7 +6,8 @@ using GoymenERP.Modules.Finance.Contracts;
 namespace GoymenERP.Api.WorkRuntime;
 
 /// <summary>
-/// FNS-D208, FNS-D210, FNS-D213, FNS-D215: Onaylarım decides a recorded virman through the Finance owner's own commands only.
+/// FNS-D208, FNS-D210, FNS-D213, FNS-D215, FNS-D221: Onaylarım decides a recorded virman (same currency or currency exchange)
+/// through the Finance owner's own commands only.
 /// Approve is <see cref="ICashTransferApprovalService.ApproveAsync"/>; reject is
 /// <see cref="ICashTransferApprovalService.RejectAsync"/>, which books the virman's reversal on the rejection day (the company
 /// business day of the decision, FNS-D215): Onaylarım sends no date. The owner keeps the recorder exclusion (FNS-D204), the
@@ -27,7 +28,10 @@ public sealed partial class WorkDecisionHostV1
             && snapshot.Item.Rules[0] is { RuleCode: CashTransferRule, Threshold: null, Deviation: null, Unit: null } rule
             && decimal.TryParse(rule.Actual, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
             && amount > 0
-            && snapshot.Item.References.Count == 4
+            // FNS-D221: a currency exchange adds its target currency as a fifth reference.
+            && (snapshot.Item.References.Count == 4
+                || snapshot.Item.References.Count == 5 && snapshot.Item.References.Count(reference =>
+                    reference.Role == "target-currency" && reference.RecordId is { } target && target != Guid.Empty) == 1)
             && snapshot.Item.References.Count(reference => reference.Role == "cash-transfer"
                 && reference.RecordId == snapshot.Item.ItemId) == 1
             && new[] { "source-account", "target-account", "currency" }.All(role =>
@@ -72,8 +76,9 @@ public sealed partial class WorkDecisionHostV1
         // Work success.
         if (result.Resource is not { Approval: { } approval } view || result.Issues.Count != 0
             || view.Id != id || view.CompanyId != snapshot.CompanyId
-            || view.Preparation is not { Kind: CashTransferKind.SameCurrency } preparation
-            || view.Version != "2" || view.RecordedBy == actor
+            || view.Preparation is not { } preparation
+            || !CashTransferShapeMatches(preparation)
+            || view.Version != "1" || view.RecordedBy == actor
             || approval.Status != state || approval.DecidedBy != actor
             || approval.DecidedAtUtc is not { } decidedAt || decidedAt == default || decidedAt.Offset != TimeSpan.Zero
             || decidedAt < snapshot.Item.WaitingSinceUtc
@@ -93,5 +98,18 @@ public sealed partial class WorkDecisionHostV1
 
         bool Matches(string role, Guid value) => value != Guid.Empty
             && snapshot.Item.References.Any(reference => reference.Role == role && reference.RecordId == value);
+
+        // The owner's legs agree with the item: the source currency is the "currency" reference; an exchange (FNS-D221) names
+        // its different target currency, a same-currency virman names none.
+        bool CashTransferShapeMatches(CashTransferPreparation preparation) =>
+            Matches("currency", preparation.SourceMoney.CurrencyId)
+            && (preparation.Kind switch
+            {
+                CashTransferKind.SameCurrency => preparation.TargetMoney.CurrencyId == preparation.SourceMoney.CurrencyId
+                    && snapshot.Item.References.All(reference => reference.Role != "target-currency"),
+                CashTransferKind.CurrencyExchange => preparation.TargetMoney.CurrencyId != preparation.SourceMoney.CurrencyId
+                    && Matches("target-currency", preparation.TargetMoney.CurrencyId),
+                _ => false,
+            });
     }
 }

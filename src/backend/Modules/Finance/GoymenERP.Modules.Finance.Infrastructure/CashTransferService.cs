@@ -180,10 +180,12 @@ public sealed class CashTransferService(
             context.CorrelationId, []);
         AddCommand(context, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, row);
-        // One actual fact. The exchange event retains both legs; no carrying value, P&L or journal is inferred. FNS-D208: a
-        // same-currency virman waits for another person's decision, so its source event is published by the approval
-        // (CashTransferApprovalService), never for a virman that may still be rejected and reversed.
-        if (request.Preparation.Kind == CashTransferKind.CurrencyExchange)
+        // One actual fact. The exchange event retains both legs; no carrying value, P&L or journal is inferred. FNS-D220: the
+        // event is published when the virman is recorded, although it then waits for another person's decision; a rejection
+        // publishes its own counter event (CashTransferApprovalService).
+        if (request.Preparation.Kind == CashTransferKind.SameCurrency)
+            FinanceFinancialMovementOutboxV1.Transfer(dbContext, context, View(row));
+        else
             FinanceFinancialMovementOutboxV1.Exchange(dbContext, context, View(row));
         if (await FenceAsync(context, action, cancellationToken) is { } beforeSave)
             return Refused(context, beforeSave);
@@ -630,8 +632,9 @@ public sealed class CashTransferService(
             TransferConfirmed = true,
             RecordedBy = context.ActorId,
             RecordedAtUtc = now,
-            // FNS-D208: a same-currency virman is recorded first and then waits for another person's decision.
-            RequiresApproval = preparation.Kind == CashTransferKind.SameCurrency,
+            // FNS-D208/D221/D222: every new virman (same currency or currency exchange) is recorded first and then waits for
+            // another person's decision; rows recorded before the rule keep false and count as approved.
+            RequiresApproval = true,
         };
 
     private static ExpensePaymentSourceKind ToSourceKind(CashTransferAccountKind kind) => kind switch
@@ -680,8 +683,10 @@ public sealed class CashTransferService(
         row.RateText, row.OccurredOn, row.ValueOn, row.Reference, row.Description);
 
     /// <summary>
-    /// The transfer's view. FNS-D208: a virman that requires approval carries its approval — Pending at version 1 without a
-    /// decision, or the decision at version 2; any other transfer omits it and keeps its stored version and shape.
+    /// The transfer's view. FNS-D208: a virman that requires approval carries its approval — Pending without a decision, or
+    /// the decision. The version stays the recorded one (FNS-D220: the recorded event, the journal source binding and an
+    /// exchange's book value all name it); the decision is append-only and at most one exists. Any other transfer omits the
+    /// approval. The one-argument form is the record-time view (Pending), as the recorded event and a book value bind it.
     /// </summary>
     internal static CashTransferView View(CashTransferRow row) => View(row, null);
 
@@ -705,7 +710,7 @@ public sealed class CashTransferService(
                     ? CashTransferApprovalStatusV1.Approved : CashTransferApprovalStatusV1.Rejected,
                 decision.DecidedBy, decision.DecidedAtUtc, decision.Reason, decision.ReversalOccurredOn);
         return new CashTransferView(row.Id, row.CompanyId, Preparation(row), row.RecordedBy, row.RecordedAtUtc,
-            row.TransferConfirmed, VersionText(checked(row.Version + (decision is null ? 0 : 1))), ReadExchange(row),
+            row.TransferConfirmed, VersionText(row.Version), ReadExchange(row),
             FinanceDocumentNumbering.View(row), approval);
     }
 

@@ -1379,7 +1379,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CashTransfers_Version", "[Version] = 1");
             table.HasCheckConstraint("CK_CashTransfers_ExchangeSnapshot",
                 "[ExchangeSnapshotJson] IS NULL OR ([Kind] = 1 AND ISJSON([ExchangeSnapshotJson]) = 1)");
-            // FNS-D208: only a same-currency virman waits for the record-then-approve decision.
+            // FNS-D208/D221: a same-currency virman and a currency exchange both wait for the record-then-approve decision.
             table.HasCheckConstraint("CK_CashTransfers_RequiresApproval", CashTransferRequiresApprovalCheck);
         });
         entity.HasKey(x => x.Id);
@@ -1440,7 +1440,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     }
 
     /// <summary>FNS-D208: only a same-currency virman (Kind 0) can wait for the record-then-approve decision.</summary>
-    internal const string CashTransferRequiresApprovalCheck = "[RequiresApproval] = 0 OR [Kind] = 0";
+    internal const string CashTransferRequiresApprovalCheck = "[RequiresApproval] = 0 OR [Kind] IN (0, 1)";
 
     /// <summary>
     /// FNS-D208/D213/D215: one decision per virman by someone other than its recorder (binary comparison, as the service's

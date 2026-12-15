@@ -6,10 +6,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// FNS-D208/D213/D215: a same-currency virman recorded from now on waits for one decision by another person
-    /// (<c>RequiresApproval</c>); <c>CashTransferDecisions</c> keeps that one decision, and a rejection is the virman's own
-    /// reversal dated the rejection day. Existing transfers keep <c>RequiresApproval = 0</c>: they are treated as already
-    /// approved and never wait (reversible implementation detail, Finance README). Down is forward-fix: it refuses (THROW
+    /// FNS-D208/D213/D215/D221: a virman recorded from now on (same currency or currency exchange) waits for one decision by
+    /// another person (<c>RequiresApproval</c>); <c>CashTransferDecisions</c> keeps that one decision, and a rejection is the
+    /// virman's own reversal dated the rejection day; <c>CashExchangeBookValueReversals</c> is the counter record of an
+    /// approved book value whose exchange was rejected (FNS-D223, the original stays). Existing transfers keep <c>RequiresApproval = 0</c>: they count as
+    /// approved and never wait (FNS-D222). Down is forward-fix: it refuses (THROW
     /// 52590) while any decision or any virman recorded under the rule exists, because dropping either would erase a
     /// recorded approval state or a reversal that moved money.
     /// </summary>
@@ -66,7 +67,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 name: "CK_CashTransfers_RequiresApproval",
                 schema: "finance",
                 table: "CashTransfers",
-                sql: "[RequiresApproval] = 0 OR [Kind] = 0");
+                sql: "[RequiresApproval] = 0 OR [Kind] IN (0, 1)");
 
             migrationBuilder.CreateIndex(
                 name: "IX_CashTransferDecisions_Reversal",
@@ -80,6 +81,54 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                 table: "CashTransferDecisions",
                 columns: new[] { "CompanyId", "TransferId" },
                 unique: true);
+
+            migrationBuilder.CreateTable(
+                name: "CashExchangeBookValueReversals",
+                schema: "finance",
+                columns: table => new
+                {
+                    CompanyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ProposalId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    TransferId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    TransferDecisionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ReversalOccurredOn = table.Column<DateOnly>(type: "date", nullable: false),
+                    ReversedBy = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    ReversedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_CashExchangeBookValueReversals", x => new { x.CompanyId, x.ProposalId });
+                    table.CheckConstraint("CK_CashExchangeBookValueReversals_Shape", "[ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' AND [TransferDecisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                    table.ForeignKey(
+                        name: "FK_CashExchangeBookValueReversals_CashExchangeBookValueDecisions_CompanyId_ProposalId",
+                        columns: x => new { x.CompanyId, x.ProposalId },
+                        principalSchema: "finance",
+                        principalTable: "CashExchangeBookValueDecisions",
+                        principalColumns: new[] { "CompanyId", "ProposalId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_CashExchangeBookValueReversals_CashTransferDecisions_TransferDecisionId",
+                        column: x => x.TransferDecisionId,
+                        principalSchema: "finance",
+                        principalTable: "CashTransferDecisions",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "UX_CashExchangeBookValueReversals_Transfer",
+                schema: "finance",
+                table: "CashExchangeBookValueReversals",
+                columns: new[] { "CompanyId", "TransferId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "UX_CashExchangeBookValueReversals_TransferDecision",
+                schema: "finance",
+                table: "CashExchangeBookValueReversals",
+                column: "TransferDecisionId",
+                unique: true);
         }
 
         /// <inheritdoc />
@@ -88,10 +137,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
             migrationBuilder.Sql("""
                 IF EXISTS (SELECT 1 FROM [finance].[CashTransferDecisions])
                     OR EXISTS (SELECT 1 FROM [finance].[CashTransfers] WHERE [RequiresApproval] = 1)
+                    OR EXISTS (SELECT 1 FROM [finance].[CashExchangeBookValueReversals])
                 BEGIN
                     THROW 52590, 'Cash transfer approvals or virmans waiting for approval exist; AddCashTransferApprovals is not rolled back (forward fix).', 1;
                 END;
                 """);
+
+            migrationBuilder.DropTable(
+                name: "CashExchangeBookValueReversals",
+                schema: "finance");
 
             migrationBuilder.DropTable(
                 name: "CashTransferDecisions",

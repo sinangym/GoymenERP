@@ -86,30 +86,17 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             if (original is null) original = Assert.IsType<CashTransferView>(answer.Resource);
             else Assert.Equal(original, answer.Resource);
         }
-        // FNS-D208: the virman waits for another person; nothing is published while it may still be rejected.
-        Assert.Equal(0, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType=N'finance.cash-transfer.recorded.v1'"));
-        CashTransferView approvedView;
-        await using (var checker = run.OpenTransferApprovals(Approver))
-        {
-            var approved = await checker.Service.ApproveAsync(checker.Context, Key("outbox-transfer-approve"),
-                new(original!.Id, original.Version), CancellationToken.None);
-            Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
-            approvedView = approved.Resource!;
-        }
         var owner = new CompanyContext(); owner.Set(CompanyA);
         await using var verify = OutboxDatabase(run, owner);
         var row = await verify.OutboxMessages.SingleAsync(item => item.EventType == FinanceFinancialMovementEventsV1.CashTransferRecorded);
         var source = JsonSerializer.Deserialize<FinanceCashTransferRecordedV1>(row.PayloadJson,
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Equal(row.Id, source.EventId);
-        Assert.Equal(approvedView, source.Source);
-        Assert.Equal((2L, original.RecordedAtUtc), (row.AggregateVersion, row.OccurredAtUtc));
+        Assert.Equal(original, source.Source);
         Assert.Equal((from, to), (source.Source.Preparation.SourceAccountId, source.Source.Preparation.TargetAccountId));
         Assert.Equal(1, await verify.CashTransfers.CountAsync());
-        Assert.Equal(2, await verify.CashTransferCommands.CountAsync());
+        Assert.Equal(1, await verify.CashTransferCommands.CountAsync());
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'finance.cash-transfer.recorded.v1'"));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'finance.cash-transfer.approved.v1'"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents"));
     }
 

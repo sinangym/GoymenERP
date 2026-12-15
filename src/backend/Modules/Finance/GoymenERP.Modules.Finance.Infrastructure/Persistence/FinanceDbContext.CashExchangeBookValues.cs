@@ -6,6 +6,7 @@ public sealed partial class FinanceDbContext
 {
     internal DbSet<CashExchangeBookValueProposalRow> CashExchangeBookValueProposals => Set<CashExchangeBookValueProposalRow>();
     internal DbSet<CashExchangeBookValueDecisionRow> CashExchangeBookValueDecisions => Set<CashExchangeBookValueDecisionRow>();
+    internal DbSet<CashExchangeBookValueReversalRow> CashExchangeBookValueReversals => Set<CashExchangeBookValueReversalRow>();
     internal DbSet<CashExchangeBookValueCommandRow> CashExchangeBookValueCommands => Set<CashExchangeBookValueCommandRow>();
 
     private void ConfigureCashExchangeBookValues(ModelBuilder model)
@@ -42,6 +43,24 @@ public sealed partial class FinanceDbContext
             .HasForeignKey(x => new { x.CompanyId, x.ProposalId, x.TransferId, x.PreparedBy })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.TransferId, x.PreparedBy }).OnDelete(DeleteBehavior.Restrict);
 
+        // FNS-D221/D223: the counter record of an approved book value whose exchange was rejected; it points at that
+        // approved decision and at the virman's rejection (the reversal), never replaces either.
+        var reversal = model.Entity<CashExchangeBookValueReversalRow>();
+        reversal.ToTable("CashExchangeBookValueReversals", Schema, table =>
+            table.HasCheckConstraint("CK_CashExchangeBookValueReversals_Shape", CashExchangeBookValueReversalCheck));
+        reversal.HasKey(x => new { x.CompanyId, x.ProposalId });
+        reversal.Property(x => x.ReversalOccurredOn).HasColumnType("date");
+        reversal.Property(x => x.ReversedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        reversal.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        reversal.HasIndex(x => new { x.CompanyId, x.TransferId }, "UX_CashExchangeBookValueReversals_Transfer").IsUnique();
+        reversal.HasIndex(x => x.TransferDecisionId, "UX_CashExchangeBookValueReversals_TransferDecision").IsUnique();
+        reversal.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
+        reversal.HasOne<CashExchangeBookValueDecisionRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.ProposalId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.ProposalId }).OnDelete(DeleteBehavior.Restrict);
+        reversal.HasOne<CashTransferDecisionRow>().WithMany()
+            .HasForeignKey(x => x.TransferDecisionId).HasPrincipalKey(x => x.Id).OnDelete(DeleteBehavior.Restrict);
+
         var command = model.Entity<CashExchangeBookValueCommandRow>();
         command.ToTable("CashExchangeBookValueCommands", Schema, table => {
             table.HasTrigger("TR_CashExchangeBookValueCommands_Immutable");
@@ -57,10 +76,15 @@ public sealed partial class FinanceDbContext
         command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
     }
 
+    internal const string CashExchangeBookValueReversalCheck =
+        "[ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [TransferId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [TransferDecisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ReversedBy]) > 0 AND LEN([CorrelationId]) > 0";
+
     private void GuardCashExchangeBookValues()
     {
         if (ChangeTracker.Entries<CashExchangeBookValueProposalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CashExchangeBookValueDecisionRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<CashExchangeBookValueReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CashExchangeBookValueCommandRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Döviz defter değeri kaynağı, ayrı karar ve makbuzlar değişmez kayıtlardır.");
     }

@@ -13,6 +13,20 @@ public static class FinanceFinancialMovementEventsV1
     public const string CashTransferRecorded = "finance.cash-transfer.recorded.v1";
     public const string CashExchangeRecorded = "finance.cash-exchange.recorded.v1";
     public const string CashExchangeBookValueApproved = "finance.cash-exchange.book-value-approved.v1";
+
+    /// <summary>
+    /// FNS-D220: the counter event of a rejected same-currency virman, published in the save that books its reversal on the
+    /// rejection day (FNS-D213/D215). The recorded event stays; together they net to zero.
+    /// </summary>
+    public const string CashTransferRejectionReversed = "finance.cash-transfer.rejection-reversed.v1";
+
+    /// <summary>
+    /// FNS-D221/D223: the counter event of a rejected currency exchange, published in the save that books its reversal. It
+    /// mirrors the recorded legs, amounts, deal rate and TL references exactly (no new rate, no exchange difference, K19)
+    /// and, when the exchange had an approved book value, names that book value, whose counter record the same save wrote.
+    /// </summary>
+    public const string CashExchangeRejectionReversed = "finance.cash-exchange.rejection-reversed.v1";
+
     public const int SchemaVersion = 1;
 }
 
@@ -28,3 +42,17 @@ public sealed record FinanceCashExchangeRecordedV1(Guid EventId, CashTransferVie
 /// <summary>Separately approved, document-backed source-leg carrying value; never another treasury movement.</summary>
 public sealed record FinanceCashExchangeBookValueApprovedV1(Guid EventId, CashTransferView Source,
     CashExchangeBookValueViewV1 BookValue);
+
+/// <summary>
+/// FNS-D220: a rejected same-currency virman's counter fact. <see cref="Source"/> is the transfer as decided: its legs and
+/// amounts are the recorded ones; its approval names the rejecter, the reason and the reversal day.
+/// </summary>
+public sealed record FinanceCashTransferRejectionReversedV1(Guid EventId, CashTransferView Source);
+
+/// <summary>
+/// FNS-D221/D223: a rejected currency exchange's counter fact. <see cref="Source"/> is the exchange as decided (recorded legs,
+/// rate, exchange snapshot; its approval names the rejecter, the reason and the reversal day). <see cref="ReversedBookValue"/>
+/// is the approved book value turned around by the same rejection, or null when none was approved.
+/// </summary>
+public sealed record FinanceCashExchangeRejectionReversedV1(Guid EventId, CashTransferView Source,
+    CashExchangeBookValueViewV1? ReversedBookValue);
