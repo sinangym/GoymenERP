@@ -102,7 +102,7 @@ describe('actual credit movements', () => {
     const namespace = `SENTETIK:${crypto.randomUUID()}`
     const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CreditMovementsPanel account={account} namespace={namespace} /></QueryClientProvider>)
     const first = mount(); fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
-    await screen.findByText('Sonuç doğrulanamadı; aynı istek ve anahtarla yeniden sorgulayın.')
+    await screen.findByText('Sonuç doğrulanamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece işlem iki kez kaydedilmez.')
     first.unmount(); status = 403; const second = mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
     await waitFor(() => { expect(posted).toHaveLength(2); expect((screen.getByRole('button', { name: 'Aynı isteği yeniden gönder' }) as HTMLButtonElement).disabled).toBe(false) })

@@ -204,16 +204,16 @@ export const UNKNOWN_REASON: Readonly<Record<UnknownReason, string>> = {
   'no-reply': 'Sunucudan yanıt alınamadı. İşlem kaydedilmiş olabilir.',
   malformed: 'Sunucu yanıtı beklenen biçimde değildi. İşlem kaydedilmiş olabilir.',
   unavailable: 'Finans servisi işlemi şu anda sonuçlandıramadı. İşlem kaydedilmiş olabilir.',
-  'idempotency-conflict': 'Önceki gönderim aynı anahtarla farklı içerikte çakışmıştı. İşlem kaydedilmiş olabilir.',
+  'idempotency-conflict': 'Önceki gönderim farklı içerikle çakışmıştı. İşlem kaydedilmiş olabilir.',
 }
 export const RESEND_SAME = 'Aynı işlemi tekrar gönder'
 export const ABANDON = 'Bu girişimi bırak'
 export const UNKNOWN_FROZEN =
-  'Sonuç netleşene kadar alanlar kilitli. Tekrar gönderim aynı işlem anahtarını kullanır; yeni kayıt açmaz.'
+  'Sonuç netleşene kadar alanlar kilitli. Tekrar gönderim aynı işlemi yeniden gönderir; yeni kayıt açmaz.'
 
-export const CONFLICT_TITLE = 'İşlem anahtarı farklı içerikle kullanılmış'
+export const CONFLICT_TITLE = 'Bu işlem daha önce farklı içerikle gönderilmiş'
 export const CONFLICT_TEXT =
-  'Bu, önceki gönderimin yazılmadığını kanıtlamaz. Kaydı yeniden okuyun; yeni anahtar otomatik üretilmez.'
+  'Bu, önceki gönderimin yazılmadığını kanıtlamaz. Kaydı yeniden okuyun; form kendiliğinden yeni bir işlem başlatmaz.'
 
 export const REFUSAL_TITLE: Readonly<Record<RefusalReason, string>> = {
   denied: 'Bu işlem için yetkiniz yok.',
@@ -275,11 +275,11 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   finance_allocation_state_invalid: 'Dağıtım durumu tutarsız; ters kayıt onayı kapalı.',
   finance_permission_mapping_unavailable: 'Yetki eşlemesi doğrulanamadı; işlem kapalı.',
   concurrent_change: 'Bu kaynak başka bir işlemle değişti; güncel durumu yeniden okuyun.',
-  idempotency_key_invalid: 'İşlem anahtarı geçersiz.',
+  idempotency_key_invalid: 'İşlem bilgileri geçersiz; gönderim yapılmadı.',
   settings_number_series_format_missing: 'Bu şirketin belge numara biçimi henüz tanımlanmamış. Ayarlar yetkilisi makbuz ve dekont serilerini açıkça kaydetmelidir.',
-  settings_number_series_unavailable: 'Belge numarası kaynağı okunamadı; kesin kayıt tamamlanmadı. Aynı anahtarla tekrar deneyin.',
+  settings_number_series_unavailable: 'Belge numarası kaynağı okunamadı; kesin kayıt tamamlanmadı. Yeni işlem başlatmayın; aynı işlemi yeniden deneyin.',
   settings_number_series_version_conflict: 'Belge numara biçimi değişti; kayıt tamamlanmadı. Güncel ayarla tekrar deneyin.',
-  settings_number_series_idempotency_conflict: 'Belge numarası işlem anahtarı başka bir kayıt için kullanılmış.',
+  settings_number_series_idempotency_conflict: 'Belge numarası isteği daha önce farklı içerikle gönderilmiş; kayıt yapılmadı.',
   settings_document_already_numbered: 'Bu gerçek kayıt zaten belge numarası taşıyor.',
   settings_money_profile_not_found: 'Seçilen para birimi için onaylı tutar profili yok.',
   // DEC-FIN-014
@@ -319,7 +319,7 @@ export const MANUAL_BANK_PAYMENT_PURPOSE_TEXT = {
 } as const
 
 export const MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT = {
-  unknown: 'Sonuç bilinmiyor. Aynı anahtar ve değişmeyen istekle yeniden deneyin.',
+  unknown: 'Sonuç bilinmiyor. İsteği değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı isteği yeniden gönder',
   busy: 'Gönderiliyor',
 } as const

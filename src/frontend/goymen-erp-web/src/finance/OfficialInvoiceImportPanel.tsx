@@ -415,11 +415,11 @@ function OfficialInvoiceImportPanelState({
       )}
       {current.phase === 'unknown' ? (
         <div className={styles.attempt} role="status">
-          <p>Sonuç bilinmiyor; yeni işlem üretmeden aynı dosya ve anahtarla yeniden gönderin.</p>
-          <button type="button" onClick={apply}>Aynı anahtarla yeniden gönder</button>
+          <p>Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı dosyayı yeniden gönderin. Böylece işlem iki kez kaydedilmez.</p>
+          <button type="button" onClick={apply}>Aynı isteği yeniden gönder</button>
         </div>
       ) : null}
-      {current.phase === 'conflicted' ? <p role="alert">Aynı işlem anahtarı farklı içerikle çakıştı; kayıt yapılmadı.</p> : null}
+      {current.phase === 'conflicted' ? <p role="alert">Bu işlem daha önce farklı içerikle gönderilmiş; kayıt yapılmadı.</p> : null}
       {current.error === null ? null : <p role="alert">{current.error}</p>}
       {current.batch === null ? null : (
         <article className={styles.command} aria-label="Kaydedilmiş Finans açık kalemleri">

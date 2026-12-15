@@ -77,7 +77,7 @@ export const EXPENSE_PAYMENT_TEXT = {
   conflict: 'Kayıt siz bakarken değişti. Güncel hâli yükleyip yeniden deneyin.',
   reload: 'Güncel hâli yükle',
   unknownHeading: 'Sonuç bilinmiyor.',
-  unknownBody: 'İsteğin sunucuya ulaşıp ulaşmadığı anlaşılamadı. Aynı isteği aynı anahtarla yeniden gönderin; ödeme iki kez oluşmaz.',
+  unknownBody: 'İsteğin sunucuya ulaşıp ulaşmadığı anlaşılamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece ödeme iki kez oluşmaz.',
   previousUnknown: 'Önceki deneme sonuçlanmadı. Aynı isteği yeniden gönderin.',
   retrySame: 'Aynı isteği yeniden gönder',
   forbiddenCommand: 'Bu işlem için yetkiniz yok.',
@@ -137,8 +137,8 @@ const ISSUE_MESSAGE: Readonly<Record<string, string>> = {
   finance_operation_mapping_unavailable: 'Para işlemi ayarı tanımlı değil.',
   finance_treasury_balance_unavailable: 'Hesabın güncel bakiyesi okunamadı; kesin kayıt yapılamaz.',
   finance_treasury_balance_insufficient: 'Hesabın güncel bakiyesi bu ödeme için yetmiyor.',
-  idempotency_key_invalid: 'İstek anahtarı geçersiz.',
-  same_key_payload_mismatch: 'Aynı anahtarla farklı bir istek gönderildi.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }
 
 export function issueMessage(code: string): string {

@@ -225,7 +225,7 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   instrument_opening_batch_already_decided: 'Dosya için karar zaten verilmiş.',
   instrument_opening_batch_self_decision: 'Dosyayı hazırlayan kişi karar veremez ve ters kayıt yapamaz.',
   instrument_opening_batch_reason_required: 'Gerekçe zorunlu.',
-  instrument_opening_batch_idempotency_conflict: 'Bu istek anahtarı başka bir içerikle kullanılmış.',
+  instrument_opening_batch_idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
   instrument_opening_batch_page_invalid: 'Sayfa geçersiz.',
   instrument_opening_batch_validation_failed: 'İstek geçersiz.',
   instrument_opening_batch_source_already_loaded: 'Bu kayıtlardan biri başka bir dosyada; yeniden önizleyin.',

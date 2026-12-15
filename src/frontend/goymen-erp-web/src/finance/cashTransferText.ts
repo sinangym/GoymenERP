@@ -89,7 +89,7 @@ export const CASH_TRANSFER_TEXT = {
   failedHeading: 'İşlem reddedildi.',
   conflict: 'Kayıt aynı anda başka bir işlemle değişti. Listeyi yenileyip yeniden deneyin.',
   unknownHeading: 'Sonuç bilinmiyor.',
-  unknownBody: 'İsteğin sunucuya ulaşıp ulaşmadığı anlaşılamadı. Aynı isteği aynı anahtarla yeniden gönderin; aktarım iki kez oluşmaz.',
+  unknownBody: 'İsteğin sunucuya ulaşıp ulaşmadığı anlaşılamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden gönderin. Böylece aktarım iki kez oluşmaz.',
   previousUnknown: 'Önceki deneme sonuçlanmadı. Aynı isteği yeniden gönderin.',
   previewUnknown: 'Kontrol sonucu okunamadı. Yeniden deneyin.',
   retrySame: 'Aynı isteği yeniden gönder',
@@ -152,8 +152,8 @@ const ISSUE_MESSAGE: Readonly<Record<string, string>> = {
   settings_provider_unavailable: 'Para profili şu anda okunamıyor.',
   settings_access_denied: 'Para profili için yetkiniz yok.',
   concurrent_change: 'Kayıt aynı anda başka bir işlemle değişti.',
-  idempotency_key_invalid: 'İstek anahtarı geçersiz.',
-  same_key_payload_mismatch: 'Aynı anahtarla farklı bir istek gönderildi.',
+  idempotency_key_invalid: 'İstek bilgileri geçersiz; gönderim yapılmadı.',
+  same_key_payload_mismatch: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi.',
 }
 
 export function issueMessage(code: string): string {
