@@ -144,7 +144,7 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
   })
   const [message, setMessage] = useState<string | null>(() =>
     slot !== null && recallAllocationReleaseAttempt(slot) !== null
-      ? 'Sonuç bilinmiyor; aynı anahtar ve içerikle yeniden deneyin.'
+      ? 'Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.'
       : null)
   const mounted = useRef(true)
   const pendingRef = useRef(pending)
@@ -193,7 +193,7 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
         setReason(existing.snapshot.request.operation === 'allocation-release'
           ? existing.snapshot.request.body.reason : reason)
         if (existing.snapshot.request.operation === 'allocation-release') setEconomicDate(existing.snapshot.request.body.economicDate ?? '')
-        setMessage('Sonuç bilinmiyor; aynı anahtar ve içerikle yeniden deneyin.')
+        setMessage('Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.')
       }
       return
     }
@@ -215,16 +215,16 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
     } else if (result.kind === 'settlement' && result.settlement.type === 'unknown') {
       const unknown = markAllocationReleaseAttemptUnknown(slot, attempt.snapshot.key)
       setPending(unknown)
-      setMessage('Sonuç bilinmiyor; aynı anahtar ve içerikle yeniden deneyin.')
+      setMessage('Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.')
     } else if (result.kind === 'settlement' && result.settlement.type === 'refused'
       && wasUnknown && !result.settlement.replayed) {
       const unknown = markAllocationReleaseAttemptUnknown(slot, attempt.snapshot.key)
       setPending(unknown)
-      setMessage('İlk denemenin sonucu hâlâ bilinmiyor; aynı anahtar ve içerikle yeniden deneyin.')
+      setMessage('İlk denemenin sonucu hâlâ bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin.')
     } else if (wasUnknown && (result.kind === 'authorization' || result.kind === 'http-rejection')) {
       const unknown = markAllocationReleaseAttemptUnknown(slot, attempt.snapshot.key)
       setPending(unknown)
-      setMessage('İlk denemenin sonucu hâlâ bilinmiyor; aynı anahtar ve içerikle yeniden deneyin.')
+      setMessage('İlk denemenin sonucu hâlâ bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin.')
     } else {
       finishAllocationReleaseAttempt(slot, attempt.snapshot.key)
       setPending(null)
@@ -240,7 +240,7 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
     <label>Bırakma nedeni<input value={reason} disabled={frozen}
       onChange={(event) => setReason(event.target.value)} /></label>
     <button type="submit" disabled={busy || reason.trim() === '' || (economicDate !== '' && !isDateOnly(economicDate))}>
-      {pending?.phase === 'unknown' ? 'Aynı anahtarla yeniden dene' : 'Dağıtımı bırak'}
+      {pending?.phase === 'unknown' ? 'Aynı isteği yeniden dene' : 'Dağıtımı bırak'}
     </button>
     {message === null ? null : <p role="status">{message}</p>}
   </form>
