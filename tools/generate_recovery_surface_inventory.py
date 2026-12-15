@@ -158,12 +158,13 @@ EXPECTED_DURABLE_STORE_COUNT = 78
 # E-35 cash receipt (+1 migration with designer, the cash approval partial): helper measured 2138 risky inputs.
 # E-35 #1414 review fixes (FNS-D214 dating, fences; same file set): helper measured 2138 risky inputs.
 # E-35 cash receipt on the tren-12 combined tree (with #1407/#1411/#1413): measured 2138 risky inputs, 460 migrations.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2138
+# H-3 daily cash/bank report (FNS-D204; +1 Finance read service, ledger entries refactor): generator reported 2139 risky inputs.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2139
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '00bd3c3a47a11b5a9d5b780b562b8c606fa6159131341e21f2cf385181793d9f'
+    '23ab4b5fcfd399c7b66da42424057d987f013b298b3735bb904d5efc6ff36bc6'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
