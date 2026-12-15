@@ -18,11 +18,11 @@ public static partial class AiClosedContentRecognizersV1
     private const string Number = @"[-+]?[0-9](?:[0-9.,  ]*[0-9])?";
 
     /// <summary>A number with an optional ".-" ending and an optional magnitude word ("5 bin").</summary>
-    private const string Amount = Number + @"(?:[.,]-)?(?:['\u2019]\p{L}{1,4})?(?:\s?(?:bin|milyon|milyar)(?![\p{L}]))?";
+    private const string Amount = Number + @"(?:\s?(?:k|bin|milyon|milyar|mn)(?![\p{L}])(?:\s?" + Number + @")?)?(?:[.,]-)?(?:['\u2019]\p{L}{1,4})?";
 
     /// <summary>Case and derivational endings a currency word or code takes, with or without an apostrophe ("TL'lik", "liraya").</summary>
     private const string CurrencySuffix =
-        @"(?:['\u2019]?(?:lik|luk|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|nin|nun|in|un|i|u|e|a))?";
+        @"(?:['\u2019]?(?:lari|leri|larla|lerle|lar|ler|lik|luk|yla|yle|la|le|nin|nun|si|su|yi|yu|ya|ye|dan|den|tan|ten|da|de|ta|te|in|un|i|u|e|a)){0,2}";
 
     private const string CurrencyWord =
         @"(?:y?tl|try|usd|eur|gbp|(?:turk\s+)?lira|dolar|euro|avro|sterlin)" + CurrencySuffix + @"(?![\p{L}])";
@@ -102,8 +102,8 @@ public static partial class AiClosedContentRecognizersV1
     }
 
     /// <summary>Masks every recognizable value of every closed type; the rest of the text is returned unchanged.</summary>
-    public static string Mask(string text, AiEgressContentSwitchesV1 switches, Func<string, string> token,
-        IReadOnlyCollection<string>? structuralTerms = null)
+    /// <remarks>Declared structural terms never reach masking; they only exempt catalog strings in the residual check.</remarks>
+    public static string Mask(string text, AiEgressContentSwitchesV1 switches, Func<string, string> token)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(switches);
@@ -112,7 +112,7 @@ public static partial class AiClosedContentRecognizersV1
         foreach (var type in Order.Where(switches.Closed.Contains))
         {
             foreach (var (pattern, group) in Recognizers(type))
-                result = Replace(result, pattern, group, token, structuralTerms);
+                result = Replace(result, pattern, group, token, null);
         }
 
         return result;

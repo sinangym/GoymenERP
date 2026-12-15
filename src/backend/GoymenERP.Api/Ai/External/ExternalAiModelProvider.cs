@@ -188,6 +188,15 @@ public sealed class ExternalAiModelProvider(
         return released;
     }
 
+    /// <summary>
+    /// The user content is model input, not HTML: Turkish letters and punctuation stay as they are, so the gate reads the
+    /// question itself and never an escape sequence (which could look like a code or hide a value).
+    /// </summary>
+    private static readonly JsonSerializerOptions UserContentJsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     private static string BuildUserContent(string question, IReadOnlyList<AiModelToolV1> tools)
     {
         var toolArray = new JsonArray();
@@ -207,7 +216,7 @@ public sealed class ExternalAiModelProvider(
             });
         }
 
-        return new JsonObject { ["question"] = question, ["tools"] = toolArray }.ToJsonString();
+        return new JsonObject { ["question"] = question, ["tools"] = toolArray }.ToJsonString(UserContentJsonOptions);
     }
 
     /// <summary>Strict reader for the only accepted output shape. Anything else is a malformed plan, never a guess.</summary>

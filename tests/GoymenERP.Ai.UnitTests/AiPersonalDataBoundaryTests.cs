@@ -295,6 +295,22 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("SENTETIK 100 YTL eski fiyat", "100")]
     [InlineData("SENTETIK 200 euroya alındı", "200")]
     [InlineData("SENTETIK 300'lük tutar", "300")]
+    [InlineData("SENTETIK 1.250'lik tutar", "1.250")]
+    [InlineData("SENTETIK 1.250 YTL", "1.250")]
+    [InlineData("SENTETIK 40 liranın yarısı", "40")]
+    [InlineData("SENTETIK 40 lirada kaldı", "40")]
+    [InlineData("SENTETIK 40 liralar", "40")]
+    [InlineData("SENTETIK 40 liraları", "40")]
+    [InlineData("SENTETIK 40 liralarla", "40")]
+    [InlineData("SENTETIK 40 lirayla", "40")]
+    [InlineData("SENTETIK 40 doların", "40")]
+    [InlineData("SENTETIK 40 dolarla", "40")]
+    [InlineData("SENTETIK 40 euroluk", "40")]
+    [InlineData("SENTETIK 40 euronun", "40")]
+    [InlineData("SENTETIK 40 avroluk", "40")]
+    [InlineData("SENTETIK 40 sterlinlik", "40")]
+    [InlineData("SENTETIK 2 bin 500 TL", "2 bin")]
+    [InlineData("SENTETIK 10K TL", "10")]
     public void A_closed_amount_is_masked_in_its_written_and_signed_forms(string text, string value)
     {
         using var session = Session(AiEgressContentTypeV1.Amount);
@@ -348,6 +364,8 @@ public sealed class AiPersonalDataBoundaryTests
         session.DeclareStructuralTerms(["1", "900"]);
 
         Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("{\"question\":\"SENTETIK 900 TL\",\"version\":\"1\"}").Findings);
+        // A declared term never hides a value from masking, whatever the order of the calls.
+        Assert.DoesNotContain("900", session.MaskFreeText("SENTETIK 900 TL"), StringComparison.Ordinal);
         Assert.Contains(AiPersonalDataKindV1.ClosedContentValue, session.Inspect("SENTETIK toplam 900").Findings);
         Assert.DoesNotContain("900", session.MaskFreeText("SENTETIK toplam 900"), StringComparison.Ordinal);
     }
@@ -428,6 +446,7 @@ public sealed class AiPersonalDataBoundaryTests
     [InlineData("Hesap 12.345.678 901")]
     [InlineData("123 45.678 901")]
     [InlineData("532 1.234 567")]
+    [InlineData("12.345 67 89")]
     public void Plain_groups_mixed_with_formatted_ones_are_a_number(string run)
     {
         using var session = Session();
