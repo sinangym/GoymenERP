@@ -191,7 +191,7 @@ public sealed class AiExternalStructuredModelTests
         harness.Options.Providers.Add(Entry("sentetik-yedek", AiExternalProtocolsV1.OpenAiChatCompletions));
         harness.Options.FallbackProvider = "sentetik-yedek";
         using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
-            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.Margin], "SENTETIK-POLICY"));
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.FreeText], "SENTETIK-POLICY"));
 
         var result = await harness.Model().ExtractAsync(Request("SENTETIK"), session);
 
