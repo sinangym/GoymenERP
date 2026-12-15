@@ -179,7 +179,7 @@ public static class AiNormalFormFallbackV1
         }
         catch (Exception exception)
         {
-            // Only the failure type is recorded; no content, value or provider body (AI-D75, AI-D78).
+            // Only the failure kind is recorded; no content, value or provider body (AI-D75, AI-D78).
             logger?.LogWarning("AI step failed ({FailureKind}); continuing with the normal form.", FailureKindOf(exception));
             return null;
         }
@@ -192,6 +192,8 @@ public static class AiNormalFormFallbackV1
     public static string FailureKindOf(Exception exception) => exception switch
     {
         TimeoutException => "timeout",
+        // An HttpClient timeout arrives as a cancellation that wraps a TimeoutException.
+        OperationCanceledException { InnerException: TimeoutException } => "timeout",
         OperationCanceledException => "cancelled",
         HttpRequestException => "transport",
         System.Text.Json.JsonException => "payload",

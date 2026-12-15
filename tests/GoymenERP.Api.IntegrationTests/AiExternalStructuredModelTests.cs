@@ -29,6 +29,20 @@ public sealed class AiExternalStructuredModelTests
     };
 
     [Fact]
+    public void A_string_kind_value_that_does_not_read_as_a_string_is_refused_not_copied()
+    {
+        using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+            AiEgressContentSwitchesV1.AllOpen("SENTETIK-POLICY"));
+        // A value built in code (not parsed) can be string-kind on the wire without being a string inside.
+        var built = new JsonObject { ["id"] = JsonValue.Create(Guid.Parse("11111111-2222-3333-4444-555555555555")) };
+        Assert.Equal(JsonValueKind.String, built["id"]!.GetValueKind());
+
+        Assert.False(ExternalAiAnswerComposer.Mask(built, session, out _));
+        Assert.True(ExternalAiAnswerComposer.Mask(JsonNode.Parse("{\"id\":\"SENTETIK\"}"), session, out var parsed));
+        Assert.Equal("{\"id\":\"SENTETIK\"}", parsed!.ToJsonString());
+    }
+
+    [Fact]
     public async Task The_openai_call_asks_for_a_strict_json_schema_no_storage_and_restores_tokens_on_the_server()
     {
         var harness = new Harness(AiExternalProtocolsV1.OpenAiChatCompletions);

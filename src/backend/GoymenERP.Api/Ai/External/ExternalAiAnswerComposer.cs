@@ -103,7 +103,7 @@ public sealed class ExternalAiAnswerComposer(
         return Mask(node, session, out var masked) ? masked?.ToJsonString() ?? "null" : null;
     }
 
-    private static bool Mask(JsonNode? node, AiPersonalDataMaskingSessionV1 session, out JsonNode? masked)
+    internal static bool Mask(JsonNode? node, AiPersonalDataMaskingSessionV1 session, out JsonNode? masked)
     {
         masked = null;
         switch (node)
@@ -134,6 +134,9 @@ public sealed class ExternalAiAnswerComposer(
                 if (text is null) return false;
                 masked = JsonValue.Create(text);
                 return true;
+            case JsonValue value when value.GetValueKind() == JsonValueKind.String:
+                // A string-kind value that does not read as a string is never copied unmasked: refuse.
+                return false;
             default:
                 masked = node?.DeepClone();
                 return true;
