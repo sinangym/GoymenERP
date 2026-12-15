@@ -54,7 +54,7 @@ public sealed record CustomerInstrumentAuditEnvelopes(
 /// the face value in a command result, a replay, the list and the detail — is shown only with a fresh
 /// <c>ReadCustomerInstrumentAmount</c>.
 /// </summary>
-public sealed class CustomerInstrumentService(
+public sealed partial class CustomerInstrumentService(
     FinanceDbContext dbContext,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -70,7 +70,7 @@ public sealed class CustomerInstrumentService(
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
     IFinanceBankTransactionEvidenceV1? bankEvidence = null,
-    IFinancePartyAccountPortV2? supplierParties = null) : ICustomerInstrumentService
+    IFinancePartyAccountPortV2? supplierParties = null) : ICustomerInstrumentService, ICustomerInstrumentListReader
 {
     public const string ReceiveCommand = "finance.customer-instrument.receive";
     public const string StatusChangeCommand = "finance.customer-instrument.status-change";
@@ -1076,54 +1076,13 @@ public sealed class CustomerInstrumentService(
         params ValidationIssue[] issues) =>
         new CustomerInstrumentBulkSettleResult(outcome, context.CompanyId, [], false, context.CorrelationId, issues);
 
-    public async Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!SameContext(context))
-        {
-            return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Denied, null);
-        }
-
-        var read = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
-        if (read != PermissionDecision.Allowed || !SameContext(context))
-        {
-            return new ReadResult<CustomerInstrumentPage>(ReadRefusal(read), null);
-        }
-
-        var query = dbContext.CustomerInstruments.AsNoTracking();
-        if (cursor is not null)
-        {
-            if (DraftListCursor.Decode(cursor, context.CompanyId, DraftListCursor.InstrumentOrdering) is not { } after)
-            {
-                return new ReadResult<CustomerInstrumentPage>(ReadOutcome.NotFound, null);
-            }
-
-            var afterReceivedAtUtc = after.CreatedAtUtc;
-            var afterId = after.Id;
-            query = query.Where(row => row.ReceivedAtUtc < afterReceivedAtUtc
-                || (row.ReceivedAtUtc == afterReceivedAtUtc && row.Id.CompareTo(afterId) < 0));
-        }
-
-        var rows = await query
-            .OrderByDescending(row => row.ReceivedAtUtc).ThenByDescending(row => row.Id)
-            .Take(ListPageSize + 1)
-            .ToListAsync(cancellationToken);
-        var amount = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, null, cancellationToken);
-        var again = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstruments, null, cancellationToken);
-        if (again != PermissionDecision.Allowed || !SameContext(context))
-        {
-            return new ReadResult<CustomerInstrumentPage>(ReadRefusal(again), null);
-        }
-
-        var page = rows.Take(ListPageSize).ToList();
-        var next = rows.Count > ListPageSize
-            ? DraftListCursor.Encode(context.CompanyId, page[^1].ReceivedAtUtc, page[^1].Id, DraftListCursor.InstrumentOrdering)
-            : null;
-        return new ReadResult<CustomerInstrumentPage>(ReadOutcome.Found, new CustomerInstrumentPage(context.CompanyId,
-            [.. page.Select(row => View(row, Disclosure(amount)))], next));
-    }
+    /// <summary>
+    /// The unfiltered portfolio (H-4: the same read as the filtered one, with no filter). #1377 review P2-1 (b): its internal
+    /// callers walk pages (the AI tool) and never show the footer, so it is read WITHOUT one (empty totals).
+    /// </summary>
+    public Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
+        CancellationToken cancellationToken) =>
+        ListPageAuthorizedAsync(context, CustomerInstrumentListFilter.None, cursor, cancellationToken);
 
     public async Task<ReadResult<CustomerInstrumentDetail>> DetailAuthorizedAsync(FinanceContext context,
         Guid instrumentId, CancellationToken cancellationToken)

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, useRoutes } from 'react-router'
 import { FINANCE_CAPABILITY, FINANCE_ROUTE, portfolioInstrumentPath } from './capabilities'
 import { financeRoutes } from './financeRoutes'
-import { detailBody, instrumentBody, INSTRUMENT_ID } from './customerInstrumentFixtures'
+import { detailBody, instrumentBody, instrumentPageBody, INSTRUMENT_ID } from './customerInstrumentFixtures'
 import { PORTFOLIO_TITLE } from './customerInstrumentText'
 import { COMPANY_A, renderFinance, shellFor } from './testHarness'
 
@@ -41,7 +41,7 @@ describe('CustomerInstrumentPortfolioPage route', () => {
       }
       if (url.includes('/finance/customer-instruments/risk?')) return new Response(null, { status: 403 })
       if (url.endsWith('/finance/customer-instruments')) {
-        return new Response(JSON.stringify({ companyId: COMPANY_A, items: [instrumentBody()], nextCursor: null }),
+        return new Response(JSON.stringify(instrumentPageBody(COMPANY_A)),
           { status: 200 })
       }
       throw new Error(`Unexpected request: ${url}`)

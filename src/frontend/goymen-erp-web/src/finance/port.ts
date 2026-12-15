@@ -38,6 +38,7 @@ import type {
   CustomerInstrumentOverdueEndorsementRequest,
   ReleaseCustomerInstrumentAllocationRequest,
   CustomerInstrumentReceiveRequest,
+  CustomerInstrumentListFilter,
   CustomerInstrumentRiskRequest,
   CustomerInstrumentStatusChangeRequest,
 } from './customerInstrumentContract'
@@ -97,10 +98,13 @@ export interface FinanceReceiptPort {
   pendingPaymentReversals(scope: FinanceScope, signal: AbortSignal): Promise<PortReply>
   paymentReversalProposal(scope: FinanceScope, proposalId: string, signal: AbortSignal): Promise<PortReply>
 
-  /** DEC-FIN-016: `GET /finance/customer-instruments?cursor=` → `ReadResult<CustomerInstrumentPage>`. */
+  /**
+   * DEC-FIN-016: `GET /finance/customer-instruments?cursor=` → `ReadResult<CustomerInstrumentPage>`. H-4: the optional
+   * `dueFrom`, `dueTo`, `status` and `bankName` filters are applied by the server, which also sends the footer.
+   */
   listCustomerInstruments(
     scope: FinanceScope,
-    request: { readonly cursor: string | null },
+    request: { readonly cursor: string | null; readonly filter: CustomerInstrumentListFilter },
     signal: AbortSignal,
   ): Promise<PortReply>
   /** DEC-FIN-016: `GET /finance/customer-instruments/{id}` → `ReadResult<CustomerInstrumentDetail>`. */

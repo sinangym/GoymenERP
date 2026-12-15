@@ -62,6 +62,7 @@ export const COLUMN = {
   kind: 'Tür',
   serial: 'Seri / belge no',
   drawer: 'Keşideci / borçlu',
+  bank: 'Banka',
   dueOn: 'Vade',
   amount: 'Tutar',
   currency: 'Para birimi',
@@ -305,3 +306,55 @@ export const RELEASE_KIND_LABEL: Readonly<Record<'Command' | 'Dishonour' | 'Invo
   Dishonour: 'Karşılıksız — ters kayıtla geri alındı',
   InvoiceCancellation: 'Fatura iptaliyle geri alındı',
 }
+
+// ---------------------------------------------------------------------------------
+// H-4: the list's server-side filters, its footer and the portfolio slips (bordro PDF).
+// ---------------------------------------------------------------------------------
+
+export const LIST_TABLE_LABEL = 'Müşteri çek ve senetleri'
+export const PORTFOLIO_FILTERED_SUBJECT = 'çek/senet listesi'
+
+export const LIST_FILTER = {
+  title: 'Listeyi filtrele',
+  dueFrom: 'Vade başlangıcı',
+  dueTo: 'Vade bitişi',
+  status: 'Durum',
+  statusAll: 'Tüm durumlar',
+  bank: 'Banka adı içerir',
+  apply: 'Filtrele',
+  clear: 'Filtreyi temizle',
+  invalidRange: 'Vade başlangıcı vade bitişinden sonra olamaz.',
+  invalidDate: 'Vade tarihlerini eksiksiz girin.',
+  active: 'Filtre uygulandı; liste ve toplamlar sunucuda süzüldü.',
+} as const
+
+export const LIST_FOOTER = {
+  title: 'Liste toplamı',
+  label: 'Para birimine göre liste toplamı',
+  currency: 'Para birimi',
+  count: 'Evrak sayısı',
+  amount: 'Tutar toplamı',
+  remaining: 'Kalan (tahsil edilmemiş)',
+  notice: 'Toplamlar sunucudan gelir ve filtreye uyan bütün evrakları kapsar (yalnız bu sayfayı değil). Kalan; portföyde, '
+    + 'bankada, karşılıksız/protestolu ve ciroda henüz ödenmemiş evrakların müşteri risk ekranındaki evraklı risk tutarıdır. '
+    + 'Açılışta ters kaydı yapılmış evraklar listede görünür ama toplamlara yalnız o durumla filtrelendiğinde girer.',
+} as const
+
+export const SLIP = {
+  title: 'Bordro yazdır',
+  notice: 'Giriş bordrosu aralıkta müşteriden alınan ve bankadan portföye geri alınan evrakları; çıkış bordrosu ciro '
+    + 'edilen, bankaya tahsile verilen ve müşteriye iade edilen evrakları hareket tarihine göre listeler. Tahsil edilen '
+    + 'evraklar ve açılışta devreden evraklar bordroya girmez.',
+  from: 'Hareket tarihi başlangıcı',
+  to: 'Hareket tarihi bitişi',
+  entry: 'Çek Giriş Bordrosu',
+  exit: 'Çek Çıkış Bordrosu',
+  busy: 'Bordro hazırlanıyor…',
+  invalid: 'Geçerli bir hareket tarihi aralığı seçin (başlangıç bitişten sonra olamaz).',
+  saved: (fileName: string) => `Bordro indirildi: ${fileName}`,
+  denied: 'Bordroyu görme yetkiniz yok.',
+  unauthenticated: 'Oturum sonlandı; yeniden giriş yapın.',
+  tooMany: 'Aralıkta tek bordroya sığmayacak kadar çok hareket var; aralığı daraltın.',
+  unavailable: 'Bordro şu anda hazırlanamıyor; kısa süre sonra tekrar deneyin.',
+  failed: 'Bordro alınamadı; bağlantıyı kontrol edip tekrar deneyin.',
+} as const

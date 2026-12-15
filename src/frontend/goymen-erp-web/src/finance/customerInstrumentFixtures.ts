@@ -43,6 +43,27 @@ export function instrumentBody(overrides: Record<string, unknown> = {}): Record<
   }
 }
 
+/** H-4: one footer line as the server sends it (SENTETIK; the screen never computes it). */
+export function instrumentTotalBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    currencyId: INSTRUMENT_CURRENCY,
+    count: 1,
+    amount: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } },
+    remaining: { disclosure: 'Visible', money: { amount: '1000.00', currencyId: INSTRUMENT_CURRENCY } },
+    ...overrides,
+  }
+}
+
+/** H-4: a list page with its footer (`totals`), as the server sends it. */
+export function instrumentPageBody(
+  companyId: string,
+  items: readonly Record<string, unknown>[] = [instrumentBody()],
+  totals: readonly Record<string, unknown>[] = [instrumentTotalBody()],
+  nextCursor: string | null = null,
+): Record<string, unknown> {
+  return { companyId, items, nextCursor, totals }
+}
+
 export function movementBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     version: '1',

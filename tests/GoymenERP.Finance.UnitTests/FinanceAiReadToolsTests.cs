@@ -561,7 +561,7 @@ public sealed class FinanceAiReadToolsTests
         public Task<ReadResult<CustomerInstrumentPage>> ListAuthorizedAsync(FinanceContext context, string? cursor,
             CancellationToken cancellationToken) =>
             Task.FromResult(Outcome == ReadOutcome.Found
-                ? new ReadResult<CustomerInstrumentPage>(ReadOutcome.Found, new CustomerInstrumentPage(context.CompanyId, rows, null))
+                ? new ReadResult<CustomerInstrumentPage>(ReadOutcome.Found, new CustomerInstrumentPage(context.CompanyId, rows, null, []))
                 : new ReadResult<CustomerInstrumentPage>(Outcome, null));
 
         public Task<CustomerInstrumentCommandResult> ReceiveAsync(FinanceContext context, CommandMetadata metadata,

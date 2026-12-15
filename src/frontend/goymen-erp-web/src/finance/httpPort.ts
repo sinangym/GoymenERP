@@ -15,7 +15,7 @@
  * | `proposeBankAccountIbanChange` | `POST …/{accountId}/iban-change` with `Idempotency-Key` (D4) |
  * | `approveBankAccountIbanChange` | `POST …/{accountId}/iban-change/approval` with `Idempotency-Key` (D4) |
  * | `setBankAccountCode` | `POST …/{accountId}/code` with `Idempotency-Key` (YOL-D118, one step) |
- * | `listCustomerInstruments` / `customerInstrumentDetail` | `GET /finance/customer-instruments[/{id}]` (DEC-FIN-016) |
+ * | `listCustomerInstruments` / `customerInstrumentDetail` | `GET /finance/customer-instruments[/{id}]` (DEC-FIN-016; H-4 `?dueFrom&dueTo&status&bankName`) |
  * | `customerInstrumentRisk` | `GET /finance/customer-instruments/risk?asOf=[&partyId&companyAccountId]` (read-only) |
  * | `partyLedger` | `GET /finance/party-ledger?partyId&companyAccountId&from&to` (read-only; 400 / 422 as refusals) |
  * | `partyBalance` | `GET /finance/party-balance?partyId&companyAccountId` (read-only, F1b / API-04) |
@@ -286,6 +286,11 @@ export function createHttpFinancePort(): FinanceReceiptPort {
     listCustomerInstruments: (scope, request, signal) => {
       const params = new URLSearchParams()
       if (request.cursor !== null) params.set('cursor', request.cursor)
+      // H-4: only the filters in force travel; the server applies them and sends the footer.
+      if (request.filter.dueFrom !== null) params.set('dueFrom', request.filter.dueFrom)
+      if (request.filter.dueTo !== null) params.set('dueTo', request.filter.dueTo)
+      if (request.filter.status !== null) params.set('status', request.filter.status)
+      if (request.filter.bankName !== null) params.set('bankName', request.filter.bankName)
       const query = params.toString()
       return read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}${query === '' ? '' : `?${query}`}`, scope, signal)
     },
