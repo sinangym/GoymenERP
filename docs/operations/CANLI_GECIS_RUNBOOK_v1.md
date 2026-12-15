@@ -3,7 +3,8 @@
 - Tarih: 15 Aralık 2026
 - İş paketi: `docs/delivery/KAPANIS_PLANI_v1.md` İP-10 (P33-02, P33-06, P33-11, P2-3)
 - Dayandığı kararlar: YOL-D56, YOL-D64, YOL-D66; ayrıca YOL-D58, YOL-D67, YOL-D87, YOL-D88, YOL-D89, YOL-D94,
-  YOL-D140, GOV-D21, bu belgenin SINAN-CEVAP yanıtları ve bu belgede adı geçen diğer kararlar.
+  YOL-D140, GOV-D21, YOL-D145–YOL-D159 (`docs/decisions/SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md`) ve bu
+  belgede adı geçen diğer kararlar.
 - İlgili belgeler: `docs/operations/CANLI_ORTAM_KURULUM_REHBERI_v1.md`,
   `docs/operations/YEDEK_GERI_YUKLEME_RUNBOOK_v1.md`, `docs/operations/veri/acilis_sablonlari/README.md`,
   `docs/migration/CUTOVER_RUNBOOK.md`, `docs/delivery/CANLI_ONCESI_BIRLESIK_IS_LISTESI_v1.md` §1.
@@ -13,11 +14,18 @@
 > Bu belge onlara dayanır. Bu belgenin PR'ı (#1439), #1438 `main`'e girmeden merge edilmez.
 
 Bu belge karar üretmez. Karar dosyalarında olmayan her nokta ya "Uygulama ayrıntısı (geri alınabilir)" diye
-işaretlidir ya da §15'te `NEEDS-SINAN` olarak yazılıdır. Çelişkide karar dosyası geçerlidir.
+işaretlidir ya da `NEEDS-SINAN` olarak Issue #1189'a yazılır (§15). Çelişkide karar dosyası geçerlidir.
 
-Bu runbook için sorulan `NEEDS-SINAN` listesi Issue #1189 yorum 7737784337'dedir. Yanıtlar üç turda geldi ve
-ilgili bölümlere işlendi: SINAN-CEVAP 7737898818 (1. tur), 7737949198 (2. tur), 7737992822 (3. tur). Madde
-numaraları ("md.") o listedeki numaralardır.
+Bu runbook için sorulan `NEEDS-SINAN` listesi Issue #1189 yorum 7737784337'dedir. Yanıtlar dört turda geldi,
+`SINAN_KARARLARI_2026-12-15_CANLI_GECIS.md` dosyasına YOL-D145–YOL-D159 olarak yazıldı ve ilgili bölümlere
+işlendi. Madde numaraları ("md.") o listedeki numaralardır.
+
+| Tur | SINAN-CEVAP yorumu | Kararlar |
+|---|---|---|
+| 1 | 7737898818 (md. 1 saat kısmı, 2, 3, 8) | YOL-D145–YOL-D148 |
+| 2 | 7737949198 (md. 4, 5, 7, 10) | YOL-D149–YOL-D152 |
+| 3 | 7737992822 (e-Belge geri dönüşü, CUTOVER_RUNBOOK md. 9, md. 9, 11) | YOL-D153–YOL-D156 |
+| 4 | 7738382321 (md. 1 saat planı, 6, 12) | YOL-D157–YOL-D159 |
 
 Depo herkese açıktır. Bu belgede firma adı, tutar, adres veya parola yoktur. Kişi adı yalnız karar kaynağı
 gösteriminde (`SINAN-CEVAP`, `NEEDS-SINAN`) geçer. Kişi–rol ve kişi–nöbet eşlemesi depoya girmez (YOL-D87); depo
@@ -40,27 +48,34 @@ kabulü tamamlanınca aynı runbook'la eklenir (YOL-D56).
 | 21–30 Aralık 2026 | UAT (önce prova-1 verisiyle) | YOL-D88 |
 | En geç 23 Aralık 2026 | Gerçek Mikro dökümleri gelir | YOL-D89 |
 | 26–27 Aralık 2026 | Prova-2 (gerçek döküm, Mikro mutabakatı). Merge yok. | YOL-D87, YOL-D94, YOL-D140 |
-| 27 Aralık 2026'dan sonra | Yeni cari/ürün kartı açma dondurulur; zorunlu kartlar istisna listesine | SINAN-CEVAP 7737949198 md. 4 |
+| 27 Aralık 2026'dan sonra | Yeni cari/ürün kartı açma dondurulur; zorunlu kartlar istisna listesine | YOL-D149 |
 | 28–29 Aralık 2026 | Gerekirse düzeltilmiş prova-3 (GM seçer) | YOL-D94 |
 | 28–30 Aralık 2026 | Yalnız prova-2 bulgularının düzeltmesi | YOL-D140 |
 | 30 Aralık 2026 | Yedek geçici istisnasının son tarihi | YOL-D90, YOL-D97 |
-| 31 Aralık 2026, 18:00 | Mevcut sistemde ve Mikro'da 2026 kayıt girişi durur; döküm akşam alınır | SINAN-CEVAP 7737898818 md. 1 |
+| 31 Aralık 2026, 18:00 | Mevcut sistemde ve Mikro'da 2026 kayıt girişi durur | YOL-D147 |
 | 31 Aralık akşamı – 3 Ocak 2027 | Geçiş (cutover); açılış bakiyeleri 31.12.2026 itibarıyla | YOL-D87 |
-| 1 Ocak 2027 | Açılış stok sayımı (depo ekibi; muhasebeden bir imzacı) | SINAN-CEVAP 7737898818 md. 2 |
-| 3 Ocak 2027 akşamı | "Devam/dur" kararı: Genel Müdür | YOL-D87 |
+| 31 Aralık 2026, 18:00–22:00 | Final döküm | YOL-D157 |
+| 1 Ocak 2027 sabah | Açılış stok sayımı (depo ekibi; muhasebeden bir imzacı) | YOL-D148, YOL-D157 |
+| 1 Ocak 2027 öğleden sonra | Kart ve bakiye yüklemesi | YOL-D157 |
+| 2 Ocak 2027 | Mutabakat ve farkların kapatılması | YOL-D157 |
+| 3 Ocak 2027 | Kritik senaryo kontrolü | YOL-D157 |
+| 3 Ocak 2027, 18:00 | "Devam/dur" kararı: Genel Müdür | YOL-D87, YOL-D157 |
 | 4 Ocak 2027 | ERP günlük kullanıma girer | YOL-D87 |
 | 4–15 Ocak 2027 (iş günleri) | Destek nöbeti | YOL-D64, YOL-D87 |
-| 15 Ocak 2027 | Geri dönüşün son günü; geç devir penceresinin kapanışı | SINAN-CEVAP 7737949198 md. 2, md. 10 |
-| 2027 sonuna kadar | Başarılı canlıdan sonra mevcut sistem salt okunur | SINAN-CEVAP 7737992822 (CUTOVER_RUNBOOK md. 9 sorusu) |
+| 15 Ocak 2027 | Geri dönüşün son günü; geç devir penceresinin kapanışı | YOL-D150, YOL-D152 |
+| 2027 sonuna kadar | Başarılı canlıdan sonra mevcut sistem salt okunur | YOL-D154 |
+| Yalnız durdurma halinde: 1 Şubat 2027 | Yeni açılış, 31.01.2027 bakiyeleriyle; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez | YOL-D158 |
 
-Geçişte uygulanan hedefler (YOL-D64, YOL-D87, YOL-D97). Bunlar geçişin kabul ölçütüdür; `OPEN-017`'yi kapatmaz
-(§15):
+Geçişte uygulanan hedefler (YOL-D64, YOL-D87, YOL-D97, YOL-D159). Bunlar geçişin kabul ölçütüdür; `OPEN-017`'yi
+kapatmaz (§15):
 
-- Para ve adette fark toleransı **0**; kg'de kantar politikası geçerlidir (Ayarlar değeri açık, §15 md. 12).
+- Para ve adette fark toleransı **0** (YOL-D64). Açılış stok kg mutabakatında da tolerans **0**'dır: açılış sayıma
+  dayanır; Mikro ile fark varsa sayım esas alınır, fark gerekçesiyle kayda yazılır; Ayarlar'da tolerans 0 olur
+  (YOL-D159).
 - RTO 4 saat. RPO sunucu arızasında 15 dakikadır; tesis kaybında en çok bir haftalık veri kaybı kabul edilmiştir.
   `OPEN-017`'ye göre RPO/RTO hâlâ geçici varsayımdır; gerçek geri yükleme ölçümüyle kilitlenmesi açıktır.
 - Durdurma koşulları: açıklanamayan para farkı, kritik yetki ihlali, geri yükleme (restore) başarısızlığı.
-  Durdurma halinde Şubat başına kadar Mikro'da devam edilir (YOL-D87).
+  Durdurma halinde Mikro'da devam edilir; yeni açılış 1 Şubat 2027'dir (YOL-D87, YOL-D158; §10).
 
 ## 2. Roller ve sahipler
 
@@ -70,13 +85,13 @@ paketindedir (ROL-D30) ve depo dışındadır.
 | Rol | Bu runbook'taki görevi |
 |---|---|
 | Proje sahibi | Takvim, UAT son kararı, canlı (production) aktivasyonu, rol paketi onayı, `OPEN-*` kapatma, bütün insan kapıları (YOL-D67, ROL-D30) |
-| Proje sorumlusu | Prova raporlarını hazırlar ve imzalar (SINAN-CEVAP 7737898818 md. 3); geçici istisna listesini tutar (aynı yanıt md. 8). Kişi eşlemesi depo dışındadır. |
-| Genel Müdür (GM) | Cari ve stok açılış dosyası onayı; prova "tamam" kararı (SINAN-CEVAP 7737898818 md. 3); prova-2 başarısızsa erteleme/prova-3 seçimi; 3 Ocak "devam/dur"; destek döneminde durdurma (ROL-D32, YOL-D94, YOL-D87) |
+| Proje sorumlusu | Prova raporlarını hazırlar ve imzalar (YOL-D145); geçici istisna listesini tutar (YOL-D146). Kişi eşlemesi depo dışındadır. |
+| Genel Müdür (GM) | Cari ve stok açılış dosyası onayı; prova "tamam" kararı (YOL-D145); prova-2 başarısızsa erteleme/prova-3 seçimi; 3 Ocak "devam/dur"; destek döneminde durdurma (ROL-D32, YOL-D94, YOL-D87) |
 | Finans Müdürü (FINM) | Finans açılış onayı; cari ve stok açılış dosyasında GM'nin yedek onaycısı (ROL-D41, ROL-D45, FNS-D23) |
 | Muhasebe Müdürü (MUHM) | Cari açılış dosyasını hazırlar ve yükler; maliyet dosyasında onaycı (hazırlayan değilse) (ROL-D41) |
 | Muhasebe (MUH) | Açılış stok maliyetini hazırlar; 150/153 mutabakatı (ROL-D41, YOL-D92) |
 | Operasyon Müdürü (OPM) | Açılış stok sayımını kaydeder (ROL-D41) |
-| Depo ekibi | 1 Ocak açılış sayımını yapar (SINAN-CEVAP 7737898818 md. 2) |
+| Depo ekibi | 1 Ocak açılış sayımını yapar; muhasebeden biri tutanağı imzalar (YOL-D148) |
 | Finans (FIN) | Finans açılış bakiyelerini önerir (ROL-D41 (b)); açık alacak, açık borç ve çek/senet dosyalarını Açılış bakiyeleri ekranında önizler ve gönderir (şablon README'si, YOL-D117) |
 | Sistem yöneticisi yedeği (SYS yedeği) | Yükleme desteği; destek döneminde koordinatör (YOL-D87) |
 | BT sorumlusu | Sunucu, test ortamı, VPN, yedek, geri yükleme, ortam ayarları (YOL-D90) |
@@ -116,7 +131,7 @@ açılış dosyası partisi.
    uygulanır (YOL-D140).
 9. Gerçek veriyle mutabakat raporu depo dışında üretilir ve proje sahibine depo dışında verilir (YOL-D125).
 10. Açılış kayıtları Mikro aktarım dosyalarına girmez; Mikro 2027 açılışını kendi devir fişiyle yapar
-    (SINAN-CEVAP 7737992822 md. 11).
+    (YOL-D156).
 
 ## 4. Kurulum ön şartları ve açılış verisi yükleme sırası
 
@@ -158,13 +173,13 @@ uygulama ayrıntısıdır; gerçek atama ROL-D30 paketindedir.
 | 10 | Kasa/banka bakiyesi | Finans › Açılış bakiyeleri, tek tek | FIN → FINM | Cari için tek tutarlı bakiye girilmez (YOL-D113); FNS-D23 |
 | 11 | Müşteri kredi limiti (`Limitler`) | Finans › Kredi limitleri (`/finans/kredi-limitleri`) | Hazırlayan → yetkili onaycı | `creditLimit = 0` satırı kayıt yazmaz, limit tanımsız demektir (YOL-D76, YOL-D85) |
 | 12 | Muhasebe açılış fişi (150/153) | Muhasebe › Normal fiş (`/muhasebe/normal-fisler/yeni`) | MUH → MUHM | §4.1 K2 şartı; stok değeriyle karşılaştırılır (YOL-D92) |
-| 13 | Teminatlar | Finans › Teminatlar (`/finans/teminatlar`), tek tek; cari kartının Finans paneli salt okunurdur ve bu ekrana bağlantı verir | FIN | Geçiş hafta sonu, Pazar (YOL-D79: cari kartı üzerinden, panelin bağlantısıyla açılan ekranda). |
+| 13 | Teminatlar | Cari kartının Finans paneli; panelin bağlantısıyla açılan Finans › Teminatlar (`/finans/teminatlar`), tek tek | FIN | Karar (YOL-D79): teminatlar açılış hafta sonunda "cari kartındaki Finans panelinden tek tek girilir". Panel bugün salt okunurdur; girişin panelin bağlantısıyla açılan `/finans/teminatlar` ekranında yapılması **Uygulama ayrıntısı (geri alınabilir)**'dır. Gün: Pazar (`SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md` S64). |
 | 14 | Banka kredileri | Finans › Krediler (`/finans/krediler`), tek tek | FIN → FINM | Canlının ilk haftası (YOL-D93). Açılış tarihli, eski kullandırımlı kayıt desteği doğrulanmadı: §14 A5 |
 
 Dış depo stoku (`Dis_Depo`) sistem kabul edene kadar yüklenmez (şablon README'si). Toplu geçişte girilemeyen
 kayıtlar YOL-D58'e göre geç devir penceresinden açılış tarihiyle ve "geç devir" işaretiyle girer; hazırlayan
-dışında biri onaylar. Pencere 15 Ocak'ta kapanır (SINAN-CEVAP 7737949198 md. 10). Pencere **henüz yok** (İP-07
-bekliyor); elle yol ve açık: §14 A1.
+dışında biri onaylar. Pencere 15 Ocak'ta kapanır (YOL-D152). Pencere **henüz yok** (İP-07 bekliyor); elle yol ve
+açık: §14 A1.
 
 ## 5. Mutabakat kontrolleri
 
@@ -175,6 +190,11 @@ Her prova ve geçişte aşağıdaki kontroller yapılır. İki tür ölçüm var
   (`contracts/migration/opening-templates-v1.json`) adlardır. Çıkış kodları: `0` fark yok, `1` fark var, `2`
   geçersiz girdi. Eşleşmeyen `KarsiliksizEvrak` satırları `--exceptions` ile raporda listelenir ve çıkış kodunu
   değiştirmez (YOL-D123, YOL-D125).
+- **Çıkış kodu koşu başınadır.** Araç bir koşuda dosyalardaki bütün kontrolleri karşılaştırır ve tek bir çıkış kodu
+  döner; hangi kontrolde fark olduğunu söylemez. Her kontrolün sonucu raporun (`--report`) `differences` listesinden
+  `kind` ve `measure` alanlarına göre okunur: o kontrolün `kind`/`measure` çiftinde satır yoksa kontrol tamamdır.
+  İstenirse bir kontrol (ör. stok kg) yalnız o kontrolün satırlarını içeren kendi toplam dosyalarıyla ayrı
+  çalıştırılır; o koşunun çıkış kodu yalnız o kontrolündür (Uygulama ayrıntısı, geri alınabilir).
 - **Elle:** araçla ölçülemeyen satırlar. Kanıt sütunundaki belge imzalı olarak geçiş kaydına eklenir.
 
 **Toplam dosyalarını kim üretir (Uygulama ayrıntısı, geri alınabilir):**
@@ -197,7 +217,7 @@ python3 tools/migration/reconcile_opening_totals.py --source kaynak_toplamlar.cs
 |---|---|---|---|---|
 | Cari sayısı | Araç: `counterparties` / `count` | Fark 0 | MUHM | KIM-D110 |
 | Ürün kartı sayısı | Araç: `products` / `count` | Fark 0 | Süreç sahibi | KIM-D90 |
-| Stok kg | Araç: `stock-opening-count` / `kg` (anahtar lokasyon × Mikro kodu) | Kantar politikasına göre; Ayarlar değeri açık (§15 md. 12). Değer gelene kadar araç `--tolerances` dosyası olmadan çalışır; kg farkında çıkış kodu 1 olur, her fark incelenir, kayda yazılır ve aşamayı geçip geçmeme kararı GM'ye gider (Uygulama ayrıntısı, geri alınabilir). | OPM | YOL-D64, KIM-D90 |
+| Stok kg | Araç: `stock-opening-count` / `kg` (anahtar lokasyon × Mikro kodu) | Fark 0 (YOL-D159). Açılış sayıma dayanır: Mikro ile fark varsa sayım esas alınır ve fark gerekçesiyle kayda yazılır; Ayarlar'da tolerans 0'dır. Araç `--tolerances` dosyası olmadan (tam eşitlik) çalışır; aracın normal çıkış kodu kuralı geçerlidir. | OPM | YOL-D64, YOL-D159, KIM-D90 |
 | Stok adet ve etiket | Araç: `stock-opening-count` / `pieces`, `labels` | Fark 0 | OPM | YOL-D64 |
 | Stok kg maliyeti | Araç: `stock-opening-cost` / `unitCostPerKg` | Fark 0 | MUH | YOL-D80, KIM-D100 |
 | Cari bakiyeleri | Araç: `receivables`, `payables` / `count`, `outstandingAmount` (cari × kalem türü × para birimi) | Fark 0 | FIN | YOL-D52, YOL-D107, YOL-D110 |
@@ -209,14 +229,16 @@ python3 tools/migration/reconcile_opening_totals.py --source kaynak_toplamlar.cs
 | Stok değeri ↔ 150/153 | **Elle** (sistem kontrolü henüz yok, §14 A4): Σ(kg × kg maliyeti) ↔ 150/153 açılış fişi tutarı | Fark 0 (YOL-D92 tolerans değeri 0). Kanıt: MUH hesap tablosu, MUHM imzası | MUH → MUHM | YOL-D92, KIM-D100 |
 | Dövizli kalem TL karşılığı | **Elle:** önizleme ekranındaki TL uyarı satırları (ERP TL ↔ dosyadaki Mikro TL) | Uyarı verir; her uyarı incelenir ve gerekçesi yazılır. Kanıt: FIN imzalı uyarı listesi | FIN | YOL-D105, FNS-D164 |
 
-Bir aşama ancak o aşamada koşan araç satırlarının hepsinde çıkış kodu `0` (stok kg satırı için yukarıdaki GM kararı)
-ve elle satırların hepsinde imzalı kanıt varsa tamam sayılır. Aşamaya göre koşmayan satırlar (Uygulama ayrıntısı,
-geri alınabilir):
+Bir aşama ancak o aşamada koşan araç satırlarının hepsinde fark yoksa (her kontrol için raporun `differences`
+listesinde satır yok; tek koşuda çıkış kodu `0`) ve elle satırların hepsinde imzalı kanıt varsa tamam sayılır.
+Aşamaya göre koşmayan satırlar (Uygulama ayrıntısı, geri alınabilir):
 
 - Prova-1: `cheques-notes` (çekler prova-1'de yüklenmez) ve `stock-opening-cost` (maliyet giriş ekranı yok, §14
   A3) koşmaz; prova raporunda "koşmadı" ve nedeni yazılır.
-- Prova-2 ve cutover: `credits` satırı canlının ilk haftasındaki kredi girişinden sonra koşar (YOL-D93); cutover
-  çıkışında "ilk haftaya kaldı" diye kayda yazılır.
+- Prova-2: `credits` satırı **koşmaz**. Banka kredileri canlının ilk haftasında tek tek girilir (YOL-D93); provada
+  kredi yüklenmez. Prova-2 raporunda "koşmadı" ve nedeni yazılır.
+- Cutover: `credits` satırı da koşmaz; ilk haftadaki kredi girişinden sonra koşar. Cutover çıkışında "ilk haftaya
+  kaldı" diye kayda yazılır.
 
 **Fark çıkarsa:**
 
@@ -263,16 +285,15 @@ akış provası" sayılır; Mikro mutabakatlı başarılı prova sayılmaz (YOL-
 11. BT sorumlusu: test ortamına geri yükleme denemesi yapar; süreyi RTO ile karşılaştırır
     (yedek runbook'u §6).
 12. Proje sorumlusu: prova raporunu yazar ve imzalar (süreler, hatalar, mutabakat sonucu, açık bulgular)
-    (SINAN-CEVAP 7737898818 md. 3).
+    (YOL-D145).
 
 **Çıkış kriterleri:** bütün dosyalar onaydan geçti (maliyet ekranı yoksa bu kayıtlı); §5'te prova-1'de koşan araç
 satırlarında çıkış kodu 0; geri yükleme başarılı; bulgular hata listesinde sahibiyle.
 
 **Kanıt/kayıt:** imzalı prova raporu, mutabakat raporu, geri yükleme süresi, hata listesi.
 
-**Dur/devam:** "Tamam" kararını GM verir (SINAN-CEVAP 7737898818 md. 3). Prova-1 başarısızlığı takvimi tek
-başına durdurmaz; bulgular 21–24 Aralık'ta düzeltilir (Uygulama ayrıntısı, geri alınabilir; YOL-D94 prova-1'i
-teknik prova sayar).
+**Dur/devam:** "Tamam" kararını GM verir (YOL-D145). Prova-1 başarısızlığı takvimi tek başına durdurmaz;
+bulgular 21–24 Aralık'ta düzeltilir (Uygulama ayrıntısı, geri alınabilir; YOL-D94 prova-1'i teknik prova sayar).
 
 ## 7. Eşleme düzeltmesi (21–24 Aralık 2026)
 
@@ -323,22 +344,22 @@ sorusudur ve GM'ye prova raporuyla gider.
 5. Dosya sahipleri: farkları §5'teki sırayla kapatır.
 6. BT sorumlusu: geri yükleme denemesi yapar (yedek istisnasının kapanması için de gereklidir; YOL-D90, YOL-D97).
 7. Süreç sahipleri: kritik UAT senaryolarını (para, stok, yetki) prova-2 verisiyle yeniden koşar (YOL-D88).
-8. Proje sorumlusu: prova-2 raporunu yazar, imzalar ve GM'ye verir (SINAN-CEVAP 7737898818 md. 3).
-9. 27 Aralık'tan sonra yeni kart açma dondurulur (§9.2).
+8. Proje sorumlusu: prova-2 raporunu yazar, imzalar ve GM'ye verir (YOL-D145).
+9. 27 Aralık'tan sonra yeni kart açma dondurulur (YOL-D149, §9.2).
 
-**Çıkış kriterleri:** para ve adette fark 0; kg kantar politikasına uygun; stok değeri ↔ 150/153 farkı 0; geri
-yükleme başarılı; açık P0/P1 yok.
+**Çıkış kriterleri:** para ve adette fark 0; stok kg'de fark 0 (YOL-D159: sayım esas alınır, Mikro ile fark
+gerekçesiyle kayıtlı); stok değeri ↔ 150/153 farkı 0; geri yükleme başarılı; açık P0/P1 yok.
 
 **Kanıt/kayıt:** imzalı prova-2 raporu, mutabakat raporu (proje sahibine depo dışında), §5 elle kontrol
 kanıtları, geri yükleme kaydı.
 
-**Dur/devam (GM):** "Tamam" kararını GM verir (SINAN-CEVAP 7737898818 md. 3). Prova-2 başarısızsa YOL-D64
+**Dur/devam (GM):** "Tamam" kararını GM verir (YOL-D145). Prova-2 başarısızsa YOL-D64
 durdurma kuralları uygulanır. GM prova raporuna bakarak seçer: ya 1 Ocak açılışı ertelenir ya da 28–29 Aralık'ta
 düzeltilmiş prova-3 yapılır (YOL-D94). Prova-3 aynı adımları ve aynı çıkış kriterlerini kullanır.
 
-**Prova-3 de başarısızsa** (SINAN-CEVAP 7737949198 md. 7): 1 Ocak açılışı yapılmaz; canlı Şubat başına ertelenir.
-Ocak'ta Mikro ve mevcut sistemle devam edilir; Şubat başı için yeni prova planı kurulur. Şubat tarihinin kendisi ve
-yeniden prova şartı açıktır (§15 md. 6).
+**Prova-3 de başarısızsa** (YOL-D151): 1 Ocak açılışı yapılmaz; canlı Şubat başına ertelenir. Ocak'ta Mikro ve
+mevcut sistemle devam edilir; Şubat başı için yeni prova planı kurulur. Yeni açılış 1 Şubat 2027'dir, 31.01.2027
+bakiyeleriyle; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez (YOL-D158).
 
 ## 9. İşletme kabulü (UAT), delta ve geçiş
 
@@ -372,10 +393,9 @@ listesi; günlük toplantı notları.
 **Amaç:** Prova-2 dökümünden sonra değişen veriyi canlı dosyalarına almak. Açılış verisi tek kesimle geçer
 (DEC-GOV-005, YOL-D58).
 
-**Kart dondurma (SINAN-CEVAP 7737949198 md. 4):** 27 Aralık'tan sonra Mikro'da ve mevcut sistemde yeni cari ve
-ürün kartı açılmaz. Zorunlu olanlar istisna listesine yazılır ve 31 Aralık delta
-yüklemesinde ERP'ye de açılır. Liste, proje sorumlusunun tuttuğu paylaşımlı Excel'de ayrı bir sayfadır (Uygulama
-ayrıntısı, geri alınabilir).
+**Kart dondurma (YOL-D149):** 27 Aralık'tan sonra Mikro'da ve mevcut sistemde yeni cari ve ürün kartı açılmaz.
+Zorunlu olanlar istisna listesine yazılır ve 31 Aralık delta yüklemesinde ERP'ye de açılır. Liste, proje
+sorumlusunun tuttuğu paylaşımlı Excel'de ayrı bir sayfadır (Uygulama ayrıntısı, geri alınabilir).
 
 **Giriş şartları:** prova-2 (veya prova-3) raporu imzalı; prova-2 dökümünün saati kayıtlı; kart dondurma
 duyurulmuş.
@@ -391,11 +411,12 @@ duyurulmuş.
 4. BT sorumlusu: 31.12.2026 kesimli final dökümlerin alınma saatini ve sorumlusunu kayda yazar.
 5. Claude şeridi: prova-2 bulgularının düzeltmelerini 28–30 Aralık'ta bitirir (YOL-D140).
 
-**Çıkış kriterleri:** istisna listesindeki her kart ve prova-2 dökümü ile 27 Aralık arasında açılan her kart canlı
-şablonda; listede şablona işlenmemiş satır yok; canlı
-eşleme onaylı ve etkin; final döküm saati ve sorumlusu kayıtlı.
+**Çıkış kriterleri:** istisna listesindeki her kart ve prova-2 dökümü ile 27 Aralık arasında açılan her kart
+canlı şablonda; listede şablona işlenmemiş satır yok; canlı eşleme onaylı ve etkin; final döküm saati ve sorumlusu
+kayıtlı.
 
-**Kanıt/kayıt:** kart istisna listesi (her satırda şablona işlendi işareti), döküm–dondurma arası açılan kartlar listesi, eşleme onay kaydı, final döküm kaydı.
+**Kanıt/kayıt:** kart istisna listesi (her satırda şablona işlendi işareti), döküm–dondurma arası açılan kartlar
+listesi, eşleme onay kaydı, final döküm kaydı.
 
 ### 9.3 Geçiş / cutover (31 Aralık 2026 akşamı – 3 Ocak 2027)
 
@@ -403,7 +424,7 @@ eşleme onaylı ve etkin; final döküm saati ve sorumlusu kayıtlı.
 
 **Giriş şartları:**
 
-- Prova-2 (veya prova-3) başarılı ve GM "tamam" dedi (YOL-D94, SINAN-CEVAP 7737898818 md. 3).
+- Prova-2 (veya prova-3) başarılı ve GM "tamam" dedi (YOL-D94, YOL-D145).
 - Canlı ortam kurulumu tamam ve `CANLI_ORTAM_KURULUM_REHBERI_v1.md` §7 kontrol listesi işaretli (insan kapısı).
 - Yedek geçici istisnası kapandı (YOL-D97 kapanış şartı). YOL-D90 gereği canlıdan önce harici disk kopyası ve test
   ortamına en az bir başarılı geri yükleme denemesi yapılmış olmalıdır; **yapılmadıysa YOL-D64 durdurma kuralı
@@ -414,42 +435,51 @@ eşleme onaylı ve etkin; final döküm saati ve sorumlusu kayıtlı.
 
 Geçiş hafta sonunda dosya sahibi roller (MUHM, OPM, FIN, MUH, FINM), SYS yedeği, GM ve BT çalışır (YOL-D87).
 
-**Adımlar** (gün dağılımı Uygulama ayrıntısıdır, geri alınabilir; 18:00 dışındaki saat planı açık, §15 md. 1):
+**Adımlar.** Gün ve saat planı karardır (YOL-D147, YOL-D157): 31 Aralık 18:00'de giriş durur, 18:00–22:00 final
+döküm; 1 Ocak sabah stok sayımı, öğleden sonra kart/bakiye yüklemesi; 2 Ocak mutabakat ve farklar; 3 Ocak kritik
+senaryo kontrolü, 18:00'de GM kararı. Adımların bu plan içindeki sırası ve kim yapar sütunu **Uygulama ayrıntısı
+(geri alınabilir)**'dır.
 
 1. BT sorumlusu (31 Aralık, 18:00): mevcut sistemde ve Mikro'da 2026 kayıt girişinin durduğunu teyit eder
-   (SINAN-CEVAP 7737898818 md. 1); canlı veritabanının boş kurulum yedeğini alır.
-2. BT sorumlusu (31 Aralık akşamı): 31.12.2026 kesimli Mikro ve mevcut sistem dökümlerini dosya sahiplerine verir.
-3. Depo ekibi (1 Ocak): hareket yokken açılış stok sayımını etiket bazında yapar; muhasebeden bir kişi sayım
-   tutanağını imzalar (SINAN-CEVAP 7737898818 md. 2). OPM sayımı dosyaya işler.
-4. Dosya sahipleri: §4.2 sırasıyla canlıya yükler; onaycılar onaylar. Her dosyada tarih 31.12.2026'dır (YOL-D83).
-5. Dosya sahipleri + MUHM: §5 mutabakatını depo dışında çalıştırır; farkları kapatır (YOL-D125).
-6. FIN (Pazar): teminatları Finans › Teminatlar (`/finans/teminatlar`) ekranından, cari kartındaki bağlantıyla
-   tek tek girer (YOL-D79).
+   (YOL-D147); canlı veritabanının boş kurulum yedeğini alır.
+2. BT sorumlusu (31 Aralık, 18:00–22:00): 31.12.2026 kesimli Mikro ve mevcut sistem final dökümlerini alır ve
+   dosya sahiplerine verir (YOL-D157).
+3. Depo ekibi (1 Ocak sabah): hareket yokken açılış stok sayımını etiket bazında yapar; muhasebeden bir kişi sayım
+   tutanağını imzalar (YOL-D148). OPM sayımı dosyaya işler.
+4. Dosya sahipleri (1 Ocak öğleden sonra): §4.2 sırasıyla kart ve bakiye dosyalarını canlıya yükler; onaycılar
+   onaylar. Her dosyada tarih 31.12.2026'dır (YOL-D83, YOL-D157).
+5. Dosya sahipleri + MUHM (2 Ocak): §5 mutabakatını depo dışında çalıştırır; farkları kapatır (YOL-D125,
+   YOL-D157). Stok kg'de fark 0'dır; Mikro ile fark sayım esas alınarak gerekçesiyle kayda yazılır (YOL-D159).
+6. FIN (3 Ocak, Pazar): teminatları tek tek girer. Karar YOL-D79'dur (cari kartındaki Finans panelinden); girişin
+   panelin bağlantısıyla açılan Finans › Teminatlar (`/finans/teminatlar`) ekranında yapılması Uygulama
+   ayrıntısıdır (geri alınabilir; §4.2 #13).
 7. BT sorumlusu: yüklemeden sonra tam yedek alır; yedeği `infra/backup/sql/30_verify_backup_file.sql`
    (`RESTORE VERIFYONLY`) ile doğrular ve sonucu kayda yazar (yedek runbook'u §3, §5.1).
-8. Süreç sahipleri: duman testi yapar (giriş, şirket ayrımı, yetki, sipariş, stok, finans; CUTOVER_RUNBOOK md. 6).
+8. Süreç sahipleri (3 Ocak): kritik senaryo kontrolünü (YOL-D157) ve duman testini yapar (giriş, şirket ayrımı,
+   yetki, sipariş, stok, finans; CUTOVER_RUNBOOK md. 6).
 9. Proje sahibi: canlı aktivasyonu, TCMB kur kaynağı, bayraklar ve outbox dağıtıcısı için insan kapısı kararlarını
    verir.
-10. GM (3 Ocak akşamı): "devam/dur" kararını verir ve kayda yazdırır (YOL-D87).
+10. GM (3 Ocak, 18:00): "devam/dur" kararını verir ve kayda yazdırır (YOL-D87, YOL-D157).
 
-**Çıkış kriterleri:** §5'teki bütün kontroller tamam (araç satırları çıkış kodu 0, elle satırlar imzalı; `credits`
-satırı ilk haftaya kaldı diye kayıtlı); kritik
-yetki ihlali yok; yedek doğrulaması geçti; açılış onayları tamam; kalan eksikler geçici istisna kaydında.
+**Çıkış kriterleri:** §5'teki bütün kontroller tamam (araç satırlarında fark yok, elle satırlar imzalı; `credits`
+satırı ilk haftaya kaldı diye kayıtlı); kritik yetki ihlali yok; yedek doğrulaması geçti; açılış onayları tamam;
+kalan eksikler geçici istisna kaydında.
 
 **Kanıt/kayıt:** geçiş kaydı (kim, ne zaman, hangi dosya, hangi batch kimliği), imzalı sayım tutanağı, mutabakat
 raporu, yedek adları ve doğrulama sonucu, GM kararı ve saati. ERP'nin tek doğru kaynak olduğu tarih de geçiş
 kaydına yazılır (CUTOVER_RUNBOOK md. 10; Uygulama ayrıntısı).
 
-**Dur/devam (GM):** Durdurma koşulu varsa ERP açılmaz ve Şubat başına kadar Mikro'da devam edilir (YOL-D87); §10
-uygulanır. Devam kararında ERP 4 Ocak'ta kullanıma girer. Başarılı canlıdan sonra mevcut sistem 2027 sonuna kadar
-salt okunur kalır: yeni kayıt girilmez, eski kayıtlara bakılabilir; 2027 sonunda arşiv/kapatma ayrıca karara
-bağlanır (SINAN-CEVAP 7737992822, CUTOVER_RUNBOOK md. 9 sorusu).
+**Dur/devam (GM):** Durdurma koşulu varsa ERP açılmaz ve Mikro'da devam edilir; §10 uygulanır. Yeni açılış
+1 Şubat 2027'de, 31.01.2027 bakiyeleriyle yapılır; Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan
+geçilmez (YOL-D87, YOL-D158). Devam kararında ERP 4 Ocak'ta kullanıma girer. Başarılı canlıdan sonra mevcut sistem
+2027 sonuna kadar salt okunur kalır: yeni kayıt girilmez, eski kayıtlara bakılabilir; 2027 sonunda arşiv/kapatma
+ayrıca karara bağlanır (YOL-D154).
 
 ## 10. Geri dönüş ve dış etkilerin uzlaştırılması
 
 Durdurma kararı GM'dedir (YOL-D87). Durdurma halinde Mikro'da devam edilir (YOL-D64). Geri dönüş 15 Ocak 2027'ye
 kadar yapılabilir; ERP'de kaydı hangi birim girdiyse eski sisteme de o birim girer, muhasebe mutabakatı yapar
-(SINAN-CEVAP 7737949198 md. 5). Aşağıdaki prosedür P33-11 satırını karşılar. Karar dosyalarında ayrı bir geri
+(YOL-D150). Aşağıdaki prosedür P33-11 satırını karşılar. Karar dosyalarında ayrı bir geri
 dönüş prosedürü yoktur; kararla bağlanmamış adımlar **Uygulama ayrıntısı (geri alınabilir)**'dır.
 
 ### 10.1 Geri dönüş adımları
@@ -466,10 +496,11 @@ dönüş prosedürü yoktur; kararla bağlanmamış adımlar **Uygulama ayrınt�
 5. MUHM: §10.2 dış etki listesini çıkarır (Claude şeridi listeyi çıkaracak sorgu/rapor talimatını verir; gerçek
    veriye erişmez).
 6. Kaydı açan birim: her dış etkiyi §10.2'deki kurala göre eski sisteme bir kez girer ve listede işaretler
-   (SINAN-CEVAP 7737949198 md. 5).
-7. Muhasebe (MUHM): girilen kayıtların mutabakatını yapar (SINAN-CEVAP 7737949198 md. 5).
+   (YOL-D150).
+7. Muhasebe (MUHM): girilen kayıtların mutabakatını yapar (YOL-D150).
 8. GM: uzlaştırma listesi kapandığında Mikro'da devamı teyit eder.
-9. Proje sahibi: yeni açılış tarihini ve yeniden prova şartını belirler (§15 md. 6).
+9. Proje sahibi: 1 Şubat 2027 açılışı için yeni prova planını verir. Açılış 31.01.2027 bakiyeleriyle yapılır;
+   Ocak sonunda gerçek veriyle yeni bir prova-2 başarılı olmadan geçilmez (YOL-D158).
 
 **Çıkış kriterleri:** §10.2 listesinde her satır "eski sisteme girildi" ya da "gerekmez (gerekçe)" diye
 işaretli; işaretlenmemiş satır yok; muhasebe mutabakatı fark 0; bildirim gereken cariler bildirildi.
@@ -484,16 +515,16 @@ ikinci kez yazılmaz; kopya hareket üretilmez (AGENTS.md mimari değişmezler, 
 
 | Dış etki | Durum | Uzlaştırma | Sahip |
 |---|---|---|---|
-| e-Fatura / e-İrsaliye | Canlıda entegratör portalından kesilir; ETTN sistemde belgeyle eşlenir (YOL-D142; bu karar YOL-D96'daki Mikro entegratöründen kesimi canlı için günceller) | Kesilmiş belge geri alınmaz, geçerli kalır. ETTN ile Mikro'ya/mevcut sisteme aynı belge olarak bir kez girilir. İptal/iade yalnız mevzuatın normal yoluyla yapılır (SINAN-CEVAP 7737992822, e-Belge sorusu) | Belgeyi kesen birim → MUHM |
-| Mikro aktarımı | Aktarım dosyası ve fiş no geri yazımı **henüz yok** (İP-17 bekliyor; FNS-D138). Açılış kayıtları zaten aktarıma girmez (SINAN-CEVAP 7737992822 md. 11) | İP-17 gelene kadar: ERP'deki muhasebe fişleri (`/muhasebe/fisler`) listelenir; her fiş Mikro'ya bir kez elle girilir. İP-17 gelirse: fiş no'su geri yazılmış dosyalar Mikro'da var sayılır, geri yazılmamışlar tek tek kontrol edilir; ya aktarılır ya elle girilir, ikisi birden yapılmaz | MUH → MUHM |
-| E-posta | Giden e-posta geri alınamaz | Yalnız belge veya ekstre gönderilmiş carilere satış veya finans birimi kısa bir bildirim yapar; bilgilendirme e-postaları için bildirim yapılmaz (SINAN-CEVAP 7737992822 md. 9). Liste audit/outbox kaydından çıkarılır | Satış veya finans birimi |
+| e-Fatura / e-İrsaliye | Canlıda entegratör portalından kesilir; ETTN sistemde belgeyle eşlenir (YOL-D142; bu karar YOL-D96'daki Mikro entegratöründen kesimi canlı için günceller) | Kesilmiş belge geri alınmaz, geçerli kalır. ETTN ile Mikro'ya/mevcut sisteme aynı belge olarak bir kez girilir. İptal/iade yalnız mevzuatın normal yoluyla yapılır (YOL-D153) | Belgeyi kesen birim → MUHM |
+| Mikro aktarımı | Aktarım dosyası ve fiş no geri yazımı **henüz yok** (İP-17 bekliyor; FNS-D138). Açılış kayıtları zaten aktarıma girmez (YOL-D156) | İP-17 gelene kadar: ERP'deki muhasebe fişleri (`/muhasebe/fisler`) listelenir; her fiş Mikro'ya bir kez elle girilir. İP-17 gelirse: fiş no'su geri yazılmış dosyalar Mikro'da var sayılır, geri yazılmamışlar tek tek kontrol edilir; ya aktarılır ya elle girilir, ikisi birden yapılmaz | MUH → MUHM |
+| E-posta | Giden e-posta geri alınamaz | Yalnız belge veya ekstre gönderilmiş carilere satış veya finans birimi kısa bir bildirim yapar; bilgilendirme e-postaları için bildirim yapılmaz (YOL-D155). Liste audit/outbox kaydından çıkarılır | Satış veya finans birimi |
 | Banka | ERP'de kaydedilen tahsilat ve ödemeler | Banka ekstresiyle karşılaştırılır; Mikro'da yoksa bir kez girilir (Uygulama ayrıntısı). Açılış çekinin banka tahsilinde ekstre eşleşmesi zaten elle yapılır (YOL-D119) | FIN → FINM |
 | Stok hareketleri | Fiziksel olay gerçekleşmiştir | Sevk, kabul, transfer ve üretim kayıtları listelenir; mevcut sisteme ve Mikro'ya bir kez girilir | Kaydı açan birim (çoğunlukla OPM) |
 | Çek/senet | Durum geçişleri ERP'de | Ciro, tahsil, iade listesi çıkarılır; Mikro portföyüne bir kez işlenir | FIN |
 
 Geçiş sırasında (4 Ocak'tan önce) durdurulursa ERP kullanıma girmediği için bu tablonun çoğu boş çıkmalıdır; boş
-olduğu yine de kontrol edilir ve kayda yazılır. 15 Ocak'tan sonra geri dönüş yoktur (SINAN-CEVAP 7737949198
-md. 5); o tarihten sonra çıkan sorun ERP içinde düzeltilir (Uygulama ayrıntısı, geri alınabilir).
+olduğu yine de kontrol edilir ve kayda yazılır. 15 Ocak'tan sonra geri dönüş yoktur (YOL-D150);
+o tarihten sonra çıkan sorun ERP içinde düzeltilir (Uygulama ayrıntısı, geri alınabilir).
 
 ### 10.3 Geri yükleme (restore) gerekirse
 
@@ -506,7 +537,7 @@ Canlıya geçişte bilerek kabul edilen her istisna ERP iş kutusunda "geçici i
 kayıt GM'ye uyarı olur. Kayıt kapanmadan ilgili prova veya kabul tamam sayılmaz (YOL-D66). UAT'deki P2 hataları
 bu kayda girer (KAPANIS_PLANI §6).
 
-**Ekran gelene kadar** (SINAN-CEVAP 7737898818 md. 8): kayıt, aşağıdaki kolonlarla tek bir paylaşımlı Excel
+**Ekran gelene kadar** (YOL-D146): kayıt, aşağıdaki kolonlarla tek bir paylaşımlı Excel
 dosyasında tutulur. Dosyayı proje sorumlusu tutar; dosya depoya girmez. İş kutusu ekranı (İP-10'un K2 parçası,
 kodda **henüz yok**) hazır olunca kayıtlar ekrana aktarılır. Excel'de süre uyarısı otomatik değildir; proje
 sorumlusu her gün sonu toplantısında son tarihi geçen kayıtları GM'ye bildirir (Uygulama ayrıntısı, geri
@@ -553,7 +584,7 @@ durum toplantısı yapılır. Kişi–nöbet eşlemesi depo dışındadır.
 §14 A5); çek/senet dosyası yüklenemediyse vadesi ilk haftaya düşenlerden başlayarak tek tek girilir (YOL-D86);
 avans mahsubu ayrı dilim olarak gelir (FNS-D155).
 
-**Geç belge (SINAN-CEVAP 7737949198 md. 10):** 31.12.2026'dan sonra Mikro'ya giren 2026 tarihli belgenin cari ve
+**Geç belge (YOL-D152):** 31.12.2026'dan sonra Mikro'ya giren 2026 tarihli belgenin cari ve
 stok etkisi, YOL-D58'deki geç devir yoluyla onaylı düzeltme olarak ERP açılışına eklenir. Pencere 15 Ocak'ta
 kapanır. Pencere **henüz yok** (İP-07 bekliyor); elle yol §14 A1.
 
@@ -592,21 +623,15 @@ bağlıdır. 24 Aralık'a yetişmeyen zorunlu iş için YOL-D140 kuralı ve `NEE
 | A4 | Stok değeri ↔ 150/153 sistem kontrolü ve onayı durdurma (YOL-D92 tolerans ayarı) | Kodda yok | §5 stok değeri satırı, fark adımı 4 | MUH elle hesaplar, MUHM imzalar; fark varsa onaycı onaylamaz. |
 | A5 | Banka kredilerinde açılış tarihli, eski kullandırımlı kayıt | İP-04 kısmen (kasa/banka); kredi ekranı var, açılış tarihli giriş doğrulanmadı | §4.2 #14, §12 ilk hafta | İlk haftadan önce test ortamında bir kredi açılış tarihiyle denenir. Olmazsa YOL-D93'teki yol seçimi için `NEEDS-SINAN` yazılır. |
 | A6 | ERP toplam dışa aktarımı, mizan ↔ alt defter aracı, günlük fark raporu, ERP'de yazmayı durdurma mekanizması | İP-08, bekliyor (prova-2 için gerekli) | §5, §10.1 adım 2, §12 adım 2 | §5'teki elle toplamlar ve imzalı kanıtlar; durdurma için API'yi durdurma (insan kapısı). |
-| A7 | Geçici istisna iş kutusu ekranı | İP-10 K2 parçası, kodda yok | §11 | Paylaşımlı Excel (SINAN-CEVAP 7737898818 md. 8). |
+| A7 | Geçici istisna iş kutusu ekranı | İP-10 K2 parçası, kodda yok | §11 | Paylaşımlı Excel (YOL-D146). |
 
 ## 15. Açık noktalar
 
-Aşağıdakiler karar dosyalarında ve SINAN-CEVAP yanıtlarında yoktur. Issue #1189'da (yorum 7737784337) açık
-durur; yanıta kadar bu runbook tahminle doldurmaz.
-
-- **md. 1** `NEEDS-SINAN`: Geçiş günlerinin (31 Aralık akşamı – 3 Ocak) saat planı. 31 Aralık 18:00 giriş durdurma
-  saati yanıtlandı (SINAN-CEVAP 7737898818); diğer saatler açık.
-- **md. 6** `NEEDS-SINAN`: Durdurma veya prova-3 başarısızlığı halinde Şubat başındaki yeni açılış tarihi ve
-  yeniden prova şartı.
-- **md. 12** `NEEDS-SINAN`: Stok kg mutabakatında "kantar politikası"nın hangi Ayarlar değeriyle uygulanacağı
-  (YOL-D64).
+Bu runbook için sorulan `NEEDS-SINAN` listesinin (Issue #1189 yorum 7737784337) bütün maddeleri yanıtlandı
+(YOL-D145–YOL-D159; belgenin başındaki tur tablosu). Bu runbook'ta açık `NEEDS-SINAN` kalmadı. Yeni bir açık çıkarsa
+Issue #1189'a `NEEDS-SINAN` olarak yazılır; yanıta kadar bu runbook tahminle doldurmaz.
 
 Önceden açık olanlar (bu belge kapatmaz): TCMB kur kaynağı ve elle kur (YOL-D114); outbox dağıtıcısının açılması
 (S14); RPO/RTO'nun gerçek geri yükleme ölçümüyle doğrulanıp kilitlenmesi, yedek saklama ve tesis dışı hedef
 (`OPEN-017`, `OPEN-014`); kimlik sağlayıcı ve dış erişim (`OPEN-013`); e-Belge entegratör seçimi (`OPEN-016`,
-YOL-D95); mevcut sistemin 2027 sonundaki arşiv/kapatma kararı (SINAN-CEVAP 7737992822, CUTOVER_RUNBOOK md. 9 sorusu).
+YOL-D95); mevcut sistemin 2027 sonundaki arşiv/kapatma kararı (YOL-D154).
