@@ -30,7 +30,11 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.NotNull(issued);
         var token = Assert.Single(System.Text.RegularExpressions.Regex.Matches(issued, @"\[\[[a-z-]+:[0-9]+\]\]")).Value;
 
-        foreach (var written in new[] { "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL" })
+        foreach (var written in new[]
+                 {
+                     "5321" + token + "234567", "5321 " + token + " 234567", "53212" + token + "34567 TL",
+                     "5.321 " + token + " 234.567", "5321, " + token + " 234567", "53,21 " + token + " 23,45 " + token + " 67",
+                 })
         {
             var text = "SENTETIK " + written;
             var masked = session.MaskFreeText(text);

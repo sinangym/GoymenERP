@@ -76,8 +76,11 @@ brackets and digits count. A sign after the last digit is not part of the run, s
 as amounts ("₺1.250 ₺2.400 ₺3.150"); a sign in the middle does not. A masked closed value is a unit for the check (it splits runs like
 a unit word and keeps the unit context after a list). A closed-value token written back from an earlier call of the
 same session is judged when masking: digit groups around it are judged together when every side is a plain digit
-group (so a number split by it is masked, never sent), and apart otherwise, each with the unit after it ("100
-[[kapali-deger:1]] 25.000 TL" goes). Conscious loss: plain quantities around a written-back unit ("1250
+group, and apart otherwise, each with the unit after it ("100 [[kapali-deger:1]] 25.000 TL" goes); apart or not, the
+joined run (calendar dates left out) is a number from ten digits on unless it reads as values (Sinan's list, or one
+short count and one formatted amount). Catching a number split by a written-back unit is the masking side's job alone:
+the last check reads the masked closed value as a unit and does not join digits across it. Past the joiner capacity a
+written-back closed value is masked as a plain space (digits join, the stricter side). Conscious loss: plain quantities around a written-back unit ("1250
 [[kapali-deger:1]] 2500") are masked in the later call. The colon of a two-digit clock time ("08:30") stays a
 clock time unless the clock is glued to more digits by another sign. One clock time right after a date belongs to the
 date when, with it, one other value or two or more formatted amounts stay below ten digits ("15.01.2027 08:30 100
