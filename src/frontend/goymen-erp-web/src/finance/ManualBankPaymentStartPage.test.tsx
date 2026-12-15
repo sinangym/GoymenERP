@@ -132,6 +132,58 @@ describe('manual bank payment start page', () => {
   })
 })
 
+const CASH = 'cccccccc-0000-4000-8000-0000000000c1'
+
+describe('cash payment start (E-35, FNS-D206)', () => {
+  it('offers usable cash accounts, reads the cash context and continues with treasuryKind Cash', async () => {
+    const counterparties = new Response(JSON.stringify({
+      items: [{ id: PARTY, code: 'C-100', kind: 1, legalName: 'SENTETIK Alici', tradeName: null, isActive: true, version: 1,
+        companyAccounts: [{ id: COMPANY_ACCOUNT, companyId: COMPANY_A, roles: 1, isActive: true, version: 1 }] }],
+      nextCursor: null, hasMore: false, totalCount: null, countScope: null,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    const cashAccount = (id: string, status: string, pendingChange: string | null = null) => ({
+      account: { id, companyId: COMPANY_A, currencyId: 'eeeeeeee-0000-4000-8000-000000000001', displayName: `SENTETIK kasa ${id.slice(-2)}`,
+        status, isActive: status === 'Approved', rejectionReason: null, pendingChange, version: '2' },
+      isOwnProposal: false, isOwnPendingChange: false,
+    })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => String(input).includes('/finance/cash-accounts')
+      ? new Response(JSON.stringify({ companyId: COMPANY_A, items: [cashAccount(CASH, 'Approved'),
+        cashAccount('cccccccc-0000-4000-8000-0000000000c2', 'Approved', 'Passivation'), cashAccount('cccccccc-0000-4000-8000-0000000000c3', 'Passive')] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } })
+      : counterparties.clone()))
+    const asked: DraftContextRequest[] = []
+    const port = {
+      ...startPort(),
+      draftContext: async (_scope: FinanceScope, request: DraftContextRequest) => {
+        asked.push(request)
+        return contextOk(draftContextBody(COMPANY_A, request, {
+          bankAccount: bankAccount(COMPANY_A, { id: request.treasuryAccountId }),
+          ...(request.treasuryKind === 'Cash' ? { treasuryKind: 'Cash' } : {}),
+        }))
+      },
+    } as unknown as FinanceReceiptPort
+    const onContinue = vi.fn()
+    // The Cari account comes from the Cari card (PartyPicker's initial choice); the cash book is chosen here.
+    renderFinance(<ManualBankPaymentStartPage companyId={COMPANY_A} onContinue={onContinue}
+      initialParty={{ partyId: PARTY, companyAccountId: COMPANY_ACCOUNT }} />, { port, shell: shellFor(COMPANY_A) })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Yeni giden banka ödemesi')
+    fireEvent.change(screen.getByLabelText('Hesap türü'), { target: { value: 'Cash' } })
+    // #1423 review P3-1: the heading and the intro name the cash book once Kasa is chosen.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Yeni kasa ödemesi')
+    screen.getByText('Cari hesabı, ödeme kasasını ve işlem tarihini seçin. Para profili sunucudan doğrulanır.')
+    await screen.findByRole('option', { name: 'SENTETIK kasa c1' })
+    expect(screen.queryByRole('option', { name: 'SENTETIK kasa c2' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'SENTETIK kasa c3' })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Kasa hesabı'), { target: { value: CASH } })
+    fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-12-15' } })
+    const next = screen.getByRole('button', { name: 'Ödeme formuna devam et' })
+    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false))
+    expect(asked.at(-1)).toEqual(expect.objectContaining({ treasuryAccountId: CASH, treasuryKind: 'Cash' }))
+    fireEvent.click(next)
+    expect(onContinue).toHaveBeenCalledWith(expect.objectContaining({ treasuryAccountId: CASH, treasuryKind: 'Cash' }))
+  })
+})
+
 // Native Cari form/attempt behavior is covered by CariQuickCreate.test; these cases exercise the caller's owner read.
 vi.mock('../cari/CariQuickCreate', () => ({ CariQuickCreate: ({ initialRoles, onCreated }: { initialRoles: number; onCreated: (record: import('../cari/mutationContract').CounterpartyMutationResult, signal: AbortSignal) => Promise<boolean> }) =>
   <button type="button" onClick={() => void onCreated({

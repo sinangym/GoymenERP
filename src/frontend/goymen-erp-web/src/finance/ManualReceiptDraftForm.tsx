@@ -20,6 +20,10 @@
  * becomes the GROSS card amount; commission and bearer are asked for; the bank net is previewed
  * (exact, never rounded) and derived again by the server. No journal is claimed: the posting waits
  * for the chart of accounts, and the screen says so on the detail.
+ *
+ * E-35 (FNS-D206, FNS-D207): "Hesap türü" picks Banka or Kasa for a NEW draft. Kasa offers the approved, active cash
+ * accounts of the existing cash-account list, reads the draft context with `treasuryKind=Cash`, and asks no bank reference
+ * and no POS. A saved draft keeps its book.
  */
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -64,9 +68,20 @@ import {
 } from './manualReceiptForm'
 import { isFrozen } from './receiptCommand'
 import { CommandAttemptPanel } from './CommandAttemptPanel'
+import {
+  CASH_ACCOUNTS_SUBJECT,
+  CASH_ACCOUNT_FIELD,
+  CASH_ACCOUNT_PLACEHOLDER,
+  CASH_OCCURRED_ON_FIELD,
+  CASH_RECEIPT_APPROVAL_NOTICE,
+  NO_USABLE_CASH_ACCOUNT,
+  TREASURY_KIND_LABEL,
+} from './cashTreasuryText'
+import { useCashTreasuryAccounts } from './useCashTreasuryAccounts'
 import styles from './Finance.module.css'
 
 const FIELD_ORDER: readonly (keyof ManualReceiptFields)[] = [
+  'treasuryKind',
   'treasuryAccountId',
   'collectionChannel',
   'amount',
@@ -98,7 +113,9 @@ export function ManualReceiptDraftForm({
   const [errors, setErrors] = useState<FieldErrors>({})
   const refs = useRef<Partial<Record<keyof ManualReceiptFields, HTMLElement | null>>>({})
 
-  const contextRequest = draftContextRequestFor(fields.treasuryAccountId, party, fields.occurredOn)
+  const cash = fields.treasuryKind === 'Cash'
+  const cashAccounts = useCashTreasuryAccounts(cash)
+  const contextRequest = draftContextRequestFor(fields.treasuryAccountId, party, fields.occurredOn, fields.treasuryKind)
   const draftContext = useDraftContext(contextRequest)
   const context = draftContext.state.kind === 'ready' ? draftContext.state.context : null
 
@@ -120,10 +137,12 @@ export function ManualReceiptDraftForm({
   }, [dirty, shellDispatch])
   useEffect(() => () => shellDispatch({ type: 'DIRTY_CLEAR', scope: FINANCE_DRAFT_DIRTY_SCOPE }), [shellDispatch])
 
-  if (banks.state.kind !== 'ready') {
-    return <StateBlock state={banks.state} subject={BANK_ACCOUNTS_SUBJECT} onRetry={banks.refetch} />
-  }
-  const usable = banks.state.data.items.filter((account) => account.isActive && account.isUsableForReceipt)
+  // A bank draft needs the bank list as before; a cash draft (or the choice of one) needs the cash list instead. The list's
+  // own state is shown in place of the account choice, so Banka / Kasa can still be switched.
+  const accountsState = cash ? cashAccounts.state : banks.state
+  const usable: readonly { readonly id: string; readonly displayName: string }[] = cash
+    ? (cashAccounts.state.kind === 'ready' ? cashAccounts.state.data : [])
+    : banks.state.kind === 'ready' ? banks.state.data.items.filter((account) => account.isActive && account.isUsableForReceipt) : []
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -148,7 +167,7 @@ export function ManualReceiptDraftForm({
     command.submit({ operation: 'draft-save', body: built.request })
   }
 
-  const pos = fields.collectionChannel === 'pos'
+  const pos = !cash && fields.collectionChannel === 'pos'
   const hintFor = (name: keyof ManualReceiptFields): string | null => {
     const base = name === 'amount' && pos ? `${POS_GROSS_HINT} ${FIELD_HINT.amount ?? ''}`.trim() : (FIELD_HINT[name] ?? null)
     if ((name === 'amount' || (name === 'commissionAmount' && pos)) && context !== null) {
@@ -176,6 +195,11 @@ export function ManualReceiptDraftForm({
     onChange: (event: { target: { value: string } }) => setFields((current) => ({ ...current, [name]: event.target.value })),
   })
 
+  const chooseKind = (kind: string) => setFields((current) => kind === current.treasuryKind || (kind !== 'Bank' && kind !== 'Cash')
+    ? current
+    // Another book is another account list: the chosen account, the channel and the bank reference start over.
+    : { ...current, treasuryKind: kind, treasuryAccountId: '', collectionChannel: 'bank-transfer', commissionAmount: '', commissionBearer: '', bankReference: '' })
+
   const row = (name: keyof ManualReceiptFields, control: ReactNode, label: string = FIELD_LABEL[name]) => {
     const hint = hintFor(name)
     return (
@@ -199,9 +223,27 @@ export function ManualReceiptDraftForm({
   const contextKind = draftContext.state.kind
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate aria-busy={command.state.phase === 'submitting'}>
-      {usable.length === 0 ? (
+      {row(
+        'treasuryKind',
+        <select {...bind('treasuryKind')} disabled={frozen || draft !== undefined} onChange={(event) => chooseKind(event.target.value)}>
+          <option value="Bank">{TREASURY_KIND_LABEL.Bank}</option>
+          <option value="Cash">{TREASURY_KIND_LABEL.Cash}</option>
+        </select>,
+      )}
+      {accountsState.kind !== 'ready' ? (
+        <StateBlock
+          state={accountsState}
+          subject={cash ? CASH_ACCOUNTS_SUBJECT : BANK_ACCOUNTS_SUBJECT}
+          onRetry={cash ? cashAccounts.refetch : banks.refetch}
+        />
+      ) : usable.length === 0 ? (
         <p className={styles.notice} role="status">
-          {NO_USABLE_BANK_ACCOUNT}
+          {cash ? NO_USABLE_CASH_ACCOUNT : NO_USABLE_BANK_ACCOUNT}
+        </p>
+      ) : null}
+      {cash ? (
+        <p className={styles.notice} role="note" data-treasury-kind="cash">
+          {CASH_RECEIPT_APPROVAL_NOTICE}
         </p>
       ) : null}
 
@@ -214,25 +256,28 @@ export function ManualReceiptDraftForm({
         </p>
       </div>
 
-      {row(
+      {accountsState.kind !== 'ready' ? null : row(
         'treasuryAccountId',
         <select {...bind('treasuryAccountId')}>
-          <option value="">{BANK_ACCOUNT_PLACEHOLDER}</option>
+          <option value="">{cash ? CASH_ACCOUNT_PLACEHOLDER : BANK_ACCOUNT_PLACEHOLDER}</option>
           {usable.map((account) => (
             <option key={account.id} value={account.id}>
               {account.displayName}
             </option>
           ))}
         </select>,
+        cash ? CASH_ACCOUNT_FIELD : FIELD_LABEL.treasuryAccountId,
       )}
-      {row('occurredOn', <input {...bind('occurredOn')} type="date" />)}
-      {row(
-        'collectionChannel',
-        <select {...bind('collectionChannel')}>
-          <option value="bank-transfer">{COLLECTION_CHANNEL_LABEL['bank-transfer']}</option>
-          <option value="pos">{COLLECTION_CHANNEL_LABEL.pos}</option>
-        </select>,
-      )}
+      {row('occurredOn', <input {...bind('occurredOn')} type="date" />, cash ? CASH_OCCURRED_ON_FIELD : FIELD_LABEL.occurredOn)}
+      {cash
+        ? null
+        : row(
+            'collectionChannel',
+            <select {...bind('collectionChannel')}>
+              <option value="bank-transfer">{COLLECTION_CHANNEL_LABEL['bank-transfer']}</option>
+              <option value="pos">{COLLECTION_CHANNEL_LABEL.pos}</option>
+            </select>,
+          )}
       {row('amount', <input {...bind('amount')} inputMode="decimal" autoComplete="off" />, amountLabel)}
       {pos ? (
         <fieldset className={styles.form} data-collection-channel="pos">
@@ -264,7 +309,7 @@ export function ManualReceiptDraftForm({
         </fieldset>
       ) : null}
       {row('valueOn', <input {...bind('valueOn')} type="date" />)}
-      {row('bankReference', <input {...bind('bankReference')} autoComplete="off" />)}
+      {cash ? null : row('bankReference', <input {...bind('bankReference')} autoComplete="off" />)}
       {row('description', <textarea {...bind('description')} rows={3} />)}
 
       {contextKind === 'ready' ? null : (

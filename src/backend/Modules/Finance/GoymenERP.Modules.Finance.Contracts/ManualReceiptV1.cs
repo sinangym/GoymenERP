@@ -59,6 +59,13 @@ public sealed record ApproveCashReceiptRequest(Guid SourceId, string ExpectedVer
 /// </summary>
 public sealed record RejectCashReceiptRequest(Guid SourceId, string ExpectedVersion, DateOnly OccurredOn, string Reason);
 
+/// <summary>
+/// E-35 / FNS-D214: the Onaylarım rejection of a recorded cash receipt. It carries no date: the reversal is booked on the
+/// rejection day, the company business day (Europe/Istanbul) of the server clock when the decision is made. The owner then
+/// runs the same rejection as <see cref="RejectCashReceiptRequest"/> with that date (its idempotency payload included).
+/// </summary>
+public sealed record RejectCashReceiptOnDecisionDayRequest(Guid SourceId, string ExpectedVersion, string Reason);
+
 /// <summary>E-35: approve / reject a recorded cash receipt. Each answer is the receipt's detail.</summary>
 public interface ICashReceiptApprovalService
 {
@@ -66,6 +73,9 @@ public interface ICashReceiptApprovalService
         CancellationToken cancellationToken);
     Task<CommandResult> RejectAsync(FinanceContext context, CommandMetadata metadata, RejectCashReceiptRequest request,
         CancellationToken cancellationToken);
+    /// <summary>FNS-D214: the rejection dated on the decision's business day (Onaylarım has no date field).</summary>
+    Task<CommandResult> RejectOnDecisionDayAsync(FinanceContext context, CommandMetadata metadata,
+        RejectCashReceiptOnDecisionDayRequest request, CancellationToken cancellationToken);
 }
 
 // Save replaces the complete draft; optional nulls clear fields. No patch semantics.
