@@ -411,7 +411,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // tren-9 combined tree (relational_inventory/finance.txt): re-fingerprinted on the train head (f7341612 -> 0570688d).
                 // tren-11 combined tree (relational_inventory/finance.txt, #1365 and #1376 SQL facts): re-fingerprinted on the train head (0570688d -> caf12687).
                 // E-35: +3 cash payment SQL facts (record/Down guard, bank-only Down, HTTP), ordinal-sorted (caf12687 -> fd943bc1).
-                "2a6e595e267049aaaf8d4248637fad49f69487eff8ea3cca263309ce4638d659",
+                // E-35 #1414 review: +2 cash receipt SQL facts (late-fence rollback, dated cash balance guard), ordinal-sorted
+                // (2a6e595e -> 48f499e4).
+                "48f499e41f24c69fbf6efcd1aaf47b4dcb44ecc09e709181f132a48c11b33603",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1194,7 +1196,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // tren-11 combined tree (FinanceDbContext, #1365 migration): re-fingerprinted on the train head (ce76181d -> a564a6f5).
             // E-35: TreasuryKind checks on the five money tables, the cash receipt approval check and pending-approval index,
             // and the recorded cash receipt's approve/reject transition in the immutability guard (a564a6f5 -> 8dedab6b).
-            "ddbe0b6e97c41f310bff64d739db91fa0735149e06d425a1ed1ad7c82199b3cd",
+            // E-35 #1414 review: comment-only (the rejection's row holds the rejecter and reason) (ddbe0b6e -> f2c95a6f).
+            "f2c95a6fd92f3885711516e9618597cccc66fbbfce332e3349eb3aa93996f5b2",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -2668,7 +2671,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 60f18042 -> fbc693bd; semantic K3 acceptance remains pending.
-                        "9cdbeb8ddb85ed199d2809d9d65b954b5c630f6cff28f1152f69070a9b1ea2df",
+                // E-35 #1414 review: the cash account rule is ManualBankPaymentService.CashAccountRefusal; no database API
+                // added, SqlClient count unchanged (9cdbeb8d -> 0a8b89ea).
+                        "0a8b89ea421dda77cd72d5e0d6563f6431dce1e7408caca33e271865377b95c3",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
