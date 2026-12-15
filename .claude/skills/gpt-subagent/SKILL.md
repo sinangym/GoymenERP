@@ -37,7 +37,9 @@ The goymenerp environment allows `auth.openai.com`, `chatgpt.com`, `api.openai.c
 `@openai/codex@0.177.4`. Never widen the network yourself; host changes are environment changes the user approves.
 
 ```bash
-G=.claude/skills/gpt-subagent/gpt.sh          # from the repository root
+git fetch -q origin main                      # from the repository root; gpt.sh runs as root, so use main's copy,
+G="$SCRATCH/gpt.sh"                           # never one from a branch or PR under review
+git show origin/main:.claude/skills/gpt-subagent/gpt.sh > "$G" && chmod 700 "$G"
 "$G" setup                                    # Codex CLI, user "codexgpt", public CA bundle copy
 "$G" login > "$SCRATCH/codex_login.log" 2>&1  # Bash tool with run_in_background; SCRATCH = your scratchpad
 ```
@@ -85,7 +87,7 @@ not log yours in. `"$G" status` shows the login.
   names only the rule (`login value`, `token shape`, `opaque string`). Exit codes: 0 released, 2 usage or unknown
   commit, 3 withheld, 4 Codex failed (then only the log is released, if it passes the check), 5 lockdown or lock cannot be
   verified (Codex version, feature list, lock file, work root, or no lock within 2 h); 2 also for a review with an
-  empty or unknown base; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
+  empty or unknown base or a brief whose full SHAs are not exactly the reviewed head; any other code is an unexpected error (setup before GPT ran, or copying a released file). An older `<out>`/`<out>.log` is removed first.
 - No deterministic check catches every transformation. So: post or quote only output that `gpt.sh` released with
   exit 0, read it before posting, and do not post anything that looks encoded or out of place; report a withheld
   or suspicious run (exit code, no text). If a leak of the login is suspected, run `"$G" logout` and ask Sinan to
@@ -120,8 +122,9 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
 
 1. Prefer that a session other than the PR author (coordinator/review session) runs it. If the author runs it, use
    only the standard brief below, unchanged except for the placeholders.
-2. Run it on the exact head: `"$G" review gpt-6.3-astra medium origin/main <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
-   (`../PR.diff`, one level above the copy, then holds `git diff origin/main...<head-sha>`).
+2. Run it on the exact head: `"$G" review gpt-6.3-astra medium origin/<pr-base> <head-sha> "$SCRATCH/review_<pr>_<sha7>.md" "<brief>"`
+   (`<pr-base>` is the PR's base branch: `main`, or `claude/tren-<n>` under GOV-D8; `../PR.diff`, one level above the
+   copy, then holds `git diff origin/<pr-base>...<head-sha>`).
 3. Post the output unchanged in a COMMENT review on that head (`review-signatures` §3). First line: GPT's final
    signature line exactly as it wrote it (`DOCS-REVIEW-2 APPROVE <sha>` or `K3-REVIEW-B …`, the exact format);
    second line: `Reviewer: <model> via Codex, effort <effort>, gpt.sh review <base> <sha>`; then the brief and the
@@ -129,8 +132,10 @@ The other review is a Claude reviewer as before. The GPT review must not carry t
    that describes an AI security gap (the brief has GPT start it with `AI-D75`, and the poster also checks the rest)
    is replaced by `AI-D75: bir bulgu depo dışında Sinan'a verildi`; the author fixes it from the local output and
    gives the detail to Sinan outside the repository. Nothing else in the output is changed.
-4. Every GPT review run on the same head is posted, including REQUEST-CHANGES and withheld (exit 3) runs. Do not
-   re-run to get a different verdict; only a withheld run (no verdict) may be re-run, once. A new head gets a new run.
+4. Every GPT review run on the same head that reached GPT is posted, including REQUEST-CHANGES and withheld (exit 3)
+   runs. Do not re-run to get a different verdict; only a withheld run (no verdict) may be re-run, once. A run that
+   ended 2, 4 or 5 gave no verdict: fix the cause, run again, and name the failed run in the PR body. A new head gets
+   a new run.
 5. Before acting on a finding, the author checks it against the source, as with any review.
 
 Standard brief (fill `<…>` only):

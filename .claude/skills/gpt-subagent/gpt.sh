@@ -168,7 +168,7 @@ gpt_env() {
   for v in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy; do
     case "${!v:-}" in
       "") ;;
-      *://*@*) echo "skip $v: contains credentials" >&2 ;;
+      *@*) echo "skip $v: may contain credentials" >&2 ;;   # user:pass@host, with or without a scheme
       *) ENVARGS+=("$v=${!v}") ;;
     esac
   done
@@ -219,14 +219,17 @@ case "${1:-}" in
     if [ "$1" = review ]; then   # a review always gets ../PR.diff: an empty or unknown base is a usage error
       [ -n "$base" ] && base_sha=$(git -C "$repo" rev-parse --verify --quiet "$base^{commit}") || {
         echo "gpt.sh: unknown base '$base'" >&2; exit 2; }
+      # the signature names the head in the brief: every full SHA there must be the commit under review
+      shas=$(grep -oiE '[0-9a-f]{40}' <<<"$brief" | tr 'A-F' 'a-f' | sort -u)
+      [ "$shas" = "$sha" ] || { echo "gpt.sh: the brief must name exactly the reviewed head $sha" >&2; exit 2; }
     fi
     [ -d "$(dirname -- "$out")" ] || { echo "gpt.sh: output directory missing for $out" >&2; exit 2; }
     # A review runs alone (exclusive lock); other runs may share (they could otherwise read each other's copies).
     [ "$(codex --version 2>/dev/null | awk '{print $NF}')" = "$CODEX_VERSION" ] || {
       echo "gpt.sh: Codex is not $CODEX_VERSION; re-verify the tool lockdown (SKILL.md) before changing CODEX_VERSION" >&2
       exit 5; }
-    [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock -o -L /run/gpt-subagent.lock ] && {
-      echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; }
+    if [ -L /run/gpt-subagent.lock ] || { [ -e /run/gpt-subagent.lock ] && [ ! -f /run/gpt-subagent.lock ]; }; then
+      echo "gpt.sh: /run/gpt-subagent.lock is not a regular file" >&2; exit 5; fi   # links (also dangling) refused
     exec 9>> /run/gpt-subagent.lock || { echo "gpt.sh: cannot open /run/gpt-subagent.lock" >&2; exit 5; }   # /run is root-only
     # Work directories live only in WORKROOT, a root-owned 755 directory: only root (i.e. gpt.sh) can create entries
     # there, so everything in it is a gpt.sh work directory. A missing WORKROOT is created; anything else there is refused.
