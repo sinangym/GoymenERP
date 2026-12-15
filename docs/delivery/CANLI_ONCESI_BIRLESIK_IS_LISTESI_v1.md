@@ -117,6 +117,7 @@ Durumlar ana oturumun 14 Aralık özetidir; her merge'de güncellenir.
 | İP-24 | Sinan teslimleri ve veri toplama | Z | Sürüyor | Sinan |
 | İP-25 | UAT yürütme | Z | Bekliyor | İP-11 |
 | İP-26 | Kalite takipleri | HDF | Sürüyor | — |
+| İP-27 | Yayında olmayan (staged) ekranların normal sunucuda yayına alınması; 6 K3 PR, para/stok önce; 24 Aralık'a kadar main'de (YOL-D172, YOL-D174–YOL-D177; `docs/operations/UAT_SENARYO_KARTLARI_v1.md` Ek A) | Z | Sürüyor (ayrı Claude oturumu) | — |
 
 ## 5. Ekran ve özellik işleri
 

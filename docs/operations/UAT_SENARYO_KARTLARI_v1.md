@@ -5,14 +5,14 @@
 - Kayıt şablonu: [`UAT_KAYIT_SABLONU_v1.md`](UAT_KAYIT_SABLONU_v1.md). Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md`
   §9.1 (PR #1439 ile gelir; bu tabanda henüz yoktur).
 - Dayandığı kararlar: YOL-D67, YOL-D88, YOL-D89, YOL-D66, YOL-D68, ROL-D30, ROL-D35, ROL-D39 ve her kartta adı geçen
-  kararlar; UAT kararları YOL-D164–YOL-D169 (`docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`). Roller:
+  kararlar; UAT kararları YOL-D164–YOL-D177 (`docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`). Roller:
   `docs/delivery/ROL_YETKI_TASLAGI_v1.md` §1 (16 rol).
 
 Bu belge karar üretmez. Kartlardaki beklenen sonuçlar niteldir: tutar, oran, tolerans veya formül yazılmaz; sayısal
 değer gereken yerde "Ayarlar'daki değer" ya da "backend hesabı" denir (AGENTS.md "Formula/UI/report aynı backend
 calculator"). Kararlarda olmayan nokta **"Uygulama ayrıntısı (geri alınabilir)"** diye işaretlidir; açık nokta
-`NEEDS-SINAN` olarak Issue #1189'a yazılır. İlk taslağın altı `NEEDS-SINAN` maddesi YOL-D164–YOL-D169 ile yanıtlandı
-(§5). Depo herkese açıktır: örnekler **SENTETIK**'tir,
+`NEEDS-SINAN` olarak Issue #1189'a yazılır. İlk taslağın altı `NEEDS-SINAN` maddesi YOL-D164–YOL-D169 ile, review
+turu 1'in dört sorusu YOL-D170–YOL-D173 ile, İP-27'nin dört sorusu YOL-D174–YOL-D177 ile yanıtlandı (§5). Depo herkese açıktır: örnekler **SENTETIK**'tir,
 kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 ## 1. Kartın okunuşu
@@ -23,9 +23,9 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 | Rol | 16 rolün kodları (GM, SAT, SATM, ALM, ALMM, OPM, DEPO, KNT, UPL, UOP, KAL, FIN, FINM, MUH, MUHM, SYS). KAL pasiftir, kartlarda kullanılmaz (ROL-D20). KNT isteğe bağlıdır; yoksa tartımı DEPO/UOP girer (ROL-D14). |
 | U / AT | Kartın kapsadığı işletme kabul (U01–U32) ve kabul (AT-001…AT-070) senaryoları. |
 | Karar | Kartın doğruladığı karar kimlikleri. |
-| Ekran | Kodda var olan rota (`src/frontend/goymen-erp-web`, 15 Aralık 2026 tren-12 tabanı). "(panel)" = ekranın içindeki bölüm. **Henüz yok** = kodda yok; §4 açık listesindedir; kart "Engellendi" yazılır ve YOL-D66 geçici istisna kaydına sahibi ve bitiş tarihiyle girer (YOL-D167). |
-| P2T | **Prova-2 tekrarı.** "Evet" kartlar (para, stok, yetki) prova-2 verisiyle yeniden koşulur (YOL-D88) ve YOL-D67'deki **kritik kümedir**; süreç sahipleri bunları imzalar (YOL-D165). Bir kartın işaretini değiştirmek kritik kümeyi değiştirir; bu belgenin review'lı bir sürümüyle yapılır (Uygulama ayrıntısı, geri alınabilir). |
-| Beklenen | Stok için kg + adet (+ etiket), cari/finans için açık kalem ve bakiye, muhasebe için kaynak fiş, ayrıca audit. Mikro aktarım satırı İP-17 gelene kadar "Engellendi" yazılır ve geçici istisna kaydına girer; Ocak'ta Mikro'ya elle aktarım yolu kullanılır (YOL-D168). |
+| Ekran | Kodda var olan ve normal sunucuda yayında olan rota: frontend rota sabiti (`src/frontend/goymen-erp-web`) ve backend shell kaydında `ImplementationAvailable = true` (15 Aralık 2026 tren-12 tabanı). "(panel)" = ekranın içindeki bölüm. **Henüz yok** = kodda yok; §4 açık listesindedir; kart "Engellendi" yazılır ve YOL-D66 geçici istisna kaydına sahibi ve bitiş tarihiyle girer (YOL-D167). **(yayında değil, İP-27)** = rota kodda var ama backend shell kaydında `ImplementationAvailable = false` (staged); normal sunucuda hiçbir kullanıcıya açılmaz, menüde görünmez. İP-27 açma PR'ları 24 Aralık 2026'ya kadar birleşir ve prova-2'de denenir; 28–30 Aralık yalnız düzeltme ve kanıtı geç kalan ekran içindir (YOL-D172, YOL-D174). Açılmadıkça kart "henüz yok" gibi "Engellendi" yazılır; 30 Aralık'ta hâlâ açılmamışsa geçici istisna kaydına girer (YOL-D167). Liste Ek A'dadır. |
+| P2T | **Prova-2 tekrarı.** "Evet" kartlar (para, stok, yetki) prova-2 verisiyle yeniden koşulur (YOL-D88) ve YOL-D67'deki **kritik kümedir**; süreç sahipleri bunları imzalar (YOL-D165). Bir kartın işaretini değiştirmek kritik kümeyi değiştirir; bu belgenin review'lı bir sürümüyle yapılır ve kümeyi daraltan değişiklik Issue #1189'a tek satırla bildirilir (Uygulama ayrıntısı, geri alınabilir). İşaret kartın ana etkisine göre konur: ALS-01, STS-01 ve URT-01 belge akışı kartlarıdır, para/stok hareketi üretmez; taşıdıkları "hazırlayan onaylayamaz" negatifleri kritik kümede YTK-02 ile (sipariş dahil) yeniden koşulur (Uygulama ayrıntısı, geri alınabilir). |
+| Beklenen | Stok için kg + adet (+ etiket), cari/finans için açık kalem ve bakiye, muhasebe için kaynak fiş. Audit kartı oynayan tarafından değil, SYS'nin gün sonu toplu kontrolünde doğrulanır (YOL-D173; şablon §3.1). Mikro aktarım satırı İP-17 gelene kadar "Engellendi" yazılır ve geçici istisna kaydına girer; Ocak'ta Mikro'ya elle aktarım yolu kullanılır (YOL-D168). |
 | Negatif | Kartın kendi ret/boş durum kontrolleri. Ayrıca §1.1 ortak kontrolleri her kartta uygulanır. |
 
 ### 1.1 Ortak negatif kontroller (her kartta)
@@ -35,7 +35,7 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 | N-ORT-1 | Aynı kaydı iki kullanıcı aynı anda değiştirir; ikinci kullanıcı çatışma ve fark görür, sessizce ezilmez. | AT-005 |
 | N-ORT-2 | Kaydetme başarısız olursa (ağ kesilir) form verisi kaybolmaz; aynı işlem yeniden gönderilince çift kayıt oluşmaz. | AT-006, AT-020 |
 | N-ORT-3 | Liste boşken "kayıt yok", filtre boşken "filtreye uyan kayıt yok" ayrı görünür; yükleniyor ve hata durumları Türkçe. | AGENTS.md PR kapısı |
-| N-ORT-4 | Kritik işlem denetim kaydında (`/ayarlar/denetim-kaydi`) kullanıcı, rol, önce/sonra ve nedenle görünür. | AT-003 |
+| N-ORT-4 | Kritik işlem denetim kaydında kullanıcı, rol, önce/sonra ve nedenle görünür. Kartı oynayan bakmaz; SYS rolündeki kişi gün sonunda o günün koşularını `/ayarlar/denetim-kaydi`'nde toplu kontrol eder ve şablon §3.1'e işler; yeni yetki verilmez. | AT-003, YOL-D173 |
 | N-ORT-5 | Silme yoktur: iptal/ters kayıt geçmişi korur. | AT-007, AGENTS.md |
 | N-ORT-6 | Hazırlayan kendi kaydını onaylayamaz (onay olan her kartta). | ROL-D3, ROL-D28 |
 
@@ -59,17 +59,19 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen (gelince): bölüm sorumlusu onaylar; Ayarlar'daki limitin üstünde GM de onaylar; limit kodda sabit değildir.
 
 **UAT-ALS-03 — Karma sipariş, kısmi kabul, tek borç** · P2T: Evet
-- Rol: ALM, ALMM, DEPO, MUH · U/AT: U04 / AT-024, AT-026 · Karar: ALS-D129
+- Rol: ALM, ALMM, DEPO, MUH · U/AT: U04 / AT-024, AT-026 · Karar: ALS-D129, YOL-D72, ALS-D140
 - Ekran/adım: 1) Mal + hizmet satırlı sipariş (`/satinalma/siparisler/yeni`), onay. 2) DEPO malın bir kısmını kabul eder
   (`/satinalma/siparisler/:id` mal kabul paneli). 3) Hizmet kabulü `/satinalma/hizmet-kabul-kontrolu`. 4) MUH faturayı
-  `/satinalma/faturalar`'da siparişe eşler.
+  `/satinalma/faturalar` (yayında değil, İP-27)'da siparişe eşler; açılana kadar bu adım "Engellendi".
 - Beklenen: stok yalnız kabul edilen kg + adet kadar artar, kalan açık kalır; fatura tedarikçide **tek** borç açık kalemi
-  üretir; satır bazında ayrı onay motoru yoktur (ALS-D129 ilk aşama).
-- Negatif: kabul edilmeyen miktar faturaya eşlenince uyarı; aynı kabul iki faturaya bağlanamaz.
+  üretir. Satır bazında onay YOL-D72'ye göre ilk canlı kullanımdan önce gereklidir (ALS-D140) ve **henüz yok** (İP-15):
+  bu kart satır onayını doğrulamaz, siparişin tek onayla yürümesi "geçti" sayılmaz; satır onayı UAT-ALS-09'dadır.
+- Negatif: kabul edilmeyen miktar faturaya eşlenince uyarı; aynı kabul iki faturaya bağlanamaz (adım 4 ile birlikte).
 
 **UAT-ALS-04 — Siparişsiz / acil alış** · P2T: Evet
 - Rol: DEPO, ALM, ALMM, MUH · U/AT: U05 / AT-027 · Karar: ALS-D136, ALS-D53
-- Ekran/adım: 1) DEPO `/satinalma/siparissiz-kabul` fiziksel kabul. 2) Ticari inceleme (panel). 3) MUH fatura eşleşmesi.
+- Ekran/adım: 1) DEPO `/satinalma/siparissiz-kabul` fiziksel kabul. 2) Ticari inceleme (`/satinalma/faturalar/:id` paneli
+  (yayında değil, İP-27)). 3) MUH fatura eşleşmesi (`/satinalma/faturalar/:id` (yayında değil, İP-27)). Adım 2–3 açılana kadar "Engellendi".
 - Beklenen: siparişsiz kabul stoku artırır ve ticari incelemede bekler; fark kullanıcı onayı olmadan faturaya geçmez.
 - Negatif: kabulü kaydeden aynı kaydın ticari onayını veremez.
 
@@ -80,8 +82,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-ALS-06 — Gelen fatura fiyat/miktar farkı** · P2T: Evet
 - Rol: MUH (eşler), MUHM (fark onayı), ALMM (negatif) · U/AT: U08 / AT-027 · Karar: ROL-D10
-- Ekran/adım: 1) MUH `/satinalma/faturalar/:id` siparişten farklı fiyatla fatura eşler. 2) MUHM `/onaylarim` gelen fatura
-  farkı onayı.
+- Ekran/adım: 1) MUH `/satinalma/faturalar/:id` (yayında değil, İP-27) siparişten farklı fiyatla fatura eşler. 2) MUHM `/onaylarim`
+  gelen fatura farkı onayı (onay kalemi adım 1'in eşlemesiyle doğar; adım 1 açılana kadar kart "Engellendi").
 - Beklenen: fark onaylanmadan fatura kesinleşmez; onaydan sonra fark maliyete/cariye backend hesabıyla yansır.
 - Negatif: siparişi onaylayan ALMM farkı onaylayamaz; fark toleransı Ayarlar'dadır (`/ayarlar/alis-fatura-fark-toleransi`).
 
@@ -95,8 +97,29 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-ALS-08 — Mükerrer fatura uyarısı** · P2T: Evet
 - Rol: MUH · U/AT: U28 / AT-057 · Karar: —
-- Ekran/adım: `/satinalma/faturalar` içe aktarma; aynı belgeyi ikinci kez yükleme.
+- Ekran/adım: `/satinalma/faturalar` (yayında değil, İP-27) içe aktarma; aynı belgeyi ikinci kez yükleme.
 - Beklenen: mükerrer uyarısı; ikinci borç kaydı oluşmaz.
+
+**UAT-ALS-09 — Karma siparişte satır onayı** · P2T: Evet
+- Rol: ALM (hazırlar), ALMM (stok/hammadde satırı), OPM (sarf/bakım/depo satırı), GM (yatırım/bütçe dışı satır) ·
+  U/AT: U04 / AT-004 · Karar: YOL-D72, ALS-D129, ALS-D140, ALS-D136
+- Ekran: **Henüz yok** (İP-15). "Engellendi".
+- Beklenen (gelince): her satırı türüne göre ilgili onaycı onaylar; sipariş satırların hepsi karara bağlanınca yürür;
+  reddedilen satır siparişten düşer; limitler Ayarlar'dadır. Negatif: hazırlayan kendi satırını onaylayamaz.
+
+**UAT-ALS-10 — Tedarikçi avansı, proforma ve mahsup** · P2T: Evet
+- Rol: ALM, FIN (avans ödemesi), FINM (onay), MUH (mahsup onayı) · Karar: YOL-D72, ALS-D50, FNS-D144
+- Ekran: **Henüz yok** (İP-15). "Engellendi".
+- Beklenen (gelince): proformaya bağlı avans tedarikçi carisinde açık kalem olarak durur; bağlı fatura gelince sistem
+  mahsubu önerir, muhasebe onaylar; kısmi mahsup mümkündür; mahsup yeni para hareketi üretmez; mahsup edilmeyen avans
+  yaşlandırmada görünür.
+
+**UAT-ALS-11 — Masraf merkezi ve demirbaş kartı** · P2T: Hayır
+- Rol: ALM, MUH, MUHM · Karar: YOL-D72, FNS-D145, FNS-D146
+- Ekran: **Henüz yok** (İP-15). "Engellendi".
+- Beklenen (gelince): gider satırında masraf merkezi (bölüm + hat/tesis) zorunlu, stok alımında boş; proje ayrı ve isteğe
+  bağlı alan. Demirbaş kartı FNS-D146'daki alanlarla açılır, alış faturasına bağlanır; amortisman alanı yoktur (YOL-D3).
+- Not: P2T = Hayır, çünkü kart boyut ve kart verisi kurar, para/stok hareketi üretmez (Uygulama ayrıntısı, geri alınabilir).
 
 ### 2.2 Mal kabul (MKB)
 
@@ -137,7 +160,9 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-STS-03 — Tahsis, kaynak ayrımı, aşırı tahsis reddi** · P2T: Evet
 - Rol: SAT, DEPO, UPL · U/AT: U12 / AT-032, AT-033, AT-034, AT-036 · Karar: —
-- Ekran/adım: `/stok/pozisyonlar` satır eylemi (tahsis), `/stok/satis-siparisleri/:id`.
+- Ekran/adım: `/satis/siparisler/:id` "Tahsis" sekmesi (`?sekme=tahsis`), `/stok/pozisyonlar` satır eylemi (tahsis);
+  sipariş satırındaki "gelecek ayırmalar" bağlantısı
+  (`/stok/satis-siparisleri/:salesOrderId/satirlar/:salesOrderLineId/gelecek-ayirmalar`).
 - Beklenen: tahsis serbest miktarı düşürür, stok hareketi oluşturmaz; serbest bırakılınca kalan geri döner.
 - Negatif: aynı etiket izin verilenden fazla tahsis edilemez; yüklemeye tutulan miktar başka siparişe kaynak olamaz.
 
@@ -150,16 +175,18 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-STS-05 — Plan üstü sevk ve fazla teslim** · P2T: Evet
 - Rol: DEPO, OPM, SAT/SATM · U/AT: — / AT-024 · Karar: SAT-D30, SAT-D216
-- Ekran: `/lojistik/plan-ustu-sevk-onay`, `/onaylarim` fazla teslim talebi.
+- Ekran: plan üstü sevk hazırlığı `/lojistik/yukleme-talimatlari/:id` paneli (yayında değil, İP-27), `/lojistik/plan-ustu-sevk-onay`
+  (yayında değil, İP-27), `/onaylarim` fazla teslim talebi. Plan üstü sevk yolları açılana kadar kart "Engellendi".
 - Beklenen: onay bandındaki fazla teslim "onay bekliyor" görünür; onaydan sonra "onaylı fazla teslim" işareti.
 - Negatif: sevki yapan veya talebi açan kendi fazla teslimini onaylayamaz; blok eşiğinin üstü reddedilir.
 
 **UAT-STS-06 — Faturaya hazır → satış faturası → ETTN eşleme** · P2T: Evet
-- Rol: MUH (hazırlar/keser), MUHM/GM, SAT (negatif) · U/AT: U13 / AT-055, AT-065 · Karar: SAT-D202, YOL-D142
-- Ekran/adım: 1) `/satis/faturaya-hazir`. 2) `/satis/faturalar`, `/onaylarim` fatura onayı. 3) Portalda kesilen e-Faturanın
-  ETTN'si `/finans/resmi-satis-faturalari`'nda eşlenir.
-- Beklenen: müşteri açık kalemi oluşur; kaynak fiş `/muhasebe/kaynak-fisler`'de görünür; fatura sipariş satırının
-  biriminde kesilir.
+- Rol: MUH (hazırlar/keser), MUHM/GM, FIN (adım 3, ETTN eşleme), SAT (negatif) · U/AT: U13 / AT-055, AT-065 · Karar: SAT-D202, YOL-D142
+- Ekran/adım: 1) `/satis/faturaya-hazir`. 2) `/satis/faturalar`, `/onaylarim` fatura onayı. 3) FIN portalda kesilen
+  e-Faturanın ETTN'sini `/finans/resmi-satis-faturalari` (yayında değil, İP-27)'nda eşler (rol–yetki taslağında
+  `finance.official-sales-invoices.record` yalnız FIN'dedir); açılana kadar bu adım "Engellendi".
+- Beklenen: müşteri açık kalemi oluşur; kaynak fiş `/muhasebe/kaynak-fisler` (yayında değil, İP-27)'de görünür (açılana kadar bu
+  madde "Engellendi"); fatura sipariş satırının biriminde kesilir.
 - Negatif: SAT faturayı görür ama kesemez; aynı sevk iki kez faturalanamaz.
 
 **UAT-STS-07 — Müşteri iadesi** · P2T: Evet
@@ -216,7 +243,7 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Not: tedarikçi avansı mahsup önerisi (FNS-D144) **henüz yok** (İP-15).
 
 **UAT-TAH-06 — Cari bakiye virmanı** · P2T: Evet
-- Rol: FIN · Karar: ROL-D11 · Ekran: `/finans/cari-bakiye-devri`.
+- Rol: FIN · Karar: ROL-D11 · Ekran: `/finans/cari-bakiye-devri` (yayında değil, İP-27). "Engellendi" (açılana kadar).
 - Beklenen: tek adımda kaydolur, iki cari ters yönde etkilenir, toplam değişmez.
 
 **UAT-TAH-07 — Ödeme önerisi ve IBAN değişikliği uyarısı** · P2T: Evet
@@ -240,7 +267,7 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: çek tedarikçi borcunu kapatır; vadede banka bakiyesi düşer. Negatif: SAT/DEPO tutarı görmez.
 
 **UAT-CEK-04 — Karşılıksız / iade çek** · P2T: Evet
-- Rol: FIN · U/AT: U25 / AT-007 · Karar: FNS-D134
+- Rol: FIN · U/AT: U25 / AT-007 · Karar: FNS-D134 · Ekran: `/finans/musteri-cek-senetleri` (karşılıksız/iade işaretleme).
 - Beklenen: müşteri alacağı ters kayıtla yeniden açılır; ilk tahsil kaydı silinmez.
 
 ### 2.6 Kasa ve banka (KSB)
@@ -256,7 +283,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-KSB-03 — Döviz defter değeri** · P2T: Evet
 - Rol: FIN/MUH (hazırlar), FINM (onaylar) · U/AT: U26 / AT-011 · Karar: ROL-D3
-- Ekran: `/finans/doviz-defter-degeri-hazirla`, `/finans/doviz-defter-degeri-onaylari`.
+- Ekran: `/finans/doviz-defter-degeri-hazirla` (yayında değil, İP-27), `/finans/doviz-defter-degeri-onaylari` (yayında değil, İP-27). "Engellendi"
+  (açılana kadar).
 - Beklenen: kur backend'den gelir (TCMB kaynağı açılması insan kapısıdır, YOL-D114); fark kaynak fişe düşer.
 
 **UAT-KSB-04 — Banka ekstresi içe aktarma ve eşleme** · P2T: Evet
@@ -268,7 +296,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: para birimleri ayrı gösterilir. Negatif: SAT/DEPO ekranı görmez.
 
 **UAT-KSB-06 — Kredi hesabı ve kredi hareketi** · P2T: Evet
-- Rol: FIN, FINM, GM · Karar: FNS-D124, ROL-D44 · Ekran: `/finans/krediler`, `/onaylarim` kredi onayları.
+- Rol: FIN, FINM, GM · Karar: FNS-D124, ROL-D44 · Ekran: `/finans/krediler` (yayında değil, İP-27), `/onaylarim` kredi onayları.
+  "Engellendi" (açılana kadar).
 - Beklenen: kredi kullandırımı banka bakiyesini ve kredi borcunu artırır. Not: açılış tarihli eski kullandırım runbook §14 A5.
 
 ### 2.7 Stok sayım ve transfer (STK)
@@ -331,7 +360,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-URT-09 — Giden fason** · P2T: Evet
 - Rol: DEPO, OPM, MUH · U/AT: U22 / AT-031 · Karar: KLN-D123
-- Ekran: `/lojistik/fason-teslimler/yeni`, `/lojistik/fason-teslimler/:id`, `/stok/fason-ayirma-birak`.
+- Ekran: `/lojistik/fason-teslimler/yeni` (yayında değil, İP-27), `/lojistik/fason-teslimler/:id` (yayında değil, İP-27), `/stok/fason-ayirma-birak`.
+  Fason teslim ekranları açılana kadar kart "Engellendi".
 - Beklenen: gönderilen mal fasoncı lokasyonunda bizim stok görünür; kısmi dönüşte kalan açık kalır.
 - Not: gerekçeli fire kaydının uçtan uca yolu İP-19'da "kısmen"dir; yoksa o adım "Engellendi".
 
@@ -356,34 +386,40 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Rol: MUH, MUHM, GM · Karar: FNS-D139 · Ekran: **Henüz yok** (İP-17). "Engellendi".
 
 **UAT-MUH-03 — Fiş ters kaydı** · P2T: Evet
-- Rol: MUH (önerir), MUHM/GM (onaylar) · U/AT: — / AT-007 · Ekran: `/muhasebe/ters-kayit-onay/:id`.
+- Rol: MUH (önerir), MUHM/GM (onaylar) · U/AT: — / AT-007 · Karar: YOL-D176
+- Ekran: öneri `/muhasebe/fisler/:id` paneli (yayında değil, İP-27); onay `/muhasebe/ters-kayit-onay/:id` (yayında değil, İP-27) (eksik okuma
+  servisi yazılır, ekran kendi rotasıyla açılır; YOL-D176). "Engellendi" (açılana kadar).
 - Beklenen: ilk fiş silinmez; ters fiş bağlı görünür.
 
 **UAT-MUH-04 — Kaynak fişler ve kayıt kuyruğu** · P2T: Evet
-- Rol: MUH, MUHM · U/AT: — / AT-065 · Ekran: `/muhasebe/kaynak-fisler`, `/onaylarim` kaynak fiş onayı.
+- Rol: MUH, MUHM · U/AT: — / AT-065 · Ekran: `/muhasebe/kaynak-fisler` (yayında değil, İP-27), `/onaylarim` kaynak fiş onayı.
+  "Engellendi" (açılana kadar).
 - Beklenen: fatura, tahsilat ve stok olayları tek kaynak fişe bağlanır; aynı olay ikinci fiş üretmez.
 
 **UAT-MUH-05 — Dönem açma, kapama, yeniden açma** · P2T: Evet
 - Rol: MUHM (önerir/kapatır), GM (onay; yeniden açma yalnız GM) · U/AT: U27 / — · Karar: ROL-D12, ROL-D8
-- Ekran: `/muhasebe/donemler`, `/muhasebe/donemler/yeni`, `/finans/donem-islemleri`.
+- Ekran: `/muhasebe/donemler`, `/muhasebe/donemler/yeni`.
 - Negatif: kapalı döneme kayıt reddedilir; MUHM dönemi yeniden açamaz.
 
 **UAT-MUH-06 — Mizan ↔ alt defter karşılaştırması** · P2T: Evet
-- Rol: MUH, MUHM · Karar: YOL-D67, YOL-D64, FNS-D139 · Ekran: `/muhasebe/mizan`, `/muhasebe/cari-hesaplar`,
-  `/muhasebe/kontrol`.
+- Rol: MUH (mizan, cari hesaplar), MUHM (ayrıca `/muhasebe/kontrol`; rol–yetki taslağında
+  `accounting.posting-queues.read` GM ve MUHM'dedir) · Karar: YOL-D67, YOL-D64, FNS-D139 · Ekran: `/muhasebe/mizan`,
+  `/muhasebe/cari-hesaplar`, `/muhasebe/kontrol`.
 - Beklenen: mizan ile cari/banka/stok alt defterleri arasında fark 0 (çıkış ölçütü).
 - Not: otomatik araç ve günlük fark raporu **henüz yok** (İP-08); gelene kadar runbook §5'teki elle karşılaştırma.
 
 **UAT-MUH-07 — Mali sınıflandırma (150 ↔ 153)** · P2T: Evet
 - Rol: MUH (hazırlar), MUHM (onaylar) · U/AT: U10 / — · Karar: ROL-D26, ALS-D138, FNS-D140
-- Ekran: `/muhasebe/mali-siniflandirma`, `/muhasebe/mali-duzeltme-onay`.
+- Ekran: `/muhasebe/mali-siniflandirma` (yayında değil, İP-27), `/muhasebe/mali-duzeltme-onay`. Düzeltme sınıflandırma ekranında
+  hazırlandığından kart açılana kadar "Engellendi".
 - Beklenen: kesinleşmiş fişi etkileyen düzeltme farklı MUHM onayıyla uygulanır. Miktarlı mali sınıf virmanı **henüz
   yok** (İP-17).
 
 **UAT-MUH-08 — Satış maliyeti ve maliyet farkları** · P2T: Evet
 - Rol: MUH (hazırlar), MUHM (onaylar) · Karar: ROL-D3
 - Ekran: `/muhasebe/sevk-smm-hazirla`, `/muhasebe/sevk-smm-onay`, `/muhasebe/fatura-satiri-smm`,
-  `/muhasebe/alis-maliyet-farki-hazirla`, `/muhasebe/uretim-maliyet-farklari`.
+  `/muhasebe/alis-maliyet-farki-hazirla`, `/muhasebe/uretim-maliyet-farklari` ve onay/ters kayıt ekranları; hepsi
+  (yayında değil, İP-27). "Engellendi" (açılana kadar).
 - Beklenen: maliyet backend hesabından gelir; hazırlayan onaylayamaz; ters kayıt ayrı onaylıdır.
 
 **UAT-MUH-09 — Mikro aktarım dosyası ve fiş no geri yazımı** · P2T: Evet
@@ -391,18 +427,22 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
   kaydı; Ocak'ta Mikro'ya elle aktarım yolu kullanılır, İP-17 bitince kart koşulur.
 
 **UAT-MUH-10 — Hesap eşlemeleri** · P2T: Hayır
-- Rol: MUH (hazırlar), MUHM/GM (etkinleştirir) · Karar: FNS-D140 · Ekran: `/muhasebe/hesap-eslemeleri`, `/onaylarim`.
+- Rol: MUH (hazırlar), MUHM/GM (etkinleştirir) · Karar: FNS-D140 · Ekran: `/muhasebe/hesap-eslemeleri` (yayında değil, İP-27),
+  `/onaylarim`. "Engellendi" (açılana kadar).
 
 ### 2.10 Cari, risk ve limit (RSK)
 
 **UAT-RSK-01 — Taslak cari ve tamamlık kapısı** · P2T: Evet
-- Rol: ALM (taslak), MUHM/GM (aktivasyon) · U/AT: U02 / AT-014 · Karar: KIM-D63, KIM-D65
+- Rol: MUHM veya GM (taslak açar ve aktive eder; rol–yetki taslağında `counterparty.parties.create` ve
+  `counterparty.accounts.create` yalnız GM ve MUHM'dedir), ALM (okur, cari açamaz) · U/AT: U02 / AT-014 ·
+  Karar: KIM-D63, KIM-D65, SAT-D192
 - Ekran: `/cari/yeni`, `/cari/:id`.
 - Beklenen: eksik kimlikli cari taslak kalır, sipariş hazırlığında kullanılabilir; fatura, irsaliye ve ödemede durur.
 - Not: kimlik eksik kapı testi kodda kısmen (İP-16).
 
 **UAT-RSK-02 — Mükerrer VKN ve çift ticari rol** · P2T: Hayır
-- Rol: MUHM · U/AT: — / AT-009, AT-010, AT-013 · Ekran: `/cari/yeni`, `/cari/:id`, `/cari/sirkete-bagla`.
+- Rol: MUHM · U/AT: — / AT-009, AT-010, AT-013 · Ekran: `/cari/yeni`, `/cari/:id`, `/cari/sirkete-bagla` (yayında değil, İP-27)
+  (şirkete bağlama adımı açılana kadar "Engellendi").
 - Beklenen: aynı VKN'de kontrollü mükerrer uyarısı; müşteri ve tedarikçi rolü ayrı hesaplarla; pasif cari yeni işleme
   seçilemez.
 
@@ -426,6 +466,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 **UAT-RSK-07 — Cari IBAN talep + onay akışı** · P2T: Evet
 - Rol: FIN, FINM · Karar: CARI-DEC-004 · Ekran: **Henüz yok** (İP-16). "Engellendi".
+- Not: talep + onay akışı yoktur; FIN'in doğrudan IBAN ekleme/pasife alma yolu `/cari/:id` IBAN panelinde vardır
+  (`counterparty.party-ibans.manage`). Ara yol olarak kullanılabilir; kartı "geçti" yapmaz.
 
 ### 2.11 Onaylarım ve Work (WRK)
 
@@ -443,7 +485,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 - Beklenen: süre dolunca hatırlatma, sonra yükseltme; otomatik onay/ret yok; onaycı kalmazsa müdür + GM'ye düşer.
 
 **UAT-WRK-04 — Vekâlet** · P2T: Evet
-- Rol: müdür rolleri, GM · Karar: ROL-D4, ROL-D27 · Ekran: `/calisma-yonetimi`.
+- Rol: müdür rolleri (kendi vekâletini tanımlar; rol–yetki taslağına göre kendi vekâleti için ayrı izin aranmaz), GM/SYS
+  (şirket vekâlet yönetimi, `work.delegations.manage`) · Karar: ROL-D4, ROL-D27 · Ekran: `/calisma-yonetimi`.
 - Beklenen: süreli, zincirsiz vekâlet. Negatif: vekil yeni izin kazanmaz; SYS vekil olamaz; vekil hazırlayanın kendi
   kaydına karar yasağını aşamaz.
 
@@ -458,7 +501,8 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 **UAT-RAP-01 — Rapor merkezi ve dışa aktarım** · P2T: Evet
 - Rol: müdür rolleri + GM (dışa aktarım), DEPO (negatif) · Karar: YOL-D69, ROL-D24
 - Ekran: `/raporlar`, `/raporlar/:id` (stok yaşlandırma, cari yaşlandırma, alacak yaşlandırma özeti, müşteri iadeleri).
-- Beklenen: sayılar sunucuda hesaplanır; dosyaya yalnız ekranda görülen sütunlar yazılır; her indirme denetim kaydında.
+- Beklenen: sayılar sunucuda hesaplanır; dosyaya yalnız ekranda görülen sütunlar yazılır; her indirme denetim kaydında
+  (SYS gün sonu kontrolü, YOL-D173).
 - Negatif: yetkisiz rapor listede görünmez; dışa aktarım izni olmayan indirme düğmesini görmez.
 
 **UAT-RAP-02 — Satış raporları ve marj** · P2T: Evet
@@ -543,14 +587,14 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 
 | Kart | Zincir | Bileşen kartlar | U | P2T | Not |
 |---|---|---|---|---|---|
-| UAT-ZNC-01 | Siparişten nakde | STS-01→03→04→06, TAH-01 veya CEK-01, MUH-04, MUH-06 | U13 | Evet | Mikro aktarım adımı "Engellendi" + istisna (YOL-D168) |
-| UAT-ZNC-02 | Tedarikten ödemeye | ALS-01, MKB-01, ALS-06, MUH-08, TAH-03 | U04, U07 | Evet | — |
-| UAT-ZNC-03 | Fason (gelen + giden) | URT-09, URT-10 | U21, U22 | Evet | URT-10 kısmen engelli |
+| UAT-ZNC-01 | Siparişten nakde | STS-01→03→04→06, TAH-01 veya CEK-01, MUH-04, MUH-06 | U13 | Evet | Kısmen: STS-06 adım 3 ve MUH-04 yayında değil (İP-27); Mikro aktarım adımı "Engellendi" + istisna (YOL-D168) |
+| UAT-ZNC-02 | Tedarikten ödemeye | ALS-01, MKB-01, ALS-06, MUH-08, TAH-03 | U04, U07 | Evet | Kısmen: ALS-06 ve MUH-08 yayında değil (İP-27) |
+| UAT-ZNC-03 | Fason (gelen + giden) | URT-09, URT-10 | U21, U22 | Evet | "Engellendi": URT-09 yayında değil (İP-27), URT-10 müşteri malı girişi henüz yok (İP-19) |
 | UAT-ZNC-04 | Ay sonu | MUH-06, RAP-04, MUH-05 | — | Evet | Mizan–alt defter ve stok farkı 0 (YOL-D67) |
 | UAT-ZNC-05 | Geç devir penceresi | — | — | Evet | **Henüz yok** (İP-07, YOL-D58) |
 | UAT-ZNC-06 | Geri yükleme ve replay | Yedek runbook tatbikatı | U31 | Evet | BT sorumlusu; replay aracı henüz yok (İP-09); RPO/RTO `OPEN-017` |
 | UAT-ZNC-07 | Gerçek iş günü | Bütün süreç sahipleri aynı gün kendi kartlarını | U32 | Evet | Takvim proje sahibinde (YOL-D67) |
-| UAT-ZNC-08 | Belirsiz dış gönderim sorgusu | — | U29 | Hayır | Karar gerekli (`OPEN-016`); "Engellendi" |
+| UAT-ZNC-08 | Belirsiz dış gönderim sorgusu | — | U29 | Hayır | "Engellendi" + geçici istisna; `OPEN-016` açık kalır, karar ve kod gelince koşulur (YOL-D171) |
 
 ## 3. Eşleme ve sayılar
 
@@ -561,16 +605,16 @@ kişiler rol adıyla yazılır, gerçek kayıt numarası ve tutar yazılmaz.
 | U01 | SRK-01, YTK-07 | U17 | URT-03 |
 | U02 | RSK-01 | U18 | URT-04 |
 | U03 | STS-11 | U19 | URT-05 |
-| U04 | ALS-03 | U20 | URT-06 |
+| U04 | ALS-03, ALS-09 (henüz yok) | U20 | URT-06 |
 | U05 | ALS-04 | U21 | URT-10 |
-| U06 | ALS-05 (henüz yok) | U22 | URT-09 |
+| U06 | ALS-05 (henüz yok) | U22 | URT-09 (İP-27) |
 | U07 | MKB-01 | U23 | STS-10 (henüz yok) |
-| U08 | ALS-06, MKB-01, MKB-02, STS-04 | U24 | TAH-05 |
+| U08 | ALS-06 (İP-27), MKB-01, MKB-02, STS-04 | U24 | TAH-05 |
 | U09 | ALS-07 | U25 | CEK-04 |
-| U10 | MUH-07 | U26 | KSB-02, KSB-03 |
+| U10 | MUH-07 (İP-27) | U26 | KSB-02, KSB-03 (İP-27) |
 | U11 | STK-01, STK-02, STK-04 | U27 | MUH-01, MUH-05 |
-| U12 | STS-03 | U28 | ALS-08 |
-| U13 | STS-04, STS-06, TAH-01, ZNC-01 | U29 | ZNC-08 (karar gerekli) |
+| U12 | STS-03 | U28 | ALS-08 (İP-27) |
+| U13 | STS-04, STS-06, TAH-01, ZNC-01 | U29 | ZNC-08 (`OPEN-016`; YOL-D171) |
 | U14 | STS-07 | U30 | YTK-01, YTK-06 |
 | U15 | STS-08 | U31 | ZNC-06 |
 | U16 | URT-02 | U32 | ZNC-07 |
@@ -586,28 +630,38 @@ Kartlara bağlanan AT'ler: 001–011, 013, 014, 016, 020–048, 050, 052–055, 
 
 ### 3.3 Kart sayıları
 
-| Alan | Kart | Henüz yok / engelli | P2T Evet |
-|---|---|---|---|
-| ALS Satınalma | 8 | 2 (ALS-02, ALS-05) | 7 |
-| MKB Mal kabul | 4 | 1 (MKB-04) | 4 |
-| STS Satış | 11 | 2 + 1 kısmen (STS-09, STS-10; STS-11) | 9 |
-| TAH Tahsilat/ödeme | 8 | 2 (TAH-07, TAH-08) | 8 |
-| CEK Çek/senet | 4 | 0 | 4 |
-| KSB Kasa/banka | 6 | 0 | 5 |
-| STK Stok | 6 | 0 | 6 |
-| URT Üretim/fason | 11 | 1 + 2 kısmen (URT-11; URT-09, URT-10) | 9 |
-| MUH Muhasebe | 10 | 2 (MUH-02, MUH-09) | 9 |
-| RSK Cari risk/limit | 7 | 1 (RSK-07) | 6 |
-| WRK Onaylarım/Work | 6 | 1 (WRK-06) | 3 |
-| RAP Raporlar | 4 | 1 (RAP-04) | 3 |
-| YTK Yetki | 10 | 2 (YTK-09, YTK-10) | 10 |
-| SRK Şirket ayrımı | 3 | 0 (test ortamında SENTETIK ikinci şirketle, YOL-D164) | 3 |
-| ZNC Zincirler | 8 | 2 (ZNC-05, ZNC-08) | 7 |
-| **Toplam** | **106** | **17 + 3 kısmen** | **93** (kritik küme, YOL-D165) |
+"Engellendi" sütunu kartın ana beklenen sonucunu koşturmayan engeli sayar: **henüz yok** (kodda yok), **İP-27**
+(kodda var, sunucuda yayında değil) ve açık karar. "Kısmen" kartta bir adım veya beklenen madde engellidir, gerisi
+koşulur. Sayım 15 Aralık 2026 tren-12 tabanındadır; İP-27 ekranları açıldıkça düşer (Uygulama ayrıntısı, geri alınabilir).
+
+| Alan | Kart | Engellendi | Kısmen | P2T Evet |
+|---|---|---|---|---|
+| ALS Satınalma | 11 | 7 (ALS-02, ALS-05, ALS-09, ALS-10, ALS-11 henüz yok; ALS-06, ALS-08 İP-27) | 2 (ALS-03 İP-27 + satır onayı; ALS-04 İP-27) | 9 |
+| MKB Mal kabul | 4 | 1 (MKB-04) | 0 | 4 |
+| STS Satış | 11 | 3 (STS-09, STS-10; STS-05 İP-27) | 2 (STS-06 İP-27; STS-11) | 9 |
+| TAH Tahsilat/ödeme | 8 | 3 (TAH-07, TAH-08; TAH-06 İP-27) | 0 | 8 |
+| CEK Çek/senet | 4 | 0 | 0 | 4 |
+| KSB Kasa/banka | 6 | 2 (KSB-03, KSB-06 İP-27) | 0 | 5 |
+| STK Stok | 6 | 0 | 0 | 6 |
+| URT Üretim/fason | 11 | 2 (URT-11; URT-09 İP-27) | 1 (URT-10) | 9 |
+| MUH Muhasebe | 10 | 7 (MUH-02, MUH-09; MUH-03, MUH-04, MUH-07, MUH-08, MUH-10 İP-27) | 0 | 9 |
+| RSK Cari risk/limit | 7 | 1 (RSK-07) | 1 (RSK-02 İP-27) | 6 |
+| WRK Onaylarım/Work | 6 | 1 (WRK-06) | 0 | 3 |
+| RAP Raporlar | 4 | 1 (RAP-04) | 0 | 3 |
+| YTK Yetki | 10 | 2 (YTK-09, YTK-10) | 0 | 10 |
+| SRK Şirket ayrımı | 3 | 0 (test ortamında SENTETIK ikinci şirketle, YOL-D164) | 0 | 3 |
+| ZNC Zincirler | 8 | 3 (ZNC-05; ZNC-03 İP-27 + İP-19; ZNC-08 `OPEN-016`) | 2 (ZNC-01, ZNC-02 İP-27) | 7 |
+| **Toplam** | **109** | **33** (henüz yok 19, İP-27 13, açık karar 1) | **8** | **95** (kritik küme, YOL-D165) |
+
+Kritik kümede (P2T = Evet, 95 kart) engelli olan 28, kısmen olan 7 karttır; ALS-11, URT-11, MUH-10, WRK-06, ZNC-08
+(engelli) ve RSK-02 (kısmen) kritik kümede değildir. Önceki sürümün sayımı (106 kart, 17 engelli + 3 kısmen) yalnız frontend rota
+sabitine bakıyordu; review turu 1'de backend shell kaydı da denetlendi (YOL-D172).
 
 ## 4. Açık listesi (kodda henüz olmayanlar)
 
-Her satır birleşik iş listesindeki bir İP'ye bağlıdır. 30 Aralık 2026'da hâlâ kodda olmayan satırın kartı
+Her satır birleşik iş listesindeki bir İP'ye bağlıdır. G22–G27 kodda olup sunucuda yayında olmayan ekranlardır (İP-27;
+YOL-D172): açma PR'ları 24 Aralık 2026'ya kadar birleşir ve prova-2'de denenir, 28–30 Aralık yalnız düzeltme ve kanıtı
+geç kalan ekran içindir (YOL-D174). 30 Aralık 2026'da hâlâ kodda olmayan veya yayında olmayan satırın kartı
 "Engellendi" yazılır ve YOL-D66 geçici istisna kaydına sahibi ve bitiş tarihiyle girer; P0/P1 değilse UAT çıkışını
 durdurmaz. Para, stok veya yetki kaybına yol açan eksik P1 sayılır ve çıkışı durdurur (YOL-D167). Mikro aktarım
 satırında (G13) Ocak'ta Mikro'ya elle aktarım yolu kullanılır, İP-17 bitince kart koşulur (YOL-D168). Bir eksiğin para,
@@ -635,31 +689,113 @@ stok veya yetki kaybına yol açıp açmadığını bulgu açılırken önem der
 | G17 | Acil erişim; personel ayrılışı; atama önizlemesinin eksik alanları | YTK-09, YTK-10, YTK-04 (kısmen) | — | İP-20 |
 | G18 | Geç devir penceresi | ZNC-05 | — | İP-07 |
 | G19 | Restore sonrası outbox/inbox replay aracı | ZNC-06 | U31 | İP-09 |
-| G20 | Belirsiz dış gönderim sorgusu | ZNC-08 | U29 | `OPEN-016` |
-| G21 | Onaycı seçiminin bütün kayıt türlerinde varlığı (doğrulanmadı) | WRK-02 | — | ROL-D37 dilimi |
+| G20 | Belirsiz dış gönderim sorgusu (**açık karara bağlı**, aşağıdaki not) | ZNC-08 | U29 | `OPEN-016` |
+| G21 | Onaycı seçiminin bütün kayıt türlerinde varlığı (doğrulanmadı; ROL-D37) | WRK-02 | — | İP-20 (eşleme Uygulama ayrıntısı) |
+| G22 | Satınalma: gelen fatura listesi, içe aktarma, detay, eşleme, fark onayı, kesinleştirme, siparişsiz ticari inceleme | ALS-03 (adım 4), ALS-04 (adım 2–3), ALS-06, ALS-08, ZNC-02 | U04, U05, U08, U28 | İP-27 |
+| G23 | Lojistik: plan üstü sevk hazırlığı ve onayı; giden fason teslim ekranları | STS-05, URT-09, ZNC-03 | U22 | İP-27 |
+| G24 | Finans: resmî satış faturası kaydı ve onayı (ETTN eşleme), cari bakiye devri, döviz defter değeri, krediler | STS-06 (adım 3), TAH-06, KSB-03, KSB-06, ZNC-01 | U13, U26 | İP-27 |
+| G25 | Muhasebe: kaynak fişler, fiş ters kaydı (öneri + onay; okuma servisi YOL-D176), mali sınıflandırma, satış maliyeti ve maliyet farkı ekranları, hesap eşlemeleri, hesap planı | STS-06 (beklenen), MUH-03, MUH-04, MUH-07, MUH-08, MUH-10, ZNC-01, ZNC-02 | U10 | İP-27 |
+| G26 | Cari: cariyi şirkete bağlama | RSK-02 (adım) | — | İP-27 |
+| G27 | Ayarlar ve üretim: belge şablonları (hazırla/yayımla ayrı sayfa, YOL-D177), belge kimliği, banka kurumları, kasa sayım farkı, teminat oranı ve finans onay politikaları, fason vergi varsayılanları; üretim emrini yeniden açma | — (kartı yok) | — | İP-27 |
+| G28 | Karma siparişte satır onayı | ALS-09, ALS-03 (beklenen) | U04 | İP-15 |
+| G29 | Tedarikçi avansı ödemesi, proforma ve mahsup | ALS-10 | — | İP-15 |
+| G30 | Masraf merkezi (bölüm + hat/tesis) ve demirbaş kartı | ALS-11 | — | İP-15 |
+
+**Açık karara bağlı satır (G20).** ZNC-08'in engeli kod eksiği değil, açık karardır (`OPEN-016`). YOL-D171'e göre
+YOL-D167 gibi işlenir: kart "Engellendi" yazılır ve geçici istisna kaydına girer; P0/P1 değilse UAT çıkışını
+durdurmaz. `OPEN-016` açık kalır; karar ve kod gelince kart koşulur. Bu belge U29 için bir politika seçmez.
+
+**ZNC-06 (U31).** Engel G19'daki kod eksiğidir (İP-09) ve YOL-D167'ye göre işlenir. RPO/RTO hedefi `OPEN-017`
+açıktır; bu belge hedef seçmez.
+
+**İP-27 izinleri.** Test ortamında bu ekranların izinleri S-1a rol paketinden gelir; Sinan paketi test ortamı için bir
+kez onaylar (ROL-D30); taslakta eksik izin çıkarsa ayrıca sorulur (YOL-D175). İP-27 hiçbir role izin vermez.
 
 ## 5. Yanıtlanan sorular ve kalan açıklar
 
-İlk taslağın altı `NEEDS-SINAN` maddesi Issue #1189 yorum 7739558480 ile yanıtlandı ve
+İlk taslağın altı `NEEDS-SINAN` maddesi (Issue #1189 yorum 7739558480), review turu 1'in dört sorusu (yorum
+7739934987) ve İP-27'nin dört sorusu (yorum 7740303026) yanıtlandı ve
 `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md`'ye yazıldı:
 
 | # | Soru (özet) | Karar | Bu belgeye etkisi |
 |---|---|---|---|
 | 1 | U01 ve SRK kartları için ikinci şirket | YOL-D164 | SRK kartları test ortamında SENTETIK ikinci şirketle; canlıda tek şirket |
 | 2 | "Kritik AT senaryoları" kümesi | YOL-D165 | Kritik küme = P2T = Evet kartları; süreç sahipleri imzalar |
-| 3 | Kodda olmayan ekranlarda UAT çıkışı | YOL-D167 | "Engellendi" + geçici istisna; P0/P1 değilse çıkışı durdurmaz; para/stok/yetki kaybı P1 |
-| 4 | 3 Ocak canlı kritik senaryo kontrolü | YOL-D166 | Canlıda yeni kayıt yok; okuma + yükleme kontrolü; yazan senaryolar 4 Ocak'ta gerçek işle izlenir |
+| 3 | 3 Ocak canlı kritik senaryo kontrolü | YOL-D166 | Canlıda yeni kayıt yok; okuma + yükleme kontrolü; yazan senaryolar 4 Ocak'ta gerçek işle izlenir |
+| 4 | Kodda olmayan ekranlarda UAT çıkışı | YOL-D167 | "Engellendi" + geçici istisna; P0/P1 değilse çıkışı durdurmaz; para/stok/yetki kaybı P1 |
 | 5 | Mikro aktarım satırı | YOL-D168 | MUH-09 "Engellendi" + geçici istisna; Ocak'ta elle aktarım; İP-17 bitince koşulur |
 | 6 | UAT-2 kanıtları ve bulgu kaydı | YOL-D169 | Proje sorumlusunun yönettiği şirket içi ortak klasör; 2027 sonuna kadar (YOL-D154) |
+| 7 | YOL-D66 ile YOL-D167/D168 | YOL-D170 | İki aşama: UAT çıkışı ve canlı kararı açık istisnayla; kesin kabul bütün istisnalar kapanınca (şablon §7) |
+| 8 | ZNC-08 (U29), `OPEN-016` | YOL-D171 | ZNC-08 "Engellendi" + geçici istisna; `OPEN-016` açık kalır (§4 G20 notu) |
+| 9 | Kodda olup yayında olmayan ekranlar | YOL-D172 | Yeni İP-27; "(yayında değil, İP-27)" işareti, G22–G27, Ek A, §3.3 yeniden sayım |
+| 10 | Kartlardaki audit kontrolü | YOL-D173 | N-ORT-4: kartı oynayan bakmaz; SYS gün sonu toplu kontrol (şablon §3.1) |
+| 11 | İP-27 takvimi | YOL-D174 | Açma PR'ları 24 Aralık'a kadar, prova-2'de denenir; 28–30 Aralık yalnız düzeltme ve geç kanıt |
+| 12 | İP-27 ekranlarının test ortamı izinleri | YOL-D175 | S-1a rol paketi, Sinan'ın tek onayı (ROL-D30); eksik izin ayrıca sorulur |
+| 13 | Ters kayıt onay ekranının okuma servisi | YOL-D176 | MUH-03: servis yazılır, ekran kendi rotasıyla açılır |
+| 14 | Belge şablonu ekranlarının ortak üst sayfası | YOL-D177 | Hazırla ve yayımla ayrı sayfa; izin ayrımı değişmez (Ek A) |
 
-Bu belgede açık `NEEDS-SINAN` kalmadı. Önceden açık olanlar sürer: `OPEN-016` (U29, ZNC-08), `OPEN-017` (RPO/RTO,
-ZNC-06). Yeni bir açık çıkarsa Issue #1189'a `NEEDS-SINAN` olarak yazılır.
+Bu belgede açık `NEEDS-SINAN` kalmadı. Önceden açık olanlar sürer ve bu belge onları kapatmaz: `OPEN-016` (U29,
+ZNC-08), `OPEN-017` (RPO/RTO, ZNC-06). Yeni bir açık çıkarsa (ör. İP-27 ekranlarında rol–yetki taslağında eksik izin,
+YOL-D175) Issue #1189'a `NEEDS-SINAN` olarak yazılır.
 
 ## 6. Bağlantılar
 
 - Kayıt şablonu: `docs/operations/UAT_KAYIT_SABLONU_v1.md`
-- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D169)
+- UAT kararları: `docs/decisions/SINAN_KARARLARI_2026-12-15_UAT.md` (YOL-D164–YOL-D177)
 - Runbook: `docs/operations/CANLI_GECIS_RUNBOOK_v1.md` §9.1, §11, §14
 - UAT planı: `docs/delivery/KAPANIS_PLANI_v1.md` §6; birleşik liste: `docs/delivery/CANLI_ONCESI_BIRLESIK_IS_LISTESI_v1.md`
 - U01–U32: `docs/delivery/GEREKSINIM_IZLENEBILIRLIK_v1.md`; AT-001…070: `docs/master/GOYMEN_ERP_MASTER_RAPOR_V3.md` §29
 - Roller ve izinler: `docs/delivery/ROL_YETKI_TASLAGI_v1.md` / `.csv`
+
+## Ek A. İP-27 ekran listesi (yayında olmayan ekranlar)
+
+Kaynak: backend shell kaydı (`src/backend/Modules/*/…/Shell/*ShellCapabilityProvider*.cs`), 15 Aralık 2026 tren-12
+tabanı. `ImplementationAvailable = false` olan yetenekler normal sunucuda hiçbir kullanıcıya verilmez
+(`ShellCapabilityService`); bunları açan profil yalnız tek kullanımlık E2E ortamındadır. Liste, derlenen kayıt
+defterinin bütün sağlayıcıları okunarak çıkarıldı (E2E profil sağlayıcıları hariç). "Kontrol" = ekranın içindeki
+eylem; rotası üst yeteneğinkidir. Açma sırası para ve stok kartlarının ekranlarıyla başlar (YOL-D172); açma PR'ları 24
+Aralık 2026'ya kadar birleşir (YOL-D174). Ekranın yayına alınması kimseye izin vermez; test ortamında izin S-1a
+paketinden gelir (YOL-D175).
+
+| Modül | Yetenek (capability id) | Rota | Kartlar |
+|---|---|---|---|
+| Satınalma | `purchasing.invoices.list`; kontrol `purchasing.invoices.import` | `/satinalma/faturalar` | ALS-03, ALS-08 |
+| Satınalma | `purchasing.invoices.detail`; kontroller `purchasing.invoices.match`, `purchasing.invoices.approve-variance`, `purchasing.invoices.finalize`, `purchasing.unordered-commercial-review.decide` | `/satinalma/faturalar/:invoiceId` | ALS-03, ALS-04, ALS-06, ZNC-02 |
+| Lojistik | kontrol `logistics.shipments.plan-excess.prepare` | `/lojistik/yukleme-talimatlari/:instructionId` | STS-05 |
+| Lojistik | `logistics.shipments.plan-excess.approve` | `/lojistik/plan-ustu-sevk-onay` | STS-05 |
+| Lojistik | `logistics.subcontract-deliveries.list` | `/lojistik/fason-teslimler` | URT-09, ZNC-03 |
+| Lojistik | `logistics.subcontract-deliveries.create` | `/lojistik/fason-teslimler/yeni` | URT-09, ZNC-03 |
+| Lojistik | `logistics.subcontract-deliveries.detail`; kontroller `.load`, `.weigh`, `.weighing-correct`, `.ship`, `.issue` | `/lojistik/fason-teslimler/:instructionId` | URT-09, ZNC-03 |
+| Finans | `finance.official-sales-invoices.record`; kontrol `finance.official-sales-invoices.withdraw` | `/finans/resmi-satis-faturalari` | STS-06, ZNC-01 |
+| Finans | `finance.official-sales-invoices.approve` | `/finans/resmi-satis-faturasi-onaylari` | STS-06 (dolaylı) |
+| Finans | `finance.party-balance-transfers.record` | `/finans/cari-bakiye-devri` | TAH-06 |
+| Finans | `finance.cash-exchange-book-values.prepare` | `/finans/doviz-defter-degeri-hazirla` | KSB-03 |
+| Finans | `finance.cash-exchange-book-values.approve` | `/finans/doviz-defter-degeri-onaylari` | KSB-03 |
+| Finans | `finance.credits.workspace`; kontroller `finance.credits.propose`, `finance.credits.approve` | `/finans/krediler` | KSB-06 |
+| Muhasebe | `accounting.source-vouchers.list`; kontrol `accounting.source-vouchers.approve` | `/muhasebe/kaynak-fisler` | MUH-04, STS-06, ZNC-01 |
+| Muhasebe | kontrol `accounting.journal-reversals.propose` | `/muhasebe/fisler/:journalId` | MUH-03 |
+| Muhasebe | `accounting.journal-reversals.approve` (okuma servisi eksik; YOL-D176) | `/muhasebe/ters-kayit-onay/:proposalId` | MUH-03 |
+| Muhasebe | `accounting.fiscal-classifications.manage` | `/muhasebe/mali-siniflandirma` | MUH-07 |
+| Muhasebe | `accounting.invoiced-shipment-costs.prepare` / `.approve` | `/muhasebe/sevk-smm-hazirla`, `/muhasebe/sevk-smm-onay` | MUH-08, ZNC-02 |
+| Muhasebe | `accounting.invoiced-shipment-costs.reverse` / `.reverse-approve` | `/muhasebe/sevk-smm-ters-kayit`, `/muhasebe/sevk-smm-ters-kayit-onay` | MUH-08 |
+| Muhasebe | `accounting.invoice-line-cogs.prepare` / `.approve` | `/muhasebe/fatura-satiri-smm`, `/muhasebe/fatura-satiri-smm-onay` | MUH-08 |
+| Muhasebe | `accounting.purchase-cost-differences.prepare` / `.approve` | `/muhasebe/alis-maliyet-farki-hazirla`, `/muhasebe/alis-maliyet-farki-onay` | MUH-08, ZNC-02 |
+| Muhasebe | `accounting.manufacturing-cost-differences.prepare` / `.approve` | `/muhasebe/uretim-maliyet-farklari`, `/muhasebe/uretim-maliyet-farki-onay` | MUH-08 |
+| Muhasebe | `accounting.posting-mappings.read`; kontroller `.prepare`, `.activate` | `/muhasebe/hesap-eslemeleri` | MUH-10 |
+| Muhasebe | `accounting.account-plan` | `/muhasebe/hesap-plani` | — |
+| Cari | `cari.accounts.link` | `/cari/sirkete-bagla` | RSK-02 |
+| Üretim | kontrol `manufacturing.orders.reopen` | `/uretim/emir/:orderId` | — |
+| Ayarlar | `settings.document-templates.stok`; kontroller `documents.templates.inventory.prepare` / `.publish` (ayrı sayfa, YOL-D177) | `/ayarlar/belge-sablonlari/stok` | — |
+| Ayarlar | `settings.document-templates.satis`; kontroller `documents.templates.sales.prepare` / `.publish` (ayrı sayfa, YOL-D177) | `/ayarlar/belge-sablonlari/satis` | — |
+| Ayarlar | `settings.document-templates.lojistik`; kontroller `documents.templates.logistics.prepare` / `.publish` (ayrı sayfa, YOL-D177) | `/ayarlar/belge-sablonlari/lojistik` | — |
+| Ayarlar | `documents.company-branding.manage` | `/ayarlar/belge-kimligi` | — |
+| Ayarlar | `settings.bank-institutions.prepare` | `/ayarlar/banka-kurumlari` | — |
+| Ayarlar | `settings.cash-count-difference-policies.prepare` | `/ayarlar/kasa-sayim-fark-politikalari` | — |
+| Ayarlar | `settings.collateral-rate-policies.prepare` | `/ayarlar/teminat-oran-politikalari` | — |
+| Ayarlar | `settings.finance-policies.prepare`; kontroller `.publish`, `.publish-critical` | `/ayarlar/finans-onay-politikalari` | — |
+| Ayarlar | `settings.purchasing-subcontract-tax-default.manage` | `/ayarlar/alis-fason-vergi-varsayilani` | — |
+| Ayarlar | `settings.sales-subcontract-tax-default.manage` | `/ayarlar/satis-fason-vergi-varsayilani` | — |
+
+Toplam 65 yetenek (36 satır). `/finans/donem-islemleri` frontend'de bir toplama sayfasıdır (`shell/navigation.ts`);
+yalnız `finance.cash-exchange-book-values.prepare` ve `finance.party-balance-transfers.record` girişlerini taşır ve
+ikisi de yayında olmadığından boş kalır; kendi yeteneği yoktur.
