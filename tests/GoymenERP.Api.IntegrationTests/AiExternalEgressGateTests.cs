@@ -56,6 +56,49 @@ public sealed class AiExternalEgressGateTests
         Assert.Empty(transport.Requests);
     }
 
+    [Theory]
+    [InlineData("document")]
+    [InlineData("file")]
+    [InlineData("input_file")]
+    [InlineData("input_audio")]
+    public void A_binary_part_no_inspector_clears_is_refused(string partType)
+    {
+        using var session = Session();
+
+        Assert.False(AiExternalEgressGateV1.IsClean("{\"m\":[{\"type\":\"" + partType + "\",\"data\":\"AAAA\"}]}",
+            new AiEgressClearanceV1(session)));
+    }
+
+    [Fact]
+    public void A_long_opaque_string_is_refused_as_binary_content()
+    {
+        using var session = Session();
+
+        Assert.False(AiExternalEgressGateV1.IsClean(JsonSerializer.Serialize(new { q = new string('A', 300) }), new AiEgressClearanceV1(session)));
+    }
+
+    [Fact]
+    public void A_closed_text_type_refuses_every_text_body()
+    {
+        using var session = new AiPersonalDataMaskingSessionV1(AiPersonalDataDictionaryV1.Empty,
+            new AiEgressContentSwitchesV1([AiEgressContentTypeV1.Margin], "SENTETIK-POLICY"));
+
+        Assert.False(AiExternalEgressGateV1.IsClean("{\"q\":\"SENTETIK 40 adet\"}", new AiEgressClearanceV1(session)));
+    }
+
+    [Fact]
+    public void A_dated_model_identifier_from_configuration_is_not_taken_for_a_number()
+    {
+        using var session = Session();
+
+        Assert.True(AiExternalEgressGateV1.IsClean(
+            JsonSerializer.Serialize(new { model = "sentetik-model-4-5-20250101", messages = new[] { new { content = "SENTETIK 40 adet" } } }),
+            new AiEgressClearanceV1(session)));
+        Assert.False(AiExternalEgressGateV1.IsClean(
+            JsonSerializer.Serialize(new { messages = new[] { new { model = "sentetik-4-5-20250101" } } }),
+            new AiEgressClearanceV1(session)));
+    }
+
     [Fact]
     public void An_image_counts_only_when_the_inspector_cleared_it_and_the_image_switch_is_open()
     {

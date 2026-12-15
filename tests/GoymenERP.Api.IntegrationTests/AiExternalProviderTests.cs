@@ -222,6 +222,16 @@ public sealed class AiExternalProviderTests
     }
 
     [Fact]
+    public async Task A_dictionary_source_that_fails_is_a_refusal_and_nothing_is_sent()
+    {
+        var harness = new Harness { ThrowingNameLists = true };
+
+        await Assert.ThrowsAsync<AiExternalEgressRefusedException>(() => harness.Provider().PlanAsync(Request()));
+
+        Assert.Empty(harness.Transport.Requests);
+    }
+
+    [Fact]
     public async Task A_closed_settings_policy_refuses_even_a_clean_question_and_nothing_is_sent()
     {
         var harness = new Harness();
@@ -376,6 +386,7 @@ public sealed class AiExternalProviderTests
         public DictionarySecretReader Secrets { get; } = new();
         public AiExternalEgressPolicyV1 Policy { get; set; }
         public AiPersonalDataDictionaryV1? NameLists { get; set; } = AiPersonalDataDictionaryV1.Empty;
+        public bool ThrowingNameLists { get; set; }
 
         public ExternalAiModelProvider Provider() => new(
             new StaticOptionsMonitor<AiExternalOptions>(Options),
@@ -384,7 +395,7 @@ public sealed class AiExternalProviderTests
             Secrets,
             new FixedPolicySource(Policy),
             new TestHostEnvironment(Environments.Development),
-            new FixedDictionarySource(NameLists));
+            ThrowingNameLists ? new ThrowingDictionarySource() : new FixedDictionarySource(NameLists));
     }
 
     private sealed class RecordingTransport : IAiExternalTransportV1
@@ -420,6 +431,12 @@ public sealed class AiExternalProviderTests
     private sealed class FixedPolicySource(AiExternalEgressPolicyV1 policy) : IAiExternalEgressPolicySourceV1
     {
         public AiExternalEgressPolicyV1 Current() => policy;
+    }
+
+    private sealed class ThrowingDictionarySource : IAiPersonalDataDictionarySourceV1
+    {
+        public Task<AiPersonalDataDictionaryV1?> ReadAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("SENTETIK");
     }
 
     private sealed class FixedDictionarySource(AiPersonalDataDictionaryV1? dictionary) : IAiPersonalDataDictionarySourceV1
