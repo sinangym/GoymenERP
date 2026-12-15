@@ -65,6 +65,26 @@ public sealed class AiPersonalDataBoundaryTests
         Assert.True(session.Inspect(again!).IsClean);
     }
 
+    [Theory]
+    [InlineData("Miktar 1.250 adet 2.500 adet")]
+    [InlineData("Sayım 1.250 adet, 2.500 adet, 3.750 adet")]
+    [InlineData("Sarf: 1.250 kg, 2.500 kg, 3.750 kg")]
+    [InlineData("Paletler 1.200 kg 1.150 kg")]
+    [InlineData("Sevk 24 palet, 12.480 kg")]
+    [InlineData("Sevkiyat 16.01.2027 08.30 çıkış, 24 palet, 12.480 kg")]
+    [InlineData("Siparişte 3 kalem var: 1.250 adet, 2.500 adet, 3.750 adet")]
+    public void With_the_unit_closed_a_text_with_a_unit_between_quantities_is_never_refused(string text)
+    {
+        foreach (var closed in new[] { new[] { AiEgressContentTypeV1.Unit }, new[] { AiEgressContentTypeV1.Unit, AiEgressContentTypeV1.Amount } })
+        {
+            using var session = Session(closed);
+            var masked = session.MaskFreeText(text);
+            Assert.NotNull(masked);
+            Assert.True(session.Inspect(masked).IsClean);
+            Assert.NotNull(session.MaskFreeText(masked));
+        }
+    }
+
     [Fact]
     public void Plain_quantities_around_a_written_back_unit_are_masked_not_refused()
     {
