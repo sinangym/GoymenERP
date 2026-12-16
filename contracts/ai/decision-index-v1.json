@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "25a226140f9ec7a9f6e80ccc34fbcdce2f9089bccac5cb91fbbefc4785361e32",
+ "source_set_sha256": "99acb5045d48f7c28c0646a0ac80df269a4db9001838481e7f968c7e4964fecf",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1091,6 +1091,11 @@
    "sha256": "29c50a9a2dbc09cb1e1dda79b4f44f469e58cc8c6553c7a5fd89c8c48e6a1da7"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-16_AI_DIJITAL_EKIP_EK2.md",
+   "kind": "sinan_kararlari",
+   "sha256": "073eba66a6c4d39d5699a790d92d5876e43e1475872837f00d5647214e85f44d"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1106,11 +1111,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1932,
+  "record_count": 1934,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1903,
+   "kilitli": 1905,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1119,7 +1124,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1787,
+   "sinan_karari": 1789,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1127,7 +1132,7 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1932,
+   "bulut_uygun_aday": 1934,
    "yerel_kalir": 0
   }
  },
@@ -60712,6 +60717,12 @@
      "type": "daraltir",
      "confidence": "acik",
      "extent": "kismi"
+    },
+    {
+     "by": "AI-D99",
+     "type": "daraltir",
+     "confidence": "acik",
+     "extent": "kismi"
     }
    ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
@@ -63676,6 +63687,81 @@
     "FNS-D138"
    ],
    "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D98",
+   "kind": "sinan_karari",
+   "title": "İç karar ve sürüm notlarının dış AI anahtarı (S27)",
+   "text": "ERP'nin kendi karar dizini ve sürüm notları müşteri veya tedarikçi belgesi sayılmaz; AI-D97'deki \"Belge\" (şirket belgesi) anahtarına bağlanmaz. Bu metinler serbest metin ve veri türü anahtarlarına bağlı kalır; kişisel veri maskesi (AI-D78, AI-D93) ve kapalı türde tanınan değerin maskelenmesi (AI-D94) bu metinlere de uygulanır. Kod değişikliği gerekmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-16_AI_DIJITAL_EKIP_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-16",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-16_AI_DIJITAL_EKIP_EK2.md",
+    "line": 24
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İç karar ve sürüm notlarının dış AI anahtarı (S27)",
+    "affected": "AI ağ geçidi, karar dizini ve sürüm bilgisi paketi"
+   },
+   "references": [
+    "AI-D97",
+    "AI-D78",
+    "AI-D93",
+    "AI-D94"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D99",
+   "kind": "sinan_karari",
+   "title": "Birimle bölünmüş numara (S28)",
+   "text": "Bu karar AI-D78'in fail-closed hükmünü \"miktar + birim + tutar\" biçimi için daraltır. Bir sayı, birim sözcüğü ile ikiye bölünmüş olarak yazıldığında (\"5 adet 321.234.567\", \"532 adet 1.234.567\") parçalar ayrı değer sayılır ve metin maskelenmeden dış AI'a gider; gerçek sipariş satırları da böyle gider. Telefon veya TC numarasını bilerek bu biçimde yazmak giriş yapmış kullanıcının bilinçli gizlemesini gerektirir; bu kalıntı risk kabul edilmiştir, harfle bölme ve AI-D96'daki liste riskiyle aynı sınıftadır ve `src/backend/GoymenERP.Api/Ai/README.md`'de yazılı kalır. Normal yazılmış telefon, TCKN, VKN ve IBAN maskesi aynen uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-16_AI_DIJITAL_EKIP_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-16",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-16_AI_DIJITAL_EKIP_EK2.md",
+    "line": 25
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Birimle bölünmüş numara (S28)",
+    "affected": "AI ağ geçidi, dış çıkış denetimi"
+   },
+   "references": [
+    "AI-D78",
+    "AI-D96"
+   ],
+   "relations": [
+    {
+     "type": "daraltir",
+     "target": "AI-D78",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 25,
+     "target_known": true
+    }
+   ],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
