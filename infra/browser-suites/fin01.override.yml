@@ -35,6 +35,12 @@
 #   fin01-open-items-metadata: independent FI04 metadata read; no amount/status disclosure.
 #   fin01-open-items-visible: FI04 metadata read plus the separate amount/status disclosure.
 #   fin01-open-items-amount-only: amount permission without metadata read; FI04 stays closed.
+# IP-27 (Finance 1.39, Issue #1189 7739934987 item 3 / 7740303026): the proposer additionally holds the maker names
+# of the nine published declarations (finance.credits.read / .propose, finance.official-sales-invoices.record /
+# .withdraw, accounting.normal-journal.draft.create for the book value prepare route, finance.party-balance-transfers
+# .record beside its two party-ledger reads); the approver the checker names (finance.credits.read / .approve,
+# finance.official-sales-invoices.approve, accounting.normal-journal.draft.approve). Disposable personas only: no
+# real role, Sinan role package (ROL-D30) or production user receives any of them.
 services:
   api:
     environment:
@@ -124,6 +130,12 @@ services:
       IdentitySeed__Roles__5__Permissions__16: finance.party-ledger.read
       IdentitySeed__Roles__5__Permissions__17: finance.party-ledger.amount.read
       IdentitySeed__Roles__5__Permissions__18: finance.official-invoice-import.upload
+      IdentitySeed__Roles__5__Permissions__19: finance.credits.read
+      IdentitySeed__Roles__5__Permissions__20: finance.credits.propose
+      IdentitySeed__Roles__5__Permissions__21: finance.official-sales-invoices.record
+      IdentitySeed__Roles__5__Permissions__22: finance.official-sales-invoices.withdraw
+      IdentitySeed__Roles__5__Permissions__23: accounting.normal-journal.draft.create
+      IdentitySeed__Roles__5__Permissions__24: finance.party-balance-transfers.record
       IdentitySeed__Roles__6__Id: b3000000-0000-4000-8000-00000000f102
       IdentitySeed__Roles__6__Code: BROWSER_FIN01_APPROVER
       IdentitySeed__Roles__6__Name: SENTETIK FIN01 Approver
@@ -141,6 +153,10 @@ services:
       IdentitySeed__Roles__6__Permissions__10: finance.allocation.read
       IdentitySeed__Roles__6__Permissions__11: finance.allocation.write
       IdentitySeed__Roles__6__Permissions__12: finance.manual-receipt.amount.read
+      IdentitySeed__Roles__6__Permissions__13: finance.credits.read
+      IdentitySeed__Roles__6__Permissions__14: finance.credits.approve
+      IdentitySeed__Roles__6__Permissions__15: finance.official-sales-invoices.approve
+      IdentitySeed__Roles__6__Permissions__16: accounting.normal-journal.draft.approve
       IdentitySeed__Roles__7__Id: b3000000-0000-4000-8000-00000000f103
       IdentitySeed__Roles__7__Code: BROWSER_FIN01_ALLOCATION_READER
       IdentitySeed__Roles__7__Name: SENTETIK FIN01 Allocation reader

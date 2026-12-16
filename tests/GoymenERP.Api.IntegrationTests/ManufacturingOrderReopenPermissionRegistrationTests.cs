@@ -19,7 +19,7 @@ public sealed class ManufacturingOrderReopenPermissionRegistrationTests
             ManufacturingPermissionManifestV1.Names.Order());
         var control = Assert.Single(new ManufacturingShellCapabilityProvider().GetDeclarations(),
             item => item.CapabilityId == ManufacturingShellCapabilityProvider.ReopenCapabilityId);
-        Assert.False(control.ImplementationAvailable);
+        Assert.True(control.ImplementationAvailable); // IP-27 (Manufacturing 1.16)
         Assert.Contains(name, control.RequiredPermissions);
         Assert.Contains(ErpPermissions.AccountingPeriodsRead, control.RequiredPermissions);
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

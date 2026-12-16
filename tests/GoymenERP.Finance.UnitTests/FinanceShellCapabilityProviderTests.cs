@@ -13,20 +13,18 @@ namespace GoymenERP.Finance.UnitTests;
 public sealed class FinanceShellCapabilityProviderTests
 {
     [Fact]
-    public void Existing_declarations_remain_published_and_credit_source_work_stays_staged()
+    public void Every_declaration_is_published_including_the_IP27_credit_invoice_exchange_and_transfer_routes()
     {
+        // IP-27 (Finance 1.39): the credit workspace, official sales invoice, exchange book value and party balance
+        // transfer declarations are published; nothing in Finance stays staged.
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
         Assert.Equal(77, declarations.Count);
-        Assert.All(declarations, declaration => Assert.Equal(
-            !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
-            && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
-            && declaration.CapabilityId != FinanceShellCapabilityProvider.PartyBalanceTransferCapabilityId
-            && !declaration.CapabilityId.StartsWith("finance.cash-exchange-book-values.", StringComparison.Ordinal), declaration.ImplementationAvailable));
+        Assert.All(declarations, declaration => Assert.True(declaration.ImplementationAvailable));
     }
 
     [Fact]
-    public void Credit_purpose_uses_only_the_native_approve_name_and_does_not_publish_the_staged_credit_workspace()
+    public void Credit_purpose_uses_only_the_native_approve_name_beside_the_published_credit_workspace()
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
         var purpose = Assert.Single(declarations, row => row.CapabilityId == "finance.credit-account.work-decision");
@@ -34,7 +32,7 @@ public sealed class FinanceShellCapabilityProviderTests
         Assert.Equal([ErpPermissions.FinanceCreditsApprove], purpose.RequiredPermissions);
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
-        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.False(row.ImplementationAvailable));
+        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.True(row.ImplementationAvailable));
     }
 
     [Theory]
@@ -51,7 +49,7 @@ public sealed class FinanceShellCapabilityProviderTests
         Assert.Equal([permission], purpose.RequiredPermissions);
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
-        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.False(row.ImplementationAvailable));
+        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.True(row.ImplementationAvailable));
         Assert.Equal([ErpPermissions.FinanceOpeningBalancesRead], Assert.Single(declarations, row => row.CapabilityId == "finance.opening-balances.list").RequiredPermissions);
     }
 
@@ -62,7 +60,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.38", provider.ContractVersion);
+        Assert.Equal("1.39", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",

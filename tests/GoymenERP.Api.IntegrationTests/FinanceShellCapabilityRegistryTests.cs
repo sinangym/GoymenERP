@@ -16,14 +16,6 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed class FinanceShellCapabilityRegistryTests
 {
-    internal static readonly string[] TrainStagedCapabilities =
-    [
-        "finance.cash-exchange-book-values.approve", "finance.cash-exchange-book-values.prepare",
-        "finance.credits.approve", "finance.credits.propose", "finance.credits.workspace",
-        "finance.official-sales-invoices.approve", "finance.official-sales-invoices.record", "finance.official-sales-invoices.withdraw",
-        "finance.party-balance-transfers.record",
-    ];
-
     [Fact]
     public void Import_purpose_is_paired_single_company_company_wide_approve_only_without_source_browse()
     {
@@ -53,11 +45,12 @@ public sealed class FinanceShellCapabilityRegistryTests
     }
 
     [Fact]
-    public void Party_balance_transfer_mount_preserves_the_staged_company_wide_record_and_amount_read_gate()
+    public void Party_balance_transfer_mount_is_published_with_the_company_wide_record_and_amount_read_gate()
     {
+        // IP-27 (Finance 1.39): published; the record + party ledger read + amount read AND is unchanged.
         var declaration = Assert.Single(new FinanceShellCapabilityProvider().GetDeclarations(),
             item => item.CapabilityId == FinanceShellCapabilityProvider.PartyBalanceTransferCapabilityId);
-        Assert.False(declaration.ImplementationAvailable);
+        Assert.True(declaration.ImplementationAvailable);
         Assert.Equal("/finans/cari-bakiye-devri", declaration.RoutePath);
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, declaration.ScopeRequirement);
@@ -181,7 +174,8 @@ public sealed class FinanceShellCapabilityRegistryTests
         Assert.All(registry.Registrations, registration =>
         {
             Assert.Equal(FinanceShellCapabilityProvider.OwnerId, registration.Owner);
-            Assert.Equal(!TrainStagedCapabilities.Contains(registration.Declaration.CapabilityId), registration.Declaration.ImplementationAvailable);
+            // IP-27 (Finance 1.39): no Finance declaration is staged any more.
+            Assert.True(registration.Declaration.ImplementationAvailable);
         });
     }
 

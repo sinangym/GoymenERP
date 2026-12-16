@@ -147,9 +147,10 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.27", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal("1.28", PurchasingShellCapabilityProvider.OwnerContractVersion);
         Assert.Equal(39, declarations.Count);
-        Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
+        // IP-27 (1.28): the incoming invoice routes and their controls are published too; nothing stays staged.
+        Assert.All(declarations, declaration => Assert.True(declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
         var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
         Assert.Null(unordered.ParentCapabilityId);
@@ -158,7 +159,7 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsRecord], unordered.RequiredPermissions);
         Assert.True(unordered.ImplementationAvailable);
         var review = byId[PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId];
-        Assert.False(review.ImplementationAvailable);
+        Assert.True(review.ImplementationAvailable);
         Assert.Equal(PurchasingShellCapabilityProvider.InvoiceDetailCapabilityId, review.ParentCapabilityId);
         Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead,
             PurchaseUnorderedCommercialReviewContractV1.Permission], review.RequiredPermissions);
@@ -202,7 +203,7 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal(invoiceList.RouteId, import.RouteId);
         Assert.All(invoiceList.RequiredPermissions, permission => Assert.Contains(permission, import.RequiredPermissions));
         Assert.Contains(PurchaseIncomingInvoicePermissionNamesV1.Import, import.RequiredPermissions);
-        Assert.False(import.ImplementationAvailable); // The full source-to-invoice workflow remains staged.
+        Assert.True(import.ImplementationAvailable); // IP-27 (1.28): published with its list.
         Assert.Equal(PurchasingShellCapabilityProvider.RequestListRoutePath,
             byId[PurchasingShellCapabilityProvider.RequestListCapabilityId].RoutePath);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersRead],
