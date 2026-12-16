@@ -12,8 +12,9 @@ namespace GoymenERP.Api.Ai.Knowledge;
 /// source file and line. Rules: the package is used only when its exact bytes are approved for the group
 /// (<c>ai.knowledge.approve</c>, AI-D32, AI-D46); a note is released only to an actor who holds every permission it names, checked
 /// fresh in the server company (a note the actor may not see is not counted either, so its existence does not leak);
-/// unimplemented features are not in the package at all; content labelled <c>yerel_kalir</c> (AI-D34 d, AI-D49) is withheld from this
-/// Internal-class tool and only counted. No database row, SQL or network is read besides the approval and the permission check.
+/// unimplemented features are not in the package at all; masked content and money amounts are cloud candidates (AI-D78, AI-D93;
+/// the gateway masks a closed content type at the external egress, AI-D94); content still labelled <c>yerel_kalir</c>
+/// (unmasked personal data, fail-closed) is withheld from this Internal-class tool and only counted. No database row, SQL or network is read besides the approval and the permission check.
 /// </summary>
 public sealed partial class ReleaseKnowledgeLookupAiTool(
     IAiReleaseKnowledgeSource knowledgeSource,
@@ -51,7 +52,7 @@ public sealed partial class ReleaseKnowledgeLookupAiTool(
             Catalogue: "contracts/ai/tool-catalog-v1.json",
             AuthorizationPolicy: "ai.panel.use+note-permissions+approved-package@1",
             SourceContract: "contracts/ai/release-knowledge-v1.json",
-            RedactionPolicy: "ai-d36-mask-at-generation+ai-d34d-local-only-withheld@2"));
+            RedactionPolicy: "ai-d36-mask-at-generation+ai-d78-mask-at-egress+unmasked-withheld@3"));
 
     public async Task<AiReadResultV1> ReadAsync(AiToolInputV1 input, AiServerContextV1 context, CancellationToken cancellationToken = default)
     {

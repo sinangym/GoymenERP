@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "cb38ada1903a9046c3ef759c790e86c00d667977881b9ea0a6e8883c122714f9",
+ "source_set_sha256": "25a226140f9ec7a9f6e80ccc34fbcdce2f9089bccac5cb91fbbefc4785361e32",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1066,6 +1066,31 @@
    "sha256": "389331eb3de319e0627fad9fa31a5897e55993ac3566b04a4fd709a6b5b1274d"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+   "kind": "sinan_kararlari",
+   "sha256": "9ec90cbbfed41b70de8e046066ca03400d9a2dbbf63398d38bd312000971db96"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK4.md",
+   "kind": "sinan_kararlari",
+   "sha256": "1dc2f0f631e7a7f6754b815c5260e550ac323899d467b03c8507ee6737738d45"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK5.md",
+   "kind": "sinan_kararlari",
+   "sha256": "386818f616020b34bfa603d40a4378de9f5e0793432a3f4e5d9f1da67fbbce94"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK6.md",
+   "kind": "sinan_kararlari",
+   "sha256": "51a198131129359086da02a604d616d0566e55120606844b58c0b8c6540db44a"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK7.md",
+   "kind": "sinan_kararlari",
+   "sha256": "29c50a9a2dbc09cb1e1dda79b4f44f469e58cc8c6553c7a5fd89c8c48e6a1da7"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1079,13 +1104,13 @@
  "personal_name_terms_basis": "KARAR_SICILI.csv Sahip sütunu",
  "personal_name_term_count": 3,
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
- "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
+ "cloud_eligibility_basis": "AI-D78, AI-D93, AI-D94: kişisel veri üretimde maskelenir; maskeli kayıt ve para tutarı içeren kayıt bulut adayıdır, kapalı veri türünün tanınan değeri dış çıkışta maskelenir; yalnız maskelenmemiş kişisel veri sinyali taşıyan kayıt yerel kalır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1912,
+  "record_count": 1932,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1883,
+   "kilitli": 1903,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1094,7 +1119,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1767,
+   "sinan_karari": 1787,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1102,8 +1127,8 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1615,
-   "yerel_kalir": 297
+   "bulut_uygun_aday": 1932,
+   "yerel_kalir": 0
   }
  },
  "records": [
@@ -1134,8 +1159,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -1281,8 +1306,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -1486,8 +1511,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -2827,8 +2852,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -2945,8 +2970,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -4331,8 +4356,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -4451,8 +4476,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -5030,8 +5055,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -6092,8 +6117,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -6154,8 +6179,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -6305,8 +6330,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -7982,8 +8007,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8013,8 +8038,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8104,8 +8129,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8135,8 +8160,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8769,8 +8794,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8804,8 +8829,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8846,8 +8871,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -8912,8 +8937,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -9006,8 +9031,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -9100,8 +9125,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -9661,8 +9686,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10033,8 +10058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10066,8 +10091,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10193,8 +10218,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10304,8 +10329,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -10759,8 +10784,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11065,8 +11090,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11298,8 +11323,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11387,8 +11412,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11454,8 +11479,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11489,8 +11514,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -11901,8 +11926,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12028,8 +12053,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12319,8 +12344,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12478,8 +12503,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12509,8 +12534,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12638,8 +12663,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -12855,8 +12880,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -13349,8 +13374,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -13471,8 +13496,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -14678,8 +14703,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -14970,8 +14995,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -15465,8 +15490,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -15970,8 +15995,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -16588,8 +16613,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -16811,8 +16836,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -16947,8 +16972,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17013,8 +17038,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17422,8 +17447,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17580,8 +17605,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -17649,8 +17674,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -18161,8 +18186,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -18462,8 +18487,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -18715,8 +18740,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -19012,8 +19037,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -19732,8 +19757,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20091,8 +20116,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20122,8 +20147,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20245,8 +20270,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20278,8 +20303,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20316,8 +20341,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20487,8 +20512,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20609,8 +20634,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20669,8 +20694,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20737,8 +20762,8 @@
     "para_tutari"
    ],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20876,8 +20901,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -20916,8 +20941,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21076,8 +21101,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21273,8 +21298,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21408,8 +21433,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21476,8 +21501,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21512,8 +21537,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21546,8 +21571,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21583,8 +21608,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21618,8 +21643,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21665,8 +21690,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21700,8 +21725,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21737,8 +21762,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21820,8 +21845,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21853,8 +21878,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -21891,8 +21916,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -22036,8 +22061,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -22506,8 +22531,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -22576,8 +22601,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23158,8 +23183,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23284,8 +23309,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23318,8 +23343,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23438,8 +23463,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23500,8 +23525,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23560,8 +23585,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23668,8 +23693,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23794,8 +23819,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23828,8 +23853,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23863,8 +23888,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23898,8 +23923,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -23992,8 +24017,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24144,8 +24169,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24557,8 +24582,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24588,8 +24613,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24621,8 +24646,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -24652,8 +24677,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25214,8 +25239,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25517,8 +25542,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25550,8 +25575,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25583,8 +25608,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -25682,8 +25707,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26204,8 +26229,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26242,8 +26267,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26278,8 +26303,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26313,8 +26338,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26349,8 +26374,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26406,8 +26431,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26443,8 +26468,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26490,8 +26515,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26560,8 +26585,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26591,8 +26616,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26622,8 +26647,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26653,8 +26678,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26684,8 +26709,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26726,8 +26751,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26759,8 +26784,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26796,8 +26821,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26864,8 +26889,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26897,8 +26922,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -26930,8 +26955,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27174,8 +27199,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27207,8 +27232,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27254,8 +27279,8 @@
     "para_tutari"
    ],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27466,8 +27491,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27564,8 +27589,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27626,8 +27651,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27659,8 +27684,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27781,8 +27806,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27812,8 +27837,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27880,8 +27905,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -27973,8 +27998,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28033,8 +28058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28125,8 +28150,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28334,8 +28359,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28369,8 +28394,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28403,8 +28428,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28438,8 +28463,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28484,8 +28509,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28519,8 +28544,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28554,8 +28579,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28606,8 +28631,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28642,8 +28667,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28679,8 +28704,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28853,8 +28878,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -28991,8 +29016,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29053,8 +29078,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29084,8 +29109,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29115,8 +29140,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29146,8 +29171,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29177,8 +29202,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29208,8 +29233,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29239,8 +29264,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29270,8 +29295,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29301,8 +29326,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29332,8 +29357,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29365,8 +29390,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29396,8 +29421,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29427,8 +29452,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29458,8 +29483,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29489,8 +29514,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29520,8 +29545,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29554,8 +29579,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29589,8 +29614,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29630,8 +29655,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29661,8 +29686,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29692,8 +29717,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29723,8 +29748,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29754,8 +29779,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29787,8 +29812,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29818,8 +29843,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -29971,8 +29996,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30006,8 +30031,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30133,8 +30158,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30203,8 +30228,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30265,8 +30290,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30391,8 +30416,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30650,8 +30675,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -30799,8 +30824,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31222,8 +31247,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31256,8 +31281,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31289,8 +31314,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31320,8 +31345,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -31890,8 +31915,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -32094,8 +32119,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -33627,8 +33652,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -33938,8 +33963,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34045,8 +34070,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34107,8 +34132,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34298,8 +34323,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34490,8 +34515,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34738,8 +34763,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -34829,8 +34854,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35204,8 +35229,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35235,8 +35260,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35270,8 +35295,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35304,8 +35329,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35338,8 +35363,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35373,8 +35398,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35404,8 +35429,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -35438,8 +35463,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -36905,8 +36930,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -37029,8 +37054,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -39521,8 +39546,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -39754,8 +39779,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -40395,8 +40420,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -41723,8 +41748,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -42616,8 +42641,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -42738,8 +42763,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -43818,8 +43843,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44033,8 +44058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44155,8 +44180,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44215,8 +44240,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -44635,8 +44660,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -45424,8 +45449,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -45778,8 +45803,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47340,8 +47365,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47525,8 +47550,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47618,8 +47643,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -47683,8 +47708,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48592,8 +48617,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48850,8 +48875,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48953,8 +48978,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -48984,8 +49009,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49044,8 +49069,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49381,8 +49406,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49423,8 +49448,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49719,8 +49744,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49993,8 +50018,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50352,8 +50377,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50385,8 +50410,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50476,8 +50501,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -50752,8 +50777,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -51282,8 +51307,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -51635,8 +51660,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -51772,8 +51797,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52159,8 +52184,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52239,8 +52264,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52302,8 +52327,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52455,8 +52480,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52496,8 +52521,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52832,8 +52857,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52876,8 +52901,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -52941,8 +52966,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53053,8 +53078,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53205,8 +53230,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53430,8 +53455,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53463,8 +53488,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53531,8 +53556,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53568,8 +53593,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53755,8 +53780,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53907,8 +53932,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -53989,8 +54014,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54097,8 +54122,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54158,8 +54183,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54287,8 +54312,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54557,8 +54582,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -54727,8 +54752,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -55005,8 +55030,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -56516,8 +56541,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -56597,8 +56622,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -56962,8 +56987,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57033,8 +57058,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57627,8 +57652,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57667,8 +57692,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57705,8 +57730,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57807,8 +57832,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -57867,8 +57892,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58003,8 +58028,8 @@
     "para_tutari"
    ],
    "masked": false,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58693,8 +58718,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58905,8 +58930,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -58938,8 +58963,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -59028,8 +59053,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -59197,8 +59222,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60128,8 +60153,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60159,8 +60184,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60775,8 +60800,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -60823,8 +60848,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61025,8 +61050,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61056,8 +61081,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61174,8 +61199,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61208,8 +61233,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61512,8 +61537,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61804,8 +61829,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -61924,8 +61949,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62134,8 +62159,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62260,8 +62285,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62382,8 +62407,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62629,8 +62654,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62674,8 +62699,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62774,8 +62799,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -62906,8 +62931,8 @@
    ],
    "commercial_signals": [],
    "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -63000,6 +63025,656 @@
     "affected": "H-3 günlük kasa/banka raporu"
    },
    "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D220",
+   "kind": "sinan_karari",
+   "title": "Virman muhasebe olayının zamanı (K16)",
+   "text": "Virmanın muhasebe olayı bugünkü gibi virman kaydedilince yayımlanır. Virman reddedilirse, FNS-D213/D215 ret ters kaydıyla aynı kayıtta ve ret gününe, ters muhasebe olayı yayımlanır. Ortak olan, ret gününe ters kayıt yöntemidir (FNS-D214/D215); Muhasebe'nin fişi kaynak olaydan kurması (FNS-D14) ve kendi fiş onayı (KLN-D17, FNS-D136) değişmez. Uygulama ayrıntısı (geri alınabilir): ters olay, AGENTS.md sözleşme kuralı gereği yeni sürümlü bir olay sözleşmesidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 29
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Virman muhasebe olayının zamanı (K16)",
+    "affected": "Virman, muhasebe olayı"
+   },
+   "references": [
+    "FNS-D213",
+    "FNS-D215",
+    "FNS-D214",
+    "FNS-D14",
+    "KLN-D17",
+    "FNS-D136"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D221",
+   "kind": "sinan_karari",
+   "title": "Döviz bozdurma virmanının onayı (K17, K19)",
+   "text": "FNS-D208 dört göz kuralı (kaydeden ≠ onaylayan, ret ters kaydı, FNS-D213/D215/D220) farklı para birimli hesaplar arasındaki döviz bozdurma virmanına da uygulanır. Ret ters kaydı iki tarafın döviz tutarlarını aynen geri verir ve ilk kayıttaki işlem kuru ve TL karşılıklarıyla birebir aynadır; kur farkı oluşmaz (K19).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 30
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Döviz bozdurma virmanının onayı (K17, K19)",
+    "affected": "Virman, döviz bozdurma"
+   },
+   "references": [
+    "FNS-D208",
+    "FNS-D213",
+    "FNS-D215",
+    "FNS-D220"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D222",
+   "kind": "sinan_karari",
+   "title": "Eski virmanlar (K18)",
+   "text": "Bu değişiklikten önce kaydedilmiş virmanlar onaylı sayılır ve Onaylarım'a düşmez; dört göz kuralı yalnız yeni virmanlara uygulanır. Eski kayda onaylayan kişi uydurulmaz (FNS-D225'teki K22 açıklamasıyla aynı ilke).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 31
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Eski virmanlar (K18)",
+    "affected": "Virman, migration"
+   },
+   "references": [
+    "FNS-D225"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D223",
+   "kind": "sinan_karari",
+   "title": "Muhasebesi onaylanmış virmanın reddi (K20)",
+   "text": "Virmanın muhasebe fişi onaylanmış veya döviz bozdurmada defter değeri onaylanmış olsa da virman reddedilebilir. Ret kasa/bankayı ret günü geri alır; muhasebeye ret gününe ters fiş gider ve Muhasebe kendi onayıyla ayrıca onaylar. Onaylanmış fiş ve defter değeri kararı silinmez, karşı kayıtla düzelir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Muhasebesi onaylanmış virmanın reddi (K20)",
+    "affected": "Virman, muhasebe, defter değeri"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D224",
+   "kind": "sinan_karari",
+   "title": "Masraf ödemesi muhasebe olayının zamanı (K21)",
+   "text": "Nakit masraf ödemesinin muhasebe olayı bugünkü gibi kayıtta yayımlanır; reddedilirse FNS-D213/D215 ret ters kaydıyla aynı kayıtta ret gününe ters muhasebe olayı yayımlanır (FNS-D220 ile aynı yöntem).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Masraf ödemesi muhasebe olayının zamanı (K21)",
+    "affected": "Masraf ödemesi, muhasebe olayı"
+   },
+   "references": [
+    "FNS-D213",
+    "FNS-D215",
+    "FNS-D220"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D225",
+   "kind": "sinan_karari",
+   "title": "Eski masraf ödemeleri (K22)",
+   "text": "Bu değişiklikten önce kaydedilmiş masraf ödemeleri onaylı sayılır ve Onaylarım'a düşmez; onaylayan kişi uydurulmaz, kayıt \"kural öncesi\" olarak görünür.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK3.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Eski masraf ödemeleri (K22)",
+    "affected": "Masraf ödemesi, migration"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D226",
+   "kind": "sinan_karari",
+   "title": "Reddedilen bozdurmanın bekleyen defter değeri önerisi (K23)",
+   "text": "Döviz bozdurma virmanı reddedildiğinde, ona ait karar verilmemiş defter değeri önerisi ret kaydıyla aynı işlemde \"işlem reddedildi\" gerekçesiyle kapanır ve onaylanamaz; reddedilmiş virman için yeni defter değeri önerisi açılamaz. Onaylanmış defter değeri için FNS-D223 karşı kaydı aynen geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK4.md",
+    "line": 22
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Reddedilen bozdurmanın bekleyen defter değeri önerisi (K23)",
+    "affected": "Döviz bozdurma, defter değeri"
+   },
+   "references": [
+    "FNS-D223"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D227",
+   "kind": "sinan_karari",
+   "title": "Ret ters fişinin Muhasebe tarafı (K24)",
+   "text": "Virman ve bozdurma reddinin ters olaylarını (FNS-D220/D221/D223) Muhasebe'nin ters fiş taslağına çevirmesi, virman onayı dilimini bekletmeden hemen arkasından ayrı bir dilimde yapılır ve canlıya geçiş kapısına bağlıdır: bu dilim bitmeden canlıya geçilmez. Dilim, canlıdan önce yayımlanmış ret olaylarını tek seferlik yeniden okur; hiçbir ret olayı kaybolmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK4.md",
+    "line": 23
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ret ters fişinin Muhasebe tarafı (K24)",
+    "affected": "Virman, döviz bozdurma, Muhasebe, canlıya geçiş kapısı"
+   },
+   "references": [
+    "FNS-D220",
+    "FNS-D221",
+    "FNS-D223"
+   ],
+   "relations": [],
+   "superseded_by": [
+    {
+     "by": "FNS-D229",
+     "type": "genisletir",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D228",
+   "kind": "sinan_karari",
+   "title": "Banka kaynaklı masraf ödemesi (K25)",
+   "text": "FNS-D224 banka kaynaklı masraf ödemesine de uygulanır: muhasebe olayı kayıtta oluşur; başka kişi reddederse ret gününde banka ters kaydı yazılır ve karşı olay yayımlanır (olay sözleşmesinin adı `finance.expense-payment.rejection-reversed.v1` uygulama ayrıntısıdır, geri alınabilir).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK5 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK5.md",
+    "line": 25
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Banka kaynaklı masraf ödemesi (K25)",
+    "affected": "Masraf ödemesi (banka), Muhasebe olayı"
+   },
+   "references": [
+    "FNS-D224"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D229",
+   "kind": "sinan_karari",
+   "title": "Masraf ödemesi reddinin ters fişi (K26)",
+   "text": "FNS-D227'deki canlı öncesi Muhasebe dilimi masraf ödemesi reddinin karşı olayını da ters fiş taslağına çevirir; bu dilim bitmeden canlıya geçilmez ve canlıdan önce yayımlanmış masraf ödemesi ret olaylarını da tek seferlik yeniden okur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK5 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK5.md",
+    "line": 26
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Masraf ödemesi reddinin ters fişi (K26)",
+    "affected": "Masraf ödemesi, Muhasebe, canlıya geçiş kapısı"
+   },
+   "references": [
+    "FNS-D227"
+   ],
+   "relations": [
+    {
+     "type": "genisletir",
+     "target": "FNS-D227",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 6,
+     "basis": "dosya_girisi",
+     "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK5.md",
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D230",
+   "kind": "sinan_karari",
+   "title": "Muhasebe fişi onaylı masraf ödemesinin reddi (K27)",
+   "text": "Muhasebe fişi onaylanmış masraf ödemesi de reddedilebilir; kasa/banka ters kaydı ret gününde yazılır; muhasebe ters fişi FNS-D229 dilimiyle Muhasebe'de onaya düşer (FNS-D223 ile aynı ilke).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK5 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK5.md",
+    "line": 27
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Muhasebe fişi onaylı masraf ödemesinin reddi (K27)",
+    "affected": "Masraf ödemesi, Muhasebe"
+   },
+   "references": [
+    "FNS-D229",
+    "FNS-D223"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D231",
+   "kind": "sinan_karari",
+   "title": "Masraf ödemesinde onaylayan (K28)",
+   "text": "Kayıt sonrası masraf ödemesinin onaylayanı hem kaydedenden hem hazırlayandan farklı kişidir (FNS-D208). Hazırlayanla kaydedenin farklı kişi olması bu kararla istenmez. Taslağı giren ve değiştiren herkesin hazırlayan sayılıp onaylayamaması FNS-D118 ile zaten geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK5 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK5.md",
+    "line": 28
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Masraf ödemesinde onaylayan (K28)",
+    "affected": "Masraf ödemesi, dört göz"
+   },
+   "references": [
+    "FNS-D208",
+    "FNS-D118"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D232",
+   "kind": "sinan_karari",
+   "title": "Kural günü kaydedilmemiş masraf ödemeleri (K29)",
+   "text": "\"Önce kayıt, sonra onay\" sırası (FNS-D208; ret FNS-D213) yalnız kural yürürlüğe girdikten sonra hazırlanan masraf ödemelerine uygulanır. Kural günü var olan taslaklar ve eski düzende onaylanmış ama kaydedilmemiş ödemeler eski \"önce onay, sonra kayıt\" sırasıyla tamamlanır; hiçbiri silinmez, kendiliğinden onaylanmaz veya yeni sıraya taşınmaz. Hangi satırın eski sırada olduğunun nasıl işaretlendiği uygulama ayrıntısıdır (geri alınabilir).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK6 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK6.md",
+    "line": 24
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kural günü kaydedilmemiş masraf ödemeleri (K29)",
+    "affected": "Masraf ödemesi, geçiş"
+   },
+   "references": [
+    "FNS-D208",
+    "FNS-D213"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D233",
+   "kind": "sinan_karari",
+   "title": "Kayıt sonrası masraf ödemesinin reddi (K30)",
+   "text": "Kayıt sonrası masraf ödemesini reddeden kişi; kaydeden, hazırlayan ve taslağı değiştirenlerden (FNS-D118 hazırlayan tanımı) farklıdır. Onaydaki kural (FNS-D231) rette de aynen geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK6 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK6.md",
+    "line": 25
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıt sonrası masraf ödemesinin reddi (K30)",
+    "affected": "Masraf ödemesi, dört göz"
+   },
+   "references": [
+    "FNS-D118",
+    "FNS-D231"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D234",
+   "kind": "sinan_karari",
+   "title": "Banka kaynaklı retlerde banka kanıtı (K31)",
+   "text": "Banka kaynaklı masraf ödemesi ve virman reddinde ret günü yazılan banka ters kaydı için banka kanıtı (ekstre satırı/dekont) şimdilik zorunlu değildir; ret kanıtsız yazılır. Banka ekstresi eşleştirme dilimi geldiğinde bu ters kayıtlar da eşleştirilecek hareketler arasına girer.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK6 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK6.md",
+    "line": 26
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Banka kaynaklı retlerde banka kanıtı (K31)",
+    "affected": "Masraf ödemesi (banka), virman, banka ekstresi eşleştirme"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D235",
+   "kind": "sinan_karari",
+   "title": "Ret gününün dönemi kapalıysa (K32)",
+   "text": "FNS-D227/D229 diliminde muhasebe ters fişi ret gününe tarihlenir (FNS-D223). O günün muhasebe dönemi kapalıysa ters fiş önerisi kendiliğinden oluşmaz; \"dönem kapalı\" uyarısıyla bekler. Muhasebe yetkilisi açık bir dönem ve tarih seçerek öneriyi oluşturur; öneriyi başka kişi onaylar: öneriyi oluşturan muhasebeci de FNS-D237'deki kişilere ek olarak onaylayamaz. Dönem kendiliğinden açılmaz ve sistem tarih seçmez (FNS-D112).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK7 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK7.md",
+    "line": 39
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ret gününün dönemi kapalıysa (K32)",
+    "affected": "Muhasebe ters fişi, dönem kapanışı"
+   },
+   "references": [
+    "FNS-D227",
+    "FNS-D229",
+    "FNS-D223",
+    "FNS-D237",
+    "FNS-D112"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D236",
+   "kind": "sinan_karari",
+   "title": "Asıl muhasebe fişi kesinleşmemişse (K33)",
+   "text": "Reddedilen işlemin asıl muhasebe fişi henüz kesinleşmemişse (taslakta ya da hiç hazırlanmamış) karşı olay bekletilir; asıl fiş kesinleştiği anda ters fiş önerisi kendiliğinden oluşur ve onaya düşer. Asıl fiş veya karşı olay silinmez; ret nedeniyle asıl taslak iptal edilmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK7 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK7.md",
+    "line": 40
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Asıl muhasebe fişi kesinleşmemişse (K33)",
+    "affected": "Muhasebe ters fişi, Finans karşı olayı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D237",
+   "kind": "sinan_karari",
+   "title": "Sistemin oluşturduğu ters fiş önerisinin onaylayanı (K34)",
+   "text": "Ters fiş önerisinin hazırlayanı Finans'ta işlemi reddeden kişi sayılır. Finans'ta reddeden ve işlemi kaydeden kişi bu öneriyi Muhasebe'de onaylayamaz; onay, muhasebe onay yetkisi olan başka bir kişi tarafından verilir (FNS-D136 hazırlayan ≠ onaylayan ilkesi).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK7 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK7.md",
+    "line": 41
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sistemin oluşturduğu ters fiş önerisinin onaylayanı (K34)",
+    "affected": "Muhasebe ters fişi, dört göz"
+   },
+   "references": [
+    "FNS-D136"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D238",
+   "kind": "sinan_karari",
+   "title": "GM tutar sınırı (K35)",
+   "text": "FNS-D136'daki şirket bazında ayarlanabilir tutar sınırı bu ters fişlere de aynen uygulanır: sınırı aşan ters fiş Muhasebe Müdürü onayına ek olarak GM onayı ister. Sınırın değeri bu kararla değişmez. Uygulama notu: bugünkü ters fiş onayında GM sınırı adımı yoktur; dilim bu adımı kurar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK7 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK7.md",
+    "line": 42
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "GM tutar sınırı (K35)",
+    "affected": "Muhasebe ters fişi, onay akışı"
+   },
+   "references": [
+    "FNS-D136"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D239",
+   "kind": "sinan_karari",
+   "title": "Muhasebe fişi ve ters kayıtların belge numarası (K36-E)",
+   "text": "Muhasebe fişlerinin (asıl ve ters, retten doğan ters fiş dahil) numarasını ERP kendisi üretir; ERP numarası Mikro'ya bağımlı değildir, Mikro aktarımını beklemez. Ters fiş asıl fişe bağlı görünür. Kasa/banka ters kaydı asıl hareketin numarası altında görünür (K36 ve K36-D; K36-E değiştirmez). FNS-D138'deki Mikro fiş numarasının geri yazılması bu kararla kaldırılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK7 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK7.md",
+    "line": 43
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Muhasebe fişi ve ters kayıtların belge numarası (K36-E)",
+    "affected": "Muhasebe fişi numaralama, Mikro aktarımı (FNS-D138), muhasebe ters fişi, kasa/banka ters kaydı"
+   },
+   "references": [
+    "FNS-D138"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",

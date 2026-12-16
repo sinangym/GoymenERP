@@ -168,6 +168,18 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             if (row.CurrencyId != currencyId) return null;
             outgoing.Add(row.AmountText);
         }
+
+        // FNS-D213/D215: a rejected record-first payment stays recorded (its outflow above is unchanged history); its
+        // rejection brings the exact amount back into the same account on the rejection day.
+        var expenseRejections = await dbContext.ExpensePaymentRejections.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.SourceKind == storedKind && row.TreasuryAccountId == accountId)
+            .Where(row => !throughDate.HasValue || row.OccurredOn <= throughDate.Value)
+            .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
+        foreach (var row in expenseRejections)
+        {
+            if (row.CurrencyId != currencyId) return null;
+            incoming.Add(row.AmountText);
+        }
         var transferKind = kind == ExpensePaymentSourceKind.Bank
             ? CashTransferAccountKinds.Bank : CashTransferAccountKinds.Cash;
         var transfers = await dbContext.CashTransfers.AsNoTracking()

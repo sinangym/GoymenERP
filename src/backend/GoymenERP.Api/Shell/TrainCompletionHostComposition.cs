@@ -96,6 +96,7 @@ public static class TrainCompletionHostComposition
         services.AddWorkOutboxEventSource<FinanceCreditOutboxEventSourceV1>(CreditMovementProposalInboxV1.SourceName,
             new WorkOutboxEventTypeV1(CreditMovementProposalInboxV1.EventType, 1),
             new(FinanceFinancialMovementEventsV1.ExpensePaymentRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
+            new(FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.CashTransferRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.CashExchangeRecorded, FinanceFinancialMovementEventsV1.SchemaVersion),
             new(FinanceFinancialMovementEventsV1.CashExchangeBookValueApproved, FinanceFinancialMovementEventsV1.SchemaVersion));

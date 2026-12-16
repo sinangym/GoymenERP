@@ -40,6 +40,8 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
     private static string DetailPath => $"{Path}/{PaymentId:D}";
     private static string ApprovalPath => $"{DetailPath}/approval";
     private static string RecordPath => $"{DetailPath}/record";
+    private static string RecordedApprovalPath => $"{DetailPath}/recorded-approval";
+    private static string RecordedRejectionPath => $"{DetailPath}/recorded-rejection";
     private static string ValidDraftContextQuery =>
         $"{DraftContextPath}?sourceKind=Cash&treasuryAccountId={TreasuryText}&occurredOn=2026-11-10";
 
@@ -66,6 +68,9 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         ("draft", new { paymentId = (Guid?)null, expectedVersion = (string?)null, preparation = PreparationBody }),
         ("approval", new { paymentId = PaymentId, expectedVersion = "1" }),
         ("record", new { paymentId = PaymentId, expectedVersion = "2", paymentConfirmed = true }),
+        // FNS-D208/D213/D215: the decision after a record-first payment's record; a rejection carries no date.
+        ("recorded-approval", new { paymentId = PaymentId, expectedVersion = "2" }),
+        ("recorded-rejection", new { paymentId = PaymentId, expectedVersion = "2", reason = "SENTETIK ret" }),
     ];
 
     [Fact]
@@ -184,6 +189,18 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         Assert.Equal(new RecordExpensePaymentRequest(PaymentId, "8", true), service.Recorded);
         Assert.Equal("key-record", service.Metadata?.IdempotencyKey);
 
+        using var recordedApproval = await PostAsync(client, RecordedApprovalPath,
+            new { paymentId = PaymentId, expectedVersion = "9" }, "key-recorded-approve");
+        Assert.Equal(HttpStatusCode.OK, recordedApproval.StatusCode);
+        Assert.Equal(new ApproveRecordedExpensePaymentRequest(PaymentId, "9"), service.RecordedApproved);
+        Assert.Equal("key-recorded-approve", service.Metadata?.IdempotencyKey);
+
+        using var recordedRejection = await PostAsync(client, RecordedRejectionPath,
+            new { paymentId = PaymentId, expectedVersion = "9", reason = "SENTETIK ret" }, "key-recorded-reject");
+        Assert.Equal(HttpStatusCode.OK, recordedRejection.StatusCode);
+        Assert.Equal(new RejectRecordedExpensePaymentRequest(PaymentId, "9", "SENTETIK ret"), service.RecordedRejected);
+        Assert.Equal("key-recorded-reject", service.Metadata?.IdempotencyKey);
+
         using var detail = await client.GetAsync(DetailPath);
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
         Assert.Equal(PaymentId, service.ReadPaymentId);
@@ -203,8 +220,9 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         Assert.Equal<(ExpensePaymentSourceKind, Guid, DateOnly)?>((ExpensePaymentSourceKind.Cash, TreasuryId, OccurredOn),
             service.DraftContextQuery);
 
-        // Four commands (including the draft update) and five reads (including the next page), each forwarded once.
-        Assert.Equal(9, service.Calls);
+        // Six commands (including the draft update and the two recorded decisions) and five reads (including the next page),
+        // each forwarded once.
+        Assert.Equal(11, service.Calls);
         // Bootstrap subjects are resolved to the host's user id before the owner is called: never empty, never
         // request data, and the same for every route.
         Assert.Single(service.Contexts.Select(context => context.ActorId).Distinct(StringComparer.Ordinal));
@@ -214,7 +232,8 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
             Assert.Equal(TestCompanyIds.CompanyA, context.CompanyId);
             Assert.Equal(correlation, context.CorrelationId);
         });
-        foreach (var response in new[] { draft, update, approve, record, detail, list, nextPage, items, draftContext })
+        foreach (var response in new[] { draft, update, approve, record, recordedApproval, recordedRejection, detail, list, nextPage,
+                     items, draftContext })
         {
             PrivateNoStore(response);
             Assert.False(response.Headers.Contains("Idempotency-Replayed"));
@@ -342,6 +361,10 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
     [InlineData("approval", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":null}""")]
     [InlineData("approval", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":1}""")]
     [InlineData("approval", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":"1","approvedBy":"x"}""")]
+    [InlineData("recorded-approval", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":"2","reason":"x"}""")]
+    [InlineData("recorded-rejection", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":"2"}""")]
+    [InlineData("recorded-rejection", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":"2","reason":"x","occurredOn":"2026-12-15"}""")]
+    [InlineData("recorded-rejection", """{"paymentId":"5e1d2c3b-4a59-4f87-9a0b-1c2d3e4f5a09","expectedVersion":"2","reason":"x"}""")]
     [InlineData("record", "{")]
     [InlineData("record", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":"2"}""")]
     [InlineData("record", """{"paymentId":"5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a01","expectedVersion":"2","paymentConfirmed":"true"}""")]
@@ -363,6 +386,8 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
     [InlineData("draft")]
     [InlineData("approval")]
     [InlineData("record")]
+    [InlineData("recorded-approval")]
+    [InlineData("recorded-rejection")]
     public async Task A_body_that_is_not_JSON_is_an_unsupported_media_type(string route)
     {
         var service = new CapturingService();
@@ -576,6 +601,8 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         "draft" => Path,
         "approval" => ApprovalPath,
         "record" => RecordPath,
+        "recorded-approval" => RecordedApprovalPath,
+        "recorded-rejection" => RecordedRejectionPath,
         _ => throw new ArgumentOutOfRangeException(nameof(route)),
     };
 
@@ -606,6 +633,8 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         {
             services.RemoveAll<IExpensePaymentService>();
             services.AddSingleton<IExpensePaymentService>(service);
+            services.RemoveAll<IExpensePaymentRecordApprovalService>();
+            services.AddSingleton<IExpensePaymentRecordApprovalService>(service);
         }));
 
     private static HttpClient Client(WebApplicationFactory<Program> host, string user = TestUsers.GroupAdmin,
@@ -676,7 +705,7 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         }
     }
 
-    private sealed class CapturingService : IExpensePaymentService
+    private sealed class CapturingService : IExpensePaymentService, IExpensePaymentRecordApprovalService
     {
         public static readonly ExpensePaymentView View = new(PaymentId, TestCompanyIds.CompanyA,
             ExpensePaymentStatus.Approved, Preparation, "SENTETIK-preparer",
@@ -694,6 +723,22 @@ public sealed class FinanceExpensePaymentHttpAcceptanceTests(GoymenErpApiFactory
         public ExpensePaymentDraftSaveRequest? Drafted { get; private set; }
         public ApproveExpensePaymentRequest? Approved { get; private set; }
         public RecordExpensePaymentRequest? Recorded { get; private set; }
+        public ApproveRecordedExpensePaymentRequest? RecordedApproved { get; private set; }
+        public RejectRecordedExpensePaymentRequest? RecordedRejected { get; private set; }
+
+        public Task<ExpensePaymentCommandResult> ApproveRecordedAsync(FinanceContext context, CommandMetadata metadata,
+            ApproveRecordedExpensePaymentRequest request, CancellationToken cancellationToken)
+        {
+            RecordedApproved = request;
+            return Task.FromResult(Result(context, metadata));
+        }
+
+        public Task<ExpensePaymentCommandResult> RejectRecordedAsync(FinanceContext context, CommandMetadata metadata,
+            RejectRecordedExpensePaymentRequest request, CancellationToken cancellationToken)
+        {
+            RecordedRejected = request;
+            return Task.FromResult(Result(context, metadata));
+        }
         public Guid? ReadPaymentId { get; private set; }
         public string? Cursor { get; private set; }
         public (ExpensePaymentSourceKind, Guid, DateOnly)? DraftContextQuery { get; private set; }
