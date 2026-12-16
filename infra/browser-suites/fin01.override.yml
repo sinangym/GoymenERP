@@ -35,7 +35,7 @@
 #   fin01-open-items-metadata: independent FI04 metadata read; no amount/status disclosure.
 #   fin01-open-items-visible: FI04 metadata read plus the separate amount/status disclosure.
 #   fin01-open-items-amount-only: amount permission without metadata read; FI04 stays closed.
-# IP-27 (Finance 1.38, Issue #1189 7739934987 item 3 / 7740303026): the proposer additionally holds the maker names
+# IP-27 (Finance 1.39, Issue #1189 7739934987 item 3 / 7740303026): the proposer additionally holds the maker names
 # of the nine published declarations (finance.credits.read / .propose, finance.official-sales-invoices.record /
 # .withdraw, accounting.normal-journal.draft.create for the book value prepare route, finance.party-balance-transfers
 # .record beside its two party-ledger reads); the approver the checker names (finance.credits.read / .approve,
