@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "92495e9683aee70a6c805d39065419a0b6c317c1520bf63e3a4a7c281b5cc677",
+ "source_set_sha256": "12b4ac52b5181eeff76a05936ff336b78f14bd8e153b99a8b65be6948b9ced48",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -1071,6 +1071,11 @@
    "sha256": "9ec90cbbfed41b70de8e046066ca03400d9a2dbbf63398d38bd312000971db96"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK4.md",
+   "kind": "sinan_kararlari",
+   "sha256": "1dc2f0f631e7a7f6754b815c5260e550ac323899d467b03c8507ee6737738d45"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1086,11 +1091,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1918,
+  "record_count": 1920,
   "conflict_count": 0,
   "ambiguous_relation_count": 32,
   "status_counts": {
-   "kilitli": 1889,
+   "kilitli": 1891,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1099,7 +1104,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1773,
+   "sinan_karari": 1775,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1107,7 +1112,7 @@
   "personal_data_candidate_count": 278,
   "masked_record_count": 278,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1621,
+   "bulut_uygun_aday": 1623,
    "yerel_kalir": 297
   }
  },
@@ -63197,6 +63202,70 @@
     "affected": "Masraf ödemesi, migration"
    },
    "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D226",
+   "kind": "sinan_karari",
+   "title": "Reddedilen bozdurmanın bekleyen defter değeri önerisi (K23)",
+   "text": "Döviz bozdurma virmanı reddedildiğinde, ona ait karar verilmemiş defter değeri önerisi ret kaydıyla aynı işlemde \"işlem reddedildi\" gerekçesiyle kapanır ve onaylanamaz; reddedilmiş virman için yeni defter değeri önerisi açılamaz. Onaylanmış defter değeri için FNS-D223 karşı kaydı aynen geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK4.md",
+    "line": 22
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Reddedilen bozdurmanın bekleyen defter değeri önerisi (K23)",
+    "affected": "Döviz bozdurma, defter değeri"
+   },
+   "references": [
+    "FNS-D223"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D227",
+   "kind": "sinan_karari",
+   "title": "Ret ters fişinin Muhasebe tarafı (K24)",
+   "text": "Virman ve bozdurma reddinin ters olaylarını (FNS-D220/D221/D223) Muhasebe'nin ters fiş taslağına çevirmesi, virman onayı dilimini bekletmeden hemen arkasından ayrı bir dilimde yapılır ve canlıya geçiş kapısına bağlıdır: bu dilim bitmeden canlıya geçilmez. Dilim, canlıdan önce yayımlanmış ret olaylarını tek seferlik yeniden okur; hiçbir ret olayı kaybolmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-15_KASA_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-15",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-15_KASA_EK4.md",
+    "line": 23
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ret ters fişinin Muhasebe tarafı (K24)",
+    "affected": "Virman, döviz bozdurma, Muhasebe, canlıya geçiş kapısı"
+   },
+   "references": [
+    "FNS-D220",
+    "FNS-D221",
+    "FNS-D223"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
