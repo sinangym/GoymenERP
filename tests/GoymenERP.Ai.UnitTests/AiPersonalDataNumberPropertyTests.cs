@@ -177,7 +177,7 @@ public sealed class AiPersonalDataNumberPropertyTests
         }
     }
 
-    private static readonly string[] ScheduleDates = ["15.01.2027", "1.2.2027", "31/12/2026", "2027-01-15", "5 Mart 2027", "28 subat"];
+    private static readonly string[] ScheduleDates = ["15.01.2027", "1.2.2027", "31/12/2026", "2027-01-15", "5 Mart 2027", "28 subat", "3 Nisan", "28 Şubat 2027"];
 
     private static readonly string[] ScheduleClocks = ["08.30", "8.30", "14:45", "00.00", "23:59", "12.05", "09:15"];
 
@@ -185,7 +185,8 @@ public sealed class AiPersonalDataNumberPropertyTests
 
     /// <summary>
     /// With the date closed, a date with its clock time or time range ("Araç 15.01.2027 08.30 14.45 arası") is never
-    /// refused, in one call or written back; the times go with the masked date and nothing of the date is left.
+    /// refused, in one call or written back; the times go with the masked date and nothing of the date is left. The words
+    /// around the date are not date keywords ("teslim", "vade"), so no other recognizer masks a left-over digit.
     /// </summary>
     [Fact]
     public void A_date_with_its_clock_times_is_never_refused_while_the_date_is_closed()
@@ -195,7 +196,7 @@ public sealed class AiPersonalDataNumberPropertyTests
         foreach (var date in ScheduleDates)
         foreach (var start in ScheduleClocks)
         {
-            Check($"SENTETIK Arac {date} {start} teslim");
+            Check($"SENTETIK Arac {date} {start} yuklenir");
             foreach (var end in ScheduleClocks)
             foreach (var joiner in ScheduleJoiners)
                 Check($"SENTETIK Arac {date} {start}{joiner}{end} arasi");

@@ -31,7 +31,9 @@ they can be recognized (currency sign, percent sign, the type's own word next to
 dates) and the rest of the text leaves (Sinan's answer on Issue #1189); closing free text keeps every text in. A
 closed date takes the clock time or time range written right after it ("15.01.2027 08.30 14.45" becomes one value), so
 a time left beside a masked date never reads as part of a number; a time followed by a currency or unit word stays (it
-is an amount or a quantity). An
+is an amount or a quantity). A time-shaped amount before a word that is not in the unit list is masked with the date
+(more masking, the safe direction). Where the number check has already masked the run (a time range glued with a
+hyphen, a repeated time), the digits go inside that token instead, with the date open as well. An
 amount counts as signed with a currency symbol, code or word before or after it ("TL 1.250", "500 dolar", "5 bin TL"),
 and the type word may stand before or after the number. An address line is recognized by its markers, including a door
 number written without a colon right after a road word ("Ankara Yolu No 45"); after a document word ("Sipariş No 45")
